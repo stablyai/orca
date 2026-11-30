@@ -30,6 +30,7 @@ import {
   teamAllowsUpdate,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   protected configureTeamReleaseChannel(
@@ -49,7 +50,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     tags: readonly string[]
   ): void {
     this.teamUpdateApproval = { policy, tags }
-    this.getAutoUpdater().setFeedURL({ provider: 'generic', url })
+    this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(url))
   }
 
   protected allowsCurrentTeamUpdate(version: string): boolean {

@@ -44,7 +44,7 @@ import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-g
 
 type ConnectorEventSource = AutomationConnectorEventTrigger['source']
 
-const FILTER_KEYS = ['in', 'contains', 'subject', 'from', 'on', 'label', 'run'] as const
+const FILTER_KEYS = ['in', 'contains', 'subject', 'from', 'except', 'on', 'label', 'run'] as const
 type FilterKey = (typeof FILTER_KEYS)[number]
 
 // A word, or key="quoted value" where \" and \\ stand for themselves.
@@ -104,7 +104,7 @@ function filtersOf(spec: string, tokens: RegExpMatchArray[]): Map<FilterKey, str
     const known = FILTER_KEYS.find((entry) => entry === key)
     if (!known) {
       throw invalid(
-        `Unknown filter "${written}" in --on "${spec}". Use in=, contains=, subject=, from=, on=mine, label= or run=.`
+        `Unknown filter "${written}" in --on "${spec}". Use in=, contains=, subject=, from=, except=, on=mine, label= or run=.`
       )
     }
     if (filters.has(known) || !value) {
@@ -134,7 +134,7 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
     ...(trigger.label ? [`label=${quoteValue(trigger.label)}`] : []),
     ...(trigger.run ? [`run=${trigger.run}`] : []),
     ...(trigger.subject ? [`subject=${quoteValue(trigger.subject)}`] : []),
-    ...(own.peopleOf(trigger).length ? [`from=${own.peopleOf(trigger).join(',')}`] : []),
+    ...own.peopleFilters(trigger, quoteValue),
     ...(trigger.onOwnerMessage ? ['on=mine'] : [])
   ].join(' ')
 }
@@ -163,6 +163,7 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
     throw invalid(`--on "${spec}" needs in= to list places, separated by commas.`)
   }
   const { others, fromOwner } = own.parseFromPeople(spec, sourceEvent, filters.get('from'))
+  const except = own.parseExceptPeople(spec, filters.get('except'))
   const onMine = filters.get('on')
   if (onMine !== undefined && (onMine !== 'mine' || head[3] !== 'slack.reaction')) {
     throw invalid(
@@ -188,6 +189,7 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
     waited.run ? { run: waited.run } : {},
     onSubject ? { subject: legacySubjectOf(sourceEvent.source, onSubject) ?? onSubject } : {},
     others?.length ? { from: [...new Set(others)].sort() } : {},
+    except ? { exceptFrom: except } : {},
     onMine ? { onOwnerMessage: true as const } : {},
     fromOwner ? { fromOwner: true as const } : {}
   )
@@ -240,6 +242,7 @@ export function describeAutomationEventTrigger(trigger: AutomationEventTrigger):
     ...(trigger.label ? [`labeled "${trigger.label}"`] : []),
     ...(trigger.run ? [`run ${trigger.run}`] : []),
     ...(own.peopleOf(trigger).length ? [`from ${own.peopleOf(trigger, 'you').join(', ')}`] : []),
+    ...(trigger.exceptFrom?.length ? [`except from ${trigger.exceptFrom.join(', ')}`] : []),
     ...(trigger.onOwnerMessage ? ['on your own messages'] : [])
   ].join(', ')
 }
@@ -283,6 +286,7 @@ export function formatAutomationTriggerOptions(
       `  subject=<one>  only ${SUBJECT_WORDS[source]}`,
       '  contains="<text>"  only when the text contains this (any case)',
       '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
+      '  except=<people>  never these people (a shared service account, say): @name or their id, comma-separated; with from=, those from= names but these',
       ...(source === 'github'
         ? [
             own.OWN_TRIGGER_OPTION,

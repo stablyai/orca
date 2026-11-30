@@ -52,6 +52,22 @@ function restore(cache: KeyedJsonRowCache): unknown {
 }
 
 describe('keyed JSON row cache', () => {
+  it('streams embedded NUL keys without truncating their identity after reopening', () => {
+    const { path } = paths()
+    const cache = new KeyedJsonRowCache(path, { schemaVersion: 1, holdConnection: false })
+    try {
+      cache.write([row('account\u0000one', 'first'), row('account\u0000two', 'second')])
+      const loaded: { key: string; json: string }[] = []
+      expect(cache.loadStreamed(parseLegacy, (entry) => loaded.push(entry)).kind).toBe('rows')
+      expect(loaded).toEqual([
+        { key: 'account\u0000one', json: '"first"' },
+        { key: 'account\u0000two', json: '"second"' }
+      ])
+    } finally {
+      cache.close()
+    }
+  })
+
   it('saves exactly its own rows after another connection committed in between', () => {
     const { path } = paths()
     const first = new KeyedJsonRowCache(path, { schemaVersion: 1 })

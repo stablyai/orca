@@ -6,7 +6,6 @@ import { translate, type Translate } from '../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
-import '../transport/connection/stable-logical-rpc-client'
 import { LogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import {
   dictationConfigWrite,
@@ -48,9 +47,35 @@ export function isSpeechlessServerError(message: string): boolean {
   return message.startsWith('speech_unavailable')
 }
 
-export function dictationFailureMessage(message: string, t: Translate): string {
+/** A dictation refusal only a newer Orca on the computer, or the server it reaches, fixes. */
+export function isDictationHostUpdateRefusal(message: string): boolean {
+  return isSpeechlessServerError(message) || message === 'dictation_already_active'
+}
+
+/** A setup read only a newer Orca on the computer, or on the server it reaches, can answer. Its
+ *  message is the old sentence, for a screen that doesn't show the shared update notice. */
+export class DictationHostUpdateError extends Error {}
+
+/**
+ * Why dictation failed, in words. `hostUpdate` is the shared update line for the computer or server
+ * this screen is on ("Needs a newer Orca on …"); refusals an update fixes say it, or their old
+ * sentence where the caller can't name it.
+ */
+export function dictationFailureMessage(
+  message: string,
+  t: Translate,
+  hostUpdate?: string
+): string {
   if (isSpeechlessServerError(message)) {
-    return speechlessServerMessage(t)
+    return hostUpdate ?? speechlessServerMessage(t)
+  }
+  if (message === 'dictation_already_active' && hostUpdate) {
+    // Only an older computer refuses a second device; another device is dictating there now.
+    return t(
+      'dictation.setup.inUseNeedsUpdate',
+      'Dictation is already in use on another device. {{update}} to dictate from both.',
+      { update: hostUpdate }
+    )
   }
   const fallback = hostDictationErrorMessage(message)
   if (fallback === undefined) {
@@ -133,7 +158,7 @@ export async function fetchDictationSetup(
 ): Promise<MobileSpeechSetup> {
   const reply = await requestDictationSetupReply(client, worktreeId ? { worktreeId } : null)
   if (isLegacyDesktopSpeechSetupReply(reply)) {
-    throw new Error(
+    throw new DictationHostUpdateError(
       translate(
         'dictation.setup.desktopUpdateRequired',
         'Update the paired desktop Orca app to use mobile voice settings.'
@@ -141,7 +166,7 @@ export async function fetchDictationSetup(
     )
   }
   if (isSpeechlessServerReply(reply)) {
-    throw new Error(speechlessServerMessage(translate))
+    throw new DictationHostUpdateError(speechlessServerMessage(translate))
   }
   return interpretOrThrowRefusalMessage(
     () => dictationSetupRead.interpret(reply),

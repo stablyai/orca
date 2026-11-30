@@ -8,6 +8,11 @@ import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/sett
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import {
+  isTelemetryOnlyProfile,
+  NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_WORKTREE_CARD_NOTICES
+} from './new-profile-cohort-seeds'
 
 type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
 
@@ -32,8 +37,17 @@ export class LoadedCohortMigrationOperations {
         ...state,
         settings: {
           ...state.settings,
-          [key]: existing === 'pending' || existingProfile ? 'legacy' : 'done'
+          [key]:
+            existing === 'pending' || existingProfile ? 'legacy' : NEW_PROFILE_COHORT_SEEDS[key]
         }
+      }
+    }
+    if (typeof state.settings?.floatingWorkspaceInSettings !== 'boolean') {
+      this.runtime.loadNeedsSave = true
+      // Not a default: a defaults-spreading writer would hide Floating Workspace from existing profiles.
+      state = {
+        ...state,
+        settings: { ...state.settings, floatingWorkspaceInSettings: existingProfile }
       }
     }
     if (typeof state.settings?.nativeChatMarkNewMessages !== 'boolean') {
@@ -51,8 +65,8 @@ export class LoadedCohortMigrationOperations {
         ...state,
         settings: {
           ...state.settings,
-          claudeCodeThemeSync: false,
-          claudeCodeThemeSyncOffer: 'pending'
+          claudeCodeThemeSync: NEW_PROFILE_COHORT_SEEDS.claudeCodeThemeSync,
+          claudeCodeThemeSyncOffer: NEW_PROFILE_COHORT_SEEDS.claudeCodeThemeSyncOffer
         }
       }
     }
@@ -127,7 +141,7 @@ export class LoadedCohortMigrationOperations {
       this.runtime.loadNeedsSave = true
       return {
         ...state,
-        ui: { ...state.ui, worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: true }
+        ui: { ...state.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES }
       }
     }
     const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
@@ -149,6 +163,41 @@ export class LoadedCohortMigrationOperations {
     }
     this.runtime.loadNeedsSave = true
     return { ...state, settings: { ...state.settings, experimentalAppRail: false } }
+  }
+
+  /** Orca chats follow a deleted workspace on new profiles; saved ones keep the older combined switch's choice. */
+  seedDeleteOrcaChatsWithWorkspace(state: PersistedState, savedProfile: unknown): PersistedState {
+    const saved =
+      isRecord(savedProfile) && isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const combined = saved?.deleteChatHistoryWithWorkspace === true
+    if (typeof saved?.deleteOrcaChatsWithWorkspace === 'boolean') {
+      const both =
+        saved.deleteOrcaChatsWithWorkspace && saved.deleteAgentTranscriptsWithWorkspace === true
+      // A combined switch that no longer says "both on" was changed by an older build since.
+      if (combined === both) {
+        return state
+      }
+      this.runtime.loadNeedsSave = true
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          deleteOrcaChatsWithWorkspace: combined,
+          deleteAgentTranscriptsWithWorkspace: combined
+        }
+      }
+    }
+    const fresh = !isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)
+    this.runtime.loadNeedsSave = true
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        deleteOrcaChatsWithWorkspace: fresh || combined,
+        deleteAgentTranscriptsWithWorkspace: combined,
+        deleteChatHistoryWithWorkspace: combined
+      }
+    }
   }
 
   migrateTelemetry(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
@@ -224,18 +273,6 @@ export class LoadedCohortMigrationOperations {
       }
     }
   }
-}
-
-/** Secondary profiles start with only the install's telemetry consent, before their first load. */
-function isTelemetryOnlyProfile(profile: unknown): boolean {
-  const settings = isRecord(profile) ? profile.settings : undefined
-  return (
-    isRecord(profile) &&
-    Object.keys(profile).length === 1 &&
-    isRecord(settings) &&
-    Object.keys(settings).length === 1 &&
-    isRecord(settings.telemetry)
-  )
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

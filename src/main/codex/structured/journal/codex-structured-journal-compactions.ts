@@ -26,7 +26,7 @@ export class CodexJournalCompactions {
     private readonly activeTurn: (threadId: string) => string | null,
     private readonly attributionFor: CodexRowAttribution,
     /** Records compaction evidence for the command carried by this turn. */
-    private readonly compacted: (turnId: string) => void
+    private readonly compacted: (threadId: string, turnId: string) => void
   ) {}
 
   handle(event: {
@@ -41,7 +41,7 @@ export class CodexJournalCompactions {
     if (!turnId) {
       return null
     }
-    this.compacted(turnId)
+    this.compacted(event.threadId, turnId)
     // Collapse compactions within a thread/turn; the canonical item replaces its legacy fallback.
     const key = codexCompactionKey(event.threadId, turnId)
     const source = event.method === 'item/completed' ? 'item' : 'legacy'
