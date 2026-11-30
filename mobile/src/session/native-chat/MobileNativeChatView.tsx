@@ -163,15 +163,22 @@ export function MobileNativeChatView({
   const { jumpToTail, recordScrollMetrics, scrollMayLoadEarlier } = tail
 
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
-  const { collapsed, promptShown, promptOwnsInput, workerApproval, notice, banner } =
-    useMobileNativeChatPromptSlot(
-      { sendSurfaceId, composerScopeKey, draftKey, hasAttachments, micActive, micProcessing },
-      { ask, askKey, askRequiresTerminal, permission, promptKey, question, collapsedPrompt },
-      { workerApprovals, sendErrorMessage, onDismissSendError },
-      inputRef
-    )
-  // Lock only terminal-backed Send: it can answer an agent prompt, while drafting is harmless and structured sends queue.
-  const expandedPromptOwnsSend = !structuredActivityUi && promptShown
+  const {
+    collapsed,
+    promptShown,
+    promptDeferred,
+    promptOwnsInput,
+    workerApproval,
+    notice,
+    banner
+  } = useMobileNativeChatPromptSlot(
+    { sendSurfaceId, composerScopeKey, draftKey, hasAttachments, micActive, micProcessing },
+    { ask, askKey, askRequiresTerminal, permission, promptKey, question, collapsedPrompt },
+    { workerApprovals, sendErrorMessage, onDismissSendError },
+    inputRef
+  )
+  // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
+  const expandedPromptOwnsSend = !structuredActivityUi && (promptShown || promptDeferred)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,

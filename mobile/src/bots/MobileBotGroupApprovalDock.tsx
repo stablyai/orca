@@ -23,19 +23,37 @@ export function MobileBotGroupApprovalDock({
   group,
   bots,
   sessions,
-  draftKey = null
+  composer
 }: {
-  group: BotGroup
-  bots: readonly PhoneBot[]
-  sessions: ReadonlyMap<string, MobileBotGroupSession>
-  draftKey?: string | null
+  group: Pick<BotGroup, 'members'>
+  bots: readonly Pick<PhoneBot, 'id' | 'name'>[]
+  sessions: ReadonlyMap<
+    string,
+    Pick<
+      MobileBotGroupSession,
+      'permission' | 'question' | 'respondPermission' | 'respondQuestion' | 'cancelPrompt'
+    >
+  >
+  composer?: {
+    draftKey: string | null
+    photos: { images: readonly unknown[]; uploading: boolean }
+    mic: { micActive?: boolean; micStarting?: boolean; micProcessing?: boolean }
+  }
 }) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
   const [approvalBot, setApprovalBot] = useState<string | null>(null)
   const [listing, setListing] = useState(false)
+  const draftKey = composer?.draftKey ?? null
   const composerFocused = useMobileComposerFocused(draftKey)
   const composerHasDraft = useMobileNativeChatDraftHasText(draftKey)
+  const composerBusy = Boolean(
+    composer?.photos.images.length ||
+    composer?.photos.uploading ||
+    composer?.mic.micActive ||
+    composer?.mic.micStarting ||
+    composer?.mic.micProcessing
+  )
   const waiting = group.members.filter((member) => {
     const session = sessions.get(member.sessionId)
     return session?.permission || session?.question
@@ -49,7 +67,7 @@ export function MobileBotGroupApprovalDock({
   })
   const typingDeferral = useMobilePromptTypingDeferral(
     activePrompt?.id ?? null,
-    composerFocused || composerHasDraft
+    composerFocused || composerHasDraft || composerBusy
   )
   if (!request || !requestMember) {
     return null

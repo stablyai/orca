@@ -1,4 +1,4 @@
-import { createElement, type RefObject } from 'react'
+import { createElement, useState, type RefObject } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TextInputInstance } from 'react-native'
@@ -11,18 +11,63 @@ import { useMobileNativeChatPromptSlot } from './use-mobile-native-chat-prompt-s
 import { useMobilePromptTypingDeferral } from './use-mobile-prompt-typing-deferral'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
+import { MobileBotGroupApprovalDock } from '../../../../bots/MobileBotGroupApprovalDock'
+import { MobileNativeChatPromptCard } from './MobileNativeChatPromptCard'
+
+const reducedMotionState = { enabled: false }
+const animatedTimingCalls: { value: unknown; toValue: unknown }[] = []
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
+vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
+  useReducedMotionEnabled: () => reducedMotionState.enabled
 }))
-vi.mock('lucide-react-native', () => ({ Timer: 'Timer' }))
+vi.mock('../../../../components/sheets/ActionSheetModal', () => ({
+  ActionSheetModal: 'ActionSheetModal'
+}))
+vi.mock('../../lower-region/mobile-native-chat-lower-region-context', () => ({
+  useMobileNativeChatLowerRegion: () => false,
+  useMobileNativeChatLowerGeometry: () => ({ allocationHeight: null })
+}))
+vi.mock('react-native', () => {
+  class AnimatedValue {
+    value: number
+    constructor(initial: number) {
+      this.value = initial
+    }
+    setValue(next: number) {
+      this.value = next
+    }
+    stopAnimation() {}
+    interpolate() {
+      return this.value
+    }
+  }
+  return {
+    Animated: {
+      Value: AnimatedValue,
+      View: 'AnimatedView',
+      timing: (value: AnimatedValue, config: { toValue: number }) => ({
+        start: (cb?: (result: { finished: boolean }) => void) => {
+          animatedTimingCalls.push({ value, toValue: config.toValue })
+          value.setValue(config.toValue)
+          cb?.({ finished: true })
+        }
+      })
+    },
+    Easing: { bezier: () => (t: number) => t },
+    Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
+    Pressable: 'Pressable',
+    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+    Text: 'Text',
+    View: 'View'
+  }
+})
+vi.mock('lucide-react-native', () => ({ ChevronUp: 'ChevronUp', Timer: 'Timer' }))
+vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'AskCard' }))
 vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'PermissionCard' }))
+vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'QuestionCard' }))
 
 let tree: ReactTestRenderer | null = null
 
@@ -34,6 +79,8 @@ afterEach(() => {
   }
   setMobileComposerFocused('scope-1', false)
   closeMobileNativeChatTabDraft('draft-1')
+  reducedMotionState.enabled = false
+  animatedTimingCalls.length = 0
 })
 
 it('defers on the exact render a prompt arrives while composing, expands on demand, and resets for the next prompt', () => {
@@ -124,6 +171,7 @@ it('defers while typing with zero keystroke rerenders, clears focus on expand, a
 
   act(() => tree!.update(createElement(Harness, { q: question })))
   expect(slot.promptShown).toBe(false)
+  expect(slot.promptDeferred).toBe(true)
   expect(slot.promptOwnsInput).toBe(false)
   expect(slot.collapsed?.title).toBe('Which database should we use?')
   expect(slot.collapsed?.holdsInput).toBeUndefined()
@@ -132,6 +180,7 @@ it('defers while typing with zero keystroke rerenders, clears focus on expand, a
   // Expanding clears focus even if hiding the composer drops native/web onBlur.
   act(() => slot.collapsed!.expand())
   expect(slot.promptShown).toBe(true)
+  expect(slot.promptDeferred).toBe(false)
   expect(slot.promptOwnsInput).toBe(true)
   expect(slot.collapsed).toBeNull()
   expect(blur).toHaveBeenCalledTimes(1)
@@ -153,6 +202,133 @@ it('defers while typing with zero keystroke rerenders, clears focus on expand, a
   })
   act(() => tree!.update(createElement(Harness, { p: permission })))
   expect(slot.promptShown).toBe(true)
+  expect(slot.promptDeferred).toBe(false)
   expect(slot.promptOwnsInput).toBe(true)
   expect(slot.collapsed).toBeNull()
+})
+
+it('opens a saved collapsed prompt on a single tap even when a nonempty draft is present', () => {
+  editMobileNativeChatDraft('draft-1', 'unsent draft')
+  const question: MobileChatQuestion = {
+    question: 'Deploy now?',
+    prompt: { itemId: 'item-saved', expectedRevision: 1 },
+    options: ['Yes', 'No'],
+    multiSelect: false,
+    optionTokens: [null, null]
+  }
+  let slot!: ReturnType<typeof useMobileNativeChatPromptSlot>
+  function Harness() {
+    const [savedCollapsed, setSavedCollapsed] = useState(true)
+    slot = useMobileNativeChatPromptSlot(
+      {
+        sendSurfaceId: 'surface-1',
+        composerScopeKey: 'scope-1',
+        draftKey: 'draft-1',
+        hasAttachments: false
+      },
+      {
+        askRequiresTerminal: false,
+        question,
+        collapsedPrompt: savedCollapsed
+          ? { title: 'Deploy now?', expand: () => setSavedCollapsed(false) }
+          : null
+      },
+      {},
+      undefined
+    )
+    return null
+  }
+  act(() => {
+    tree = create(createElement(Harness))
+  })
+  expect(slot.promptShown).toBe(false)
+  expect(slot.promptDeferred).toBe(false)
+  act(() => slot.collapsed!.expand())
+  expect(slot.promptShown).toBe(true)
+  expect(slot.collapsed).toBeNull()
+})
+
+const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
+
+it('defers group room prompts while a photo attachment or dictation is active with an unfocused empty composer', () => {
+  const group = { members: [{ botId: 'b1', sessionId: 's1' }] }
+  const sessions = new Map([
+    [
+      's1',
+      {
+        permission: null,
+        question: {
+          question: 'Pick a branch?',
+          options: ['main', 'dev'],
+          multiSelect: false,
+          optionTokens: [null, null]
+        },
+        respondPermission: async () => true,
+        respondQuestion: async () => true,
+        cancelPrompt: async () => true
+      }
+    ]
+  ])
+  act(() => {
+    tree = create(
+      createElement(MobileBotGroupApprovalDock, {
+        group,
+        bots: [],
+        sessions,
+        composer: {
+          draftKey: 'draft-1',
+          photos: { images: [{ id: 'img1' }], uploading: false },
+          mic: {}
+        }
+      })
+    )
+  })
+  expect(
+    tree!.root.findAll((node) => node.props.testID === 'native-chat-prompt-strip')
+  ).toHaveLength(1)
+  expect(tree!.root.findAll((node) => isHost(node, 'QuestionCard'))).toHaveLength(0)
+
+  act(() => {
+    tree!.unmount()
+    tree = create(
+      createElement(MobileBotGroupApprovalDock, {
+        group,
+        bots: [],
+        sessions,
+        composer: {
+          draftKey: 'draft-1',
+          photos: { images: [], uploading: false },
+          mic: { micActive: true }
+        }
+      })
+    )
+  })
+  expect(
+    tree!.root.findAll((node) => node.props.testID === 'native-chat-prompt-strip')
+  ).toHaveLength(1)
+  expect(tree!.root.findAll((node) => isHost(node, 'QuestionCard'))).toHaveLength(0)
+})
+
+it('keeps a completed prompt card visible and does not restart arrival when reduced motion resolves later', () => {
+  const permission: MobileChatPermission = {
+    title: 'Allow bash?',
+    options: [{ label: 'Allow', send: 'allow' }]
+  }
+  act(() => {
+    tree = create(createElement(MobileNativeChatPromptCard, { permission }))
+  })
+  const slotView = tree!.root.find((node) => typeof node.props.onLayout === 'function')
+  act(() => {
+    slotView.props.onLayout({ nativeEvent: { layout: { height: 220 } } })
+  })
+  expect(animatedTimingCalls).toHaveLength(1)
+  const animatedView = tree!.root.find((node) => isHost(node, 'AnimatedView'))
+  expect(animatedView.props.pointerEvents).toBe('auto')
+
+  reducedMotionState.enabled = true
+  act(() => {
+    tree!.update(createElement(MobileNativeChatPromptCard, { permission }))
+  })
+  expect(animatedTimingCalls).toHaveLength(1)
+  expect(tree!.root.find((node) => isHost(node, 'AnimatedView')).props.pointerEvents).toBe('auto')
 })

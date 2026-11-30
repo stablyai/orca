@@ -214,18 +214,25 @@ const REDUCED_ARRIVAL_MS = 200
 // A card that appears rises out of the composer's edge, so the ask reads as coming from below.
 function usePromptCardArrival(shown: boolean) {
   const reducedMotion = useReducedMotionEnabled() === true
-  const progress = useRef(new Animated.Value(shown ? 0 : 1)).current
+  const [progress] = useState(() => new Animated.Value(shown ? 0 : 1))
   const [prevShown, setPrevShown] = useState(shown)
+  // Snapshot animation mode on show so a late reduced-motion query resolution never restarts a settled card.
+  const [mode, setMode] = useState<'idle' | 'fade' | 'slide'>(() =>
+    shown ? (reducedMotion ? 'fade' : 'slide') : 'idle'
+  )
   // Synchronous reset on false->true keeps frame 1 at pointerEvents="none" and avoids Commit-1 onLayout races.
   const [travel, setTravel] = useState<number | null>(() =>
     shown ? (reducedMotion ? 1 : null) : 0
   )
   const generationRef = useRef(0)
   const fallbackRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  let activeMode = mode
   let activeTravel = shown ? travel : 0
   if (shown !== prevShown) {
-    activeTravel = shown ? (reducedMotion ? 1 : null) : 0
+    activeMode = shown ? (reducedMotion ? 'fade' : 'slide') : 'idle'
+    activeTravel = activeMode === 'fade' ? 1 : activeMode === 'slide' ? null : 0
     setPrevShown(shown)
+    setMode(activeMode)
     setTravel(activeTravel)
   }
   useLayoutEffect(() => {
@@ -236,7 +243,7 @@ function usePromptCardArrival(shown: boolean) {
       return
     }
     progress.setValue(0)
-    if (reducedMotion) {
+    if (activeMode === 'fade') {
       Animated.timing(progress, {
         toValue: 1,
         duration: REDUCED_ARRIVAL_MS,
@@ -261,10 +268,10 @@ function usePromptCardArrival(shown: boolean) {
       generationRef.current += 1
       progress.stopAnimation()
     }
-  }, [shown, reducedMotion, progress])
+  }, [shown, activeMode, progress])
   const onLayout = (event: LayoutChangeEvent) => {
     const height = event.nativeEvent.layout.height
-    if (!shown || reducedMotion || activeTravel !== null || height <= 0) {
+    if (!shown || activeMode !== 'slide' || activeTravel !== null || height <= 0) {
       return
     }
     clearTimeout(fallbackRef.current)
@@ -284,7 +291,7 @@ function usePromptCardArrival(shown: boolean) {
   const style =
     activeTravel === null
       ? { opacity: 0 }
-      : reducedMotion
+      : activeMode === 'fade'
         ? { opacity: progress }
         : {
             transform: [

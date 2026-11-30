@@ -52,10 +52,23 @@ export function useMobileNativeChatPromptSlot(
     composer.micActive === true ||
     composer.micProcessing === true
   const active = activeMobileNativeChatPrompt({ surfaceId: composer.sendSurfaceId, ...prompt })
-  const deferral = useMobilePromptTypingDeferral(active?.id ?? null, composerActive)
-  const collapsed: MobileNativeChatCollapsedPrompt | null =
-    prompt.collapsedPrompt ??
-    (deferral.deferred && active ? { title: active.title, expand: () => deferral.expand() } : null)
+  const deferral = useMobilePromptTypingDeferral(
+    active?.id ?? null,
+    composerActive && !prompt.collapsedPrompt
+  )
+  const promptDeferred = !prompt.collapsedPrompt && deferral.deferred && active !== null
+  const collapsed: MobileNativeChatCollapsedPrompt | null = prompt.collapsedPrompt
+    ? {
+        ...prompt.collapsedPrompt,
+        // Clear both controller collapse and local typing deferral on a single tap.
+        expand: () => {
+          deferral.expand()
+          prompt.collapsedPrompt?.expand()
+        }
+      }
+    : promptDeferred
+      ? { title: active.title, expand: () => deferral.expand() }
+      : null
   const promptShown = !collapsed && (prompt.ask ?? prompt.permission ?? prompt.question) != null
   const workerApproval = useMobileNativeChatWorkerApprovalSlot(
     chat.workerApprovals,
@@ -85,6 +98,7 @@ export function useMobileNativeChatPromptSlot(
   return {
     collapsed,
     promptShown,
+    promptDeferred,
     promptOwnsInput,
     workerApproval,
     notice: onCard ? chat.sendErrorMessage : null,
