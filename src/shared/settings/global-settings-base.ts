@@ -9,6 +9,7 @@ import type { BrowserLinkOpeningSettings } from '../browser/navigation/browser-l
 import type { BrowserPasswordsGlobalSettings } from '../browser/passwords/browser-passwords-types'
 import type { BrowserMemorySaverGlobalSettings } from '../browser/guest-lifecycle/browser-memory-saver'
 import type { BrowserUseGlobalSettings } from '../browser/browser-use-settings'
+import type { BrowserAnnotateStartToolGlobalSettings } from '../browser/element-grab/browser-annotate-start-tool'
 import type { PerfNoticeGlobalSettings } from '../perf-notices/perf-notice-settings'
 import type { ClaudeAccountSwitchSettings } from '../agent-accounts/claude/claude-account-switch-settings'
 import type { AntigravityAccountSwitchSettings } from '../agent-accounts/antigravity/antigravity-account-switch-settings'
@@ -89,6 +90,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   BrowserPasswordsGlobalSettings &
   BrowserMemorySaverGlobalSettings &
   BrowserUseGlobalSettings &
+  BrowserAnnotateStartToolGlobalSettings &
   PerfNoticeGlobalSettings &
   NestedWorkerDepthSettings &
   AgentWorkspaceTrustSettings &
