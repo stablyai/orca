@@ -16,6 +16,7 @@ import { isResourceSessionActivationKey } from '../session-actions/resource-sess
 import { ChatRows } from './resource-usage-chat-row'
 import { firstRuntimePaneTitle } from '../workspace-attribution/resource-session-labels'
 import { useAppStore } from '@/store/index'
+import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 
 type SessionRowProps = {
   session: UnifiedSessionRow
@@ -184,7 +185,7 @@ export const WorktreeRow = React.memo(function WorktreeRow({
   // Why: synthetic buckets (orphan/unattributed) have no sidebar target to reveal; real and SSH-resolved worktrees stay navigable.
   const isSynthetic =
     worktree.worktreeId === ORPHAN_WORKTREE_ID || worktree.repoId === UNATTRIBUTED_REPO_ID
-  const isNavigable = !isSynthetic
+  const isNavigable = !isSynthetic && !worktree.teammate
   // Why: Delete needs a sidebar worktree record; hidden for synthetic/SSH-only rows and the active worktree, but the row stays navigable.
   const showWorktreeActions = !isSynthetic && storeRecord !== null && !isActive
   const isMainWorktree = storeRecord?.isMainWorktree ?? false
@@ -233,6 +234,9 @@ export const WorktreeRow = React.memo(function WorktreeRow({
           className="flex-1 min-w-0 py-2 pr-2 pl-1 text-left flex items-center gap-1.5"
           disabled={!isNavigable}
         >
+          {worktree.teammate && (
+            <ConnectorAvatar avatarUrl={null} name={worktree.teammate.name} className="size-4" />
+          )}
           <span className="text-xs font-medium truncate">{rowLabel}</span>
           {/* Use execution-host evidence; missing samples also occur during local warm reattach. */}
           {worktree.isRemote && (

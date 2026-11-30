@@ -26462,8 +26462,12 @@
       "orca": "Orca",
       "agents": "Agentes",
       "otherTerminals": "Outros terminais",
-      "privateBytes": "Memória alocada pelo Orca, agentes e terminais"
-    }
+      "privateBytes": "Memória alocada pelo Orca, agentes e terminais",
+      "teammates": "Colegas"
+    },
+    "sharedWithTeammates": "Compartilhado com colegas",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "Força o encerramento do terminal de {{name}}. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito."
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",

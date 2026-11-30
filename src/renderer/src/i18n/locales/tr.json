@@ -26367,12 +26367,16 @@
       "orca": "Orca",
       "agents": "Ajanlar",
       "otherTerminals": "Diğer terminaller",
-      "privateBytes": "Orca, ajanlar ve terminaller için ayrılmış bellek"
+      "privateBytes": "Orca, ajanlar ve terminaller için ayrılmış bellek",
+      "teammates": "Takım arkadaşları"
     },
     "chatRow": {
       "tooltip": "{{agent}} sohbeti (altında çalışan işlemler dahil)"
     },
-    "sharedAgentProcesses": "Paylaşılan ajan işlemleri"
+    "sharedAgentProcesses": "Paylaşılan ajan işlemleri",
+    "sharedWithTeammates": "Takım arkadaşlarıyla paylaşılan",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "{{name}} adlı kişinin terminalini zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz."
   },
   "browserExtensions": {
     "permission": {

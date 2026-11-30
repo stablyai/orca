@@ -26201,8 +26201,12 @@
       "orca": "Orca",
       "agents": "Agenten",
       "otherTerminals": "Andere Terminals",
-      "privateBytes": "Von Orca, Agenten und Terminals belegt"
-    }
+      "privateBytes": "Von Orca, Agenten und Terminals belegt",
+      "teammates": "Teammitglieder"
+    },
+    "sharedWithTeammates": "Mit Teammitgliedern geteilt",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "Erzwingt das Beenden des Terminals von {{name}}. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden."
   },
   "browserExtensions": {
     "permission": {

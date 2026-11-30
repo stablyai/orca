@@ -1,15 +1,14 @@
-import { getAppEnvironment, type AppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
-  AppMemory,
   MemorySnapshot,
   SessionMemory,
   UsageValues,
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { listOwnerRegisteredPtys } from './pty-registry'
+import { partitionRegisteredPtys } from './pty-registry'
+import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
-import { getLocalDaemonPid } from './local-daemon-pid'
+import { bucketElectronMetrics } from './app-memory-buckets'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
@@ -18,7 +17,7 @@ import {
   listAgentProcessRoots,
   readAgentProcessChat
 } from './agent-process-registry'
-import type { ProcIndex, ProcRow } from './process-index'
+import type { ProcRow } from './process-index'
 import { recordPairedReplyParts } from './memory-snapshot-paired-reply'
 import {
   hasChatSeries,
@@ -63,73 +62,6 @@ export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise
   return inflight
 }
 
-type AppBucketsRaw = Omit<AppMemory, 'history'>
-
-function electronMetricMemoryBytes(
-  proc: ReturnType<AppEnvironment['getAppMetrics']>[number],
-  processIndex: ProcIndex
-): number {
-  const hostMemory = processIndex.byPid.get(proc.pid)?.memory
-  if (typeof hostMemory === 'number' && Number.isFinite(hostMemory) && hostMemory > 0) {
-    return hostMemory
-  }
-  // Prefer host RSS over shared macOS Electron mappings; retain Electron fallback for vanished processes.
-  return clampMemoryMetric(proc.memory?.workingSetSize) * 1024
-}
-
-function bucketElectronMetrics(processIndex: ProcIndex): AppBucketsRaw {
-  const main = { cpu: 0, memory: 0, privateMemory: 0 }
-  const renderer = { cpu: 0, memory: 0, privateMemory: 0 }
-  const other = { cpu: 0, memory: 0, privateMemory: 0 }
-
-  const electronPids = new Set<number>()
-  for (const proc of getAppEnvironment().getAppMetrics()) {
-    electronPids.add(proc.pid)
-    const cpu = clampMemoryMetric(proc.cpu?.percentCPUUsage)
-    const memoryBytes = electronMetricMemoryBytes(proc, processIndex)
-    // Electron does not report helper-process commit; reuse the host sweep.
-    const privateBytes = clampMemoryMetric(processIndex.byPid.get(proc.pid)?.privateMemory)
-
-    const type = (typeof proc.type === 'string' ? proc.type : '').toLowerCase()
-    let target = other
-    if (type === 'browser') {
-      target = main
-    } else if (type === 'renderer' || type === 'tab') {
-      target = renderer
-    }
-
-    target.cpu += cpu
-    target.memory += memoryBytes
-    target.privateMemory += privateBytes
-  }
-
-  // The terminal daemon is detached from Electron, so getAppMetrics omits it; its PTY children stay with their worktrees.
-  const daemonPid = getLocalDaemonPid()
-  const daemon = daemonPid === null ? undefined : processIndex.byPid.get(daemonPid)
-  if (daemon && !electronPids.has(daemon.pid)) {
-    other.cpu += daemon.cpu
-    other.memory += daemon.memory
-    other.privateMemory += clampMemoryMetric(daemon.privateMemory)
-  }
-
-  const usage = (bucket: typeof main): UsageValues => ({
-    cpu: bucket.cpu,
-    memory: bucket.memory,
-    ...optionalCommitField(processIndex.hasPrivateMemory, bucket.privateMemory)
-  })
-
-  return {
-    main: usage(main),
-    renderer: usage(renderer),
-    other: usage(other),
-    ...usage({
-      cpu: main.cpu + renderer.cpu + other.cpu,
-      memory: main.memory + renderer.memory + other.memory,
-      privateMemory: main.privateMemory + renderer.privateMemory + other.privateMemory
-    })
-  }
-}
-
 type RowTotals = { cpu: number; memory: number; privateMemory: number }
 
 function sumRows(rows: readonly ProcRow[]): RowTotals {
@@ -166,12 +98,18 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const { hasPrivateMemory } = processIndex
   const appBuckets = bucketElectronMetrics(processIndex)
   const claimed = new Set<number>()
-  const ptyTrees = claimPtyProcessTrees(processIndex, listOwnerRegisteredPtys(), claimed)
+  const registered = partitionRegisteredPtys()
+  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
     rows: claimProcessTree(processIndex, root.pid, claimed, true)
   }))
+  // Claimed last, so a process the owner's terminals or agents also reach stays theirs.
+  const teammates = new TeammateUsage(hasPrivateMemory)
+  for (const { pty, rows } of claimPtyProcessTrees(processIndex, registered.teammates, claimed)) {
+    teammates.addTerminal(pty, sumRows(rows))
+  }
 
   const orphan = createEmptyWorktreeMemoryBucket(
     ORPHAN_WORKTREE_ID,
@@ -246,9 +184,14 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   let hasChatOnlyRows = false
   let hasChats = false
   for (const { agentSessionId, rows } of agentTrees) {
-    const usage = usageOf(sumRows(rows), hasPrivateMemory)
-    addUsage(agents, usage)
+    const rowTotals = sumRows(rows)
     const chat = agentSessionId === null ? null : readAgentProcessChat(agentSessionId)
+    // A teammate's chat in a shared Home is theirs, never the owner's Home row or Agents figure.
+    if (agentSessionId !== null && chat && teammates.takeChat(agentSessionId, chat, rowTotals)) {
+      continue
+    }
+    const usage = usageOf(rowTotals, hasPrivateMemory)
+    addUsage(agents, usage)
     if (agentSessionId !== null && chat) {
       const bucket = bucketFor(chat.worktreeId)
       if (bucket.sessions.length === 0) {
@@ -278,6 +221,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
   pushAppMemoryHistory(appBuckets.memory, now)
+  const teammateRows = teammates.finish(registered.teammates, () => store.getBots?.() ?? [], now)
+  // Teammates' usage counts in every total, as the owner's terminals do.
+  addUsage(terminals, teammates.totals)
   const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
 
   // Without chats or a chat series still drawn, every row draws its terminal history, as it always did.
@@ -302,6 +248,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     app: { ...appBuckets, history: readAppMemoryHistory() },
     worktrees,
     ...(asPaired ? {} : { agentProcesses }),
+    ...(teammateRows ? { teammates: teammateRows } : {}),
     host,
     processMemoryMetric: processIndex.memoryMetric,
     ...snapshotCommitFields(

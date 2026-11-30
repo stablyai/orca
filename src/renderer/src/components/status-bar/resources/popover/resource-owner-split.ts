@@ -13,6 +13,8 @@ export type ResourceOwnerSplit = {
   orca: ResourceOwnerUsage
   agents: ResourceOwnerUsage
   yourProcesses: ResourceOwnerUsage
+  /** Teammates' terminals and chats on this machine; absent when none runs here. */
+  teammates?: ResourceOwnerUsage
 }
 
 type DaemonSessionFacts = Pick<PtyListedSession, 'id' | 'paneKey' | 'agentOwnership'>
@@ -38,7 +40,10 @@ export function splitSnapshotByOwner(
       ;(isAgent ? agents : yourProcesses).memory += session.memory
     }
   }
-  return { orca: { memory: snapshot.app.memory }, agents, yourProcesses }
+  const split = { orca: { memory: snapshot.app.memory }, agents, yourProcesses }
+  return snapshot.teammates
+    ? { ...split, teammates: { memory: snapshot.teammates.reduce((sum, t) => sum + t.memory, 0) } }
+    : split
 }
 
 /** Agent processes no listed chat row accounts for, such as a server several chats share. */

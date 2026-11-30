@@ -36,6 +36,8 @@ export type SessionMemory = UsageValues & {
   sessionId: string
   paneKey: string | null
   pid: number
+  /** A teammate's terminal's name, which this computer's tabs don't hold; absent for every other. */
+  label?: string
 }
 
 /** A chat agent's process tree (its CLI and the processes running under it), in its workspace. */
@@ -60,6 +62,19 @@ export type WorktreeMemory = UsageValues & {
   history: number[]
 }
 
+/** A teammate's terminals and chats running on this computer in a shared workspace, one per teammate.
+ *  Ids are opaque: a teammate's own workspace key never leaves main. */
+export type TeammateMemory = UsageValues & {
+  /** The teammate's Orca account. */
+  teammateId: string
+  /** As their share row names them (name, else email). */
+  name: string
+  /** `sessionId` is an opaque handle `pty:kill` accepts; `paneKey` is always null. */
+  sessions: SessionMemory[]
+  chats?: ChatAgentMemory[]
+  history: number[]
+}
+
 export type HostMemory = {
   totalMemory: number
   /** Immediately free memory reported by Node's host API. */
@@ -79,12 +94,15 @@ export type MemorySnapshot = {
   worktrees: WorktreeMemory[]
   /** Every agent process outside terminals, including the chats listed under worktrees; absent from older hosts. */
   agentProcesses?: UsageValues
+  /** Teammates' usage on this computer, counted in no worktree, app or agentProcesses figure; absent
+   *  when no teammate has anything running here. */
+  teammates?: TeammateMemory[]
   host: HostMemory
   /** Per-process byte metric used by app, session, worktree, history, and totalMemory values. */
   processMemoryMetric: ProcessMemoryMetric
   /** Committed-byte metric; absent on older hosts or unsupported captures means unknown, never zero. */
   processCommitMetric?: ProcessCommitMetric
-  /** Sum of app + agent processes + all tracked worktree sessions. Percent of a single core, so may exceed 100 on multi-core machines. */
+  /** Sum of app + agent processes + all tracked worktree sessions + teammates. Percent of a single core, so may exceed 100 on multi-core machines. */
   totalCpu: number
   /** Sum of per-process samples. With rss/working-set, shared pages may repeat, so this can exceed host.totalMemory. */
   totalMemory: number

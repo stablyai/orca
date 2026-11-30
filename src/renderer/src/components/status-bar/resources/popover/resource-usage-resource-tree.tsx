@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeMap } from '../../../../store/slices/worktrees/listing/use-worktree-catalog'
 import type {
@@ -237,3 +237,51 @@ export function ResourceTree({
     </RuntimePaneTitlesProvider>
   )
 }
+
+/** Teammates' groups on this machine, after the owner's projects: a people header with no totals or
+ *  chevron, so it never reads as a project, then each teammate drawn as the owner's own rows are. */
+export function TeammateSection({
+  teammates,
+  sortOption,
+  collapsedWorktrees,
+  toggleWorktree,
+  onKillSession,
+  onOpenChat
+}: {
+  teammates: UnifiedWorktreeRow[]
+  sortOption: SortOption
+  collapsedWorktrees: Set<string>
+  toggleWorktree: (worktreeId: string) => void
+  onKillSession: (session: UnifiedSessionRow) => void
+  onOpenChat: (worktreeId: string, agentSessionId: string, runtimeHostId?: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const sorted = useMemo(() => sortWorktrees(teammates, sortOption), [teammates, sortOption])
+  return (
+    <div className="border-t border-border">
+      <div className="flex items-center gap-1.5 px-3 pt-2.5 pb-1 text-xs text-muted-foreground">
+        <Users className="size-3.5 shrink-0" aria-hidden />
+        <span className="truncate">
+          {t('resourceManager.sharedWithTeammates', 'Shared with teammates')}
+        </span>
+      </div>
+      {sorted.map((teammate) => (
+        <WorktreeRow
+          key={teammate.worktreeId}
+          worktree={teammate}
+          storeRecord={null}
+          isActive={false}
+          isCollapsed={collapsedWorktrees.has(teammate.worktreeId)}
+          onToggle={toggleWorktree}
+          onNavigate={IGNORE}
+          onDelete={IGNORE}
+          onKillSession={onKillSession}
+          navigateToTab={IGNORE}
+          onOpenChat={onOpenChat}
+        />
+      ))}
+    </div>
+  )
+}
+
+const IGNORE = (): void => {}

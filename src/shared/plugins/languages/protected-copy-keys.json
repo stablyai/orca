@@ -1556,6 +1556,7 @@
     "rendererRecovery.stalledMessage",
     "rendererRecovery.title",
     "rendererRecovery.tryAgain",
+    "resourceManager.killTeammateTerminal",
     "runtimeRpc.startupFailure.continueButton",
     "runtimeRpc.startupFailure.detail",
     "runtimeRpc.startupFailure.guidance.addressInUse",

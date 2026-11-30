@@ -33,6 +33,8 @@ export type UnifiedSessionRow = {
   hasLocalSamples: boolean
   /** Sampled on a paired server; this client cannot end it. */
   readOnly?: true
+  /** A teammate's terminal on this machine, named for its End confirm. */
+  teammateName?: string
 }
 
 export type UnifiedWorktreeRow = {
@@ -56,6 +58,8 @@ export type UnifiedWorktreeRow = {
   /** Chat agents the sampling machine attributed to this workspace; absent when it has none. */
   chats?: readonly ChatAgentMemory[]
   browsers: BrowserWorkspace[]
+  /** A teammate's group on this machine rather than a workspace: avatar and name, no navigation. */
+  teammate?: { name: string }
 }
 
 export type UnifiedProjectGroup = {

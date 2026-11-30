@@ -25796,8 +25796,12 @@
       "orca": "Orca",
       "agents": "Agentes",
       "otherTerminals": "Otros terminales",
-      "privateBytes": "Memoria comprometida por Orca, los agentes y los terminales"
-    }
+      "privateBytes": "Memoria comprometida por Orca, los agentes y los terminales",
+      "teammates": "Compañeros"
+    },
+    "sharedWithTeammates": "Compartido con compañeros",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "Fuerza el cierre del terminal de {{name}}. Cualquier trabajo sin guardar en el panel se perderá. Esto no se puede deshacer."
   },
   "csv": {
     "detectingDelimiter": "Detectando delimitador…",
