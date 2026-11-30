@@ -41,8 +41,9 @@ export type ProjectSectionModel = {
 export type ProjectGroupingIndex = {
   projectById: Map<string, ProjectSectionProject>
   setupByRepoId: Map<string, ProjectSectionSetup>
-  /** Every setup per repo id (one id can sit on several hosts); filled only with grouping settings. */
-  setupsByRepoId: Map<string, ProjectSectionSetup[]>
+  setups: readonly ProjectSectionSetup[]
+  /** Every setup per repo id (one id can sit on several hosts); built on first configured lookup. */
+  setupsByRepoId?: Map<string, ProjectSectionSetup[]>
   groupingSettings: ProjectGroupingSettings | undefined
   /** Surfaces holding 2+ clones; only read for checkouts with no resolved mode. */
   legacySplitSurfaceKeys: Set<string>
@@ -139,25 +140,13 @@ export function buildProjectGroupingIndex(
     projectById.set(projects[i].id, projects[i])
   }
   const setupByRepoId = new Map<string, ProjectSectionSetup>()
-  const setupsByRepoId = new Map<string, ProjectSectionSetup[]>()
   for (let i = 0; i < projectHostSetups.length; i += 1) {
-    const setup = projectHostSetups[i]
-    setupByRepoId.set(setup.repoId, setup)
-    // Only grouping settings read every registration of a repo id.
-    if (!groupingSettings) {
-      continue
-    }
-    const sameRepo = setupsByRepoId.get(setup.repoId)
-    if (sameRepo) {
-      sameRepo.push(setup)
-    } else {
-      setupsByRepoId.set(setup.repoId, [setup])
-    }
+    setupByRepoId.set(projectHostSetups[i].repoId, projectHostSetups[i])
   }
-  const index = {
+  const index: ProjectGroupingIndex = {
     projectById,
     setupByRepoId,
-    setupsByRepoId,
+    setups: projectHostSetups,
     groupingSettings,
     legacySplitSurfaceKeys
   }
@@ -184,6 +173,23 @@ export function isCheckoutScopedProjectSetup(
   )
 }
 
+function getSetupsByRepoId(projectIndex: ProjectGroupingIndex): Map<string, ProjectSectionSetup[]> {
+  if (projectIndex.setupsByRepoId) {
+    return projectIndex.setupsByRepoId
+  }
+  const setupsByRepoId = new Map<string, ProjectSectionSetup[]>()
+  for (const setup of projectIndex.setups) {
+    const sameRepo = setupsByRepoId.get(setup.repoId)
+    if (sameRepo) {
+      sameRepo.push(setup)
+    } else {
+      setupsByRepoId.set(setup.repoId, [setup])
+    }
+  }
+  projectIndex.setupsByRepoId = setupsByRepoId
+  return setupsByRepoId
+}
+
 // Why: with settings, split a repo id when any of its setups is (as Settings does); unset keeps main's per-registration answer.
 function isCheckoutScopedRepo(
   repoId: string,
@@ -193,7 +199,7 @@ function isCheckoutScopedRepo(
   if (!projectIndex.groupingSettings) {
     return isCheckoutScopedProjectSetup(setup, projectIndex)
   }
-  return (projectIndex.setupsByRepoId.get(repoId) ?? [setup]).some((candidate) =>
+  return (getSetupsByRepoId(projectIndex).get(repoId) ?? [setup]).some((candidate) =>
     isCheckoutScopedProjectSetup(candidate, projectIndex)
   )
 }
