@@ -102,13 +102,24 @@ it('runs a night of due tidy-ups a few at a time, and every one ends (#52673)', 
   }
 })
 
-it('moves a waiting run to the front when its bot is told to tidy now', async () => {
+it('moves a waiting run to the front when its bot is told to tidy now, with its new chats', async () => {
   const { states, ends, deps } = rig(5)
+  let clock = NIGHT
+  deps.now = () => clock
+  const prompts: string[] = []
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => (prompts.push(input.text), start(bot, input))
+  const said = ['remember this']
+  deps.newChats = async () => [
+    { title: null, lines: said.map((text) => ({ by: 'owner' as const, text })) }
+  ]
   const runner = new BotTidyUpRunner(deps)
   await runner.tick()
   await settle()
   const started = (botId: string) => tidyUpState(states.get(botId) ?? {}).runs.length > 0
   expect(['bot-0', 'bot-1', 'bot-2', 'bot-3', 'bot-4'].filter(started)).toEqual(['bot-0', 'bot-1'])
+  clock += 60_000
+  said.push('my sister is called Ines')
   expect(runner.tidyNow('bot-4')).toEqual({ started: true })
   const [sessionId, end] = [...ends.entries()][0]
   ends.delete(sessionId)
@@ -117,6 +128,7 @@ it('moves a waiting run to the front when its bot is told to tidy now', async ()
   await settle()
   expect(started('bot-4')).toBe(true)
   expect(started('bot-2')).toBe(false)
+  expect(prompts.at(-1)).toContain('my sister is called Ines')
 })
 
 it('frees the slots of runs whose memory reads never settle (#52673)', async () => {

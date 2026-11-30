@@ -9,12 +9,10 @@ import { tidyUpSupported, type Bot } from '../../shared/bot-types'
 import { botTidyUp, tidyUpChangeCount, type TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
 import {
   type BackgroundRunWatch,
-  awaitRunEnd,
   stopIfKept,
   runGate,
   type RunStart,
   startWithinLimit,
-  turnFailed,
   watchBackgroundRun
 } from './bot-background-run'
 import { failedLooksInARow, LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
@@ -41,7 +39,8 @@ import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
 import { BotTidyUpSlots, freeSlotPastLimit } from './bot-tidy-up-slots'
 
-type Failed = { error: string; alerted: boolean; asleep?: boolean }
+import { type TidyUpFailed as Failed, tidyUpReply } from './bot-memory-tidy-up-reply'
+
 type Ended = Failed | { through: number }
 const TIDY_UP_ASLEEP: Failed = { error: TIDY_UP_FAILURES.asleep, alerted: false, asleep: true }
 
@@ -170,7 +169,7 @@ export class BotTidyUpRunner {
     let historyRows: BotMemoryHistoryRow[] = []
     let startedAt = this.deps.now()
     /** Its chats are read up to here, so a wait for a slot never skips chats spoken during it. */
-    const readAt = startedAt
+    let readAt = startedAt
     let chatCount = 0
     let releaseSlot: (() => void) | undefined
     try {
@@ -181,17 +180,23 @@ export class BotTidyUpRunner {
       if (at.through === undefined && at.firstFrom === undefined) {
         this.change(bot.id, (state) => ({ ...state, firstFrom: readFrom }))
       }
-      const chats = await this.deps.newChats(bot, readFrom).catch((error: unknown) => {
-        console.warn('[bots] tidy-up could not read its chats', error)
-        return null
-      })
+      const readChats = () =>
+        this.deps.newChats(bot, readFrom).catch((error: unknown) => {
+          console.warn('[bots] tidy-up could not read its chats', error)
+          return null
+        })
+      /** Ends a run that began but could not go on, saying why. */
+      const stop = (error: string): void => {
+        this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
+        begun = true
+        ended = { error, alerted: false }
+      }
+      let chats = await readChats()
       // Unread chats are never skipped: the watermark stays, and a scheduled run tries again on a
       // later tick. Tidy now says why it stopped.
       if (chats === null) {
         if (by === 'now') {
-          this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
-          begun = true
-          ended = { error: TIDY_UP_FAILURES.unreadChats, alerted: false }
+          stop(TIDY_UP_FAILURES.unreadChats)
         }
         return
       }
@@ -223,12 +228,18 @@ export class BotTidyUpRunner {
       ) {
         return
       }
+      // A Tidy now that waited reads again, so chats spoken while it waited are in it.
+      if (waiting.now && this.deps.now() > readAt) {
+        readAt = this.deps.now()
+        chats = await readChats()
+        if (chats === null) {
+          return stop(TIDY_UP_FAILURES.unreadChats)
+        }
+        chatCount = chats.length
+      }
       // A pilot bot never falls back to the whole-file reply: it waits until its file fits.
       if (pilot && !memoryFitsOps(memory)) {
-        this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
-        begun = true
-        ended = { error: TIDY_UP_FAILURES.notListLines, alerted: false }
-        return
+        return stop(TIDY_UP_FAILURES.notListLines)
       }
       startedAt = this.deps.now()
       const today = botMemoryDate(new Date(startedAt))
@@ -262,7 +273,7 @@ export class BotTidyUpRunner {
         TIDY_UP_RUN_LIMIT_MS
       )
       gate.attach(start)
-      const reply = await this.reply(watch, sessionId, start)
+      const reply = await tidyUpReply(watch, this.deps, sessionId, start)
       const outcome =
         'error' in reply
           ? reply
@@ -333,21 +344,6 @@ export class BotTidyUpRunner {
   /** The bot as its settings are now, since the owner may turn Tidy-up off and on during a run. */
   private current(bot: Bot): Bot {
     return this.deps.bots().find((entry) => entry.id === bot.id) ?? bot
-  }
-
-  /** The run's last message, or why there is none. */
-  private async reply(
-    watch: BackgroundRunWatch,
-    sessionId: string,
-    start: RunStart
-  ): Promise<{ text: string } | Failed> {
-    const ended = await awaitRunEnd(watch, this.deps, sessionId, start)
-    if (ended !== 'timed_out' && 'outcome' in ended && ended.outcome === 'success') {
-      return { text: ended.message }
-    }
-    return ended === 'timed_out'
-      ? { error: TIDY_UP_FAILURES.timedOut, alerted: false }
-      : { error: TIDY_UP_FAILURES.unfinished, alerted: turnFailed(ended) }
   }
 }
 
