@@ -109,6 +109,52 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     expect(db.db.prepare('SELECT COUNT(*) AS count FROM messages').get()).toEqual({ count: 1 })
   })
 
+  it('clears the note when the dispatch settles, by worker_done or by failure', async () => {
+    const state = harness.setup()
+    const { db, runtime, ctx } = state
+    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+      handle === WORKER_HANDLE
+        ? WORKER_PANE
+        : handle === OTHER_WORKER_HANDLE
+          ? OTHER_WORKER_PANE
+          : null
+    )
+    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const done = startSupervisedWorker(state, WORKER_HANDLE, WORKER_PANE, 'Task A')
+    const failed = startSupervisedWorker(state, OTHER_WORKER_HANDLE, OTHER_WORKER_PANE, 'Task B')
+    for (const handle of [WORKER_HANDLE, OTHER_WORKER_HANDLE]) {
+      await harness.call(
+        'orchestration.taskUpdate',
+        { callerTerminalHandle: handle, note: 'running checks' },
+        ctx
+      )
+    }
+
+    await harness.call(
+      'orchestration.send',
+      {
+        from: WORKER_HANDLE,
+        type: 'worker_done',
+        subject: 'Done',
+        body: 'Finished task A.',
+        payload: JSON.stringify({
+          taskId: done.task.id,
+          dispatchId: done.dispatch.id,
+          outcome: 'succeeded'
+        })
+      },
+      ctx
+    )
+    db.failDispatch(failed.dispatch.id, 'process exited', { workerProcessExited: true })
+
+    for (const { dispatch } of [done, failed]) {
+      expect(db.getDispatchContextById(dispatch.id)).toMatchObject({
+        progress_note: null,
+        progress_updated_at: null
+      })
+    }
+  })
+
   it('allows a coordinator to complete a task it dispatched to itself, refuses coordinator --note, and enforces worker ownership and bounds', async () => {
     const state = harness.setup()
     const { db, runtime, ctx } = state

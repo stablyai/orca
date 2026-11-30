@@ -118,7 +118,7 @@ export function writeProfileStateDomains(
     rejectPatch()
   }
 
-  // Split session domains as stored once this commits, for the writer's next patch.
+  // Patched domains as stored once this commits, for the writer's next patch.
   const committed = new Map<string, CommittedPartsTree>()
   const result = withProfileStateWriteTransaction(db, () => {
     committed.clear()
@@ -322,7 +322,7 @@ export function writeProfileStateDomains(
       changedDomains: [...updates, ...partsUpdates].map(({ domain }) => domain)
     }
   })
-  // Whole session writes are cached too, so the next patch doesn't re-read what was just written.
-  patching?.remember(db, committed)
+  // Whole writes are cached too, so the next patch doesn't re-read what was just written.
+  patching?.remember(db, committed, new Set(result.changedDomains))
   return result
 }

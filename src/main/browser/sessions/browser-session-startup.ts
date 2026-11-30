@@ -1,13 +1,15 @@
 import { browserSessionRegistry } from './profiles/browser-session-registry'
 import type { BrowserSessionRegistryProfileOptions } from './profiles/browser-session-registry'
 // Initialize route registries and ownership probes before profile startup.
-import '../routing/sessions/browser-route-session-runtime'
+import { browserRouteSessionRegistry } from '../routing/sessions/browser-route-session-runtime'
+import { localSshBrowserPartitionForSession } from '../routing/local-host-partitions/local-ssh-browser-partitions'
+import { setBrowserSessionClassifier } from '../../host/electron-app-environment'
 import { configureBrowserRoutePartitionBindingsForOrcaProfile } from '../routing/partitions/browser-route-partition-binding-runtime'
 import { configureBrowserSitePermissionStore } from '../site-settings/permissions/browser-site-permission-store'
 import { configureBrowserSiteDisplayStore } from '../site-settings/display/browser-site-display-store'
 import { configureBrowserExtensionProfileDataDirectory } from '../extensions/profile-storage/browser-extension-profile-data-directory'
 import { configurePairedRuntimeBrowserClientHostsForOrcaProfile } from '../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
-import { configureBrowserPasswordVaults } from '../../browser-passwords/browser-password-vaults'
+import { configureBrowserPasswordVaults } from '../../browser-passwords/browser-password-vault-directory'
 import { configureBrowserSessionCookieSnapshots } from '../cookies/session-restore/browser-session-cookie-snapshot-file'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { listenForBrowserPasskeyRequests } from '../webauthn/browser-passkey-requests'
@@ -55,6 +57,12 @@ export async function initializeBrowserSessionsForApp(
   // Replay cookies before Chromium opens the live DB via session.fromPartition.
   await browserSessionRegistry.applyPendingCookieImport()
   profilesRead = browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
+  setBrowserSessionClassifier(
+    (candidate) =>
+      browserSessionRegistry.profileIdForSession(candidate) !== null ||
+      browserRouteSessionRegistry.getPartitionForSession(candidate) !== null ||
+      localSshBrowserPartitionForSession(candidate) !== null
+  )
   initialized = true
 }
 

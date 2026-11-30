@@ -3,8 +3,11 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
-import type { WorkerDockSnapshot } from '../../../../../../shared/orchestration/dock/worker-dock'
-import { openWorkerDockRow } from './dock/worker-dock-open'
+import type {
+  WorkerDockElsewhereEntry,
+  WorkerDockSnapshot
+} from '../../../../../../shared/orchestration/dock/worker-dock'
+import { openWorkerDockElsewhere, openWorkerDockRow } from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
 import { WorkerDockFeedLossesContext, workerDockStopBlock } from './dock/worker-dock-stop-check'
 import {
@@ -20,6 +23,8 @@ import {
 import { pairedHostClientCapabilities } from '@/runtime/rpc/targets/paired-host-client-capabilities'
 import { NativeChatBackgroundTasksStatus } from './NativeChatBackgroundTasksStatus'
 import { NativeChatCrewBackgroundTasksStatus } from './NativeChatCrewBackgroundTasksStatus'
+import { workerDockOpenerPane } from './dock/worker-dock-focus-return'
+import { structuredReadOwnerKey } from '../../session/structured/read/structured-agent-session-read-owner-registry'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import { useStructuredSessionChildRowContext } from './use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from './use-structured-session-task-stop'
@@ -161,9 +166,24 @@ export function NativeChatStructuredSessionStatus(props: {
   const [providerDetails, setProviderDetails] = useState<{
     row: WorkerDockRowView
     opener: HTMLElement
+    /** The session and host it was opened for; another one closes it. */
+    owner: string
+    pane: Element | null
   } | null>(null)
+  const detailsOwner = structuredReadOwnerKey(props.sessionId, target)
+  // Another session or host closes the dialog during render, so it never shows the old one's text.
+  if (providerDetails && providerDetails.owner !== detailsOwner) {
+    setProviderDetails(null)
+  }
+  const shownDetails = providerDetails?.owner === detailsOwner ? providerDetails : null
   const workerOpen = useCallback(
     (row: WorkerDockRowView) => openWorkerDockRow(row, target),
+    [target]
+  )
+  // Other chats rows are read-only counts; with the feed lost they could be stale, so none show.
+  const elsewhere = feed.available ? feed.snapshot?.elsewhere : undefined
+  const elsewhereOpen = useCallback(
+    (entry: WorkerDockElsewhereEntry) => openWorkerDockElsewhere(entry, target),
     [target]
   )
   // Read live when a Stop or its Retry is sent, never from rows a held press kept on screen.
@@ -224,6 +244,8 @@ export function NativeChatStructuredSessionStatus(props: {
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
         loadWindow={feed.loadWindow}
+        elsewhere={elsewhere}
+        onOpenElsewhere={elsewhereOpen}
         incomplete={backgroundTasks.incomplete}
         unavailable={!feed.available}
         tasks={backgroundTasks.tasks}
@@ -243,13 +265,21 @@ export function NativeChatStructuredSessionStatus(props: {
         onStop={stop.onStop}
         currentAgentId={props.currentAgentId ?? null}
         onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
-        onShowProviderDetails={(row, opener) => setProviderDetails({ row, opener })}
+        onShowProviderDetails={(row, opener) =>
+          setProviderDetails({
+            row,
+            opener,
+            owner: detailsOwner,
+            pane: workerDockOpenerPane(opener)
+          })
+        }
       />
-      {providerDetails ? (
+      {shownDetails ? (
         <Suspense fallback={null}>
           <WorkerDockProviderDetailsDialog
-            row={providerDetails.row}
-            opener={providerDetails.opener}
+            row={shownDetails.row}
+            opener={shownDetails.opener}
+            openerPane={shownDetails.pane}
             sessionId={props.sessionId}
             target={target}
             onClose={() => setProviderDetails(null)}
