@@ -9,6 +9,7 @@ export type WorkerThreadChildSpec = {
   env?: Record<string, string | undefined>
   envPreset?: WorkerChildEnvPreset
   terminationBarrier?: true
+  inProcessOnly?: boolean
 }
 
 export type WorkerThreadProviderOwnerSpec = {

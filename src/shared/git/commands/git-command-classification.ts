@@ -48,6 +48,7 @@ const BRANCH_MUTATION_FLAGS = new Set([
   '--force',
   '--move',
   '--no-create-reflog',
+  '--no-list',
   '--no-track',
   '--recurse-submodules',
   '--set-upstream-to',
@@ -55,6 +56,16 @@ const BRANCH_MUTATION_FLAGS = new Set([
   '--unset-upstream'
 ])
 const BRANCH_MUTATION_SHORT_FLAGS = new Set(['c', 'C', 'd', 'D', 'f', 'm', 'M', 't', 'u'])
+const CONFIG_MUTATION_FLAGS = new Set([
+  '--add',
+  '--edit',
+  '--no-list',
+  '--remove-section',
+  '--rename-section',
+  '--replace-all',
+  '--unset',
+  '--unset-all'
+])
 
 function hasBranchMutationFlag(args: readonly string[]): boolean {
   return args.some((arg) => {
@@ -129,6 +140,15 @@ export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
   }
 
   if (subcommand === 'branch' && hasBranchMutationFlag(rest)) {
+    return false
+  }
+  if (
+    subcommand === 'config' &&
+    rest.some((arg) => {
+      const flag = arg.split('=')[0]
+      return CONFIG_MUTATION_FLAGS.has(flag) || flag === '-e'
+    })
+  ) {
     return false
   }
 

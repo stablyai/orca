@@ -41,12 +41,10 @@ function isRequestType(
   message: unknown,
   type: WorkerThreadChildRequest['type']
 ): message is WorkerThreadChildRequest {
-  return (
-    typeof message === 'object' &&
-    message !== null &&
-    'type' in message &&
-    message.type === type
-  )
+  if (typeof message !== 'object' || message === null || !('type' in message)) {
+    return false
+  }
+  return message.type === type
 }
 
 function isSyncEnvMessage(
@@ -91,12 +89,18 @@ describe('child process host routing', () => {
     expect(usesReadOnlyGitHost({ program: 'git', args: ['checkout', 'main'] })).toBe(false)
     expect(usesReadOnlyGitHost({ program: 'git', args: ['rebase', 'origin/main'] })).toBe(false)
     expect(usesReadOnlyGitHost({ program: 'git', args: ['branch', '-D', 'old'] })).toBe(false)
+    expect(
+      usesReadOnlyGitHost({ program: 'git', args: ['branch', '--list', '--no-list', 'new-branch'] })
+    ).toBe(false)
     expect(usesReadOnlyGitHost({ program: 'git', args: ['config', 'user.name', 'x'] })).toBe(false)
+    expect(
+      usesReadOnlyGitHost({ program: 'git', args: ['config', '--list', '--unset', 'user.name'] })
+    ).toBe(false)
     expect(usesReadOnlyGitHost({ program: 'git', args: ['push', 'origin', 'main'] })).toBe(false)
     expect(usesReadOnlyGitHost({ program: 'git', args: ['ls-remote', 'origin'] })).toBe(false)
     expect(usesReadOnlyGitHost({ program: 'gh', args: ['pr', 'view'] })).toBe(false)
     expect(
-      usesReadOnlyGitHost({ program: 'git', args: ['status'], terminationBarrier: true })
+      usesReadOnlyGitHost({ program: 'git', args: ['status'], inProcessOnly: true })
     ).toBe(false)
 
     const inProcessWorkers: FakeWorkerTransport[] = []
@@ -118,12 +122,17 @@ describe('child process host routing', () => {
     )
 
     router.spawn({ program: 'git', args: ['commit', '-m', 'x'] })
-    router.spawn({ program: 'git', args: ['status'], terminationBarrier: true })
+    router.spawn({ program: 'git', args: ['status'], inProcessOnly: true })
     expect(hostedWorkers).toHaveLength(0)
     expect(inProcessWorkers).toHaveLength(1)
     expect(inProcessWorkers[0].sent.filter((m) => isRequestType(m, 'spawn'))).toHaveLength(2)
 
-    router.spawn({ program: 'git', args: ['-C', '/repo', '--no-optional-locks', 'status'] })
+    // POSIX read-only Git uses ownedPosixGroup (terminationBarrier: true) without a mutation fence and routes to the host.
+    router.spawn({
+      program: 'git',
+      args: ['-C', '/repo', '--no-optional-locks', 'status'],
+      terminationBarrier: true
+    })
     expect(hostedWorkers).toHaveLength(1)
     expect(hostedWorkers[0].sent.filter((m) => isRequestType(m, 'spawn'))).toHaveLength(1)
   })

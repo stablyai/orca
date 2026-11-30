@@ -139,11 +139,14 @@ export function execFileCapture(
       onAbort()
     }
 
+    const inProcessOnly =
+      Boolean(options.onChildTerminated) && options.workerLossEndsLifetime !== true
+
     const launch = async (): Promise<void> => {
       try {
         useWorker = await capturesOnWorker(command, args, {
           ...options,
-          ownedPosixGroup
+          inProcessOnly
         })
         if (settled) {
           return
@@ -214,6 +217,7 @@ export function execFileCapture(
           // Main's error text per platform; a Windows overflow ends the whole tree, or a hook holding the pipe blocks close.
           const workerOptions = {
             ...captureOptions,
+            ...(inProcessOnly ? { inProcessOnly: true } : {}),
             ...(options.env === undefined && options.envPreset !== undefined
               ? { envPreset: options.envPreset }
               : {}),

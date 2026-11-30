@@ -73,6 +73,7 @@ type CaptureOptions = {
   encoding?: string | null
   maxBuffer: number
   ownedPosixGroup?: boolean
+  inProcessOnly?: boolean
   errorCommand?: string
   onOverflow?: (error: Error) => void
   onError?: (error: Error) => void
@@ -89,12 +90,12 @@ type CaptureCallback = (
 export async function capturesOnWorker(
   command: string,
   args: readonly string[],
-  options: { canStart?: () => boolean; spawnOnWorkerThread?: boolean; ownedPosixGroup?: boolean }
+  options: { canStart?: () => boolean; spawnOnWorkerThread?: boolean; inProcessOnly?: boolean }
 ): Promise<boolean> {
   const route = {
     program: command,
     args,
-    ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
+    ...(options.inProcessOnly ? { inProcessOnly: true } : {})
   }
   if (process.platform === 'win32') {
     return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady(route)
@@ -141,7 +142,8 @@ export function workerExecFile(
       ...(options.env === undefined && options.envPreset !== undefined
         ? { envPreset: options.envPreset }
         : {}),
-      ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
+      ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {}),
+      ...(options.inProcessOnly ? { inProcessOnly: true } : {})
     })
   )
 }

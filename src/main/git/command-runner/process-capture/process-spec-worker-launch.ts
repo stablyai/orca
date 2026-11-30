@@ -37,7 +37,11 @@ export function launchProcessSpecOnWindowsWorker(
   lifetimeEndsOnLoss = false,
   outputCapture: 'head' | 'tail' = 'head'
 ): LaunchedProcess | null {
-  if (process.platform !== 'win32' || !canSpawnOnWorkerThread(spec)) {
+  const inProcessOnly = !lifetimeEndsOnLoss || Boolean(spec.terminationBarrier)
+  if (
+    process.platform !== 'win32' ||
+    !canSpawnOnWorkerThread({ program: spec.program, args: spec.args, inProcessOnly })
+  ) {
     return null
   }
   return launchProcessSpecOnWorker(
@@ -45,7 +49,8 @@ export function launchProcessSpecOnWindowsWorker(
     onWorkerLost,
     onTerminated,
     lifetimeEndsOnLoss,
-    outputCapture
+    outputCapture,
+    inProcessOnly
   )
 }
 
@@ -65,11 +70,11 @@ export function launchPlainProcessSpecOnPosixWorker(
     process.platform === 'win32' ||
     unsupportedBarrier ||
     spec.onChildTerminated ||
-    !spawnWorkerReadyNow(spec)
+    !spawnWorkerReadyNow({ program: spec.program, args: spec.args })
   ) {
     return null
   }
-  return launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture)
+  return launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture, false)
 }
 
 function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
@@ -146,7 +151,8 @@ function launchProcessSpecOnWorker(
   onWorkerLost: (() => void) | undefined,
   onTerminated: () => void,
   lifetimeEndsOnLoss: boolean,
-  outputCapture: 'head' | 'tail'
+  outputCapture: 'head' | 'tail',
+  inProcessOnly: boolean
 ): LaunchedProcess | null {
   if (!isPlainPiped(spec)) {
     return null
@@ -159,7 +165,8 @@ function launchProcessSpecOnWorker(
     args,
     cwd: spec.cwd,
     ...(spec.env !== undefined ? { env: spec.env } : {}),
-    ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
+    ...(ownedPosixGroup ? { terminationBarrier: true as const } : {}),
+    ...(inProcessOnly ? { inProcessOnly: true } : {})
   })
   recordSubprocessSpawn(spec.program, args, performance.now() - startedAt)
   // Only discard past the cap for head-captured streams with no full-stream observer.

@@ -8,7 +8,7 @@ import type { WorkerThreadChildProcess } from './worker-thread-child-stdin'
 export type WorkerRouteSpec = {
   program: string
   args?: readonly string[]
-  terminationBarrier?: unknown
+  inProcessOnly?: boolean
 }
 
 export type ChildProcessPool = {
@@ -28,7 +28,7 @@ function normalizedBinaryName(program: string): string {
 
 /** Explicit read-only Git allowlist for the utility-process host; mutations and hook-bearing commands stay in-process. */
 export function usesReadOnlyGitHost(spec: WorkerRouteSpec): boolean {
-  if (spec.terminationBarrier) {
+  if (spec.inProcessOnly) {
     return false
   }
   if (normalizedBinaryName(spec.program) !== 'git') {
