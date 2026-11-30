@@ -238,4 +238,66 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     })
     expect(virtualizer.itemSizeCache.get('b0')).toBe(200)
   })
+
+  it.each([100, 1000])(
+    'saves only the bounded visible rows on swap even with %i measured history rows and reuses them on reopen',
+    (historyCount) => {
+      const allMeasured = Array.from({ length: historyCount }, (_, index) =>
+        makeItem(index, `a${index}`, 100 + (index % 50))
+      )
+      const visibleA = allMeasured.slice(historyCount - 5)
+      const visibleB = [makeItem(0, 'b0', 180)]
+      const virtualizer = createFakeVirtualizer(visibleA)
+      virtualizer.measurementsCache = allMeasured.slice()
+      for (const row of allMeasured) {
+        virtualizer.itemSizeCache.set(row.key, row.size)
+      }
+      let savedForA: KeptRowSizes | undefined
+      const keepRowsA = vi.fn((value: KeptRowSizes | undefined) => {
+        savedForA = value
+      })
+      const keepRowsB = vi.fn()
+
+      const { rerender } = render(
+        <Harness
+          virtualizer={virtualizer}
+          transcriptKey="chat-a"
+          kept={undefined}
+          keepRows={keepRowsA}
+          virtualItems={visibleA}
+        />
+      )
+
+      // Swap A -> B: only the 5 visible rows of A are saved, not all 100/1000 measured history rows.
+      virtualizer.setVirtualItems(visibleB)
+      rerender(
+        <Harness
+          virtualizer={virtualizer}
+          transcriptKey="chat-b"
+          kept={undefined}
+          keepRows={keepRowsB}
+          virtualItems={visibleB}
+        />
+      )
+      expect(savedForA?.rows).toHaveLength(5)
+      expect(savedForA?.rows.map((r) => r.key)).toEqual(visibleA.map((r) => r.key))
+
+      // Reopen A: all 5 saved rows match the mounted visible range and are reused without calling measure().
+      virtualizer.measure.mockClear()
+      virtualizer.setVirtualItems(visibleA)
+      rerender(
+        <Harness
+          virtualizer={virtualizer}
+          transcriptKey="chat-a"
+          kept={savedForA}
+          keepRows={keepRowsA}
+          virtualItems={visibleA}
+        />
+      )
+      expect(virtualizer.measure).not.toHaveBeenCalled()
+      for (const row of visibleA) {
+        expect(virtualizer.itemSizeCache.get(row.key)).toBe(row.size)
+      }
+    }
+  )
 })

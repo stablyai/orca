@@ -6,13 +6,14 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import type { SlackPeople } from '../../../../shared/connectors/slack-message-markup'
 import type { FileLinkExists } from '../../../../shared/native-chat/file-access/native-chat-file-link-tree'
 import type { CommentMarkdownExtension } from './CommentMarkdown'
 
 type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>
 type RehypePlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
-type MarkdownOptionKeyTarget = CommentMarkdownExtension | FileLinkExists
+type MarkdownOptionKeyTarget = CommentMarkdownExtension | FileLinkExists | SlackPeople
 
 const MAX_CACHED_HAST_ENTRIES = 256
 const MAX_CACHED_HAST_BYTES = 1024 * 1024
@@ -86,7 +87,7 @@ export function renderCachedCommentMarkdown({
       .use(remarkRehype, { allowDangerousHtml: true })
       .use(rehypePlugins)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remark-rehype produces a hast Root.
-    hast = processor.runSync(processor.parse(source)) as Root
+    hast = processor.runSync(processor.parse(source), source) as Root
     if (urlTransform) {
       applyUrlTransform(hast, urlTransform)
     }

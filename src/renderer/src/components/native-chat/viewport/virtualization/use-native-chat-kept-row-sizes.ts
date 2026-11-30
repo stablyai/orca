@@ -14,6 +14,7 @@ const checkedTranscriptKey = new WeakMap<VirtualizerHandle, string | undefined>(
 const pendingSeededKeys = new WeakMap<VirtualizerHandle, Set<VirtualItem['key']>>()
 const outgoingSwapRows = new WeakMap<VirtualizerHandle, VirtualItem[]>()
 const lastCommittedWidth = new WeakMap<VirtualizerHandle, number | undefined>()
+const lastCommittedVirtualItems = new WeakMap<VirtualizerHandle, readonly VirtualItem[]>()
 
 function measuredRowsExcludingUnverifiedSeeds(
   virtualizer: VirtualizerHandle,
@@ -91,7 +92,10 @@ export function syncVirtualizerKeptRowSizesOnSwap(
   checkedTranscriptKey.delete(virtualizer)
   outgoingSwapRows.set(
     virtualizer,
-    measuredRowsExcludingUnverifiedSeeds(virtualizer, virtualizer.measurementsCache)
+    measuredRowsExcludingUnverifiedSeeds(
+      virtualizer,
+      lastCommittedVirtualItems.get(virtualizer) ?? []
+    )
   )
   virtualizer.itemSizeCache.clear()
   virtualizer.measurementsCache = kept?.rows.slice() ?? []
@@ -148,6 +152,11 @@ export function useNativeChatKeptRowSizesEffects({
       virtualizer.measure()
     }
   }, [kept, scrollRef, transcriptKey, virtualizer])
+
+  // Keep the latest committed visible range so slot swaps save only visible rows, not full measured history.
+  useLayoutEffect(() => {
+    lastCommittedVirtualItems.set(virtualizer, virtualItems)
+  }, [virtualItems, virtualizer])
 
   // Any seeded row that leaves the range before receiving a ResizeObserver measurement loses its kept size.
   useLayoutEffect(() => {

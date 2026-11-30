@@ -67,11 +67,16 @@ class PaneLifetime {
     return () => {
       queueMicrotask(() => {
         if (generation === this.generation) {
-          for (const [id, connection] of this.connections) {
-            this.remove(id, connection)
-          }
+          this.disposeAllSync()
         }
       })
+    }
+  }
+
+  /** Synchronously disposes every live connection when a slot swaps to another conversation. */
+  disposeAllSync = (): void => {
+    for (const [id, connection] of this.connections) {
+      this.remove(id, connection)
     }
   }
 }
@@ -104,7 +109,14 @@ export function NativeChatPaneLifetime({
     owner = new PaneLifetime()
     setOwnerState({ key: conversationKey, owner })
   }
+  const committedOwnerRef = useRef(owner)
+  // Dispose an outgoing conversation's connections synchronously on slot swap, before the incoming chat's effects run.
   useLayoutEffect(() => {
+    const previous = committedOwnerRef.current
+    if (previous !== owner) {
+      committedOwnerRef.current = owner
+      previous.disposeAllSync()
+    }
     owner.setVisible(isVisible)
   }, [isVisible, owner])
   useEffect(() => owner.retain(), [owner])

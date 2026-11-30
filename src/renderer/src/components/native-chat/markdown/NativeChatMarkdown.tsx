@@ -12,6 +12,7 @@ import {
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
+import { stableMarkdownOptionId } from '@/components/comment-markdown/comment-markdown-hast-cache'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { cn } from '@/lib/class-names'
@@ -248,7 +249,7 @@ export function NativeChatMarkdown({
     visualExtension?.extraFlowSyntaxMarkers?.some((marker) => content.includes(marker)) ?? false
   const cacheScopeKey =
     !contentGrowing && !hasVisualDirective
-      ? `${variant ?? 'compact'}:${viewTab?.worktreeId ?? ''}:${linkifyFilePaths ? 1 : 0}:${everyone ? 1 : 0}:${slackMentions ? 1 : 0}:${mentionNames ? [...mentionNames].join(',') : ''}:${slackPeople ? Object.keys(slackPeople).length : 0}`
+      ? `${variant ?? 'compact'}:${viewTab?.worktreeId ?? ''}:${linkifyFilePaths ? 1 : 0}:${everyone ? 1 : 0}:${slackMentions ? 1 : 0}:${mentionNames ? [...mentionNames].join(',') : ''}:${stableMarkdownOptionId(slackPeople ?? undefined)}`
       : undefined
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>

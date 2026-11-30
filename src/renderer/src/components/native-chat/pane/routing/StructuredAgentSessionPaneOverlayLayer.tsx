@@ -190,13 +190,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
         useWindowChatSurface || (!isWorktreeActive && !preparingHandoff)
           ? EMPTY_STRUCTURED_TABS
           : structuredTabs.filter((tab) => groupActiveTabById.get(tab.groupId) === tab.id),
-      [
-        useWindowChatSurface,
-        isWorktreeActive,
-        preparingHandoff,
-        structuredTabs,
-        groupActiveTabById
-      ]
+      [useWindowChatSurface, isWorktreeActive, preparingHandoff, structuredTabs, groupActiveTabById]
     )
 
     return (

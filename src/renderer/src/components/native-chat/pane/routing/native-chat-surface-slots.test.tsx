@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   NativeChatPaneLifetime,
-  useNativeChatPaneLifetimeEffect
+  useNativeChatPaneLifetimeEffect,
+  useNativeChatPaneMountedRef
 } from '../ownership/native-chat-pane-lifetime'
 import {
   NativeChatViewTabContext,
@@ -273,5 +274,53 @@ describe('surviving chat surface isolation across swaps', () => {
     view.unmount()
     releaseNativeChatViewTabs(['tab-a', 'tab-b'])
     vi.restoreAllMocks()
+  })
+
+  it('disposes outgoing lifetime effects before incoming effects run so mounted and presentation refs survive swaps', async () => {
+    const events: string[] = []
+    const refs: {
+      mounted: { current: boolean } | null
+      presentation: { current: string | null } | null
+    } = { mounted: null, presentation: null }
+
+    function SlotChild({ sessionId }: { sessionId: string }) {
+      const mountedRef = useNativeChatPaneMountedRef()
+      const presentationRef = useRef<string | null>(null)
+      useNativeChatPaneLifetimeEffect(
+        useCallback(() => {
+          events.push(`setup:${sessionId}`)
+          presentationRef.current = sessionId
+          return () => {
+            events.push(`dispose:${sessionId}`)
+            presentationRef.current = null
+          }
+        }, [sessionId])
+      )
+      refs.mounted = mountedRef
+      refs.presentation = presentationRef
+      return null
+    }
+
+    const view = render(
+      <NativeChatPaneLifetime isVisible conversationKey="local:session-a">
+        <SlotChild sessionId="session-a" />
+      </NativeChatPaneLifetime>
+    )
+    expect(refs.mounted?.current).toBe(true)
+    expect(refs.presentation?.current).toBe('session-a')
+
+    view.rerender(
+      <NativeChatPaneLifetime isVisible conversationKey="local:session-b">
+        <SlotChild sessionId="session-b" />
+      </NativeChatPaneLifetime>
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(events).toEqual(['setup:session-a', 'dispose:session-a', 'setup:session-b'])
+    expect(refs.mounted?.current).toBe(true)
+    expect(refs.presentation?.current).toBe('session-b')
+    view.unmount()
   })
 })
