@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
@@ -97,9 +97,19 @@ async function prepare(distro: string): Promise<OpenCodeWslRuntime> {
     return result.stdout.trim()
   }
   const app = getAppEnvironment()
-  const reader = relayBundleCandidates('wsl', app.getAppPath())
-    .map((directory) => join(directory, OPENCODE_SQLITE_READER_FILENAME))
-    .find(existsSync)
+  let reader: string | undefined
+  for (const directory of relayBundleCandidates('wsl', app.getAppPath())) {
+    const candidate = join(directory, OPENCODE_SQLITE_READER_FILENAME)
+    if (
+      await access(candidate).then(
+        () => true,
+        () => false
+      )
+    ) {
+      reader = candidate
+      break
+    }
+  }
   if (!reader) {
     throw new Error('The bundled WSL SQLite reader is missing. Reinstall Orca to repair it.')
   }

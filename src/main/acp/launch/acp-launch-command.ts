@@ -17,6 +17,10 @@ import {
   resolveInstalledRuntimeRelease
 } from '../../node-runtime/managed-runtime-release'
 import {
+  copyBesidePinnedMembersAsync,
+  resolveInstalledRuntimeReleaseAsync
+} from '../../node-runtime/managed-runtime-release-async'
+import {
   isUnderWindowsDriveMount,
   isWslGuestProcessAsync,
   readGuestWindowsDriveMountsAsync,
@@ -102,12 +106,12 @@ export async function resolveAcpLaunchCommandAsync(
   }
   const pin = managedRuntime.pin()
   const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)
-  const release = root ? resolveInstalledRuntimeRelease(root, pin).release : null
+  const release = root ? (await resolveInstalledRuntimeReleaseAsync(root, pin)).release : null
   if (release) {
     return { ...(await resolve(release.folder)), version: release.version }
   }
   const { command } = await resolve(pathEnv)
-  const pinned = command !== spec.command && copyBesidePinnedMembers(command, pin)
+  const pinned = command !== spec.command && (await copyBesidePinnedMembersAsync(command, pin))
   return { command: pinned || spec.command, prefixArgs: [] }
 }
 

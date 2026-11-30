@@ -45,7 +45,6 @@
 2 src/main/ai-vault/scanners/devin/session-scanner-devin-db.ts
 1 src/main/ai-vault/scanners/hermes/session-scanner-hermes-sources.ts
 1 src/main/ai-vault/scanners/omp/omp-session-root.ts
-1 src/main/ai-vault/scanners/opencode/reader-transport/opencode-wsl-runtime-preparation.ts
 5 src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn.ts
 1 src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-wsl-client.ts
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
@@ -256,7 +255,6 @@
 6 src/main/codex/history/backfill/codex-session-backfill.ts
 3 src/main/codex/history/backfill/desktop-codex-session-migration.ts
 13 src/main/codex/history/bridges/codex-session-bridge.ts
-2 src/main/codex/history/cleanup/codex-host-rollout-homes.ts
 1 src/main/codex/history/index/codex-session-index-heal-state.ts
 11 src/main/codex/history/index/codex-session-index-heal.ts
 2 src/main/codex/history/index/codex-state-db-backfill-recovery-process.ts
@@ -637,7 +635,7 @@
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts
 8 src/main/muse/hook-service.ts
-5 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
+4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-scope.ts
@@ -961,7 +959,7 @@
 1 src/main/runtime/agent-session/environment/structured-agent-account-home.ts
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
 2 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts
-3 src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts
+2 src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime-teardown.ts
@@ -1138,7 +1136,7 @@
 2 src/main/speech/stt-session-prewarm.ts
 5 src/main/speech/stt-session-start.ts
 2 src/main/speech/stt-worker-paths.ts
-9 src/main/sqlite/row-cache/keyed-json-row-cache.ts
+11 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 1 src/main/sqlite/row-cache/legacy-json-source.ts
 8 src/main/sqlite/versioned-cache-database.ts
 1 src/main/ssh/application/ssh-application.ts # one-shot registerSshConnectionHandlers moved here from ipc/ssh/ssh.ts, whose row dropped 2 to 1
@@ -1269,7 +1267,6 @@
 5 src/main/workspace-hooks/worktree-runner-script.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
-1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history.ts
 3 src/main/workspaces/creation/preparation/worktree-create-preparation-pool.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation.ts

@@ -68,14 +68,13 @@ export function openVersionedCacheDatabase(
       preparedCacheDirs.delete(dir)
       mkdirSync(dir, { recursive: true, mode: schema.directoryMode })
       preparedCacheDirs.add(dir)
-      return openExisting(path, schema)
-    }
-    if (!isUnusableDatabaseError(error)) {
+    } else if (isUnusableDatabaseError(error)) {
+      // One retry only: a second failure on a file we just created is not corruption.
+      schema.beforeRemove?.()
+      removeVersionedCacheDatabase(path, schema.removal)
+    } else {
       throw error
     }
-    // One retry only: a second failure on a file we just created is not corruption.
-    schema.beforeRemove?.()
-    removeVersionedCacheDatabase(path, schema.removal)
     return openExisting(path, schema)
   }
 }
