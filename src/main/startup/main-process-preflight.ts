@@ -202,7 +202,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       import('../daemon/executable-host/windows/daemon-host-relocation')
     ]).then(([{ antigravityHookService }, { getRelocatedDaemonHost }]) => {
       antigravityHookService.setWindowsRuntimePathProvider(
-        () => getRelocatedDaemonHost()?.execPath ?? process.execPath
+        async () => (await getRelocatedDaemonHost())?.execPath ?? process.execPath
       )
     })
   }
