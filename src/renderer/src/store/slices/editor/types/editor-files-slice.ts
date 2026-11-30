@@ -136,8 +136,6 @@ export type EditorFilesSlice = {
       placementWorkspaceId?: string
       /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
       linkIntent?: EditorOpenLinkIntent | null
-      /** Re-read an already-open preview from disk, as an explicit open of a possibly changed file. */
-      forceContentReload?: boolean
     }
   ) => boolean
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void

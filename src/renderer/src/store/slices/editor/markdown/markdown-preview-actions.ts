@@ -4,10 +4,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import { createUntitledMarkdownFileWithTemplateSelection } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
-import {
-  resolveEditorFileIdForOwner,
-  shouldRequestExistingFileContentReload
-} from '../file-ids/editor-file-ids'
+import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
 import {
   buildEditorActiveResult,
   resolveEditorLinkOpenPlacement
@@ -110,6 +107,9 @@ export function createMarkdownPreviewActions(
             'markdown-preview'
           )
         : null
+      if (placement?.kind === 'refused') {
+        return false
+      }
       const targetGroupId =
         placement?.kind === 'group'
           ? placement.groupId
@@ -121,8 +121,7 @@ export function createMarkdownPreviewActions(
                 { activate: false }
               ) ?? undefined)
             : options?.targetGroupId
-      // A refused placement, or a split that could not be made, opens nothing.
-      if (placement?.kind === 'refused' || (placement?.kind === 'split' && !targetGroupId)) {
+      if (placement?.kind === 'split' && !targetGroupId) {
         return false
       }
       intent.register(id)
@@ -146,15 +145,11 @@ export function createMarkdownPreviewActions(
         const activeResult = buildEditorActiveResult(s, placementWorkspaceId, id)
 
         if (existing) {
-          // Why: a fresh grant or an explicit open means cached bytes may be stale (unsaved source edits still win).
+          // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
           const grantChanged =
             terminalArtifactGrantId !== undefined &&
             existing.terminalArtifactGrantId !== terminalArtifactGrantId
-          const reload =
-            grantChanged ||
-            shouldRequestExistingFileContentReload(existing, 'markdown-preview', options)
           const needsUpdate =
-            reload ||
             existing.operationProvenance !== operationProvenance ||
             existing.relativePath !== file.relativePath ||
             existing.filePath !== file.filePath ||
@@ -180,7 +175,7 @@ export function createMarkdownPreviewActions(
                         externalSshTargetId,
                         terminalArtifactGrantId,
                         readOnly,
-                        ...(reload
+                        ...(grantChanged
                           ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
                           : {}),
                         markdownPreviewSourceFileId: sourceFileId,
