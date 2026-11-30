@@ -32,9 +32,9 @@ export class ProviderRelayWindowsJobs {
 
   /**
    * Holds a spawned agent's job until its relay is retired. A root the job couldn't take would
-   * outlive this daemon, so it is ended instead; the returned wait is true once its exit is proven,
-   * and only then may the caller refuse, so the app's own launch never runs beside it. False keeps
-   * it as the chat's agent, unowned, rather than give the chat two writers.
+   * outlive this daemon, so it is ended instead; the returned wait is true once its whole tree is
+   * proven ended, and only then may the caller refuse, so the app's own launch never runs beside
+   * it. False keeps it as the chat's agent, unowned, rather than give the chat two writers.
    */
   adopt(
     relayId: string,
@@ -81,13 +81,18 @@ export class ProviderRelayWindowsJobs {
   }
 }
 
+/** True only once the whole tree is proven ended (taskkill's verdict) and the root's exit seen. */
 async function endUnowned(managed: ManagedProviderProcess): Promise<boolean> {
   // A failed kill emits on the child before its relay listens; unheard, it would throw.
   managed.child.on('error', () => {})
-  let exited = false
-  const rootExit = managed.exitPromise.then(() => {
-    exited = true
+  let treeEnded = false
+  let rootExited = false
+  const tree = managed.terminateTree().then((verdict) => {
+    treeEnded = typeof verdict === 'object' && verdict?.tree === 'exited'
   })
-  await waitAtMost(Promise.all([managed.terminateTree(), rootExit]), UNOWNED_EXIT_WAIT_MS)
-  return exited
+  const rootExit = managed.exitPromise.then(() => {
+    rootExited = true
+  })
+  await waitAtMost(Promise.all([tree, rootExit]), UNOWNED_EXIT_WAIT_MS)
+  return treeEnded && rootExited
 }
