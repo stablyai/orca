@@ -14,6 +14,7 @@ import { PiRpcIdleCheck } from './rpc-idle-check'
 import { piRpcRetryActivity } from './rpc-retry-activity'
 import { piRpcMessageSchema, piRpcSkippedEvent } from './rpc-protocol'
 import type { PiRpcTurnDeps } from './rpc-turn-deps'
+import { PiRpcUsageRefresh } from './rpc-usage-refresh'
 
 /** Prompt replies can be idless and arrive after dialogs; they have no elapsed-time deadline. */
 export class PiRpcTurns {
@@ -26,6 +27,11 @@ export class PiRpcTurns {
   private active?: string
   private settling = false
   readonly compaction = new PiRpcCompaction(this.context)
+  private readonly usage = new PiRpcUsageRefresh(
+    () => this.deps.request('get_session_stats'),
+    (value) => !this.ended && this.deps.lane.apply(this.context.stats(value, Date.now())),
+    (error) => this.deps.diagnostic?.(error)
+  )
   private stopped = false
   private ended = false
   private failure?: AgentSessionFailureFact
@@ -155,7 +161,7 @@ export class PiRpcTurns {
         this.deps.lane.apply(this.messages.tool(frame))
         return
       case 'turn_end':
-        this.refreshUsage()
+        this.usage.refresh()
         break
       case 'agent_end':
         // This can precede automatic retry or detached compaction.
@@ -174,7 +180,7 @@ export class PiRpcTurns {
         if (frame.willRetry === true) {
           this.failure = undefined
         }
-        this.refreshUsage()
+        this.usage.refresh()
         if (this.settling) {
           this.probe()
         }
@@ -309,16 +315,6 @@ export class PiRpcTurns {
     this.deps.turnEnded?.()
   }
 
-  private refreshUsage(): void {
-    void this.deps
-      .request('get_session_stats')
-      .then((value) => {
-        if (!this.ended) {
-          this.deps.lane.apply(this.context.stats(value, Date.now()))
-        }
-      })
-      .catch((error: unknown) => this.deps.diagnostic?.(error))
-  }
   private touch(): void {
     this.revision++
     this.settling = false

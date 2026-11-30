@@ -101,7 +101,7 @@ export function piSessionRelayOpenWork(
     return null
   }
   return {
-    turn: turn ? [[]] : [],
-    compaction: session.turns.compaction.running ? [[]] : []
+    turn: turn ? [['']] : [],
+    compaction: session.turns.compaction.running ? [['']] : []
   }
 }

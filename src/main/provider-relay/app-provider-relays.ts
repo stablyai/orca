@@ -339,6 +339,10 @@ async function launchRelayed(
     await child.start(0)
   } catch {
     void channel.close(spawned.relayId).catch(() => {})
+    // Its close isn't proven yet: a caller that must not start a second agent fails instead.
+    if (relay.uncertainSpawnFails) {
+      throw new KeptProviderRelayUnreachableError(relay.chatKey)
+    }
     return null
   }
   track(relay.chatKey, child, relay.markers)
