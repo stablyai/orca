@@ -1,3 +1,4 @@
+import { readCodexRollout } from './readers/codex-rollout'
 import type {
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
@@ -15,6 +16,8 @@ export function handleForeignSqliteReaderRequest(
   const { id, kind } = request
   try {
     switch (kind) {
+      case 'codexRollout':
+        return { id, ok: true, value: readCodexRollout(request.codexHome, request.threadId) }
       case 'cursorProfile':
         return { id, ok: true, value: readCursorProfile(request.dbPath) }
       case 'openCodeBinderSessions':

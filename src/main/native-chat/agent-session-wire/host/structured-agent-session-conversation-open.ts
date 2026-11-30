@@ -1,3 +1,4 @@
+import { refreshImportedCodexHistory } from '../../../codex/history/journal-views/codex-imported-history-refresh'
 import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // Open and settle the crash boundary before any reader, command or child: damaged journals fail;
 // handed-over sends remain permanently unknown. Unhanded personal text becomes a paused card,
@@ -134,6 +135,10 @@ export async function openStructuredAgentSessionConversationJournal(
   // No local child writes unopened journals; settle the gone generation before readers/new children.
   if (!options.acquisition && !kept) {
     await settleGoneGeneration(deps, record, journal)
+    await refreshImportedCodexHistory(record, journal).catch(async (error: unknown) => {
+      await journal.close()
+      throw error
+    })
   }
   try {
     // CI lines that landed while the chat was closed go in before any new turn can start.

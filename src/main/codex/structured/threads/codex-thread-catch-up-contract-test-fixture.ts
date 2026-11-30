@@ -62,7 +62,7 @@ afterEach(async () => {
   }
 })
 
-export async function chat(clock: { now: number }) {
+export async function chat(clock: { now: number }, threadId = THREAD) {
   const root = await mkdtemp(join(tmpdir(), 'orca-codex-catch-up-'))
   const journalOptions = {
     identity: {
@@ -70,7 +70,7 @@ export async function chat(clock: { now: number }) {
       workspaceId: 'workspace-1',
       hostId: 'local',
       agent: 'codex',
-      providerHandle: codexProviderHandle(THREAD)
+      providerHandle: codexProviderHandle(threadId)
     } satisfies AgentSessionJournalIdentity,
     stateDirectory: root,
     now: () => clock.now
