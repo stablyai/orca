@@ -449,7 +449,10 @@ it('cancels a press when the finger scrolls the keys, sending nothing', () => {
 it('cancels a held arrow when the keys scroll under the finger, sending nothing more', () => {
   const { sent, fields } = renderDock()
   const target = key('Arrow Left', dock())
-  const scroller = dock().firstElementChild as HTMLElement
+  const scroller = dock().firstElementChild
+  if (!(scroller instanceof HTMLElement)) {
+    throw new Error('no scroller in the open keys')
+  }
   act(() => {
     const event = new Event('touchstart', { bubbles: true })
     const point = { identifier: 0, target, pageX: 10, pageY: 100, clientX: 10, clientY: 100 }

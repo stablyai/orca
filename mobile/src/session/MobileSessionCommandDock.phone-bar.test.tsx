@@ -11,10 +11,8 @@ import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 const screen = vi.hoisted(() => ({ width: 375, height: 667, keysInRail: false, keyboardLift: 0 }))
 const rail = vi.hoisted(() => ({ openMoreKeys: vi.fn() }))
 // The session route's Back and blur, as the dock registers them.
-const route = vi.hoisted(() => ({
-  back: null as (() => boolean) | null,
-  focusEffects: [] as (() => void | (() => void))[]
-}))
+type Route = { back: (() => boolean) | null; focusEffects: (() => void | (() => void))[] }
+const route = vi.hoisted((): Route => ({ back: null, focusEffects: [] }))
 vi.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void | (() => void)) => route.focusEffects.push(effect)
 }))
@@ -153,9 +151,11 @@ const fields: DockFields = {
     meter: createMobileDictationMeter()
   }
 }
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileSessionCommandDock reads while rendering (its destructure, dockBottomInset, sessionCommandDockShown's four and the open keys' geometry and close conditions); every other member only reaches the mocked children, the mocked keyboard-lift and live-capture hooks, or event handlers this test never fires.
-const asController = (overrides: Partial<DockFields> = {}) =>
-  ({ ...fields, ...overrides }) as MobileSessionController
+function asController(overrides: Partial<DockFields> = {}) {
+  const merged: DockFields = { ...fields, ...overrides }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `merged` is annotated with, so type-checked against, every controller member MobileSessionCommandDock reads while rendering (its destructure, dockBottomInset, sessionCommandDockShown's four and the open keys' geometry and close conditions); every other member only reaches the mocked children, the mocked keyboard-lift and live-capture hooks, or event handlers this test never fires.
+  return merged as MobileSessionController
+}
 const controller = asController()
 
 // The mocks render hosts by name, which the renderer's element type doesn't model.
@@ -294,7 +294,7 @@ it.each<[string, Partial<DockFields>]>([
   ['the custom key dialog', { showCustomKeyModal: true }],
   [
     'the delete dialog',
-    { deleteKeyTarget: { id: 'k', label: 'K', bytes: 'k' } as DockFields['deleteKeyTarget'] }
+    { deleteKeyTarget: { id: 'k', label: 'K', bytes: 'k', enter: false, visible: true } }
   ]
 ])('closes for %s and stays closed after', (_name, change) => {
   const dock = renderPhoneDock()
