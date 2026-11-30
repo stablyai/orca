@@ -288,13 +288,25 @@ export function MountedBottomDrawer({
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
+      onAccessibilityEscape={interactive ? dismiss : undefined}
     >
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
         <Animated.View
           style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
         >
-          {interactive ? <Pressable style={styles.backdropPressable} onPress={dismiss} /> : null}
+          {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
+          {interactive ? (
+            <Pressable
+              style={styles.backdropPressable}
+              onPress={dismiss}
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                'components.mountedBottomDrawer.dismissDrawer',
+                'Dismiss drawer'
+              )}
+            />
+          ) : null}
         </Animated.View>
 
         <View
