@@ -1,13 +1,14 @@
 import type { RefObject } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
-import { ALargeSmall, Columns2, SquareChevronRight } from 'lucide-react-native'
+import { ALargeSmall, Bot, Columns2, GitBranchPlus, SquareChevronRight } from 'lucide-react-native'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import { mobileWorktreeForkAction } from './native-chat/mobile-native-chat-worktree-fork-action'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
 import {
   getMobileTerminalChatContinuationActions,
@@ -42,6 +43,14 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
     createTabBusy,
     handleOpenQuickCommands
   } = controller
+  const worktreeFork = mobileWorktreeForkAction(controller, controller.activeSessionTab, t)
+  const subagentFork = mobileWorktreeForkAction(
+    controller,
+    controller.activeSessionTab,
+    t,
+    undefined,
+    'subagent'
+  )
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
   const tabActionsDisabled = createTabBusy || connState !== 'connected'
   // Files, Source control and Checks live in the tabs sidebar.
@@ -106,6 +115,8 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
       : [])
   ]
   const tabs: ActionSheetAction[] = [
+    ...(worktreeFork ? [{ ...worktreeFork, icon: GitBranchPlus }] : []),
+    ...(subagentFork ? [{ ...subagentFork, icon: Bot }] : []),
     ...getMobileNativeChatCliForkActions({
       controller,
       tab: activeSessionTab?.type === 'agent-session' ? activeSessionTab : null,
