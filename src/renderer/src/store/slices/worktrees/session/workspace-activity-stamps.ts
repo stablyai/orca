@@ -23,7 +23,7 @@ type StampTable = {
  * Live activity stamps by host identity, kept out of worktree and folder records. Successive slot values share
  * one table, so a stamp is a constant-time write; the new slot identity is what tells subscribers to reread.
  */
-export type ActivityStamps = { readonly table: Readonly<StampTable> }
+export type ActivityStamps = { readonly table: StampTable }
 
 export type WorkspaceActivityStampSlots = Pick<
   AppState,
@@ -38,14 +38,14 @@ type StampState = Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'> &
 type StampTarget = { id: string; hostId?: ExecutionHostId }
 
 /** Shared by every store's initial state; the first write gives a store its own table. */
-export const NO_ACTIVITY_STAMPS: ActivityStamps = Object.freeze({
-  table: Object.freeze({ byKey: new Map(), keysById: new Map(), sizeAfterPrune: 0 })
-})
+export const NO_ACTIVITY_STAMPS: ActivityStamps = {
+  table: { byKey: new Map(), keysById: new Map(), sizeAfterPrune: 0 }
+}
 
 function ownTable(stamps: ActivityStamps): StampTable {
   return stamps === NO_ACTIVITY_STAMPS
     ? { byKey: new Map(), keysById: new Map(), sizeAfterPrune: 0 }
-    : (stamps.table as StampTable)
+    : stamps.table
 }
 
 function isFolderKey(workspaceId: string): boolean {
@@ -109,9 +109,10 @@ function pruneIfDoubled(state: StampState, table: StampTable): void {
   if (table.byKey.size < Math.max(PRUNE_FLOOR, table.sizeAfterPrune * 2)) {
     return
   }
-  for (const [id, keys] of [...table.keysById]) {
+  // Deleting the entry being visited is safe in Map and Set iteration.
+  for (const [id, keys] of table.keysById) {
     const copies = workspaceCopies(state, id)
-    for (const key of [...keys]) {
+    for (const key of keys) {
       const stamp = table.byKey.get(key)!
       if (!copies.some(([identity, recorded]) => identity === key && recorded < stamp)) {
         deleteKey(table, key)
@@ -161,7 +162,7 @@ export function retireWorkspaceActivityStamps(
   const patch: Partial<WorkspaceActivityStampSlots> = {}
   for (const target of targets) {
     const slot = isFolderKey(target.id) ? 'folderActivityStamps' : 'worktreeActivityStamps'
-    const table = (patch[slot] ?? state[slot]).table as StampTable
+    const table = (patch[slot] ?? state[slot]).table
     const keys = target.hostId
       ? [composeWorktreeHostIdentity(target.hostId, target.id)].filter((key) =>
           table.byKey.has(key)
