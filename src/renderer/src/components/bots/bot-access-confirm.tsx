@@ -8,7 +8,10 @@ import {
   ShieldOff,
   SquarePen
 } from 'lucide-react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import {
+  useConfirmationDialog,
+  type ConfirmationDialogOptions
+} from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { DialogDescription } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -219,11 +222,12 @@ function nextConfirmKey(): number {
  *  while Escape or a press outside still leaves the request waiting. */
 export function useConfirmBotAccess(): (
   grant: BotAccessConfirm,
-  onReject?: () => void
+  onReject?: () => void,
+  returnFocus?: ConfirmationDialogOptions['returnFocus']
 ) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
-    (grant, onReject) => {
+    (grant, onReject, returnFocus = true) => {
       const { firstName, count } = botAccessGrantFacts(grant)
       const opened = nextConfirmKey()
       const place = grant.workspace
@@ -236,8 +240,7 @@ export function useConfirmBotAccess(): (
         surface: 'security',
         // Wrapped names and up to four fact rows can outgrow a 600x400 window at full UI zoom.
         scrollable: true,
-        // Back to the Review… or Add people button, so Enter or Tab carries on from there.
-        returnFocus: true,
+        returnFocus,
         // The first name, so a long name can't wrap the title; the full one is in the line under it.
         title: firstName
           ? translate('bots.access.titleOne', BOT_ACCESS_COPY.titleOne, {

@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { focusFirstAvailable } from '@/lib/overlay-interaction/focus-return'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -132,7 +133,7 @@ export function ConfirmationDialogSurface({
   useLayoutEffect(() => {
     const active = document.activeElement
     if (
-      returnFocus &&
+      returnFocus === true &&
       activeRequestId !== undefined &&
       active instanceof HTMLElement &&
       active !== active.ownerDocument.body &&
@@ -200,11 +201,13 @@ export function ConfirmationDialogSurface({
         onCloseAutoFocus={(event) => {
           // Why: Radix returns focus only to a DialogTrigger, and a confirm has none, so it would
           // fall to the page body.
-          const opener = openerRef.current
+          const targets =
+            typeof returnFocus === 'object'
+              ? [returnFocus.launcher, ...returnFocus.fallbacks()]
+              : [openerRef.current]
           openerRef.current = null
-          if (returnFocus && opener?.isConnected) {
+          if (returnFocus && focusFirstAvailable(targets)) {
             event.preventDefault()
-            opener.focus({ preventScroll: true })
           }
         }}
         onOpenAutoFocus={(event) => {

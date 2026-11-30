@@ -39,7 +39,10 @@ export function BotWhoCanAskInsetList({
   const paged = useBotConnectorPaged()
   return (
     <div className={paged ? 'mt-3.5' : undefined}>
-      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+      <BotConnectorCaption
+        title={t('bots.whoCanAsk.caption', 'Who can ask')}
+        captionRef={list.captionRef}
+      />
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-2"
@@ -52,7 +55,11 @@ export function BotWhoCanAskInsetList({
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
           return (
-            <div key={request.requestId} className={cn(ROW, 'items-start')}>
+            <div
+              key={request.requestId}
+              ref={list.requestRowRef}
+              className={cn(ROW, 'items-start')}
+            >
               <AttentionDot />
               <span className="mt-px size-5.5 shrink-0">
                 <BotMemberAvatar
@@ -65,7 +72,11 @@ export function BotWhoCanAskInsetList({
                   {requestLine(request)}
                 </span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Button size="xs" variant="outline" onClick={() => list.review(request)}>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={(event) => list.review(request, event.currentTarget)}
+                  >
                     {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
                   </Button>
                   <Button size="xs" variant="ghost" onClick={() => list.decline(request)}>
@@ -109,6 +120,7 @@ export function BotWhoCanAskInsetList({
         <Popover open={list.pickerOpen} onOpenChange={list.setPickerOpen}>
           <PopoverTrigger asChild>
             <button
+              ref={list.addButtonRef}
               type="button"
               disabled={addDisabled}
               title={
@@ -135,7 +147,7 @@ export function BotWhoCanAskInsetList({
                 bot={bot}
                 service={service}
                 owner={list.owner}
-                onPicked={(picked) => void list.add(picked)}
+                onPicked={(picked) => void list.add(picked, list.addButtonRef.current)}
               />
             ) : null}
           </PopoverContent>

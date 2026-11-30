@@ -65,11 +65,13 @@ export type BotWhoCanAskService = {
 function AccessRequestRows({
   requests,
   onReview,
-  onDecline
+  onDecline,
+  rowRef
 }: {
   requests: readonly HostAccessRequest[]
-  onReview: (request: HostAccessRequest) => void
+  onReview: (request: HostAccessRequest, launcher: HTMLButtonElement) => void
   onDecline: (request: HostAccessRequest) => void
+  rowRef: React.Ref<HTMLLIElement>
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -79,7 +81,7 @@ function AccessRequestRows({
     >
       <ul className="mb-4">
         {requests.map((request) => (
-          <li key={request.requestId} className="flex h-9 items-center gap-2 text-sm">
+          <li key={request.requestId} ref={rowRef} className="flex h-9 items-center gap-2 text-sm">
             <AttentionDot />
             <span className="min-w-0 flex-1 truncate">
               {accessRequestPerson(request)}
@@ -88,7 +90,7 @@ function AccessRequestRows({
             <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
               {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}
             </Button>
-            <Button size="xs" onClick={() => onReview(request)}>
+            <Button size="xs" onClick={(event) => onReview(request, event.currentTarget)}>
               {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
             </Button>
           </li>
@@ -121,6 +123,9 @@ export function BotWhoCanAskList({
     requestsWaitOnSignIn,
     pickerOpen,
     setPickerOpen,
+    addButtonRef,
+    captionRef,
+    requestRowRef,
     save,
     saving,
     cap,
@@ -137,6 +142,7 @@ export function BotWhoCanAskList({
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
         <Button
+          ref={addButtonRef}
           size="xs"
           variant={compact ? 'ghost' : 'outline'}
           className={compact ? '-mr-1.5' : undefined}
@@ -160,7 +166,7 @@ export function BotWhoCanAskList({
             bot={bot}
             service={service}
             owner={owner}
-            onPicked={(picked) => void add(picked)}
+            onPicked={(picked) => void add(picked, addButtonRef.current)}
           />
         ) : null}
       </PopoverContent>
@@ -169,7 +175,12 @@ export function BotWhoCanAskList({
   return (
     <>
       {requests.length > 0 ? (
-        <AccessRequestRows requests={requests} onReview={review} onDecline={decline} />
+        <AccessRequestRows
+          requests={requests}
+          onReview={review}
+          onDecline={decline}
+          rowRef={requestRowRef}
+        />
       ) : null}
       {/* Requests come through Orca Cloud: signed out, nobody's shows, so say why. */}
       {requestsWaitOnSignIn ? (
@@ -181,7 +192,9 @@ export function BotWhoCanAskList({
       ) : null}
       {compact ? (
         <div className="flex h-5.5 items-center gap-1">
-          <h3 className="text-xs font-medium text-muted-foreground">{compactCaption}</h3>
+          <h3 ref={captionRef} tabIndex={-1} className="text-xs font-medium text-muted-foreground">
+            {compactCaption}
+          </h3>
           {service.outsiders ? (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -202,6 +215,7 @@ export function BotWhoCanAskList({
         </div>
       ) : null}
       <BotConnectorSection
+        captionRef={captionRef}
         title={
           compact
             ? undefined
@@ -224,7 +238,11 @@ export function BotWhoCanAskList({
               })}
             </span>
             {/* Giving them access back is a grant, so it asks first like any add. */}
-            <Button size="xs" variant="ghost" onClick={() => void add(keptOnlyMe)}>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={(event) => void add(keptOnlyMe, event.currentTarget)}
+            >
               <Undo2 />
               {t('bots.access.undo', BOT_ACCESS_COPY.undo)}
             </Button>

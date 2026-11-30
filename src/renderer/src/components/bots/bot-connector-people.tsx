@@ -17,10 +17,15 @@ export function BotConnectorCaption(props: {
   title: string
   count?: number
   action?: React.ReactNode
+  captionRef?: React.Ref<HTMLParagraphElement>
 }): React.JSX.Element {
   return (
     <div className="mb-0.5 flex h-6 items-center justify-between gap-2">
-      <p className="text-2xs font-semibold text-muted-foreground">
+      <p
+        ref={props.captionRef}
+        tabIndex={props.captionRef ? -1 : undefined}
+        className="text-2xs font-semibold text-muted-foreground"
+      >
         {props.title}
         {props.count === undefined ? null : <span className="ml-1 font-medium">{props.count}</span>}
       </p>
@@ -37,11 +42,17 @@ export function BotConnectorSection(props: {
   title?: string
   count?: number
   action?: React.ReactNode
+  captionRef?: React.Ref<HTMLParagraphElement>
   children: React.ReactNode
 }): React.JSX.Element {
   const paged = useBotConnectorPaged()
   const caption = props.title ? (
-    <BotConnectorCaption title={props.title} count={props.count} action={props.action} />
+    <BotConnectorCaption
+      title={props.title}
+      count={props.count}
+      action={props.action}
+      captionRef={props.captionRef}
+    />
   ) : null
   if (!paged) {
     return (
