@@ -23253,6 +23253,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "以亮色绘制粗体文本",
         "boldBrightDescription": "使用八种基础 ANSI 颜色的明亮变体绘制粗体文本。关闭后保持其常规颜色。"
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} 用于手机和无头终端的终端主题。",
+        "serverLoadFailed": "无法从 {{host}} 加载终端主题。",
+        "retry": "重试"
       }
     },
     "agentChildRow": {

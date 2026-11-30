@@ -23781,6 +23781,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Texto en negrita con colores brillantes",
         "boldBrightDescription": "Dibuja el texto en negrita con la variante brillante de los ocho colores ANSI base. Desactívalo para mantener sus colores normales."
+      },
+      "terminalThemes": {
+        "serverDescription": "Temas de terminal usados por {{host}} para teléfonos y terminales sin interfaz.",
+        "serverLoadFailed": "No se pudieron cargar los temas de terminal desde {{host}}.",
+        "retry": "Reintentar"
       }
     },
     "onboarding": {

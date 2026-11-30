@@ -24292,6 +24292,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Fetter Text in hellen Farben",
         "boldBrightDescription": "Fetten Text in der hellen Variante der acht ANSI-Grundfarben darstellen. Deaktiviere dies, um die normalen Farben beizubehalten."
+      },
+      "terminalThemes": {
+        "serverDescription": "Terminal-Designs, die {{host}} für Smartphones und Headless-Terminals verwendet.",
+        "serverLoadFailed": "Terminal-Designs konnten nicht von {{host}} geladen werden.",
+        "retry": "Erneut versuchen"
       }
     },
     "agentChildRow": {

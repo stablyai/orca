@@ -23532,6 +23532,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "굵은 텍스트를 밝은 색으로 표시",
         "boldBrightDescription": "굵은 텍스트를 기본 ANSI 색상 8가지의 밝은 변형으로 그립니다. 끄면 일반 색상을 유지합니다."
+      },
+      "terminalThemes": {
+        "serverDescription": "휴대폰과 헤드리스 터미널에서 {{host}}가 사용하는 터미널 테마입니다.",
+        "serverLoadFailed": "{{host}}에서 터미널 테마를 불러올 수 없습니다.",
+        "retry": "다시 시도"
       }
     },
     "agentChildRow": {
