@@ -49,7 +49,8 @@ async function isEntry(
 export async function findClaudeSessionFile(
   projectsDir: string,
   sessionId: string,
-  options: ProbeOptions & { cwd?: string }
+  /** `cwdBucketsOnly` probes only the cwd's buckets, never listing every project. */
+  options: ProbeOptions & { cwd?: string; cwdBucketsOnly?: boolean }
 ): Promise<string | null> {
   if (!isSafeClaudeSessionId(sessionId)) {
     return null
@@ -69,6 +70,9 @@ export async function findClaudeSessionFile(
   }
 
   options.signal?.throwIfAborted()
+  if (options.cwdBucketsOnly) {
+    return null
+  }
   let buckets
   try {
     buckets = await readdir(projectsDir, { withFileTypes: true })

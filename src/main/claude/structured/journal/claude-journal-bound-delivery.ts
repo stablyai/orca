@@ -36,6 +36,11 @@ export class ClaudeJournalBoundDelivery {
     )
   }
 
+  /** Ready with nothing of the provider's own still queued ahead. */
+  get accepting(): boolean {
+    return this.ready && !this.draining && this.entries === 0
+  }
+
   bindReadingControl(control: StructuredAgentSessionReadingControl): () => void {
     this.control = control
     if (this.paused) {

@@ -84,6 +84,11 @@ export class ClaudeSubagentIdentities {
     return true
   }
 
+  /** The attempt this run's latest start announced; 0 before one. */
+  liveAttemptOf(taskId: string): number {
+    return this.known.get(taskId)?.attempt ?? 0
+  }
+
   /** A kept subagent launched before this app started: its start isn't replayed, so its launch
    *  (from its saved roster row) names it, as the start would have. */
   adoptKept(taskId: string, toolUseId: string): void {

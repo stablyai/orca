@@ -44,6 +44,8 @@ import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
+import type { ClaudeForkedCommandReports } from '../../subagents/claude-forked-command-reports'
+import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -61,6 +63,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
+  forkedReports?: Pick<ClaudeForkedCommandReports, 'guardsCall' | 'observeStreamResult'>
 }
 
 export function journalClaudeStream(
@@ -206,10 +209,17 @@ export function journalClaudeMessage(
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
-    ctx.sink.appendItem(toolIdentity, toolBody, {
-      ...stamp(toolIdentity, toolBody),
-      lifecycle: true
-    })
+    const toolOptions = { ...stamp(toolIdentity, toolBody), lifecycle: true }
+    if (ctx.forkedReports?.guardsCall(envelope.sessionId, tool.id) && ctx.sink.tryReviseResolvedItem) {
+      // A forked command's delayed call never reopens the row its own transcript already settled.
+      ctx.sink.tryReviseResolvedItem(
+        estimateStructuredAgentSessionItemBytes(toolIdentity, toolBody),
+        { kind: 'guarded-item', identity: toolIdentity, body: toolBody, change: 'open' },
+        toolOptions
+      )
+    } else {
+      ctx.sink.appendItem(toolIdentity, toolBody, toolOptions)
+    }
     changed = true
   }
   for (const result of results) {
@@ -218,6 +228,7 @@ export function journalClaudeMessage(
       name: 'tool',
       input: null
     }
+    ctx.forkedReports?.observeStreamResult(envelope.sessionId, result.toolUseId)
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
     ctx.sink.appendItem(resultIdentity, resultBody, {

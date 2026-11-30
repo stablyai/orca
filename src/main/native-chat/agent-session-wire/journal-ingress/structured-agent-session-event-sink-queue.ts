@@ -80,6 +80,16 @@ export class StructuredAgentSessionSinkQueue {
 
   journalEpoch = (): string | null => this.target?.journal.cursor().epoch ?? null
 
+  hasHeadroom = (bytes: number, operations: number): boolean =>
+    this.target !== null &&
+    !this.closed &&
+    this.failure === null &&
+    this.hasBoundReadingControl &&
+    !this.backpressured &&
+    !this.snapshots.held &&
+    this.queuedBytes + bytes < this.deps.watermarks.pauseQueuedBytes &&
+    this.queuedOperations + operations < this.deps.watermarks.pauseQueuedOperations
+
   journalSnapshot = () =>
     this.target && !this.closed && this.failure === null ? this.snapshots.current() : null
 

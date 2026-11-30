@@ -46,6 +46,8 @@ export type JournalWriterStep =
       reservedBytes: number
       options: JournalItemAppendOptions
       resolution: JournalTimelineItemResolution
+      /** Written only in this epoch. */
+      epoch?: string
     }
   | {
       kind: 'settlement'

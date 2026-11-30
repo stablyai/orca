@@ -63,6 +63,8 @@ export type StructuredAgentSessionItemAppendOptions = StructuredAgentSessionAppe
   turnScope: AgentJournalTurnScope
   /** A later child execution assumes this reusable row. */
   executes?: true
+  /** The journal epoch this row was observed in; the writer drops it in any other. */
+  epoch?: string
 }
 
 export type StructuredAgentSessionRevisionOptions = StructuredAgentSessionItemAppendOptions
@@ -153,6 +155,8 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
     options: StructuredAgentSessionItemAppendOptions
   ): StructuredAgentSessionSinkAdmission
   journalEpoch?(): string | null
+  /** Whether optional work this size fits the bound journal now, short of its pause marks. */
+  hasHeadroom?(bytes: number, operations: number): boolean
   /** Notices of turns settled by any writer while this sink is bound. */
   observeSettledTurns?(listener: (turnItemIds: readonly string[]) => void): () => void
   /** Saved facts read before translating, replaced whole per epoch. */
@@ -299,6 +303,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       ...resolvedAppend,
       ...createStructuredAgentSessionTransitionMembers(queue),
       journalEpoch: queue.journalEpoch,
+      hasHeadroom: queue.hasHeadroom,
       observeSettledTurns: queue.observeSettledTurns,
       journalSnapshot: queue.journalSnapshot,
       snapshotCurrent: queue.snapshots.settled,

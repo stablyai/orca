@@ -37,7 +37,8 @@ export function createStructuredAgentSessionResolvedAppend(
           kind: 'resolved-item',
           reservedBytes,
           resolution,
-          options: structuredAgentSessionJournalAppendOptions(bound.fence, options)
+          options: structuredAgentSessionJournalAppendOptions(bound.fence, options),
+          ...(options.epoch === undefined ? {} : { epoch: options.epoch })
         }
       ],
       onResolved: (result) => {

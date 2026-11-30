@@ -9,6 +9,11 @@ import {
   type NativeChatSubagentState
 } from '../../native-chat-types'
 
+/** Marks a subagent's reply text: a view's ending row draws it under "Result", and a child's own
+ *  report rows carry it so its ending knows the reply is already shown. */
+export const NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION = 'subagent-result'
+export const NATIVE_CHAT_SUBAGENT_FAILURE_PRESENTATION = 'subagent-failure'
+
 /** Only working is in flight; producers collapse started/interacted/pending/running/paused before writing the roster. */
 const TERMINAL_SUBAGENT_STATES: ReadonlySet<string> = new Set([
   'idle',
