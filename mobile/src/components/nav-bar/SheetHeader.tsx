@@ -2,7 +2,7 @@ import { Fragment, isValidElement, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
@@ -147,11 +147,11 @@ function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: b
 
 const stylesSheet = themedStyleSheet((colors) => ({
   heading: { alignItems: 'center', paddingTop: spacing.sm, paddingHorizontal: spacing.md },
+  // The sheet's groupInset already sets the edge: its buttons line up with the groups below.
   header: {
     height: 52,
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.xs
+    alignItems: 'center'
   },
   side: {
     width: 84,
@@ -169,13 +169,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center'
   },
   title: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600'
+    ...type.navTitle,
+    color: colors.textPrimary
   },
   subtitle: {
-    color: colors.textSecondary,
-    fontSize: 12
+    ...type.navSubtitle,
+    color: colors.textSecondary
   },
   action: {
     minHeight: 44,
@@ -191,8 +190,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.disabledOpacity
   },
   actionLabel: {
-    color: colors.textPrimary,
-    fontSize: 16
+    ...type.navAction,
+    color: colors.textPrimary
   },
   actionEmphasis: {
     fontWeight: '600'
