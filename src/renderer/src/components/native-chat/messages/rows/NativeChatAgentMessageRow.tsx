@@ -243,7 +243,7 @@ export function NativeChatAgentMessageRow({
           )}
         >
           {kind ? (
-            <span aria-hidden className="shrink-0 @max-[400px]/agent-row:mr-0.5">
+            <span aria-hidden className="shrink-0 @max-[400px]/agent-row:me-0.5">
               {kind}
             </span>
           ) : null}
@@ -270,7 +270,7 @@ export function NativeChatAgentMessageRow({
             className={cn(
               content,
               'min-w-0 max-w-[calc-size(max-content,min(size,48ch))] grow basis-0 truncate',
-              '@max-[400px]/agent-row:order-last @max-[400px]/agent-row:max-w-none @max-[400px]/agent-row:basis-full @max-[400px]/agent-row:pl-5'
+              '@max-[400px]/agent-row:order-last @max-[400px]/agent-row:max-w-none @max-[400px]/agent-row:basis-full @max-[400px]/agent-row:ps-5'
             )}
           >
             {preview}
