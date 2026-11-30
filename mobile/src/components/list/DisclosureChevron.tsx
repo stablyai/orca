@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Animated, Easing, Platform } from 'react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { SHEET_CURVE, CONTENT_RESIZE_MS } from '../motion/sheet-motion-values'
+import { CONTENT_RESIZE_MS, SHEET_CURVE } from '../motion/content-resize-motion'
 
 /** Turns its chevron with the AutoHeight it discloses: same curve, same duration. */
 export function DisclosureChevron({

@@ -12,7 +12,7 @@ import Animated, {
 import { feedback, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { SHEET_CURVE } from '../motion/sheet-motion-values'
+import { SHEET_CURVE } from '../motion/content-resize-motion'
 
 // The width an action uncovers; a swipe past half of it settles open.
 const ACTION_WIDTH = 84
