@@ -25,6 +25,12 @@ it.each(['Run mail', 'an open item'])(
     await rig.store.setSessionTabVisibility(B, false, undefined, { background: true })
     const opened = await rig.host.history({ sessionId: B, direction: 'tail' })
     expect(opened).toMatchObject({ ok: true })
+    await rig.host.close(B, 'evict')
+    expect(rig.host.hasSession(B)).toBe(false)
+    expect(rig.store.getConversation(B)?.ownerObservation).toMatchObject({
+      claimStatus: 'released',
+      unreconciled: false
+    })
     expect(rig.store.isSessionInBackground(B)).toBe(true)
     const bot = BotSchema.parse({
       id: 'seeded-bot',
@@ -54,18 +60,6 @@ it.each(['Run mail', 'an open item'])(
     const closer = startBotRunChatCloser(rig.runtime, rig.profile)
     rig.runtime.botRunChatCloser = closer
     expect(await runChatQueueAtRest(rig.host, B)).toBeTypeOf('function')
-    const close = rig.host.close.bind(rig.host)
-    const attempted: unknown[] = []
-    vi.spyOn(rig.host, 'close').mockImplementation((id, cause, admit) =>
-      close(id, cause, (work) => {
-        const accepted = admit?.(work) ?? true
-        attempted.push({ work, accepted })
-        return accepted
-      }).catch((error: unknown) => {
-        attempted.push(String(error))
-        throw error
-      })
-    )
     const at = Date.now()
     const clock = vi.spyOn(Date, 'now').mockReturnValue(at)
     closer.arm(bot, B)
@@ -94,9 +88,7 @@ it.each(['Run mail', 'an open item'])(
       await Promise.race([
         entered.promise,
         sweep.then(() => {
-          throw new Error(
-            `the scheduled close did not submit a visibility write: ${JSON.stringify({ attempted, warnings: vi.mocked(console.warn).mock.calls.map((args) => args.map(String)), next: closer.nextSweepAt(), open: rig.store.isSessionInBackground(B) })}`
-          )
+          throw new Error('the scheduled close did not submit a visibility write')
         })
       ])
       if (work === 'Run mail') {
