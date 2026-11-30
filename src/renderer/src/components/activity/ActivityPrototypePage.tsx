@@ -36,6 +36,8 @@ export default function ActivityPrototypePage(): React.JSX.Element {
   // Share persisted read-filter preference with the sidebar agent list.
   const readFilter = useAppStore((s) => s.agentsReadFilter)
   const setReadFilter = useAppStore((s) => s.setAgentsReadFilter)
+  const needsYouOnly = useAppStore((s) => s.agentsNeedsYouOnly)
+  const setNeedsYouOnly = useAppStore((s) => s.setAgentsNeedsYouOnly)
   const groupBy = useAppStore((s) => s.agentsGroupBy)
   const setGroupBy = useAppStore((s) => s.setAgentsGroupBy)
   const compactMode = useAppStore((s) => s.agentsCompactMode)
@@ -71,7 +73,14 @@ export default function ActivityPrototypePage(): React.JSX.Element {
     visibleThreads,
     markAllReadThreads,
     visibleThreadGroups
-  } = useAgentPaneThreads({ query, readFilter, groupBy, selectedPaneKey, showChildAgents })
+  } = useAgentPaneThreads({
+    query,
+    readFilter,
+    groupBy,
+    selectedPaneKey,
+    showChildAgents,
+    needsYouOnly
+  })
   if (!selectedPaneKeyIsLive) {
     // Clear vanished pane selection before detail/portal rendering targets it.
     setSelectedPaneKey(null)
@@ -328,6 +337,8 @@ export default function ActivityPrototypePage(): React.JSX.Element {
           onGroupByChange={setGroupBy}
           readFilter={readFilter}
           onReadFilterChange={setReadFilter}
+          needsYouOnly={needsYouOnly}
+          onNeedsYouOnlyChange={setNeedsYouOnly}
           compactMode={compactMode}
           showChildAgents={showChildAgents}
           hasUnreadThreads={hasUnreadThreads}

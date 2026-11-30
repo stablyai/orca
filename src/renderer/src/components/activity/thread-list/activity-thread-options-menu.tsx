@@ -62,7 +62,9 @@ export function ActivityThreadOptionsMenu({
   showSearch = false,
   onShowSearchChange,
   unreadOnly = false,
-  onUnreadOnlyChange
+  onUnreadOnlyChange,
+  needsYouOnly = false,
+  onNeedsYouOnlyChange
 }: {
   groupBy?: ActivityGroupBy
   onGroupByChange?: (groupBy: ActivityGroupBy) => void
@@ -78,11 +80,15 @@ export function ActivityThreadOptionsMenu({
   onShowSearchChange?: (showSearch: boolean) => void
   unreadOnly?: boolean
   onUnreadOnlyChange?: (unreadOnly: boolean) => void
+  needsYouOnly?: boolean
+  onNeedsYouOnlyChange?: (needsYouOnly: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const skipCloseAutoFocusRef = React.useRef(false)
   const activeFilterCount =
-    useActivityScopeFilterCount() + (onUnreadOnlyChange && unreadOnly ? 1 : 0)
+    useActivityScopeFilterCount() +
+    (onUnreadOnlyChange && unreadOnly ? 1 : 0) +
+    (onNeedsYouOnlyChange && needsYouOnly ? 1 : 0)
   const optionsLabel =
     activeFilterCount > 0
       ? t(
@@ -150,6 +156,18 @@ export function ActivityThreadOptionsMenu({
             onSelect={(event) => event.preventDefault()}
           >
             {t('auto.components.activity.ActivityPrototypePage.showUnreadOnly', 'Show unread only')}
+          </DropdownMenuCheckboxItem>
+        ) : null}
+        {onNeedsYouOnlyChange ? (
+          <DropdownMenuCheckboxItem
+            checked={needsYouOnly}
+            onCheckedChange={(checked) => onNeedsYouOnlyChange(checked === true)}
+            onSelect={(event) => event.preventDefault()}
+          >
+            {t(
+              'auto.components.activity.ActivityPrototypePage.showNeedsYouOnly',
+              'Show needs you only'
+            )}
           </DropdownMenuCheckboxItem>
         ) : null}
         {onShowChildAgentsChange ? (

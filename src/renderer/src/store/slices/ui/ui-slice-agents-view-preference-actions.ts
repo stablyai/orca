@@ -54,6 +54,11 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
       set({ agentsReadFilter: v })
       window.api.ui.set({ agentsReadFilter: v }).catch(console.error)
     },
+    agentsNeedsYouOnly: false,
+    setAgentsNeedsYouOnly: (v) => {
+      set({ agentsNeedsYouOnly: v })
+      window.api.ui.set({ agentsNeedsYouOnly: v }).catch(console.error)
+    },
     agentsGroupBy: DEFAULT_AGENTS_GROUP_BY,
     setAgentsGroupBy: (v) => {
       set({ agentsGroupBy: v })

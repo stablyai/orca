@@ -47,6 +47,7 @@ export default function SidebarAgentsList({
 }: SidebarAgentsListProps): React.JSX.Element | null {
   useTranslation()
   const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
+  const needsYouOnly = useAppStore((s) => s.agentsNeedsYouOnly)
   const selectedPaneKey = useAppStore((s) =>
     active && s.activeWorktreeId ? getFocusedAgentPaneKeyForWorktree(s, s.activeWorktreeId) : null
   )
@@ -57,6 +58,7 @@ export default function SidebarAgentsList({
     groupBy: listProps.groupBy,
     selectedPaneKey,
     showChildAgents,
+    needsYouOnly,
     badgeOnly: !active
   })
   const { visibleThreads } = threads
@@ -115,6 +117,8 @@ function SidebarAgentsListBody({
   const setShowSearch = useAppStore((s) => s.setAgentsShowSearch)
   const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
   const setShowChildAgents = useAppStore((s) => s.setAgentsShowChildAgents)
+  const needsYouOnly = useAppStore((s) => s.agentsNeedsYouOnly)
+  const setNeedsYouOnly = useAppStore((s) => s.setAgentsNeedsYouOnly)
   const activityFilterInputRef = useRef<HTMLInputElement | null>(null)
 
   const handleShowSearchChange = useCallback(
@@ -250,6 +254,8 @@ function SidebarAgentsListBody({
               onShowSearchChange={handleShowSearchChange}
               unreadOnly={readFilter === 'unread'}
               onUnreadOnlyChange={(unreadOnly) => setReadFilter(unreadOnly ? 'unread' : 'all')}
+              needsYouOnly={needsYouOnly}
+              onNeedsYouOnlyChange={setNeedsYouOnly}
             />,
             optionsTarget
           )
