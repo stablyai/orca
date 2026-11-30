@@ -95,3 +95,18 @@ export function agentSessionRunPlacement(record: {
       }
     : null
 }
+
+/**
+ * A pooled run whose close proved its part ended (its turns and commands under `workload`): read
+ * as a run that ended with its app from here, so a later open never reattaches it to the shared
+ * agent other chats keep alive. Any other placement is left as it is.
+ */
+export function withEndedPooledRunPart<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  workload: string
+): R {
+  const placement = agentSessionRunPlacement(record)
+  return placement?.kind === 'relayed' && placement.workload === workload
+    ? { ...record, lastRunPlacement: { kind: 'direct', fence: placement.fence } }
+    : record
+}
