@@ -1,5 +1,5 @@
 import type { Worker } from 'node:worker_threads'
-import { app, MessageChannelMain, utilityProcess } from 'electron'
+import { app, MessageChannelMain, utilityProcess, type MessagePortMain } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
@@ -7,7 +7,14 @@ import {
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
 import { HostedWorker } from './hosted-worker'
-import { asError, stopChild, type Host } from './utility-worker-host-process'
+import {
+  asError,
+  clearHostState,
+  connectHostDirectPort,
+  flushHostQueue,
+  stopChild,
+  type Host
+} from './utility-worker-host-process'
 import {
   recordUtilityWorkerHeapPressure,
   utilityWorkerHostExitData,
@@ -118,7 +125,6 @@ export class UtilityWorkerHost {
       try {
         host.child.postMessage(request, [port1])
       } catch (error) {
-        // Uncloneable workerData throws here, as a node Worker's constructor would.
         port1.close()
         worker.finish(1)
         throw error
@@ -136,6 +142,10 @@ export class UtilityWorkerHost {
   /** A user asked again: clear the crash history and let the next spawn start a fresh host. */
   retry(): void {
     this.crashLoop?.retry()
+  }
+
+  connectDirectPort(worker: HostedWorkerThread): MessagePortMain | null {
+    return connectHostDirectPort(this.host, worker)
   }
 
   private liveHost(): Host {
@@ -182,15 +192,7 @@ export class UtilityWorkerHost {
       // Before any spawn, so no worker's reply is ever relayed past an unset budget.
       host.child.postMessage({ type: 'budget', bytes: this.relayBudgetBytes })
     }
-    for (const { request, port } of host.queued.splice(0)) {
-      try {
-        host.child.postMessage(request, [port])
-      } catch (error) {
-        // One spawn that can't be sent must not strand the ones queued behind it.
-        port.close()
-        host.workers.get(request.id)?.fail(asError(error), 1)
-      }
-    }
+    flushHostQueue(host)
   }
 
   /** On the process channel, since the worker's port closes once main reads its exit. */
@@ -335,13 +337,7 @@ export class UtilityWorkerHost {
   }
 
   private retire(host: Host): void {
-    host.retired = true
-    clearTimeout(host.readyTimer)
-    clearTimeout(host.idleTimer)
-    host.workers.clear()
-    for (const { port } of host.queued.splice(0)) {
-      port.close()
-    }
+    clearHostState(host)
     if (this.host === host) {
       this.host = undefined
     }

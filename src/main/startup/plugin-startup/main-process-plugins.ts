@@ -230,6 +230,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
         durationMs: Number((performance.now() - pluginSystemStartupStartedAt).toFixed(2)),
         installedPlugins: core.pluginService?.getDiscovered().length ?? 0
       })
+      agentHookServer.syncPluginToolHooksWanted()
       // Why delayed: catalog fetches and git checkouts must not compete with startup.
       setTimeout(() => syncPluginAutoUpdate(true), PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS).unref?.()
     })
@@ -252,6 +253,9 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   agentHookServer.subscribeEnrichedStatus((enriched) => {
+    if (!pluginService.wantsEvent('agent.status.changed')) {
+      return
+    }
     const payload = projectPluginAgentStatusChangedPayload(enriched, store)
     if (payload) {
       forwardAgentStatus(payload, enriched.terminalHandle)

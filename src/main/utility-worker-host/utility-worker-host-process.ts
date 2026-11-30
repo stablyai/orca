@@ -1,7 +1,8 @@
-import type { MessagePortMain, UtilityProcess } from 'electron'
+import { MessageChannelMain, type MessagePortMain, type UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
-import type { HostedWorker } from './hosted-worker'
+import { HostedWorker } from './hosted-worker'
 import type {
+  HostedWorkerThread,
   UtilityWorkerHeapReport,
   UtilityWorkerHostRequest
 } from './utility-worker-host-protocol'
@@ -10,7 +11,10 @@ import type {
 export type Host = {
   child: UtilityProcess
   ready: boolean
-  queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
+  queued: {
+    request: Extract<UtilityWorkerHostRequest, { type: 'spawn' | 'connect-port' }>
+    port: MessagePortMain
+  }[]
   workers: Map<number, HostedWorker>
   readyTimer: ReturnType<typeof setTimeout>
   idleTimer?: ReturnType<typeof setTimeout>
@@ -30,5 +34,63 @@ export function asError(error: unknown): Error {
 export function stopChild(host: Host): void {
   if (!host.child.kill()) {
     host.child.once('spawn', () => host.child.kill())
+  }
+}
+
+/** Connects a direct MessagePort to a hosted worker inside the utility process. */
+export function connectHostDirectPort(
+  host: Host | undefined,
+  worker: HostedWorkerThread
+): MessagePortMain | null {
+  if (
+    !host ||
+    host.retired ||
+    !(worker instanceof HostedWorker) ||
+    worker.threadId !== null ||
+    host.workers.get(worker.id) !== worker
+  ) {
+    return null
+  }
+  const { port1, port2 } = new MessageChannelMain()
+  const request: Extract<UtilityWorkerHostRequest, { type: 'connect-port' }> = {
+    type: 'connect-port',
+    id: worker.id
+  }
+  if (host.ready) {
+    try {
+      host.child.postMessage(request, [port1])
+    } catch {
+      port1.close()
+      port2.close()
+      return null
+    }
+  } else {
+    host.queued.push({ request, port: port1 })
+  }
+  return port2
+}
+
+/** Closes queued ports and clears timers when retiring a utility host instance. */
+export function clearHostState(host: Host): void {
+  host.retired = true
+  clearTimeout(host.readyTimer)
+  clearTimeout(host.idleTimer)
+  host.workers.clear()
+  for (const { port } of host.queued.splice(0)) {
+    port.close()
+  }
+}
+
+/** Sends spawns and direct-port attachments queued while the host was starting. */
+export function flushHostQueue(host: Host): void {
+  for (const { request, port } of host.queued.splice(0)) {
+    try {
+      host.child.postMessage(request, [port])
+    } catch (error) {
+      port.close()
+      if (request.type === 'spawn') {
+        host.workers.get(request.id)?.fail(asError(error), 1)
+      }
+    }
   }
 }

@@ -1,129 +1,89 @@
-import type { BrowserWindow } from 'electron'
-import { publishedOrcaSessionId } from '../../agent-hooks/identity/pane-agent-identities'
+import { ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { buildRendererAgentStatusEvent } from '../../agent-hooks/host/agent-hook-renderer-event'
 import { setMigrationUnsupportedPtyListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
 import { stopSyntheticTitleSpinnerTimer } from './synthetic-title-runtime'
 import { mainProcessState as state } from '../main-process-state'
-import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
-import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
 
 export type MainWindowAgentStatusOptions = {
   window: BrowserWindow
   onRecordAgentState: (agentType: string, status: string) => void
 }
 
+let portRequestListener: ((event: IpcMainEvent) => void) | null = null
+const lastPaneMetaJson = new Map<string, string>()
+
 export function installMainWindowAgentStatusListeners(options: MainWindowAgentStatusOptions): void {
+  if (portRequestListener) {
+    ipcMain.removeListener('agentStatus:requestPort', portRequestListener)
+  }
+  portRequestListener = (event: IpcMainEvent) => {
+    if (!event.sender.isDestroyed()) {
+      agentHookServer.connectRendererPort(event.sender)
+    }
+  }
+  ipcMain.on('agentStatus:requestPort', portRequestListener)
+  if (!options.window.isDestroyed()) {
+    agentHookServer.connectRendererPort(options.window.webContents)
+  }
+
   agentHookServer.setListener((row) => {
-    const {
-      paneKey,
-      tabId,
-      worktreeId,
-      connectionId,
-      payload,
-      receivedAt,
-      evidenceObservedAt,
-      stateStartedAt,
-      turnStartedAt,
-      turnEndedAt,
-      turnEndDisposition,
-      launchToken,
-      providerSession,
-      providerSessionOnly,
-      promptInteractionKey,
-      restoredUnconfirmed,
-      observation,
-      isReplay,
-      authorityRestartId,
-      structuredHost,
-      programStatus,
-      programStatusOnly,
-      paneSleep,
-      agentIdentity,
-      identityOnly,
-      agentPresence
-    } = row
+    if (row.structuredHost) {
+      return
+    }
+    if (agentHookServer.isHosted()) {
+      // Push per-pane runtime metadata to the utility host only when it changes.
+      const runtime = state.core.runtime
+      if (runtime) {
+        const meta = {
+          launchConfig: runtime.getLaunchStatementForPaneKey(row.paneKey, row.payload.agentType),
+          orchestration: runtime.getAgentStatusOrchestrationContextForPaneKey(row.paneKey),
+          terminalHandle: runtime.getAgentStatusTerminalHandleForPaneKey(row.paneKey)
+        }
+        const serialized = JSON.stringify(meta)
+        if (lastPaneMetaJson.get(row.paneKey) !== serialized) {
+          lastPaneMetaJson.set(row.paneKey, serialized)
+          agentHookServer.updatePaneRendererMeta(row.paneKey, meta)
+        }
+      }
+      // Utility host delivers agentStatus:set directly to renderers over MessagePort;
+      // main only records state telemetry from its coalesced batch.
+      if (!row.providerSessionOnly && row.programStatusOnly !== true && row.identityOnly !== true) {
+        options.onRecordAgentState(row.payload.agentType ?? 'unknown', row.payload.state)
+      }
+      return
+    }
     if (state.mainWindow?.isDestroyed()) {
       return
     }
-    // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
-    if (structuredHost) {
-      return
-    }
-    const launchConfig = state.core.runtime?.getLaunchStatementForPaneKey(
-      paneKey,
-      payload.agentType
-    )
-    // A tmux host's conversation reaches the window as shared so it leaves no resume checkpoint.
-    const shared = cliWriterTopology(row) === 'shared' ? { executionHost: 'shared' as const } : {}
-    if (providerSessionOnly) {
-      // An ended agent's retained identity is no conversation for the window to checkpoint.
-      if (agentPresence?.ended) {
-        return
-      }
-      // Idle Pi session_start only refreshes resume identity; skip titles, telemetry and status UI.
-      state.mainWindow?.webContents.send('agentStatus:set', {
-        ...payload,
-        paneKey,
-        ...(launchToken ? { launchToken } : {}),
-        ...(launchConfig !== undefined ? { launchConfig } : {}),
-        tabId,
-        worktreeId,
-        connectionId,
-        receivedAt,
-        ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
-        stateStartedAt,
-        ...(providerSession ? { providerSession } : {}),
-        ...(observation ? { observation } : {}),
-        ...shared,
-        providerSessionOnly: true
-      })
-      return
-    }
     const runtime = state.core.runtime
-    const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
-    const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
-    const statusEvent = {
-      ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
-      ...payload,
-      paneKey,
-      ...(launchToken ? { launchToken } : {}),
-      ...(launchConfig !== undefined ? { launchConfig } : {}),
-      ...(terminalHandle ? { terminalHandle } : {}),
-      tabId,
-      worktreeId,
-      connectionId,
-      receivedAt,
-      ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
-      stateStartedAt,
-      ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
-      ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
-      ...(providerSession ? { providerSession } : {}),
-      ...(publishedOrcaSessionId(agentIdentity) !== undefined
-        ? { orcaSessionId: publishedOrcaSessionId(agentIdentity) }
-        : {}),
-      ...(promptInteractionKey ? { promptInteractionKey } : {}),
-      ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
-      ...(observation ? { observation } : {}),
-      ...(orchestration ? { orchestration } : {}),
-      ...(programStatus ? { programStatus } : {}),
-      ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
-      ...(paneSleep ? { paneSleep } : {}),
-      ...shared,
-      ...(agentPresence?.session && !agentPresence.ended
-        ? { paneOwner: { agent: agentPresence.agent, session: agentPresence.session } }
-        : {}),
-      // Mark reconnect replays so cached completions do not notify again.
-      ...(isReplay === true ? { isReplay: true } : {})
+    const statusEvent = buildRendererAgentStatusEvent(row, {
+      launchConfig: runtime?.getLaunchStatementForPaneKey(row.paneKey, row.payload.agentType),
+      orchestration: runtime?.getAgentStatusOrchestrationContextForPaneKey(row.paneKey),
+      terminalHandle: runtime?.getAgentStatusTerminalHandleForPaneKey(row.paneKey)
+    })
+    if (!statusEvent) {
+      return
+    }
+    if (row.providerSessionOnly) {
+      state.mainWindow?.webContents.send('agentStatus:set', statusEvent)
+      return
     }
     state.mainWindow?.webContents.send('agentStatus:set', statusEvent)
     getDashboardPopoutWindow()?.webContents.send('agentStatus:set', statusEvent)
     // A facet-only republish (progress tick) or a settled id is not a state the agent entered.
-    if (programStatusOnly !== true && identityOnly !== true) {
-      options.onRecordAgentState(payload.agentType ?? 'unknown', payload.state)
+    if (row.programStatusOnly !== true && row.identityOnly !== true) {
+      options.onRecordAgentState(row.payload.agentType ?? 'unknown', row.payload.state)
     }
   })
   agentHookServer.setPaneStatusClearListener((clear) => {
+    if (agentHookServer.isHosted()) {
+      if ('paneKey' in clear && lastPaneMetaJson.delete(clear.paneKey)) {
+        agentHookServer.updatePaneRendererMeta(clear.paneKey, null)
+      }
+      return
+    }
     if (state.mainWindow?.isDestroyed()) {
       return
     }
@@ -145,6 +105,10 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
 }
 
 export function clearMainWindowAgentStatusListeners(): void {
+  if (portRequestListener) {
+    ipcMain.removeListener('agentStatus:requestPort', portRequestListener)
+    portRequestListener = null
+  }
   // Detach window listeners before destroyed WebContents; only deliberate window recreation replays.
   agentHookServer.setListener(null)
   agentHookServer.setPaneStatusClearListener(null)

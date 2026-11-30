@@ -33,6 +33,13 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     return this.startup.start((isCurrent) => this.startListener(options, isCurrent))
   }
 
+  protected async startHostedIfAvailable(
+    _options: HookServerStartOptions | undefined,
+    _isCurrent: () => boolean
+  ): Promise<boolean> {
+    return false
+  }
+
   private async startListener(
     options: HookServerStartOptions | undefined,
     isCurrent: () => boolean
@@ -41,6 +48,12 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       if (options?.statusHooksEnabled !== undefined) {
         this.setStatusHooksEnabled(options.statusHooksEnabled)
       }
+      return
+    }
+    if (await this.startHostedIfAvailable(options, isCurrent)) {
+      return
+    }
+    if (!isCurrent()) {
       return
     }
     this.statusHooksEnabled = options?.statusHooksEnabled !== false
@@ -94,7 +107,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
           res.writeHead(200, { 'content-type': 'application/json' })
-          const claim = this.onStartupPromptClaim?.(body)
+          const claim = await this.onStartupPromptClaim?.(body)
           res.end(
             JSON.stringify({
               allowed: claim === true,

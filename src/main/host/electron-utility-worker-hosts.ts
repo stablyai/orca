@@ -23,6 +23,8 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
+import { AGENT_HOOK_HOST_NAME } from '../agent-hooks/host/agent-hook-host-name'
+import { setAgentHookHostSpawner } from '../agent-hooks/host/agent-hook-host-spawn'
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -109,5 +111,31 @@ export function installElectronHeavyWorkerHost(): void {
         : host.spawn({ filename, name, workerData, ...largeSendLog() }),
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
+  })
+}
+
+/**
+ * Agent hook HTTP ingest, normalization, listener state, and last-status SQLite cache run in a
+ * dedicated utility process with direct renderer MessagePorts so hook bursts stay off main.
+ */
+export function installElectronAgentHookHost(): void {
+  const host = new UtilityWorkerHost(
+    AGENT_HOOK_HOST_NAME,
+    hostEntry,
+    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData })
+  )
+  setAgentHookHostSpawner({
+    spawn: () => {
+      const workerEntry = resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        'agent-hook-host-worker-entry.js'
+      )
+      return host.spawn({
+        filename: workerEntry,
+        name: 'orca-agent-hook-host',
+        ...largeSendLog()
+      })
+    },
+    connectDirectPort: (worker) => host.connectDirectPort(worker)
   })
 }

@@ -1,5 +1,6 @@
 /** Thread names: crash reports and native samples show these instead of "WorkerThread". */
 export type WorkerThreadRole =
+  | 'orca-agent-hook-host'
   | 'orca-agent-identity'
   | 'orca-bots-db'
   | 'orca-child-process-spawner'

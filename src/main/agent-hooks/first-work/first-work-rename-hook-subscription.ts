@@ -1,5 +1,13 @@
-import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
+import type {
+  FirstWorkBranchRenameDeps,
+  maybeAutoRenameBranchOnFirstWork
+} from './first-work-branch-rename'
 import { agentHookServer } from '../server/agent-hook-server'
+
+type RenameHandler = typeof maybeAutoRenameBranchOnFirstWork
+
+let cachedRenameHandler: RenameHandler | null = null
+let pendingRenameImport: Promise<RenameHandler> | null = null
 
 export function installFirstWorkRenameHookSubscription(
   deps: FirstWorkBranchRenameDeps
@@ -18,11 +26,20 @@ export function installFirstWorkRenameHookSubscription(
       assistantMessage: event.payload.lastAssistantMessage,
       isReplay: event.isReplay
     }
-    void import('./first-work-branch-rename')
-      .then(({ maybeAutoRenameBranchOnFirstWork }) =>
-        maybeAutoRenameBranchOnFirstWork(renameEvent, deps)
-      )
+    if (cachedRenameHandler) {
+      void cachedRenameHandler(renameEvent, deps)
+      return
+    }
+    pendingRenameImport ??= import('./first-work-branch-rename').then(
+      ({ maybeAutoRenameBranchOnFirstWork }) => {
+        cachedRenameHandler = maybeAutoRenameBranchOnFirstWork
+        return maybeAutoRenameBranchOnFirstWork
+      }
+    )
+    void pendingRenameImport
+      .then((handler) => handler(renameEvent, deps))
       .catch((error: unknown) => {
+        pendingRenameImport = null
         console.warn('[first-work-rename] failed to load branch rename handler:', error)
       })
   })

@@ -27,6 +27,8 @@ export type UtilityWorkerSpawn = {
 /** Main to host over the process channel; each spawn carries its worker's port and id. */
 export type UtilityWorkerHostRequest =
   | ({ type: 'spawn'; id: number } & UtilityWorkerSpawn)
+  /** Attaches a direct MessagePort (e.g. to a renderer window) to an already-spawned worker. */
+  | { type: 'connect-port'; id: number }
   /** Bytes main may hold delivered but unconsumed; sent once, before any spawn. */
   | { type: 'budget'; bytes: number }
   /** Main consumed the reply relayed with this seq; on this channel, since a worker's port closes at exit. */

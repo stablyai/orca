@@ -33,6 +33,18 @@ export abstract class AgentHookServerRuntimeEnv extends AgentHookServerIngestRem
     return this.endpointFilePathCache
   }
 
+  getPort(): number {
+    return this.port
+  }
+
+  getToken(): string {
+    return this.token
+  }
+
+  getEnv(): string {
+    return this.env
+  }
+
   get lastStatusPath(): string | null {
     return this.lastStatusFilePath
   }

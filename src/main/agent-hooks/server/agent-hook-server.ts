@@ -17,9 +17,9 @@ import {
   type AgentProcessVerdict
 } from '../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence-probe'
-import { AgentHookServerLifecycle } from './server-lifecycle'
+import { AgentHookServerHostedCommands } from './server-hosted-commands'
 
-export class AgentHookServer extends AgentHookServerLifecycle {
+export class AgentHookServer extends AgentHookServerHostedCommands {
   private readonly presenceChecks = new WeakMap<
     AgentHookEventPayload,
     {

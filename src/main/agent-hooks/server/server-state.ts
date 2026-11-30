@@ -249,7 +249,9 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
   protected env = 'production'
   protected onAgentStatus: ServerAgentStatusListener = null
   protected onClaudeStatusLine: ServerStatusLineListener = null
-  protected onStartupPromptClaim: ((body: unknown) => boolean | 'pending') | null = null
+  protected onStartupPromptClaim:
+    | ((body: unknown) => boolean | 'pending' | Promise<boolean | 'pending'>)
+    | null = null
   protected clearStartupPromptClaims: (() => void) | null = null
   protected statusHooksEnabled = true
   protected statusHookGeneration = 0

@@ -39,6 +39,8 @@ const LOADED = 'orca-hosted-worker-loaded'
 const control = parent
 const workers = new Map<number, Worker>()
 const ports = new Map<number, WorkerPort>()
+const directPorts = new Map<number, Map<number, WorkerPort>>()
+let nextDirectPortId = 0
 const heaps = sampleUtilityWorkerHeaps(workers, (report) =>
   control.postMessage({ type: 'heap', report })
 )
@@ -58,6 +60,9 @@ function hostedEntrySource(filename: string): string {
   return `const { parentPort } = require('node:worker_threads')
 const { serialize } = require('node:v8')
 const post = parentPort.postMessage.bind(parentPort)
+globalThis.__orcaPostDirect = (message, portId) => {
+  post({ __orcaDirect: true, message, portId })
+}
 Object.defineProperty(parentPort, 'postMessage', {
   configurable: true,
   writable: true,
@@ -102,6 +107,67 @@ function send(port: WorkerPort, event: UtilityWorkerPortEvent): void {
   port.postMessage(event)
 }
 
+function closeDirectPorts(id: number): void {
+  const targets = directPorts.get(id)
+  if (!targets) {
+    return
+  }
+  directPorts.delete(id)
+  for (const target of targets.values()) {
+    try {
+      target.close()
+    } catch {
+      // Port already closed.
+    }
+  }
+}
+
+function attachDirectPort(id: number, port: WorkerPort): void {
+  const worker = workers.get(id)
+  if (!worker) {
+    port.close()
+    return
+  }
+  const portId = ++nextDirectPortId
+  let targets = directPorts.get(id)
+  if (!targets) {
+    targets = new Map()
+    directPorts.set(id, targets)
+  }
+  targets.set(portId, port)
+  port.on('close', () => {
+    targets?.delete(portId)
+  })
+  port.start()
+  worker.postMessage({ __orcaDirectPortConnected: portId })
+}
+
+function forwardDirectMessage(id: number, message: unknown, portId?: number): void {
+  const targets = directPorts.get(id)
+  if (!targets || targets.size === 0) {
+    return
+  }
+  if (portId !== undefined) {
+    const target = targets.get(portId)
+    if (!target) {
+      return
+    }
+    try {
+      target.postMessage(message)
+    } catch {
+      targets.delete(portId)
+    }
+    return
+  }
+  for (const [targetId, target] of targets) {
+    try {
+      target.postMessage(message)
+    } catch {
+      targets.delete(targetId)
+    }
+  }
+}
+
 function host(
   request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>,
   port: WorkerPort
@@ -125,10 +191,19 @@ function host(
   const { id } = request
   ports.set(id, port)
   // Everything but replies waits behind this worker's own held replies, never another worker's.
-  worker.on('message', (bytes: Uint8Array | typeof LOADED) =>
-    bytes === LOADED
-      ? budget.after(id, () => send(port, { type: 'loaded' }))
-      : budget.offer(id, bytes)
+  worker.on(
+    'message',
+    (
+      bytes: Uint8Array | typeof LOADED | { __orcaDirect: true; message: unknown; portId?: number }
+    ) => {
+      if (bytes === LOADED) {
+        budget.after(id, () => send(port, { type: 'loaded' }))
+      } else if (bytes && typeof bytes === 'object' && '__orcaDirect' in bytes) {
+        forwardDirectMessage(id, bytes.message, bytes.portId)
+      } else {
+        budget.offer(id, bytes)
+      }
+    }
   )
   workers.set(id, worker)
   heaps.workersChanged()
@@ -138,6 +213,7 @@ function host(
   // The consumer closes the port once it reads this, so the frame is never cut off.
   worker.once('exit', (code) => {
     workers.delete(id)
+    closeDirectPorts(id)
     heaps.workersChanged()
     budget.after(id, () => {
       budget.forget(id)
@@ -158,6 +234,7 @@ function host(
     if (ports.delete(id)) {
       budget.release(id)
     }
+    closeDirectPorts(id)
     void worker.terminate()
   })
   port.start()
@@ -173,8 +250,13 @@ parent.on('message', ({ data, ports: transferred }) => {
     return
   }
   const port = transferred[0]
-  if (port) {
-    host(data, port)
+  if (!port) {
+    return
   }
+  if (data.type === 'connect-port') {
+    attachDirectPort(data.id, port)
+    return
+  }
+  host(data, port)
 })
 parent.postMessage({ type: 'ready' })

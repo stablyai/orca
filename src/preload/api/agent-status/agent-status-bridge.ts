@@ -10,18 +10,85 @@ import type { AgentQuestionAnsweredInferenceRequest } from '../../../shared/agen
 import type { AgentListVerdictUpdate } from '../../../shared/agent-status/presentation/agent-list-status'
 import type { PreloadApi } from '../../api-types'
 
+const setCallbacks = new Set<(data: AgentStatusIpcPayload) => void>()
+const clearCallbacks = new Set<(data: AgentStatusClearIpcPayload) => void>()
+let directPort: MessagePort | null = null
+let directPortInstalled = false
+let directPortRequested = false
+
+function dispatchSet(data: AgentStatusIpcPayload): void {
+  for (const callback of setCallbacks) {
+    callback(data)
+  }
+}
+
+function dispatchClear(data: AgentStatusClearIpcPayload): void {
+  for (const callback of clearCallbacks) {
+    callback(data)
+  }
+}
+
+function ensureDirectPortBridge(): void {
+  if (!directPortInstalled) {
+    directPortInstalled = true
+    ipcRenderer.on('agentStatus:port', (event) => {
+      const port = event.ports[0]
+      if (!port) {
+        return
+      }
+      if (directPort) {
+        try {
+          directPort.close()
+        } catch {
+          // Port already closed.
+        }
+      }
+      directPort = port
+      port.onmessage = (messageEvent) => {
+        const msg = messageEvent.data as
+          | { type: 'set'; payload: AgentStatusIpcPayload }
+          | { type: 'clear'; payload: AgentStatusClearIpcPayload }
+          | undefined
+        if (!msg || typeof msg !== 'object') {
+          return
+        }
+        if (msg.type === 'set') {
+          dispatchSet(msg.payload)
+        } else if (msg.type === 'clear') {
+          dispatchClear(msg.payload)
+        }
+      }
+      port.start()
+    })
+  }
+  if (!directPortRequested) {
+    directPortRequested = true
+    ipcRenderer.send('agentStatus:requestPort')
+  }
+}
+
 export const agentStatusApi = {
   onSet: (callback: (data: AgentStatusIpcPayload) => void): (() => void) => {
+    ensureDirectPortBridge()
+    setCallbacks.add(callback)
     const listener = (_event: Electron.IpcRendererEvent, data: AgentStatusIpcPayload) =>
       callback(data)
     ipcRenderer.on('agentStatus:set', listener)
-    return () => ipcRenderer.removeListener('agentStatus:set', listener)
+    return () => {
+      setCallbacks.delete(callback)
+      ipcRenderer.removeListener('agentStatus:set', listener)
+    }
   },
   onClear: (callback: (data: AgentStatusClearIpcPayload) => void): (() => void) => {
+    ensureDirectPortBridge()
+    clearCallbacks.add(callback)
     const listener = (_event: Electron.IpcRendererEvent, data: AgentStatusClearIpcPayload) =>
       callback(data)
     ipcRenderer.on('agentStatus:clear', listener)
-    return () => ipcRenderer.removeListener('agentStatus:clear', listener)
+    return () => {
+      clearCallbacks.delete(callback)
+      ipcRenderer.removeListener('agentStatus:clear', listener)
+    }
   },
   getSnapshot: (): Promise<AgentStatusIpcPayload[]> =>
     ipcRenderer.invoke('agentStatus:getSnapshot'),

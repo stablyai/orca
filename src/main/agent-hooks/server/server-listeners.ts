@@ -35,11 +35,15 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   protected readonly programStatusFacetRepublishes = new PaneTimers()
 
   setStartupPromptClaimListener(
-    listener: (body: unknown) => boolean | 'pending',
+    listener: (body: unknown) => boolean | 'pending' | Promise<boolean | 'pending'>,
     clear: () => void
   ): void {
     this.onStartupPromptClaim = listener
     this.clearStartupPromptClaims = clear
+  }
+
+  getEnrichedStatusSnapshot(): EnrichedAgentHookEventPayload[] {
+    return this.combinedStatusEntries()
   }
 
   protected emitEnrichedStatus(row: EnrichedAgentHookEventPayload): void {
