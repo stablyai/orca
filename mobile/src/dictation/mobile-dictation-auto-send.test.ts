@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MobileDictationAutoSend } from './mobile-dictation-auto-send'
 import { botGroupSendTarget } from '../../../src/shared/bots/bot-group-send-target'
+import {
+  editMobileNativeChatDraft,
+  readMobileNativeChatDraftText,
+  setMobileNativeChatDraftText,
+  subscribeMobileNativeChatDrafts
+} from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 
 describe('MobileDictationAutoSend', () => {
   let autoSend: MobileDictationAutoSend
@@ -71,5 +77,24 @@ describe('MobileDictationAutoSend', () => {
     autoSend.sendsTo(botGroupSendTarget('group-1', undefined, 4))
     vi.advanceTimersByTime(2000)
     expect(sent).toEqual([])
+  })
+
+  it("keeps the draft when something besides the field edits it mid-countdown, like a transcript's Reply", () => {
+    const room = 'host\0bot-groups:group-1\0group-1'
+    autoSend.register(
+      room,
+      () => sent.push(readMobileNativeChatDraftText(room)),
+      () => readMobileNativeChatDraftText(room)
+    )
+    const unsubscribe = subscribeMobileNativeChatDrafts(autoSend.draftChanged)
+    setMobileNativeChatDraftText(room, 'what was dictated')
+    autoSend.arm(room, 2000)
+    autoSend.start({ partial: false })
+    // Reply puts the bot's mention in front, as the room does, outside the field's handlers.
+    editMobileNativeChatDraft(room, (draft) => `@Ada ${draft}`)
+    expect(autoSend.getSnapshot()).toBeNull()
+    vi.advanceTimersByTime(2000)
+    expect(sent).toEqual([])
+    unsubscribe()
   })
 })

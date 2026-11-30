@@ -1,6 +1,10 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
+import {
+  readMobileNativeChatDraftText,
+  subscribeMobileNativeChatDrafts
+} from '../drafts/mobile-native-chat-draft-store'
 
 const NO_COUNTDOWN = () => null
 const NO_SUBSCRIPTION = () => () => {}
@@ -45,7 +49,17 @@ export function useMobileNativeChatSendWhenDictationEnds(
     if (!autoSend || !draftScopeKey || sendHeld) {
       return
     }
-    return autoSend.register(draftScopeKey, () => sendRef.current())
+    const unregister = autoSend.register(
+      draftScopeKey,
+      () => sendRef.current(),
+      () => readMobileNativeChatDraftText(draftScopeKey)
+    )
+    // Writes outside the field's own handlers, like a transcript Reply's mention, take over too.
+    const unsubscribe = subscribeMobileNativeChatDrafts(autoSend.draftChanged)
+    return () => {
+      unsubscribe()
+      unregister()
+    }
   }, [autoSend, draftScopeKey, sendHeld])
   return (intent, keepFocus) => {
     autoSend?.withdraw()

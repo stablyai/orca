@@ -109,6 +109,14 @@ export function readMobileNativeChatPickedSkills(draftKey: string): AgentJournal
   return [...readMobileNativeChatDraftInputs(draftKey).skills]
 }
 
+export function readMobileNativeChatDraftText(draftKey: string): string {
+  return drafts.get(draftKey)?.text ?? ''
+}
+
+export function subscribeMobileNativeChatDrafts(listener: () => void): () => void {
+  return subscribe(listener)
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
