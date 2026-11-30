@@ -327,10 +327,31 @@ function isMutableCellWrite(properties, isPropsObject) {
   return current === 0 || (properties.length === 1 && properties[0] === 'value')
 }
 
+function isComponentOwner(fn) {
+  return (
+    reactFunctionKind(fn) === 'component' ||
+    (/^[A-Z]/.test(functionName(fn) ?? '') && isComponentFunction(fn))
+  )
+}
+
+// The component or hook a node renders in, including a component that only calls hooks.
+function renderOwner(node) {
+  const owner = owningReactFunction(node)
+  if (owner) {
+    return owner
+  }
+  for (let current = node.parent; current; current = current.parent) {
+    if (isFunctionNode(current)) {
+      return isComponentOwner(current) ? current : null
+    }
+  }
+  return null
+}
+
 function isPropsObject(root, owner) {
   const first = owner.parameters[0]
   return (
-    reactFunctionKind(owner) === 'component' &&
+    isComponentOwner(owner) &&
     first !== undefined &&
     ts.isIdentifier(first.name) &&
     first.name.text === root.text
@@ -339,7 +360,7 @@ function isPropsObject(root, owner) {
 
 /** A write into `member` from `node` that runs during render and lands in an argument it was given. */
 function writesIntoArgument(node, member) {
-  const owner = owningReactFunction(node)
+  const owner = renderOwner(node)
   return (
     owner !== null &&
     isOwnerParameter(member.root, owner) &&
@@ -368,7 +389,7 @@ function assignsIntoReactParam(node) {
   }
   const target = unwrapExpression(node.arguments[0])
   if (ts.isIdentifier(target)) {
-    const owner = owningReactFunction(node)
+    const owner = renderOwner(node)
     return owner !== null && isOwnerParameter(target, owner) && evaluatesDuringRender(node, owner)
   }
   // Object.assign(model.options, …) writes into what the argument holds, like model.options.x = ….

@@ -153,6 +153,13 @@ export function Label(props: { value: string }) {
   return <Text />
 }
 `,
+        'mobile/src/title.ts': `import { useState } from 'react'
+export function Title(props: { title: string }) {
+  useState(0)
+  props.title = 'changed'
+  return null
+}
+`,
         'mobile/src/not-writes.ts': `import { useCallback, useEffect } from 'react'
 type Model = { ready?: boolean; count: number; ref: { current: number } }
 export function useNotWrites(
@@ -181,6 +188,6 @@ export function useNotWrites(
 }
 `
       })
-    ).toEqual({ 'mobile/src/writes.ts': 5, 'mobile/src/label.tsx': 1 })
+    ).toEqual({ 'mobile/src/writes.ts': 5, 'mobile/src/label.tsx': 1, 'mobile/src/title.ts': 1 })
   })
 })
