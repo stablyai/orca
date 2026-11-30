@@ -179,19 +179,22 @@ function artifactSources(
     target,
     targetManifest.packagedRipgrep
   )
+  const shared = manifest.packagedCommonPaths
   const targetFiles = new Set(orcadTemplateTargetFilenames(target))
-  const required = orcadArtifactFilenames(target, mobileWebAssets).map((filename) => ({
-    filename,
-    path: join(
-      filename === packagedRipgrep
+  const required = orcadArtifactFilenames(target, mobileWebAssets).map((filename) => {
+    const rel = shared && Object.hasOwn(shared, filename) ? shared[filename] : undefined
+    const root =
+      rel || filename === packagedRipgrep
         ? dirname(templateDir)
         : targetFiles.has(filename)
           ? targetDir
-          : templateDir,
-      ...filename.split('/')
-    ),
-    executable: isOrcadExecutableArtifact(filename)
-  }))
+          : templateDir
+    return {
+      filename,
+      path: join(root, ...(rel ?? filename).split('/')),
+      executable: isOrcadExecutableArtifact(filename)
+    }
+  })
   if (!targetManifest.browserName) {
     return required
   }
@@ -203,7 +206,8 @@ function artifactSources(
         targetManifest.packagedBrowser ? dirname(templateDir) : targetDir,
         targetManifest.browserName
       ),
-      executable: true
+      executable: true,
+      optional: true
     }
   ]
 }
