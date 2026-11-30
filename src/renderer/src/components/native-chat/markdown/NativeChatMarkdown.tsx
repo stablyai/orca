@@ -23,6 +23,7 @@ import { NativeChatMarkdownImageLinkContext } from '../media/images/NativeChatMa
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { NativeChatViewTabContext } from '../pane/ownership/native-chat-view-memory'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -231,12 +232,18 @@ export function NativeChatMarkdown({
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]
   )
+  const viewTab = useContext(NativeChatViewTabContext)
+  const cacheScopeKey =
+    !contentGrowing && !visualExtension
+      ? `${variant ?? 'compact'}:${viewTab?.worktreeId ?? ''}:${linkifyFilePaths ? 1 : 0}:${everyone ? 1 : 0}:${slackMentions ? 1 : 0}:${mentionNames ? [...mentionNames].join(',') : ''}:${slackPeople ? Object.keys(slackPeople).length : 0}`
+      : undefined
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdown
         {...props}
         variant={variant}
         growing={contentGrowing}
+        cacheScopeKey={cacheScopeKey}
         // Only the document variant's links can peek; bare #123 links follow it.
         githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
         onLinkClick={onLinkClick}
