@@ -6,7 +6,8 @@ import {
   type BotChatTreeRead,
   type BotChatTreeWorker
 } from '../../../src/shared/bots/bot-chat-tree'
-import { botChatTreeCursor, mergeShownFinished } from '../../../src/shared/bots/bot-chat-tree-model'
+import { botChatTreeCursor } from '../../../src/shared/bots/bot-chat-tree-model'
+import { mergeShownFinished } from '../../../src/shared/bots/bot-chat-tree-shown'
 import {
   BotChatSearchResultSchema,
   BotChatTreeReadSchema
@@ -136,20 +137,26 @@ export function usePhoneBotChatTree({
 
   const tree = read.botId === botId ? read.tree : undefined
   const byChat = pages.botId === botId ? pages.byChat : null
-  const chats = useMemo(
-    () =>
-      tree
-        ? orderBotChats(
-            tree.chats.map((chat) => {
-              const loaded = byChat?.[chat.chatId]
-              return loaded
-                ? { ...chat, finished: mergeShownFinished(chat.finished, loaded) }
-                : chat
-            })
-          )
-        : null,
-    [tree, byChat]
-  )
+  const chats = useMemo(() => {
+    if (!tree) {
+      return null
+    }
+    // A worker running again shows only as running, as on desktop.
+    const runningKeys = byChat
+      ? new Set(tree.chats.flatMap((chat) => chat.running.map((worker) => worker.key)))
+      : undefined
+    return orderBotChats(
+      tree.chats.map((chat) => {
+        const loaded = byChat?.[chat.chatId]
+        return loaded
+          ? {
+              ...chat,
+              finished: mergeShownFinished(chat.finished, loaded, runningKeys, chat.retired)
+            }
+          : chat
+      })
+    )
+  }, [tree, byChat])
 
   const loadMore = useCallback(
     (chatId: string) => {

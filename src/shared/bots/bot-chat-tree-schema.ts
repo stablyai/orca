@@ -62,7 +62,6 @@ const workerSchema = lazyZodSchema(() =>
     note: salvagedOptional('note', z.enum(WORKER_NOTES)),
     waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
     dispatchId: salvagedOptional('dispatchId', z.string()),
-    taskId: salvagedOptional('taskId', z.string()),
     hostId: salvagedOptional('hostId', z.string()),
     agent: salvagedOptional('agent', z.string()),
     summary: salvagedOptional('summary', z.string())
@@ -98,7 +97,8 @@ const chatSchema = lazyZodSchema(() =>
     runningTotal: z.number(),
     finished: salvagingArray(workerSchema),
     finishedTotal: z.number(),
-    failedTotal: z.number()
+    failedTotal: z.number(),
+    retired: salvagedOptional('retired', z.array(z.string()))
   })
 )
 

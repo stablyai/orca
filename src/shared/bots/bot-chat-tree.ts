@@ -25,8 +25,6 @@ export type BotChatTreeWorker = {
   waitsOnBackground?: true
   /** Stop and open go through it; absent for a handed-over agent. */
   dispatchId?: string
-  /** The Task it is an attempt at, so a retry retires an older attempt's failure. Absent from older hosts. */
-  taskId?: string
   /** `runtime:<id>` when the workspace runs on another paired computer. */
   hostId?: string
   /** Where its record places it, relative to the host that answered; absent from older hosts. */
@@ -72,6 +70,9 @@ export type BotChatTreeChat = {
   finishedTotal: number
   /** Of `finishedTotal`, how many failed, for the folded line. */
   failedTotal: number
+  /** Failures its Task retried since: no longer listed, so a page read earlier drops them too.
+   *  Absent when none, and from older hosts. */
+  retired?: string[]
 }
 
 /** `bots.chatTree`'s full read. */

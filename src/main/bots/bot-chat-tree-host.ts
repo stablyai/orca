@@ -8,7 +8,8 @@ import {
   placeBotChatDispatches,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
-import { withoutRetriedFailures } from '../../shared/bots/bot-chat-tree-shown'
+import { retriedFailures } from '../../shared/bots/bot-chat-tree-shown'
+import { readTaskLatestAttempts } from '../runtime/orchestration/db/dispatch-context/task-latest-attempts'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
 import {
   readAgentSessionRecordStore,
@@ -170,10 +171,15 @@ export async function readBotChatTreeParts(
   })
   const everyPlaced = placeBotChatDispatches(chats, build.placement.dispatches())
   // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
-  // A failure its Task has retried since shows no more: the retry's row stands for the work.
-  const placed = withoutRetriedFailures(everyPlaced).filter(
-    ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
+  const deleted = new Set(
+    everyPlaced.flatMap(({ dispatch }) =>
+      dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId) ? [dispatch.id] : []
+    )
   )
+  const shown = everyPlaced.filter(({ dispatch }) => !deleted.has(dispatch.id))
+  // A failure its Task has retried since shows no more: the newer attempt says how the work stands.
+  const retired = retiredFailures(host, shown, deleted)
+  const placed = shown.filter(({ dispatch }) => !retired.has(dispatch.id))
   const page =
     params.chatId !== undefined
       ? {
@@ -233,15 +239,48 @@ export async function readBotChatTreeParts(
     homeWorkspaceIds: [...handedWorkspaces],
     page
   })
-  const tree = host.pairedServerCards?.(bot.id)
-    ? {
-        ...built,
-        chats: built.chats.map((chat) =>
-          chat.origin === 'home' && !chat.closed ? { ...chat, live: 'needs-you' as const } : chat
-        )
-      }
-    : built
+  const retiredByChat = new Map<string, string[]>()
+  for (const { dispatch, chatId } of shown) {
+    if (retired.has(dispatch.id)) {
+      retiredByChat.set(chatId, [...(retiredByChat.get(chatId) ?? []), `worker:${dispatch.id}`])
+    }
+  }
+  const homeNeedsYou = Boolean(host.pairedServerCards?.(bot.id))
+  const tree =
+    homeNeedsYou || retiredByChat.size > 0
+      ? {
+          ...built,
+          chats: built.chats.map((chat) => ({
+            ...chat,
+            ...(homeNeedsYou && chat.origin === 'home' && !chat.closed
+              ? { live: 'needs-you' as const }
+              : {}),
+            ...(retiredByChat.has(chat.chatId) ? { retired: retiredByChat.get(chat.chatId) } : {})
+          }))
+        }
+      : built
   return { tree, placed, rootOf }
+}
+
+/** The bot's failed attempts whose Task ran a newer attempt since. One read covers every failed Task. */
+function retiredFailures(
+  host: Pick<BotChatTreeHost, 'db'>,
+  shown: ReturnType<typeof placeBotChatDispatches>,
+  hidden: ReadonlySet<string>
+): Set<string> {
+  const failedTasks = shown.flatMap(({ dispatch }) =>
+    dispatch.failed && dispatch.taskId ? [dispatch.taskId] : []
+  )
+  if (failedTasks.length === 0) {
+    return new Set()
+  }
+  try {
+    return retriedFailures(shown, readTaskLatestAttempts(host.db(), failedTasks), hidden)
+  } catch (error) {
+    // An unreadable record leaves every failure showing, as before.
+    console.error('[bots] failed to read the latest attempts for the chats tree:', error)
+    return new Set()
+  }
 }
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeRead>()

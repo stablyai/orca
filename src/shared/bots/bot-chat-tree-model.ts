@@ -231,7 +231,6 @@ export function botChatTreeDispatchWorker(
         : {}),
       ...(note ? { note } : {}),
       dispatchId: dispatch.id,
-      ...(dispatch.taskId ? { taskId: dispatch.taskId } : {}),
       // A paired server's own worker: its record there names its host and workspace.
       ...(dispatch.serverEnvironmentId
         ? {
@@ -257,7 +256,6 @@ export function botChatTreeDispatchWorker(
     ...(worker.paneKey ? { paneKey: worker.paneKey } : {}),
     ...(note ? { note } : {}),
     dispatchId: worker.dispatchId,
-    ...(dispatch.taskId ? { taskId: dispatch.taskId } : {}),
     ...(worker.hostEnvironmentId
       ? { hostId: toRuntimeExecutionHostId(worker.hostEnvironmentId) }
       : {}),

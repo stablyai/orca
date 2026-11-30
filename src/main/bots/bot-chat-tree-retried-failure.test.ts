@@ -10,6 +10,12 @@ import '../runtime/orchestration/db/contract-constants'
 import '../runtime/orchestration/db/messages/mailbox-routing-page'
 import '../runtime/orchestration/db/dispatch-row-writer'
 import '../runtime/orchestration/db/attempt-outcome-projection'
+import { formatOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
+import { openRemoteRunLink } from '../runtime/orchestration/db/remote-owned/remote-run-links'
+import {
+  recordRemoteStart,
+  reserveRemotePlacement
+} from '../runtime/orchestration/db/remote-owned/remote-placements'
 import { makeTestBot } from './bot.test-fixture'
 import { readBotChatTree, type BotChatTreeHost } from './bot-chat-tree-host'
 
@@ -41,12 +47,16 @@ function openDb(): OrchestrationDb {
   return db
 }
 
-/** One attempt at the Task, started from the bot's chat. */
-function attempt(orchestration: OrchestrationDb, taskId: string): string {
+/** One attempt at the Task, started from the bot's chat (or another session's). */
+function attempt(
+  orchestration: OrchestrationDb,
+  taskId: string,
+  opts: { creator?: typeof CHAT; worker?: typeof CHAT } = {}
+): string {
   return orchestration.createDispatchContext({
     taskId,
-    assigneeHandle: `term_${taskId}`,
-    creator: { kind: 'session', orcaSessionId: CHAT },
+    assigneeHandle: opts.worker ? formatOrcaSessionAddress(opts.worker) : `term_${taskId}`,
+    creator: { kind: 'session', orcaSessionId: opts.creator ?? CHAT },
     maxDepth: Number.MAX_SAFE_INTEGER
   }).id
 }
@@ -64,9 +74,13 @@ function startedAt(orchestration: OrchestrationDb, dispatchId: string, iso: stri
     .run(iso, dispatchId)
 }
 
-function hostOf(orchestration: OrchestrationDb): BotChatTreeHost {
+function hostOf(
+  orchestration: OrchestrationDb,
+  chatDeleted?: (sessionId: string) => boolean
+): BotChatTreeHost {
   const bot = makeTestBot()
   return {
+    ...(chatDeleted ? { chatDeleted } : {}),
     bots: () => [bot],
     externalConversations: () => [chatLink],
     chatTabs: async () => [],
@@ -81,10 +95,11 @@ function hostOf(orchestration: OrchestrationDb): BotChatTreeHost {
   }
 }
 
-async function rows(orchestration: OrchestrationDb) {
-  const host = hostOf(orchestration)
+async function rows(orchestration: OrchestrationDb, chatDeleted?: (sessionId: string) => boolean) {
+  const host = hostOf(orchestration, chatDeleted)
   const tree = await readBotChatTree(host, { botId: host.bots()[0]!.id })
   return {
+    retired: tree.chats.flatMap((chat) => chat.retired ?? []),
     workers: tree.chats.flatMap((chat) => [...chat.running, ...chat.finished]),
     failedTotal: tree.chats.reduce((total, chat) => total + chat.failedTotal, 0),
     finishedTotal: tree.chats.reduce((total, chat) => total + chat.finishedTotal, 0)
@@ -161,4 +176,93 @@ it("leaves other Tasks' failures alone", async () => {
   const { workers, failedTotal } = await rows(orchestration)
   expect(workers.map((worker) => worker.dispatchId).sort()).toEqual([failed, other].sort())
   expect(failedTotal).toBe(1)
+})
+
+it('orders attempts by when they were written, not by settle times that tie or run backwards', async () => {
+  const orchestration = openDb()
+  const task = orchestration.createTask({ runId: 'run_legacy_local', spec: 'clock skew' }).id
+  const first = attempt(orchestration, task)
+  orchestration.failDispatch(first, 'boom')
+  const second = attempt(orchestration, task)
+  orchestration.failDispatch(second, 'boom again')
+  // The same second, then a newer attempt that reads as settled earlier.
+  settledAt(orchestration, first, '2026-01-01 00:00:05')
+  settledAt(orchestration, second, '2026-01-01 00:00:05')
+  const tied = await rows(orchestration)
+  expect(tied.workers.map((worker) => worker.dispatchId)).toEqual([second])
+  expect(tied.retired).toEqual([`worker:${first}`])
+
+  settledAt(orchestration, second, '2026-01-01 00:00:01')
+  const inverted = await rows(orchestration)
+  expect(inverted.workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([
+    [second, 'failed']
+  ])
+  expect(inverted.failedTotal).toBe(1)
+})
+
+it('keeps the failure when the retry that replaced it had its chat deleted', async () => {
+  const orchestration = openDb()
+  const task = orchestration.createTask({ runId: 'run_legacy_local', spec: 'deleted retry' }).id
+  const failed = attempt(orchestration, task)
+  orchestration.failDispatch(failed, 'boom')
+  const retryChat = testOrcaSessionId('deleted-retry')
+  attempt(orchestration, task, { worker: retryChat })
+
+  const { workers, failedTotal, retired } = await rows(orchestration, (id) => id === retryChat)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([[failed, 'failed']])
+  expect(failedTotal).toBe(1)
+  expect(retired).toEqual([])
+})
+
+it("drops the failure when another session's attempt retried the Task", async () => {
+  const orchestration = openDb()
+  const task = orchestration.createTask({ runId: 'run_legacy_local', spec: 'cross-bot retry' }).id
+  const failed = attempt(orchestration, task)
+  orchestration.failDispatch(failed, 'boom')
+  attempt(orchestration, task, { creator: testOrcaSessionId('other-bot-chat') })
+
+  const { workers, failedTotal, retired } = await rows(orchestration)
+  expect(workers).toEqual([])
+  expect(failedTotal).toBe(0)
+  expect(retired).toEqual([`worker:${failed}`])
+})
+
+it('drops a local failure once a paired server runs the retry', async () => {
+  const orchestration = openDb()
+  const runId = orchestration.createRun({
+    objective: 'o',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  }).id
+  const task = orchestration.createTask({ runId, spec: 'move it to the server' }).id
+  const failed = attempt(orchestration, task)
+  orchestration.failDispatch(failed, 'boom')
+  const link = openRemoteRunLink(orchestration, runId, {
+    environmentId: 'env_server',
+    name: 'Server',
+    peerFingerprint: 'fp_server',
+    homePeerFingerprint: 'fp_home',
+    pairingRevision: 1
+  })
+  reserveRemotePlacement(orchestration, {
+    link,
+    taskId: task,
+    requestKey: 'key',
+    create: { spec: 'move it to the server' },
+    creator: { kind: 'session', orcaSessionId: CHAT }
+  })
+  recordRemoteStart(orchestration, {
+    conversationId: link.conversation_id,
+    taskId: task,
+    dispatchId: 'ctx_remote000001',
+    requestKey: 'key',
+    agent: 'claude',
+    worktreeId: 'repo::/server/child'
+  })
+
+  const { workers, failedTotal } = await rows(orchestration)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([
+    ['ctx_remote000001', 'running']
+  ])
+  expect(failedTotal).toBe(0)
 })

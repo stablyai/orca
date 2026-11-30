@@ -14,7 +14,7 @@ import {
   type BotChatTreeDispatch,
   type BotChatTreePlaced
 } from '../../../../shared/bots/bot-chat-tree-model'
-import { withoutRetriedFailures } from '../../../../shared/bots/bot-chat-tree-shown'
+import { retriedFailures } from '../../../../shared/bots/bot-chat-tree-shown'
 
 const now = Date.now()
 const min = 60_000
@@ -72,5 +72,9 @@ function retriedFixture(placed: readonly BotChatTreePlaced[]) {
 
 /** As the host built it before: the failed attempt still listed, with its X and failed count. */
 export const beforeFix = retriedFixture(PLACED)
+const RETIRED = retriedFailures(
+  PLACED,
+  new Map([['task_relay', { placed: null, local: { id: 'retry', createdAt: now - 4 * min } }]])
+)
 /** The retry alone stands for the work. */
-export const afterFix = retriedFixture(withoutRetriedFailures(PLACED))
+export const afterFix = retriedFixture(PLACED.filter(({ dispatch }) => !RETIRED.has(dispatch.id)))
