@@ -27,7 +27,8 @@ function openAs(path: string, expected: BigIntStats): number | null {
   return null
 }
 
-function readFully(fd: number, buffer: Buffer, position: number): number {
+// Charges each read as it lands, so one that throws later can't leave bytes uncounted.
+function readFully(fd: number, buffer: Buffer, position: number, spent: { bytes: number }): number {
   let filled = 0
   while (filled < buffer.length) {
     const read = readSync(fd, buffer, filled, buffer.length - filled, position + filled)
@@ -35,6 +36,7 @@ function readFully(fd: number, buffer: Buffer, position: number): number {
       break
     }
     filled += read
+    spent.bytes += read
   }
   return filled
 }
@@ -73,9 +75,8 @@ export function originalHoldsCopy(
       const total = Number(size)
       for (let position = 0; position < total; position += CHUNK_BYTES) {
         const want = Math.min(CHUNK_BYTES, total - position)
-        const a = readFully(ours, mine.subarray(0, want), position)
-        const b = readFully(theirs, other.subarray(0, want), position)
-        read.bytes += a + b
+        const a = readFully(ours, mine.subarray(0, want), position, read)
+        const b = readFully(theirs, other.subarray(0, want), position, read)
         if (a !== want || b !== want) {
           return 'changed'
         }

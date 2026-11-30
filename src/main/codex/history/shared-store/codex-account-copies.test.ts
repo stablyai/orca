@@ -34,9 +34,9 @@ import {
 import type { CodexAccountCopiesRequest } from './codex-account-copies-worker-protocol'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
-// Runs before each lstat, to change the disk at an exact moment.
+// Runs before each lstat (or read), to change the disk at an exact moment.
 const lstatHook = vi.hoisted(() => {
-  const hook: { before?: (path: string) => void } = {}
+  const hook: { before?: (path: string) => void; beforeRead?: () => void } = {}
   return hook
 })
 vi.mock('node:fs', async (importOriginal) => {
@@ -45,7 +45,12 @@ vi.mock('node:fs', async (importOriginal) => {
     lstatHook.before?.(String(args[0]))
     return actual.lstatSync(...args)
   }
-  return { ...actual, lstatSync, default: { ...actual, lstatSync } }
+  function readSync(...args: Parameters<typeof actual.readSync>) {
+    lstatHook.beforeRead?.()
+    return actual.readSync(...args)
+  }
+  const fs = { ...actual, lstatSync, readSync }
+  return { ...fs, default: fs }
 })
 
 const REL = '2026/11/20/rollout-2026-11-20T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
@@ -157,6 +162,7 @@ beforeEach(() => {
 
 afterEach(() => {
   lstatHook.before = undefined
+  lstatHook.beforeRead = undefined
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -689,5 +695,29 @@ describe('originalHoldsCopy', () => {
       )
     ).toBe('differs')
     expect(read.bytes).toBe(2 * 1024 * 1024)
+  })
+
+  it('charges the bytes it read even when a later read fails', () => {
+    const copy = put(join(root, 'copy.jsonl'), Buffer.alloc(1024 * 1024, 1))
+    const original = put(join(root, 'original.jsonl'), Buffer.alloc(1024 * 1024, 1))
+    let reads = 0
+    lstatHook.beforeRead = () => {
+      reads += 1
+      if (reads === 2) {
+        throw Object.assign(new Error('EIO'), { code: 'EIO' })
+      }
+    }
+    const read = { bytes: 0 }
+
+    expect(() =>
+      originalHoldsCopy(
+        copy,
+        lstatSync(copy, { bigint: true }),
+        original,
+        lstatSync(original, { bigint: true }),
+        read
+      )
+    ).toThrow('EIO')
+    expect(read.bytes).toBe(1024 * 1024)
   })
 })
