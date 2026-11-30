@@ -1,7 +1,6 @@
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
 import { latestJournalDispatchObservation } from '../../agent-session-journal/projection/journal-dispatch-observation'
 import type {
@@ -9,20 +8,14 @@ import type {
   AgentSessionCancelOutcome
 } from '../providers/structured-agent-session-adapter-stop'
 
-import {
-  isStructuredAgentSessionCommandTurnId,
-  structuredAgentSessionCommandWasStopped,
-  structuredAgentSessionStopNoteIdentity
-} from './structured-agent-session-command-turn'
+import { structuredAgentSessionStopNoteIdentity } from './structured-agent-session-command-turn'
+import { readCancelTarget, type AcceptedChatStop } from './structured-agent-session-cancel-target'
 import {
   answerCancelOfSettledPrompt,
   validatePendingPrompt
 } from './structured-agent-session-prompt-state'
 import {
   STOP_NOTE_CANCELLATION_REQUESTED,
-  structuredAgentSessionNamedTurnScope,
-  structuredAgentSessionStopNamesTurnNotLive,
-  structuredAgentSessionStoppedTurnId,
   writeStructuredAgentSessionStopNote
 } from '../termination/structured-agent-session-turn-stop-notes'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
@@ -30,7 +23,10 @@ import { readContextStructuredAgentSessionTurn } from '../observations/structure
 import type { StructuredAgentSessionStopWindDown } from '../termination/structured-agent-session-stop-wind-down'
 import type { JournalStopFailedOn } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import { structuredAgentSessionFailedStopMark } from '../termination/structured-agent-session-stopping'
-import type { StructuredWorkerInterrupt } from '../termination/structured-worker-turn-interrupt'
+import {
+  refuseWorkerChatInterrupt,
+  type StructuredWorkerInterrupt
+} from '../termination/structured-worker-turn-interrupt'
 import { settleTakenStop } from '../termination/structured-agent-session-taken-stop-settle'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
@@ -103,14 +99,6 @@ export async function performCancel(
   }
 }
 
-/** A chat Stop's accepted target and request feedback survive later dispatch settlement. */
-export type AcceptedChatStop = {
-  turnId: string | null
-  turnScope: AgentJournalTurnScope
-  previouslyStopped: boolean
-  requestNoteWrite?: Promise<void>
-}
-
 type PerformCancelInput = {
   clientOperationId: string
   /** Absent targets all in-flight work; present targets only this current turn. */
@@ -144,34 +132,8 @@ async function cancelAndNote(
     kind: 'status',
     text: STOP_NOTE_CANCELLATION_REQUESTED
   }
-  // Target current work only; an ended generation’s turn remains ineligible before cleanup lands.
-  // Capture the note’s turn before cancel can settle it.
-  const live =
-    input.workerInterrupt && input.acceptedStop
-      ? { activeTurnId: input.acceptedStop.turnId, turnScope: input.acceptedStop.turnScope }
-      : await readContextStructuredAgentSessionTurn(ctx)
-  const turnScope =
-    input.acceptedStop?.turnScope ??
-    (input.turnId !== undefined
-      ? await structuredAgentSessionNamedTurnScope(ctx.journal, input.turnId)
-      : null) ??
-    live.turnScope
-  // Commands end only through provider or child exit; dead-generation settlement supplies their verdict.
-  const liveTurnId = live.activeTurnId
-  // Read with the live turn, before the cancel settles it: the note is keyed by this turn.
-  const stoppedTurnId = input.acceptedStop
-    ? input.acceptedStop.turnId
-    : structuredAgentSessionStoppedTurnId({ activeTurnId: () => liveTurnId }, input.turnId)
-  const namesTurnNotLive = structuredAgentSessionStopNamesTurnNotLive(input.turnId, liveTurnId)
-  const runningCommand =
-    input.stopChild !== undefined &&
-    liveTurnId !== null &&
-    isStructuredAgentSessionCommandTurnId(liveTurnId) &&
-    !namesTurnNotLive
-  const stoppedBefore =
-    runningCommand &&
-    (input.acceptedStop?.previouslyStopped ??
-      (await structuredAgentSessionCommandWasStopped(ctx.journal, liveTurnId)))
+  const { turnScope, stoppedTurnId, namesTurnNotLive, runningCommand, stoppedBefore } =
+    await readCancelTarget(ctx, input, input.stopChild !== undefined)
   // One rule for every agent: a chat's Stop ends its session, background work included; the next
   // send resumes the conversation. A task row's Stop has its own targeted path.
   const endsSession = input.endSession !== undefined
@@ -247,7 +209,7 @@ async function cancelAndNote(
     cancelled = outcome.cancelled
     refusal = outcome.refusal
     if (input.workerInterrupt && !cancelled) {
-      return refuseWorkerChatInterrupt(
+      return await refuseWorkerChatInterrupt(
         ctx,
         input.workerInterrupt,
         input.turnId,
@@ -273,7 +235,7 @@ async function cancelAndNote(
       throw error
     }
     if (input.workerInterrupt && (!requestedInterrupt || guardFailure)) {
-      return refuseWorkerChatInterrupt(
+      return await refuseWorkerChatInterrupt(
         ctx,
         input.workerInterrupt,
         input.turnId,
@@ -365,17 +327,4 @@ async function cancelAndNote(
       ? undefined
       : requestNoteWrite)
   return { ok: true, value }
-}
-export async function refuseWorkerChatInterrupt(
-  ctx: AgentSessionTurnContext,
-  interrupt: StructuredWorkerInterrupt,
-  turnId: string | undefined,
-  message: string
-): Promise<TurnOutcome<AgentSessionCancelResult>> {
-  await ctx.journal.appendStopEvent(
-    { reason: 'worker-interrupt-refused', ...(turnId !== undefined ? { turnId } : {}) },
-    ctx.fence
-  )
-  interrupt.onResult({ state: 'refused', message })
-  return { ok: true, value: { turnId, cancelled: false } }
 }

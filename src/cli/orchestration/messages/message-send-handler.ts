@@ -1,8 +1,7 @@
 import {
   supportsWorkerInterrupt,
   WORKER_INTERRUPT_UNSUPPORTED,
-  workerInterruptSendRefusal,
-  type WorkerInterruptReceipt
+  workerInterruptSendRefusal
 } from '../../../shared/orchestration/workers/worker-interrupt-send'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
@@ -10,8 +9,7 @@ import { printOrchestrationResult } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
 import { formatWorkerStart } from '../workers/worker-output'
 import {
-  WORKER_FOLLOW_UP_VIEW,
-  type WorkerFollowUpReceipt
+  WORKER_FOLLOW_UP_VIEW
 } from '../workers/worker-start-agent-view'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
 import {
@@ -25,6 +23,7 @@ import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecy
 import { WORKER_DONE_BLANK_BODY_ERROR } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
+import { sendFields, type OrchestrationSendResult } from './message-send-receipt'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { refuseAgentServerRoute, requirePeerMailCarrier } from '../identity/agent-server-route'
@@ -35,47 +34,6 @@ import {
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 
 const WORKER_DONE_RETRY_MS = 120_000
-
-type LifecycleSendResult =
-  | {
-      action: 'completed' | 'failed'
-      authority?: 'run_home' | 'worker_server_legacy'
-      autoReleaseAt?: string
-    }
-  | { action: 'settled'; outcome: 'succeeded' | 'failed'; duplicate?: boolean }
-  | { action: 'rejected'; code: string; reason: string }
-
-type SendRecipientWarning = {
-  code: string
-  recipient: string
-  message: string
-}
-
-type OrchestrationSendResult = { next?: string; interrupt?: WorkerInterruptReceipt } & (
-  | {
-      message: { id: string; run_id?: string }
-      lifecycle?: LifecycleSendResult
-      warnings?: SendRecipientWarning[]
-    }
-  | {
-      messages: { id: string }[]
-      recipients: number
-      warnings?: SendRecipientWarning[]
-    }
-  | (WorkerFollowUpReceipt & { warnings?: SendRecipientWarning[] })
-  | {
-      relay: {
-        messageId: string
-        sequence: number
-        dispatchId: string
-        destination?: 'run_home' | 'worker'
-        accepted: true
-      }
-      lifecycle?: LifecycleSendResult
-      warnings?: SendRecipientWarning[]
-    }
-  | { recorded: { item: number; bot: string }; warnings?: SendRecipientWarning[] }
-)
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
   return `${type} messages belong to one exact Dispatch and cannot target a group address.`
@@ -268,51 +226,6 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         `Sent ${value.messages.length} messages to ${value.recipients} recipients`
       )
     })
-  }
-}
-
-type SendFields = {
-  messageId?: string
-  recordedOnItem?: number
-  messageIds?: string[]
-  recipients?: number
-  dispatchId?: string
-  queuedFor?: 'run_home' | 'worker'
-  lifecycle?: string
-  autoReleaseAt?: string
-  interrupt?: WorkerInterruptReceipt
-  warnings?: string[]
-  next?: string
-}
-
-// The message row echoes what the caller just sent; only its id is new.
-function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }>): SendFields {
-  const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
-  const common = {
-    lifecycle: lifecycle?.action,
-    autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
-    interrupt: value.interrupt,
-    warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,
-    next: value.next
-  }
-  if ('message' in value) {
-    return { messageId: value.message.id, ...common }
-  }
-  if ('recorded' in value) {
-    return { recordedOnItem: value.recorded.item, ...common }
-  }
-  if ('relay' in value) {
-    return {
-      messageId: value.relay.messageId,
-      dispatchId: value.relay.dispatchId,
-      queuedFor: value.relay.destination ?? 'run_home',
-      ...common
-    }
-  }
-  return {
-    messageIds: value.messages.map((message) => message.id),
-    recipients: value.recipients,
-    ...common
   }
 }
 

@@ -4,7 +4,8 @@ import {
   ORDERED_WORK_READ_MS,
   readContextStructuredAgentSessionTurn
 } from '../observations/structured-agent-session-read-work'
-import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
+import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnContext, TurnOutcome } from '../operations/structured-agent-session-turns'
 import { settleTakenStop } from './structured-agent-session-taken-stop-settle'
 
 export const WORKER_INTERRUPT_GRACE_MS = 5_000
@@ -70,4 +71,18 @@ export async function finishStructuredWorkerInterrupt(
   interrupt.requireCurrent()
   await stopChild()
   return { state: 'restarting', graceMs: WORKER_INTERRUPT_GRACE_MS }
+}
+
+export async function refuseWorkerChatInterrupt(
+  ctx: AgentSessionTurnContext,
+  interrupt: StructuredWorkerInterrupt,
+  turnId: string | undefined,
+  message: string
+): Promise<TurnOutcome<AgentSessionCancelResult>> {
+  await ctx.journal.appendStopEvent(
+    { reason: 'worker-interrupt-refused', ...(turnId !== undefined ? { turnId } : {}) },
+    ctx.fence
+  )
+  interrupt.onResult({ state: 'refused', message })
+  return { ok: true, value: { turnId, cancelled: false } }
 }

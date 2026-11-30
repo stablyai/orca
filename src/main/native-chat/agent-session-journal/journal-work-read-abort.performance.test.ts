@@ -95,11 +95,11 @@ it.each([100, 1_000])('admits one interrupt snapshot with %i prior output rows',
     })
     const signal = new AbortController().signal
     try {
-      await expect(rig.host.workerInterruptTurn(HOST_TEST_SESSION, signal)).rejects.toThrow(
+      await expect(rig.host.reads.workerInterruptTurn(HOST_TEST_SESSION, signal)).rejects.toThrow(
         'The worker changed'
       )
       expect(attempts).toBe(1)
-      await expect(rig.host.workerInterruptTurn(HOST_TEST_SESSION, signal)).resolves.toEqual({
+      await expect(rig.host.reads.workerInterruptTurn(HOST_TEST_SESSION, signal)).resolves.toEqual({
         turnId: null
       })
       expect(attempts).toBe(2)
