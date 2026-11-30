@@ -4,11 +4,31 @@ import type {
   AgentSessionWriteNoticePart,
   AgentSessionWriteNoticeSentence
 } from '../../../../../src/shared/agent-session/failures/agent-session-write-notice-copy'
-import { joinSentences } from '../../../../../src/shared/text/sentence-joining'
+import { joinSentences, sentenceStop } from '../../../../../src/shared/text/sentence-joining'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { mobileAgentSessionFailureSay } from './agent-session-failure-copy'
 
-function writeNoticeSentences(t: Translate): Record<AgentSessionWriteNoticeSentence, () => string> {
+// The sentences that say the chat's computer needs a newer Orca; with its update line they name it.
+const HOST_UPDATE_SENTENCES: ReadonlySet<AgentSessionWriteNoticeSentence> = new Set([
+  'capacity',
+  'unsupported',
+  'updateOrcaToKeepUsing',
+  'updateOrcaToOpenChat'
+])
+
+/** A notice only a newer Orca on the chat's computer fixes, so it offers the shared notice's Update. */
+export function agentSessionWriteNoticeNeedsHostUpdate(
+  parts: readonly AgentSessionWriteNoticePart[]
+): boolean {
+  return parts.some((part) => typeof part === 'string' && HOST_UPDATE_SENTENCES.has(part))
+}
+
+function writeNoticeSentences(
+  t: Translate,
+  hostUpdate: string | undefined
+): Record<AgentSessionWriteNoticeSentence, () => string> {
+  // The shared update line ("Needs a newer Orca on <computer>") in place of the unnamed "Update Orca there".
+  const update = hostUpdate ? () => `${hostUpdate}${sentenceStop(hostUpdate)}` : null
   return {
     notDoneReadHistory: () =>
       t('session.writeNotice.notDoneReadHistory', "This chat's history couldn't be loaded."),
@@ -31,10 +51,15 @@ function writeNoticeSentences(t: Translate): Record<AgentSessionWriteNoticeSente
     notDoneQueuedEdit: () => t('session.writeNotice.notDoneQueuedEdit', "Your edit wasn't saved."),
     restartFailed: () => t('session.writeNotice.restartFailed', "The agent couldn't restart."),
     capacity: () =>
-      t(
-        'session.writeNotice.capacity',
-        'Orca on the computer running this chat has hit a request limit. Update Orca there, then try again.'
-      ),
+      update
+        ? joinSentences([
+            t('session.writeNotice.requestLimit', 'Orca hit a request limit.'),
+            update()
+          ])
+        : t(
+            'session.writeNotice.capacity',
+            'Orca on the computer running this chat has hit a request limit. Update Orca there, then try again.'
+          ),
     outcomeUnknown: () =>
       t(
         'session.writeNotice.outcomeUnknown',
@@ -74,12 +99,14 @@ function writeNoticeSentences(t: Translate): Record<AgentSessionWriteNoticeSente
     savedByNewerOrca: () =>
       t('session.writeNotice.savedByNewerOrca', 'Chats were saved by a newer Orca.'),
     updateOrcaToKeepUsing: () =>
+      update?.() ??
       t('session.writeNotice.updateOrcaToKeepUsing', 'Update Orca to keep using them.'),
     chatSavedByNewerOrca: () =>
       t('session.writeNotice.chatSavedByNewerOrca', 'This chat was saved by a newer Orca.'),
     updateOrcaToOpenChat: () =>
-      t('session.writeNotice.updateOrcaToOpenChat', 'Update Orca to open it.'),
+      update?.() ?? t('session.writeNotice.updateOrcaToOpenChat', 'Update Orca to open it.'),
     unsupported: () =>
+      update?.() ??
       t(
         'session.writeNotice.unsupported',
         'This needs a newer Orca on the computer running this chat. Update Orca there, then try again.'
@@ -213,11 +240,13 @@ function writeNoticeSentences(t: Translate): Record<AgentSessionWriteNoticeSente
   }
 }
 
+/** `hostUpdate`: the chat's computer's shared update line, from a caller that can name it. */
 export function mobileAgentSessionWriteNoticeText(
   parts: readonly AgentSessionWriteNoticePart[],
-  t: Translate
+  t: Translate,
+  hostUpdate?: string
 ): string {
-  const sentences = writeNoticeSentences(t)
+  const sentences = writeNoticeSentences(t, hostUpdate)
   const say = mobileAgentSessionFailureSay(t)
   return joinSentences(
     parts.map((part) =>
