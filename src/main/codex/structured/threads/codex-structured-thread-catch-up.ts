@@ -60,10 +60,7 @@ export async function catchUpCodexThread(input: {
   timeoutMs?: number
   logger?: StructuredAgentSessionLogger
   onSkipped?: (reason: string) => void
-  onReceipt?: (
-    clientMessageId: string,
-    providerIdentity: AgentJournalItemIdentity
-  ) => void | Promise<void>
+  onReceipt?: (clientMessageId: string, identity: AgentJournalItemIdentity) => void | Promise<void>
 }): Promise<boolean> {
   let restoreHelpers: (() => void) | undefined
   let discardHelpers: (() => void) | undefined

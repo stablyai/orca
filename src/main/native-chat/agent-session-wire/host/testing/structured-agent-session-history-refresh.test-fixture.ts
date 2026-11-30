@@ -91,15 +91,19 @@ export async function adoptedHistoryChat() {
       })
     )
     expect(created.ok).toBe(true)
-    const source = {
+    const source: {
+      turns: ReturnType<typeof historyTurn>[]
+      beforeFullRead: () => Promise<void>
+      fullRead?: Promise<unknown>
+      calls: number
+    } = {
       turns: [historyTurn(0)],
       beforeFullRead: async () => {},
-      fullRead: undefined as Promise<unknown> | undefined,
       calls: 0
     }
-    rig.host.deps.adapter.refreshHistory = (input) => {
+    rig.host.deps.adapter.refreshHistory = async (input) => {
       source.calls++
-      return catchUpCodexThread({
+      await catchUpCodexThread({
         connection: {
           request: (method, params) => {
             const read = async () => {
