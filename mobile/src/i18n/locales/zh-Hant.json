@@ -1288,7 +1288,10 @@
       "once": "允許一次",
       "always": "一律允許 {{server}}",
       "deny": "拒絕",
-      "thisServer": "此伺服器"
+      "thisServer": "此伺服器",
+      "serverAccess": "允許 {{server}} 上的代理傳送訊息給這台電腦上的機器人嗎？",
+      "allow": "允許",
+      "notNow": "稍後再說"
     },
     "mcp": {
       "status": {
@@ -7563,13 +7566,6 @@
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。它需要 {{permission}}。",
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少一項權限。它需要 {{permission}}。",
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 需要的權限。"
-    },
-    "pairedServers": {
-      "heading": "已配對的伺服器",
-      "remove": "移除",
-      "removeServer": "移除 {{server}}",
-      "unnamed": "已配對的伺服器",
-      "footer": "它們的代理程式不需你核准即可提問。"
     },
     "automations": {
       "couldNotFinish": "無法完成",

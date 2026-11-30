@@ -683,7 +683,10 @@
       "once": "한 번 허용",
       "always": "{{server}}에서 오는 메시지 항상 허용",
       "deny": "거부",
-      "thisServer": "이 서버"
+      "thisServer": "이 서버",
+      "serverAccess": "{{server}}의 에이전트가 이 컴퓨터의 봇에게 메시지를 보내도록 허용할까요?",
+      "allow": "허용",
+      "notNow": "나중에"
     },
     "ask": {
       "send": "보내기",
@@ -8367,13 +8370,6 @@
       "composioKeyCantCreateSessions": "이 Composio 키로는 세션을 만들 수 없습니다. {{permission}} 권한이 필요합니다.",
       "composioKeyNeedsPermission": "이 Composio 키에 권한이 하나 빠져 있습니다. {{permission}} 권한이 필요합니다.",
       "composioKeyMissingPermission": "이 Composio 키에 Orca에 필요한 권한이 빠져 있습니다."
-    },
-    "pairedServers": {
-      "heading": "페어링된 서버",
-      "remove": "제거",
-      "removeServer": "{{server}} 제거",
-      "unnamed": "페어링된 서버",
-      "footer": "목록에 있는 서버의 에이전트는 내 승인 없이 요청할 수 있습니다."
     },
     "automations": {
       "couldNotFinish": "완료하지 못함",

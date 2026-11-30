@@ -1303,7 +1303,10 @@
       "once": "Autoriser une fois",
       "always": "Toujours autoriser {{server}}",
       "deny": "Refuser",
-      "thisServer": "ce serveur"
+      "thisServer": "ce serveur",
+      "serverAccess": "Autoriser les agents de {{server}} à envoyer des messages aux bots de cet ordinateur ?",
+      "allow": "Autoriser",
+      "notNow": "Pas maintenant"
     },
     "mcp": {
       "status": {
@@ -7630,13 +7633,6 @@
       "composioKeyCantCreateSessions": "Cette clé Composio ne peut pas créer de sessions. Elle a besoin de {{permission}}.",
       "composioKeyNeedsPermission": "Il manque une autorisation à cette clé Composio. Elle a besoin de {{permission}}.",
       "composioKeyMissingPermission": "Il manque à cette clé Composio une autorisation dont Orca a besoin."
-    },
-    "pairedServers": {
-      "heading": "Serveurs appairés",
-      "remove": "Retirer",
-      "removeServer": "Retirer {{server}}",
-      "unnamed": "Serveur appairé",
-      "footer": "Leurs agents peuvent faire des demandes sans votre approbation."
     },
     "automations": {
       "couldNotFinish": "Échec de la tâche",

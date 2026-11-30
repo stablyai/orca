@@ -26,6 +26,7 @@ import type { PhoneConnectorNeed } from '../connectors/phone-connector-needs'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { pairedServerAccessTitle } from '../../session/native-chat/input/prompts/paired-server-ask-prompt'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { useMobileStructuredAsyncQuestions } from '../../session/native-chat/agent-session/use-mobile-structured-async-questions'
@@ -184,7 +185,7 @@ function AccessAskRow({
   )
 }
 
-/** A paired server's agent waiting to message the bot: a tap opens the Home chat, where its card
+/** A paired server's agents waiting on the owner: a tap opens the Home chat, where its prompt
  *  waits, as the desktop's Open does. */
 function PairedAskRow({
   ask,
@@ -203,15 +204,20 @@ function PairedAskRow({
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const name = card.botName ?? botName
-  const title = t('bots.needs.pairedAsk', '{{from}} wants to message {{name}}', {
-    from: ask.title,
-    name
-  })
+  // A newer host's one prompt per server carries none of the server's words.
+  const serverAccess = card.kind === 'server_access'
+  const title = serverAccess
+    ? pairedServerAccessTitle(card, t)
+    : t('bots.needs.pairedAsk', '{{from}} wants to message {{name}}', {
+        from: ask.title,
+        name: card.botName ?? botName
+      })
   return (
     <ListRow
       title={title}
-      subtitle={[card.serverName, card.subject].filter(Boolean).join(' · ')}
+      subtitle={(serverAccess ? [card.serverName] : [card.serverName, card.subject])
+        .filter(Boolean)
+        .join(' · ')}
       subtitleLines={1}
       leading={<Shield {...NEED_GLYPH} color={colors.agentQuestion} />}
       accessory={ask.at !== null ? <MobileBotAskAge at={ask.at} now={now} /> : undefined}

@@ -4468,7 +4468,10 @@
       "once": "Allow once",
       "always": "Always allow {{server}}",
       "deny": "Deny",
-      "thisServer": "this server"
+      "thisServer": "this server",
+      "serverAccess": "Let agents on {{server}} message bots on this computer?",
+      "allow": "Allow",
+      "notNow": "Not now"
     }
   },
   "sourceControl": {
@@ -8116,13 +8119,6 @@
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
-    },
-    "pairedServers": {
-      "heading": "Paired servers",
-      "remove": "Remove",
-      "removeServer": "Remove {{server}}",
-      "unnamed": "Paired server",
-      "footer": "Their agents can ask without your approval."
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
