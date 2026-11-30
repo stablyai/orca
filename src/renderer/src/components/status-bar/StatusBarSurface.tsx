@@ -6,16 +6,9 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldOpenStatusBarContextMenu } from './composition/status-bar-context-menu-policy'
-import { UpdateStatusSegment } from './updates/UpdateStatusSegment'
-import { SkillUpdateStatusSegment } from './updates/SkillUpdateStatusSegment'
-import { AgentCliUpdateStatusSegment } from './updates/AgentCliUpdateStatusSegment'
-import { NativeChatResumeStatusSegment } from './NativeChatResumeStatusSegment'
 import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
-import { PluginsStatusSegment } from './plugins/PluginsStatusSegment'
 import { PluginStatusBarItems } from './plugins/PluginStatusBarItems'
-import { useAppStore } from '@/store/index'
-import { shouldShowPluginsStatusSegment } from '@/components/app-rail/plugins-rail-page-visibility'
-import { RemoteServerUpdateStatusSegment } from './updates/RemoteServerUpdateStatusSegment'
+import { StatusBarAttentionPill } from './attention/StatusBarAttentionPill'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/trigger/FloatingTerminalIconContextMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
@@ -68,7 +61,6 @@ export function StatusBarSurface({
   // Memoized labels still need to follow language changes.
   useTranslation()
   const controller = useStatusBarController(floatingTerminalOpen)
-  const showPluginsSegment = useAppStore((s) => shouldShowPluginsStatusSegment(s.settings))
   if (!controller) {
     return null
   }
@@ -113,16 +105,10 @@ export function StatusBarSurface({
         <div className="flex w-max items-center gap-3 px-1">
           {!isPairedWebClientWindow() ? (
             <>
-              {showPluginsSegment ? <PluginsStatusSegment /> : null}
               <PluginStatusBarItems />
               <CaffeinateStatusSegment />
             </>
           ) : null}
-          <RemoteServerUpdateStatusSegment />
-          <SkillUpdateStatusSegment />
-          <AgentCliUpdateStatusSegment />
-          <NativeChatResumeStatusSegment />
-          <UpdateStatusSegment />
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           <React.Suspense fallback={null}>
             {petEnabled ? <PetStatusSegment /> : null}
@@ -169,6 +155,9 @@ export function StatusBarSurface({
           )}
         </div>
       </div>
+
+      {/* Why outside the scrolling strip: resume and updates must stay in view at any width. */}
+      <StatusBarAttentionPill />
 
       <StatusBarVisibilityMenu controller={controller} />
     </div>

@@ -1,7 +1,7 @@
 import type { SetupTrustMismatch } from '../../../../src/shared/worktree/create-types'
 import { readSetupTrustMismatch } from './created-worktree-setup-review'
 import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../../src/shared/hashing/orca-hook-content-hash'
-import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { translate } from '../../i18n/mobile-i18n'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -35,18 +35,10 @@ import {
   type AmbiguousDeliveryReplay
 } from './replay-on-ambiguous-delivery'
 
-// Branches and remote PRs outlive worktrees and escape local preflight dedupe; retry host collision errors with numeric suffixes.
-function branchChoiceHostOutdatedMessage(t: Translate = translate): string {
-  return t(
-    'workspace.branchChoice.hostUpdateRequired',
-    'Update Orca on the workspace host to reuse a branch or explicitly create a separate branch.'
-  )
-}
+/** The create's error when the workspace's host can't take a branch choice: a code, which the form shows as the update notice. */
+export const BRANCH_CHOICE_NEEDS_NEWER_HOST = 'branch_choice_needs_newer_host'
 
-/** The create was refused because the workspace's host can't take a branch choice; the form shows the update notice. */
-export function branchChoiceNeedsNewerHost(message: string, t: Translate): boolean {
-  return message === branchChoiceHostOutdatedMessage(t)
-}
+// Branches and remote PRs outlive worktrees and escape local preflight dedupe; retry host collision errors with numeric suffixes.
 
 export type WorktreeCreateResult =
   | { worktreeId: string; name: string; warning?: string; setupTrustMismatch?: SetupTrustMismatch }
@@ -99,7 +91,7 @@ export async function createWorktreeWithNameRetry(
     if (attempt === 0 && candidateParams.branchIntent) {
       if ((await args.branchIntentSupported) !== true) {
         return {
-          error: branchChoiceHostOutdatedMessage()
+          error: BRANCH_CHOICE_NEEDS_NEWER_HOST
         }
       }
     }

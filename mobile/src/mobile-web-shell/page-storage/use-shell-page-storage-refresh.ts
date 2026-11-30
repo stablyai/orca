@@ -20,7 +20,18 @@ export function useShellPageStorageRefresh(refresh: () => Promise<unknown>, publ
       }
       const stopWatching = TERMINAL_SETTINGS_STORAGE_KEYS.map((key) =>
         subscribeMirroredKey(key, (_value, source) => {
-          if (focused && (source === 'persisted' || key === 'orca:terminalTextScale')) {
+          // A page write is source `page`. Echo the composer choices the way a pinch echoes text scale,
+          // or the shell keeps the previous value and the open chat never hears it.
+          const echoesPageWrite = (
+            [
+              'orca:terminalTextScale',
+              'orca:composerUsageWindow',
+              'orca:composerUsageDisplay',
+              'orca:composerUsagePosition',
+              'orca:usagePaceColorThresholds'
+            ] as readonly string[]
+          ).includes(key)
+          if (focused && (source === 'persisted' || echoesPageWrite)) {
             publish()
           }
         })

@@ -104,7 +104,13 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       kind: z.literal('automation'),
       ref: z.string(),
       name: z.string().nullable(),
-      active: z.boolean()
+      active: z.boolean(),
+      on: salvagedOptional(
+        'on',
+        z.array(
+          z.looseObject({ source: z.string(), event: z.string(), subject: z.string().optional() })
+        )
+      )
     })
   ])
 )
