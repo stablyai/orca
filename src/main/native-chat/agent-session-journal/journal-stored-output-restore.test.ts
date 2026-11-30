@@ -14,6 +14,7 @@ import { readJournalStoredItem } from './journal-stored-output-rows'
 import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import { JournalSqlBatch } from './journal-sql-batch'
+import { settleJournalLazyOutputs } from './journal-stored-output'
 
 const decodes = vi.hoisted(() => ({ count: 0 }))
 vi.mock('node:zlib', async (load) => {
@@ -143,7 +144,7 @@ it('walks no reply that holds no lazy output, and never into tool inputs, at any
       )
     })
     // The reply step's catch-all finds nothing left to restore.
-    measureJournalReaderReply({ type: 'point', id: 1, result: reply })
+    settleJournalLazyOutputs({ type: 'point', id: 1, result: reply })
     return { ...touched }
   }
   decodes.count = 0
