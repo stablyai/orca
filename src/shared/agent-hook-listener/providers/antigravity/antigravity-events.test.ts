@@ -40,11 +40,16 @@ it('keeps the pane working when the coordinator parks on swarm_wait and drops sw
   const dir = mkdtempSync(join(tmpdir(), 'orca-agy-swarm-'))
   try {
     const rootTranscript = join(dir, 'root.jsonl')
+    const secondRootTranscript = join(dir, 'root-b.jsonl')
     const workerTranscript = join(dir, 'worker.jsonl')
     const monitorTranscript = join(dir, 'monitor.jsonl')
     writeFileSync(
       rootTranscript,
       `${JSON.stringify({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '/swarm fix bug' })}\n`
+    )
+    writeFileSync(
+      secondRootTranscript,
+      `${JSON.stringify({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'New root task' })}\n`
     )
     writeFileSync(
       workerTranscript,
@@ -55,13 +60,14 @@ it('keeps the pane working when the coordinator parks on swarm_wait and drops sw
       `${JSON.stringify({ source: 'SYSTEM', type: 'SYSTEM_MESSAGE', content: 'Monitor brief' })}\n`
     )
 
+    const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
     const state = createHookListenerState()
     const send = (event: string, _prompt: string, payload: Record<string, unknown>) =>
       normalizeHookPayload(
         state,
         'antigravity',
         {
-          paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+          paneKey,
           env: 'production',
           hook_event_name: event,
           payload
@@ -112,7 +118,8 @@ it('keeps the pane working when the coordinator parks on swarm_wait and drops sw
     })
     expect(parked?.mainAgent?.outcome).toBeUndefined()
 
-    // Swarm worker running and parking on swarm_wait with fullyIdle=true never finishes the pane.
+    // Swarm worker running and parking on swarm_wait with fullyIdle=true never finishes the pane
+    // and never opens helpersIdleAt for OSC 7501 done.
     expect(
       send('PreInvocation', '', { conversationId: 'worker-1', transcriptPath: workerTranscript })
     ).toBeNull()
@@ -131,6 +138,7 @@ it('keeps the pane working when the coordinator parks on swarm_wait and drops sw
         terminationReason: 'TERMINAL_CUSTOM_HOOK'
       })
     ).toBeNull()
+    expect(state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt).toBeUndefined()
 
     // Coordinator wakes up, answers the user without swarm_wait, and finishes cleanly.
     send('PreInvocation', '', {
@@ -216,6 +224,20 @@ it('keeps the pane working when the coordinator parks on swarm_wait and drops sw
         terminationReason: 'USER_CANCELED'
       })
     ).toMatchObject({ state: 'done' })
+
+    // A proven new root conversation on the same pane is admitted even without lastUserInput
+    // while the previous root still owns subagentParent.
+    send('PreToolUse', '', {
+      conversationId: 'coord-1',
+      transcriptPath: rootTranscript,
+      toolCall: { name: 'swarm', args: { action: 'status' } }
+    })
+    expect(
+      send('PreInvocation', '', {
+        conversationId: 'coord-2',
+        transcriptPath: secondRootTranscript
+      })
+    ).toMatchObject({ state: 'working', prompt: 'New root task' })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

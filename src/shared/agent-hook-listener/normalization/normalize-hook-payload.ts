@@ -68,7 +68,7 @@ export function normalizeHookPayload(
     state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stampedPaneKey)
   }
   const sessions = readPaneSessionContext(state, source, envelope, eventName)
-  const { providerSession, statusAdmissionSession, antigravityChildTranscript } = sessions
+  const { providerSession, statusAdmissionSession, antigravityTranscriptOrigin } = sessions
   // Before prompt and tool caches: a helper's turn must not reset the root turn's caches either.
   const helper = routeJcodeHelperHook(state, source, envelope, options.bindingStatusByPaneKey)
   if (helper !== undefined) {
@@ -243,7 +243,7 @@ export function normalizeHookPayload(
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,
-    antigravityChildTranscript
+    antigravityTranscriptOrigin
   })
   const providerSessionOnly =
     (source === 'pi' || source === 'prime-agent' || source === 'jcode') &&

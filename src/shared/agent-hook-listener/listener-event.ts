@@ -112,4 +112,6 @@ export type AntigravityChildWork = {
   helpersIdleAt?: number
   /** Parent turn called swarm_wait without error; the Stop it triggers parks the turn rather than finishing it. */
   swarmWaitParked?: boolean
+  /** Child conversations whose current turn called swarm_wait without error; their parking Stop does not open helpersIdleAt. */
+  swarmWaitParkedChildren?: Set<string>
 }

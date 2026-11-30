@@ -25,6 +25,8 @@ export function hasSeparateHookSessionAdmission(
   return source === 'hermes' || source === 'antigravity'
 }
 
+export type AntigravityTranscriptOrigin = 'root' | 'child' | 'unknown'
+
 export function readPaneSessionContext(
   state: HookListenerState,
   source: AgentHookSource,
@@ -39,13 +41,20 @@ export function readPaneSessionContext(
   const antigravityOrigin = antigravityTranscriptPath
     ? readFirstTranscriptRecord(antigravityTranscriptPath)
     : undefined
-  const antigravityChildTranscript =
-    typeof antigravityOrigin === 'object' &&
-    antigravityOrigin !== null &&
-    'source' in antigravityOrigin &&
-    antigravityOrigin.source === 'SYSTEM' &&
-    'type' in antigravityOrigin &&
-    antigravityOrigin.type === 'SYSTEM_MESSAGE'
+  const antigravityTranscriptOrigin: AntigravityTranscriptOrigin =
+    typeof antigravityOrigin === 'object' && antigravityOrigin !== null
+      ? 'source' in antigravityOrigin &&
+        'type' in antigravityOrigin &&
+        antigravityOrigin.source === 'USER_EXPLICIT' &&
+        antigravityOrigin.type === 'USER_INPUT'
+        ? 'root'
+        : 'source' in antigravityOrigin &&
+            'type' in antigravityOrigin &&
+            antigravityOrigin.source === 'SYSTEM' &&
+            antigravityOrigin.type === 'SYSTEM_MESSAGE'
+          ? 'child'
+          : 'unknown'
+      : 'unknown'
   return {
     providerSession: readPaneProviderSession(
       state,
@@ -53,7 +62,7 @@ export function readPaneSessionContext(
       paneKey,
       hookPayloadRecord,
       eventName,
-      antigravityOrigin
+      antigravityTranscriptOrigin
     ),
     statusAdmissionSession: hasSeparateHookSessionAdmission(source)
       ? extractAgentProviderSession(
@@ -63,7 +72,7 @@ export function readPaneSessionContext(
             : hookPayloadRecord
         )?.id
       : undefined,
-    antigravityChildTranscript
+    antigravityTranscriptOrigin
   }
 }
 
@@ -74,7 +83,7 @@ function readPaneProviderSession(
   paneKey: string,
   hookPayload: Record<string, unknown>,
   eventName: unknown,
-  antigravityOrigin?: unknown
+  antigravityTranscriptOrigin: AntigravityTranscriptOrigin = 'unknown'
 ): AgentProviderSessionMetadata | null {
   if (
     source === 'copilot' &&
@@ -119,17 +128,8 @@ function readPaneProviderSession(
       openDroidRootTurn(state, paneKey)
     }
   }
-  if (source === 'antigravity') {
-    if (
-      typeof antigravityOrigin !== 'object' ||
-      antigravityOrigin === null ||
-      !('source' in antigravityOrigin) ||
-      antigravityOrigin.source !== 'USER_EXPLICIT' ||
-      !('type' in antigravityOrigin) ||
-      antigravityOrigin.type !== 'USER_INPUT'
-    ) {
-      return null
-    }
+  if (source === 'antigravity' && antigravityTranscriptOrigin !== 'root') {
+    return null
   }
   const continued = continuedProviderSession(
     state,
