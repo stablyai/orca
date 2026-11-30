@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import Database from '../sqlite/sync-database'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
@@ -132,11 +132,12 @@ describe('bot-item-owner admission & trust boundary', () => {
     // Fresh resolver per run simulates cold process restart with zero warm cache.
     const runCold = (rows: readonly MessageRow[]) => {
       let catalogReads = 0
+      const trackedBots = bots.slice()
+      const mapSpy = vi.spyOn(trackedBots, 'map')
       const resolver = botItemOwnerOfMail(() => {
         catalogReads++
-        return bots
+        return trackedBots
       })
-      const start = performance.now()
       let resolved = 0
       for (const row of rows) {
         const owner = resolver(row)
@@ -144,21 +145,20 @@ describe('bot-item-owner admission & trust boundary', () => {
           resolved++
         }
       }
-      const elapsedMs = performance.now() - start
-      return { resolved, elapsedMs, catalogReads }
+      return { resolved, catalogReads, catalogIndexBuilds: mapSpy.mock.calls.length }
     }
 
-    // Warm JIT once before timing.
-    runCold(rowsN)
     const runN = runCold(rowsN)
     const run10N = runCold(rows10N)
 
     expect(runN.resolved).toBe(N)
     expect(run10N.resolved).toBe(TEN_N)
-    // Pure in-memory synchronous admission: 1,000 cold admissions finish well under 50ms total
-    // (old cold-lookup path could spend 50ms per single admission).
-    expect(run10N.elapsedMs).toBeLessThan(50)
-    expect(run10N.elapsedMs / Math.max(runN.elapsedMs, 0.05)).toBeLessThan(25)
+    // Pure in-memory synchronous admission: zero ownership DB lookups and flat 1 catalog index
+    // build across both N=100 and 10N=1,000 cold admissions after restart/eviction.
+    expect(runN.catalogIndexBuilds).toBe(1)
+    expect(run10N.catalogIndexBuilds).toBe(1)
+    expect(runN.catalogReads).toBe(N)
+    expect(run10N.catalogReads).toBe(TEN_N)
   })
 })
 
