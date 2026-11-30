@@ -68,6 +68,7 @@ export class RuntimeMobileSpeechCatalog {
     // Omit unsupported status variants; older phones could treat them as pickable models.
     const runnable = SPEECH_MODEL_CATALOG.filter(
       (manifest) =>
+        manifest.provider !== 'macos-native' &&
         isOfferedSpeechModel(manifest) &&
         (!isLocalSpeechModel(manifest) || hasLocalSpeechRecognizer()) &&
         // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
@@ -145,7 +146,7 @@ export class RuntimeMobileSpeechCatalog {
     const current = store.getSettings().voice ?? getDefaultVoiceSettings()
     if (params.modelId !== undefined && params.modelId !== '') {
       const manifest = getCatalogModel(params.modelId)
-      if (!manifest || !isOfferedSpeechModel(manifest)) {
+      if (!manifest || manifest.provider === 'macos-native' || !isOfferedSpeechModel(manifest)) {
         throw new Error('voice_model_unknown')
       }
     }

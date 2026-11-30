@@ -48,7 +48,7 @@ import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-shari
 import { buildDevSwiftCliHelpers } from '../../native-build/macos/swift-cli-helper-macos.mjs'
 import { prepareStandaloneDevMenuBar } from './dev-menu-bar.mjs'
 import * as menuBar from '../../native-build/macos/build-menu-bar-macos.mjs'
-import { createDevSpeechHelper } from '../../dev-macos-speech-helper.mjs'
+import { createDevSpeechHelper, devSpeechFingerprint } from '../../dev-macos-speech-helper.mjs'
 import {
   DEV_BUNDLE_ID,
   getDevBundlePlistPatches,
@@ -208,11 +208,7 @@ function prepareMacDevElectronApp() {
   const identityKey = process.env.ORCA_DEV_INSTANCE_KEY || repoRoot
   // v11 stabilizes Info.plist/cdhash; ignored stale marker fields permit schema narrowing without another bump.
   const bundleLayoutVersion = 'stable-cdhash-dock-name-from-bundle-dir-v11'
-  const speechBuildScript = path.join(repoRoot, 'config/scripts/build-speech-macos.mjs')
-  const speechFingerprint = createHash('sha256')
-    .update(readFileSync(speechBuildScript))
-    .update(readFileSync(path.join(repoRoot, 'native/speech-macos/main.swift')))
-    .digest('hex')
+  const speechFingerprint = devSpeechFingerprint(repoRoot)
   const hash = createHash('sha1')
     .update(
       `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}\0${speechFingerprint}\0${process.env.ORCA_DEV_MENU_BAR_HELPER === '1' ? menuBar.menuBarBuildIdentity(repoRoot) : ''}`

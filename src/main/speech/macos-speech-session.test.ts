@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import os from 'node:os'
-import fs from 'node:fs'
 import { readFile, access } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { MacosSpeechSession, prepareMacosSpeech } from './macos-speech-session'
+import { getMacosSpeechHelperPath } from './macos-speech-helper'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
+vi.mock('./macos-speech-helper', () => ({ getMacosSpeechHelperPath: vi.fn() }))
 beforeEach(() => {
   vi.spyOn(os, 'release').mockReturnValue('25.0.0')
-  vi.spyOn(fs, 'existsSync').mockReturnValue(true)
+  vi.mocked(getMacosSpeechHelperPath).mockResolvedValue('/app/Contents/MacOS/orca-speech')
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -42,18 +43,24 @@ describe('macOS speech session', () => {
     await expect(prepareMacosSpeech()).resolves.toBeUndefined()
   })
 
-  it('refuses a missing helper before recording or preparing language assets', async () => {
+  it('refuses to prepare language assets without a helper', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-    vi.spyOn(fs, 'existsSync').mockReturnValue(false)
-    expect(() => new MacosSpeechSession()).toThrow('helper is unavailable')
+    vi.mocked(getMacosSpeechHelperPath).mockResolvedValue(null)
     await expect(prepareMacosSpeech()).rejects.toThrow('helper is unavailable')
   })
 
-  it('accepts more than one minute of audio but bounds buffered recording to ten minutes', () => {
+  it('signals the recording limit and encodes only the first ten minutes', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.mocked(runProcess).mockImplementation(async (spec) => {
+      const wav = await readFile(String(spec.args?.[0]))
+      expect(wav.readUInt32LE(40)).toBe(19_200_000)
+      return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+    })
     const session = new MacosSpeechSession()
-    expect(() => session.feedAudio(new Float32Array(16000 * 61), 16000)).not.toThrow()
-    expect(() => session.feedAudio(new Float32Array(16000 * 540), 16000)).toThrow('10 minutes')
+    expect(session.feedAudio(new Float32Array(16000 * 61), 16000)).toBe(false)
+    expect(session.feedAudio(new Float32Array(16000 * 540), 16000)).toBe(true)
+    expect(session.feedAudio(new Float32Array(160), 16000)).toBe(false)
+    await session.finish()
   })
 
   it('resamples recorded audio and removes the private WAV after recognition', async () => {

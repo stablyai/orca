@@ -93,10 +93,13 @@ export async function startSttDictation(
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)
-      session.cloud = manifest.provider === 'macos-native' ? new MacosSpeechSession() : new OpenAiTranscriptionSession(
-        () => resolveCloudTranscriptionTarget(modelId),
-        engineDictationLanguage(manifest, language)
-      )
+      session.cloud =
+        manifest.provider === 'macos-native'
+          ? new MacosSpeechSession()
+          : new OpenAiTranscriptionSession(
+              () => resolveCloudTranscriptionTarget(modelId),
+              engineDictationLanguage(manifest, language)
+            )
     }
     throwIfCanceled(state, session)
     session.phase = 'active'

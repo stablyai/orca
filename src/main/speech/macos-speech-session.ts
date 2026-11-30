@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { encodePcm16Wav } from './openai-transcription-client'
 import { resampleToRate } from './stt-audio-resample'
-import { isMacosTahoeOrNewer } from '../window/macos-tahoe-release'
+import { isMacosTahoeOrNewer } from '../window/desktop-integration/macos-tahoe-release'
 import { getMacosSpeechHelperPath } from './macos-speech-helper'
 
 let preparation: Promise<void> | undefined
@@ -26,7 +26,7 @@ async function runMacosSpeech(
   if (process.platform !== 'darwin' || !isMacosTahoeOrNewer()) {
     throw new Error('macOS speech recognition is only available on macOS 26 or newer')
   }
-  const helper = getMacosSpeechHelperPath()
+  const helper = await getMacosSpeechHelperPath()
   if (!helper) {
     throw new Error('macOS Speech helper is unavailable on this host. Select another speech model.')
   }
@@ -52,11 +52,6 @@ export class MacosSpeechSession {
     if (process.platform !== 'darwin' || !isMacosTahoeOrNewer()) {
       throw new Error('macOS speech recognition is only available on macOS 26 or newer')
     }
-    if (!getMacosSpeechHelperPath()) {
-      throw new Error(
-        'macOS Speech helper is unavailable on this host. Select another speech model.'
-      )
-    }
   }
 
   cancel(): void {
@@ -65,16 +60,16 @@ export class MacosSpeechSession {
     this.abortController.abort()
   }
 
-  feedAudio(samples: Float32Array, sampleRate: number): void {
-    if (this.abortController.signal.aborted) {
-      return
+  feedAudio(samples: Float32Array, sampleRate: number): boolean {
+    const room = 16000 * 60 * 10 - this.samples
+    if (this.abortController.signal.aborted || room <= 0) {
+      return false
     }
     const normalized = resampleToRate(samples, sampleRate, 16000)
-    this.samples += normalized.length
-    if (this.samples > 16000 * 60 * 10) {
-      throw new Error('macOS speech recognition is limited to 10 minutes per dictation')
-    }
-    this.chunks.push(new Float32Array(normalized))
+    const kept = normalized.slice(0, room)
+    this.samples += kept.length
+    this.chunks.push(kept)
+    return this.samples === 16000 * 60 * 10
   }
 
   async finish(): Promise<string> {

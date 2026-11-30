@@ -1,11 +1,16 @@
-import fs from 'node:fs'
+import { access } from 'node:fs/promises'
 import path from 'node:path'
-import { isMacosTahoeOrNewer } from '../window/macos-tahoe-release'
+import { isMacosTahoeOrNewer } from '../window/desktop-integration/macos-tahoe-release'
 
-export function getMacosSpeechHelperPath(): string | null {
+export async function getMacosSpeechHelperPath(): Promise<string | null> {
   if (process.platform !== 'darwin' || !isMacosTahoeOrNewer()) {
     return null
   }
   const helper = path.join(path.dirname(process.execPath), 'orca-speech')
-  return fs.existsSync(helper) ? helper : null
+  try {
+    await access(helper)
+    return helper
+  } catch {
+    return null
+  }
 }

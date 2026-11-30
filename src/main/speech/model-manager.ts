@@ -7,6 +7,7 @@ import type { SpeechModelDownload } from './model-download-catalog'
 import { downloadSileroVadInBackground, speechModelDownload } from './speech-vad-model'
 import { hasCloudSpeechCredentials } from './cloud-transcription-target'
 import { prepareMacosSpeech } from './macos-speech-session'
+import { getMacosSpeechHelperPath } from './macos-speech-helper'
 import { getSupportedSpeechModels } from './speech-platform-support'
 import {
   getSpeechModelCacheDirCandidates,
@@ -104,7 +105,10 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
 
     if (manifest.provider !== 'local') {
-      const ready = manifest.provider === 'macos-native' || await this.hasCloudCredentials(manifest.provider)
+      const ready =
+        manifest.provider === 'macos-native'
+          ? Boolean(await getMacosSpeechHelperPath())
+          : await this.hasCloudCredentials(manifest.provider)
       return { id: modelId, status: ready ? 'ready' : 'not-downloaded' }
     }
 

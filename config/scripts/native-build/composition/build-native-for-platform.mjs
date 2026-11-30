@@ -31,7 +31,8 @@ if (process.env.ORCA_REUSE_MACOS_NATIVE_HELPERS === '1') {
     'native/menu-bar-macos/.build/release/Orca Menu Bar.app/Contents/MacOS/orca-menu-bar',
     'native/notification-status-macos/.build/release/orca-notification-status',
     'native/process-footprint-macos/.build/release/orca-process-footprint',
-    'native/socket-owner-macos/.build/release/orca-socket-owner'
+    'native/socket-owner-macos/.build/release/orca-socket-owner',
+    'native/speech-macos/.build/release/orca-speech'
   ]
   if (cachedOutputs.every((rel) => existsSync(path.join(repoRoot, rel)))) {
     console.log('[native-build] reusing cached macOS native helpers')
