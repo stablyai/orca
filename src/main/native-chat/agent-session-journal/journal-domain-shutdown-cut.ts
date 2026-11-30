@@ -1,6 +1,9 @@
 import type Database from '../../sqlite/sync-database'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
-import type { JournalDomainControlCommit, JournalDomainControlOperation } from './journal-domain-control-command'
+import type {
+  JournalDomainControlCommit,
+  JournalDomainControlOperation
+} from './journal-domain-control-command'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {

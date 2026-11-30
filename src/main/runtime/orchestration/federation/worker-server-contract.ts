@@ -1,11 +1,16 @@
-import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  orchestrationRuntimeSupports
+} from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   supportsWorkerInterrupt,
   WORKER_INTERRUPT_UNSUPPORTED
 } from '../../../../shared/orchestration/workers/worker-interrupt-send'
-import type { OrchestrationEnvironmentCallOptions, OrchestrationEnvironmentTransport } from './environment-transport'
+import type {
+  OrchestrationEnvironmentCallOptions,
+  OrchestrationEnvironmentTransport
+} from './environment-transport'
 import { OrchestrationError } from '../orchestration-error'
 import { UnsentRequestError } from './unsent-request-error'
 
@@ -32,8 +37,8 @@ export async function readWorkerServerContract(
       statusResponse.error.data
     )
   }
-  const status = statusResponse.result as RuntimeStatus
-  if (!status.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
+  const status = statusResponse.result
+  if (!orchestrationRuntimeSupports(status, ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
     throw new OrchestrationError(
       'orchestration_migration_required',
       'The connected worker server does not support the current orchestration contract. No effects were applied.',
@@ -45,4 +50,3 @@ export async function readWorkerServerContract(
   }
   return statusResponse._meta.runtimeId
 }
-

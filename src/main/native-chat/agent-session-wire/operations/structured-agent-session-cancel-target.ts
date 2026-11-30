@@ -22,7 +22,11 @@ export type AcceptedChatStop = {
 
 export async function readCancelTarget(
   ctx: AgentSessionTurnContext,
-  input: { turnId?: string; acceptedStop?: AcceptedChatStop; workerInterrupt?: StructuredWorkerInterrupt },
+  input: {
+    turnId?: string
+    acceptedStop?: AcceptedChatStop
+    workerInterrupt?: StructuredWorkerInterrupt
+  },
   canEndChild: boolean
 ) {
   // Target current work only; an ended generation’s turn remains ineligible before cleanup lands.

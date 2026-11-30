@@ -112,3 +112,14 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY
 ] as const
+
+
+export function orchestrationRuntimeSupports(status: unknown, capability: string): boolean {
+  return (
+    typeof status === 'object' &&
+    status !== null &&
+    'capabilities' in status &&
+    Array.isArray(status.capabilities) &&
+    status.capabilities.includes(capability)
+  )
+}

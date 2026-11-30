@@ -147,7 +147,13 @@ export class RuntimeOrchestrationFederation {
     internal: OrchestrationEnvironmentCallOptions | undefined,
     requireWorkerInterrupt = false
   ): Promise<string> {
-    const runtimeId = await readWorkerServerContract(transport, selector, timeoutMs, internal, requireWorkerInterrupt)
+    const runtimeId = await readWorkerServerContract(
+      transport,
+      selector,
+      timeoutMs,
+      internal,
+      requireWorkerInterrupt
+    )
     this.contractVerifiedRuntimeIds.set(selector, runtimeId)
     return runtimeId
   }

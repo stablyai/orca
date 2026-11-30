@@ -8,9 +8,7 @@ import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
 import { formatWorkerStart } from '../workers/worker-output'
-import {
-  WORKER_FOLLOW_UP_VIEW
-} from '../workers/worker-start-agent-view'
+import { WORKER_FOLLOW_UP_VIEW } from '../workers/worker-start-agent-view'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
 import {
   getOptionalStringFlag,
