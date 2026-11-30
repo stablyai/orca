@@ -6,6 +6,7 @@ import {
   type AgentSessionOrcaStopCause
 } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
+import { isMemorySaveTurnAt } from '../../../agent-session/journal/agent-journal-exclusive-turn'
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
 import {
   agentJournalCardReturnedItemIds,
@@ -78,10 +79,19 @@ export function latestNativeChatTurnSinceRequest(
     }
     const turn = readAgentJournalTurn(item.body)
     if (turn) {
-      return {
-        turnItem: item,
-        verdict: agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) })
+      const verdict = agentTurnVerdict({
+        state: turn.state,
+        outcome: readAgentJournalTurnOutcome(turn)
+      })
+      // Orca's memory save is never offered Continue, as the host never continues one. Checked
+      // only for a cut, so an ordinary read pays nothing.
+      if (
+        (verdict === 'failure' || verdict === 'interruption') &&
+        isMemorySaveTurnAt(items, index, turn, bodyOf)
+      ) {
+        return null
       }
+      return { turnItem: item, verdict }
     }
   }
   return null

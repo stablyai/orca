@@ -16,6 +16,7 @@ import {
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { journalSqlTurnIsMemorySave } from './journal-sql-memory-save-turn'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -64,14 +65,19 @@ function latestCutTurn(state: JournalSqlStatusContext, floor: number) {
       }
       const lifecycle = readAgentJournalTurn(item.body)
       if (lifecycle) {
-        return {
-          item,
-          lifecycle,
-          verdict: agentTurnVerdict({
-            state: lifecycle.state,
-            outcome: readAgentJournalTurnOutcome(lifecycle)
-          })
+        const verdict = agentTurnVerdict({
+          state: lifecycle.state,
+          outcome: readAgentJournalTurnOutcome(lifecycle)
+        })
+        // Orca's memory save is never continued: a cut one just ends, and its window stays used.
+        // Checked only for a cut, so an ordinary read pays nothing.
+        if (
+          (verdict === 'failure' || verdict === 'interruption') &&
+          journalSqlTurnIsMemorySave(state.scope.db, state.scope.prefix, item.itemId, lifecycle)
+        ) {
+          return null
         }
+        return { item, lifecycle, verdict }
       }
     }
     if (useTurn) {

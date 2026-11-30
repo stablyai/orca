@@ -10,6 +10,7 @@ import { isStructuredAgentSessionCommandTurn } from '../../../shared/agent-sessi
 import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
+import { journalSqlTurnIsMemorySave } from './journal-sql-memory-save-turn'
 
 export type JournalRestartCut = {
   cursor: AgentJournalCursor
@@ -34,7 +35,11 @@ export function readJournalDomainRestartCut(
       .get(...prefix, itemId)
     return row ? readJournalStoredItem(db, prefix, row.payload_json).body : null
   }
-  let found: { item: AgentJournalRenderItem; ordinal: number } | null = null
+  let found: {
+    item: AgentJournalRenderItem
+    ordinal: number
+    turn: NonNullable<ReturnType<typeof readAgentJournalTurn>>
+  } | null = null
   for (const row of db
     .prepare(`SELECT payload_json, ordinal FROM journal_items
     INDEXED BY journal_items_turn_marker
@@ -51,11 +56,12 @@ export function readJournalDomainRestartCut(
       isRootAgentJournalItem(item) &&
       !isStructuredAgentSessionCommandTurn(turn, bodyOf)
     ) {
-      found = { item, ordinal: Number(row.ordinal) }
+      found = { item, ordinal: Number(row.ordinal), turn }
       break
     }
   }
-  if (!found) {
+  // Orca's memory save is never offered or continued after a restart or crash: it just ends.
+  if (!found || journalSqlTurnIsMemorySave(db, prefix, found.item.itemId, found.turn)) {
     return { cursor, turn: null, movedOn: false, recovered: [] }
   }
   // By admission order: settlement moves a cut turn's sequence to the chat's head, past a message the

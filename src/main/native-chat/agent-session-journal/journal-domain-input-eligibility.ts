@@ -9,9 +9,28 @@ import {
 } from './journal-domain-submission-consume'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalSqlQueueFacts } from './journal-sql-queued-messages'
-import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { journalSqlTurnIsMemorySave } from './journal-sql-memory-save-turn'
 
 const MAX_OWED_MAIL_STEERS = 32
+
+/** The running turn is Orca's memory save, by that turn's own opener (never merely the newest one). */
+function activeTurnIsMemorySave(
+  scope: JournalSqlScope,
+  active: { item: AgentJournalRenderItem } | null | undefined
+): boolean {
+  if (!active) {
+    return false
+  }
+  const turn = readAgentJournalTurn(active.item.body)
+  return (
+    turn !== null && journalSqlTurnIsMemorySave(scope.db, scope.prefix, active.item.itemId, turn)
+  )
+}
 
 /** Send, automatic claim and publication derive the same barriers from current SQL rows. */
 export function journalDomainInputEligibility(
@@ -33,7 +52,9 @@ export function journalDomainInputEligibility(
     prompts,
     pending: context.firstQueuedInput(),
     handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
-    activeTurnId: work.activeTurn()?.turnId
+    activeTurnId: work.activeTurn()?.turnId,
+    // Read only for a turn something could steer into.
+    exclusiveTurn: () => activeTurnIsMemorySave(scope, work.activeTurn())
   }
 }
 
@@ -71,7 +92,8 @@ export function journalDomainResolvedInputEligibility(
     prompts: work.actionablePrompts,
     pending: context.firstQueuedInput(),
     handover: work.owedEnteredSubmissions,
-    activeTurnId: work.activeTurn?.turnId
+    activeTurnId: work.activeTurn?.turnId,
+    exclusiveTurn: () => activeTurnIsMemorySave(context.scope, work.activeTurn)
   }
 }
 
@@ -99,6 +121,10 @@ export function selectJournalEligibleQueueCard(
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
   const steer = state.activeTurnId !== undefined
   if (state.blocked || state.prompts.length > 0 || state.pending || (steer && !allowSteer)) {
+    return none
+  }
+  // Orca's memory save has the chat to itself: nothing joins it, mail and connectors included.
+  if (steer && state.exclusiveTurn()) {
     return none
   }
   const mailOnly = state.handover.length > 0

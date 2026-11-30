@@ -6,9 +6,13 @@ import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
+import {
+  botMemorySaveRefused,
+  botMemorySaveTurnFields,
+  type BotChatSender
+} from './bot-chat-sender'
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -34,7 +38,6 @@ import {
 import type { BotController } from './bot-controller'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
 import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
-import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
@@ -86,12 +89,7 @@ export function botMessageBody(
   }
 }
 
-/** Who a bot chat's message is from: absent, a person; else another agent, or one of Orca's own turns. */
-export type BotChatSender =
-  | AgentMessageSource
-  | 'bot-created'
-  | 'card-answer'
-  | { kind: 'took-over'; tookOver: TookOverNotice }
+export type { BotChatSender } from './bot-chat-sender'
 
 type Delivered = { sessionId: string; outcome: StructuredSessionTurnOutcome; fingerprint: string }
 
@@ -169,9 +167,11 @@ export function botChatSessions(deps: BotChatDependencies) {
         ? { origin: from }
         : from?.kind === 'took-over'
           ? { origin: 'took-over' as const, tookOver: from.tookOver }
-          : from
-            ? { from }
-            : {}
+          : from?.kind === 'memory-save'
+            ? { origin: 'memory-save' as const, memorySave: from.memorySave }
+            : from
+              ? { from }
+              : {}
     const body = { ...botMessageBody(text, run), ...sender }
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
@@ -183,7 +183,8 @@ export function botChatSessions(deps: BotChatDependencies) {
         ...(from ? {} : { personsMessage: true }),
         operationId: run?.messageId ?? mintAgentSessionOperationId(Date.now()),
         expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
-        delivery: 'queue'
+        delivery: 'queue',
+        ...botMemorySaveTurnFields(from)
       }
     })
     return { sessionId, outcome, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }
@@ -232,8 +233,11 @@ export function botChatSessions(deps: BotChatDependencies) {
     run?: BotRunFields,
     from?: BotChatSender
   ): Promise<Delivered> =>
-    deliverUnderLock(botId, async (host, _bot, admitting) =>
-      deliver(host, admitting, botId, sessionId, text, from, run)
+    deliverUnderLock(
+      botId,
+      async (host, bot, admitting) =>
+        botMemorySaveRefused(from, bot, sessionId) ??
+        deliver(host, admitting, botId, sessionId, text, from, run)
     )
 
   return { ensure, reset, withChat, sendToChat: send, sendToSession }
