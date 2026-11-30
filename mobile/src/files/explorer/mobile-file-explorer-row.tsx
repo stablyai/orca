@@ -1,12 +1,5 @@
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  View,
-  type StyleProp,
-  type TextStyle
-} from 'react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import {
   ChevronDown,
   ChevronRight,
@@ -37,6 +30,7 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import { canPreviewMobileFileRow } from '../preview/mobile-file-preview-navigation'
 import { TailClippedText } from '../../components/list/TailClippedText'
+import { MiddleCutFileName } from '../../components/text/MiddleCutFileName'
 import { MobileFileExplorerUploadRow } from './mobile-file-explorer-upload-row'
 import { useThemedStyles } from '../../theme/themed-styles'
 import {
@@ -312,7 +306,7 @@ function TreeRow(props: {
         )}
       </View>
       <View style={styles.rowTextBlock}>
-        <FileName
+        <MiddleCutFileName
           name={item.name}
           style={[
             styles.rowTitle,
@@ -339,32 +333,5 @@ function TreeRow(props: {
         />
       ) : null}
     </Pressable>
-  )
-}
-
-// Room kept for the end of a long name: its extension and a few letters before it.
-const NAME_END = 6
-
-/** One line that cuts a long file name in the middle, so `a.test.ts` and `a.ts` stay apart (the page ignores ellipsizeMode). */
-function FileName({ name, style }: { name: string; style: StyleProp<TextStyle> }) {
-  const styles = useThemedStyles(fileExplorerStylesSheet)
-  const dot = name.lastIndexOf('.')
-  const keep = dot > 0 ? name.length - dot + NAME_END : NAME_END * 2
-  if (name.length <= keep * 2) {
-    return (
-      <Text style={style} numberOfLines={1}>
-        {name}
-      </Text>
-    )
-  }
-  return (
-    <View style={styles.name}>
-      <Text style={[style, styles.nameStart]} numberOfLines={1}>
-        {name.slice(0, -keep)}
-      </Text>
-      <Text style={[style, styles.nameEnd]} numberOfLines={1}>
-        {name.slice(-keep)}
-      </Text>
-    </View>
   )
 }

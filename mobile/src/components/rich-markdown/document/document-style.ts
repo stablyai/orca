@@ -1,4 +1,5 @@
 import { paletteForScheme, type MobileColorScheme } from '../../../theme/mobile-theme'
+import { CSS_CODE_FONT_STACK } from '../../../theme/css-code-font-stack'
 import { TEXT_INPUT_FONT_SIZE } from '../../../platform/text-input/text-input-font-size'
 
 // Read theme at build time; native embeds sheet, page scopes it to editor host.
@@ -17,8 +18,8 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
       --primary: ${colors.textPrimary};
       --primary-foreground: ${colors.bgBase};
       --accent-link: ${colors.accentBlue};
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-      --font-sans: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ${CSS_CODE_FONT_STACK};
+      --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {

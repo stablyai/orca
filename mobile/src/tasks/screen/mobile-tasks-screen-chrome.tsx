@@ -42,6 +42,7 @@ function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
   return (
     <>
       <NavBar
+        grouped
         leading={
           <NavBarButton
             icon={ChevronLeft}

@@ -10,7 +10,7 @@ import {
 } from 'react-native'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { resolveTabStripScrollOffset } from './tab-strip-scroll'
-import { concentricRadius, feedback, radii, spacing } from '../../theme/mobile-theme'
+import { concentricRadius, feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 export type MobileSegment<Value extends string> = {
   value: Value
@@ -220,7 +220,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   segmentActive: { backgroundColor: colors.bgRaised },
   // bgRaised is the sheet group's own color in dark; the switch's grey fill lifts off it in both themes.
   segmentActiveOnSheet: { backgroundColor: colors.translucentFill },
-  segmentText: { fontSize: 13, color: colors.textSecondary, fontWeight: '600' },
+  segmentText: { ...type.buttonCompact, color: colors.textSecondary },
   segmentTextActive: { color: colors.textPrimary },
   segmentPressed: { opacity: feedback.pressedOpacity }
 }))

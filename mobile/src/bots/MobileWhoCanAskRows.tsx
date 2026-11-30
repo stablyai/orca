@@ -22,7 +22,6 @@ import { LIST_ROW_PADDING, ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { PrCommentAvatar } from '../source-control/review/pull-request/comments/PrCommentAvatar'
 import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -117,8 +116,8 @@ function RowWithActions(props: {
   // Mounted from the first open, and kept so its close fade plays: a long list mounts no menus.
   const [opened, setOpened] = useState(false)
   const swiped = props.actions.at(-1)
+  // ListRow buzzes on long-press; a tap-opened menu stays silent.
   const openMenu = () => {
-    triggerMediumImpact()
     setOpened(true)
     setOpen(true)
   }

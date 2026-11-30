@@ -5,7 +5,6 @@ import { Circle, Defs, Mask, Rect } from 'react-native-svg'
 import { CalendarClock, House, MessageSquare } from 'lucide-react-native'
 import {
   AGENT_STATE_DOT_SIZE,
-  AGENT_WORKING_COLOR,
   AgentQuestionIcon,
   AgentStateDot,
   WorkingRing
@@ -43,6 +42,7 @@ function ChatStateDot({ chat }: { chat: LeadingChat }) {
 
 /** The chat's icon always, its state on the icon's corner (as the desktop sidebar's badge). */
 export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
+  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const badgeSize = chat.live === 'needs-you' ? AGENT_STATE_DOT_SIZE : WORKING_BADGE_SIZE
   const size = isSource(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE
@@ -50,7 +50,7 @@ export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
     <View style={{ width: size, height: size }}>
       <ChatIcon chat={chat} badgeSize={chat.live === 'idle' ? undefined : badgeSize} />
       {chat.live === 'replying' ? (
-        <WorkingRing color={AGENT_WORKING_COLOR} style={styles.badgeRing} />
+        <WorkingRing color={colors.agentWorking} style={styles.badgeRing} />
       ) : chat.live === 'needs-you' ? (
         <View style={badgePosition}>
           <AgentQuestionIcon size={badgeSize} />
