@@ -5,6 +5,8 @@ import type { BotItemsRemote } from './bot-items-ops'
 import {
   awaitWithAbort,
   createCoalescedBatchState,
+  lruGet,
+  lruSet,
   readCoalescedBatches,
   type CoalescedBatchState
 } from './bot-item-owner-batch-queue'
@@ -12,10 +14,27 @@ import {
 const ITEM_OWNER_READ_TIMEOUT_MS = 250
 const MAX_LEGACY_ITEM_UIDS = 200
 const MAX_CACHED_ITEM_OWNERS = 20_000
+const MAX_REMEMBERED_MAIL_OWNERS = 2_000
 
 type OwnerLookupStore = Pick<BotItemsRemote, 'ownerBotIds'>
 
 const storeLookupStateByStore = new WeakMap<OwnerLookupStore, CoalescedBatchState<string | null>>()
+const catalogOwnersByList = new WeakMap<
+  readonly Pick<Bot, 'id' | 'name'>[],
+  Map<string, BotItemOwner>
+>()
+const recentItemMailOwnerBotId = new Map<string, string>()
+
+/** Record the owning bot ID when Orca inserts item mail so same-process admission skips payload parsing and worker I/O. */
+export function rememberItemMailOwnerBotId(messageId: string, ownerBotId: string): void {
+  if (messageId && ownerBotId) {
+    lruSet(recentItemMailOwnerBotId, messageId, ownerBotId, MAX_REMEMBERED_MAIL_OWNERS)
+  }
+}
+
+export function knownItemMailOwnerBotId(messageId: string): string | null {
+  return lruGet(recentItemMailOwnerBotId, messageId) ?? null
+}
 
 function storeLookupStateFor(store: OwnerLookupStore): CoalescedBatchState<string | null> {
   let state = storeLookupStateByStore.get(store)
@@ -26,7 +45,7 @@ function storeLookupStateFor(store: OwnerLookupStore): CoalescedBatchState<strin
   return state
 }
 
-/** Normalize only the distinct bot IDs resolved from item rows; skips catalog work when none resolved. */
+/** Normalize only the distinct bot IDs resolved from item rows, reusing a WeakMap index when the catalog array is unchanged. */
 export function resolveCatalogOwners(
   bots: () => readonly Pick<Bot, 'id' | 'name'>[],
   botIds: Iterable<string | null | undefined>
@@ -41,16 +60,22 @@ export function resolveCatalogOwners(
   if (needed.size === 0) {
     return index
   }
-  for (const bot of bots()) {
-    if (!needed.has(bot.id)) {
-      continue
+  const list = bots()
+  let byId = catalogOwnersByList.get(list)
+  if (!byId) {
+    byId = new Map()
+    for (const bot of list) {
+      const owner = normalizeBotItemOwner(bot.id, bot.name)
+      if (owner) {
+        byId.set(owner.botId, owner)
+      }
     }
-    const owner = normalizeBotItemOwner(bot.id, bot.name)
+    catalogOwnersByList.set(list, byId)
+  }
+  for (const botId of needed) {
+    const owner = byId.get(botId)
     if (owner) {
-      index.set(owner.botId, owner)
-    }
-    if (index.size === needed.size) {
-      break
+      index.set(botId, owner)
     }
   }
   return index

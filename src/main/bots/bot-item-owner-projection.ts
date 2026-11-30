@@ -9,7 +9,7 @@ import type { AgentMessageSource } from '../../shared/agent-session/journal/agen
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
-import { parseBotItemMailMeta, type BotItemOwner } from '../../shared/bots/bot-item-owner'
+import { botItemMailPayloadUids, type BotItemOwner } from '../../shared/bots/bot-item-owner'
 import type { QueuePublication } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
 import type { StructuredMailItemOwner } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import {
@@ -23,6 +23,7 @@ import {
   type BotItemOwnerProjectionDeps
 } from './bot-item-owner-mail-lookup'
 import {
+  knownItemMailOwnerBotId,
   readOwnerByUid,
   resolveCatalogOwners,
   singleOwnerBotIdForUids,
@@ -55,10 +56,11 @@ export function botItemOwnerOfMail(
     ) {
       return null
     }
-    const { ownerBotId, uids } = parseBotItemMailMeta(message.payload)
-    if (ownerBotId) {
-      return resolveCatalogOwners(deps.bots, [ownerBotId]).get(ownerBotId) ?? null
+    const knownOwnerBotId = knownItemMailOwnerBotId(message.id)
+    if (knownOwnerBotId) {
+      return resolveCatalogOwners(deps.bots, [knownOwnerBotId]).get(knownOwnerBotId) ?? null
     }
+    const uids = botItemMailPayloadUids(message.payload)
     return uids.length > 0
       ? resolveSingleOwner(uids, await readOwnerByUid(deps.existingStore, uids), deps.bots)
       : null

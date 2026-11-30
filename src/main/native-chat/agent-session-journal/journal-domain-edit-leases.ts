@@ -7,7 +7,6 @@ import {
   QUEUED_MESSAGE_EDIT_LEASE_MS,
   type EditLeaseKey
 } from './queued-messages/queued-message-edit-leases'
-import { matchesQueuedMessageBodyFingerprint } from './queued-messages/queued-message-update'
 
 type Target = { sessionId: string; epoch: string }
 export type JournalDomainEditLeaseOperation =
@@ -101,13 +100,9 @@ function deletePair(db: Database.Database, target: Target, ownerId: string, key:
   )
 }
 
-function cardBody(row: SqliteRow): AgentJournalMessageItem {
-  const card: { body: AgentJournalMessageItem } = JSON.parse(String(row.payload_json))
-  return card.body
-}
-
 function bodyFingerprint(target: Target, row: SqliteRow): string {
-  return agentSessionSendBodyFingerprint(target.sessionId, cardBody(row))
+  const card: { body: AgentJournalMessageItem } = JSON.parse(String(row.payload_json))
+  return agentSessionSendBodyFingerprint(target.sessionId, card.body)
 }
 
 function heldResult(fingerprint: string, deadline: number, now: number) {
@@ -158,18 +153,11 @@ function acquireOrRenew(
     return { result: heldResult(bodyFingerprint(target, existing), deadline, now), changed }
   }
   if (valid) {
-    const body = existing.message_id === operation.messageId ? cardBody(existing) : null
-    const fingerprint = body ? agentSessionSendBodyFingerprint(target.sessionId, body) : null
+    const fingerprint =
+      existing.message_id === operation.messageId ? bodyFingerprint(target, existing) : null
     return {
       result:
-        body &&
-        fingerprint !== null &&
-        matchesQueuedMessageBodyFingerprint(
-          target.sessionId,
-          body,
-          fingerprint,
-          operation.fingerprint
-        )
+        fingerprint === operation.fingerprint
           ? heldResult(fingerprint, Number(existing.expires_at), now)
           : { status: 'changed' },
       changed
@@ -182,11 +170,8 @@ function acquireOrRenew(
   if (!card) {
     return { result: { status: 'gone' }, changed }
   }
-  const body = cardBody(card)
-  const fingerprint = agentSessionSendBodyFingerprint(target.sessionId, body)
-  if (
-    !matchesQueuedMessageBodyFingerprint(target.sessionId, body, fingerprint, operation.fingerprint)
-  ) {
+  const fingerprint = bodyFingerprint(target, card)
+  if (fingerprint !== operation.fingerprint) {
     return { result: { status: 'changed' }, changed }
   }
   const deadline = now + QUEUED_MESSAGE_EDIT_LEASE_MS

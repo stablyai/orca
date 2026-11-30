@@ -141,9 +141,8 @@ export function projectQueuedMessageCards(
             ? 'queue-paused'
             : 'turn'
     const from = readAgentMessageSource(message.body.from)
-    const itemOwner = message.body.itemOwner
-      ? normalizeBotItemOwner(message.body.itemOwner.botId, message.body.itemOwner.name)
-      : null
+    const rawOwner = message.itemOwner ?? message.body.itemOwner
+    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typedByOther = from ? undefined : otherPersonTypistOf(message.body.typedBy)
     // A queued automation run reads as its automation, never as the owner's prompt.
     const run =

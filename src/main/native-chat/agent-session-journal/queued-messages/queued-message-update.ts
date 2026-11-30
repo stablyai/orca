@@ -1,11 +1,7 @@
 import type { AgentJournalTypedBy } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessageUpdateResult } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import {
-  agentSessionMessagePayload,
-  agentSessionSendBodyFingerprint
-} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedMessageWithEdit,
   type QueuedMessageEdit
@@ -24,28 +20,6 @@ export type QueuedMessageUpdate = QueuedMessageEdit & {
   typedBy?: AgentJournalTypedBy
   /** Host-resolved owning bot for a legacy item-mail card missing `from.orchestration.itemOwner`. */
   itemOwner?: BotItemOwner
-}
-
-/** Accept canonical fingerprints and older-client fingerprints that hashed top-level `body.itemOwner`. */
-export function matchesQueuedMessageBodyFingerprint(
-  sessionId: string,
-  body: AgentJournalMessageItem,
-  canonicalFingerprint: string,
-  expectedFingerprint: string
-): boolean {
-  if (canonicalFingerprint === expectedFingerprint) {
-    return true
-  }
-  return (
-    body.itemOwner !== undefined &&
-    structuredAgentSessionPayloadFingerprint({
-      method: 'agentSession.send',
-      sessionId,
-      fields: {
-        body: { ...agentSessionMessagePayload(body), itemOwner: body.itemOwner }
-      }
-    }) === expectedFingerprint
-  )
 }
 
 /** A user edit: reconcile lost replies before CAS, then durably attribute changed content to the user. */
@@ -76,14 +50,7 @@ export function queuedMessageUpdateDecision(
   if (row.fingerprint === fingerprint) {
     return { status: 'unchanged', messageId, fingerprint }
   }
-  if (
-    !matchesQueuedMessageBodyFingerprint(
-      sessionId,
-      row.body,
-      row.fingerprint,
-      input.expectedBodyFingerprint
-    )
-  ) {
+  if (row.fingerprint !== input.expectedBodyFingerprint) {
     return { status: 'changed', messageId }
   }
   const preservedItemOwner =
