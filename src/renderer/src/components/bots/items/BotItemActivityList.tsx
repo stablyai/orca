@@ -40,10 +40,7 @@ import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import {
-  botItemPendingAnswersOnly,
-  botItemPendingWordsBesideAnswers
-} from '../../../../../shared/bots/bot-item-sent-answers'
+import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 const ACTOR = 'font-medium text-foreground/80'
@@ -313,10 +310,6 @@ export function BotItemActivityList({
         className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
       >
         {entries.map((entry) => {
-          // An answer reads on its question's lines.
-          if (entry.kind === 'comment' && entry.onAsk) {
-            return null
-          }
           if (entry.kind === 'comment') {
             return (
               <BotItemCommentCard
@@ -374,8 +367,6 @@ export function BotItemActivityList({
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
         {pending?.shown.map((sending) => {
           const { event, failed, intent } = sending
-          // Answers on their way show on their question's lines already; words or files beyond them
-          // show here.
           const shown = intent && quickReplies?.sent?.get(intent.askId)
           const ask = intent
             ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
@@ -384,7 +375,6 @@ export function BotItemActivityList({
             intent &&
             shown &&
             ask?.kind === 'comment' &&
-            !ask.onAsk &&
             ask.answers &&
             intent.answers.every(
               (words, index) =>
@@ -393,9 +383,6 @@ export function BotItemActivityList({
                   (!ask.answers?.[index] ||
                     (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
             )
-          if (onLines && botItemPendingAnswersOnly(sending)) {
-            return null
-          }
           const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
           return (
             <BotItemCommentCard
