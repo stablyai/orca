@@ -98,43 +98,45 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.orchestrationDbClosedForQuit = true
-    const db = this._orchestrationDb
-    if (!db || db.db.isTransaction) {
-      await closeAttributionOrchestrationReader()
-      return { kind: 'none' }
-    }
-    const filename = this.orchestrationDbPath()
-    const { convertToIncrementalAtQuit, legacyLiveBytes, mayConvertAtQuit } =
-      await import('./maintenance/orchestration-db-incremental-conversion')
-    const liveBytes = legacyLiveBytes(db.db)
-    if (liveBytes === null) {
-      const [reclaimed] = await Promise.all([
-        this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit(),
-        closeAttributionOrchestrationReader()
-      ])
-      return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
-    }
-    if (
-      !convert ||
-      !this.orchestrationDbConversionAllowed ||
-      !(await mayConvertAtQuit(filename, liveBytes))
-    ) {
-      await closeAttributionOrchestrationReader()
-      return { kind: 'none' }
-    }
-    return convertToIncrementalAtQuit(filename, async (childHoldsFile) => {
-      // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
-      this.orchestrationDbClosedForQuit = true
-      this.workerTurnStopReportDeps.usageLimitStall?.dispose()
-      this._orchestrationDb = null
-      const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
-      this.orchestrationDbMaintenance = undefined
-      await Promise.all([stopped, closeOrchestrationReader()])
-      // As the last connection its close would checkpoint on main; the process exits with it open instead.
-      if (childHoldsFile()) {
-        db.close()
+    try {
+      const db = this._orchestrationDb
+      if (!db || db.db.isTransaction) {
+        return { kind: 'none' }
       }
-    })
+      const filename = this.orchestrationDbPath()
+      const { convertToIncrementalAtQuit, legacyLiveBytes, mayConvertAtQuit } =
+        await import('./maintenance/orchestration-db-incremental-conversion')
+      const liveBytes = legacyLiveBytes(db.db)
+      if (liveBytes === null) {
+        const [reclaimed] = await Promise.all([
+          this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit(),
+          closeAttributionOrchestrationReader()
+        ])
+        return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
+      }
+      if (
+        !convert ||
+        !this.orchestrationDbConversionAllowed ||
+        !(await mayConvertAtQuit(filename, liveBytes))
+      ) {
+        return { kind: 'none' }
+      }
+      return await convertToIncrementalAtQuit(filename, async (childHoldsFile) => {
+        // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
+        this.orchestrationDbClosedForQuit = true
+        this.workerTurnStopReportDeps.usageLimitStall?.dispose()
+        this._orchestrationDb = null
+        const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
+        this.orchestrationDbMaintenance = undefined
+        await Promise.all([stopped, closeOrchestrationReader()])
+        // As the last connection its close would checkpoint on main; the process exits with it open instead.
+        if (childHoldsFile()) {
+          db.close()
+        }
+      })
+    } finally {
+      await closeAttributionOrchestrationReader()
+    }
   }
 
   /** A reset removed the escalations held workers' reminders keep: none is owed any more. */

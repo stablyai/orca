@@ -275,28 +275,34 @@ export function boundedFrames(
           }
         }
       }
-      const split = <T>(values: T[], first: boolean): T[] => {
-        const middle = Math.ceil(values.length / 2)
-        return first ? values.slice(0, middle) : values.slice(middle)
-      }
-      const half = (first: boolean): BatchFrame => ({
-        ...event,
-        batch: {
-          cursor: first ? (previousCursor ?? activeBatch.cursor) : activeBatch.cursor,
-          items: split(activeBatch.items, first),
-          submissions: split(activeBatch.submissions, first),
-          removedItemIds: split(activeBatch.removedItemIds, first)
+      const { items, submissions, removedItemIds } = activeBatch
+      if (items.length + submissions.length + removedItemIds.length > 1) {
+        const split = <T>(values: T[], first: boolean): T[] => {
+          const middle = Math.ceil(values.length / 2)
+          return first ? values.slice(0, middle) : values.slice(middle)
         }
-      })
-      return [
-        ...boundedFrames(
-          half(true),
-          { queued: undefined, backgroundTasks: undefined },
-          previousCursor,
-          true
-        ),
-        ...boundedFrames(half(false), side, previousCursor, true)
-      ]
+        const half = (first: boolean): BatchFrame => ({
+          ...event,
+          batch: {
+            cursor: first ? (previousCursor ?? activeBatch.cursor) : activeBatch.cursor,
+            items: split(items, first),
+            submissions: split(submissions, first),
+            removedItemIds: split(removedItemIds, first)
+          }
+        })
+        return [
+          ...boundedFrames(
+            half(true),
+            { queued: undefined, backgroundTasks: undefined },
+            previousCursor,
+            true
+          ),
+          ...boundedFrames(half(false), side, previousCursor, true)
+        ]
+      }
+      if (activeBatch !== event.batch) {
+        event = { ...event, batch: activeBatch }
+      }
     }
   }
   const lists: SideFields[] = [
