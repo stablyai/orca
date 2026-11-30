@@ -261,13 +261,11 @@ export async function withRemoteFollowUpSlotHold<T>(
   let outcome: 'confirmed' | 'definite_no_effect' | 'ambiguous' = 'ambiguous'
   beginRemoteFollowUpHoldAttempt(holdId)
   try {
-    if (!reservation.reusesRetainedSlot) {
-      try {
-        await ensureHoldPeerAllowanceShrunk(runtime, holdId, policy.botId, link.environment_id)
-      } catch (shrinkError) {
-        outcome = 'definite_no_effect'
-        throw shrinkError
-      }
+    try {
+      await ensureHoldPeerAllowanceShrunk(runtime, holdId, policy.botId, link.environment_id)
+    } catch (shrinkError) {
+      outcome = 'definite_no_effect'
+      throw shrinkError
     }
     const result = await run({
       requestKey: effectiveRequestKey,

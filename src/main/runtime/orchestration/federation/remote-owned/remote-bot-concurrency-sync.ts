@@ -226,7 +226,12 @@ export async function shrinkOtherPeerAllowancesBeforeStart(
     let hasUnknownAllowance = false
     const anyFailed = results.some(({ outcome }) => !outcome.ok)
     if (anyFailed) {
-      for (const link of links) {
+      const openLinks = listOpenRemoteRunLinksByEnvironmentForBot(
+        db,
+        botId,
+        options?.excludeEnvironmentId
+      )
+      for (const link of openLinks) {
         const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
         const occupiedOutside = countOccupiedBotWorkerSlots(db, {
           botId: freshPolicy.botId,

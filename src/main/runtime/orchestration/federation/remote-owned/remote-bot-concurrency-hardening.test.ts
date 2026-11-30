@@ -1008,7 +1008,7 @@ describe('remote Bot concurrency hardening', () => {
       { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_sh_b', message: 'follow up' },
       'shared-shrink-key'
     )
-    await Promise.resolve()
+    await new Promise<void>((resolve) => setImmediate(resolve))
     // Neither attempt may forward orchestration.send before shrink finishes.
     expect(events).toEqual(['shrink-start'])
 
@@ -1086,5 +1086,119 @@ describe('remote Bot concurrency hardening', () => {
         resolveLegacyBotId: policy?.resolveLegacyBotId
       })
     ).toBe(1)
+  })
+
+  it('refuses retained-slot transfer when worker_state is still running despite completed dispatch status', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'running retained remote worker',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({
+      id: 'bot-alpha',
+      chatSessionId: BOT_CHAT_SESSION,
+      maxConcurrentWorkers: 1
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_run_ret_1',
+      requestKey: 'req_run_ret_1',
+      dispatchId: 'ctx_run_ret_1',
+      botId: 'bot-alpha',
+      settled: false
+    })
+    recordRemoteDispatchState(db, 'ctx_run_ret_1', {
+      status: 'completed',
+      worker_state: 'running',
+      last_failure: null,
+      agent: 'codex',
+      terminal_retained: 1
+    })
+
+    const callServer = vi.fn<CallServerFn>()
+    const runtime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+
+    await expect(
+      routeSend(
+        runtime,
+        'req-run-ret-follow',
+        { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_run_ret_1', message: 'follow up' },
+        'run-ret-follow-key'
+      )
+    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+    expect(callServer.mock.calls.some(([, method]) => method === 'orchestration.send')).toBe(false)
+  })
+
+  it('shrinks peer allowances before forwarding a retained-slot follow-up that enters the partition', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'legacy retained peer partition shrink',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const server0 = makeServer('env-0', 'Server 0')
+    const serverA = makeServer('env-a', 'Server A')
+    const bot = makeBot({
+      id: 'bot-alpha',
+      chatSessionId: BOT_CHAT_SESSION,
+      maxConcurrentWorkers: 3
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: server0,
+      taskId: 'task_leg_p0',
+      requestKey: 'req_leg_p0',
+      dispatchId: 'ctx_leg_p0',
+      botId: null,
+      settled: true,
+      terminalRetained: true
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverA,
+      taskId: 'task_leg_pa',
+      requestKey: 'req_leg_pa',
+      dispatchId: 'ctx_leg_pa',
+      botId: 'bot-alpha',
+      settled: false
+    })
+
+    const events: string[] = []
+    const callServer = vi.fn<CallServerFn>().mockImplementation(async (envId, method) => {
+      events.push(`${method}:${envId}`)
+      if (method === 'orchestration.workerList') {
+        return { workers: [] }
+      }
+      return {
+        status: 'sent',
+        taskId: 'task_leg_p0_next',
+        dispatchId: 'ctx_leg_p0_next',
+        worktreeId: 'wt_0',
+        workerState: 'running'
+      }
+    })
+    const runtime = makeRuntime(db, [bot], { 'env-0': server0, 'env-a': serverA }, callServer)
+
+    // Before env-0 is back-tagged, env-a is the only tagged peer and receives grant 2 (1 active + 1 free).
+    await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha')
+    events.length = 0
+
+    // Follow-up on legacy env-0 back-tags env-0 and sorts it before env-a, so env-a must shrink
+    // before orchestration.send forwards to env-0.
+    await routeSend(
+      runtime,
+      'req-leg-p0-follow',
+      { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_leg_p0', message: 'follow up' },
+      'legacy-partition-key'
+    )
+    const shrinkIdx = events.indexOf('orchestration.workerList:env-a')
+    const sendIdx = events.indexOf('orchestration.send:env-0')
+    expect(shrinkIdx).toBeGreaterThanOrEqual(0)
+    expect(sendIdx).toBeGreaterThan(shrinkIdx)
   })
 })
