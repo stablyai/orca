@@ -61,7 +61,6 @@ function recentAsks(
 type SiblingAskCursor = {
   from: string
   to: string
-  runId: string | null
   id: string
   createdAt: string
   sequence: number
@@ -74,41 +73,33 @@ function newestFirst(a: SiblingAskCursor, b: SiblingAskCursor): number {
   return a.createdAt > b.createdAt ? -1 : 1
 }
 
-/** Keep one index cursor per mailbox pair and advance only the pair whose ask was considered. */
+/** Each chat has at most two addresses (current and /clear root), so at most four cursors. */
 function* siblingAsks(
   db: OrchestrationDb,
   botId: string,
   askerSessionId: string,
   sessionId: string
 ): Iterable<Ask> {
-  const targets = db.db
-    .prepare(
-      `SELECT value AS handle, NULL AS run_id FROM json_each(?1)
-       UNION
-       SELECT 'run:' || run_id, run_id FROM run_coordinator_handles
-        WHERE terminal_handle IN (SELECT value FROM json_each(?1))`
-    )
-    .all(JSON.stringify(chatHandles(sessionId)))
+  const targets = chatHandles(sessionId)
   const cutoff = new Date(Date.now() - BOT_ASK_WAIT_HOURS * 60 * 60 * 1000).toISOString()
   const next = db.db.prepare(
     `SELECT m.id, m.created_at, m.sequence
        FROM messages m INDEXED BY idx_messages_chat_request_pair
        CROSS JOIN bot_requests br ON br.message_id = m.id
-      WHERE m.from_handle = ?2 AND m.to_handle = ?3 AND (?4 IS NULL OR m.run_id = ?4)
+      WHERE m.from_handle = ?2 AND m.to_handle = ?3
         AND m.type IN ('question', 'handoff') AND substr(m.from_handle, 1, 16) = 'orca_session_id:'
-        AND m.created_at >= datetime(?5) AND (m.created_at, m.sequence) < (?6, ?7)
+        AND m.created_at >= datetime(?4) AND (m.created_at, m.sequence) < (?5, ?6)
         AND br.from_bot_id = ?1 AND br.to_bot_id = ?1 AND br.purpose IN ('question', 'handoff')
-        AND br.created_at >= datetime(?5)
+        AND br.created_at >= datetime(?4)
       ORDER BY m.created_at DESC, m.sequence DESC LIMIT 1`
   )
   const read = (
     from: string,
     to: string,
-    runId: string | null,
     before = '9999-12-31 23:59:59',
     sequence = Number.MAX_SAFE_INTEGER
   ): SiblingAskCursor | null => {
-    const row = next.get(botId, from, to, runId, cutoff, before, sequence)
+    const row = next.get(botId, from, to, cutoff, before, sequence)
     if (
       !row ||
       typeof row.id !== 'string' ||
@@ -117,47 +108,26 @@ function* siblingAsks(
     ) {
       return null
     }
-    return { from, to, runId, id: row.id, createdAt: row.created_at, sequence: row.sequence }
+    return { from, to, id: row.id, createdAt: row.created_at, sequence: row.sequence }
   }
   const cursors: SiblingAskCursor[] = []
   for (const from of chatHandles(askerSessionId)) {
-    for (const { handle, run_id } of targets) {
-      if (typeof handle === 'string' && (run_id === null || typeof run_id === 'string')) {
-        const cursor = read(from, handle, run_id)
-        if (cursor) {
-          cursors.push(cursor)
-        }
+    for (const to of targets) {
+      const cursor = read(from, to)
+      if (cursor) {
+        cursors.push(cursor)
       }
     }
   }
-  cursors.sort(newestFirst)
   while (cursors.length > 0) {
-    const cursor = cursors[0]
+    const cursor = cursors.sort(newestFirst).shift()!
     const request = db.getBotRequest(cursor.id)
     if (request) {
       yield { id: cursor.id, purpose: request.purpose, record: request.record }
     }
-    const after = read(cursor.from, cursor.to, cursor.runId, cursor.createdAt, cursor.sequence)
-    const first = after ?? cursors.pop()
-    if (first && cursors.length > 0) {
-      cursors[0] = first
-      // Only the advanced cursor can have moved down.
-      let index = 0
-      for (;;) {
-        const left = index * 2 + 1
-        if (left >= cursors.length) {
-          break
-        }
-        const right = left + 1
-        const child =
-          right < cursors.length && newestFirst(cursors[right], cursors[left]) < 0 ? right : left
-        if (newestFirst(first, cursors[child]) <= 0) {
-          break
-        }
-        cursors[index] = cursors[child]
-        cursors[child] = first
-        index = child
-      }
+    const after = read(cursor.from, cursor.to, cursor.createdAt, cursor.sequence)
+    if (after) {
+      cursors.push(after)
     }
   }
 }
@@ -176,7 +146,7 @@ function askItemUid(ask: Ask): string | null {
 /** Refuses a status from the asked chat while the recipient's ask still waits. */
 export async function assertNoWaitingAsk(
   db: OrchestrationDb,
-  store: BotItemsRemote,
+  store: Pick<BotItemsRemote, 'get'>,
   asker: { id: string; name: string; sessionId: string | null },
   askedBotId: string,
   sessionId: string,
