@@ -18,6 +18,10 @@ import {
 } from '../../../record-transitions/keyed-record-change-reads'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
+import {
+  getTerminalTab,
+  getTerminalTabOwnerWorktreeId
+} from '../../../terminals/ownership/terminal-tab-owner-index'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   EMPTY_STRING_SET,
@@ -95,6 +99,15 @@ export function stageProjectionTopology(
           bindingTabs.add(tab.id)
         }
       }
+    }
+    // Tab ids repeat across workspaces; a skipped unchanged bucket may still own one, as a full resync finds.
+    for (const tabId of nextTabOwners.keys()) {
+      const owner = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
+      nextTabOwners.set(tabId, owner)
+      nextTabs.set(
+        tabId,
+        owner === null ? null : (getTerminalTab(state.tabsByWorktree, tabId) ?? null)
+      )
     }
   }
   const represented = new AgentStatusStoreDraftTable(data.represented)
