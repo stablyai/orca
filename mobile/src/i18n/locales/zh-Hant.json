@@ -5550,6 +5550,11 @@
       "updateMessageNoHost": "此畫面需要較新版本的 Orca。",
       "serverTitle": "無法連線至此伺服器",
       "serverMessage": "你的手機無法透過 {{host}} 連線至此工作區的伺服器。"
+    },
+    "iosTooOld": {
+      "update": "Orca 需要 iOS {{version}} 以上版本。請在「設定」>「一般」>「軟體更新」中更新。",
+      "cannotUpdate": "Orca 需要 iOS {{version}} 以上版本，但此裝置無法安裝。",
+      "noUpdateOffered": "如果沒有顯示可用的更新，Orca 將無法在此裝置上執行。"
     }
   },
   "workspace": {

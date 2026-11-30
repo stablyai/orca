@@ -5585,6 +5585,11 @@
       "serverTitle": "이 서버에 연결할 수 없음",
       "serverMessage": "휴대폰에서 {{host}}을(를) 통해 이 워크스페이스의 서버에 연결할 수 없습니다.",
       "updateFeature": "이 화면을 사용하려면 더 최신 버전이 필요합니다."
+    },
+    "iosTooOld": {
+      "update": "Orca를 사용하려면 iOS {{version}} 이상이 필요합니다. 설정 > 일반 > 소프트웨어 업데이트에서 업데이트하세요.",
+      "cannotUpdate": "Orca를 사용하려면 iOS {{version}} 이상이 필요하지만 이 기기에는 설치할 수 없습니다.",
+      "noUpdateOffered": "업데이트가 표시되지 않으면 이 기기에서는 Orca를 실행할 수 없습니다."
     }
   },
   "workspace": {

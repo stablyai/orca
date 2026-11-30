@@ -5565,6 +5565,11 @@
     },
     "downloadProgress": {
       "megabytes": "{{received}} / {{total}} MB"
+    },
+    "iosTooOld": {
+      "update": "Orca için iOS {{version}} veya daha yeni bir sürüm gerekir. Ayarlar > Genel > Yazılım Güncelleme bölümünden güncelleyin.",
+      "cannotUpdate": "Orca için iOS {{version}} veya daha yeni bir sürüm gerekir ancak bu cihaz bunu yükleyemez.",
+      "noUpdateOffered": "Güncelleme sunulmuyorsa Orca bu cihazda çalışamaz."
     }
   },
   "workspace": {

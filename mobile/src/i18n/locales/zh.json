@@ -5562,6 +5562,11 @@
       "updateMessageNoHost": "此页面需要更新版本的 Orca",
       "serverTitle": "无法连接此服务器",
       "serverMessage": "你的手机无法通过 {{host}} 连接到此工作区的服务器"
+    },
+    "iosTooOld": {
+      "update": "Orca 需要 iOS {{version}} 及以上版本。请在“设置 > 通用 > 软件更新”中更新",
+      "cannotUpdate": "Orca 需要 iOS {{version}} 及以上版本，此设备无法安装",
+      "noUpdateOffered": "如果未提示更新，Orca 无法在此设备上运行"
     }
   },
   "workspace": {
