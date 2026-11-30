@@ -14,16 +14,19 @@ import type { CrewIdentityRead, CrewReadDependencies } from './crew-read-depende
 export function createCrewHostDerivation(
   deps: CrewReadDependencies,
   capacity?: () => number,
-  identity?: CrewIdentityRead
+  retained?: { identity?: CrewIdentityRead }
 ) {
   const { statuses, ...sources } = captureCrewIdentityInputs(deps)
   // Reading statuses can refresh the same source; capture its cutoff afterwards.
   const now = deps.now ?? Date.now()
   const registry = createCrewPartyRegistry({ ...sources, statuses })
   const { alias } = registry
-  const identityRead = identity ?? deps.openIdentityRead?.()
-  const graphIdentity = identityRead && captureCrewGraphIdentity(identityRead, registry.party)
-  const party = graphIdentity?.recordParty ?? registry.party
+  const identity = retained?.identity ?? deps.openIdentityRead?.()
+  const graphIdentity = retained && identity && captureCrewGraphIdentity(identity, registry.party)
+  const party: typeof registry.party =
+    graphIdentity?.recordParty ??
+    ((session, handle, pane, fallback, process) =>
+      registry.party(session, handle, pane, fallback, process, identity))
   const selected = (rows: CrewAssignmentRow[]) =>
     rows.sort(
       (a, b) =>

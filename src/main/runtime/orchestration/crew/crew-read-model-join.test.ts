@@ -149,6 +149,27 @@ it('shows mail for a run created after the host cached the coordinator’s runs'
   expect(latest(crew.model.read('term_peer'))).toEqual(expected)
 })
 
+it('refreshes a run named by a pane whose leaf is shown under another tab', () => {
+  const address = 'term_peer'
+  const crew = crewJoinFixture()
+  const leaf = '00000000-0000-4000-8000-000000000001'
+  crew.handles.set(address, `current-tab:${leaf}`)
+  onTestFinished(crew.model.subscribe(() => {}, 'term_coord'))
+  crew.model.read('term_coord')
+  expect(latest(crew.model.read(address))).toEqual([])
+  const run = crew.db.createRun({ objective: 'Moved pane', coordinatorPaneKey: `past-tab:${leaf}` })
+  crew.db.insertMessage({
+    from: 'term_outbound',
+    to: `run:${run.id}`,
+    subject: 'Ready',
+    body: 'Ready'
+  })
+  onTestFinished(crew.model.subscribe(() => {}, address))
+  const expected = latest(buildCrewSnapshot(address, crew.readDependencies()))
+  expect(expected).toEqual(['Ready'])
+  expect(latest(crew.model.read(address))).toEqual(expected)
+})
+
 it('refreshes skipped mail when a previously mounted coordinator returns', () => {
   const crew = startCrew()
   const stop = crew.mount()
@@ -169,6 +190,26 @@ it('removes a closed question from the coordinator’s first read after returnin
     woke = true
   })
   const dispatch = crew.seededDispatch!
+  const task = crew.db.createTask({ runId: dispatch.run_id, spec: 'Helper work' })
+  crew.db.updateTaskStatus(task.id, 'ready')
+  const helper = crew.db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: 'term_grandchild',
+    assigneePaneKey: crew.handles.get('term_grandchild'),
+    creator: {
+      kind: 'terminal',
+      handle: 'term_helper',
+      paneKey: crew.handles.get('term_helper')
+    },
+    maxDepth: 10
+  })
+  const helperMail = crew.db.insertMessage({
+    runId: dispatch.run_id,
+    from: `dispatch:${helper.id}`,
+    to: `dispatch:${dispatch.id}`,
+    subject: 'Helper report',
+    body: 'New helper status'
+  })
   const { question } = crew.db.createQuestion({
     runId: dispatch.run_id,
     dispatchId: dispatch.id,
@@ -186,8 +227,12 @@ it('removes a closed question from the coordinator’s first read after returnin
   woke = false
   expect(crew.db.closeQuestionsForDispatch(dispatch.id)).toEqual([question.message_id])
   expect(woke).toBe(false)
+  expect(crew.db.getMessageById(helperMail.id)?.to_handle).toBe(`run:${dispatch.run_id}`)
   crew.mount()
-  const expected = pending(crew.fresh())
-  expect(expected).toEqual([])
-  expect(pending(crew.model.read('term_peer'))).toEqual(expected)
+  const expected = crew.fresh()
+  expect(pending(expected)).toEqual([])
+  expect(latest(expected)).toContain('New helper status')
+  const shown = crew.model.read('term_peer')
+  expect(pending(shown)).toEqual(pending(expected))
+  expect(latest(shown)).toEqual(latest(expected))
 })

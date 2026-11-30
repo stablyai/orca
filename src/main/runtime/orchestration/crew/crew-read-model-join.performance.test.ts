@@ -6,6 +6,7 @@ import { approvalReportId } from '../workers/approvals/worker-approval-report'
 import { CrewRelevance, scopedCrewChange, TERMINAL_IDENTITY_CHANGE } from './crew-changes'
 import { readCrewApprovals } from './crew-query'
 import { crewJoinFixture } from './crew-read-model-join.test-fixture'
+import { meterCrewSql } from './crew-recipient-sql.test-fixture'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import { CrewReadModel } from './crew-read-model'
 import { readCrewRuntimeInputs } from './crew-runtime-watch'
@@ -199,6 +200,52 @@ it.each([100, 1_000])('copies none of %i hook statuses for clean runtime joins',
   expect(wake).not.toHaveBeenCalled()
 })
 
+it.each([300, 3_000])('joins an issued terminal among %i live terminals without indexing the fleet', async (size) => {
+  const { db } = crewJoinFixture()
+  const runtime = new OrcaRuntimeService()
+  const workspace = 'folder:crew'
+  const tabs = Array.from({ length: size }, (_, index) => {
+    const tabId = `crew-${index}`
+    const leafId = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+    runtime.registerPty(tabId, workspace, null, { tabId, leafId, incarnationId: tabId })
+    return { tabId, worktreeId: workspace, title: tabId, activeLeafId: leafId, layout: null }
+  })
+  await runtime.syncWindowGraph(1, {
+    tabs,
+    leaves: tabs.map(({ tabId, activeLeafId }, index) => ({
+      worktreeId: workspace,
+      tabId,
+      leafId: activeLeafId,
+      ptyId: tabId,
+      paneRuntimeId: index + 1
+    }))
+  })
+  const handle = (index: number) => {
+    const { tabId, activeLeafId } = tabs[index]!
+    return runtime.getTerminalHandleForPaneKey(`${tabId}:${activeLeafId}`)!
+  }
+  const coordinator = handle(0)
+  const peer = handle(1)
+  const rawInputs = vi.spyOn(runtime, 'createTerminalIdentityRawInputs')
+  onTestFinished(() => rawInputs.mockRestore())
+  const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
+  const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
+    readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous, deferNames)
+  const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
+  const wake = vi.fn()
+  onTestFinished(model.subscribe(wake, coordinator))
+  model.read(coordinator)
+  rawInputs.mockClear()
+  onTestFinished(model.subscribe(() => {}, peer))
+  model.read(peer)
+  expect(rawInputs).toHaveBeenCalledTimes(1)
+  const inputs = rawInputs.mock.results[0]?.value
+  expect(inputs?.handlesSize).toBe(0)
+  expect(inputs?.reverseSize).toBe(0)
+  expect(builds).toBe(1)
+  expect(wake).not.toHaveBeenCalled()
+})
+
 it.each([100, 1_000])('does not traverse skipped party keys across %i unrelated runs', (size) => {
   const crew = mountCoordinator()
   const coordinator = 'term_unrelated'
@@ -242,4 +289,43 @@ it.each([100, 1_000])('does not traverse skipped party keys across %i unrelated 
   expect(crew.wake).toHaveBeenCalledTimes(1)
   expect(builds).toBe(1)
   expect(visits).toBe(0)
+})
+
+it.each([2, 100, 1_000])('refills mailbox entries on demand beside %i Crew streams', (size) => {
+  const crew = mountCoordinator(true)
+  const dispatch = crew.seededDispatch!
+  const subscribePeer = () => crew.model.subscribe(() => {}, 'term_peer')
+  const stopPeer = subscribePeer()
+  onTestFinished(stopPeer)
+  const { question } = crew.db.createQuestion({
+    runId: dispatch.run_id,
+    dispatchId: dispatch.id,
+    askerHandle: 'term_helper',
+    question: 'Use the current branch?'
+  })
+  crew.model.read('term_peer')
+  for (let stream = 2; stream < size; stream++) {
+    const party = `term_stream_${stream}`
+    onTestFinished(crew.model.subscribe(() => {}, party))
+    crew.model.read(party)
+  }
+  stopPeer()
+  crew.model.read('term_coord')
+  crew.wake.mockClear()
+  const { executions, restore } = meterCrewSql(crew.db.db)
+  onTestFinished(restore)
+  expect(crew.db.closeQuestionsForDispatch(dispatch.id)).toEqual([question.message_id])
+  const mailboxQueries = () =>
+    executions.filter(({ sql }) =>
+      ['WITH traffic AS', 'WITH reports AS', 'CROSS JOIN messages m ON m.id = q.message_id'].some(
+        (query) => sql.includes(query)
+      )
+    ).length
+  expect(mailboxQueries()).toBe(0)
+  onTestFinished(subscribePeer())
+  crew.model.read('term_peer')
+  expect(mailboxQueries()).toBe(3)
+  crew.model.read('term_coord')
+  expect(mailboxQueries()).toBe(6)
+  expect(crew.wake).not.toHaveBeenCalled()
 })

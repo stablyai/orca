@@ -258,31 +258,39 @@ export class CrewReadModel {
       this.staleTraffic.clear()
       this.staleTrafficBroad = false
     }
-    const { snapshot, shown } = this.readOnce(address)
+    let result = this.readOnce(address)
+    const { shown } = result
+    const subscribed = [...this.listeners.values()].some(
+      (party) => party === address || party === undefined
+    )
     if (
       (this.stale.size > 0 && shown.dispatches.values().some((id) => this.stale.has(id))) ||
       this.showsStaleParty(address, shown)
     ) {
       this.dirty.add('topology')
-      return this.readOnce(address, 'stale-dispatch').snapshot
-    }
-    const graphIdentity = this.host?.graphIdentity
-    if (joining && this.generation === generation && graphIdentity) {
-      if (!this.partyRelevance.has(address)) {
-        if (this.joinChecked.has(address)) {
-          return snapshot
+      result = this.readOnce(address, 'stale-dispatch')
+    } else {
+      const graphIdentity = this.host?.graphIdentity
+      if (
+        joining &&
+        this.generation === generation &&
+        graphIdentity &&
+        (subscribed || !this.joinChecked.has(address))
+      ) {
+        if (!subscribed) {
+          this.joinChecked.add(address)
         }
-        this.joinChecked.add(address)
-      }
-      const deps = this.readDependencies(undefined, true)
-      const identity = deps.openIdentityRead?.() ?? deps
-      const selfHandle = parseOrcaSessionAddress(address) ? null : address
-      if (crewGraphIdentityMoved(graphIdentity, shown, address, selfHandle, identity)) {
-        this.dirty.add('topology')
-        return this.readOnce(address, 'party-joined', { deps, identity }).snapshot
+        const deps = this.readDependencies(undefined, true)
+        const identity = deps.openIdentityRead?.() ?? deps
+        const selfHandle = parseOrcaSessionAddress(address) ? null : address
+        if (crewGraphIdentityMoved(graphIdentity, shown, address, selfHandle, identity)) {
+          this.dirty.add('topology')
+          result = this.readOnce(address, 'party-joined', { deps, identity })
+        }
       }
     }
-    return snapshot
+    this.recordRelevance(address, result.shown, subscribed)
+    return result.snapshot
   }
 
   private showsStaleParty(address: string, shown: CrewRelevance): boolean {
@@ -410,8 +418,12 @@ export class CrewReadModel {
     }
     const shown = new CrewRelevance()
     const snapshot = buildCrewSnapshot(address, { ...this.host.deps, now }, this.host, shown)
+    return { snapshot, shown }
+  }
+
+  private recordRelevance(address: string, shown: CrewRelevance, subscribed: boolean): void {
     // A one-shot read beside the mounted ones routes nothing: only a listening party's read counts.
-    if ([...this.listeners.values()].some((party) => party === address || party === undefined)) {
+    if (subscribed) {
       this.partyRelevance.set(address, shown)
     }
     // Kept while unchanged, so the session-write scope and its worktree cache hold across wakes.
@@ -420,10 +432,9 @@ export class CrewReadModel {
       this.relevance = union
     }
     try {
-      this.identity = crewIdentityFingerprint(this.relevance, this.host.deps)
+      this.identity = this.host && crewIdentityFingerprint(this.relevance, this.host.deps)
     } catch {
       this.identity = undefined
     }
-    return { snapshot, shown }
   }
 }

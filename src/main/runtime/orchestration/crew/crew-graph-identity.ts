@@ -46,8 +46,8 @@ export function captureCrewGraphIdentity(
   }
   const read: CrewIdentityRead = {
     ...identity,
-    handleForPane: capture('handleForPane', identity.handleForPane),
-    liveHandle: capture('liveHandle', identity.liveHandle),
+    handleForPane: capture('handleForPane', (pane) => identity.handleForPane(pane)),
+    liveHandle: capture('liveHandle', (handle) => identity.liveHandle(handle)),
     processForHandle: capture('processForHandle', (handle) =>
       identity.processForHandle?.(handle) ?? null
     )
@@ -100,12 +100,14 @@ export function crewGraphIdentityMoved(
       return (fresh[fact.resolver]?.(fact.key) ?? null) !== fact.value
     }) ?? false
   const requestedPane = selfHandle && fresh.paneForHandle(selfHandle)
-  if (
-    changed(graph.byParty.get(address)) ||
-    (requestedPane &&
-      (changed(graph.byParty.get(requestedPane)) ||
-        changed(graph.byLeaf.get(parsePaneKey(requestedPane)?.leafId ?? ''))))
-  ) {
+  const requestedFacts = [graph.byParty.get(address)]
+  if (requestedPane) {
+    requestedFacts.push(
+      graph.byParty.get(requestedPane),
+      graph.byLeaf.get(parsePaneKey(requestedPane)?.leafId ?? '')
+    )
+  }
+  if (requestedFacts.some(changed)) {
     return true
   }
   for (const keys of [shown.sessions, shown.handles, shown.panes, shown.runs]) {
@@ -125,5 +127,10 @@ export function crewGraphIdentityMoved(
       return true
     }
   }
-  return selfHandle !== null && !shown.selfTerminalHandle && fresh.liveHandle(selfHandle)
+  return (
+    selfHandle !== null &&
+    !shown.selfTerminalHandle &&
+    !requestedFacts.some(Boolean) &&
+    fresh.liveHandle(selfHandle)
+  )
 }
