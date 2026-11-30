@@ -20,10 +20,12 @@ it('answers ten idle checks of N and 10N quiet relays from one census each', asy
       ]
     }
     let listings = 0
-    const listing = (outstanding: number) => async () => {
-      listings += 1
-      return outstanding
-    }
+    const listing =
+      (outstanding: number, settled = true) =>
+      async () => {
+        listings += 1
+        return { count: outstanding, settled }
+      }
     for (let check = 0; check < 10; check += 1) {
       expect(await countLiveOrcadDaemonWork(census(relays), listing(relays))).toBe(relays)
     }
@@ -51,5 +53,12 @@ it('answers ten idle checks of N and 10N quiet relays from one census each', asy
     expect(await countLiveOrcadDaemonWork(census(0), listing(0), activity)).toBe(0)
     expect(await countLiveOrcadDaemonWork(census(0), listing(0), activity)).toBe(0)
     expect(listings).toBe(2)
+    // An agent still draining its output after exit is asked about each check until it settles:
+    // the daemon's own transition is seen without a request from this host.
+    revision += 1
+    expect(await countLiveOrcadDaemonWork(census(0), listing(1, false), activity)).toBe(1)
+    expect(await countLiveOrcadDaemonWork(census(0), listing(0), activity)).toBe(0)
+    expect(await countLiveOrcadDaemonWork(census(0), listing(0), activity)).toBe(0)
+    expect(listings).toBe(4)
   }
 })

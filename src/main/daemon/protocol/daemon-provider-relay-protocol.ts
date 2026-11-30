@@ -336,7 +336,12 @@ export function providerRelayRequirementsMet(
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
-export type ProviderRelayListResult = { relays: ProviderRelayInfo[]; daemonInstance?: string }
+export type ProviderRelayListResult = {
+  relays: ProviderRelayInfo[]
+  daemonInstance?: string
+  /** Its relays carry `outputEnded`; an older daemon's exited relays may still be draining. */
+  reportsOutputEnded?: true
+}
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */
 export type ProviderRelayDataEvent = {

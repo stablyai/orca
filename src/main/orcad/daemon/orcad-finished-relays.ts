@@ -1,3 +1,4 @@
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
 
 /**
@@ -9,6 +10,8 @@ async function listRelaysByStart(): Promise<
       close: (relayId: string) => Promise<unknown>
       relays: ProviderRelayInfo[]
       protocolVersion: number
+      /** Its exited relays say when their output has all reached the spool. */
+      reportsOutputEnded: boolean
       /** A newer Orca's daemon: its agents may be ones this build can't judge. */
       newer: boolean
     }[]
@@ -35,6 +38,7 @@ async function listRelaysByStart(): Promise<
           close: (id: string) => channel.close(id),
           relays: listed.relays,
           protocolVersion: client.protocolVersion,
+          reportsOutputEnded: listed.reportsOutputEnded === true,
           newer: isNewerDaemonRelayClient(client)
         }
       )
@@ -63,37 +67,68 @@ async function outstanding(): Promise<(info: ProviderRelayInfo) => boolean> {
 
 /**
  * Chat agents still running or holding output, by the protocol of the daemon keeping them (a newer
- * Orca's daemon among them); null if one can't say.
+ * Orca's daemon among them); null if one can't say. `settled`: none of this build's daemons' agents
+ * still runs or is still draining output, so the answer stands until a record or request changes.
  */
-export async function outstandingRelaysByProtocol(): Promise<Map<number, number> | null> {
+async function tallyOutstandingRelays(): Promise<{
+  byProtocol: Map<number, number>
+  settled: boolean
+} | null> {
   const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
   if (!starts) {
     return null
   }
   const byProtocol = new Map<number, number>()
+  let settled = true
   for (const start of starts) {
     const count = start.newer ? start.relays.length : start.relays.filter(isOutstanding).length
     if (count > 0) {
       byProtocol.set(start.protocolVersion, (byProtocol.get(start.protocolVersion) ?? 0) + count)
     }
+    // A daemon that can't say when output ends changes its records only by expiring them.
+    settled &&=
+      start.newer ||
+      start.relays.every(
+        (info) => info.exit !== null && (info.outputEnded === true || !start.reportsOutputEnded)
+      )
   }
-  return byProtocol
+  return { byProtocol, settled }
 }
+
+export async function outstandingRelaysByProtocol(): Promise<Map<number, number> | null> {
+  return (await tallyOutstandingRelays())?.byProtocol ?? null
+}
+
+const total = (byProtocol: ReadonlyMap<number, number>): number =>
+  [...byProtocol.values()].reduce((sum, count) => sum + count, 0)
 
 /** Chat agents still running or holding output, across every daemon start; null if one can't say. */
 export async function countOutstandingRelays(): Promise<number | null> {
   const byProtocol = await outstandingRelaysByProtocol()
-  return byProtocol ? [...byProtocol.values()].reduce((sum, count) => sum + count, 0) : null
+  return byProtocol ? total(byProtocol) : null
 }
+
+/** The same count, and whether it can only change with a record or a relay request. */
+export async function countSettledOutstandingRelays(): Promise<{
+  count: number
+  settled: boolean
+} | null> {
+  const tally = await tallyOutstandingRelays()
+  return tally && { count: total(tally.byProtocol), settled: tally.settled }
+}
+
+/** Closes admitted at once; each also frees its record's files in the daemon. */
+const CLOSE_CONCURRENCY = 8
 
 /** Ends the records of agents that are done (nothing running, no output for a chat). */
 export async function closeFinishedRelays(): Promise<void> {
   const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
-  await Promise.allSettled(
-    (starts ?? [])
-      .filter((start) => !start.newer)
-      .flatMap((start) =>
-        start.relays.filter((info) => !isOutstanding(info)).map((info) => start.close(info.relayId))
-      )
+  const finished = (starts ?? [])
+    .filter((start) => !start.newer)
+    .flatMap((start) =>
+      start.relays.filter((info) => !isOutstanding(info)).map((info) => ({ start, info }))
+    )
+  await mapWithConcurrency(finished, CLOSE_CONCURRENCY, ({ start, info }) =>
+    start.close(info.relayId).catch(() => {})
   )
 }

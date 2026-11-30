@@ -19,7 +19,11 @@ const unreadEnded: ProviderRelayInfo = {
   outputEnded: true
 }
 
-async function host(registered: boolean, relay: ProviderRelayInfo = unreadEnded) {
+async function host(
+  registered: boolean,
+  relay: ProviderRelayInfo = unreadEnded,
+  reportsOutputEnded = true
+) {
   vi.resetModules()
   const route = await import('../../provider-relay/provider-relay-route')
   const inventory = await import('../../provider-relay/provider-relay-launch-inventory')
@@ -32,7 +36,7 @@ async function host(registered: boolean, relay: ProviderRelayInfo = unreadEnded)
     onEvent: () => () => {},
     request: async (type: string, params?: { relayId: string }) => {
       if (type === 'relayList') {
-        return { relays: [relay] }
+        return reportsOutputEnded ? { relays: [relay], reportsOutputEnded } : { relays: [relay] }
       }
       closed.push(params!.relayId)
       return {}
@@ -67,4 +71,12 @@ it('keeps unread output of an agent no integration registered', async () => {
   expect(await stillDraining.finished.countOutstandingRelays()).toBe(1)
   await stillDraining.finished.closeFinishedRelays()
   expect(stillDraining.closed).toEqual([])
+  // Draining is not a settled answer an idle check may reuse; an older daemon that never reports
+  // output's end changes its records only by expiring them.
+  expect(await stillDraining.finished.countSettledOutstandingRelays()).toEqual({
+    count: 1,
+    settled: false
+  })
+  const older = await host(true, draining, false)
+  expect(await older.finished.countSettledOutstandingRelays()).toEqual({ count: 1, settled: true })
 })
