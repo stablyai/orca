@@ -6,7 +6,7 @@ import type {
 } from '../browser-slice-contract'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
-import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
 import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   afterPendingEntityTabs,
@@ -140,9 +140,10 @@ export function createBrowserTabFocusActions(
         : undefined
       if (
         workspace?.activePageId &&
-        isLocalBrowserPageOwner(
+        isDesktopActiveTrackedBrowserPage(
           get(),
           workspace.worktreeId,
+          workspace.activePageId,
           activePage?.browserRuntimeEnvironmentId
         ) &&
         typeof window !== 'undefined' &&

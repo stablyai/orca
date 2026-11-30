@@ -111,6 +111,20 @@ export function isLocalBrowserPageOwner(
   )
 }
 
+/** True when this desktop hosts the page's live guest (local, SSH, or client-hosted This-device). */
+export function isDesktopActiveTrackedBrowserPage(
+  state: AppState,
+  worktreeId: string,
+  browserPageId: string,
+  browserRuntimeEnvironmentId: string | null | undefined
+): boolean {
+  if (isLocalBrowserPageOwner(state, worktreeId, browserRuntimeEnvironmentId)) {
+    return true
+  }
+  const handle = state.remoteBrowserPageHandlesByPageId[browserPageId]
+  return Boolean(handle && isClientHostedBrowserPageHandle(handle))
+}
+
 export function profileListByHostUpdate(
   state: Pick<
     AppState,

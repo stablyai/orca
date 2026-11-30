@@ -15,7 +15,9 @@ export async function createBrowserTabInRenderer(
   requestedPageId?: string,
   /** Used only when `worktreeId` is unset and no workspace is active in the renderer. */
   fallbackWorktreeId?: string,
-  split?: { direction: BrowserTabSplitDirection; fromTabId?: string }
+  split?: { direction: BrowserTabSplitDirection; fromTabId?: string },
+  /** Opens a paired server's This-device tab beside this client-hosted page instead of locally. */
+  clientHostedSourcePageId?: string
 ): Promise<{ browserPageId: string }> {
   const windowId = host.getAuthoritativeWindowId()
   const desktop = getRuntimeDesktopSurface()
@@ -29,6 +31,7 @@ export async function createBrowserTabInRenderer(
     sessionPartition,
     activate,
     ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
+    ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {})
   }
   const reply = await desktop.requestRenderer<{
@@ -39,7 +42,7 @@ export async function createBrowserTabInRenderer(
     channel: 'browser:requestTabCreate',
     replyChannel: 'browser:tabCreateReply',
     payload: request,
-    timeoutMs: 10_000,
+    timeoutMs: clientHostedSourcePageId ? 25_000 : 10_000,
     timeoutMessage: 'Tab creation timed out'
   })
   if (reply.error) {
