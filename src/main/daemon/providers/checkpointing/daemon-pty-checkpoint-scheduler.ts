@@ -211,7 +211,6 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
     this.sessionsNeedingFullCheckpoint.delete(sessionId)
     this.sessionsNeedingLiveCheckpoint.add(sessionId)
     this.sessionsNeedingContinuityCheckpoint.delete(sessionId)
-    this.lastFullCheckpointAt.set(sessionId, Date.now())
     this.markSessionDirty(sessionId)
     throw new FinalCheckpointPreservationError(sessionId)
   }

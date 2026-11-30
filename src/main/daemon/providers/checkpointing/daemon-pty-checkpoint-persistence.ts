@@ -42,9 +42,6 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       if (!opts.final && this.isFullCheckpointCoolingDown(sessionId)) {
         return 'deferred'
       }
-      if (this.sessionsNeedingLiveCheckpoint.has(sessionId)) {
-        this.lastFullCheckpointAt.set(sessionId, Date.now())
-      }
       // Drain and snapshot atomically so warm reattach cannot append records already in the checkpoint.
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
         teardown: opts.teardown,
