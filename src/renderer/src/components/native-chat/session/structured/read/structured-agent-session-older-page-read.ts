@@ -13,6 +13,7 @@ import type {
   NativeChatFindHistoryRequest,
   NativeChatOlderPageResult
 } from '../../../viewport/history/native-chat-pagination'
+import { catchUpReturnToLivePage } from './structured-agent-session-return-to-live'
 
 /** Bounded so a busy stream cannot turn one scroll-to-top into an endless read chain. */
 export const OLDER_PAGE_ANCHOR_ATTEMPTS = 3
@@ -123,9 +124,40 @@ async function readStructuredFindHistory({
     if (!response.ok) {
       return 'failed'
     }
-    if (find.returnToLive) {
-      apply({ type: 'return-to-live', page: response.page })
+    const applyCaughtUpReturnToLive = async (
+      initialPage: typeof response.page
+    ): Promise<NativeChatOlderPageResult> => {
+      const caughtUp = await catchUpReturnToLivePage({
+        target,
+        sessionId,
+        initialPage,
+        getState,
+        shouldStop: superseded
+      })
+      if (caughtUp.status === 'superseded') {
+        return 'superseded'
+      }
+      if (caughtUp.status === 'reset') {
+        apply({
+          type: 'event',
+          event: {
+            type: 'reset',
+            sessionId,
+            reset: caughtUp.result.reset,
+            page: caughtUp.result.page,
+            fence: caughtUp.result.fence ?? 0
+          }
+        })
+        return 'applied'
+      }
+      if (caughtUp.status === 'stale') {
+        return 'unchanged'
+      }
+      apply({ type: 'return-to-live', page: caughtUp.page })
       return 'applied'
+    }
+    if (find.returnToLive) {
+      return applyCaughtUpReturnToLive(response.page)
     }
     if (!response.page.items.some((item) => item.itemId === find.entryId)) {
       // A dense batch or byte budget cut above the target; retry anchored right after its sequence.
@@ -143,12 +175,11 @@ async function readStructuredFindHistory({
     if (!response.page.items.some((item) => item.itemId === find.entryId)) {
       return 'exhausted'
     }
-    apply(
-      response.page.hasNewer
-        ? { type: 'history-window', page: response.page }
-        : { type: 'return-to-live', page: response.page }
-    )
-    return 'applied'
+    if (response.page.hasNewer) {
+      apply({ type: 'history-window', page: response.page })
+      return 'applied'
+    }
+    return applyCaughtUpReturnToLive(response.page)
   } catch {
     return superseded() ? 'superseded' : 'failed'
   }

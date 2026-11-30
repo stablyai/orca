@@ -14,6 +14,7 @@ import {
   type NativeChatFindMatches
 } from './use-native-chat-find-matches'
 import type { NativeChatFindTarget } from './use-native-chat-host-find'
+import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1', conversation: 'claude:s1' }
 
@@ -173,4 +174,50 @@ it('separates host-searched message prose from expanded tool and reasoning match
   )
   expect(latest!.activeIndex).toBe(2)
   expect(revealed.at(-1)).toBe('needle')
+})
+
+it('skips code-block language headers so searching a language name lands on the code occurrence', () => {
+  let latest: NativeChatFindMatches | null = null
+  const revealed: Range[] = []
+  function CodeTranscript() {
+    const rootRef = useRef<HTMLDivElement>(null)
+    const barRef = useRef<HTMLElement>(null)
+    const find = useNativeChatFindMatches({
+      rootRef,
+      barRef,
+      query: 'typescript',
+      isVisible: true,
+      revealMatch: (range) => revealed.push(range),
+      target: { entryId: 'm1', occurrence: 0, navigationId: 1 },
+      extraTarget: null
+    })
+    useLayoutEffect(() => {
+      latest = find
+    })
+    return (
+      <div ref={rootRef}>
+        <div data-native-chat-transcript-column="">
+          <div data-native-chat-find-entry="m1">
+            <div data-native-chat-find-text="true">
+              <NativeChatCodeBlock language="typescript" plain>
+                <code>const typescript = true</code>
+              </NativeChatCodeBlock>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  render(
+    <NativeChatViewTabContext value={TAB}>
+      <CodeTranscript />
+    </NativeChatViewTabContext>
+  )
+  expect(latest!.matchCount).toBe(1)
+  expect(latest!.extraMatchCount).toBe(0)
+  expect(latest!.activeIndex).toBe(0)
+  expect(revealed.at(-1)?.toString()).toBe('typescript')
+  const node = revealed.at(-1)?.startContainer
+  const element = node instanceof Element ? node : node?.parentElement
+  expect(element?.closest('[data-native-chat-code-content]')).not.toBeNull()
 })

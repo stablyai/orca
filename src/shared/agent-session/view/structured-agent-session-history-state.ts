@@ -279,21 +279,23 @@ export function applyStructuredHistoryWindow(
   }
 }
 
-/** Restores the bounded live tail without rewinding cursor or overwriting newer live subscription metadata. */
+/** Restores the bounded live tail only when the page is complete and at or ahead of the live cursor. */
 export function applyStructuredReturnToLive(
   state: StructuredAgentSessionState,
   page: AgentSessionHistoryPage,
   receivedAt: number
 ): StructuredAgentSessionState {
-  if (state.epoch !== page.epoch) {
+  if (state.epoch !== page.epoch || page.hasNewer) {
     return state
   }
-  const pageCursor = page.liveCursor ?? page.window.nextCursor
-  const staleMetadata = state.cursor !== null && pageCursor.sequence < state.cursor.sequence
+  const pageCursor = page.liveCursor ?? page.window.newest ?? page.window.nextCursor
+  if (state.cursor !== null && pageCursor.sequence < state.cursor.sequence) {
+    return state
+  }
   const items = [...page.items].sort(compareAgentJournalItems)
   return {
     ...state,
-    cursor: staleMetadata ? state.cursor : pageCursor,
+    cursor: pageCursor,
     items,
     retainedOwnItemLimit: MAX_RETAINED_OWN_ITEMS,
     retainedItemCap: MAX_RETAINED_ITEMS,
@@ -304,11 +306,11 @@ export function applyStructuredReturnToLive(
     status: 'ready',
     error: undefined,
     readRefusal: undefined,
-    ...(!staleMetadata && page.latestTurn !== undefined ? { latestTurn: page.latestTurn } : {}),
-    ...(!staleMetadata && page.actionablePromptIds !== undefined
+    ...(page.latestTurn !== undefined ? { latestTurn: page.latestTurn } : {}),
+    ...(page.actionablePromptIds !== undefined
       ? { actionablePromptIds: page.actionablePromptIds }
       : {}),
-    ...(!staleMetadata && page.working !== undefined ? { working: page.working } : {}),
+    ...(page.working !== undefined ? { working: page.working } : {}),
     ...hostClockField(page.hostNow, receivedAt, state.hostClock)
   }
 }

@@ -67,6 +67,7 @@ export function NativeChatCodeBlock({
     >
       {language ? (
         <div
+          data-native-chat-find-skip="true"
           className={cn(
             'flex items-center justify-between px-3',
             htmlDocument ? 'h-8.5 gap-2' : 'h-7.5'

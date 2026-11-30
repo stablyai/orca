@@ -4,12 +4,16 @@ import type {
   NativeChatFindInput,
   NativeChatFindOutcome
 } from '../../../../../shared/native-chat/find/native-chat-session-find'
-import type { JournalFindPage } from '../../../agent-session-journal/journal-domain-find'
+import {
+  JOURNAL_FIND_PAGE_SIZE,
+  type JournalFindPage
+} from '../../../agent-session-journal/journal-domain-find'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { withNativeChatFindAdmission } from '../../../transcript-find/native-chat-find-admission'
 import { NativeChatFindIndex } from '../../../transcript-find/native-chat-find-index'
 
-type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage'>
+type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage'> &
+  Partial<Pick<JournalSqlReads, 'findCursor'>>
 type FindSnapshot = {
   key: string
   revision: AgentJournalCursor
@@ -53,7 +57,7 @@ export function findInStructuredAgentSession(
   return withNativeChatFindAdmission(signal, async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       signal?.throwIfAborted()
-      const revision = await reads.cursor()
+      const revision = await (reads.findCursor ? reads.findCursor(signal) : reads.cursor())
       const key = JSON.stringify([sessionId, revision.epoch, input.query])
       const kept = completed.get(key)
       const query = { query: input.query, revision }
@@ -87,7 +91,7 @@ async function readSnapshot(
   let bytes = 0
   for (;;) {
     signal?.throwIfAborted()
-    const page = await reads.findPage({ ...query, afterOrdinal })
+    const page = await reads.findPage({ ...query, afterOrdinal }, signal)
     signal?.throwIfAborted()
     if (page.changed) {
       return undefined
@@ -112,64 +116,92 @@ async function readSnapshot(
   }
 }
 
+const MAX_DELTA_CATCHUP_PASSES = 3
+
 async function updateSnapshot(
   reads: Reads,
   snapshot: FindSnapshot,
   query: FindQuery,
   signal: AbortSignal | undefined
 ): Promise<FindSnapshot | undefined> {
-  const changed = new Set<string>()
   let after = snapshot.revision.sequence
-  if (after >= query.revision.sequence) {
+  let targetSequence = query.revision.sequence
+  if (after >= targetSequence) {
     return undefined
   }
-  // Collect all distinct changed IDs across event pages first so each final body is parsed at most once.
-  while (after < query.revision.sequence) {
-    signal?.throwIfAborted()
-    const page = await reads.findPage({
-      ...query,
-      afterOrdinal: -1,
-      changes: { after, floor: snapshot.floor }
-    })
-    signal?.throwIfAborted()
-    if (page.changed || page.rescan || !page.changedIds) {
-      return undefined
-    }
-    for (const id of page.changedIds) {
-      changed.add(id)
-    }
-    after = page.nextChange ?? query.revision.sequence
-  }
-  const updated = new Map<string, JournalFindPage['documents'][number]>()
-  if (changed.size > 0) {
-    const distinctIds = [...changed]
-    let afterOrdinal = -1
-    for (;;) {
+  for (let pass = 0; pass < MAX_DELTA_CATCHUP_PASSES && after < targetSequence; pass++) {
+    const changed = new Set<string>()
+    // Collect all distinct changed IDs across event pages first so each final body is parsed at most once.
+    while (after < targetSequence) {
       signal?.throwIfAborted()
-      const page = await reads.findPage({
-        ...query,
-        afterOrdinal,
-        changedIds: distinctIds
-      })
+      const page = await reads.findPage(
+        {
+          ...query,
+          revision: { ...query.revision, sequence: targetSequence },
+          afterOrdinal: -1,
+          changes: { after, floor: snapshot.floor }
+        },
+        signal
+      )
       signal?.throwIfAborted()
-      if (page.changed || page.rescan) {
+      if (page.changed || page.rescan || !page.changedIds) {
         return undefined
       }
-      for (const row of page.documents) {
-        updated.set(row.entryId, row)
+      for (const id of page.changedIds) {
+        changed.add(id)
       }
-      if (page.nextOrdinal === null) {
-        break
+      if (page.sequence !== undefined && page.sequence > targetSequence) {
+        targetSequence = page.sequence
       }
-      afterOrdinal = page.nextOrdinal
+      after = page.nextChange ?? targetSequence
     }
+    const updated = new Map<string, JournalFindPage['documents'][number]>()
+    let observedSequence = targetSequence
+    if (changed.size > 0) {
+      const distinctIds = [...changed]
+      for (let offset = 0; offset < distinctIds.length; offset += JOURNAL_FIND_PAGE_SIZE) {
+        const chunk = distinctIds.slice(offset, offset + JOURNAL_FIND_PAGE_SIZE)
+        let afterOrdinal = -1
+        for (;;) {
+          signal?.throwIfAborted()
+          const page = await reads.findPage(
+            {
+              ...query,
+              revision: { ...query.revision, sequence: targetSequence },
+              afterOrdinal,
+              changedIds: chunk
+            },
+            signal
+          )
+          signal?.throwIfAborted()
+          if (page.changed || page.rescan || page.floor !== snapshot.floor) {
+            return undefined
+          }
+          if (page.sequence !== undefined && page.sequence > observedSequence) {
+            observedSequence = page.sequence
+          }
+          for (const row of page.documents) {
+            updated.set(row.entryId, row)
+          }
+          if (page.nextOrdinal === null) {
+            break
+          }
+          afterOrdinal = page.nextOrdinal
+        }
+      }
+    }
+    signal?.throwIfAborted()
+    try {
+      snapshot.index.apply(changed, updated)
+    } catch (error) {
+      completed.delete(snapshot.key)
+      throw error
+    }
+    snapshot = { ...snapshot, revision: { ...query.revision, sequence: targetSequence } }
+    if (observedSequence <= targetSequence) {
+      break
+    }
+    targetSequence = observedSequence
   }
-  signal?.throwIfAborted()
-  try {
-    snapshot.index.apply(changed, updated)
-  } catch (error) {
-    completed.delete(snapshot.key)
-    throw error
-  }
-  return { ...snapshot, revision: query.revision }
+  return snapshot
 }

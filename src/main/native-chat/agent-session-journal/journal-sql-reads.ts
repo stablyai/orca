@@ -22,6 +22,7 @@ import type {
 } from './journal-domain-acp-history'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
 import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalSnapshot,
   AgentJournalRenderItem,
@@ -40,7 +41,11 @@ import type {
 } from './journal-input-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
-  findPage(input: Omit<JournalFindPageRequest, 'kind'>): Promise<JournalFindPage>
+  findCursor(signal?: AbortSignal): Promise<AgentJournalCursor>
+  findPage(
+    input: Omit<JournalFindPageRequest, 'kind'>,
+    signal?: AbortSignal
+  ): Promise<JournalFindPage>
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
   itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
   forkBoundary(
@@ -127,15 +132,16 @@ export function journalSqlReads(
   sessionId: string
 ): JournalSqlReads {
   const read = async <K extends PointKind>(
-    operation: JournalSqlPointRead['operation'] & { kind: K }
+    operation: JournalSqlPointRead['operation'] & { kind: K },
+    signal?: AbortSignal
   ): Promise<Extract<JournalSqlPointReadResult, { kind: K }>> => {
-    const result = await readers.point({ sessionId, operation })
+    const result = await readers.point({ sessionId, operation }, signal)
     if (!answered(result, operation.kind)) {
       throw new Error(`journal reader answered ${result.kind} for ${operation.kind}`)
     }
     return result
   }
-  const metadata = () => read({ kind: 'metadata' })
+  const metadata = (signal?: AbortSignal) => read({ kind: 'metadata' }, signal)
   const input: JournalInputReader = async <K extends JournalInputRead['kind']>(
     operation: Extract<JournalInputRead, { kind: K }>
   ) => {
@@ -150,7 +156,8 @@ export function journalSqlReads(
   const provenance = async (itemId: string) =>
     (await read({ kind: 'item-provenance', itemId })).provenance
   return {
-    findPage: (input) => read({ kind: 'find-page', ...input }),
+    findCursor: async (signal) => (await metadata(signal)).cursor,
+    findPage: (input, signal) => read({ kind: 'find-page', ...input }, signal),
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
     forkBoundary: async (itemId, inheritedAnchor, compareSubmissions) =>

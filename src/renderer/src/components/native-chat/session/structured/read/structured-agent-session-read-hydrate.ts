@@ -13,6 +13,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
+import { catchUpReturnToLivePage } from './structured-agent-session-return-to-live'
 
 function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
@@ -136,49 +137,29 @@ export function createStructuredAgentSessionReadHydrate({
       })
       return
     }
-    let page = result.page
-    const pageCursor = page.liveCursor ?? page.window.nextCursor
-    const liveCursor = getState().cursor
-    if (
-      liveCursor &&
-      liveCursor.epoch === page.epoch &&
-      pageCursor.sequence < liveCursor.sequence
-    ) {
-      const catchUp = await callStructuredAgentSession<AgentSessionHistoryResult>(
-        target,
-        'agentSession.history',
-        {
+    const caughtUp = await catchUpReturnToLivePage({
+      target,
+      sessionId,
+      initialPage: result.page,
+      getState,
+      shouldStop
+    })
+    if (caughtUp.status === 'reset') {
+      apply({
+        type: 'event',
+        event: {
+          type: 'reset',
           sessionId,
-          direction: 'after',
-          cursor: pageCursor,
-          limit: AGENT_SESSION_HISTORY_MAX_LIMIT
+          reset: caughtUp.result.reset,
+          page: caughtUp.result.page,
+          fence: caughtUp.result.fence ?? 0
         }
-      )
-      if (shouldStop()) {
-        return
-      }
-      if (catchUp.ok && catchUp.page.epoch === page.epoch) {
-        const removed = new Set(catchUp.page.removedItemIds)
-        const byId = new Map(
-          page.items.filter((item) => !removed.has(item.itemId)).map((item) => [item.itemId, item])
-        )
-        for (const item of catchUp.page.items) {
-          byId.set(item.itemId, item)
-        }
-        page = {
-          ...page,
-          items: [...byId.values()],
-          submissions: [...page.submissions, ...catchUp.page.submissions],
-          liveCursor: catchUp.page.liveCursor ?? catchUp.page.window.nextCursor,
-          ...(catchUp.page.latestTurn !== undefined ? { latestTurn: catchUp.page.latestTurn } : {}),
-          ...(catchUp.page.actionablePromptIds !== undefined
-            ? { actionablePromptIds: catchUp.page.actionablePromptIds }
-            : {}),
-          ...(catchUp.page.working !== undefined ? { working: catchUp.page.working } : {})
-        }
-      }
+      })
+      return
     }
-    apply({ type: 'return-to-live', page })
+    if (caughtUp.status === 'ready') {
+      apply({ type: 'return-to-live', page: caughtUp.page })
+    }
   }
   return Object.assign(hydrate, {
     returnToLive(shouldStop: () => boolean): void {

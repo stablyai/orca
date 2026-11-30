@@ -13,6 +13,7 @@ import {
   MAX_RETAINED_OWN_ITEMS
 } from '../../../../../../shared/agent-session/view/structured-agent-session-item-retention'
 import { readStructuredAgentSessionOlderPage } from '../../session/structured/read/structured-agent-session-older-page-read'
+import { createStructuredAgentSessionReadHydrate } from '../../session/structured/read/structured-agent-session-read-hydrate'
 
 const { callStructured } = vi.hoisted(() => ({ callStructured: vi.fn() }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -157,7 +158,8 @@ it('materializes a bounded window at N and 10N and keeps live-frame work indepen
       inWindowCopies: afterInWindowRevision.items.length
     })
 
-    // Returning to live tail restores hasNewer=false with bounded retention and never rewinds a newer live cursor.
+    // Stale or partial return-to-live pages must not replace items or clear hasNewer.
+    const parkedItems = owner.getState().items
     owner.apply({
       type: 'return-to-live',
       page: {
@@ -166,9 +168,32 @@ it('materializes a bounded window at N and 10N and keeps live-frame work indepen
         working: true
       }
     })
+    expect(owner.getState().hasNewer).toBe(true)
+    expect(owner.getState().items).toBe(parkedItems)
+    expect(owner.getState().cursor).toEqual({ epoch: 'epoch', sequence: depth + 302 })
+
+    owner.apply({
+      type: 'return-to-live',
+      page: {
+        ...structuredPage(depth + 101, depth + 302, true),
+        liveCursor: { epoch: 'epoch', sequence: depth + 305 }
+      }
+    })
+    expect(owner.getState().hasNewer).toBe(true)
+    expect(owner.getState().items).toBe(parkedItems)
+
+    // Caught-up return-to-live restores hasNewer=false with bounded retention.
+    owner.apply({
+      type: 'return-to-live',
+      page: {
+        ...structuredPage(depth + 103, depth + 302, false),
+        liveCursor: { epoch: 'epoch', sequence: depth + 302 },
+        working: false
+      }
+    })
     expect(owner.getState().hasNewer).toBe(false)
     expect(owner.getState().cursor).toEqual({ epoch: 'epoch', sequence: depth + 302 })
-    expect(owner.getState().working).toBeUndefined()
+    expect(owner.getState().working).toBe(false)
     expect(owner.getState().retainedOwnItemLimit).toBe(MAX_RETAINED_OWN_ITEMS)
     expect(owner.getState().retainedItemCap).toBe(MAX_RETAINED_ITEMS)
   }
@@ -176,6 +201,159 @@ it('materializes a bounded window at N and 10N and keeps live-frame work indepen
   expect(counts[0]!.reads).toBe(counts[1]!.reads)
   expect(counts[0]!.retained).toBe(counts[1]!.retained)
   expect(counts[0]!.inWindowCopies).toBe(counts[1]!.inWindowCopies)
+})
+
+it('returnToLive catches up across multi-page forward gaps without omitting newer items', async () => {
+  const owner = structuredOwner(200)
+  // Park in an old window while live cursor advances to 850 (350 events ahead of a stale tail at 500).
+  owner.apply({ type: 'history-window', page: structuredPage(1, 40, true) })
+  owner.apply({
+    type: 'event',
+    event: {
+      type: 'batch',
+      sessionId: 'session',
+      batch: {
+        cursor: { epoch: 'epoch', sequence: 850 },
+        items: [structuredMessage(850)],
+        removedItemIds: [],
+        submissions: []
+      }
+    }
+  })
+
+  callStructured.mockImplementation(async (_target, _method, request) => {
+    if (request.direction === 'tail') {
+      return {
+        ok: true,
+        page: {
+          ...structuredPage(301, 500, false),
+          window: {
+            oldest: { epoch: 'epoch', sequence: 301 },
+            newest: { epoch: 'epoch', sequence: 500 },
+            nextCursor: { epoch: 'epoch', sequence: 500 }
+          },
+          liveCursor: { epoch: 'epoch', sequence: 500 }
+        }
+      }
+    }
+    if (request.direction === 'after' && request.cursor.sequence === 500) {
+      // Partial forward page: only covers 501..700 while host liveCursor is already 850.
+      return {
+        ok: true,
+        page: {
+          ...structuredPage(501, 700, true),
+          direction: 'after',
+          window: {
+            oldest: { epoch: 'epoch', sequence: 501 },
+            newest: { epoch: 'epoch', sequence: 700 },
+            nextCursor: { epoch: 'epoch', sequence: 700 }
+          },
+          liveCursor: { epoch: 'epoch', sequence: 850 },
+          hasNewer: true
+        }
+      }
+    }
+    if (request.direction === 'after' && request.cursor.sequence === 700) {
+      return {
+        ok: true,
+        page: {
+          ...structuredPage(701, 850, false),
+          direction: 'after',
+          window: {
+            oldest: { epoch: 'epoch', sequence: 701 },
+            newest: { epoch: 'epoch', sequence: 850 },
+            nextCursor: { epoch: 'epoch', sequence: 850 }
+          },
+          liveCursor: { epoch: 'epoch', sequence: 850 },
+          hasNewer: false
+        }
+      }
+    }
+    throw new Error(`unexpected history request: ${JSON.stringify(request)}`)
+  })
+
+  const hydrate = createStructuredAgentSessionReadHydrate({
+    target: { kind: 'local' },
+    sessionId: 'session',
+    getState: owner.getState,
+    apply: owner.apply,
+    setProviderSession: () => {}
+  })
+  hydrate.returnToLive(() => false)
+  await vi.waitFor(() => {
+    expect(owner.getState().hasNewer).toBe(false)
+  })
+  expect(callStructured).toHaveBeenCalledTimes(3)
+  expect(owner.getState().cursor).toEqual({ epoch: 'epoch', sequence: 850 })
+  expect(owner.getState().items.some((item) => item.itemId === 'item-700')).toBe(true)
+  expect(owner.getState().items.some((item) => item.itemId === 'item-850')).toBe(true)
+})
+
+it('deep-link returnToLive catches up when a live batch arrives while the tail page is in flight', async () => {
+  const owner = structuredOwner(2400)
+  owner.apply({ type: 'history-window', page: structuredPage(1, 40, true) })
+  const tailGate = Promise.withResolvers<{ ok: true; page: AgentSessionHistoryPage }>()
+  callStructured.mockImplementation(async (_target, _method, request) => {
+    if (request.direction === 'tail') {
+      return tailGate.promise
+    }
+    if (request.direction === 'after' && request.cursor.sequence === 2700) {
+      return {
+        ok: true,
+        page: {
+          ...structuredPage(2701, 2701, false),
+          direction: 'after',
+          window: {
+            oldest: { epoch: 'epoch', sequence: 2701 },
+            newest: { epoch: 'epoch', sequence: 2701 },
+            nextCursor: { epoch: 'epoch', sequence: 2701 }
+          },
+          liveCursor: { epoch: 'epoch', sequence: 2701 },
+          hasNewer: false
+        }
+      }
+    }
+    throw new Error(`unexpected history request: ${JSON.stringify(request)}`)
+  })
+
+  const pending = readStructuredAgentSessionOlderPage({
+    ...owner,
+    target: { kind: 'local' },
+    sessionId: 'session',
+    shouldStop: () => false,
+    find: { entryId: 'item-2701', returnToLive: true, signal: new AbortController().signal }
+  })
+  // Live message 2701 arrives while the tail RPC (captured at 2700) is still in flight.
+  owner.apply({
+    type: 'event',
+    event: {
+      type: 'batch',
+      sessionId: 'session',
+      batch: {
+        cursor: { epoch: 'epoch', sequence: 2701 },
+        items: [structuredMessage(2701)],
+        removedItemIds: [],
+        submissions: []
+      }
+    }
+  })
+  tailGate.resolve({
+    ok: true,
+    page: {
+      ...structuredPage(2501, 2700, false),
+      window: {
+        oldest: { epoch: 'epoch', sequence: 2501 },
+        newest: { epoch: 'epoch', sequence: 2700 },
+        nextCursor: { epoch: 'epoch', sequence: 2700 }
+      },
+      liveCursor: { epoch: 'epoch', sequence: 2700 }
+    }
+  })
+
+  expect(await pending).toBe('applied')
+  expect(owner.getState().hasNewer).toBe(false)
+  expect(owner.getState().cursor).toEqual({ epoch: 'epoch', sequence: 2701 })
+  expect(owner.getState().items.some((item) => item.itemId === 'item-2701')).toBe(true)
 })
 
 it('deep-link returnToLive restores the live tail in one RPC when parked in a historical window', async () => {
