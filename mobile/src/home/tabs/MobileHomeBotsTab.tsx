@@ -7,11 +7,12 @@ import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
-import { spacing } from '../../theme/mobile-theme'
+import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HomeBotRow, HomeBots, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { homeBotRowsByComputer, MobileHomeBotRows } from '../bots/MobileHomeBotRow'
+import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
@@ -28,6 +29,7 @@ export function MobileHomeBotsTab(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
@@ -84,27 +86,29 @@ export function MobileHomeBotsTab(props: {
           bottomInset={props.bottomInset}
         />
       ) : notice.kind === 'update' ? (
-        <ScrollView contentContainerStyle={listStyle}>
+        <ScrollView contentContainerStyle={[styles.content, listStyle]}>
           <HomeBotsUpdateRows entries={notice.entries} />
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={listStyle}>
+        <ScrollView contentContainerStyle={[styles.content, listStyle]}>
           {computers.length > 1 ? (
             computers.map((computer, index) => (
               <View key={computer.placeKey}>
-                <View style={styles.computer}>
-                  <MobileHomeSectionHeading
-                    title={computer.label}
-                    count={computer.rows.length}
-                    first={index === 0}
-                  />
+                <MobileHomeSectionHeading
+                  title={computer.label}
+                  count={computer.rows.length}
+                  first={index === 0}
+                />
+                <View style={list.group}>
+                  <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
                 </View>
-                <MobileHomeBotRows rows={computer.rows} onOpen={props.onOpenBot} />
               </View>
             ))
-          ) : (
-            <MobileHomeBotRows rows={rows} onOpen={props.onOpenBot} />
-          )}
+          ) : rows.length > 0 ? (
+            <View style={[list.group, styles.onlyGroup]}>
+              <MobileHomeBotRows rows={rows} grouped onOpen={props.onOpenBot} />
+            </View>
+          ) : null}
           {notice.kind === 'waiting' ? (
             <View style={styles.connecting}>
               <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -252,7 +256,8 @@ function emptyNotice(
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  // Headings start where the rows' pictures do: the heading's own 4 pt inset plus this.
-  computer: { paddingHorizontal: spacing.md },
+  // Grouped like the Feed's Bots section: inset groups on the grey page.
+  content: { paddingHorizontal: layout.screenInset },
+  onlyGroup: { marginTop: spacing.sm },
   connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 }
 }))
