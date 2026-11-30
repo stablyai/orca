@@ -5,7 +5,7 @@ import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-p
 import type { WslProcessGroupTermination } from './wsl-process-group-termination'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
 import { createAbortError } from './abort-error'
-import { launchProcessSpecOnWindowsWorker } from './process-spec-worker-launch'
+import { launchProcessSpecOnWorkerThread } from './process-spec-worker-launch'
 import type { ExecFileCaptureOptions } from './exec-file-capture'
 
 const GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS = 2_147_000_000
@@ -62,7 +62,7 @@ export async function execFileCaptureToTermination(
       ? {}
       : {
           launch: (spec: ProcessSpec) =>
-            launchProcessSpecOnWindowsWorker(
+            launchProcessSpecOnWorkerThread(
               spec,
               options.onWorkerLost,
               reportTerminated,
