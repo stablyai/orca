@@ -3,7 +3,7 @@ import os from 'node:os'
 import { runProcess } from '@orca/process-host'
 import { enumerateWindowsProcessResources } from './windows-process-resource-collector'
 import { getProcessMemoryMetric } from './process-memory-metric'
-import { readDarwinProcessFootprints } from './darwin-process-footprint'
+import { isFootprintSampleFresh, readDarwinProcessFootprints } from './darwin-process-footprint'
 import {
   buildProcessIndex,
   executableBasename,
@@ -17,11 +17,15 @@ const PS_MAX_BUFFER = 10 * 1024 * 1024
 
 /** One whole-host sweep with per-process memory; spawns ps or PowerShell, so callers bound the rate. */
 export async function enumerateHostProcesses(
-  options: { trackCpu?: boolean; withNames?: boolean; withStartTimes?: boolean } = {}
+  options: {
+    trackCpu?: boolean
+    withNames?: boolean
+    withStartTimes?: boolean
+  } = {}
 ): Promise<ProcIndex> {
   const platform = os.platform()
   const withNames = options.withNames ?? false
-  const [rows, footprints] = await Promise.all([
+  const [rows, captured] = await Promise.all([
     platform === 'win32'
       ? enumerateWindowsProcessResources({
           trackCpu: options.trackCpu ?? true,
@@ -31,7 +35,8 @@ export async function enumerateHostProcesses(
       : enumerateUnix(withNames ? PS_NAME_COLUMN[platform] : undefined),
     platform === 'darwin' ? readDarwinProcessFootprints() : Promise.resolve(null)
   ])
-  return buildProcessIndex(rows, footprints, getProcessMemoryMetric(platform))
+  const sample = captured && isFootprintSampleFresh(captured) ? captured : null
+  return buildProcessIndex(rows, sample, getProcessMemoryMetric(platform))
 }
 
 // comm= is retitlable (macOS argv[0], Linux PR_SET_NAME) and can hold secrets. macOS ucomm= is

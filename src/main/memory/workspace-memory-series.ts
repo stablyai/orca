@@ -27,8 +27,17 @@ export function recordWorkspaceMemorySeries(
   buckets: readonly WorktreeMemoryBucket[],
   terminalUsage: ReadonlyMap<string, Usage>,
   now: number,
-  hasChats: boolean
+  hasChats: boolean,
+  recordSample = true
 ): { worktreeId: string; usage: Usage }[] {
+  if (!recordSample) {
+    // The paired reply still needs terminal-only live values while both histories are frozen.
+    return buckets.flatMap((bucket) =>
+      bucket.sessions.length > 0 && (bucket.chats || chatSeries.has(bucket.worktreeId))
+        ? [{ worktreeId: bucket.worktreeId, usage: terminalUsage.get(bucket.worktreeId) ?? bucket }]
+        : []
+    )
+  }
   const terminalSeries: { worktreeId: string; usage: Usage }[] = []
   if (!hasChats && chatSeries.size === 0) {
     // No chats now or still drawn: every bucket has terminals alone, as it always did.
@@ -82,6 +91,10 @@ export function recordWorkspaceMemorySeries(
 /** Whether any workspace still draws a chat-inclusive series. */
 export function hasChatSeries(): boolean {
   return chatSeries.size > 0
+}
+
+export function clearChatMemorySeries(): void {
+  chatSeries.clear()
 }
 
 /** The history this machine's row for the workspace draws. */

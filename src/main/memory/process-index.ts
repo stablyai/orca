@@ -1,4 +1,6 @@
 import type { ProcessMemoryMetric } from '../../shared/diagnostics/process-stats-types'
+import type { FootprintSample } from './darwin-process-footprint'
+import { measuredMemoryBytes } from './memory-metric-clamp'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
@@ -9,8 +11,8 @@ export type ProcRow = {
   ppid: number
   /** Percent of one core; may exceed 100 across cores. */
   cpu: number
-  /** Bytes in the snapshot's processMemoryMetric (footprint on macOS when available, else RSS/working set). */
-  memory: number
+  /** Resident bytes from the process table, or undefined if unreadable. */
+  memory: number | undefined
   /** Committed bytes, including paged-out memory; absent when unavailable. */
   privateMemory?: number
   /** Executable basename; never a path or command line. */
@@ -24,23 +26,20 @@ export type ProcIndex = {
   childrenOf: Map<number, number[]>
   /** Missing commit counters must not look like measured zero. */
   hasPrivateMemory: boolean
-  memoryMetric: ProcessMemoryMetric
+  residentMemoryMetric: ProcessMemoryMetric
+  footprintSample: FootprintSample | null
 }
 
-/** Index one host process sweep; macOS footprints replace RSS so shared framework pages are not summed per process. */
+/** Index one host sweep, keeping resident memory and footprint measurements separate. */
 export function buildProcessIndex(
   rows: ProcRow[],
-  footprints: ReadonlyMap<number, number> | null,
-  fallbackMetric: ProcessMemoryMetric
+  sample: FootprintSample | null,
+  residentMemoryMetric: ProcessMemoryMetric
 ): ProcIndex {
   const byPid = new Map<number, ProcRow>()
   const childrenOf = new Map<number, number[]>()
   let hasPrivateMemory = false
   for (const row of rows) {
-    const footprint = footprints?.get(row.pid)
-    if (footprint !== undefined) {
-      row.memory = footprint
-    }
     byPid.set(row.pid, row)
     hasPrivateMemory ||= row.privateMemory !== undefined
     const siblings = childrenOf.get(row.ppid)
@@ -54,21 +53,41 @@ export function buildProcessIndex(
     byPid,
     childrenOf,
     hasPrivateMemory,
-    memoryMetric: footprints ? 'footprint' : fallbackMetric
+    footprintSample: sample,
+    residentMemoryMetric
   }
+}
+
+export function hasProcessFootprintCoverage(
+  rows: readonly ProcRow[],
+  footprints: ReadonlyMap<number, number>
+): boolean {
+  return rows.every(({ pid }) => footprints.has(pid))
+}
+
+/** Use only a footprint map that covers the rows being summed. */
+export function requireProcessRowMemory(
+  row: ProcRow,
+  footprints: ReadonlyMap<number, number> | undefined
+): number {
+  const memory = footprints ? footprints.get(row.pid) : row.memory
+  if (memory === undefined) {
+    throw new Error('memory_snapshot_incomplete: process memory unavailable')
+  }
+  return memory
 }
 
 export function parsePsOutput(stdout: string, withName = false): ProcRow[] {
   const rows: ProcRow[] = []
   for (const line of iterateProcessOutputLines(stdout)) {
     const fields = getProcessOutputFields(line, 4)
-    if (fields.length < 4) {
+    if (fields.length < 2) {
       continue
     }
     const pid = Number.parseInt(fields[0], 10)
     const ppid = Number.parseInt(fields[1], 10)
     const cpu = Number.parseFloat(fields[2])
-    const rssKb = Number.parseInt(fields[3], 10)
+    const rss = fields[3]
     if (Number.isNaN(pid) || Number.isNaN(ppid)) {
       continue
     }
@@ -77,7 +96,7 @@ export function parsePsOutput(stdout: string, withName = false): ProcRow[] {
       pid,
       ppid,
       cpu: Number.isFinite(cpu) && cpu > 0 ? cpu : 0,
-      memory: Number.isFinite(rssKb) && rssKb > 0 ? rssKb * 1024 : 0,
+      memory: rss && /^\d+$/.test(rss) ? measuredMemoryBytes(Number(rss) * 1024) : undefined,
       ...(name ? { name } : {})
     })
   }

@@ -1,3 +1,4 @@
+import os from 'node:os'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
   MemorySnapshot,
@@ -6,10 +7,12 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { listRegisteredPtys } from './pty-registry'
+import { countPtysWithoutPid, hasRegisteredPtyWithPid, listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
-import { readElectronAppMetrics } from './electron-app-metrics'
+import { resolveAccountedDaemonPid } from './local-daemon-pid'
+import { bucketElectronMetrics, readElectronAppMetrics } from './electron-app-metrics'
 import { enumerateHostProcesses } from './host-process-index'
+import { recordResourceHistoryBasis, selectResourceFootprints } from './resource-footprint-basis'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
   agentRegistrationMark,
@@ -17,14 +20,16 @@ import {
   listAgentProcessRoots,
   readAgentProcessChat
 } from './agent-process-registry'
-import type { ProcRow } from './process-index'
+import { requireProcessRowMemory, type ProcRow } from './process-index'
 import { recordPairedReplyParts } from './memory-snapshot-paired-reply'
 import {
+  clearChatMemorySeries,
   hasChatSeries,
   readWorkspaceHistory,
   recordWorkspaceMemorySeries
 } from './workspace-memory-series'
 import {
+  alignMemoryHistoryMetric,
   createEmptyWorktreeMemoryBucket,
   pushAppMemoryHistory,
   readAppMemoryHistory,
@@ -36,7 +41,6 @@ import {
 } from './memory-snapshot-buckets'
 import {
   clampMemoryMetric,
-  emptyMemorySnapshot,
   optionalCommitField,
   snapshotCommitFields
 } from './memory-snapshot-values'
@@ -51,24 +55,19 @@ export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise
   if (inflight) {
     return inflight
   }
-  inflight = runSnapshot(store)
-    .catch((err) => {
-      console.warn('[memory] snapshot failed; returning empty', err)
-      return emptyMemorySnapshot()
-    })
-    .finally(() => {
-      inflight = null
-    })
+  inflight = runSnapshot(store).finally(() => {
+    inflight = null
+  })
   return inflight
 }
 
 type RowTotals = { cpu: number; memory: number; privateMemory: number }
 
-function sumRows(rows: readonly ProcRow[]): RowTotals {
+function sumRows(rows: readonly ProcRow[], memoryOf: (row: ProcRow) => number): RowTotals {
   const totals = { cpu: 0, memory: 0, privateMemory: 0 }
   for (const row of rows) {
     totals.cpu += row.cpu
-    totals.memory += row.memory
+    totals.memory += memoryOf(row)
     totals.privateMemory += clampMemoryMetric(row.privateMemory)
   }
   return totals
@@ -95,19 +94,43 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
     collectHostMemory()
   ])
-  const { hasPrivateMemory } = processIndex
+  const { hasPrivateMemory, footprintSample } = processIndex
+  const platform = os.platform()
+  const candidateDaemonPid = resolveAccountedDaemonPid(platform)
+  const { metrics, browserPids } = readElectronAppMetrics(getAppEnvironment())
+  const claimed = new Set(metrics.keys())
+  const daemonPid =
+    candidateDaemonPid !== null &&
+    (platform === 'darwin' || processIndex.byPid.has(candidateDaemonPid))
+      ? candidateDaemonPid
+      : null
+  if (daemonPid !== null) {
+    claimed.add(daemonPid)
+  }
+  const agentRoots = listAgentProcessRoots(agentMark)
+  if (processIndex.byPid.size === 0 && (hasRegisteredPtyWithPid() || agentRoots.length > 0)) {
+    // A footprint capture has no parent links and cannot establish complete attribution.
+    throw new Error('memory_snapshot_incomplete: process trees unavailable')
+  }
+  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed).filter(
+    ({ pty, rows }) => rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
+  )
+  const agentTrees = agentRoots
+    .map((root) => ({
+      ...root,
+      // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
+      rows: claimProcessTree(processIndex, root.pid, claimed, true)
+    }))
+    .filter(({ rows }) => rows.length > 0)
+
+  const { footprints, recordHistory } = selectResourceFootprints(footprintSample, claimed)
+  const memoryMetric = footprints ? 'footprint' : processIndex.residentMemoryMetric
+  const rowMemory = (row: ProcRow): number => requireProcessRowMemory(row, footprints)
   const {
     app: appBuckets,
     browser: browserProcesses,
     hasBrowserProcesses
-  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
-  const claimed = new Set<number>()
-  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
-  const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
-    ...root,
-    // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
-    rows: claimProcessTree(processIndex, root.pid, claimed, true)
-  }))
+  } = bucketElectronMetrics(metrics, processIndex, browserPids, daemonPid, footprints)
 
   const orphan = createEmptyWorktreeMemoryBucket(
     ORPHAN_WORKTREE_ID,
@@ -144,7 +167,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     let sessionPrivateMemory = 0
     for (const row of rows) {
       sessionCpu += row.cpu
-      sessionMemory += row.memory
+      sessionMemory += rowMemory(row)
       sessionPrivateMemory += clampMemoryMetric(row.privateMemory)
     }
     const session: SessionMemory = {
@@ -182,7 +205,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   let hasChatOnlyRows = false
   let hasChats = false
   for (const { agentSessionId, rows } of agentTrees) {
-    const usage = usageOf(sumRows(rows), hasPrivateMemory)
+    const usage = usageOf(sumRows(rows, rowMemory), hasPrivateMemory)
     addUsage(agents, usage)
     const chat = agentSessionId === null ? null : readAgentProcessChat(agentSessionId)
     if (agentSessionId !== null && chat) {
@@ -213,11 +236,25 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
-  pushAppMemoryHistory(appBuckets.memory, now)
-  const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
+  if (recordHistory) {
+    recordResourceHistoryBasis(footprints !== undefined)
+    if (alignMemoryHistoryMetric(memoryMetric)) {
+      clearChatMemorySeries()
+    }
+    pushAppMemoryHistory(appBuckets.memory, now)
+  }
+  const terminalSeries = recordWorkspaceMemorySeries(
+    bucketList,
+    terminalUsage,
+    now,
+    hasChats,
+    recordHistory
+  )
 
-  // Without chats or a chat series still drawn, every row draws its terminal history, as it always did.
-  const historyOf = hasChats || hasChatSeries() ? readWorkspaceHistory : readMemoryHistory
+  // Only publish history that uses the snapshot's current memory metric.
+  const terminalHistoryOf = recordHistory ? readMemoryHistory : () => []
+  const historyOf =
+    recordHistory && (hasChats || hasChatSeries()) ? readWorkspaceHistory : terminalHistoryOf
   const worktrees: WorktreeMemory[] = bucketList.map(({ privateMemory, ...b }) => ({
     ...b,
     ...optionalCommitField(hasPrivateMemory, privateMemory),
@@ -235,12 +272,13 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const agentProcesses = usageOf(agents, hasPrivateMemory)
 
   const snapshot: MemorySnapshot = {
-    app: { ...appBuckets, history: readAppMemoryHistory() },
+    app: { ...appBuckets, history: recordHistory ? readAppMemoryHistory() : [] },
     worktrees,
+    unattributedTerminalCount: countPtysWithoutPid(),
     ...(asPaired ? {} : { agentProcesses }),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),
     host,
-    processMemoryMetric: processIndex.memoryMetric,
+    processMemoryMetric: memoryMetric,
     ...snapshotCommitFields(
       hasPrivateMemory,
       clampMemoryMetric(appBuckets.privateMemory) +
@@ -261,7 +299,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     hasChatOnlyRows,
     terminalSeries,
     hasPrivateMemory,
-    readTerminalHistory: readMemoryHistory,
+    readTerminalHistory: terminalHistoryOf,
     restoredSessionIds,
     restoredRows,
     totals: {

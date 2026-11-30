@@ -77,12 +77,14 @@ export type HostMemory = {
 export type MemorySnapshot = {
   app: AppMemory
   worktrees: WorktreeMemory[]
+  /** Registered terminals omitted from the totals because their PID is unknown. Older hosts omit this field. */
+  unattributedTerminalCount?: number
   /** Every agent process outside terminals, including the chats listed under worktrees; absent from older hosts. */
   agentProcesses?: UsageValues
   /** Embedded browser renderer processes (local/remote/SSH tabs, offscreen pages, popups, extensions); absent when none run or on older hosts. */
   browserProcesses?: UsageValues
   host: HostMemory
-  /** Per-process byte metric used by app, session, worktree, history, and totalMemory values. */
+  /** Per-process byte metric used by app, session, worktree, history and totalMemory values. */
   processMemoryMetric: ProcessMemoryMetric
   /** Committed-byte metric; absent on older hosts or unsupported captures means unknown, never zero. */
   processCommitMetric?: ProcessCommitMetric

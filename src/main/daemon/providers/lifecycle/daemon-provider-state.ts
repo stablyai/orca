@@ -1,6 +1,7 @@
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
+  setConnectedLocalDaemonPidReader,
   setKnownLocalDaemonPidReader,
   setLocalDaemonPidReader
 } from '../../../memory/local-daemon-pid'
@@ -44,6 +45,11 @@ export function installDaemonProvider(
   replaceDaemonProvider(newAdapter)
   setLocalDaemonPidReader(() => readDaemonPidRecord()?.pid ?? null)
   setKnownLocalDaemonPidReader(getCurrentDaemonPid)
+  setConnectedLocalDaemonPidReader(() =>
+    adapter && !(adapter instanceof DegradedDaemonPtyProvider)
+      ? getCurrentDaemonAdapter(adapter).getConnectedDaemonPid()
+      : null
+  )
 }
 
 export function getDaemonSpawner(): DaemonSpawner | null {

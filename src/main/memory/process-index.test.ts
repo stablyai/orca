@@ -5,6 +5,18 @@ import {
   parseWindowsProcessSample
 } from './windows-process-sample-parsing'
 
+it('keeps Windows resident zero distinct from an unreadable counter across both backends', () => {
+  const cim = parseWindowsProcessSample('1\t0\t\n2\t1\t0\n')
+  const typeperf = parseTypeperfProcessOutput(
+    [
+      '"(PDH-CSV 4.0)","\\H\\Process(one)\\ID Process","\\H\\Process(one)\\Creating Process ID","\\H\\Process(one)\\Working Set","\\H\\Process(two)\\ID Process","\\H\\Process(two)\\Creating Process ID","\\H\\Process(two)\\Working Set"',
+      '"11/17/2026 10:00:00.000","1","0"," ","2","1","0.0"'
+    ].join('\n')
+  )
+  expect(cim.rows.map(({ memory }) => memory)).toEqual([undefined, 0])
+  expect(typeperf.map(({ memory }) => memory)).toEqual([undefined, 0])
+})
+
 describe('process sweep executable names', () => {
   it('keeps only the basename of ps comm, including paths with spaces', () => {
     const rows = parsePsOutput(

@@ -1,3 +1,4 @@
+import { isFootprintSampleFresh } from '../../../memory/darwin-process-footprint'
 import { enumerateHostProcesses, readExecutableNames } from '../../../memory/host-process-index'
 import { collectSubtree, type ProcIndex } from '../../../memory/process-index'
 import type { CodexSharedServer } from './codex-shared-server'
@@ -75,7 +76,10 @@ export function codexServerOwnMemory(index: ProcIndex, rootPid: number): number 
   if (!index.byPid.has(rootPid)) {
     return null
   }
-  let total = 0
+  const sample = index.footprintSample
+  const footprints = sample && isFootprintSampleFresh(sample) ? sample.footprints : undefined
+  let residentTotal: number | undefined = 0
+  let footprintTotal = footprints ? 0 : undefined
   let foundCodex = false
   const queue = [rootPid]
   // Windows keeps a dead parent's pid, so a reused pid can close a cycle.
@@ -87,7 +91,14 @@ export function codexServerOwnMemory(index: ProcIndex, rootPid: number): number 
       continue
     }
     seen.add(pid)
-    total += row.memory
+    residentTotal =
+      residentTotal === undefined || row.memory === undefined
+        ? undefined
+        : residentTotal + row.memory
+    if (footprintTotal !== undefined) {
+      const footprint = footprints?.get(pid)
+      footprintTotal = footprint === undefined ? undefined : footprintTotal + footprint
+    }
     if (/^codex/i.test(row.name ?? '')) {
       foundCodex = true
     } else {
@@ -103,5 +114,5 @@ export function codexServerOwnMemory(index: ProcIndex, rootPid: number): number 
       }
     }
   }
-  return foundCodex ? total : null
+  return foundCodex ? (footprintTotal ?? residentTotal ?? null) : null
 }

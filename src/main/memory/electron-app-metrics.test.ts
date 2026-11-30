@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import type { AppProcessMetric } from '../../shared/app-lifecycle/app-environment'
 import { bucketElectronMetrics, readElectronAppMetrics } from './electron-app-metrics'
 import type { ProcIndex } from './process-index'
 
@@ -20,9 +21,14 @@ function makeProcIndex(
       ])
     ),
     childrenOf: new Map(),
-    memoryMetric: hasPrivateMemory ? 'working-set' : 'footprint',
+    residentMemoryMetric: hasPrivateMemory ? 'working-set' : 'rss',
+    footprintSample: null,
     hasPrivateMemory
   }
+}
+
+function byPid(metrics: AppProcessMetric[]): ReadonlyMap<number, AppProcessMetric> {
+  return readElectronAppMetrics({ getAppMetrics: () => metrics }).metrics
 }
 
 describe('bucketElectronMetrics', () => {
@@ -37,13 +43,13 @@ describe('bucketElectronMetrics', () => {
     ])
 
     const result = bucketElectronMetrics(
-      [
+      byPid([
         { pid: 10, type: 'Browser', cpu: { percentCPUUsage: 2 } },
         { pid: 20, type: 'Tab', cpu: { percentCPUUsage: 3 } },
         { pid: 30, type: 'Tab', cpu: { percentCPUUsage: 4 } },
         { pid: 31, type: 'Renderer', cpu: { percentCPUUsage: 1 } },
         { pid: 40, type: 'GPU', cpu: { percentCPUUsage: 0.5 } }
-      ],
+      ]),
       index,
       new Set([30, 31]),
       50
@@ -68,10 +74,10 @@ describe('bucketElectronMetrics', () => {
     )
 
     const result = bucketElectronMetrics(
-      [
+      byPid([
         { pid: 10, type: 'Browser', cpu: { percentCPUUsage: 1 }, memory: { workingSetSize: 0 } },
         { pid: 30, type: 'Tab', cpu: { percentCPUUsage: 0 }, memory: { workingSetSize: 0 } }
-      ],
+      ]),
       index,
       new Set([30]),
       null
@@ -79,15 +85,5 @@ describe('bucketElectronMetrics', () => {
 
     expect(result.hasBrowserProcesses).toBe(true)
     expect(result.browser).toEqual({ cpu: 0, memory: 0, privateMemory: 250_000_000 })
-  })
-
-  it('skips getBrowserRendererPids on headless Node hosts with empty app metrics', () => {
-    const getBrowserRendererPids = vi.fn(() => new Set([99]))
-    const result = readElectronAppMetrics(
-      { getAppMetrics: () => [], getBrowserRendererPids },
-      makeProcIndex([])
-    )
-    expect(getBrowserRendererPids).not.toHaveBeenCalled()
-    expect(result.hasBrowserProcesses).toBe(false)
   })
 })

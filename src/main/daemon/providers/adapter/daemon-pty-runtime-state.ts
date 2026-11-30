@@ -286,6 +286,10 @@ export abstract class DaemonPtyRuntimeState {
     return this.lastAuthenticatedIdentity ? { ...this.lastAuthenticatedIdentity } : null
   }
 
+  getConnectedDaemonPid(): number | null {
+    return this.client.isConnected() ? (this.client.getDaemonIdentity()?.pid ?? null) : null
+  }
+
   getLastAuditObservation(): DaemonAuditObservation | null {
     return this.lastAuditObservation
   }

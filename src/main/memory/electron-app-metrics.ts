@@ -1,7 +1,7 @@
 import type { AppEnvironment, AppProcessMetric } from '../../shared/app-lifecycle/app-environment'
 import type { AppMemory, UsageValues } from '../../shared/diagnostics/process-stats-types'
-import { getLocalDaemonPid } from './local-daemon-pid'
 import type { ProcIndex } from './process-index'
+import { measuredMemoryBytes } from './memory-metric-clamp'
 import { clampMemoryMetric, optionalCommitField } from './memory-snapshot-values'
 
 export type ElectronAppBuckets = {
@@ -10,20 +10,27 @@ export type ElectronAppBuckets = {
   hasBrowserProcesses: boolean
 }
 
-function electronMetricMemoryBytes(proc: AppProcessMetric, processIndex: ProcIndex): number {
-  const hostMemory = processIndex.byPid.get(proc.pid)?.memory
-  if (typeof hostMemory === 'number' && Number.isFinite(hostMemory) && hostMemory > 0) {
-    return hostMemory
+const EMPTY_PIDS: ReadonlySet<number> = new Set()
+
+export function readElectronAppMetrics(
+  env: Pick<AppEnvironment, 'getAppMetrics' | 'getBrowserRendererPids'>
+): { metrics: ReadonlyMap<number, AppProcessMetric>; browserPids: ReadonlySet<number> } {
+  const metrics = new Map<number, AppProcessMetric>()
+  for (const metric of env.getAppMetrics()) {
+    if (!metrics.has(metric.pid)) {
+      metrics.set(metric.pid, metric)
+    }
   }
-  // Prefer host RSS over shared macOS Electron mappings; retain Electron fallback for vanished processes.
-  return clampMemoryMetric(proc.memory?.workingSetSize) * 1024
+  const browserPids = metrics.size > 0 ? (env.getBrowserRendererPids?.() ?? EMPTY_PIDS) : EMPTY_PIDS
+  return { metrics, browserPids }
 }
 
 export function bucketElectronMetrics(
-  metrics: readonly AppProcessMetric[],
+  metrics: ReadonlyMap<number, AppProcessMetric>,
   processIndex: ProcIndex,
   browserRendererPids: ReadonlySet<number>,
-  daemonPid: number | null = getLocalDaemonPid()
+  daemonPid: number | null,
+  footprints?: ReadonlyMap<number, number>
 ): ElectronAppBuckets {
   const main = { cpu: 0, memory: 0, privateMemory: 0 }
   const renderer = { cpu: 0, memory: 0, privateMemory: 0 }
@@ -31,13 +38,19 @@ export function bucketElectronMetrics(
   const browser = { cpu: 0, memory: 0, privateMemory: 0 }
   let hasBrowserProcesses = false
 
-  const electronPids = new Set<number>()
-  for (const proc of metrics) {
-    electronPids.add(proc.pid)
+  for (const proc of metrics.values()) {
+    const row = processIndex.byPid.get(proc.pid)
     const cpu = clampMemoryMetric(proc.cpu?.percentCPUUsage)
-    const memoryBytes = electronMetricMemoryBytes(proc, processIndex)
+    const workingSet = proc.memory?.workingSetSize
+    const memoryBytes = footprints
+      ? footprints.get(proc.pid)
+      : (row?.memory ??
+        (typeof workingSet === 'number' ? measuredMemoryBytes(workingSet * 1024) : undefined))
+    if (memoryBytes === undefined) {
+      throw new Error('memory_snapshot_incomplete: app process memory unavailable')
+    }
     // Electron does not report helper-process commit; reuse the host sweep.
-    const privateBytes = clampMemoryMetric(processIndex.byPid.get(proc.pid)?.privateMemory)
+    const privateBytes = clampMemoryMetric(row?.privateMemory)
 
     const type = (typeof proc.type === 'string' ? proc.type : '').toLowerCase()
     let target = other
@@ -58,11 +71,15 @@ export function bucketElectronMetrics(
   }
 
   // The terminal daemon is detached from Electron, so getAppMetrics omits it; its PTY children stay with their worktrees.
-  const daemon = daemonPid === null ? undefined : processIndex.byPid.get(daemonPid)
-  if (daemon && !electronPids.has(daemon.pid)) {
-    other.cpu += daemon.cpu
-    other.memory += daemon.memory
-    other.privateMemory += clampMemoryMetric(daemon.privateMemory)
+  if (daemonPid !== null && !metrics.has(daemonPid)) {
+    const daemon = processIndex.byPid.get(daemonPid)
+    const memoryBytes = footprints ? footprints.get(daemonPid) : daemon?.memory
+    if (memoryBytes === undefined) {
+      throw new Error('memory_snapshot_incomplete: daemon memory unavailable')
+    }
+    other.cpu += daemon?.cpu ?? 0
+    other.memory += memoryBytes
+    other.privateMemory += clampMemoryMetric(daemon?.privateMemory)
   }
 
   const usage = (bucket: typeof main): UsageValues => ({
@@ -85,17 +102,4 @@ export function bucketElectronMetrics(
     browser: usage(browser),
     hasBrowserProcesses
   }
-}
-
-const EMPTY_PIDS: ReadonlySet<number> = new Set()
-
-export function readElectronAppMetrics(
-  env: Pick<AppEnvironment, 'getAppMetrics' | 'getBrowserRendererPids'>,
-  processIndex: ProcIndex
-): ElectronAppBuckets {
-  const metrics = env.getAppMetrics()
-  // Skip WebContents enumeration on Node hosts (orcad) where getAppMetrics() is empty.
-  const browserPids =
-    metrics.length > 0 ? (env.getBrowserRendererPids?.() ?? EMPTY_PIDS) : EMPTY_PIDS
-  return bucketElectronMetrics(metrics, processIndex, browserPids)
 }
