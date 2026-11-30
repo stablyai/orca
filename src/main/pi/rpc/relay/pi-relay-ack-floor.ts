@@ -1,19 +1,22 @@
 import type { ProviderRelayAckFloor } from '../../../provider-relay/relayed-provider-output'
 
-/** Pi writes these fields first; a call's id survives in the line's head. */
+/** Pi writes these fields first; a call's id and a message's role survive in the line's head. */
 const TOOL_START = /^\{"type":"tool_execution_start","toolCallId":"([^"\\]+)"/
 const TOOL_END = /^\{"type":"tool_execution_end","toolCallId":"([^"\\]+)"/
+const MESSAGE_START = /^\{"type":"message_start","message":\{"role":"assistant"/
+const MESSAGE_END = /^\{"type":"message_end"[,}]/
 const RUN_END = /^\{"type":"agent_(?:end|settled)"[,}]/
 const MAX_OPEN_CALLS = 256
 
 /**
- * One attach's floor. Acks stay below each running call's start, so a reattach replays the call
- * from the line that carries its input. A message holds nothing: each of Pi's message updates
- * carries the message so far, so a replay that starts inside one rewrites its row whole.
+ * One attach's floor. Acks stay below the start of the streaming assistant message and of each
+ * running call, so a reattach replays each from the line that names it (a message's creation time,
+ * a call's input) and rewrites its row whole. Pi streams one message at a time.
  */
 export class PiRelayAckFloor implements ProviderRelayAckFloor {
   /** Insertion order is seq order, so the first entry is the earliest. */
   private readonly calls = new Map<string, number>()
+  private message: number | null = null
 
   observe(seq: number, line: string): void {
     const started = TOOL_START.exec(line)?.[1]
@@ -26,14 +29,24 @@ export class PiRelayAckFloor implements ProviderRelayAckFloor {
     const ended = TOOL_END.exec(line)?.[1]
     if (ended !== undefined) {
       this.calls.delete(ended)
+    } else if (MESSAGE_START.test(line)) {
+      this.message = seq
+    } else if (MESSAGE_END.test(line)) {
+      this.message = null
     } else if (RUN_END.test(line)) {
-      // A run's calls all ended with it, reported or not.
+      // A run's calls and messages all ended with it, reported or not.
       this.calls.clear()
+      this.message = null
     }
   }
 
   floor(): number | null {
-    return this.calls.values().next().value ?? null
+    const call = this.calls.values().next().value
+    return call === undefined
+      ? this.message
+      : this.message === null
+        ? call
+        : Math.min(call, this.message)
   }
 
   released(seq: number): void {
@@ -41,6 +54,9 @@ export class PiRelayAckFloor implements ProviderRelayAckFloor {
       if (start <= seq) {
         this.calls.delete(id)
       }
+    }
+    if (this.message !== null && this.message <= seq) {
+      this.message = null
     }
   }
 }

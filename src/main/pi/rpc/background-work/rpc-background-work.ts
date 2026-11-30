@@ -53,8 +53,13 @@ export class PiRpcBackgroundWork {
     if (frame.method !== 'setStatus' || frame.statusKey !== PI_BACKGROUND_WORK_STATUS_KEY) {
       return
     }
-    const [kind, instance] = typeof frame.statusText === 'string' ? frame.statusText.split(':') : []
+    const [kind, instance, , state] =
+      typeof frame.statusText === 'string' ? frame.statusText.split(':') : []
     this.instance = (kind === 'ready' || kind === 'answer') && instance ? instance : null
+    // Its last answer stands until the next probe: a quit's hand-off still says work is held.
+    if (kind === 'answer' && (state === 'idle' || state === 'active')) {
+      this.lastAnswer = state === 'idle' ? 'idle' : 'busy'
+    }
   }
 
   /** The last probe found work, or couldn't tell: a kept agent's daemon must not idle-stop it. */

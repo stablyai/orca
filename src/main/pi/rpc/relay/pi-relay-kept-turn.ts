@@ -2,6 +2,12 @@ import { providerTimelineTurnKeyPart } from '../../../native-chat/agent-session-
 import type { PiRpcSessionDeps } from '../rpc-session-contracts'
 import type { PiRpcTurns } from '../rpc-turns'
 import type { PiRelayedRun } from './pi-relay-launch'
+import type {
+  StructuredAgentSessionAcquireInput,
+  StructuredAgentSessionCommandRun
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { isStructuredAgentSessionCommandTurnId } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import type { PiRpcDialogCallbacks } from '../rpc-dialog-callbacks'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 
@@ -40,7 +46,7 @@ function keptRunTurn(turnId: string): string | null {
  */
 export async function carryOnKeptPi(
   session: {
-    input: { identity: { sessionId: string } }
+    input: Pick<StructuredAgentSessionAcquireInput, 'identity' | 'events'>
     turns: PiRpcTurns
     dialogs: Pick<PiRpcDialogCallbacks, 'restore'>
   },
@@ -59,13 +65,44 @@ export async function carryOnKeptPi(
     }
   }
   const work = await deps.keptWork?.(session.input.identity.sessionId).catch(() => null)
-  const turn = work?.turnId ? keptRunTurn(work.turnId) : null
+  const turnId = work?.turnId ?? null
+  const turn = turnId === null ? null : keptRunTurn(turnId)
+  // The earlier app's `/compact`: its answer went to that app, so its turn settles once Pi is idle.
+  const command =
+    turnId !== null && isStructuredAgentSessionCommandTurnId(turnId)
+      ? await savedCommandRun(session.input.events, turnId)
+      : null
   if (turn) {
     session.turns.adopt(turn, Date.now())
+  } else if (command) {
+    session.turns.beginCommand(command)
   }
   relayed.releaseOutput()
   // The earlier app may have saved the run's last output but not its end: once Pi is idle, it ends.
-  if (turn) {
+  if (turn || command) {
     session.turns.commandCompleted()
   }
+}
+
+/** The host's `/compact` turn as it saved it, still running. */
+async function savedCommandRun(
+  events: StructuredAgentSessionAcquireInput['events'],
+  turnId: string
+): Promise<StructuredAgentSessionCommandRun | null> {
+  const clientMessageId = turnId.slice('compact:'.length)
+  const turn = structuredAgentSessionCommandTurn(clientMessageId)
+  const saved = await events
+    ?.journalHistory?.()
+    ?.readInOrder((reads) => reads.itemDetail(turn.itemId))
+    .catch(() => null)
+  const running = saved?.body
+  return running?.kind === 'turn' && running.state === 'running'
+    ? {
+        clientMessageId,
+        turnId: turn.turnId,
+        identity: turn.identity,
+        resultIdentity: turn.resultIdentity,
+        running
+      }
+    : null
 }

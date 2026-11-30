@@ -273,9 +273,9 @@ export class PiRpcMessages {
   }
 
   /**
-   * A kept agent's replay that starts inside a message: what came before the replay is saved, so
-   * only the block streaming at that point is written again, whole, from the update's snapshot.
-   * True when the event is applied with it.
+   * A kept agent's replay that starts inside a message (the daemon's cap let its start go): what
+   * came before is saved, so only the block streaming there is written again, whole, from the
+   * update's snapshot where Pi sends one. True when the event is applied with it.
    */
   private resume(
     event: PiRpcMessageEvent,

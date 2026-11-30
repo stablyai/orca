@@ -36,13 +36,20 @@ export async function ensurePiBackgroundWorkBridge(
 /** A kept agent's folder, owned by no app run: the terminal daemon ends such agents within a day. */
 export const PI_KEPT_PROBE_FOLDER_PREFIX = 'relay-'
 const KEPT_PROBE_FOLDER_MAX_AGE_MS = 8 * 24 * 60 * 60 * 1000
+/** Kept folders are aged once per app run, not at each launch. */
+let keptFoldersReclaimed = false
 
 /** A folder outlives its child only when Orca crashed; its owner's process proves it abandoned. */
 async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
   const names = await readdir(probes).catch(() => [])
+  const ageKept = !keptFoldersReclaimed
+  keptFoldersReclaimed = true
   await Promise.all(
     names.map(async (name) => {
       if (name.startsWith(PI_KEPT_PROBE_FOLDER_PREFIX)) {
+        if (!ageKept) {
+          return
+        }
         const modified = await stat(join(probes, name)).then(
           (info) => info.mtimeMs,
           () => null
