@@ -80,8 +80,8 @@ export function MobileBotPanel(props: {
   accessRequests: BotAccessRequests | null
   onStartSuggestion: ((ask: string) => void) | null
   treeActions: BotChatTreeActions
-  /** Opens an item's chat; the panel closes first. */
-  onOpenItemChat: (item: BotItem) => void
+  /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
+  onOpenItemChat: (item: BotItem, chatId?: string) => void
   /** Opens a file an item links; a path outside the bot's folder is refused with a toast. */
   onOpenFile: (path: string, showToast: (message: string) => void) => void
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']

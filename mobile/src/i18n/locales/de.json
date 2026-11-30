@@ -2002,6 +2002,7 @@
       "hostOfflineDetail": "Prüfen, ob der Computer wach ist, Orca läuft und du angemeldet bist",
       "labelWithHint": "{{label}} – {{hint}}",
       "pairingInvalid": "Kopplung ungültig – erneut mit dem Computer koppeln",
+      "relayAccessRefreshDetail": "Verbinde dich einmal im selben Netzwerk wie {{host}}, um den Relay-Zugriff zu erneuern. Wenn Relay weiterhin ablehnt, kopple erneut",
       "rePairDetail": "Erneut mit dem Computer koppeln",
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "relayAccessRefused": "Relay hat den Zugriff für {{host}} verweigert",
@@ -3295,7 +3296,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Warnung zur Erstellung des Arbeitsbereichs ausblenden",
-      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig."
+      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig.",
+      "dismissSetupUpdateNotice": "Update-Hinweis schließen"
     },
     "diffLineRow": {
       "addNoteLabel": "Notiz zu Zeile {{line}} hinzufügen",
@@ -5480,6 +5482,7 @@
       "repositoryServer": "dem Server, auf dem dieses Repository läuft"
     },
     "trackerAccount": {
+      "destinationChanged": "Der Computer, der dieses Konto speichert, hat sich geändert. Öffne die Einrichtung erneut, um das neue Ziel zu bestätigen.",
       "destinationUnconfirmed": "Es konnte nicht bestätigt werden, welcher Computer dieses Konto speichert. Verbinde dich neu und versuche es dann erneut."
     }
   },
@@ -5557,7 +5560,6 @@
       "automaticName": "Automatischer Name",
       "existing": "Bestehender Branch",
       "existingHint": "Neue Commits werden diesem Branch hinzugefügt.",
-      "hostUpdateRequired": "Orca auf dem Host des Arbeitsbereichs aktualisieren, um einen Branch wiederzuverwenden oder explizit einen separaten Branch zu erstellen.",
       "newHint": "Einen neuen lokalen Branch erstellen",
       "newName": "Name des neuen Branches",
       "title": "Branch für diesen Worktree"
@@ -6553,6 +6555,14 @@
         "madeNeedsYou": "· Eintrag mit Status „Braucht dich“ hinzugefügt",
         "made": "· Eintrag hinzugefügt",
         "linked": "· Verknüpft: {{links}}",
+        "openChat": "Chat öffnen",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "onPr": "auf PR #{{number}}",
         "workerStarted": "Worker gestartet:",
         "workerFailed": "Worker gestoppt:",
         "workerFinished": "Worker beendet:",
@@ -6597,7 +6607,7 @@
         "fileOutside": "{{path}} liegt nicht im Ordner dieses Bots",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für diesen Eintrag",
-        "automationEnded": "Beendet"
+        "watchingPr": "Beobachtet PR #{{number}}"
       },
       "open": {
         "failed": "Dieser Eintrag konnte nicht geöffnet werden.",

@@ -123,3 +123,32 @@ describe('item worker links', () => {
     expect((await itemLink(id, join)).report?.body).toBe(`a${'y'.repeat(100)}a`)
   })
 })
+
+describe('an automation link', () => {
+  it('carries a live automation’s triggers for its label, and none once it is gone', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an automation link reads no worker state.
+    const runtime = {} as unknown as BotWorkRuntime
+    const join = new BotItemLinkJoin(
+      runtime,
+      () => ({ pr: {}, issue: {} }),
+      () => [
+        {
+          id: 'a1',
+          name: 'PR o/r#5',
+          enabled: true,
+          on: [{ id: 't1', source: 'github', event: 'ci_finished', subject: 'o/r#5' }]
+        }
+      ]
+    )
+    const view = (ref: string) =>
+      join.linkView({ itemUid: 'item', kind: 'automation', ref, addedEvent: 1 }, undefined)
+    expect(view('a1')).toEqual({
+      kind: 'automation',
+      ref: 'a1',
+      name: 'PR o/r#5',
+      active: true,
+      on: [{ source: 'github', event: 'ci_finished', subject: 'o/r#5' }]
+    })
+    expect(view('gone')).toEqual({ kind: 'automation', ref: 'gone', name: null, active: false })
+  })
+})

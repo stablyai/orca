@@ -18,7 +18,10 @@ export function summarizeBotWork(
     state: worker?.state ?? null,
     ...(row.closedAt === null && worker?.idle ? { idle: true } : {}),
     ...(row.closedAt === null && worker?.state === 'working' && worker.progressNote
-      ? { progressNote: cleanBotWorkText(worker.progressNote) }
+      ? {
+          progressNote: cleanBotWorkText(worker.progressNote),
+          progressUpdatedAt: worker.progressUpdatedAt ?? null
+        }
       : {}),
     ...(row.closedAt === null ? {} : { closedAt: row.closedAt }),
     dispatchId: worker?.dispatchId ?? row.dispatchId,
