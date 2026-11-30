@@ -3,16 +3,18 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import { fitAgentImagePath, fitAgentMessageImages } from './agent-image-fit-client'
 
 const reader = vi.hoisted(() => ({
-  consumed: vi.fn<(path: string, limit: number) => Promise<void>>()
+  consumed: vi.fn<(path: string, limit: number) => Promise<void>>(),
+  stat: vi.fn(),
+  decode: vi.fn<(signal: AbortSignal | undefined) => Promise<void>>()
 }))
 vi.mock('node:fs/promises', () => ({
   access: async () => {
     throw new Error('No prepared copy')
   },
-  stat: async (path: string) => ({
+  stat: reader.stat.mockImplementation(async (path: string) => ({
     isFile: () => true,
     size: path.startsWith('/small') ? 2 * 1024 * 1024 : 4 * 1024 * 1024
-  })
+  }))
 }))
 vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
   readNodeFileWithinLimit: async (path: string, limit: number) => {
@@ -27,15 +29,25 @@ vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
   }
 }))
 vi.mock('../agent-session-attachments/agent-session-attachment-store-registry', () => ({
-  getAgentSessionAttachmentStore: () => ({ rootDir: '/copies', preparedImage: () => undefined })
+  getAgentSessionAttachmentStore: () => ({
+    rootDir: '/copies',
+    fittedImages: { find: () => undefined }
+  })
 }))
 vi.mock('./agent-image-publication', () => ({
   publishAgentImage: async ({ path }: { path: string }) => path
 }))
+vi.mock('../../wsl/filesystem/wsl-unc-access-gate', () => ({
+  wslDistroForPath: (path: string) => (path.startsWith('/stopped-wsl/') ? 'fixture' : null),
+  assertWslUncPathRunning: async () => {
+    throw new Error('Stopped WSL')
+  }
+}))
 vi.mock('../../worker-threads/worker-thread-request-queue', () => ({
   WorkerThreadRequestQueue: class {
     async retired() {}
-    async dispatch(build: (id: number) => { id: number }) {
+    async dispatch(build: (id: number) => { id: number }, _timeout: number, signal?: AbortSignal) {
+      await reader.decode(signal)
       return { id: build(1).id, ok: true, bytes: new Uint8Array([1, 2, 3]) }
     }
   }
@@ -103,5 +115,63 @@ it.each([100, 1000])(
     }
     await expect(fitAgentImagePath('/small.png')).resolves.toBe('/small.png')
     expect(reader.consumed.mock.lastCall).toEqual(['/small.png', 65536])
+  }
+)
+
+it.each([10, 100])('cancels %i decodes and lets the successor prepare', async (count) => {
+  reader.decode.mockReset()
+  reader.consumed.mockReset()
+  try {
+    for (let index = 0; index < count; index++) {
+      const started = Promise.withResolvers<AbortSignal | undefined>()
+      reader.decode.mockImplementationOnce((signal) => {
+        started.resolve(signal)
+        return new Promise<void>((resolve) => {
+          if (!signal) {
+            resolve()
+            return
+          }
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        })
+      })
+      const controller = new AbortController()
+      const result = fitAgentImagePath('/cancelled.png', controller.signal)
+      const signal = await started.promise
+      controller.abort()
+      await expect(result).rejects.toBe(controller.signal.reason)
+      expect(signal).toBe(controller.signal)
+    }
+    await expect(fitAgentImagePath('/successor.png')).resolves.not.toBe('/successor.png')
+  } finally {
+    reader.decode.mockReset()
+  }
+})
+
+it.each([100, 1000])(
+  'does no file I/O for %i prepared sends on a stopped distro',
+  async (count) => {
+    reader.stat.mockClear()
+    reader.consumed.mockClear()
+    const paths = Array.from({ length: count }, (_, id) => `/stopped-wsl/${id}.png`)
+    await expect(Promise.all(paths.map((path) => fitAgentImagePath(path)))).resolves.toEqual(paths)
+    expect(reader.stat).not.toHaveBeenCalled()
+    expect(reader.consumed).not.toHaveBeenCalled()
+  }
+)
+
+it.each([10, 100])(
+  'does not read more sources after the message budget across %i candidates',
+  async (count) => {
+    reader.consumed.mockReset()
+    reader.decode.mockReset()
+    const budget = { remaining: 48 }
+    for (let index = 0; index < count; index++) {
+      await fitAgentImagePath(`/candidate-${index}.png`, undefined, undefined, budget)
+    }
+    expect(reader.consumed.mock.calls).toEqual([
+      ['/candidate-0.png', 48],
+      ['/candidate-1.png', 24]
+    ])
+    expect(budget.remaining).toBe(0)
   }
 )

@@ -16,7 +16,10 @@ export type NativeChatPaneDragEvent = {
   relatedTarget: EventTarget | null
 }
 
-export type CapturedNativeChatDrop = ((paths: string[]) => Promise<void>) & {
+export type CapturedNativeChatDrop = ((
+  paths: string[],
+  filesByPath?: ReadonlyMap<string, File>
+) => Promise<void>) & {
   preparationConsumer?: DroppedPathConsumer
 }
 

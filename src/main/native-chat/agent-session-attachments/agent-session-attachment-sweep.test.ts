@@ -168,22 +168,27 @@ async function remaining(): Promise<string[]> {
 }
 
 describe('sweepAgentSessionAttachments', () => {
-  it('releases the prepared image together with its claimed source upload', async () => {
+  it('sweeps a fitted copy after its last reader and keeps its claimed original', async () => {
     const source = await seedUpload(SENT, OLD)
     await writeFile(source, PNG.sync.write(new PNG({ width: 8001, height: 1 })))
     claim('session-1', source)
     setAgentSessionAttachmentStore(store)
     const copy = await fitAgentImagePath(source)
     expect(copy).not.toBe(source)
+    const first = store.fittedImages.hold(copy)!
+    const second = store.fittedImages.hold(copy)!
     await utimes(dirname(copy), new Date(NOW - OLD), new Date(NOW - OLD))
     await sweepAgentSessionAttachments(store, facts(), NOW)
     expect(await readFile(copy)).toEqual(Buffer.from([1, 2, 3]))
 
-    recorded = new Set()
+    first()
     await sweepAgentSessionAttachments(store, facts(), NOW)
+    expect(await readFile(copy)).toEqual(Buffer.from([1, 2, 3]))
+
+    second()
     await sweepAgentSessionAttachments(store, facts(), NOW)
     await expect(readFile(copy)).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(readFile(source)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readFile(source)).toEqual(PNG.sync.write(new PNG({ width: 8001, height: 1 })))
   })
 
   it('keeps an upload any chat still claims: a /clear carry is a second holder', async () => {

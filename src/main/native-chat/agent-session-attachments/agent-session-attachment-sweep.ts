@@ -4,7 +4,10 @@
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { AGENT_SESSION_ATTACHMENT_PART_FILE } from './agent-session-attachment-references'
+import {
+  AGENT_SESSION_ATTACHMENT_PART_FILE,
+  fittedAttachmentOriginalId
+} from './agent-session-attachment-references'
 import { removeQuietly, type AgentSessionAttachmentStore } from './agent-session-attachment-store'
 
 export const ABANDONED_PART_MAX_AGE_MS = 60 * 60 * 1000
@@ -46,10 +49,28 @@ export async function sweepAgentSessionAttachments(
       continue
     }
     const uploadDir = join(store.rootDir, uploadId)
-    const stored = (await readdir(uploadDir)).some(
-      (entry) => entry !== AGENT_SESSION_ATTACHMENT_PART_FILE
-    )
+    const entries = await readdir(uploadDir).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
+    if (!entries) {
+      continue
+    }
+    const stored = entries.some((entry) => entry !== AGENT_SESSION_ATTACHMENT_PART_FILE)
     const ageMs = now - (await modifiedAt(uploadDir))
+    if (fittedAttachmentOriginalId(uploadId)) {
+      const maxAge = stored ? UNCLAIMED_ATTACHMENT_MAX_AGE_MS : ABANDONED_PART_MAX_AGE_MS
+      if (
+        ageMs > maxAge &&
+        !store.isUploadInFlight(uploadId) &&
+        (await store.fittedImages.sweep(uploadId, () => removeQuietly(uploadDir)))
+      ) {
+        removed.push(uploadDir)
+      }
+      continue
+    }
     if (!stored) {
       // Recheck after the awaits: a content write may have reused this folder meanwhile.
       if (ageMs > ABANDONED_PART_MAX_AGE_MS && !store.isUploadInFlight(uploadId)) {

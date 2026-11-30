@@ -57,7 +57,7 @@ async function openRigTurnFor(rig: QueuedMessageTestRig, id: string): Promise<vo
   const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
   const turnId = `turn-of-${id}`
   await journal.appendItem(
-    { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 },
+    { provider: 'claude', sessionId: THREAD, uuid: turnId },
     {
       kind: 'turn',
       turnId,
@@ -74,7 +74,7 @@ async function openRigTurnFor(rig: QueuedMessageTestRig, id: string): Promise<vo
 
 it('sends an old returned image card through fitting without editing its stored message', async () => {
   fitting.enabled = false
-  const rig = await createQueuedMessageTestRig({ restartable: true })
+  const rig = await createQueuedMessageTestRig({ restartable: true, agent: 'claude' })
   fitting.pasteFolder = rig.root
   const database = await openTestAgentSessionDatabase(rig.root)
   installAgentSessionAttachments({
@@ -91,7 +91,11 @@ it('sends an old returned image card through fitting without editing its stored 
     ])
     await writeFile(source, original)
     const opener = await rig.workingSend()
-    await rig.settleAccepted(opener, 'opening')
+    await rig.host.settleLateDispatch({
+      sessionId: SESSION,
+      clientMessageId: opener,
+      providerIdentity: { provider: 'claude', sessionId: THREAD, uuid: 'opening' }
+    })
     await openRigTurnFor(rig, opener)
     const body: AgentJournalMessageItem = {
       kind: 'message',
@@ -166,7 +170,7 @@ it.each([false, true])(
   'keeps the old saved shape when the source changed=%s',
   async (sourceChanged) => {
     fitting.enabled = false
-    const rig = await createQueuedMessageTestRig({ restartable: true })
+    const rig = await createQueuedMessageTestRig({ restartable: true, agent: 'claude' })
     fitting.pasteFolder = rig.root
     installAgentSessionAttachments({
       stateDirectory: rig.root,
@@ -205,7 +209,11 @@ it.each([false, true])(
       const viewingCopy = await store.commitUpload({ callerKey, uploadId })
 
       const opener = await rig.workingSend()
-      await rig.settleAccepted(opener, 'opening')
+      await rig.host.settleLateDispatch({
+        sessionId: SESSION,
+        clientMessageId: opener,
+        providerIdentity: { provider: 'claude', sessionId: THREAD, uuid: 'opening' }
+      })
       await openRigTurnFor(rig, opener)
       const body: AgentJournalMessageItem = {
         kind: 'message',

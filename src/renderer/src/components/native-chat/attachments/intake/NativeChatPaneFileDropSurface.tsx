@@ -92,19 +92,20 @@ export function NativeChatPaneFileDropSurface({
     consumer: (destination) => destination?.preparationConsumer ?? 'agent',
     // A paired server's chat uploads the bytes; any other owner refuses with a notice.
     acceptsBrowserFiles: true,
+    keepFilesByPath: (destination) => destination?.preparationConsumer === 'local-chat',
     sequence,
     canAccept: (event) => {
       const claim = claimForTarget(event.target)
       return Boolean(claim && !claim.disabled)
     },
     captureDestination: (event) => claimForTarget(event.target)?.captureExternalDrop(),
-    onDrop: async (prepared, { destination }) => {
+    onDrop: async (prepared, { destination, filesByPath }) => {
       setIsDragActive(false)
       for (const failure of prepared.failures) {
         const message = getNativeFileDropRejectionMessage(failure)
         toast.error(message.title, { description: message.description })
       }
-      await destination?.(prepared.paths)
+      await destination?.(prepared.paths, filesByPath)
     }
   })
   const register = useMemo<RegisterPaneDropClaim>(

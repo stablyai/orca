@@ -29,16 +29,20 @@ export async function dispatchSafely(
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
   try {
+    const provider = ctx.record()?.provider
+    const delegateImagePreparation = provider === 'acp'
+    const fitInHost = provider !== 'codex' && !delegateImagePreparation
     return await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
-      body: await fitImages(body, signal),
+      body: fitInHost ? await fitImages(body, signal) : body,
+      ...(delegateImagePreparation ? { prepareImages: fitImages } : {}),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput
         ? {
             admitFreshInput: (enqueue, _signal, kind) =>
-              admitFreshInput(enqueue, signal, prepare, kind, fitImages)
+              admitFreshInput(enqueue, signal, prepare, kind, fitInHost ? fitImages : undefined)
           }
         : {}),
       isCurrent,

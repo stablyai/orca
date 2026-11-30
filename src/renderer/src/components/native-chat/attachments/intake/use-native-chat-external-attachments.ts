@@ -130,7 +130,7 @@ export function useNativeChatExternalAttachments({
       ? {
           kind: 'local',
           structuredSessionId: structuredSession.sessionId,
-          acceptsImages: structuredSession.acceptsImages
+          preparesImages: structuredSession.preparesImages
         }
       : owner
   }, [])
@@ -174,7 +174,10 @@ export function useNativeChatExternalAttachments({
         return ownerStillCurrent() ? null : nativeChatAttachmentOwnerChangedNotice()
       }
       const claimedPaths = new Set<string>()
-      const run = async (reserved: NativeChatReservedAttachment[]): Promise<void> => {
+      const run = async (
+        reserved: NativeChatReservedAttachment[],
+        filesByPath?: ReadonlyMap<string, File>
+      ): Promise<void> => {
         if (owner.kind === 'runtime-session') {
           await attachNativeChatSessionAttachmentPaths({
             pending: reserved,
@@ -205,6 +208,7 @@ export function useNativeChatExternalAttachments({
           chips,
           options,
           claimedPaths,
+          filesByPath,
           isAbandoned: abandoned,
           ownerStillCurrent,
           attachResolvedPaths,
@@ -235,7 +239,7 @@ export function useNativeChatExternalAttachments({
       options?: NativeChatAttachmentFocusOptions
     ) => {
       const intake = captureIntake(destinationIsCurrent, options)
-      const attach = async (paths: string[]): Promise<void> => {
+      const attach: CapturedNativeChatDrop = async (paths, filesByPath) => {
         if (paths.length === 0 || intake.abandoned() || (!intake.admitted && !mountedRef.current)) {
           return
         }
@@ -244,11 +248,14 @@ export function useNativeChatExternalAttachments({
           setNotice(notice)
           return
         }
-        await intake.run(reserveNativeChatAttachmentChips(intake.chips, paths, intake.serverOwned))
+        await intake.run(
+          reserveNativeChatAttachmentChips(intake.chips, paths, intake.serverOwned),
+          filesByPath
+        )
       }
       // Deferred operations own their files until they apply or cancel.
-      const deliver: CapturedNativeChatDrop = (paths) =>
-        attach(paths).finally(() => {
+      const deliver: CapturedNativeChatDrop = (paths, filesByPath) =>
+        attach(paths, filesByPath).finally(() => {
           releaseBrowserAttachmentFiles(paths.filter((path) => !intake.claimedPaths.has(path)))
         })
       deliver.preparationConsumer = intake.preparationConsumer

@@ -13,7 +13,7 @@ import type { AgentSessionPreparedImageSource } from '../../../shared/agent-sess
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { AgentSessionFittedImageUploads } from './agent-session-fitted-image-uploads'
 import { IMAGE_FILE_MIME_TYPES } from '../../../shared/file-preview/image-mime-types'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
@@ -23,6 +23,8 @@ import {
 import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload-registry'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
+  fittedAttachmentOriginalId,
+  fittedAttachmentUploadId,
   parseAgentSessionAttachmentStorePath
 } from './agent-session-attachment-references'
 
@@ -46,8 +48,6 @@ type InFlightUpload = {
   preparedFor?: AgentSessionPreparedImageSource & { sessionId: string }
 }
 
-export type PreparedImage = { path: string; sha256: string }
-
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
 }
@@ -64,19 +64,20 @@ export class AgentSessionAttachmentStore {
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
-  private readonly preparedImages = new BoundedMap<string, PreparedImage>({ maxEntries: 512 })
+  readonly fittedImages: AgentSessionFittedImageUploads
 
   constructor(
     readonly rootDir: string,
     private readonly options: AgentSessionAttachmentStoreOptions
-  ) {}
-
-  isUploadInFlight(uploadId: string): boolean {
-    return this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
+  ) {
+    this.fittedImages = new AgentSessionFittedImageUploads(rootDir)
   }
 
-  preparedImage(sessionId: string, sourcePath: string): PreparedImage | undefined {
-    return this.preparedImages.get(`${sessionId}\0${sourcePath}`)
+  isUploadInFlight(uploadId: string): boolean {
+    const originalId = fittedAttachmentOriginalId(uploadId)
+    return originalId
+      ? this.uploads.has(originalId) || this.fittedImages.hasReaders(uploadId)
+      : this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
   async startUpload(args: {
@@ -105,14 +106,14 @@ export class AgentSessionAttachmentStore {
     const name = sanitizeAgentSessionAttachmentName(args.name)
     const uploadId = this.uploads.create((id) => ({
       callerKey: args.callerKey,
-      uploadDir: join(this.rootDir, id),
+      uploadDir: join(this.rootDir, args.preparedFor ? fittedAttachmentUploadId(id) : id),
       name,
       expectedLength: args.byteLength,
       receivedLength: 0,
       writing: false,
       preparedFor: args.preparedFor
     }))
-    const uploadDir = join(this.rootDir, uploadId)
+    const { uploadDir } = this.uploads.require(uploadId)
     try {
       await mkdir(uploadDir, { recursive: true })
       await writeFile(join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), '', { flag: 'wx' })
@@ -172,10 +173,7 @@ export class AgentSessionAttachmentStore {
       )
       if (upload.preparedFor) {
         const { sessionId, ...source } = upload.preparedFor
-        this.preparedImages.set(`${sessionId}\0${source.path}`, {
-          path: finalPath,
-          sha256: source.sha256
-        })
+        this.fittedImages.remember(sessionId, source, finalPath)
       }
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {

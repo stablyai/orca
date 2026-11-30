@@ -6,38 +6,39 @@ import { attachNativeChatLocalAttachmentPaths } from './native-chat-local-attach
 afterEach(() => vi.unstubAllGlobals())
 
 it.each([100, 1000])('does not queue %i attachments behind stalled drafts', async (count) => {
-  const read = Promise.withResolvers<{ size: number; isDirectory: boolean }>()
-  const stat = vi.fn(() => read.promise)
-  vi.stubGlobal('api', { fs: { stat } })
+  const read = Promise.withResolvers<ArrayBuffer>()
+  const file = new File([new Uint8Array(4 * 1024 * 1024)], 'shot.png')
+  const readFile = vi.spyOn(file, 'arrayBuffer').mockReturnValue(read.promise)
   const live = () => true
-  const first = prepareNativeChatLocalImage('/stall-a.png', 'draft-a', live)
+  const first = prepareNativeChatLocalImage('/stall-a.png', 'draft-a', live, file)
   try {
-    await prepareNativeChatLocalImage('/sibling.png', 'draft-a', live)
-    expect(stat).toHaveBeenCalledTimes(1)
-    const second = prepareNativeChatLocalImage('/stall-b.png', 'draft-b', live)
+    await prepareNativeChatLocalImage('/sibling.png', 'draft-a', live, file)
+    expect(readFile).toHaveBeenCalledTimes(1)
+    const second = prepareNativeChatLocalImage('/stall-b.png', 'draft-b', live, file)
     try {
       await Promise.all(
         Array.from({ length: count }, (_, index) =>
-          prepareNativeChatLocalImage(`/ready-${index}.png`, `draft-${index}`, live)
+          prepareNativeChatLocalImage(`/ready-${index}.png`, `draft-${index}`, live, file)
         )
       )
-      expect(stat).toHaveBeenCalledTimes(2)
+      expect(readFile).toHaveBeenCalledTimes(2)
     } finally {
-      read.resolve({ size: 0, isDirectory: false })
+      read.resolve(new ArrayBuffer(0))
       await second
     }
   } finally {
-    read.resolve({ size: 0, isDirectory: false })
+    read.resolve(new ArrayBuffer(0))
     await first
   }
-  await prepareNativeChatLocalImage('/successor.png', 'draft-a', live)
-  expect(stat).toHaveBeenCalledTimes(3)
+  await prepareNativeChatLocalImage('/successor.png', 'draft-a', live, file)
+  expect(readFile).toHaveBeenCalledTimes(3)
 })
 
 it.each([10, 100])('issues one metadata read at a time for a drop of %i files', async (count) => {
   const read = Promise.withResolvers<{ size: number; isDirectory: boolean }>()
   const stat = vi.fn(() => read.promise)
-  vi.stubGlobal('api', { fs: { stat } })
+  const readFileChunk = vi.fn(async () => ({ contentBase64: '', bytesRead: 0, eof: true }))
+  vi.stubGlobal('api', { fs: { stat, readFileChunk } })
   const reserved = Array.from({ length: count }, (_, index) => ({
     path: `/share/picture-${index}.png`,
     chipId: String(index)
@@ -45,7 +46,7 @@ it.each([10, 100])('issues one metadata read at a time for a drop of %i files', 
   const attachResolvedPaths = vi.fn()
   const attaching = attachNativeChatLocalAttachmentPaths({
     reserved,
-    owner: { kind: 'local' },
+    owner: { kind: 'local', structuredSessionId: 'draft-id', preparesImages: true },
     chips: {
       begin: () => null,
       resolve: () => true,
@@ -65,5 +66,6 @@ it.each([10, 100])('issues one metadata read at a time for a drop of %i files', 
     await attaching
   }
   expect(stat).toHaveBeenCalledTimes(count)
+  expect(readFileChunk).not.toHaveBeenCalled()
   expect(attachResolvedPaths.mock.lastCall?.[0]).toEqual(reserved.map(({ path }) => path))
 })

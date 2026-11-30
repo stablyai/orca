@@ -29,6 +29,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
   chips: NativeChatPendingAttachmentChips
   options?: NativeChatAttachmentFocusOptions
   claimedPaths: Set<string>
+  filesByPath?: ReadonlyMap<string, File>
   isAbandoned: () => boolean
   ownerStillCurrent: () => boolean
   attachResolvedPaths: (
@@ -44,6 +45,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     chips,
     options,
     claimedPaths,
+    filesByPath,
     isAbandoned,
     ownerStillCurrent,
     attachResolvedPaths,
@@ -55,7 +57,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     const localSessionId =
-      owner.kind === 'local' && !owner.stagingScope && owner.acceptsImages === true
+      owner.kind === 'local' && !owner.stagingScope && owner.preparesImages === true
         ? owner.structuredSessionId
         : undefined
     const readable: typeof pending = []
@@ -68,10 +70,12 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         return
       }
       try {
-        const info = readBrowserAttachmentFile(entry.path)
-          ? undefined
-          : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
-        if (localSessionId && isAgentInlineImagePath(entry.path)) {
+        const held = readBrowserAttachmentFile(entry.path)
+        if (!held) {
+          await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+        }
+        const file = held ?? filesByPath?.get(entry.path)
+        if (file && localSessionId && isAgentInlineImagePath(entry.path)) {
           const { prepareNativeChatLocalImage } =
             await import('./native-chat-local-image-preparation')
           await prepareNativeChatLocalImage(
@@ -79,7 +83,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
             localSessionId,
             () =>
               !isAbandoned() && ownerStillCurrent() && hasNativeChatPendingAttachment(entry.chipId),
-            info
+            file
           )
         }
         readable.push(entry)

@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import {
   chipScopes,
-  hasNativeChatPendingAttachment,
   pendingClipboardImages
 } from '../attachments/chips/native-chat-pending-attachment-scopes'
 import {
@@ -148,37 +147,15 @@ export function useNativeChatClipboardImagePaste({
         reason = 'removed'
       } else if (pendingId && scope !== undefined) {
         const scopedOwner = composerScope === scope ? composer.resolveAttachmentOwner : undefined
-        const stillOwnsPaste = () =>
-          hasNativeChatPendingAttachment(pendingId) &&
-          imagePasteDestinationCanUsePath(
-            scope,
-            owner,
-            resolveImagePasteDestinationOwner(scope, composer.mounted, scopedOwner)
-          )
-        if (!stillOwnsPaste()) {
+        const currentOwner = resolveImagePasteDestinationOwner(scope, composer.mounted, scopedOwner)
+        if (!imagePasteDestinationCanUsePath(scope, owner, currentOwner)) {
           reason = 'owner-changed'
         } else {
-          if (
-            owner.kind === 'local' &&
-            !staged &&
-            owner.structuredSessionId &&
-            owner.acceptsImages === true
-          ) {
-            const { prepareNativeChatLocalImage } =
-              await import('../attachments/intake/native-chat-local-image-preparation')
-            await prepareNativeChatLocalImage(
-              saved.tempPath,
-              owner.structuredSessionId,
-              stillOwnsPaste
-            )
-          }
-          const editInPlace =
-            composer.mounted && !composer.disabled && composerScope === scope && canPaste()
+          const editInPlace = composerVisible && composerScope === scope && canPaste()
           const settle = editInPlace
             ? composer.resolvePendingImageAttachment
             : resolvePendingImageAttachment
           if (
-            stillOwnsPaste() &&
             settle(
               pendingId,
               saved.tempPath,
@@ -191,11 +168,6 @@ export function useNativeChatClipboardImagePaste({
               stageNativeChatDraftFile(scope, saved.tempPath)
             }
             return editInPlace
-          }
-          if (pendingClipboardImages.get(pendingId) === 'removed') {
-            reason = 'removed'
-          } else if (!stillOwnsPaste()) {
-            reason = 'owner-changed'
           }
         }
       }

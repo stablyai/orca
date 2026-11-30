@@ -64,7 +64,8 @@ function hostImagePath(block: NativeChatImageRefBlock): string | null {
 async function imageBlock(
   block: NativeChatImageRefBlock,
   remainingBytes: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  originalPath?: string
 ): Promise<{ block: ContentBlock; bytes: number }> {
   if (block.url?.startsWith('data:')) {
     const match = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(block.url)
@@ -89,7 +90,7 @@ async function imageBlock(
   }
   const mimeType = agentInlineImageMimeType(path)
   const fallback = {
-    block: { type: 'text' as const, text: formatNativeChatFileReference(path) },
+    block: { type: 'text' as const, text: formatNativeChatFileReference(originalPath ?? path) },
     bytes: 0
   }
   const maxBytes = Math.min(remainingBytes, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES)
@@ -124,10 +125,11 @@ async function imageBlock(
 export async function acpPromptBlocks(
   body: AgentJournalMessageItem,
   acceptsImages: boolean,
-  mentionRoot?: string
+  mentionRoot?: string,
+  originalBody = body
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
-  const blocks: ContentBlock[] = body.blocks.map((block) => {
+  const blocks: ContentBlock[] = originalBody.blocks.map((block) => {
     if (block.type === 'text') {
       return { type: 'text', text: block.text }
     }
@@ -177,7 +179,9 @@ export async function acpPromptBlocks(
       : imageCount >= MAX_IMAGE_COUNT
         ? 0
         : Math.min(ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES - imageBytes, encodedCapacity)
-    const image = await imageBlock(block, remainingBytes, signal)
+    const original = originalBody.blocks[index]
+    const originalPath = original?.type === 'image-ref' ? hostImagePath(original) : null
+    const image = await imageBlock(block, remainingBytes, signal, originalPath ?? undefined)
     if (image.block.type === 'image') {
       imageCount += 1
     }
@@ -204,7 +208,12 @@ export async function acpDispatchPrompt(
     spec: Pick<AcpLaunchSpec, 'agent' | 'dialect'>
     connection: Pick<AcpStructuredConnection, 'initialize'>
     cwd: string
-  }
+  },
+  prepareImages?: (
+    body: AgentJournalMessageItem,
+    signal?: AbortSignal
+  ) => Promise<AgentJournalMessageItem>,
+  signal?: AbortSignal
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
   if (isWithheldCommand(body, session.spec.dialect.withheldCommands ?? [])) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
@@ -213,10 +222,12 @@ export async function acpDispatchPrompt(
     })
   }
   try {
+    const acceptsImages = await acpSessionAcceptsImages(session)
     return await acpPromptBlocks(
-      body,
-      await acpSessionAcceptsImages(session),
-      session.spec.dialect.linksFileMentions ? session.cwd : undefined
+      acceptsImages && prepareImages ? await prepareImages(body, signal) : body,
+      acceptsImages,
+      session.spec.dialect.linksFileMentions ? session.cwd : undefined,
+      body
     )
   } catch (error) {
     if (error instanceof AcpPromptContentError) {

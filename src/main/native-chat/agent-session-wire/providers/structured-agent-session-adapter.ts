@@ -214,6 +214,11 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     sessionId: string
     clientMessageId: string
     body: AgentJournalMessageItem
+    /** ACP prepares local images only after its live child confirms image support. */
+    prepareImages?: (
+      body: AgentJournalMessageItem,
+      signal?: AbortSignal
+    ) => Promise<AgentJournalMessageItem>
     /** Apply immutable submission choices only to this dispatch. */
     executionOptions?: AgentSessionExecutionOptions
     /** Abort only before provider write, preserving the original signal reason so the host knows it was unwritten. */

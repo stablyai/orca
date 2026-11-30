@@ -77,4 +77,50 @@ it.each([10, 100])('keeps one external copy across %i retry preparations', async
     pruneClaims: () => {}
   })
   expect(await readdir(store.rootDir)).toEqual([])
+  await expect(fitAgentImagePath(source)).resolves.toBe(copy)
+  expect(worker.decode).toHaveBeenCalledTimes(2)
+  expect(await readFile(copy)).toEqual(Buffer.from([1, 2, 3]))
 })
+
+it.each([10, 100])(
+  'reclaims %i distinct copies without publishing draft invalidations',
+  async (count) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-image-retention-distinct-'))
+    roots.push(root)
+    const store = new AgentSessionAttachmentStore(join(root, 'agent-session-attachments'), {
+      hasSession: () => true
+    })
+    setAgentSessionAttachmentStore(store)
+    worker.decode.mockReturnValue(new Uint8Array([1, 2, 3]))
+    const source = join(root, 'shot.png')
+    const png = PNG.sync.write(new PNG({ width: 8001, height: 1 }))
+    for (let index = 0; index < count; index++) {
+      const original = Buffer.concat([png, Buffer.from(String(index))])
+      await writeFile(source, original)
+      let release: (() => void) | undefined
+      const copy = await fitAgentImagePath(source, undefined, undefined, undefined, (hold) => {
+        release = hold
+      })
+      expect(copy).not.toBe(source)
+      expect(release).toBeDefined()
+      release?.()
+      const old = new Date(0)
+      await utimes(dirname(copy), old, old)
+    }
+
+    expect(await readdir(store.rootDir)).toHaveLength(count)
+    const markForSweep = vi.fn(() => true)
+    const onUploadRemoved = vi.fn()
+    await sweepAgentSessionAttachments(store, {
+      listBeingSwept: () => [],
+      markForSweep,
+      finishSweep: () => {},
+      pruneClaims: () => {},
+      onUploadRemoved
+    })
+    expect(await readdir(store.rootDir)).toEqual([])
+    expect(await readFile(source)).toEqual(Buffer.concat([png, Buffer.from(String(count - 1))]))
+    expect(markForSweep).not.toHaveBeenCalled()
+    expect(onUploadRemoved).not.toHaveBeenCalled()
+  }
+)

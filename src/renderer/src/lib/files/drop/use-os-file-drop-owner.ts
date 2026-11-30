@@ -26,6 +26,7 @@ export function createOsFileDropSequence(): OsFileDropSequence {
 type OsFileDropContext<Destination> = {
   target: EventTarget | null
   destination?: Destination
+  filesByPath?: ReadonlyMap<string, File>
 }
 
 type OsFileDropOwnerOptions<Destination> = {
@@ -44,6 +45,7 @@ type OsFileDropOwnerOptions<Destination> = {
       sequence: OsFileDropSequence
       /** Web destinations that upload bytes receive held-file tokens because browser drops have no local paths. */
       acceptsBrowserFiles?: boolean
+      keepFilesByPath?: (destination: Destination | undefined) => boolean
       /** Replaces root liveness for paths; preparation failures still reach onDrop. */
       isDestinationLive?: (context: OsFileDropContext<Destination>) => boolean
       onDrop: (
@@ -181,11 +183,16 @@ export function useOsFileDropOwner<Destination = undefined>(
         }
 
         const paths: string[] = []
+        const filesByPath = currentOptions.keepFilesByPath?.(context.destination)
+          ? new Map<string, File>()
+          : undefined
+        context.filesByPath = filesByPath
         for (const file of files) {
           try {
             const path = getPathForFile(file)
             if (path) {
               paths.push(path)
+              filesByPath?.set(path, file)
             }
           } catch {
             // A virtual file may not have a local path.

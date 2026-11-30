@@ -1,0 +1,63 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
+import type { AgentSessionPreparedImageSource } from '../../../shared/agent-session/agent-session-attachment-upload'
+import {
+  fittedAttachmentOriginalId,
+  parseAgentSessionAttachmentStorePath
+} from './agent-session-attachment-references'
+
+export type PreparedImage = { path: string; sha256: string }
+
+/** Private copies have no saved-message claims. A provider read and a sweep cannot overlap. */
+export class AgentSessionFittedImageUploads {
+  private readonly prepared = new BoundedMap<string, PreparedImage>({ maxEntries: 512 })
+  private readonly readers = new Map<string, number>()
+  private readonly sweeping = new Set<string>()
+
+  constructor(private readonly root: string) {}
+
+  remember(sessionId: string, source: AgentSessionPreparedImageSource, path: string): void {
+    this.prepared.set(`${sessionId}\0${source.path}`, { path, sha256: source.sha256 })
+  }
+
+  find(sessionId: string, source: string): PreparedImage | undefined {
+    return this.prepared.get(`${sessionId}\0${source}`)
+  }
+
+  hasReaders(id: string): boolean {
+    return this.readers.has(id)
+  }
+
+  hold(path: string): (() => void) | undefined {
+    const id = parseAgentSessionAttachmentStorePath(this.root, path)?.uploadId
+    if (!id || !fittedAttachmentOriginalId(id) || this.sweeping.has(id)) {
+      return undefined
+    }
+    this.readers.set(id, (this.readers.get(id) ?? 0) + 1)
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      const remaining = this.readers.get(id)! - 1
+      if (remaining === 0) {
+        this.readers.delete(id)
+      } else {
+        this.readers.set(id, remaining)
+      }
+    }
+  }
+
+  async sweep(id: string, remove: () => Promise<void>): Promise<boolean> {
+    if (this.readers.has(id) || this.sweeping.has(id)) {
+      return false
+    }
+    this.sweeping.add(id)
+    try {
+      await remove()
+      return true
+    } finally {
+      this.sweeping.delete(id)
+    }
+  }
+}

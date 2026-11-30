@@ -1,5 +1,4 @@
 import { cancelledDispatch, dispatchSafely } from './structured-agent-session-provider-dispatch'
-import { getAgentSessionAttachmentClaimer } from '../../agent-session-attachments/agent-session-attachment-store-registry'
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -31,8 +30,7 @@ import {
 
 import {
   agentMessageHasLocalImages,
-  fitAgentMessageImages,
-  readableAgentImagePath
+  fitAgentMessageImages
 } from '../../agent-images/agent-image-fit-client'
 
 /** One input operation runs provider work outside ordering and commits its result inside it. */
@@ -72,49 +70,17 @@ export async function beginSubmissionHandover(
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   let carried: StoppedHistoryDelivery | null = null
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
-  let claimedImages: Set<string> | undefined
+  let imageHolds: (() => void)[] | undefined
   const fitImages = async (body: AgentJournalMessageItem, signal?: AbortSignal) => {
     if (!agentMessageHasLocalImages(body)) {
       return body
     }
-    const deliveredBody = await fitAgentMessageImages(body, {
+    return fitAgentMessageImages(body, {
       signal,
       provider: ctx.record()?.provider,
-      sessionId: ctx.sessionId
+      sessionId: ctx.sessionId,
+      hold: (release) => (imageHolds ??= []).push(release)
     })
-    if (deliveredBody === body) {
-      return body
-    }
-    const claimed = (claimedImages ??= new Set<string>())
-    const paths = new Set<string>()
-    for (const [index, fitted] of deliveredBody.blocks.entries()) {
-      if (
-        fitted.type === 'image-ref' &&
-        fitted.path &&
-        fitted !== body.blocks[index] &&
-        !claimed.has(fitted.path)
-      ) {
-        paths.add(fitted.path)
-      }
-    }
-    if (paths.size > 0) {
-      try {
-        await getAgentSessionAttachmentClaimer()?.(ctx.sessionId, {
-          kind: 'message',
-          role: 'user',
-          blocks: [...paths].map((path) => ({
-            type: 'image-ref',
-            path: readableAgentImagePath(path)
-          }))
-        })
-      } catch {
-        signal?.throwIfAborted()
-        return body
-      }
-      paths.forEach((path) => claimed.add(path))
-    }
-    signal?.throwIfAborted()
-    return deliveredBody
   }
   const outgoing = (): AgentJournalMessageItem =>
     rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
@@ -243,6 +209,10 @@ export async function beginSubmissionHandover(
             reason: error instanceof Error ? error.message : String(error)
           }
         } finally {
+          for (const releaseImage of imageHolds ?? []) {
+            releaseImage()
+          }
+          imageHolds = undefined
           markStructuredAgentSessionInputUnadmitted(ctx.journal, clientMessageId, released, false)
           attempt?.end()
         }

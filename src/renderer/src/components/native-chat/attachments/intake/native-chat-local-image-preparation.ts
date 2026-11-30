@@ -1,8 +1,5 @@
-import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { uploadBrowserAgentSessionAttachment } from '@/lib/files/browser-attachment-upload'
-import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
 import { basename } from '@/lib/path'
-import { readFileInChunks } from '@/runtime/files/reads/runtime-paged-file-read'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
@@ -17,14 +14,12 @@ const HEADER_BYTES = 64 * 1024
 const sourceBuffers = new PrioritySemaphore(2)
 const preparingDrafts = new Set<string>()
 
-type FileInfo = Awaited<ReturnType<typeof window.api.fs.stat>>
-
-/** The path comes from this composer’s picker, drop, or clipboard save. */
+/** Use bytes the attachment intake already owns. Native paths are prepared by the host. */
 export async function prepareNativeChatLocalImage(
   path: string,
   sessionId: string,
   isCurrent: () => boolean,
-  knownInfo?: FileInfo
+  file: File
 ): Promise<void> {
   if (!isCurrent() || preparingDrafts.has(sessionId)) {
     return
@@ -41,46 +36,25 @@ export async function prepareNativeChatLocalImage(
       }
     }
     ensureCurrent()
-    const file = readBrowserAttachmentFile(path)
-    const request = { filePath: path, access: userNamedFileAccess() }
-    const stat = () => window.api.fs.stat(request)
-    const info = file ? undefined : (knownInfo ?? (await stat()))
-    const size = file?.size ?? info?.size ?? 0
-    if (size === 0 || size > AGENT_SESSION_ATTACHMENT_MAX_BYTES || info?.isDirectory) {
+    const { size } = file
+    if (size === 0 || size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
       return
     }
-    const readChunk = (offset: number, length: number) => {
-      ensureCurrent()
-      return window.api.fs.readFileChunk({ ...request, offset, length })
-    }
     if (size <= AGENT_IMAGE_MAX_BYTES) {
-      const length = Math.min(size, HEADER_BYTES)
-      const header = file
-        ? new Uint8Array(await file.slice(0, length).arrayBuffer())
-        : Uint8Array.from(atob((await readChunk(0, length)).contentBase64), (unit) =>
-            unit.charCodeAt(0)
-          )
+      const header = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer())
       const dimensions = readRasterImageDimensions(header)
       if (dimensions && !agentImageNeedsFitting(size, dimensions)) {
         return
       }
     }
     ensureCurrent()
-    const source = file
-      ? { kind: 'ok' as const, bytes: new Uint8Array(await file.arrayBuffer()) }
-      : await readFileInChunks(
-          { stat, readChunk },
-          { maxBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES }
-        )
-    if (source.kind !== 'ok') {
-      return
-    }
+    const bytes = new Uint8Array(await file.arrayBuffer())
     ensureCurrent()
-    const copy = await fitNativeChatAgentImage(source.bytes)
+    const copy = await fitNativeChatAgentImage(bytes)
     if (!copy) {
       return
     }
-    const digest = await crypto.subtle.digest('SHA-256', source.bytes)
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
     const sha256 = Array.from(new Uint8Array(digest), (byte) =>
       byte.toString(16).padStart(2, '0')
     ).join('')

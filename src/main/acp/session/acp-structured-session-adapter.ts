@@ -130,7 +130,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     input: Parameters<SessionAdapter['dispatch']>[0],
     mail: boolean
   ): Promise<DispatchOutcome> {
-    const prompt = await acpDispatchPrompt(input.body, session)
+    const prompt = await acpDispatchPrompt(input.body, session, input.prepareImages, input.signal)
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }
