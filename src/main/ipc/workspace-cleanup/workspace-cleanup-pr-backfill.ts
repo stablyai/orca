@@ -42,7 +42,7 @@ export function createWorkspaceCleanupPRBackfill(
 ): HostPRCache {
   const cache: HostPRCache = createHostPRCache({
     store,
-    listWorktrees: () => runtime.listHostPRCacheWorktrees(),
+    listWorktrees: (worktreeIds) => runtime.listHostPRCacheWorktrees(worktreeIds),
     // Desktop's served reads record nothing, so cleanup backfill records its own answers.
     readPR: async (repo, branch, linkedPR, head, signal, linkedPRUrl) => {
       const outcome = await readHostPRForBackfill(

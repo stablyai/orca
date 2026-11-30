@@ -292,4 +292,71 @@ describe('host PR cache backfill', () => {
     expect(readPR).toHaveBeenCalledTimes(16)
     expect(peak).toBe(2)
   })
+
+  it('forwards targeted worktreeIds to listWorktrees and bounds slow/aborted selection within wait budget', async () => {
+    vi.useFakeTimers()
+    try {
+      const listWorktrees = vi.fn(
+        (_ids?: readonly string[]) =>
+          new Promise<{ worktrees: readonly HostPRBackfillWorktree[]; repos: readonly Repo[] }>(
+            () => undefined
+          )
+      )
+      const hostCache = createHostPRCache({
+        store: { getGitHubCache: () => ({ pr: {}, issue: {} }), setGitHubCache: vi.fn() },
+        listWorktrees,
+        readPR: vi.fn()
+      })
+      const waited = hostCache.backfill({ wait: true, worktreeIds: ['repo-1::/home/me/a'] })
+      expect(listWorktrees).toHaveBeenCalledWith(['repo-1::/home/me/a'])
+      await vi.advanceTimersByTimeAsync(10_000)
+      await expect(waited).resolves.toBeUndefined()
+
+      const controller = new AbortController()
+      const cancelled = hostCache.backfill({ wait: true, signal: controller.signal })
+      controller.abort()
+      await expect(cancelled).resolves.toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rechecks admission on dequeue so overlapping broad and targeted runs do not duplicate a queued target', async () => {
+    const releases = new Map<string, () => void>()
+    const started: string[] = []
+    const readPR = vi.fn(
+      (_repo: Repo, branch: string) =>
+        new Promise<void>((resolve) => {
+          started.push(branch)
+          releases.set(branch, resolve)
+        })
+    )
+    const rows = [worktree('a', 1), worktree('b', 2), worktree('c', 3)]
+    const hostCache = createHostPRCache({
+      store: { getGitHubCache: () => ({ pr: {}, issue: {} }), setGitHubCache: vi.fn() },
+      listWorktrees: async () => ({ worktrees: rows, repos: [repo] }),
+      readPR
+    })
+
+    const broad = hostCache.backfill({ wait: true })
+    await Promise.resolve()
+    await Promise.resolve()
+    // Broad run started a and b; c is still queued.
+    expect(started).toEqual(['refs/heads/a', 'refs/heads/b'])
+
+    // Concurrent targeted run starts c while broad holds a and b.
+    const targeted = hostCache.backfill({ wait: true, worktreeIds: [rows[2].id] })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(started).toEqual(['refs/heads/a', 'refs/heads/b', 'refs/heads/c'])
+
+    // Finish c, then a and b: broad's worker must skip c when dequeuing it.
+    releases.get('refs/heads/c')?.()
+    await targeted
+    releases.get('refs/heads/a')?.()
+    releases.get('refs/heads/b')?.()
+    await broad
+    expect(readPR).toHaveBeenCalledTimes(3)
+    expect(started).toEqual(['refs/heads/a', 'refs/heads/b', 'refs/heads/c'])
+  })
 })

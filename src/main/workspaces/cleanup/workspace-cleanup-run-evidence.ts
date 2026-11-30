@@ -1,6 +1,6 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { splitWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   buildFolderMembership,
   folderGroupByKey,
@@ -32,6 +32,7 @@ import {
   type WorkspaceCleanupCandidate
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import {
+  hasEnabledWorkspaceCleanupRule,
   resolveWorkspaceCleanupPolicy,
   type ResolvedWorkspaceCleanupPolicy,
   type WorkspaceCleanupRules
@@ -208,13 +209,24 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   const { store, runtime, globalRules, now, worktreeId, folderKey, signal } = args
   const repos = listWorkspaceCleanupOwnedRepos(store)
   // A targeted re-check projects only its worktree; a folder re-check projects once for the group.
+  const policies = new Map<string, ResolvedWorkspaceCleanupPolicy>()
+  for (const repo of repos.values()) {
+    policies.set(
+      repo.id,
+      resolveWorkspaceCleanupPolicy({ workspaceCleanupPolicy: globalRules }, repo)
+    )
+  }
   const needsFullListing = Boolean(args.withFolderSiblings || folderKey)
-  const ps = await runtime.getWorktreePs(
-    WORKTREE_PS_LIMIT,
-    true,
-    false,
-    needsFullListing ? undefined : worktreeId
-  )
+  const scopedWorktreeId = needsFullListing ? undefined : worktreeId
+  const scopedRepoId = scopedWorktreeId ? splitWorktreeId(scopedWorktreeId)?.repoId : undefined
+  const activePolicies = scopedRepoId
+    ? [policies.get(scopedRepoId)].filter(Boolean)
+    : [...policies.values()]
+  // Backfill before getWorktreePs so active-workspace and live-agent blockers reflect post-backfill state.
+  if (activePolicies.some((policy) => policy && hasEnabledWorkspaceCleanupRule(policy.rules))) {
+    await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeId: scopedWorktreeId, signal })
+  }
+  const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, scopedWorktreeId)
   if (ps.truncated) {
     throw new Error('Could not list every workspace on this host.')
   }
@@ -228,27 +240,12 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       : args.withFolderSiblings && worktreeId !== undefined
         ? folderGroupOf(owned, worktreeId, membership.siblingsOf)
         : owned
-  const policies = new Map<string, ResolvedWorkspaceCleanupPolicy>()
-  for (const summary of summaries) {
-    if (!policies.has(summary.repoId)) {
-      policies.set(
-        summary.repoId,
-        resolveWorkspaceCleanupPolicy(
-          { workspaceCleanupPolicy: globalRules },
-          repos.get(summary.repoId)!
-        )
-      )
-    }
-  }
   const gitTargets = summaries
     .filter((summary) => {
       const rules = policies.get(summary.repoId)!.rules
       return needsGitEvidence(summary, rules, now)
     })
     .map((summary) => summary.worktreeId)
-  if (gitTargets.length > 0) {
-    await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: gitTargets, signal })
-  }
   const candidates = await scanTargets(store, runtime, gitTargets, signal)
   const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
   const scanned = new Set(gitTargets)

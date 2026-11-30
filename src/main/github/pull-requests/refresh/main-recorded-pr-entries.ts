@@ -45,7 +45,8 @@ export function keepMainRecordedPREntries(
   for (const [key, fetchedAt] of recorded) {
     const ours = current.pr[key]
     const theirs = incoming.pr[key]
-    if (ours?.fetchedAt !== fetchedAt || (theirs && theirs.fetchedAt >= fetchedAt)) {
+    // Retire only when replaced in main or superseded by a strictly newer renderer entry; an echo keeps protection against other stale windows.
+    if (ours?.fetchedAt !== fetchedAt || (theirs && theirs.fetchedAt > fetchedAt)) {
       recorded.delete(key)
       continue
     }

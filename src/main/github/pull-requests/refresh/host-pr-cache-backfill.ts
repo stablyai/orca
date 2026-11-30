@@ -1,7 +1,4 @@
 import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
-import { MAX_CACHE_ENTRIES } from '../../../../shared/github/cache/bounded-cache-entries'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
 import { getWorktreeGitHubPRUrl } from '../../../../shared/worktree/github-linked-item-url'
@@ -16,7 +13,10 @@ import {
   type HostPRReadRequest
 } from './host-pr-cache-recording'
 import {
+  eligibleHostPRBackfillNumber,
+  noteBoundedBackfillTime,
   readHostPRForBackfill,
+  waitBoundedBackfill,
   type HostPRBackfillRuntime,
   type HostPRBackfillWorktree
 } from './host-pr-cache-read'
@@ -45,6 +45,7 @@ export type HostPRCache = {
 
 type BackfillTarget = {
   attemptKey: string
+  cacheKey: string
   repo: Repo
   branch: string
   linkedPR: number
@@ -56,27 +57,15 @@ type BackfillTarget = {
 export const HOST_PR_BACKFILL_TTL_MS = 300_000
 const HOST_PR_BACKFILL_MAX_PER_RUN = 16
 const HOST_PR_BACKFILL_CONCURRENCY = 2
-const HOST_PR_BACKFILL_WAIT_BUDGET_MS = 10_000
 // Unawaited runs (worktree.ps) are throttled so a polling client adds no per-call work.
 const HOST_PR_BACKFILL_UNAWAITED_MIN_GAP_MS = 30_000
 
 const linkedPRAttemptKey = (cacheKey: string, linkedPR: number): string =>
   `${cacheKey}\0${linkedPR}`
 
-function noteBoundedTime(map: Map<string, number>, key: string, at: number): void {
-  map.delete(key)
-  map.set(key, at)
-  if (map.size > MAX_CACHE_ENTRIES) {
-    const oldest = map.keys().next().value
-    if (oldest !== undefined) {
-      map.delete(oldest)
-    }
-  }
-}
-
 export function createHostPRCache(deps: {
   store: HostPRCacheStore
-  listWorktrees: () => Promise<{
+  listWorktrees: (worktreeIds?: readonly string[]) => Promise<{
     worktrees: readonly HostPRBackfillWorktree[]
     repos: readonly Repo[]
   }>
@@ -97,11 +86,32 @@ export function createHostPRCache(deps: {
   const inFlight = new Map<string, Promise<void>>()
   let lastUnawaitedRunAt = -Infinity
 
+  const isFreshOrFinal = (cacheKey: string, attemptKey: string, linkedPR: number, at: number) => {
+    const entry = deps.store.getGitHubCache().pr[cacheKey]
+    // Only a cached answer for THIS linked PR counts as fresh or final; stale null or older PRs still refresh.
+    if (
+      entry?.data?.number === linkedPR &&
+      (entry.data.state === 'merged' || at - entry.fetchedAt < HOST_PR_BACKFILL_TTL_MS)
+    ) {
+      return true
+    }
+    const attempted = attemptedAt.get(attemptKey)
+    if (attempted !== undefined && at - attempted < HOST_PR_BACKFILL_TTL_MS) {
+      return true
+    }
+    const checked = checkedAt.get(attemptKey)
+    return checked !== undefined && at - checked < HOST_PR_BACKFILL_TTL_MS
+  }
+
   const selectTargets = async (
-    worktreeIds: ReadonlySet<string> | null
+    requestedWorktreeIds: readonly string[] | undefined,
+    signal: AbortSignal | undefined
   ): Promise<{ targets: BackfillTarget[]; pending: Promise<void>[] }> => {
-    const { worktrees, repos } = await deps.listWorktrees()
-    const cache = deps.store.getGitHubCache().pr
+    const { worktrees, repos } = await deps.listWorktrees(requestedWorktreeIds)
+    if (signal?.aborted) {
+      return { targets: [], pending: [] }
+    }
+    const worktreeIds = requestedWorktreeIds ? new Set(requestedWorktreeIds) : null
     const at = now()
     for (const times of [attemptedAt, checkedAt]) {
       for (const [key, time] of times) {
@@ -115,21 +125,11 @@ export function createHostPRCache(deps: {
     const seen = new Set<string>()
     const blockedWslByRepoPath = new Map<string, boolean>()
     for (const { worktree, repo } of withOwnerRepos(worktrees, repos)) {
-      if (targets.length >= HOST_PR_BACKFILL_MAX_PER_RUN) {
+      if (targets.length >= HOST_PR_BACKFILL_MAX_PER_RUN || signal?.aborted) {
         break
       }
-      const linkedPR = worktree.linkedPR
-      if (
-        !repo ||
-        isFolderRepo(repo) ||
-        !isRepoOnCatalogHost(repo) ||
-        worktree.isMainWorktree ||
-        worktree.isBare === true ||
-        typeof linkedPR !== 'number' ||
-        !Number.isSafeInteger(linkedPR) ||
-        linkedPR <= 0 ||
-        (worktreeIds && !worktreeIds.has(worktree.id))
-      ) {
+      const linkedPR = eligibleHostPRBackfillNumber(worktree, repo, worktreeIds)
+      if (!repo || linkedPR === null) {
         continue
       }
       const key = hostPRCacheKey(repo, worktree.branch)
@@ -146,15 +146,7 @@ export function createHostPRCache(deps: {
         pending.push(running)
         continue
       }
-      const entry = cache[key]
-      // Only a cached answer for THIS linked PR counts as fresh or final; stale null or older PRs still refresh.
-      if (
-        entry?.data?.number === linkedPR &&
-        (entry.data.state === 'merged' || at - entry.fetchedAt < HOST_PR_BACKFILL_TTL_MS)
-      ) {
-        continue
-      }
-      if (attemptedAt.has(attemptKey) || checkedAt.has(attemptKey)) {
+      if (isFreshOrFinal(key, attemptKey, linkedPR, at)) {
         continue
       }
       if (wslDistroForPath(repo.path)) {
@@ -170,6 +162,7 @@ export function createHostPRCache(deps: {
       const linkedPRUrl = getWorktreeGitHubPRUrl(worktree, linkedPR)
       targets.push({
         attemptKey,
+        cacheKey: key,
         repo,
         branch: worktree.branch,
         linkedPR,
@@ -186,7 +179,17 @@ export function createHostPRCache(deps: {
       // Cancel stops queued targets; a read already in flight finishes (the shared read takes no signal).
       while (next < targets.length && !signal?.aborted) {
         const target = targets[next++]
-        noteBoundedTime(attemptedAt, target.attemptKey, now())
+        // Recheck admission on dequeue so overlapping broad/targeted runs never duplicate a queued key.
+        const running = inFlight.get(target.attemptKey)
+        if (running) {
+          await running
+          continue
+        }
+        const at = now()
+        if (isFreshOrFinal(target.cacheKey, target.attemptKey, target.linkedPR, at)) {
+          continue
+        }
+        noteBoundedBackfillTime(attemptedAt, target.attemptKey, at)
         // The read's reply is recorded through `record`; a failure just waits out the TTL.
         const read = deps
           .readPR(
@@ -218,48 +221,40 @@ export function createHostPRCache(deps: {
       }
       const at = now()
       if (typeof request?.linkedPRNumber === 'number' && request.linkedPRNumber > 0) {
-        noteBoundedTime(checkedAt, linkedPRAttemptKey(key, request.linkedPRNumber), at)
+        noteBoundedBackfillTime(checkedAt, linkedPRAttemptKey(key, request.linkedPRNumber), at)
       }
       if ('kind' in outcome && outcome.kind === 'found') {
-        noteBoundedTime(checkedAt, linkedPRAttemptKey(key, outcome.pr.number), at)
+        noteBoundedBackfillTime(checkedAt, linkedPRAttemptKey(key, outcome.pr.number), at)
       }
     },
     async backfill(options = {}) {
+      if (options.signal?.aborted) {
+        return
+      }
       if (!options.wait) {
         if (now() - lastUnawaitedRunAt < HOST_PR_BACKFILL_UNAWAITED_MIN_GAP_MS) {
           return
         }
         lastUnawaitedRunAt = now()
       }
-      try {
-        const { targets, pending } = await selectTargets(
-          options.worktreeIds ? new Set(options.worktreeIds) : null
-        )
-        // In-flight reads always finish; an unawaited run has no signal, so up to 16 may finish after the reply.
-        const run = Promise.all([start(targets, options.signal), ...pending]).then(() => undefined)
-        if (options.wait) {
-          await waitBounded(run, options.signal)
+      const run = (async () => {
+        try {
+          const { targets, pending } = await selectTargets(options.worktreeIds, options.signal)
+          if (options.signal?.aborted) {
+            return
+          }
+          // In-flight reads always finish; an unawaited run has no signal, so up to 16 may finish after the reply.
+          await Promise.all([start(targets, options.signal), ...pending])
+        } catch (error) {
+          // The caller's own read must go on with whatever the cache holds.
+          console.warn('[orcad] PR cache backfill failed', error)
         }
-      } catch (error) {
-        // The caller's own read must go on with whatever the cache holds.
-        console.warn('[orcad] PR cache backfill failed', error)
+      })()
+      if (options.wait) {
+        await waitBoundedBackfill(run, options.signal)
       }
     }
   }
-}
-
-function waitBounded(run: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(done, HOST_PR_BACKFILL_WAIT_BUDGET_MS)
-    timer.unref?.()
-    signal?.addEventListener('abort', done, { once: true })
-    void run.then(done)
-    function done(): void {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', done)
-      resolve()
-    }
-  })
 }
 
 /** orcad only: served PR reads and on-demand backfill fill the cache no renderer writes here. */
@@ -269,7 +264,7 @@ export function installHostPRCache(
 ): void {
   runtime.hostPRCache = createHostPRCache({
     store,
-    listWorktrees: () => runtime.listHostPRCacheWorktrees(),
+    listWorktrees: (worktreeIds) => runtime.listHostPRCacheWorktrees(worktreeIds),
     // getRepoPRForBranch records its own outcome through runtime.hostPRCache.
     readPR: (repo, branch, linkedPR, head, signal, linkedPRUrl) =>
       readHostPRForBackfill(runtime, repo, branch, linkedPR, head, signal, linkedPRUrl)
