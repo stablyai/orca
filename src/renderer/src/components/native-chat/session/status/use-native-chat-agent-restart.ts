@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { canResumePaneAgent, restartPaneAgent } from '@/lib/agent-session/resume/pane-agent-restart'
 import type {
   PaneAgentRestartMode,
@@ -42,6 +42,7 @@ export function useNativeChatAgentRestart(args: {
 }): NativeChatAgentRestart {
   const { paneKey, agent, sessionId, transcriptPath, shownSessionId, exited, onRestored } = args
   const [phase, setPhase] = useState<NativeChatAgentRestartPhase>({ kind: 'idle' })
+  const operationRef = useRef(0)
   // A new exit starts without the last one's failure; a restart in flight rides through its own stop.
   const [seenExited, setSeenExited] = useState(exited)
   if (seenExited !== exited) {
@@ -70,28 +71,30 @@ export function useNativeChatAgentRestart(args: {
       // Why: the exit of the agent a resume replaced can move `sessionId` to that stopped one.
       const retried = phase.kind === 'failed' && mode === 'resume' ? phase.sessionId : undefined
       const target = retried ?? sessionId
-      const result = restartPaneAgent({
-        paneKey,
-        mode,
-        agent,
-        sessionId: target,
-        transcriptPath: retried && retried !== sessionId ? null : transcriptPath
-      })
-      if (!result.ok) {
-        setPhase({
-          kind: 'failed',
-          mode,
-          reason: result.reason,
-          ...(retried ? { sessionId: retried } : {})
-        })
-        return
-      }
+      const operation = ++operationRef.current
       // A named resume waits for its own session, exited or not; a fresh start takes any new one.
       setPhase(
         mode === 'resume' && target
           ? { kind: 'restarting', mode, sessionId: target }
           : { kind: 'restarting', mode }
       )
+      void restartPaneAgent({
+        paneKey,
+        mode,
+        agent,
+        sessionId: target,
+        transcriptPath: retried && retried !== sessionId ? null : transcriptPath
+      }).then((result) => {
+        // Only the newest request may report back.
+        if (!result.ok && operationRef.current === operation) {
+          setPhase({
+            kind: 'failed',
+            mode,
+            reason: result.reason,
+            ...(retried ? { sessionId: retried } : {})
+          })
+        }
+      })
     },
     [paneKey, agent, sessionId, transcriptPath, phase]
   )

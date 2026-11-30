@@ -8,7 +8,7 @@ import type {
 
 const PANE_AGENT_RESTART_TIMEOUT_MS = 15_000
 
-// The pane's window restarts it in place, as an account switch does, so a phone asks that window.
+// A window restarts a pane it has mounted, as an account switch does; any other pane the host restarts.
 export const TERMINAL_RESTART_AGENT_METHODS = [
   defineMethod({
     name: 'terminal.restartAgent',
@@ -19,29 +19,34 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
       if (!paneKey) {
         return { restart: { ok: false, reason: 'pane_unavailable' } }
       }
-      let windowId: number
+      const request = {
+        mode: params.mode,
+        agent: params.agent,
+        sessionId: params.sessionId,
+        transcriptPath: params.transcriptPath
+      }
+      let windowId: number | null = null
       try {
         windowId = runtime.getAuthoritativeWindowId()
       } catch {
-        return { restart: { ok: false, reason: 'pane_unavailable' } }
+        // A serve host has no window: it restarts the pane itself.
       }
-      const reply = await getRuntimeDesktopSurface().requestRenderer<PaneAgentRestartReply>(
-        windowId,
-        {
-          channel: 'terminal:requestPaneAgentRestart',
-          replyChannel: 'terminal:paneAgentRestartReply',
-          payload: {
-            paneKey,
-            mode: params.mode,
-            agent: params.agent,
-            sessionId: params.sessionId,
-            transcriptPath: params.transcriptPath
-          },
-          timeoutMs: PANE_AGENT_RESTART_TIMEOUT_MS,
-          timeoutMessage: 'Agent restart timed out'
+      if (windowId !== null) {
+        const reply = await getRuntimeDesktopSurface().requestRenderer<PaneAgentRestartReply>(
+          windowId,
+          {
+            channel: 'terminal:requestPaneAgentRestart',
+            replyChannel: 'terminal:paneAgentRestartReply',
+            payload: { paneKey, ...request },
+            timeoutMs: PANE_AGENT_RESTART_TIMEOUT_MS,
+            timeoutMessage: 'Agent restart timed out'
+          }
+        )
+        if (reply.result.ok || reply.result.reason !== 'pane_unavailable') {
+          return { restart: reply.result }
         }
-      )
-      return { restart: reply.result }
+      }
+      return { restart: await runtime.restartPaneAgentOnHost(params.terminal, request) }
     }
   })
 ]
