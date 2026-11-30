@@ -222,7 +222,8 @@ export class BotItemsReads extends BotItemsTables {
     return this.madeFacts(uids).origins
   }
 
-  /** Where each item's `made` event says it came from: its request, and the item `--from-item` named. */
+  /** Where each item's `made` event says it came from: its request, and the item `--from-item` named.
+   *  Seeks each item's first event on its own index, so later comments never grow the read. */
   private madeFacts(uids: readonly string[]): {
     origins: Record<string, BotItemOrigin>
     fromItems: Record<string, { uid: string }>
@@ -233,8 +234,8 @@ export class BotItemsReads extends BotItemsTables {
       .prepare(
         `SELECT item_uid, json_extract(data, '$.origin') AS origin,
            json_extract(data, '$.fromItem.uid') AS from_item FROM item_events
-          WHERE id IN (SELECT MIN(id) FROM item_events
-            WHERE item_uid IN (SELECT value FROM json_each(?)) GROUP BY item_uid)`
+          WHERE id IN (SELECT (SELECT id FROM item_events WHERE item_uid = named.value
+            ORDER BY id LIMIT 1) FROM json_each(?) AS named)`
       )
       .all(JSON.stringify(uids))) {
       const uid = text(row, 'item_uid')
