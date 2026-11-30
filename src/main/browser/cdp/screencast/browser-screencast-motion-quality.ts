@@ -34,7 +34,7 @@ export function createBrowserScreencastMotionQuality(deps: {
   const { options } = deps
   let full: BrowserScreencastFrameBudget = pickBudget(options)
   let lowered: Pick<BrowserScreencastFrameBudget, 'maxWidth' | 'maxHeight'> | null = null
-  let lastLiveFrameAt = 0
+  let lastLiveFrameAt: number | null = null
   let quietTimer: ReturnType<typeof setTimeout> | null = null
 
   const applyLowered = (): void => {
@@ -54,10 +54,11 @@ export function createBrowserScreencastMotionQuality(deps: {
     }
     quietTimer = setTimeout(() => {
       quietTimer = null
-      lowered = null
-      Object.assign(options, full)
-      deps.restartScreencast()
-      // The last frames the viewers got were the lowered ones.
+      if (lowered) {
+        lowered = null
+        Object.assign(options, full)
+        deps.restartScreencast()
+      }
       deps.sendSharpFrame()
     }, MOTION_QUIET_MS)
   }
@@ -65,27 +66,32 @@ export function createBrowserScreencastMotionQuality(deps: {
   return {
     noteLiveFrame: (imageSize) => {
       const now = Date.now()
-      const inMotion = now - lastLiveFrameAt < MOTION_FRAME_GAP_MS
+      const inMotion = lastLiveFrameAt !== null && now - lastLiveFrameAt < MOTION_FRAME_GAP_MS
       lastLiveFrameAt = now
       if (lowered) {
         armQuietTimer()
         return
       }
-      if (!inMotion || !imageSize || !deps.isBacklogged()) {
-        return
+      if (inMotion && imageSize && deps.isBacklogged()) {
+        lowered = {
+          maxWidth: Math.max(MOTION_MIN_WIDTH, Math.ceil(imageSize.width / 2)),
+          maxHeight: Math.max(MOTION_MIN_HEIGHT, Math.ceil(imageSize.height / 2))
+        }
+        applyLowered()
+        deps.restartScreencast()
       }
-      lowered = {
-        maxWidth: Math.max(MOTION_MIN_WIDTH, Math.ceil(imageSize.width / 2)),
-        maxHeight: Math.max(MOTION_MIN_HEIGHT, Math.ceil(imageSize.height / 2))
+      if (lowered || options.hd) {
+        armQuietTimer()
       }
-      applyLowered()
-      deps.restartScreencast()
-      armQuietTimer()
     },
     setFullBudget: (budget) => {
       full = pickBudget(budget)
       Object.assign(options, full)
       applyLowered()
+      if (!full.hd && !lowered && quietTimer) {
+        clearTimeout(quietTimer)
+        quietTimer = null
+      }
     },
     dispose: () => {
       if (quietTimer) {
@@ -102,6 +108,7 @@ function pickBudget(budget: BrowserScreencastFrameBudget): BrowserScreencastFram
     maxWidth: budget.maxWidth,
     maxHeight: budget.maxHeight,
     everyNthFrame: budget.everyNthFrame,
-    minFrameIntervalMs: budget.minFrameIntervalMs
+    minFrameIntervalMs: budget.minFrameIntervalMs,
+    hd: budget.hd
   }
 }

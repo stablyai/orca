@@ -15,6 +15,7 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.typedarray.Uint8Array
 import java.io.File
 
 class OrcaMobileWebShellModule : Module() {
@@ -60,8 +61,22 @@ class OrcaMobileWebShellModule : Module() {
       discardSpare()
     }
 
-    // Page builds live in filesDir: "Clear cache", cleaner apps and low storage empty cacheDir, which cost a full
-    // download on the next open. allowBackup false and the device-transfer rules keep them on this phone.
+    Function("storeScreencastFrame") {
+        session: String, stream: String, seq: Double, format: String, bytes: Uint8Array ->
+      val sequence = seq.toLong()
+      if (sequence !in 0..0xffffffffL || sequence.toDouble() != seq) null
+      else MobileWebShellScreencastFrames.shared.store(
+        session, stream, sequence, format, bytes.byteLength
+      ) {
+        ByteArray(bytes.byteLength).also { bytes.read(it, 0, it.size) }
+      }
+    }
+
+    Function("clearScreencastFrames") { session: String, stream: String ->
+      MobileWebShellScreencastFrames.shared.clear(session, stream)
+    }
+
+    // Page builds live in filesDir so clearing cache does not force a download.
     Function("generationStoreDirectory") { name: String ->
       val filesDir = appContext.reactContext?.filesDir ?: throw Exceptions.ReactContextLost()
       val directory = File(filesDir, name)

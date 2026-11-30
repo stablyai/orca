@@ -1,4 +1,5 @@
 import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
+import type { NativeScreencastFrames } from '../bridge/screencast/bridge-screencast-frame-url'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalKeyId,
@@ -64,6 +65,7 @@ export type BridgeHostDiagnostic =
     }
 
 export type BridgeHostOptions = {
+  screencastFrames?: NativeScreencastFrames
   client: RpcClient
   // Resolution proves native handoff, never page receipt; reject when no view can accept it.
   post: (json: string) => Promise<void>

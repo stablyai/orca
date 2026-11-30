@@ -12,7 +12,8 @@ export function mergeBrowserScreencastFrameBudgets(
           maxWidth: Math.min(merged.maxWidth, budget.maxWidth),
           maxHeight: Math.min(merged.maxHeight, budget.maxHeight),
           everyNthFrame: Math.min(merged.everyNthFrame, budget.everyNthFrame),
-          minFrameIntervalMs: Math.max(merged.minFrameIntervalMs, budget.minFrameIntervalMs)
+          minFrameIntervalMs: Math.max(merged.minFrameIntervalMs, budget.minFrameIntervalMs),
+          hd: merged.hd === true && budget.hd === true
         }
       : { ...budget }
   }
@@ -28,6 +29,7 @@ export function browserScreencastFrameBudgetsEqual(
     a.maxWidth === b.maxWidth &&
     a.maxHeight === b.maxHeight &&
     a.everyNthFrame === b.everyNthFrame &&
-    a.minFrameIntervalMs === b.minFrameIntervalMs
+    a.minFrameIntervalMs === b.minFrameIntervalMs &&
+    Boolean(a.hd) === Boolean(b.hd)
   )
 }

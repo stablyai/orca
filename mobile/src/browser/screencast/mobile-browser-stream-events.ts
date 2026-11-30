@@ -18,19 +18,63 @@ export type BrowserDialogState = {
   pending?: number
 }
 
-export type ScreencastEvent = {
-  type?: string
+type ScreencastEvent = {
+  type: string
   message?: string
   error?: { message?: string }
   dialogType?: string
   defaultPromptText?: string
   origin?: string | null
-  tab?: { url?: string; title?: string; canGoBack?: boolean; canGoForward?: boolean }
+  tab?: { url?: string }
+}
+
+export function readScreencastEvent(payload: unknown): ScreencastEvent | null {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !('type' in payload) ||
+    typeof payload.type !== 'string'
+  ) {
+    return null
+  }
+  const event: ScreencastEvent = { type: payload.type }
+  if (
+    'tab' in payload &&
+    payload.tab &&
+    typeof payload.tab === 'object' &&
+    'url' in payload.tab &&
+    typeof payload.tab.url === 'string'
+  ) {
+    event.tab = { url: payload.tab.url }
+  }
+  if (
+    'error' in payload &&
+    payload.error &&
+    typeof payload.error === 'object' &&
+    'message' in payload.error &&
+    typeof payload.error.message === 'string'
+  ) {
+    event.error = { message: payload.error.message }
+  }
+  if ('message' in payload && typeof payload.message === 'string') {
+    event.message = payload.message
+  }
+  if ('dialogType' in payload && typeof payload.dialogType === 'string') {
+    event.dialogType = payload.dialogType
+  }
+  if ('defaultPromptText' in payload && typeof payload.defaultPromptText === 'string') {
+    event.defaultPromptText = payload.defaultPromptText
+  }
+  if ('origin' in payload && typeof payload.origin === 'string') {
+    event.origin = payload.origin
+  }
+  return event
 }
 
 type HandleScreencastEventArgs = {
   busyRef: { current: boolean }
   clearStartupTimer: () => void
+  waitForDecodedFrame: boolean
   event: ScreencastEvent
   lastZoomResetUrlRef: { current: string }
   resetBrowserZoomState: () => void
@@ -55,12 +99,13 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
   } = args
 
   if (event.type === 'ready') {
-    clearStartupTimer()
-    // A stream that answers after the startup timeout is live after all.
-    setStreamStopped(null)
-    if (busyRef.current) {
-      busyRef.current = false
-      setBusy(false)
+    if (!args.waitForDecodedFrame) {
+      clearStartupTimer()
+      setStreamStopped(null)
+      if (busyRef.current) {
+        busyRef.current = false
+        setBusy(false)
+      }
     }
     if (typeof event.tab?.url === 'string') {
       setAddressValue(displayBrowserUrl(event.tab.url))
@@ -105,24 +150,5 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
     if (shouldSurfaceBrowserError(message)) {
       setStreamStopped(message)
     }
-  }
-}
-
-export function readScreencastReady(
-  payload: unknown
-): { subscriptionId: string; frameAck: unknown } | null {
-  if (
-    typeof payload !== 'object' ||
-    payload === null ||
-    !('type' in payload) ||
-    payload.type !== 'ready' ||
-    !('subscriptionId' in payload) ||
-    typeof payload.subscriptionId !== 'string'
-  ) {
-    return null
-  }
-  return {
-    subscriptionId: payload.subscriptionId,
-    frameAck: 'frameAck' in payload ? payload.frameAck : undefined
   }
 }

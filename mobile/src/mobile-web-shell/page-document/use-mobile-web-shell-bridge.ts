@@ -33,6 +33,8 @@ import type { PageStorageForInit } from '../page-storage/page-storage-keys'
 import { createPageFramesWithoutHost } from './page-frames-without-host'
 import { recomputeOn } from '../../hooks/recompute-on'
 
+import { nativeScreencastFrames } from '../../../modules/orca-mobile-web-shell/src/screencast-frames'
+
 class BridgeViewGoneError extends Error {
   constructor() {
     super('the shell view for this session is not mounted')
@@ -156,11 +158,13 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       return
     }
     const latest = argsRef.current
+    const screencastFrames = nativeScreencastFrames(sessionId)
     // Read callbacks from the current committed ref; captured render closures would outlive their screen state.
     const host = createBridgeHost({
       client,
       buildId,
       sessionId,
+      screencastFrames,
       route: latest.route,
       safeAreaInsets: latest.safeAreaInsets,
       keyboardInset: latest.keyboardInset,

@@ -1,6 +1,9 @@
 import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
-import type { Debugger, WebContents } from 'electron'
+import { nativeImage, type Debugger, type WebContents } from 'electron'
+import { BROWSER_SCREENCAST_STILL_QUALITY } from '../../../../shared/browser/screencast/browser-screencast-hd'
+import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import { encodeScreencastCapture, fitScreencastImageBytes } from './browser-screencast-image-budget'
 import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import {
@@ -11,12 +14,13 @@ import type {
   BrowserScreencastOptions,
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
-import { positiveInteger, scaleSnapshotToFit } from './browser-screencast-viewport-fit'
+import { positiveInteger } from './browser-screencast-viewport-fit'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 
 // Bound capture time so queued viewport updates and stop can proceed.
 const SNAPSHOT_CAPTURE_TIMEOUT_MS = 10_000
+const SHARP_CAPTURE_TIMEOUT_MS = 1_200
 
 type BrowserScreencastSnapshotCaptureDeps = {
   webContents: WebContents
@@ -27,6 +31,7 @@ type BrowserScreencastSnapshotCaptureDeps = {
   // Stop must not wait out a capturePage a non-drawing guest leaves pending; its result is stale anyway.
   stopSignal: AbortSignal
   getSeq: () => number
+  readZoomFactor: () => number
   queueFrame: (frame: PendingScreencastFrame) => void
   applyDeviceMetricsOverride: () => Promise<void>
   /** One capture at a time per page: clipped CDP captures swap the page's emulation while they run. */
@@ -36,7 +41,11 @@ type BrowserScreencastSnapshotCaptureDeps = {
 export type BrowserScreencastSnapshotCapture = {
   emitSnapshotFrame: (initialOnly: boolean, generation?: number) => Promise<void>
   /** A capture that a newer live frame makes stale, so it never replaces one. */
-  emitStillFrame: () => Promise<void>
+  emitStillFrame: (
+    generation: number,
+    liveMetadata?: BrowserScreencastFrameMetadata
+  ) => Promise<void>
+  getGeneration: () => number
   scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
   bumpGeneration: () => void
@@ -50,6 +59,7 @@ export function createBrowserScreencastSnapshotCapture(
   const { holdPaint } = options
 
   let snapshotGeneration = 0
+  let sharpCapturePending = false
   let navigationCaptureTimer: ReturnType<typeof setTimeout> | null = null
   let navigationCaptureGeneration: number | null = null
 
@@ -93,45 +103,69 @@ export function createBrowserScreencastSnapshotCapture(
   const emitSnapshotFrame = (initialOnly: boolean, generation?: number): Promise<void> =>
     deps.runExclusive(() => captureSnapshotFrame(initialOnly, generation))
 
-  const captureSnapshotFrame = async (initialOnly: boolean, generation?: number): Promise<void> => {
-    if (isSnapshotStale(initialOnly, generation)) {
+  const captureSnapshotFrame = async (
+    initialOnly: boolean,
+    generation = snapshotGeneration,
+    still?: { liveMetadata?: BrowserScreencastFrameMetadata }
+  ): Promise<void> => {
+    const sharpen = still !== undefined && options.hd === true
+    if (isSnapshotStale(initialOnly, generation) || (sharpen && sharpCapturePending)) {
       return
     }
     try {
-      const viewportWidth = positiveInteger(options.viewportWidth)
-      const viewportHeight = positiveInteger(options.viewportHeight)
-      let image: Uint8Array | null = null
-      await applyDeviceMetricsOverride()
-      if (isSnapshotStale(initialOnly, generation)) {
+      if (!sharpen) {
+        await applyDeviceMetricsOverride()
+      }
+      const zoomFactor = deps.readZoomFactor()
+      const isStale = (): boolean =>
+        isSnapshotStale(initialOnly, generation) || deps.readZoomFactor() !== zoomFactor
+      if (isStale() || (still?.liveMetadata && still.liveMetadata.zoomFactor !== zoomFactor)) {
         return
       }
-      if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
+      const viewportWidth = positiveInteger(options.viewportWidth)
+      const viewportHeight = positiveInteger(options.viewportHeight)
+      const quality = sharpen
+        ? Math.max(options.quality, BROWSER_SCREENCAST_STILL_QUALITY)
+        : options.quality
+      let image: Uint8Array | null = null
+      let sourceSize: { width: number; height: number } | null = null
+      if (
+        (options.hd || (viewportWidth && viewportHeight)) &&
+        typeof webContents.capturePage === 'function'
+      ) {
         try {
           // Prefer capturePage to avoid CDP tiling; stopped compositing can leave it pending.
-          const nativeImage = await withTimeout(
-            waitForPromiseWithSignal(
-              holdPaintUntilSettled(holdPaint, () =>
-                captureOffscreenPage(webContents, () =>
-                  webContents.capturePage({
+          const pending = holdPaintUntilSettled(holdPaint, () =>
+            captureOffscreenPage(webContents, () =>
+              viewportWidth && viewportHeight
+                ? webContents.capturePage({
                     x: 0,
                     y: 0,
                     width: viewportWidth,
                     height: viewportHeight
                   })
-                )
-              ),
-              stopSignal
-            ),
-            SNAPSHOT_CAPTURE_TIMEOUT_MS,
+                : webContents.capturePage()
+            )
+          )
+          if (sharpen) {
+            // A timed-out capture can still be waiting for Chromium to repaint.
+            sharpCapturePending = true
+            const release = () => {
+              sharpCapturePending = false
+            }
+            void pending.then(release, release)
+          }
+          const captured = await withTimeout(
+            waitForPromiseWithSignal(pending, stopSignal),
+            sharpen ? SHARP_CAPTURE_TIMEOUT_MS : SNAPSHOT_CAPTURE_TIMEOUT_MS,
             null
           )
-          if (isSnapshotStale(initialOnly, generation)) {
+          if (isStale() || (sharpen && !captured)) {
             return
           }
-          if (nativeImage) {
-            const capture = scaleSnapshotToFit(nativeImage, options)
-            const buffer =
-              options.format === 'png' ? capture.toPNG() : capture.toJPEG(options.quality)
+          if (captured) {
+            sourceSize = captured.getSize()
+            const buffer = encodeScreencastCapture(captured, options, quality)
             if (buffer.byteLength > 0) {
               // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
               image =
@@ -143,9 +177,12 @@ export function createBrowserScreencastSnapshotCapture(
         }
       }
       if (!image) {
+        if (sharpen || isStale()) {
+          return
+        }
         const screenshotParams = {
           format: options.format,
-          ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
+          ...(options.format === 'jpeg' ? { quality } : {}),
           ...(viewportWidth && viewportHeight
             ? {
                 // Keep fallback frames in the live viewport's coordinate space under mobile emulation and DPR.
@@ -168,7 +205,7 @@ export function createBrowserScreencastSnapshotCapture(
             )
           )
         )
-        if (isSnapshotStale(initialOnly, generation)) {
+        if (isStale()) {
           return
         }
         const payload =
@@ -178,22 +215,34 @@ export function createBrowserScreencastSnapshotCapture(
           return
         }
         const decoded = Buffer.from(data, 'base64')
-        image = decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
+        sourceSize = readBrowserScreencastImageSize(decoded, options.format)
+        const bytes =
+          options.hd &&
+          sourceSize &&
+          (sourceSize.width > options.maxWidth || sourceSize.height > options.maxHeight)
+            ? encodeScreencastCapture(nativeImage.createFromBuffer(decoded), options, quality)
+            : options.hd
+              ? fitScreencastImageBytes(decoded, options)
+              : decoded
+        image = bytes.buffer.byteLength === bytes.byteLength ? bytes : new Uint8Array(bytes)
       }
-      if (isSnapshotStale(initialOnly, generation)) {
+      if (isStale() || image.byteLength === 0) {
         return
       }
       const imageSize = readBrowserScreencastImageSize(image, options.format)
-      const baseMetadata =
+      const deviceSize =
         viewportWidth && viewportHeight
-          ? { deviceWidth: viewportWidth, deviceHeight: viewportHeight }
-          : imageSize
-            ? { deviceWidth: imageSize.width, deviceHeight: imageSize.height }
-            : {}
+          ? { width: viewportWidth, height: viewportHeight }
+          : (sourceSize ?? imageSize)
+      const baseMetadata = still?.liveMetadata ?? {
+        deviceWidth: deviceSize?.width,
+        deviceHeight: deviceSize?.height
+      }
       queueFrame({
         // Include dimensions so mobile clients do not stretch static-page fallback frames.
         metadata: {
           ...baseMetadata,
+          zoomFactor,
           ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {})
         },
         image
@@ -205,7 +254,9 @@ export function createBrowserScreencastSnapshotCapture(
 
   return {
     emitSnapshotFrame,
-    emitStillFrame: () => emitSnapshotFrame(false, ++snapshotGeneration),
+    emitStillFrame: (generation, liveMetadata) =>
+      deps.runExclusive(() => captureSnapshotFrame(false, generation, { liveMetadata })),
+    getGeneration: () => snapshotGeneration,
     scheduleNavigationFrameCapture,
     clearNavigationCaptureTimer,
     bumpGeneration: () => {

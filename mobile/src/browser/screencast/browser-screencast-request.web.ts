@@ -70,14 +70,16 @@ export function budgetedMobileViewDeviceScaleFactor(layout: BrowserStreamLayout 
 export function buildMobileBrowserScreencastRequest(
   layout: BrowserStreamLayout | null,
   pixelRatio: number,
-  viewMode: MobileBrowserViewMode = 'web'
+  viewMode: MobileBrowserViewMode = 'web',
+  hd = false
 ): MobileBrowserScreencastRequest | null {
   return assembleMobileBrowserScreencastRequest(
     layout,
     pixelRatio,
     viewMode,
-    viewMode === 'mobile'
+    viewMode === 'mobile' && !hd
       ? budgetedMobileViewDeviceScaleFactor(layout)
-      : MOBILE_VIEW_DEVICE_SCALE_FACTOR
+      : MOBILE_VIEW_DEVICE_SCALE_FACTOR,
+    hd
   )
 }

@@ -80,6 +80,7 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
   /// Main-thread live-task set prevents stopped-task delivery’s uncatchable Objective-C exception.
   private var liveTasks: Set<ObjectIdentifier> = []
 
+  let screencastOwner = UUID()
   var sessionId: String?
   var generation: MobileWebShellGeneration?
 
@@ -94,6 +95,24 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
       let path = MobileWebShellOrigin.resolveRequestPath(parts, sessionId: sessionId)
     else {
       fail(urlSchemeTask, key)
+      return
+    }
+    if path.hasPrefix(MobileWebShellScreencastFrames.pathPrefix) {
+      guard let token = MobileWebShellScreencastFrames.token(forPath: path, url: url, session: sessionId),
+        let image = MobileWebShellScreencastFrames.shared.image(
+          session: sessionId, owner: screencastOwner, token: token
+        ),
+        let response = Self.makeResponse(
+          url: url, contentType: image.contentType, byteCount: image.bytes.count, path: path
+        )
+      else {
+        fail(urlSchemeTask, key)
+        return
+      }
+      liveTasks.remove(key)
+      urlSchemeTask.didReceive(response)
+      urlSchemeTask.didReceive(image.bytes)
+      urlSchemeTask.didFinish()
       return
     }
     if path == MobileWebShellChatVisualFrame.path {
@@ -272,6 +291,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
   }
 
   deinit {
+    MobileWebShellScreencastFrames.shared.retire(owner: schemeHandler.screencastOwner)
     for observer in windowObservers {
       NotificationCenter.default.removeObserver(observer)
     }
@@ -386,9 +406,13 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
       originHost: origin.host
     )
     guard
-      MobileWebShellBridge.accepts(source, sessionId: appliedSessionId ?? ""),
+      let session = appliedSessionId,
+      MobileWebShellBridge.accepts(source, sessionId: session),
       bridgeGate.accepts(byteCount: json.utf8.count)
     else { return }
+    if bridgeTarget.frame == nil {
+      MobileWebShellScreencastFrames.shared.activate(session: session, owner: schemeHandler.screencastOwner)
+    }
     bridgeTarget.arm(frame: message.frameInfo, originHost: origin.host)
     sink?.documentBridgeMessage(json)
   }
@@ -396,6 +420,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
   /// Anything that ends the document the page spoke from ends the only target native has.
   private func clearBridgeTarget() {
     bridgeTarget.clear()
+    MobileWebShellScreencastFrames.shared.retire(owner: schemeHandler.screencastOwner)
   }
 
   /// Reject posts without a live committed frame that spoke; resolve only after page execution so host requests cannot hang.

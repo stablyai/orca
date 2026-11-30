@@ -15,6 +15,7 @@ export type BrowserScreencastOptions = {
   mobile?: boolean
   everyNthFrame: number
   minFrameIntervalMs: number
+  hd?: boolean
   onFrame: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
   /** True while a viewer holds frames its link cannot take yet; lowers quality during motion. */
   isViewerBacklogged?: () => boolean
@@ -32,7 +33,7 @@ export type BrowserScreencastViewport = Pick<
 
 export type BrowserScreencastFrameBudget = Pick<
   BrowserScreencastOptions,
-  'quality' | 'maxWidth' | 'maxHeight' | 'everyNthFrame' | 'minFrameIntervalMs'
+  'quality' | 'maxWidth' | 'maxHeight' | 'everyNthFrame' | 'minFrameIntervalMs' | 'hd'
 >
 
 export type BrowserScreencastLaneViewers = Pick<

@@ -3,6 +3,7 @@ import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import { isBridgeNativeMethod } from '../bridge/native-capabilities/bridge-native-verbs'
 import { substituteBridgePageClientIdentity } from '../bridge/client-state/bridge-page-client-identity'
 import { bridgeBinaryLaneVerdict } from '../bridge/screencast/bridge-screencast-grant'
+import { BRIDGE_SCREENCAST_FRAME_URL_GRANT } from '../bridge/screencast/bridge-screencast-frame-url'
 import {
   BridgeCapExceededError,
   BridgeNativeVerbRefusedError
@@ -62,7 +63,10 @@ export function createBridgeHostStreamFrames(deps: {
           message.method,
           substituteBridgePageClientIdentity(message.params, readClientIdentity()),
           lane === 'serve',
-          message.envelope
+          message.envelope,
+          message.method === 'browser.screencast' &&
+            message.wantsScreencastFrameUrl === true &&
+            granted.includes(BRIDGE_SCREENCAST_FRAME_URL_GRANT)
         )
       } catch (error) {
         sendError(id, error)

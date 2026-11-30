@@ -7,6 +7,8 @@ import {
   type BridgeBinaryEvent
 } from '../screencast/bridge-screencast-binary'
 
+import { BRIDGE_SCREENCAST_FRAME_URL_GRANT } from '../screencast/bridge-screencast-frame-url'
+
 type BridgeEventMessage = Extract<BridgeHostMessage, { type: 'event' }>
 
 export type BridgeStreamEndReason = Extract<BridgeHostMessage, { type: 'end' }>['reason']
@@ -32,6 +34,7 @@ type OpenStream = {
 
 type SubscriptionsOptions = {
   send: (frame: BridgeClientMessage) => boolean
+  hasGrant: (name: string) => boolean
   onDroppedBinaryFrame: () => void
 }
 
@@ -58,6 +61,10 @@ export class BridgeClientSubscriptions {
     envelope?: RpcEnvelopeFields
   ): boolean {
     this.streams.set(id, { onData, onBinaryFrame, lastSeq: 0, unackedFrames: 0, unackedBytes: 0 })
+    const wantsScreencastFrameUrl =
+      method === 'browser.screencast' &&
+      onBinaryFrame !== undefined &&
+      this.options.hasGrant(BRIDGE_SCREENCAST_FRAME_URL_GRANT)
     const sent = this.options.send({
       v: BRIDGE_PROTOCOL_VERSION,
       type: 'subscribe',
@@ -66,6 +73,7 @@ export class BridgeClientSubscriptions {
       params,
       // Request binary only with a listener so native encoding is never spent on frames the page drops.
       ...(onBinaryFrame === undefined ? {} : { wantsBinary: true }),
+      ...(wantsScreencastFrameUrl ? { wantsScreencastFrameUrl: true } : {}),
       ...(envelope === undefined ? {} : { envelope })
     })
     if (sent) {
@@ -145,12 +153,7 @@ export class BridgeClientSubscriptions {
       this.options.onDroppedBinaryFrame()
       return
     }
-    const frame = decodeBridgeScreencastFrame(binary)
-    if (frame === null) {
-      this.options.onDroppedBinaryFrame()
-      return
-    }
-    onBinaryFrame(frame)
+    onBinaryFrame(decodeBridgeScreencastFrame(binary))
   }
 
   private ackIfDue(id: string, stream: OpenStream): void {

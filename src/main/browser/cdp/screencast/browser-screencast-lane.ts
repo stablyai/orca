@@ -90,6 +90,7 @@ export function createBrowserScreencastLane(
     isStopping,
     stopSignal: AbortSignal.any([deps.streamStopSignal, stopRequested.signal]),
     getSeq: framePacer.getSeq,
+    readZoomFactor: deps.readZoomFactor,
     queueFrame: framePacer.queueFrame,
     applyDeviceMetricsOverride: deps.applyDeviceMetricsOverride,
     runExclusive: deps.runExclusiveCapture
@@ -100,25 +101,40 @@ export function createBrowserScreencastLane(
         await startScreencast()
       }
     })
+  const scheduleNavigationFrameCapture = (reason?: 'navigation' | 'viewport-recovery'): void => {
+    framePacer.clearPending(true)
+    snapshotCapture.scheduleNavigationFrameCapture(reason)
+  }
+  let lastLive: { generation: number; metadata: BrowserScreencastFrameMetadata } | undefined
   const motionQuality = createBrowserScreencastMotionQuality({
     options,
     isBacklogged: () => options.isViewerBacklogged?.() === true,
     restartScreencast: () => void restartScreencast().catch(() => {}),
-    sendSharpFrame: () => void enqueue(() => snapshotCapture.emitStillFrame())
+    sendSharpFrame: () => {
+      const live = lastLive
+      if (live?.generation === snapshotCapture.getGeneration()) {
+        const capture = options.hd
+          ? snapshotCapture.emitStillFrame(live.generation, live.metadata)
+          : enqueue(() => snapshotCapture.emitStillFrame(live.generation))
+        void capture.catch(() => {})
+      }
+    }
   })
   const handleFrame = createBrowserScreencastFrameHandler({
     options,
     isClosed,
     isStopping,
     queueFrame: (frame) => {
-      const { imageWidth, imageHeight } = frame.metadata
+      const metadata = { ...frame.metadata, zoomFactor: deps.readZoomFactor() }
+      lastLive = { generation: snapshotCapture.getGeneration(), metadata }
+      const { imageWidth, imageHeight } = metadata
       motionQuality.noteLiveFrame(
         imageWidth && imageHeight ? { width: imageWidth, height: imageHeight } : null
       )
-      framePacer.queueFrame(frame)
+      framePacer.queueFrame({ ...frame, metadata })
     },
     ackScreencastFrame: framePacer.ackFrame,
-    scheduleNavigationFrameCapture: snapshotCapture.scheduleNavigationFrameCapture,
+    scheduleNavigationFrameCapture,
     clearNavigationCaptureTimer: snapshotCapture.clearNavigationCaptureTimer,
     bumpSnapshotGeneration: snapshotCapture.bumpGeneration,
     observeGuestViewSize: deps.observeGuestViewSize
@@ -141,6 +157,8 @@ export function createBrowserScreencastLane(
         if (isClosed() || isStopping()) {
           return
         }
+        snapshotCapture.bumpGeneration()
+        framePacer.clearPending(true)
         motionQuality.setFullBudget(budget)
         // Chromium needs a restart for frame caps; the pacer reads its interval live.
         await startScreencast()
@@ -175,11 +193,12 @@ export function createBrowserScreencastLane(
       void enqueue(() => snapshotCapture.emitSnapshotFrame(true))
     },
     handleFrame,
-    scheduleNavigationFrameCapture: () => snapshotCapture.scheduleNavigationFrameCapture(),
+    scheduleNavigationFrameCapture,
     reemulate: async () => {
       if (isClosed() || isStopping()) {
         return
       }
+      lastLive = undefined
       snapshotCapture.bumpGeneration()
       snapshotCapture.clearNavigationCaptureTimer()
       framePacer.clearPending(true)
@@ -187,6 +206,15 @@ export function createBrowserScreencastLane(
       await snapshotCapture.emitSnapshotFrame(false)
     },
     setViewport: (viewport) => {
+      if (
+        options.viewportWidth !== viewport.viewportWidth ||
+        options.viewportHeight !== viewport.viewportHeight ||
+        options.deviceScaleFactor !== viewport.deviceScaleFactor ||
+        options.mobile !== viewport.mobile
+      ) {
+        snapshotCapture.bumpGeneration()
+        framePacer.clearPending(true)
+      }
       Object.assign(options, viewport)
     },
     getSeq: framePacer.getSeq,

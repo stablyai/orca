@@ -6,16 +6,16 @@ import { createNativeVerbServer } from '../native-capabilities/bridge-host-nativ
 import { BridgeHostRequests } from './bridge-host-requests'
 import { BridgeHostSubscriptions } from '../host-streams/bridge-host-subscriptions'
 import { createBridgeHostStreamFrames } from '../host-streams/bridge-host-stream-frames'
-import {
-  BRIDGE_PROTOCOL_VERSION,
-  BRIDGE_SHELL_GRANTS
-} from '../bridge/protocol/bridge-frame-fields'
+import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
 import {
   readBridgeClientMessage,
   type BridgeClientMessage
 } from '../bridge/protocol/bridge-envelope'
 import { BridgePageRouteGrantsSchema } from '../bridge/protocol/bridge-page-route-grants'
-import { createBridgeInitFrame } from '../bridge/protocol/bridge-init-frame'
+import {
+  createBridgeInitFrame,
+  resolveBridgeNativeGrants
+} from '../bridge/protocol/bridge-init-frame'
 import { createBridgeHostReplySender } from './bridge-host-reply-sender'
 import { createBridgeHostFrames } from './bridge-host-frames'
 import { createBridgeHostBack } from './bridge-host-back'
@@ -28,8 +28,8 @@ import type { BridgeHost, BridgeHostOptions } from './bridge-host-contract'
 
 // Bind the host structurally to one RPC client; the protocol lets pages name no other host. Native origin checks reject expired sessions, and init caps are enforced here.
 export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
-  const { client, buildId, sessionId, pageRoutes, host } = options
-  const granted: readonly string[] = [...BRIDGE_SHELL_GRANTS, ...options.routeGrants]
+  const { client, buildId, sessionId, pageRoutes, host, screencastFrames } = options
+  const granted = resolveBridgeNativeGrants(options.routeGrants, Boolean(screencastFrames))
   // Validate manifest pairs like the route: a pair refused by the page would invalidate the entire init.
   const parsedRouteGrants =
     options.pageRouteGrants === undefined
@@ -78,6 +78,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const subscriptions = new BridgeHostSubscriptions({
     client,
     holdReplay: verdict.holdReplay,
+    screencastFrames,
     post: sendJson,
     onBinaryFrameDropped: ({ id, bytes, droppedOnStream }) => {
       options.onDiagnostic?.({ kind: 'binary-frame-dropped', id, bytes, dropped: droppedOnStream })

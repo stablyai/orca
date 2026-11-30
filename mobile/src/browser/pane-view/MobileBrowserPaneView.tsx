@@ -1,7 +1,6 @@
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import {
   ActivityIndicator,
-  Image,
   Text,
   TextInput,
   View,
@@ -24,6 +23,7 @@ import { useMobileBrowserPageMenu } from './use-mobile-browser-page-menu'
 import { useMobileBrowserLiveTyping } from '../page-interaction/use-mobile-browser-live-typing'
 import type { MobileBrowserPageInput } from '../page-interaction/use-mobile-browser-page-input-queue'
 import { mobileBrowserPaneStylesSheet as stylesSheet } from './mobile-browser-pane-styles'
+import { BrowserFrameImage } from '../screencast/browser-frame-image'
 import type { BrowserFrameLayerBinding } from '../screencast/browser-frame-pacer'
 import type {
   BrowserFrameGeometry,
@@ -175,82 +175,53 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
       >
         {renderedFrameSource ? (
           <View style={styles.browserImageHost}>
-            {frameGeometry ? (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.browserZoomOffset,
+                frameGeometry
+                  ? {
+                      width: frameGeometry.renderedWidth,
+                      height: frameGeometry.renderedHeight,
+                      transform: [{ translateX: zoom.offsetX }, { translateY: zoom.offsetY }]
+                    }
+                  : styles.browserImageFill
+              ]}
+            >
               <View
-                pointerEvents="none"
                 style={[
-                  styles.browserZoomOffset,
-                  {
+                  styles.browserFrameBox,
+                  frameGeometry ? { transform: [{ scale: zoom.scale }] } : styles.browserImageFill,
+                  frameGeometry && {
                     width: frameGeometry.renderedWidth,
-                    height: frameGeometry.renderedHeight,
-                    transform: [{ translateX: zoom.offsetX }, { translateY: zoom.offsetY }]
+                    height: frameGeometry.renderedHeight
                   }
                 ]}
               >
-                <View
-                  style={[
-                    styles.browserFrameBox,
-                    {
-                      width: frameGeometry.renderedWidth,
-                      height: frameGeometry.renderedHeight,
-                      transform: [{ scale: zoom.scale }]
+                {([0, 1] as const).map((layer) => (
+                  <View
+                    key={layer}
+                    ref={frameLayers[layer].attachView}
+                    pointerEvents="none"
+                    style={
+                      layer === 0
+                        ? styles.browserImageLayer
+                        : [styles.browserImageLayer, styles.browserImageLayerHidden]
                     }
-                  ]}
-                >
-                  {([0, 1] as const).map((layer) => (
-                    <View
-                      key={layer}
-                      ref={frameLayers[layer].attachView}
-                      pointerEvents="none"
-                      style={
-                        layer === 0
-                          ? styles.browserImageLayer
-                          : [styles.browserImageLayer, styles.browserImageLayerHidden]
-                      }
-                    >
-                      <Image
-                        ref={frameLayers[layer].attachImage}
-                        source={renderedFrameSource}
-                        resizeMode="stretch"
-                        fadeDuration={0}
-                        onLoad={frameLayers[layer].onLoad}
-                        onError={frameLayers[layer].onError}
-                        style={[
-                          styles.browserImage,
-                          {
-                            width: frameGeometry.renderedWidth,
-                            height: frameGeometry.renderedHeight
-                          }
-                        ]}
-                      />
-                    </View>
-                  ))}
-                </View>
+                  >
+                    <BrowserFrameImage
+                      ref={frameLayers[layer].attachImage}
+                      source={renderedFrameSource}
+                      resizeMode={frameGeometry ? 'stretch' : 'contain'}
+                      fadeDuration={0}
+                      onLoad={frameLayers[layer].onLoad}
+                      onError={frameLayers[layer].onError}
+                      style={[frameGeometry && styles.browserImage, styles.browserImageFill]}
+                    />
+                  </View>
+                ))}
               </View>
-            ) : (
-              ([0, 1] as const).map((layer) => (
-                <View
-                  key={layer}
-                  ref={frameLayers[layer].attachView}
-                  pointerEvents="none"
-                  style={
-                    layer === 0
-                      ? styles.browserImageLayer
-                      : [styles.browserImageLayer, styles.browserImageLayerHidden]
-                  }
-                >
-                  <Image
-                    ref={frameLayers[layer].attachImage}
-                    source={renderedFrameSource}
-                    resizeMode="contain"
-                    fadeDuration={0}
-                    onLoad={frameLayers[layer].onLoad}
-                    onError={frameLayers[layer].onError}
-                    style={styles.browserImageFill}
-                  />
-                </View>
-              ))
-            )}
+            </View>
           </View>
         ) : null}
         {loadFailure ? (

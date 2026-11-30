@@ -47,6 +47,20 @@ public class OrcaMobileWebShellModule: Module {
       MobileWebShellSparePool.shared.discardAll()
     }.runOnQueue(.main)
 
+    Function("storeScreencastFrame") {
+      (session: String, stream: String, seq: Double, format: String, bytes: Uint8Array) -> String? in
+      guard let sequence = UInt32(exactly: seq) else { return nil }
+      return MobileWebShellScreencastFrames.shared.store(
+        session: session, stream: stream, seq: sequence, format: format, count: bytes.byteLength
+      ) {
+        Data(bytes: bytes.rawPointer, count: bytes.byteLength)
+      }
+    }
+
+    Function("clearScreencastFrames") { (session: String, stream: String) in
+      MobileWebShellScreencastFrames.shared.clear(session: session, stream: stream)
+    }
+
     // The generation store's root as a file URL, created and excluded from backups.
     Function("generationStoreDirectory") { (name: String) throws -> String in
       try MobileWebShellGenerationStoreDirectory.prepare(name: name)

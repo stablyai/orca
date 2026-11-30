@@ -43,7 +43,10 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   const applyEffectiveViewport = (): boolean => {
     const next = clampScreencastViewportToGuestView(requestedViewport, guestViewSize)
     const changed =
-      next.viewportWidth !== options.viewportWidth || next.viewportHeight !== options.viewportHeight
+      next.viewportWidth !== options.viewportWidth ||
+      next.viewportHeight !== options.viewportHeight ||
+      next.deviceScaleFactor !== options.deviceScaleFactor ||
+      next.mobile !== options.mobile
     Object.assign(options, next)
     deps.onViewport(next)
     if (changed) {
@@ -69,7 +72,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     },
     observeGuestViewSize: (metadata) => {
       if (!embedderSizedGuest) {
-        return false
+        return appliedEmulationGeneration < emulationGeneration
       }
       const size = readScreencastGuestViewSize(metadata)
       if (size && (guestViewSize?.width !== size.width || guestViewSize.height !== size.height)) {

@@ -26,12 +26,16 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import expo.modules.kotlin.exception.CodedException
 import java.io.ByteArrayInputStream
+import java.util.UUID
 
 /** Publish host and manifest map atomically/volatily: main-thread writes race Chromium’s interceptor. */
 private class MobileWebShellServed(
   val generation: MobileWebShellGeneration,
-  val originHost: String
+  val originHost: String,
+  val sessionId: String
 )
+
+private class MobileWebShellScreencastTarget(val document: MobileWebShellServed, val owner: UUID)
 
 /** Where a document's reports go: the view showing it, or the spare pool while it is parked. */
 internal interface MobileWebShellDocumentSink {
@@ -46,6 +50,9 @@ internal class MobileWebShellDocument(private val context: Context) {
   var sink: MobileWebShellDocumentSink? = null
   private var bridgeInstalled = false
   private val bridgeGate = MobileWebShellBridgeGate()
+  private val bridgeTargetLock = Any()
+  private val screencastFrames = MobileWebShellScreencastFrames.shared
+  @Volatile private var screencastTarget: MobileWebShellScreencastTarget? = null
   // The page sends ready before native replies; volatile proxy state crosses interceptor/UI threads.
   @Volatile private var replyProxy: JavaScriptReplyProxy? = null
   private var applied: MobileWebShellAppliedProps? = null
@@ -66,8 +73,13 @@ internal class MobileWebShellDocument(private val context: Context) {
     val next = MobileWebShellAppliedProps(generationDirectory, sessionId, bridgeEnabled)
     if (applied?.matches(next) == true) return
     applied = next
-    documentFailed = false
-    loadState.reset()
+    synchronized(bridgeTargetLock) {
+      served = null
+      clearBridgeTarget()
+      documentFailed = false
+      loadState.reset()
+    }
+    removeBridgeListener()
     val view = webView
     if (view == null) {
       // A dead renderer requires a remount; changed props must still report failure.
@@ -99,7 +111,7 @@ internal class MobileWebShellDocument(private val context: Context) {
       failPropUpdate(MobileWebShellFailureReason.ISOLATION_UNAVAILABLE)
       return
     }
-    served = MobileWebShellServed(loaded, host)
+    served = MobileWebShellServed(loaded, host, sessionId)
     view.visibility = View.VISIBLE
     view.loadUrl("$origin/")
   }
@@ -115,7 +127,6 @@ internal class MobileWebShellDocument(private val context: Context) {
 
   /** addWebMessageListener injects before scripts and enforces origins; false means unsupported provider. */
   private fun applyBridgeListener(view: WebView, origin: String, bridgeEnabled: Boolean): Boolean {
-    removeBridgeListener()
     val outcome = mobileWebShellBridgeInstall(
       bridgeEnabled,
       WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
@@ -141,12 +152,19 @@ internal class MobileWebShellDocument(private val context: Context) {
       WebViewCompat.removeWebMessageListener(view, MOBILE_WEB_SHELL_BRIDGE_OBJECT)
     }
     bridgeInstalled = false
+    clearBridgeTarget()
+  }
+
+  private fun clearBridgeTarget() = synchronized(bridgeTargetLock) {
     replyProxy = null
+    val target = screencastTarget
+    screencastTarget = null
+    if (target != null) screencastFrames.retire(target.owner)
   }
 
   /** Chromium calls this on the UI thread, which is also the only thread that may reply. */
   private val bridgeListener = WebViewCompat.WebMessageListener {
-    _, message, _, isMainFrame, proxy ->
+    _, message, sourceOrigin, isMainFrame, proxy ->
     val isStringMessage = message.type == WebMessageCompat.TYPE_STRING
     val json = if (isStringMessage) message.data else null
     if (
@@ -157,7 +175,19 @@ internal class MobileWebShellDocument(private val context: Context) {
       ) && json != null &&
       bridgeGate.accepts(json.toByteArray(Charsets.UTF_8).size)
     ) {
-      replyProxy = proxy
+      synchronized(bridgeTargetLock) {
+        val current = served ?: return@WebMessageListener
+        if (sourceOrigin.scheme != MOBILE_WEB_SHELL_SCHEME || sourceOrigin.host != current.originHost) {
+          return@WebMessageListener
+        }
+        if (documentFailed || !loadState.hasCommittedDocument) return@WebMessageListener
+        if (screencastTarget == null) {
+          val owner = UUID.randomUUID()
+          screencastFrames.activate(current.sessionId, owner)
+          screencastTarget = MobileWebShellScreencastTarget(current, owner)
+        }
+        replyProxy = proxy
+      }
       sink?.documentBridgeMessage(json)
     }
   }
@@ -246,13 +276,15 @@ internal class MobileWebShellDocument(private val context: Context) {
   }
 
   /** Post hiding past Chromium’s error-document commit; interception may also run off the main thread. */
-  private fun reportDocumentFailure() {
-    replyProxy = null
-    // Drop replies synchronously before Chromium’s error document commits and the posted hide runs.
-    loadState.documentEnded()
-    // Set before posting: intervening onPageFinished must not restore ready or expose the error page.
-    documentFailed = true
-    val epoch = loadState.epoch
+  private fun reportDocumentFailure(document: MobileWebShellServed) {
+    val epoch = synchronized(bridgeTargetLock) {
+      if (served !== document) return
+      // An intervening onPageFinished must not restore ready for the error document.
+      documentFailed = true
+      loadState.documentEnded()
+      clearBridgeTarget()
+      loadState.epoch
+    }
     // The WebView's queue, like the view it sits in: a detached document reports once it attaches.
     webView?.post {
       if (!documentFailed) return@post
@@ -287,14 +319,26 @@ internal class MobileWebShellDocument(private val context: Context) {
     urlLength = url.toString().length
   )
 
-  private fun serveRequest(request: WebResourceRequest): WebResourceResponse? {
-    val current = served ?: return null
+  private fun serveRequest(request: WebResourceRequest, current: MobileWebShellServed): WebResourceResponse? {
+    val target = screencastTarget
     val parts = requestParts(
       request.url,
       method = request.method,
       hasRangeHeader = request.requestHeaders.keys.any { it.equals("Range", ignoreCase = true) }
     )
     val path = resolveMobileWebShellRequestPath(parts, current.originHost) ?: return null
+    if (path.startsWith(MOBILE_WEB_SHELL_SCREENCAST_PATH_PREFIX)) {
+      if (request.isForMainFrame || target == null || target.document !== current) return null
+      val token = mobileWebShellScreencastToken(
+        path, request.url.encodedAuthority, current.originHost
+      ) ?: return null
+      val image = screencastFrames.image(current.sessionId, target.owner, token) ?: return null
+      val headers = mobileWebShellResponseHeaders(path, image.byteCount) +
+        ("Content-Type" to image.contentType)
+      return WebResourceResponse(
+        image.contentType, null, 200, "OK", headers, image.body
+      )
+    }
     if (path == MOBILE_WEB_SHELL_CHAT_VISUAL_FRAME_PATH) {
       val bytes = MOBILE_WEB_SHELL_CHAT_VISUAL_FRAME_DOCUMENT
       val headers = mobileWebShellResponseHeaders(path, bytes.size)
@@ -322,9 +366,10 @@ internal class MobileWebShellDocument(private val context: Context) {
       view: WebView,
       request: WebResourceRequest
     ): WebResourceResponse {
-      val response = serveRequest(request)
-      if (response != null) return response
-      if (request.isForMainFrame) reportDocumentFailure()
+      val current = served ?: return refusedResponse()
+      val response = serveRequest(request, current)
+      if (response != null && served === current) return response
+      reportMainDocumentFailure(request, current)
       return refusedResponse()
     }
 
@@ -353,7 +398,7 @@ internal class MobileWebShellDocument(private val context: Context) {
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
       // Discard the replaced document’s reply proxy; the next page must send ready.
-      replyProxy = null
+      clearBridgeTarget()
       loadState.documentEnded()
       if (documentFailed || !isDocumentUrl(Uri.parse(url))) return
       // Arm at commit before page script runs.
@@ -375,7 +420,7 @@ internal class MobileWebShellDocument(private val context: Context) {
       request: WebResourceRequest,
       error: WebResourceError
     ) {
-      if (request.isForMainFrame) reportDocumentFailure()
+      served?.let { reportMainDocumentFailure(request, it) }
     }
 
     override fun onReceivedHttpError(
@@ -383,7 +428,7 @@ internal class MobileWebShellDocument(private val context: Context) {
       request: WebResourceRequest,
       errorResponse: WebResourceResponse
     ) {
-      if (request.isForMainFrame) reportDocumentFailure()
+      served?.let { reportMainDocumentFailure(request, it) }
     }
 
     /** Return true to avoid killing the app; destroy the dead WebView and leave retry policy to the caller. */
@@ -394,6 +439,13 @@ internal class MobileWebShellDocument(private val context: Context) {
       destroyWebView()
       emit(loadState.rendererGone(background, detail.didCrash()))
       return true
+    }
+  }
+
+  private fun reportMainDocumentFailure(request: WebResourceRequest, current: MobileWebShellServed) {
+    if (request.isForMainFrame &&
+      resolveMobileWebShellRequestPath(requestParts(request.url), current.originHost) == "/") {
+      reportDocumentFailure(current)
     }
   }
 }

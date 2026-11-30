@@ -10,12 +10,14 @@ import {
 export function buildMobileBrowserScreencastRequest(
   layout: BrowserStreamLayout | null,
   pixelRatio: number,
-  viewMode: MobileBrowserViewMode = 'web'
+  viewMode: MobileBrowserViewMode = 'web',
+  hd = false
 ): MobileBrowserScreencastRequest | null {
   return assembleMobileBrowserScreencastRequest(
     layout,
     pixelRatio,
     viewMode,
-    MOBILE_VIEW_DEVICE_SCALE_FACTOR
+    MOBILE_VIEW_DEVICE_SCALE_FACTOR,
+    hd
   )
 }

@@ -1,43 +1,45 @@
-import type { HostInstance, ImageInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import type { FrameLayer } from './mobile-browser-frame-state'
-import type { BrowserFrameDisplayHandlers } from './browser-frame-layer-paint'
+import type {
+  BrowserFrameDisplayHandlers,
+  BrowserFrameImageInstance
+} from './browser-frame-layer-paint'
 
-// RN Web refs are DOM nodes without setNativeProps; write Image’s first-child background and View opacity directly.
-// Sibling accessibility img is prop-driven and retains mount frame until a pane render updates it.
-function elementOf(node: ImageInstance | HostInstance | null): HTMLElement | null {
-  return node instanceof HTMLElement ? node : null
-}
+const FRAME_DECODE_TIMEOUT_MS = 3_000
 
 export function updateBrowserLayerVisibility(
   layers: [HostInstance | null, HostInstance | null],
   visible: FrameLayer
 ): void {
   for (const [index, layer] of layers.entries()) {
-    const element = elementOf(layer)
-    if (element !== null) {
-      element.style.opacity = index === visible ? '1' : '0'
+    if (layer instanceof HTMLElement) {
+      layer.style.opacity = index === visible ? '1' : '0'
     }
   }
 }
 
-export function updateBrowserImageSource(image: ImageInstance | null, uri: string): void {
-  const host = elementOf(image)
-  if (host === null) {
-    return
-  }
-  // Paint child with existing background-size/position; host write would be unscaled behind layout styles.
-  const surface = host.firstElementChild
-  const target = surface instanceof HTMLElement ? surface : host
-  // A data URI is base64 and a scheme, so it carries no quote to escape.
-  target.style.backgroundImage = `url("${uri}")`
-}
-
-// Await shared-cache image decode before showing hidden layer: background writes emit no load event and would strand first frame.
-export function whenBrowserFrameDisplayable(
+export function loadBrowserImageSource(
+  image: BrowserFrameImageInstance,
   uri: string,
   handlers: BrowserFrameDisplayHandlers
-): void {
-  const probe = new window.Image()
-  probe.src = uri
-  probe.decode().then(handlers.onDisplayable, handlers.onUndecodable)
+): (() => void) | undefined {
+  if (!(image instanceof HTMLImageElement)) {
+    handlers.onUndecodable()
+    return undefined
+  }
+  if (image.getAttribute('src') !== uri) {
+    image.src = uri
+  }
+  const timeout = setTimeout(handlers.onUndecodable, FRAME_DECODE_TIMEOUT_MS)
+  void image.decode().then(
+    () => {
+      clearTimeout(timeout)
+      handlers.onDisplayable()
+    },
+    () => {
+      clearTimeout(timeout)
+      handlers.onUndecodable()
+    }
+  )
+  return () => clearTimeout(timeout)
 }
