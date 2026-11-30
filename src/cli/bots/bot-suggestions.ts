@@ -5,12 +5,19 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { ListedSuggestion } from '../../shared/rpc-contract/bots-look-around-params'
 import { callBots, findBot } from './bot'
 
 type ListResult = { suggestions: ListedSuggestion[] }
 
-export type DismissOutcome = 'dismissed' | 'already-resolved' | 'not-found' | 'ambiguous-prefix'
+export type DismissOutcome =
+  | 'dismissed'
+  | 'already-resolved'
+  | 'not-found'
+  | 'ambiguous-prefix'
+  | 'failed'
+  | 'not-attempted'
 
 export type DismissResult = {
   id: string
@@ -19,6 +26,7 @@ export type DismissResult = {
   botName?: string
   title?: string
   status?: ListedSuggestion['status']
+  error?: string
 }
 
 /** Shorter prefixes are too easy to match by accident. */
@@ -99,7 +107,8 @@ function formatDismissed(results: readonly DismissResult[]): string {
     .map((entry) => {
       const what = entry.title ? ` ${entry.suggestionId?.slice(0, 8)} ${oneLine(entry.title)}` : ''
       const status = entry.status ? ` (${entry.status})` : ''
-      return `${entry.id}: ${entry.outcome}${status}${what}`
+      const error = entry.error ? `: ${entry.error}` : ''
+      return `${entry.id}: ${entry.outcome}${status}${what}${error}`
     })
     .join('\n')
 }
@@ -142,14 +151,27 @@ export const BOT_SUGGESTIONS_HANDLERS: Record<string, CommandHandler> = {
       status: 'all'
     })
     const results: DismissResult[] = []
-    for (const id of ids) {
-      results.push(await dismissOne(client, listing.result.suggestions, id))
+    for (const [index, id] of ids.entries()) {
+      try {
+        results.push(await dismissOne(client, listing.result.suggestions, id))
+      } catch (error) {
+        // Stop, but still report the ones already dismissed.
+        results.push({
+          id,
+          outcome: 'failed',
+          error: errorMessage(error)
+        })
+        results.push(
+          ...ids.slice(index + 1).map((rest) => ({ id: rest, outcome: 'not-attempted' as const }))
+        )
+        break
+      }
     }
     printResult({ ...listing, result: { results } }, json, (value) =>
       formatDismissed(value.results)
     )
     if (
-      results.some((entry) => entry.outcome === 'not-found' || entry.outcome === 'ambiguous-prefix')
+      results.some((entry) => entry.outcome !== 'dismissed' && entry.outcome !== 'already-resolved')
     ) {
       process.exitCode = 1
     }
