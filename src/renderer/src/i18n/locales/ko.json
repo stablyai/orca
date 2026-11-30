@@ -26581,7 +26581,8 @@
   },
   "browserTab": {
     "agentDriving": "에이전트가 이 페이지를 사용 중입니다",
-    "controlledByHost": "{{host}}에서 제어 중"
+    "controlledByHost": "{{host}}에서 제어 중",
+    "pendingPrompt": "페이지가 응답을 기다리고 있습니다"
   },
   "quitAndStopAllSessions": {
     "title": "완전히 종료",

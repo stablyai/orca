@@ -26652,7 +26652,8 @@
   },
   "browserTab": {
     "agentDriving": "Bir ajan bu sayfayı kullanıyor",
-    "controlledByHost": "{{host}} tarafından kontrol ediliyor"
+    "controlledByHost": "{{host}} tarafından kontrol ediliyor",
+    "pendingPrompt": "Sayfa yanıt bekliyor"
   },
   "nativeChat": {
     "linkedMessageMissing": "Bu mesaj bulunamadı.",

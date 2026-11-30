@@ -27536,7 +27536,8 @@
   },
   "browserTab": {
     "agentDriving": "Агент работает с этой страницей",
-    "controlledByHost": "Управляет {{host}}"
+    "controlledByHost": "Управляет {{host}}",
+    "pendingPrompt": "Страница ожидает ответа"
   },
   "nativeChat": {
     "linkedMessageMissing": "Не удалось найти это сообщение.",
