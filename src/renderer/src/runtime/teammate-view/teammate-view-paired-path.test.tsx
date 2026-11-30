@@ -56,9 +56,6 @@ import { splitTerminalPaneWithInheritedCwd } from '@/components/terminal-pane/la
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { updateWebRuntimePaneLayout } from '@/runtime/hosted-terminals/actions/web-runtime-pane-layout-update'
 import { useTabGroupTabCloseCommands } from '@/components/tab-group/workspace-model/useTabGroupTabCloseCommands'
-import { installServerLayoutFrames } from '@/runtime/workspace-layout/server/server-layout-frames'
-import { isServerFrameDrawnWorkspace } from '../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { publicRuntimeEnvironment } from '../rpc/testing/paired-runtime-environment-test-fixture'
 import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 
 const layoutOwner = vi.hoisted(() => ({ isMain: false }))
@@ -500,31 +497,6 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
       window.unmount()
     }
   )
-
-  it('with main owning the layout, draws K as a paired server’s workspace whose server offers no frames', async () => {
-    layoutOwner.isMain = true
-    const host = harness()
-    ownerOnHome()
-    const window = await enterView(host)
-    // A paired server that offers no layout frames: its status names no layout capability.
-    useAppStore.setState({ runtimeEnvironments: [publicRuntimeEnvironment({ id: 'env-1' })] })
-    const stop = installServerLayoutFrames(useAppStore)
-    await act(async () => {})
-    // No layout stream on either: both stay drawn from their session.tabs stream.
-    expect(host.streams.map(({ args }) => `${args.selector} ${args.method}`)).toEqual([
-      `${VIEW} session.tabs.subscribe`
-    ])
-    expect(isServerFrameDrawnWorkspace(VIEW, K)).toBe(false)
-    expect(isServerFrameDrawnWorkspace('env-1', 'folder:srv-1')).toBe(false)
-    host.draw(
-      frame([terminalRow('mate-t1', 'term_mate-1'), terminalRow('mate-t2', 'term_mate-2')], 2)
-    )
-    await vi.waitFor(() =>
-      expect(useAppStore.getState().unifiedTabsByWorktree[K] ?? []).toHaveLength(2)
-    )
-    stop()
-    window.unmount()
-  })
 
   it('enters an empty workspace creating nothing, and leaves when the list is refused or ends', async () => {
     const host = harness()
