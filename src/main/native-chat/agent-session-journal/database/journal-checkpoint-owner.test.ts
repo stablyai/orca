@@ -189,7 +189,13 @@ it('a released bulk wait stops rechecking WAL pressure', async () => {
     unref: () => {},
     terminate: async () => 0
   })
-  const owner = new JournalCheckpointOwner(writer, filename, { factory: () => pinned })
+  const owner = new JournalCheckpointOwner(writer, filename, {
+    factory: () => {
+      // The real worker checks once at startup and replies before taking requests.
+      queueMicrotask(() => pinned.emit('message', { type: 'checked', id: 0, ran: false }))
+      return pinned
+    }
+  })
   cleanup.push(() => owner.close())
   // Past the bulk ceiling and below the send ceiling.
   writer.prepare('INSERT INTO writes VALUES(1, zeroblob(20000000))').run()
