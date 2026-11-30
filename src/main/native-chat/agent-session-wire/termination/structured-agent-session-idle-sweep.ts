@@ -20,7 +20,6 @@ export type StructuredAgentSessionIdleSweepDeps = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
     lastActivityAt: (sessionId: string) => number | undefined
     touch: (sessionId: string) => void
-    observeWorkChanged?: (listener: () => void) => () => void
   }
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   now: () => number
@@ -44,12 +43,12 @@ export type StructuredAgentSessionIdleSweepDeps = {
   intervalMs?: number
   /** Read every tick so a settings change applies without a restart; null never stops a chat. */
   idleMs?: () => number | null
-  /** A client is subscribed to the chat; an early release leaves it to the window. */
-  viewed?: (sessionId: string) => boolean
+  /** A client subscribes to the chat now, or did since the host started; an early release leaves it to the window. */
+  viewed?: (sessionId: string) => 'now' | 'before' | null
   /** The chat has an open tab. A window keeps every chat it showed loaded until its tab closes but subscribes
-   *  only while shown, so this keeps a loaded chat's agent from an early release. */
+   *  only while shown, so a tab whose chat was once subscribed keeps its agent from an early release. */
   hasOpenTab?: (sessionId: string) => boolean
-  /** Idle agents of tabless, unviewed chats kept running; past it the least recently active stop and resume on
+  /** Idle agents of chats nobody has loaded kept running; past it the least recently active stop and resume on
    *  their next send. */
   maxIdleChildren?: number
 }
@@ -87,8 +86,7 @@ export class StructuredAgentSessionIdleSweep {
       ...deps,
       idleWindow: () => this.idleWindow(),
       loaded: (sessionId) => this.loaded(sessionId),
-      release: (sessionId) => this.release(sessionId),
-      exclusive: (task) => this.exclusive(task)
+      release: (sessionId) => this.release(sessionId)
     })
   }
 
@@ -98,7 +96,6 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.intervalMs ?? STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS
     )
     this.timer.unref?.()
-    this.cap.start()
   }
 
   dispose(): void {
@@ -106,12 +103,15 @@ export class StructuredAgentSessionIdleSweep {
       clearInterval(this.timer)
       this.timer = null
     }
-    this.cap.dispose()
   }
 
   /** Run sessions concurrently; skip overlapping ticks so one locked start cannot delay others. */
-  tick(): Promise<void> {
-    return this.exclusive(async () => {
+  async tick(): Promise<void> {
+    if (this.running || this.deps.isDisposed()) {
+      return
+    }
+    this.running = true
+    try {
       const agentIdleMs = this.idleWindow()
       await Promise.allSettled(
         [...this.deps.sessions.keys()].map((sessionId) =>
@@ -124,17 +124,12 @@ export class StructuredAgentSessionIdleSweep {
           )
         )
       )
-      await this.cap.enforce()
-    })
-  }
-
-  private async exclusive(task: () => Promise<void>): Promise<void> {
-    if (this.running || this.deps.isDisposed()) {
-      return
-    }
-    this.running = true
-    try {
-      await task()
+      await this.cap.enforce().catch((error: unknown) =>
+        this.deps.logger.warn('enforcing the idle agent cap failed', {
+          scope: 'idle-sweep',
+          error
+        })
+      )
     } finally {
       this.running = false
     }
@@ -150,7 +145,8 @@ export class StructuredAgentSessionIdleSweep {
   }
 
   private loaded(sessionId: string): boolean {
-    return !!this.deps.viewed?.(sessionId) || !!this.deps.hasOpenTab?.(sessionId)
+    const viewed = this.deps.viewed?.(sessionId) ?? null
+    return viewed === 'now' || (viewed === 'before' && !!this.deps.hasOpenTab?.(sessionId))
   }
 
   private idleWindow(): number | null {

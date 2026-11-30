@@ -27,6 +27,9 @@ import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../history/agent-session-hist
 
 /** Derive modern/legacy rosters from child records; null hides the strip only when no known/unlisted work remains. */
 export class StructuredAgentSessionBackgroundTaskChannel {
+  /** Chats any client subscribed to since this host started; a window keeps those it showed loaded. */
+  private readonly everViewed = new Set<string>()
+
   constructor(
     private readonly deps: StructuredAgentSessionHostDeps,
     private readonly sessions: StructuredAgentSessionConversations,
@@ -120,8 +123,17 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     return readCurrentRequestsPiece(work.requestProjection(request.sessionId), request)
   }
 
+  /** Whether a client subscribes to the chat now, or did since this host started. */
+  viewing(sessionId: string): 'now' | 'before' | null {
+    if (this.subscribers.subscriberCount(sessionId) > 0) {
+      return 'now'
+    }
+    return this.everViewed.has(sessionId) ? 'before' : null
+  }
+
   async subscribe(input: AgentSessionSubscribeInput): Promise<() => void> {
     const session = await this.conversation(input.sessionId)
+    this.everViewed.add(input.sessionId)
     return this.subscribers.open({
       ...input,
       journal: session.journal,

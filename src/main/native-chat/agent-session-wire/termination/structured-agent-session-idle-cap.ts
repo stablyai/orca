@@ -7,8 +7,6 @@ import type { StructuredAgentSessionIdleSweepDeps } from './structured-agent-ses
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 
-const IDLE_CAP_CHECK_DEBOUNCE_MS = 5_000
-
 export type StructuredAgentSessionIdleCapDeps = Pick<
   StructuredAgentSessionIdleSweepDeps,
   | 'sessions'
@@ -23,73 +21,43 @@ export type StructuredAgentSessionIdleCapDeps = Pick<
   idleWindow: () => number | null
   loaded: (sessionId: string) => boolean
   release: (sessionId: string) => Promise<void>
-  /** Runs the check unless a sweep is running; the sweep enforces the cap itself when it ends. */
-  exclusive: (task: () => Promise<void>) => Promise<void>
 }
 
 export class StructuredAgentSessionIdleCap {
-  private timer: ReturnType<typeof setTimeout> | null = null
-  private stopObservingWork: (() => void) | null = null
   /** Agents that declined a stop (busy, or unable to say), with the activity they declined at. Until they act
    *  again they don't count toward the cap and aren't asked again, so the next oldest goes instead. */
   private readonly declined = new WeakMap<RunningChild, number | undefined>()
 
   constructor(private readonly deps: StructuredAgentSessionIdleCapDeps) {}
 
-  start(): void {
-    this.stopObservingWork ??=
-      this.deps.sessions.observeWorkChanged?.(() => this.schedule()) ?? null
-  }
-
-  dispose(): void {
-    if (this.timer) {
-      clearTimeout(this.timer)
-      this.timer = null
-    }
-    this.stopObservingWork?.()
-    this.stopObservingWork = null
-  }
-
   /** Release the oldest past the cap, until none is over it or every one over it declined. */
   async enforce(): Promise<void> {
-    try {
-      for (;;) {
-        if (this.deps.isDisposed() || this.deps.idleWindow() === null) {
-          return
-        }
-        const idle = this.idleUnloadedChildren()
-        const over = idle.slice(0, Math.max(0, idle.length - this.max()))
-        if (over.length === 0) {
-          return
-        }
-        await Promise.allSettled(over.map(({ sessionId }) => this.deps.release(sessionId)))
-        for (const { sessionId, child } of over) {
-          if (this.deps.sessions.get(sessionId)?.child === child) {
-            this.declined.set(child, this.deps.sessions.lastActivityAt(sessionId))
-          }
-        }
+    for (;;) {
+      if (this.deps.isDisposed() || this.deps.idleWindow() === null) {
+        return
       }
-    } catch (error) {
-      this.deps.logger.warn('enforcing the idle agent cap failed', { scope: 'idle-sweep', error })
+      const idle = this.idleUnloadedChildren()
+      const over = idle.slice(0, Math.max(0, idle.length - this.max()))
+      if (over.length === 0) {
+        return
+      }
+      const results = await Promise.allSettled(
+        over.map(({ sessionId }) => this.deps.release(sessionId))
+      )
+      over.forEach(({ sessionId, child }, index) => {
+        const result = results[index]
+        if (result?.status === 'rejected') {
+          this.deps.logger.warn('an idle cap release failed', {
+            scope: 'idle-sweep',
+            sessionId,
+            error: result.reason
+          })
+        }
+        if (this.deps.sessions.get(sessionId)?.child === child) {
+          this.declined.set(child, this.deps.sessions.lastActivityAt(sessionId))
+        }
+      })
     }
-  }
-
-  /** Between sweeps a burst of new chats meets the cap within seconds. Arming is O(1), and the check reads
-   *  memory first and skips declined agents, so a streaming chat costs at most one walk per debounce. */
-  private schedule(): void {
-    if (
-      this.timer ||
-      !this.stopObservingWork ||
-      this.deps.sessions.size <= this.max() ||
-      this.deps.idleWindow() === null
-    ) {
-      return
-    }
-    this.timer = setTimeout(() => {
-      this.timer = null
-      void this.deps.exclusive(() => this.enforce())
-    }, IDLE_CAP_CHECK_DEBOUNCE_MS)
-    this.timer.unref?.()
   }
 
   private max(): number {

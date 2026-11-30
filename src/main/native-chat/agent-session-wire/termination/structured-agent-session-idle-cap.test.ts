@@ -113,12 +113,18 @@ describe('idle agent cap', () => {
     ])
   })
 
-  it('keeps the agent of a chat whose tab is open but hidden', async () => {
+  it('keeps the agent of a chat shown once whose tab is still open, not of a tab never shown', async () => {
     rig = await createRestTestRig({ idleSweep: { intervalMs: 3_600_000, maxIdleChildren: 1 } })
     for (let i = 1; i <= 3; i += 1) {
       rig.clock.now = HOST_TEST_NOW + i * 1_000
-      await attachIdleSession(rig, `session-0${i}`, i, i === 1)
+      await attachIdleSession(rig, `session-0${i}`, i, i <= 2)
     }
+    await rig.host.subscribe({
+      id: 'ui-1',
+      sessionId: 'session-01',
+      emit: collectSubscriber().emit
+    })
+    rig.host.unsubscribe('session-01', 'ui-1')
 
     await sweepOnce(rig.host)
 
