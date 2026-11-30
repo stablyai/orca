@@ -165,22 +165,15 @@ export function NativeChatAgentMessageCard({
         isItemMail ? (
           itemOwnerName ? (
             <>
-              <span
-                aria-hidden={!spoken || undefined}
-                className="shrink-0 font-normal text-chat-foreground-faint"
-              >
+              <span aria-hidden="true" className="shrink-0 font-normal text-chat-foreground-faint">
                 {t('bots.items.chat.forBotLead', 'For')}
               </span>
-              <span
-                aria-hidden={!spoken || undefined}
-                className={NATIVE_CHAT_READABLE_SHARE}
-                title={itemOwnerName}
-              >
+              <span aria-hidden="true" className={NATIVE_CHAT_READABLE_SHARE} title={itemOwnerName}>
                 {itemOwnerName}
               </span>
             </>
           ) : (
-            <span aria-hidden={!spoken || undefined} className={NATIVE_CHAT_READABLE_SHARE}>
+            <span aria-hidden="true" className={NATIVE_CHAT_READABLE_SHARE}>
               {itemUpdateLabel}
             </span>
           )

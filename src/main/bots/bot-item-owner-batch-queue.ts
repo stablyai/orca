@@ -63,7 +63,18 @@ function pumpBatchQueue<TValue>(state: CoalescedBatchState<TValue>): void {
     state.queue.delete(next)
     const liveKeys = next.keys.filter((key) => {
       const entry = next.entries.get(key)
-      return entry !== undefined && !entry.cancelled && entry.waiters > 0
+      if (!entry || entry.cancelled || entry.waiters <= 0) {
+        return false
+      }
+      if (state.cache.has(key)) {
+        if (state.inFlight.get(key) === entry) {
+          state.inFlight.delete(key)
+        }
+        entry.resolve(lruGet(state.cache, key))
+        next.entries.delete(key)
+        return false
+      }
+      return true
     })
     if (liveKeys.length === 0) {
       for (const [key, entry] of next.entries) {

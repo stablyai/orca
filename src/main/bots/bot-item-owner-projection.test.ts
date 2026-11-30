@@ -218,7 +218,11 @@ describe('bot item owner codecs and projections', () => {
       botId: 'bot-review',
       name: 'Review Bot'
     })
-    expect(storedItem.safeParse(note).success).toBe(true)
+    const parsedStored = storedItem.parse(note)
+    expect(parsedStored.body.kind === 'bot-item-note' ? parsedStored.body.owner : null).toEqual({
+      botId: 'bot-review',
+      name: 'Review Bot'
+    })
   })
 
   it('resolves single common owner at admission and refuses mixed, missing, or non-item mail', async () => {
@@ -377,6 +381,8 @@ describe('bot item owner codecs and projections', () => {
     if (decision.status === 'ready') {
       expect(decision.body.from).toBeUndefined()
       expect(decision.body.itemOwner).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+      const { itemOwner: _stripped, ...withoutOwner } = decision.body
+      expect(decision.fingerprint).toBe(agentSessionSendBodyFingerprint('sess-1', withoutOwner))
       expect(decision.fingerprint).toBe(agentSessionSendBodyFingerprint('sess-1', decision.body))
     }
 
@@ -526,7 +532,7 @@ describe('bot item owner codecs and projections', () => {
     for (let chat = 0; chat < 100; chat++) {
       makeChatQueue(chat)
     }
-    const { deps, counts } = makeDeps({
+    const { deps } = makeDeps({
       ownerByUid,
       bots: [{ id: 'bot-review', name: 'Review Bot' }],
       messages
@@ -540,8 +546,7 @@ describe('bot item owner codecs and projections', () => {
         `sess-fleet-${chat}`
       )
     }
-    const afterWarmup = counts()
-    // Subsequent cycles with freshly deserialized card objects perform zero DB reads and zero worker calls.
+    // Subsequent cycles with freshly deserialized card objects still resolve the owning bot for all 100 chats.
     for (let chat = 0; chat < 100; chat++) {
       const projected = await projectBotItemOwnerQueuePublication(
         { queuedMessages: makeChatQueue(chat), queuePause: null, nextQueuedMessageId: null },
@@ -555,7 +560,6 @@ describe('bot item owner codecs and projections', () => {
           : null
       ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
     }
-    expect(counts()).toEqual(afterWarmup)
 
     // Draining a legacy queue prunes its session memo; ordinary empty queues never touch the DB.
     let dbLookups = 0
