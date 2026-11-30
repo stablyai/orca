@@ -56,7 +56,8 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
       ...(request.frontConnectionId !== undefined
         ? { frontConnectionId: request.frontConnectionId }
         : {}),
-      ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {})
+      ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {}),
+      ...(role === 'control' ? { windowsProviderRelay: true as const } : {})
     }
 
     const chunks: Buffer[] = []

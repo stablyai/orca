@@ -14,6 +14,7 @@ import {
 } from '../transport/framing/daemon-stream-binary-framing'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
+import type { HelloMessage } from '../protocol/daemon-hello-protocol'
 
 // Kernel probe timing can exceed this idle delay; producer-stall recovery has its own bound.
 const STREAM_SOCKET_KEEPALIVE_DELAY_MS = 30_000
@@ -42,6 +43,8 @@ type DaemonClientConnectionOptions = {
     providerRelayAcks?: true
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
+    /** Awaited, when it returns one, before this hello is answered. */
+    beforeHello?: (hello: HelloMessage) => Promise<void> | undefined
   }
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
@@ -158,7 +161,16 @@ export class DaemonClientConnections {
       socket.end(encodeNdjson({ type: 'hello', ok: false, error: 'Invalid role' }))
       return
     }
+    const fence = this.options.identity.beforeHello?.(hello)
+    if (fence) {
+      void fence.then(() => !socket.destroyed && this.acceptHello(socket, hello, toolRelay))
+      return
+    }
+    this.acceptHello(socket, hello, toolRelay)
+  }
 
+  private acceptHello(socket: Socket, hello: HelloMessage, toolRelay: boolean): void {
+    const front = this.options.identity.toolRelayFront
     const streamFraming: DaemonStreamFraming =
       hello.role === 'stream' && hello.streamFraming === BINARY_STREAM_FRAMING
         ? BINARY_STREAM_FRAMING
@@ -201,7 +213,7 @@ export class DaemonClientConnections {
       this.installControlSocket(socket, hello.clientId)
       return
     }
-    if (toolRelay && hello.frontConnectionId !== undefined) {
+    if (toolRelay && front && hello.frontConnectionId !== undefined) {
       // Its own connection, not a client's; nothing past its hello is read before the splice.
       // The front owns it from here, so its close (one per tool call) re-runs no idle check.
       this.transportSockets.delete(socket)
