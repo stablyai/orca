@@ -1,6 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { ReactNode } from 'react'
+import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
+import { settle, twoOfEach } from '../../bots/bot-connectors-host-fixture'
 import {
   NativeChatSlackMirrorContext,
   type NativeChatSlackMirror
@@ -91,5 +93,71 @@ export const menu = defineFixture({
     const trigger = frame.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+})
+
+const updateBot = { ...twoOfEach, name: 'Atlas' }
+const approvalUrl = 'https://slack.com/oauth/v2/authorize?client_id=fixture&state=fixture'
+const primaryTeam = {
+  state: 'installed',
+  teamId: 'T1',
+  appId: 'A1',
+  botUserId: 'UB1',
+  installerUserId: 'U1'
+}
+const upgradeTeam = {
+  ...primaryTeam,
+  teamId: 'T2',
+  appId: 'A2',
+  botUserId: 'UB2',
+  updateAvailable: true
+}
+
+export const permissionUpdate = defineFixture({
+  width: 600,
+  setup: () => {
+    Reflect.set(window.api, 'botSlack', {
+      state: async () => ({ ok: true, value: { ...primaryTeam, teams: [primaryTeam, upgradeTeam] } }),
+      setUpApp: async ({ botId, teamId }: { botId: string; teamId: string }) =>
+        botId === updateBot.id && teamId === upgradeTeam.teamId
+          ? { ok: true, value: { appId: upgradeTeam.appId, authorizeUrl: approvalUrl } }
+          : { ok: false, error: 'wrong_workspace' }
+    })
+    Reflect.set(window.api, 'shell', { ...window.api.shell, openUrl: async () => {} })
+    withBotConnectorRuntime(window.api)
+  },
+  render: () => (
+    <Frame
+      value={{
+        ...mirror({ externalId: 'T2:C9:1792.9:U5', mirror: false }),
+        bot: () => updateBot,
+        status: async () => ({ channelName: '#eng', customize: false })
+      }}
+    >
+      <div className="flex min-h-80 w-full items-end">
+        <NativeChatSlackMirrorItem />
+      </div>
+    </Frame>
+  ),
+  interact: async (frame) => {
+    const trigger = frame.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    for (let tries = 0; tries < 60; tries++) {
+      const action = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (item) => item.textContent?.trim() === 'Update in Slack'
+      )
+      if (action) {
+        action.click()
+        break
+      }
+      await settle(50)
+    }
+    for (let tries = 0; tries < 60; tries++) {
+      if (document.querySelector('[role="dialog"]')?.textContent?.includes('Waiting for Slack')) {
+        return
+      }
+      await settle(50)
+    }
+    throw new Error('The linked Slack workspace did not reach approval')
   }
 })
