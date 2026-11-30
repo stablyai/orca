@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { PluginGitUpdateReview } from '../../../../../shared/plugins/installation/plugin-git-update-review'
@@ -7,6 +7,10 @@ import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog'
 import { pluginListEntryFromInstalled, type PluginListEntry } from '../list/plugin-list-entries'
 import { PluginUpdateReview } from '../review/PluginUpdateReview'
+
+// Why: a plugin's own press opens this review, so a press it lured (a double click, a held key)
+// must not land on Approve as the review appears.
+const APPROVE_ARM_DELAY_MS = 700
 
 export function PluginGitUpdateReviewDialog({
   review,
@@ -21,6 +25,8 @@ export function PluginGitUpdateReviewDialog({
   const [failure, setFailure] = useState<'changed' | 'failed' | 'busy' | 'cancel-failed' | null>(
     null
   )
+  const [armed, setArmed] = useState(false)
+  const pressStarted = useRef(false)
   const approvalBlocked = failure === 'changed' || failure === 'failed'
   const decide = window.api.plugins.decideGitUpdateReview
   useEffect(() => {
@@ -47,6 +53,18 @@ export function PluginGitUpdateReviewDialog({
       current = false
     }
   }, [review])
+
+  useEffect(() => {
+    if (!entry) {
+      return
+    }
+    const timer = setTimeout(() => setArmed(true), APPROVE_ARM_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [entry])
+
+  const startPress = (event: React.PointerEvent | React.KeyboardEvent): void => {
+    pressStarted.current = armed && event.isTrusted && !('repeat' in event && event.repeat)
+  }
 
   const submit = async (approve: boolean): Promise<void> => {
     if (!decide || busy || (approve && (!entry || approvalBlocked))) {
@@ -129,8 +147,16 @@ export function PluginGitUpdateReviewDialog({
             {t('auto.components.settings.PluginUpdateAllDialog.cancel', 'Cancel')}
           </Button>
           <Button
-            disabled={busy || !entry || !decide || approvalBlocked}
-            onClick={(event) => event.isTrusted && void submit(true)}
+            disabled={busy || !entry || !decide || approvalBlocked || !armed}
+            onPointerDown={startPress}
+            onKeyDown={startPress}
+            onClick={(event) => {
+              const pressed = pressStarted.current
+              pressStarted.current = false
+              if (event.isTrusted && pressed) {
+                void submit(true)
+              }
+            }}
           >
             {busy ? <Loader2 className="animate-spin" /> : null}
             {t('auto.components.settings.PluginUpdateReview.approve', 'Approve & update')}
