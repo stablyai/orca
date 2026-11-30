@@ -5,13 +5,15 @@ import {
 import { listEveryDaemonGeneration } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { anyRelayRunning, countOutstandingRelays } from '../daemon/orcad-finished-relays'
+import { countOutstandingRelays } from '../daemon/orcad-finished-relays'
 
 /** One daemon generation's live terminals and the chat agents it keeps, from one atomic reply. */
 export type OrcadDaemonGenerationCensus = {
   protocolVersion: number
   sessions: SessionInfo[]
   liveRelays: number
+  /** Of those relays, the ones whose agent still runs; undefined from a daemon before that count. */
+  runningRelays?: number
 }
 
 /** Null unless every daemon generation answered. */
@@ -19,8 +21,15 @@ async function listDaemonGenerations(): Promise<OrcadDaemonGenerationCensus[] | 
   const provider = getDaemonProvider()
   return provider
     ? listEveryDaemonGeneration(provider, async (adapter) => {
-        const { sessions, liveRelays } = await adapter.listSessionsAndRelays()
-        return [{ protocolVersion: adapter.protocolVersion, sessions, liveRelays }]
+        const { sessions, liveRelays, runningRelays } = await adapter.listSessionsAndRelays()
+        return [
+          {
+            protocolVersion: adapter.protocolVersion,
+            sessions,
+            liveRelays,
+            ...(runningRelays === undefined ? {} : { runningRelays })
+          }
+        ]
       })
     : null
 }
@@ -89,8 +98,7 @@ let endedOnly: { recorded: number; at: number; outstanding: number | null } | nu
 /** Daemon terminals plus the kept chats still running or holding output; null if one can't say. */
 export async function countLiveOrcadDaemonWork(
   listGenerations: () => Promise<OrcadDaemonGenerationCensus[] | null> = listDaemonGenerations,
-  countOutstanding: () => Promise<number | null> = countOutstandingRelays,
-  running: () => Promise<boolean | null> = anyRelayRunning
+  countOutstanding: () => Promise<number | null> = countOutstandingRelays
 ): Promise<number | null> {
   const generations = await listGenerations()
   if (!generations) {
@@ -98,9 +106,13 @@ export async function countLiveOrcadDaemonWork(
   }
   const sessions = generations.reduce((sum, generation) => sum + generation.sessions.length, 0)
   const recorded = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
-  // Idle checks poll this: a live terminal or a running agent already answers busy, so only a
-  // daemon holding nothing but ended records is listed to tell unread output from finished.
-  if (sessions > 0 || recorded === 0 || (await running().catch(() => null)) !== false) {
+  // Idle checks poll this: a live terminal or a running agent (from the same census reply) already
+  // answers busy, so only a daemon holding nothing but ended records is listed to tell unread
+  // output from finished. A daemon that doesn't say how many run counts every record.
+  const endedOnlyRecords = generations.every(
+    (generation) => generation.liveRelays === 0 || generation.runningRelays === 0
+  )
+  if (sessions > 0 || recorded === 0 || !endedOnlyRecords) {
     return sessions + recorded
   }
   // Ended records alone change only when one goes (or new work starts, which runs): reuse the
