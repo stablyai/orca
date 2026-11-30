@@ -9,7 +9,11 @@ import {
   samplePreGoneSystemMemory
 } from '../crash-reporting/memory/pre-gone-host-memory'
 import { setActiveSink } from '../observability/tracer'
-import { resetMainMemorySpikeCaptureForTest } from './main-memory-spike-capture'
+import {
+  MAIN_MEMORY_HEARTBEAT_INTERVAL_MS,
+  observeMainMemorySample,
+  resetMainMemorySpikeCaptureForTest
+} from './main-memory-spike-capture'
 
 type SpanRecord = { name?: string; attributes?: Record<string, unknown> }
 const records: SpanRecord[] = []
@@ -47,10 +51,61 @@ it('catches a footprint spike that lasts about a minute on the host-memory tick'
     await new Promise((resolve) => setImmediate(resolve))
   }
   await new Promise((resolve) => setImmediate(resolve))
-  expect(records.map((record) => record.name)).toEqual(['memory.main-spike'])
-  expect(records[0].attributes).toMatchObject({
+  const spikes = records.filter((record) => record.name === 'memory.main-spike')
+  expect(spikes).toHaveLength(1)
+  expect(spikes[0].attributes).toMatchObject({
+    trigger: 'short-window',
     baselineFootprintMB: 693,
     baseline_v8UsedHeapMB: expect.any(Number),
     baseline_v8Space_old_space_usedMB: expect.any(Number)
+  })
+  const heartbeats = records.filter((record) => record.name === 'memory.main-heartbeat')
+  expect(heartbeats).toHaveLength(2)
+  expect(heartbeats[0].attributes).toMatchObject({
+    mainFootprintMB: 693,
+    sessionMinFootprintMB: 693,
+    heapUsedMB: expect.any(Number),
+    v8UsedHeapMB: expect.any(Number)
+  })
+})
+
+it('captures retained growth across an overnight gap once and does not re-fire on a plateau', async () => {
+  const HOUR = 60 * 60_000
+  const MINUTE = 60_000
+  // Launch ramp (ignored)
+  observeMainMemorySample(180, 0)
+  // Quiet post-launch baseline before sleep
+  observeMainMemorySample(411, 3 * MINUTE)
+  // 8-hour overnight gap: short window is empty, so only the long-baseline trigger can catch it.
+  const wakeMs = 3 * MINUTE + 8 * HOUR
+  observeMainMemorySample(775, wakeMs)
+  // Stays between 756 and 902 MiB for 104 samples (well past the 1 h cooldown)
+  for (let i = 1; i <= 104; i += 1) {
+    const mb = i % 2 === 0 ? 902 : 756
+    observeMainMemorySample(mb, wakeMs + i * 2 * MINUTE)
+  }
+  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => setImmediate(resolve))
+
+  const spikes = records.filter((record) => record.name === 'memory.main-spike')
+  expect(spikes).toHaveLength(1)
+  expect(spikes[0].attributes).toMatchObject({
+    trigger: 'retained-growth',
+    mainFootprintMB: 775,
+    baselineFootprintMB: 411,
+    riseMB: 364,
+    baselineAgeMs: 8 * HOUR,
+    baseline_v8UsedHeapMB: expect.any(Number)
+  })
+
+  // Periodic heap-stats heartbeat fires at the low 10-minute cadence across the session.
+  const heartbeats = records.filter((record) => record.name === 'memory.main-heartbeat')
+  expect(heartbeats.length).toBeGreaterThanOrEqual(
+    Math.floor((104 * 2 * MINUTE) / MAIN_MEMORY_HEARTBEAT_INTERVAL_MS)
+  )
+  expect(heartbeats.at(-1)?.attributes).toMatchObject({
+    sessionMinFootprintMB: 411,
+    rssMB: expect.any(Number),
+    v8UsedHeapMB: expect.any(Number)
   })
 })
