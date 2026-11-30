@@ -51,7 +51,7 @@ export function NativeChatAgentMessageSenders({
   const owner = useNativeChatVisualOwner()
   const worktreeId = owner?.worktreeId ?? chatWorktreeId
   const isItemMail = isBotItemMailSource(from)
-  const resolvedOwner = isItemMail ? botItemMailOwner(from) : (from ? null : itemOwner ?? null)
+  const resolvedOwner = isItemMail ? botItemMailOwner(from) : from ? null : (itemOwner ?? null)
   const itemOwnerName = useBotItemOwnerName(resolvedOwner, owner?.target ?? target)
   if (isItemMail || (!from && itemOwner)) {
     if (!isItemMail && !itemOwnerName) {
@@ -64,17 +64,12 @@ export function NativeChatAgentMessageSenders({
         {itemOwnerName ? (
           <>
             <span className="shrink-0">{t('bots.items.chat.forBotLead', 'For')}</span>
-            <span
-              className="min-w-0 truncate font-medium text-foreground"
-              title={itemOwnerName}
-            >
+            <span className="min-w-0 truncate font-medium text-foreground" title={itemOwnerName}>
               {itemOwnerName}
             </span>
           </>
         ) : (
-          <span className="min-w-0 truncate">
-            {t('bots.items.chat.itemUpdate', 'Item update')}
-          </span>
+          <span className="min-w-0 truncate">{t('bots.items.chat.itemUpdate', 'Item update')}</span>
         )}
       </div>
     )

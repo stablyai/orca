@@ -9,8 +9,9 @@ const MAX_CACHED_ITEM_OWNERS = 2_000
 const MAX_CONCURRENT_OWNER_BATCHES = 4
 
 type SharedUidLookup = {
-  promise: Promise<string | null>
-  resolve: (value: string | null) => void
+  /** `undefined` signals a transient lookup error or cancellation; `null` is confirmed absence. */
+  promise: Promise<string | null | undefined>
+  resolve: (value: string | null | undefined) => void
   waiters: number
   dispatched: boolean
   cancelled: boolean
@@ -74,7 +75,7 @@ function pumpStoreQueue(state: StoreLookupState): void {
         if (state.inFlight.get(uid) === entry) {
           state.inFlight.delete(uid)
         }
-        entry.resolve(null)
+        entry.resolve(undefined)
       }
       continue
     }
@@ -97,7 +98,7 @@ function releaseSharedLookup(state: StoreLookupState, uid: string, entry: Shared
     if (state.inFlight.get(uid) === entry) {
       state.inFlight.delete(uid)
     }
-    entry.resolve(null)
+    entry.resolve(undefined)
   }
 }
 
@@ -234,12 +235,16 @@ export async function readOwnerByUid(
         uncached.push(uid)
       }
     }
-    for (let offset = 0; offset < uncached.length && !localAbort.signal.aborted; offset += MAX_LEGACY_ITEM_UIDS) {
+    for (
+      let offset = 0;
+      offset < uncached.length && !localAbort.signal.aborted;
+      offset += MAX_LEGACY_ITEM_UIDS
+    ) {
       const chunk = uncached.slice(offset, offset + MAX_LEGACY_ITEM_UIDS)
       const batchEntries = new Map<string, SharedUidLookup>()
       for (const uid of chunk) {
-        let resolve!: (value: string | null) => void
-        const promise = new Promise<string | null>((res) => {
+        let resolve!: (value: string | null | undefined) => void
+        const promise = new Promise<string | null | undefined>((res) => {
           resolve = res
         })
         const entry: SharedUidLookup = {
@@ -268,14 +273,14 @@ export async function readOwnerByUid(
               }
             } catch {
               for (const uid of batch.uids) {
-                batchEntries.get(uid)?.resolve(null)
+                batchEntries.get(uid)?.resolve(undefined)
               }
             } finally {
               for (const [uid, entry] of batchEntries) {
                 if (state.inFlight.get(uid) === entry) {
                   state.inFlight.delete(uid)
                 }
-                entry.resolve(null)
+                entry.resolve(undefined)
               }
               state.activeBatches = Math.max(0, state.activeBatches - 1)
               pumpStoreQueue(state)
@@ -295,7 +300,10 @@ export async function readOwnerByUid(
         return null
       }
       pending.forEach(({ uid }, index) => {
-        result.set(uid, settled[index] ?? null)
+        const value = settled[index]
+        if (value !== undefined) {
+          result.set(uid, value)
+        }
       })
     }
     return localAbort.signal.aborted ? null : result

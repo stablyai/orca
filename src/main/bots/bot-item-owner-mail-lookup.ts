@@ -15,6 +15,8 @@ import { lruGet, lruSet, singleOwnerBotIdForUids } from './bot-item-owner-store-
 
 const MAIL_READ_CHUNK_SIZE = 100
 const MAX_CACHED_MAIL_UIDS = 2_000
+const MAX_CACHED_SESSIONS = 200
+const MAIL_READ_TIMEOUT_MS = 2_000
 
 export type BotItemOwnerMailReader = {
   /** Stable identity of the backing DB for cache scoping. */
@@ -35,8 +37,12 @@ export function botItemOwnerDepsForRuntime(
     existingStore: () => runtime.botItems.existingStore(),
     bots: () => runtime.bots.list(),
     getOrchestrationDb: () => {
-      const db = runtime.getOrchestrationDb()
-      return db ? { key: db, getMessageById: (id) => db.getMessageById(id) } : null
+      try {
+        const db = runtime.getOrchestrationDb()
+        return db ? { key: db, getMessageById: (id) => db.getMessageById(id) } : null
+      } catch {
+        return null
+      }
     }
   }
 }
@@ -60,10 +66,10 @@ function sessionQueueCacheFor(dbKey: object, sessionId: string): Map<string, str
     bySession = new Map()
     sessionQueueOwnersByDb.set(dbKey, bySession)
   }
-  let cache = bySession.get(sessionId)
+  let cache = lruGet(bySession, sessionId)
   if (!cache) {
     cache = new Map()
-    bySession.set(sessionId, cache)
+    lruSet(bySession, sessionId, cache, MAX_CACHED_SESSIONS)
   }
   return cache
 }
@@ -71,7 +77,8 @@ function sessionQueueCacheFor(dbKey: object, sessionId: string): Map<string, str
 export function pruneSessionQueueOwners(
   db: BotItemOwnerMailReader | null,
   sessionId: string | undefined,
-  cards: readonly AgentSessionQueuedMessage[]
+  cards: readonly AgentSessionQueuedMessage[],
+  createIfMissing = false
 ): Map<string, string | null> | null {
   if (!db || !sessionId) {
     return null
@@ -81,13 +88,21 @@ export function pruneSessionQueueOwners(
     bySession?.delete(sessionId)
     return null
   }
-  const cache = sessionQueueCacheFor(db.key, sessionId)
+  const existing = bySession ? lruGet(bySession, sessionId) : undefined
+  if (!existing && !createIfMissing) {
+    return null
+  }
+  const cache = existing ?? sessionQueueCacheFor(db.key, sessionId)
   if (cache.size > 0) {
     const liveIds = new Set(cards.map((card) => card.messageId))
     for (const id of cache.keys()) {
       if (!liveIds.has(id)) {
         cache.delete(id)
       }
+    }
+    if (cache.size === 0 && !createIfMissing) {
+      bySession?.delete(sessionId)
+      return null
     }
   }
   return cache
@@ -116,9 +131,10 @@ export async function resolveMailUidsChunked(
     return result
   }
   const cache = mailUidsCacheFor(db.key)
+  const deadline = Date.now() + MAIL_READ_TIMEOUT_MS
   let chunkReads = 0
   for (const id of mailIds) {
-    if (signal?.aborted) {
+    if (signal?.aborted || Date.now() >= deadline) {
       break
     }
     if (result.has(id)) {
@@ -131,8 +147,8 @@ export async function resolveMailUidsChunked(
     }
     if (chunkReads >= MAIL_READ_CHUNK_SIZE) {
       chunkReads = 0
-      await Promise.resolve()
-      if (signal?.aborted) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (signal?.aborted || Date.now() >= deadline) {
         break
       }
     }
@@ -164,7 +180,7 @@ export async function prepareLegacyCards(
   sessionId?: string,
   signal?: AbortSignal
 ): Promise<PreparedLegacyCards> {
-  const sessionCache = pruneSessionQueueOwners(db, sessionId, cards)
+  const sessionCache = pruneSessionQueueOwners(db, sessionId, cards, true)
   const unresolvedCardIds = new Map<string, string[]>()
   const memoizedBotIds = new Map<string, string | null>()
   const uniqueMailIds = new Set<string>()

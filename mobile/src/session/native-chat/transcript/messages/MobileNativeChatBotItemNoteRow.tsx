@@ -174,9 +174,7 @@ function QuietLine({
   const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
   const hiddenChips = line.items.length - chips.length
   const end = lineEnd(line)
-  const ownerBadge = ownerName ? (
-    <Text style={[styles.text, type]}>{`· ${t('bots.items.chat.forBotLead', 'For')} `}<Text style={styles.ownerName}>{ownerName}</Text></Text>
-  ) : null
+  const ownerBadge = ownerName ? <OwnerBadge name={ownerName} type={type} /> : null
   // A detail's colon stays on the chip's line when the rest wraps.
   const glued = !line.tail && line.detail ? ':' : null
   const icon = (
@@ -263,11 +261,22 @@ function CommentLine({
         </Text>
         <ItemChip item={line.item} fontScale={fontScale} open={open} />
         {ownerName ? (
-          <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>{`· ${t('bots.items.chat.forBotLead', 'For')} `}<Text style={styles.ownerName}>{ownerName}</Text></Text>
+          <OwnerBadge name={ownerName} type={scaledType(typography.metaSize, fontScale)} />
         ) : null}
       </View>
       <Prose block={{ type: 'text', text }} text={text} userMessage fontScale={fontScale} />
     </View>
+  )
+}
+
+function OwnerBadge({ name, type }: { name: string; type: ReturnType<typeof scaledType> }) {
+  const styles = useThemedStyles(stylesThemedSheet)
+  const t = useMobileTranslation()
+  return (
+    <Text style={[styles.text, type]}>
+      {`· ${t('bots.items.chat.forBotLead', 'For')} `}
+      <Text style={styles.ownerName}>{name}</Text>
+    </Text>
   )
 }
 
@@ -345,9 +354,7 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     alignItems: 'flex-start',
     gap: spacing.sm
   },
-  icon: {
-    justifyContent: 'center'
-  },
+  icon: { justifyContent: 'center' },
   // One item: the lead, its chip and the rest flow as one sentence.
   flow: {
     flex: 1,
@@ -357,44 +364,14 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     columnGap: spacing.xs
   },
-  flowChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    maxWidth: '100%',
-    flexShrink: 1
-  },
-  beside: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.xs
-  },
-  stacked: {
-    flex: 1,
-    minWidth: 0
-  },
-  lead: {
-    flexShrink: 0
-  },
-  chips: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'flex-start',
-    paddingVertical: 2.5,
-    gap: 5
-  },
-  text: {
-    color: colors.textMuted,
-    flexShrink: 1
-  },
-  ownerName: {
-    color: colors.textPrimary,
-    fontWeight: '500'
-  },
-  more: {
-    color: colors.textSecondary
-  },
+  flowChip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', flexShrink: 1 },
+  beside: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
+  stacked: { flex: 1, minWidth: 0 },
+  lead: { flexShrink: 0 },
+  chips: { flex: 1, minWidth: 0, alignItems: 'flex-start', paddingVertical: 2.5, gap: 5 },
+  text: { color: colors.textMuted, flexShrink: 1 },
+  ownerName: { color: colors.textPrimary, fontWeight: '500' },
+  more: { color: colors.textSecondary },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

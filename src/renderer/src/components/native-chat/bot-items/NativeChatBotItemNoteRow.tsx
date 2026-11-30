@@ -206,10 +206,7 @@ function LineWords({
             ·
           </span>
           <span className="shrink-0">{t('bots.items.chat.forBotLead', 'For')}</span>
-          <span
-            className="min-w-0 truncate font-medium text-chat-foreground"
-            title={ownerName}
-          >
+          <span className="min-w-0 truncate font-medium text-chat-foreground" title={ownerName}>
             {ownerName}
           </span>
         </span>
@@ -328,10 +325,7 @@ function CommentRow({
                 ·
               </span>
               <span className="shrink-0">{t('bots.items.chat.forBotLead', 'For')}</span>
-              <span
-                className="min-w-0 truncate font-medium text-chat-foreground"
-                title={ownerName}
-              >
+              <span className="min-w-0 truncate font-medium text-chat-foreground" title={ownerName}>
                 {ownerName}
               </span>
             </span>

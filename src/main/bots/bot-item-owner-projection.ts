@@ -17,7 +17,6 @@ import {
   finalizeCardOwnerBotIds,
   legacyQueuedMailIds,
   prepareLegacyCards,
-  pruneSessionQueueOwners,
   resolveMailUidsChunked,
   type BotItemOwnerMailReader,
   type BotItemOwnerProjectionDeps
@@ -29,11 +28,7 @@ import {
   singleOwnerForUids
 } from './bot-item-owner-store-lookup'
 
-export {
-  botItemOwnerDepsForRuntime,
-  type BotItemOwnerMailReader,
-  type BotItemOwnerProjectionDeps
-}
+export { botItemOwnerDepsForRuntime, type BotItemOwnerMailReader, type BotItemOwnerProjectionDeps }
 
 /** Admission-time enrichment for Orca-authored item mail; display-only and never blocks delivery. */
 export function botItemOwnerOfMail(
@@ -54,7 +49,11 @@ export function botItemOwnerOfMail(
     if (!ownerByUid) {
       return null
     }
-    return singleOwnerForUids(uids, ownerByUid, resolveCatalogOwners(deps.bots, ownerByUid.values()))
+    return singleOwnerForUids(
+      uids,
+      ownerByUid,
+      resolveCatalogOwners(deps.bots, ownerByUid.values())
+    )
   }
 }
 
@@ -179,7 +178,6 @@ export async function projectBotItemOwnerHistory(
   const legacyCards = cards.some((card) => legacyQueuedMailIds(card.body.from) !== null)
   const legacyNotes = result.page.items.some(isLegacyNoteMissingOwner)
   if (!legacyCards && !legacyNotes) {
-    pruneSessionQueueOwners(deps.getOrchestrationDb(), sessionId, cards)
     return result
   }
   const preparedCards = legacyCards
@@ -232,7 +230,6 @@ export async function projectBotItemOwnerQueuePublication(
     return publication
   }
   if (!publication.queuedMessages.some((card) => legacyQueuedMailIds(card.body.from) !== null)) {
-    pruneSessionQueueOwners(deps.getOrchestrationDb(), sessionId, publication.queuedMessages)
     return publication
   }
   const prepared = await prepareLegacyCards(

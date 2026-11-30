@@ -149,11 +149,16 @@ function QueuedMessageCardContents({
                 <MobileAgentMessageSenders queued bare from={card.from} />
               </View>
             ) : card.itemOwner && resolveBotItemOwnerName(card.itemOwner) ? (
-              <Text style={styles.metaText} numberOfLines={1}>
-                {t('bots.items.chat.forBot', 'For {{name}}', {
-                  name: resolveBotItemOwnerName(card.itemOwner)
-                })}
-              </Text>
+              <>
+                <Text style={styles.metaText} numberOfLines={1}>
+                  {t('bots.items.chat.forBot', 'For {{name}}', {
+                    name: resolveBotItemOwnerName(card.itemOwner)
+                  })}
+                </Text>
+                {card.typedByOther ? (
+                  <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
+                ) : null}
+              </>
             ) : card.typedByOther ? (
               <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
             ) : (

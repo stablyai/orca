@@ -7,7 +7,7 @@ import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-ca
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { ownBotHost } from './bot-hosts'
-import { readHostBots, subscribeToBotChanges } from './bot-catalog'
+import { readHostBots, subscribeToBots } from './bot-catalog'
 
 const subscribeToNothing = (): (() => void) => () => {}
 const hostBotNamesByList = new WeakMap<readonly Bot[], Map<string, string>>()
@@ -36,5 +36,5 @@ export function useBotItemOwnerName(
   const hostId = resolvedTarget ? getRuntimeTargetHostId(resolvedTarget) : ownBotHost().hostId
   const read = (): string | null =>
     owner ? resolveBotItemOwnerName(owner, hostBotName(hostId, owner.botId)) : null
-  return useSyncExternalStore(owner ? subscribeToBotChanges : subscribeToNothing, read, read)
+  return useSyncExternalStore(owner ? subscribeToBots : subscribeToNothing, read, read)
 }

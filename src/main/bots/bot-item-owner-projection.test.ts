@@ -233,7 +233,9 @@ describe('bot item owner codecs and projections', () => {
       const uid = `item-q-${i}`
       messages[id] = makeMessageRow({
         id,
-        payload: JSON.stringify({ botItems: [{ uid, number: i, eventId: `e${i}`, kind: 'commented' }] })
+        payload: JSON.stringify({
+          botItems: [{ uid, number: i, eventId: `e${i}`, kind: 'commented' }]
+        })
       })
       ownerByUid[uid] = 'bot-review'
       cards.push(makeQueuedItemMail(id))
@@ -275,7 +277,9 @@ describe('bot item owner codecs and projections', () => {
         : 'unexpected'
     ).toBeUndefined()
     expect(
-      projected.page.items[0]!.body.kind === 'bot-item-note' ? projected.page.items[0]!.body.owner : null
+      projected.page.items[0]!.body.kind === 'bot-item-note'
+        ? projected.page.items[0]!.body.owner
+        : null
     ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
     expect(
       projected.page.items[1]!.body.kind === 'bot-item-note'
@@ -452,7 +456,10 @@ describe('bot item owner codecs and projections', () => {
     abort.abort()
     const callsBeforeAbort = ownerCalls
     await projectBotItemOwnerSubscribeEvent(
-      { ...resetEvent, page: { ...resetEvent.page, items: [makeItemNote('item-aborted', 'owner')] } },
+      {
+        ...resetEvent,
+        page: { ...resetEvent.page, items: [makeItemNote('item-aborted', 'owner')] }
+      },
       deps,
       abort.signal
     )
@@ -469,7 +476,9 @@ describe('bot item owner codecs and projections', () => {
         const uid = `uid_fleet_${chat}_${i}`
         messages[id] = makeMessageRow({
           id,
-          payload: JSON.stringify({ botItems: [{ uid, number: i, eventId: id, kind: 'commented' }] })
+          payload: JSON.stringify({
+            botItems: [{ uid, number: i, eventId: id, kind: 'commented' }]
+          })
         })
         ownerByUid[uid] = 'bot-review'
         queue.push(makeQueuedItemMail(id))
@@ -503,13 +512,17 @@ describe('bot item owner codecs and projections', () => {
       )
       const firstFrom = projected.queuedMessages[0]?.body.from
       expect(
-        firstFrom?.orchestration?.message === 'mail-notice' ? firstFrom.orchestration.itemOwner : null
+        firstFrom?.orchestration?.message === 'mail-notice'
+          ? firstFrom.orchestration.itemOwner
+          : null
       ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
     }
     expect(counts()).toEqual(afterWarmup)
 
     // Aborting while existingStore() is pending prevents ownerBotIds from being admitted.
-    let resolveStore!: (value: { ownerBotIds: (uids: readonly string[]) => Promise<Record<string, string>> }) => void
+    let resolveStore!: (value: {
+      ownerBotIds: (uids: readonly string[]) => Promise<Record<string, string>>
+    }) => void
     let lateOwnerCalls = 0
     const slowDeps: BotItemOwnerProjectionDeps = {
       existingStore: () =>
