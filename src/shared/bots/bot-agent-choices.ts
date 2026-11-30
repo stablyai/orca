@@ -109,7 +109,8 @@ export function newBotAgent(
 }
 
 /** Whether New bot on this host can make a bot on `agent` (it is among `choices`), and why not as its
- *  agent row says; checking while the menu learns the host. */
+ *  agent row says, or `off` when it is installed but turned off in Agent settings; checking while the
+ *  menu learns the host. */
 export function botAgentAvailability(
   agent: BotAgent,
   model: BotAgentMenuModel,
@@ -117,15 +118,18 @@ export function botAgentAvailability(
 ):
   | { kind: 'checking' }
   | { kind: 'ready' }
-  | { kind: 'unavailable'; reason: ChatUnavailableReason } {
+  | { kind: 'unavailable'; reason: ChatUnavailableReason | 'off' } {
   if (model.state === 'loading') {
     return { kind: 'checking' }
   }
   if (choices.includes(agent)) {
     return { kind: 'ready' }
   }
+  const off =
+    !model.rows.some((row) => row.agent === agent) &&
+    (model.detection.detectedIds?.includes(agent) ?? false)
   return {
     kind: 'unavailable',
-    reason: botAgentOnHost(agent, model).unavailable ?? 'not-installed'
+    reason: off ? 'off' : (botAgentOnHost(agent, model).unavailable ?? 'not-installed')
   }
 }

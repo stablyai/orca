@@ -24,7 +24,7 @@ import { useNewBotAgentMenu } from '../bots/use-bot-agent-choices'
 const LazyNewBotDialog = lazy(() =>
   import('../bots/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
 )
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot, BotAgent } from '../../../../shared/bot-types'
 import {
   botCreateOfferState,
   proposalCreateParams,
@@ -39,7 +39,8 @@ import {
   botCreateOfferTakenOver,
   botCreateOfferView,
   botProposalDetails,
-  type BotCreateOfferSay
+  type BotCreateOfferSay,
+  type BotOfferAgentCheck
 } from '../../../../shared/bots/bot-create-offer-view'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
@@ -159,17 +160,44 @@ export function ProposalDetails({ proposal }: { proposal: BotProposal }): React.
   )
 }
 
-function OfferCard({
-  offer,
-  proposer,
-  bots,
-  messageId
-}: {
+type OfferCardProps = {
   offer: BotCreateOffer
   proposer: Bot
   bots: readonly Bot[]
   messageId: string
-}): React.JSX.Element {
+}
+
+/** An open card that asks for an agent: whether the proposer's computer can run it, from the agent
+ *  menu New bot reads. Only these cards read it. */
+function RequestedAgentOfferCard(props: OfferCardProps & { agent: BotAgent }): React.JSX.Element {
+  const t = useTranslate()
+  const menu = useNewBotAgentMenu(props.proposer.hostId, true)
+  const check = botAgentAvailability(props.agent, menu.model, menu.choices)
+  return (
+    <OfferCard
+      {...props}
+      check={
+        check.kind !== 'unavailable'
+          ? check
+          : {
+              kind: 'unavailable',
+              reason:
+                check.reason === 'off'
+                  ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
+                  : chatUnavailableLabel(check.reason, t)
+            }
+      }
+    />
+  )
+}
+
+function OfferCard({
+  offer,
+  proposer,
+  bots,
+  messageId,
+  check
+}: OfferCardProps & { check: BotOfferAgentCheck }): React.JSX.Element {
   const t = useTranslate()
   const say = sayWith(t)
   useTranslation()
@@ -191,23 +219,8 @@ function OfferCard({
   const view = botCreateOfferView(offer, state, created, taken, say, (text) =>
     botTemplateText(text, t)
   )
-  // Only an open card that asks for an agent reads whether the proposer's computer can run it.
-  const menu = useNewBotAgentMenu(proposer.hostId, Boolean(proposal.agent) && view.open !== null)
-  const check = proposal.agent
-    ? botAgentAvailability(proposal.agent, menu.model, menu.choices)
-    : ({ kind: 'ready' } as const)
   const agent =
-    view.open === null
-      ? null
-      : botCreateOfferAgent(
-          proposal,
-          proposer,
-          check.kind === 'unavailable'
-            ? { kind: 'unavailable', reason: chatUnavailableLabel(check.reason, t) }
-            : check,
-          getAgentLabel,
-          say
-        )
+    view.open === null ? null : botCreateOfferAgent(proposal, proposer, check, getAgentLabel, say)
   const Chevron = open ? ChevronUp : ChevronDown
   const openCreatedBot = (): void => {
     if (created) {
@@ -379,5 +392,13 @@ export function NativeChatBotCreateOfferCard({
   if (!proposer) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
-  return <OfferCard offer={offer} proposer={proposer} bots={bots} messageId={messageId} />
+  const props = { offer, proposer, bots, messageId }
+  const state = botCreateOfferState(offer, proposer, bots).kind
+  return offer.proposal.agent && (state === 'open' || state === 'nameTaken') ? (
+    <RequestedAgentOfferCard {...props} agent={offer.proposal.agent} />
+  ) : (
+    <OfferCard {...props} check={READY} />
+  )
 }
+
+const READY: BotOfferAgentCheck = { kind: 'ready' }

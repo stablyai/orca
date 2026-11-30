@@ -49,8 +49,12 @@ export function NewBotPicture(props: { avatar: MobileBotAvatarSource; onShuffle:
   )
 }
 
-/** The chosen computer's agent choices; null until it answers. */
-export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoices | null {
+/** The chosen computer's agent choices; null until it answers. `read` may share one read across
+ *  callers (`readOfferAgentChoices`). */
+export function useNewBotAgentChoices(
+  client: RpcClient | null,
+  read: (client: RpcClient) => Promise<NewBotAgentChoices> = readNewBotAgentChoices
+): NewBotAgentChoices | null {
   const [answer, setAnswer] = useState<{ client: RpcClient; choices: NewBotAgentChoices } | null>(
     null
   )
@@ -59,7 +63,7 @@ export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoi
       return
     }
     let live = true
-    void readNewBotAgentChoices(client).then((choices) => {
+    void read(client).then((choices) => {
       if (live) {
         setAnswer({ client, choices })
       }
@@ -67,7 +71,7 @@ export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoi
     return () => {
       live = false
     }
-  }, [client])
+  }, [client, read])
   return answer && answer.client === client ? answer.choices : null
 }
 
@@ -304,7 +308,11 @@ export function NewBotAskedAgentNote(props: {
   if (!seed?.askedBy || !seed.agent || props.picked !== seed.agent || !agents?.length) {
     return null
   }
-  const values = { bot: seed.askedBy, agent: botAgentLabel(seed.agent), computer: props.on ?? '' }
+  const values = {
+    bot: seed.askedBy,
+    agent: botAgentLabel(seed.agent),
+    computer: props.on || t('bots.link.computer', 'your computer')
+  }
   return (
     <SettingsNote>
       {agents.includes(seed.agent)

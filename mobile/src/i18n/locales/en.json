@@ -4144,7 +4144,8 @@
         "runsOnLike": "Runs on {{agent}}, like {{bot}}",
         "asksFor": "Asks for {{agent}}",
         "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
-        "notOnComputer": "Not on {{computer}}"
+        "notOnComputer": "Not on {{computer}}",
+        "checkFailed": "Couldn’t check {{computer}}"
       },
       "toolAdded": {
         "added": "Added",

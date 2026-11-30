@@ -32,6 +32,8 @@ export type NewBotAgentChoices = {
   agents: BotAgent[]
   /** The agent the host's own New bot picks first; an older host's is inferred the same way. */
   defaultAgent?: BotAgent
+  /** The host couldn't say; `agents` is then every agent. */
+  failed?: true
 }
 
 /** The agents the host's own New bot offers there. A host that can't say (an older build, a failed
@@ -40,8 +42,29 @@ export async function readNewBotAgentChoices(client: RpcClient): Promise<NewBotA
   try {
     return botAgentChoicesRead.interpret(await botAgentChoicesRead.request(client))
   } catch {
-    return { agents: [...BOT_AGENTS] }
+    return { agents: [...BOT_AGENTS], failed: true }
   }
+}
+
+// Every offer card on a computer shares one read a minute: each read probes that computer's agents.
+const OFFER_CHOICES_FRESH_MS = 60_000
+const offerChoiceReads = new WeakMap<RpcClient, { at: number; read: Promise<NewBotAgentChoices> }>()
+
+/** The computer's New bot agent choices for offer cards, read once for all of them. */
+export function readOfferAgentChoices(client: RpcClient): Promise<NewBotAgentChoices> {
+  const kept = offerChoiceReads.get(client)
+  if (kept && Date.now() - kept.at < OFFER_CHOICES_FRESH_MS) {
+    return kept.read
+  }
+  const read = readNewBotAgentChoices(client).then((choices) => {
+    // A failed read is asked again by the next card.
+    if (choices.failed && offerChoiceReads.get(client)?.read === read) {
+      offerChoiceReads.delete(client)
+    }
+    return choices
+  })
+  offerChoiceReads.set(client, { at: Date.now(), read })
+  return read
 }
 
 export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {

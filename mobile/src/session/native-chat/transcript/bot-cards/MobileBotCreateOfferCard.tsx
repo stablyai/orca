@@ -42,6 +42,7 @@ import {
 } from './MobileBotCardFrame'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNewBotAgentChoices } from '../../../../bots/MobileNewBotPickers'
+import { readOfferAgentChoices } from '../../../../bots/new-bot-host-reads'
 import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 
@@ -112,7 +113,10 @@ export function MobileBotCreateOfferCard({
   const taken = useTakenOver(client, created?.folderWorkspaceId, offer.proposal.worktrees)
   // Only an open card that asks for an agent asks the computer whether it can run it.
   const asked = offer.proposal.agent
-  const choices = useNewBotAgentChoices(asked && state?.kind === 'open' ? client : null)
+  const choices = useNewBotAgentChoices(
+    asked && state?.kind === 'open' ? client : null,
+    readOfferAgentChoices
+  )
   if (!proposer || !state || !host) {
     return (
       <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>
@@ -129,14 +133,19 @@ export function MobileBotCreateOfferCard({
     ? botCreateOfferAgent(
         proposal,
         proposer,
-        !asked || (choices && choices.agents.includes(asked))
+        !asked || (choices && !choices.failed && choices.agents.includes(asked))
           ? { kind: 'ready' }
           : choices
             ? {
                 kind: 'unavailable',
-                reason: t('chat.botCards.offer.notOnComputer', 'Not on {{computer}}', {
-                  computer: host.hostLabel
-                })
+                // A failed check never counts as able: Create stays off, as on the desktop.
+                reason: choices.failed
+                  ? t('chat.botCards.offer.checkFailed', 'Couldn’t check {{computer}}', {
+                      computer: host.hostLabel
+                    })
+                  : t('chat.botCards.offer.notOnComputer', 'Not on {{computer}}', {
+                      computer: host.hostLabel
+                    })
               }
             : { kind: 'checking' },
         botAgentLabel,
