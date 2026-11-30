@@ -1,5 +1,5 @@
 // A bot's `--file` on an item comment: files on this host's disk (its CLI runs here), copied into the
-// item chat's attachment store and claimed for that chat through the owner's own admission.
+// attachment store and claimed for the chat that receives the item's mail (its own, or Home Chat).
 import {
   admitBotItemCommentAttachments,
   type BotItemCommentAttached
@@ -12,12 +12,12 @@ import { isAgentInlineImagePath } from '../../../../shared/native-chat/input/com
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
+import { botMailSession } from '../../../bots/bot-mail-chat'
 import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { RpcContext } from '../core'
-import { botChatTakingMail } from './bots-chats'
 
 export async function admitBotItemFiles(
   context: RpcContext,
@@ -39,7 +39,8 @@ export async function admitBotItemFiles(
         store: getAgentSessionAttachmentStore(),
         local: true,
         claim: getAgentSessionAttachmentClaimer(),
-        chat: async () => (bot ? botChatTakingMail(runtime, bot, item.chatId) : null)
+        chat: async () =>
+          bot ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null } : null
       },
       text,
       [],

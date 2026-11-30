@@ -4,6 +4,6 @@ import type { BotItem } from '../../../../src/shared/bots/bot-items'
 
 export function itemChatTarget(item: BotItem, chatId?: string): { chatId: string; home: boolean } {
   return !chatId || chatId === item.chat.id
-    ? { chatId: item.chat.id, home: item.chat.kind === 'home' }
+    ? { chatId: item.chat.id, home: item.chat.kind === 'home' || item.chat.gone === true }
     : { chatId, home: false }
 }

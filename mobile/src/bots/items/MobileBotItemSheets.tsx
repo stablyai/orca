@@ -43,7 +43,7 @@ export type BotItemSheet =
   | BotItemSnoozeSheet
 
 export function botItemChatName(item: BotItem, t: Translate): string {
-  return item.chat.kind === 'home'
+  return item.chat.kind === 'home' || item.chat.gone === true
     ? t('bots.items.homeChat', 'Home Chat')
     : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
 }
