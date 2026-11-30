@@ -182,29 +182,53 @@ export function journalItemOutputPreview<T extends AgentJournalRenderItem>(item:
  */
 const LAZY_OUTPUT = Symbol('journal lazy output')
 
+/** Outputs left as getters since the last settle; zero means a reply has nothing to restore. */
+let pendingLazyOutputs = 0
+let lazyGeneration = 0
+
 /**
  * Restores every lazy output inside `value`, so nothing crossing a worker boundary is a getter and
- * reply sizing sees what is sent. Call it inside the read's snapshot, before it commits.
+ * reply sizing sees what is sent. Call it inside the read's snapshot, before it commits. Free unless
+ * the read left an output unrestored; lazies it decoded and dropped are never restored.
  */
-export function settleJournalLazyOutputs(value: unknown, seen = new WeakSet<object>()): void {
-  if (typeof value !== 'object' || value === null || seen.has(value) || ArrayBuffer.isView(value)) {
+export function settleJournalLazyOutputs(value: unknown): void {
+  if (pendingLazyOutputs === 0) {
+    return
+  }
+  settleReachableLazyOutputs(value, new WeakSet())
+  // What the read decoded and dropped stays lazy and stops counting.
+  pendingLazyOutputs = 0
+  lazyGeneration++
+}
+
+function settleReachableLazyOutputs(value: unknown, seen: WeakSet<object>): void {
+  if (
+    pendingLazyOutputs === 0 ||
+    typeof value !== 'object' ||
+    value === null ||
+    seen.has(value) ||
+    ArrayBuffer.isView(value)
+  ) {
     return
   }
   seen.add(value)
-  const key = (value as { [LAZY_OUTPUT]?: string })[LAZY_OUTPUT]
-  if (key !== undefined) {
-    void (value as Record<string, unknown>)[key]
+  const kind = (value as { kind?: unknown }).kind
+  if (kind === 'tool-call' || kind === 'diff') {
+    // Only these bodies are lazy, and nothing inside one (inputs, outputs) can be.
+    const key = (value as { [LAZY_OUTPUT]?: string })[LAZY_OUTPUT]
+    if (key !== undefined) {
+      void (value as Record<string, unknown>)[key]
+    }
+    return
   }
   const children =
-    value instanceof Map
+    value instanceof Map || value instanceof Set
       ? value.values()
-      : value instanceof Set
-        ? value.values()
-        : Array.isArray(value)
-          ? value
-          : Object.values(value)
+      : Array.isArray(value)
+        ? value
+        : Object.values(value)
   for (const child of children) {
-    settleJournalLazyOutputs(child, seen)
+    settleReachableLazyOutputs(child, seen)
   }
 }
 
@@ -218,7 +242,14 @@ export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
   }
   const body: Record<string, unknown> = { ...item.body }
   Object.defineProperty(body, LAZY_OUTPUT, { value: key, configurable: true })
+  pendingLazyOutputs++
+  const generation = lazyGeneration
+  let pending = true
   const settle = (value: unknown) => {
+    if (pending && generation === lazyGeneration) {
+      pendingLazyOutputs--
+    }
+    pending = false
     Reflect.deleteProperty(body, LAZY_OUTPUT)
     Object.defineProperty(body, key, {
       value,

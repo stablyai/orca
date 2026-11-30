@@ -75,7 +75,7 @@ it('decompresses a stored output only when a read uses it', () => {
     'completed'
   ])
   const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
-  const decoded = scope.decode<AgentJournalRenderItem>(row.payload_json, row.output_blob)
+  const decoded = scope.decode<AgentJournalRenderItem>(row.payload_json)
   expect(decoded.body.kind === 'tool-call' && decoded.body.input).toEqual({
     command: 'cat big.log'
   })
@@ -110,4 +110,45 @@ it('restores what a read sends inside its snapshot, so the reply is measured at 
   expect(measureJournalReaderReply({ type: 'point', id: 1, result: items }).bytes).toBeGreaterThan(
     OUTPUT.length
   )
+})
+
+it('walks no reply that holds no lazy output, and never into tool inputs, at any width', () => {
+  const db = chat()
+  const row = db.prepare(`SELECT payload_json FROM journal_items`).get()!
+  const touched = { reply: 0, inputs: 0 }
+  const counted = <T extends object>(value: T, key: keyof typeof touched): T =>
+    new Proxy(value, {
+      get: (target, property, receiver) => {
+        touched[key]++
+        return Reflect.get(target, property, receiver)
+      },
+      ownKeys: (target) => {
+        touched[key]++
+        return Reflect.ownKeys(target)
+      }
+    })
+  const read = (width: number, decodeAndDrop: boolean) => {
+    touched.reply = touched.inputs = 0
+    const reply = readJournalSqlProjection(db, target.sessionId, (scope) => {
+      if (decodeAndDrop) {
+        scope.decode<AgentJournalRenderItem>(row.payload_json)
+      }
+      return counted(
+        Array.from({ length: width }, (_, i) => ({
+          itemId: `item-${i}`,
+          body: { kind: 'tool-call', input: counted({ command: `run ${i}` }, 'inputs') }
+        })),
+        'reply'
+      )
+    })
+    // The reply step's catch-all finds nothing left to restore.
+    measureJournalReaderReply({ type: 'point', id: 1, result: reply })
+    return { ...touched }
+  }
+  decodes.count = 0
+  for (const width of [100, 1_000]) {
+    expect(read(width, false)).toEqual({ reply: 0, inputs: 0 })
+    expect(read(width, true).inputs).toBe(0)
+  }
+  expect(decodes.count).toBe(0)
 })
