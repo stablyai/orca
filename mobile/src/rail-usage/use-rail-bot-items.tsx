@@ -270,12 +270,16 @@ export function useRailBotItems({
     const report = reports.get(target.key)
     return target.client == null && report?.items.read == null
   })
-  // A null client never produces a read. Waiting on it keeps a loaded sheet on the spinner.
-  // An in-flight read (client, no read, no error) still blocks so the list does not flash partial.
+  // A null client never produces a read. An offline computer keeps a client that can sit
+  // in reconnect without a timeout, so it must not hold the sheet on the spinner.
+  // An in-flight read on an online client still blocks so the list does not flash partial.
   const targetSettled = (target: RailBotTarget): boolean => {
     const report = reports.get(target.key)
     return (
-      report?.items.read != null || (report?.items.error ?? null) !== null || target.client == null
+      report?.items.read != null ||
+      (report?.items.error ?? null) !== null ||
+      target.client == null ||
+      !target.online
     )
   }
   const allSettled = shownTargets.length > 0 && shownTargets.every(targetSettled)
