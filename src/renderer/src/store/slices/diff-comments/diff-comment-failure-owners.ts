@@ -1,45 +1,19 @@
 import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import type { StoreObserverHost } from '../../store-observer-installers'
-import { type DIFF_COMMENT_OWNER_INPUTS, findCopyRows } from './worktree-diff-comments-selector'
+import { findCopyRows } from './worktree-diff-comments-selector'
 import { findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import { readDiffCommentsFromHost } from './diff-comment-host-write'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { selectFolderWorkspaceCopies } from '../../folder-workspaces/folder-workspace-record-index'
-import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
-import { findIndexedWorktreeRows } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '../../workspaces/catalog/workspace-record-fields'
 
 // Why: a failed write may still have landed, so until a write succeeds this copy can't name what the host holds.
 // The ids are every note this copy listed or tried to write since: only those are its to change on the host.
 const ownNoteIdsAfterFailure = new Map<string, { owner: DiffCommentOwner; ids: Set<string> }>()
-// The fields that list copies; selection and settings changes never remove one.
-const COPY_CATALOG_INPUTS = [
-  'worktreesByRepo',
-  'detectedWorktreesByRepo',
-  'repos',
-  'folderWorkspaces',
-  'projectGroups',
-  'runtimeEnvironments',
-  'removedRuntimeEnvironmentIds'
-] as const satisfies readonly (typeof DIFF_COMMENT_OWNER_INPUTS)[number][]
-
-// Why: catalog writes are frequent (metadata, activity); a keyed id hit skips resolving the owner, which scans groups.
-function idStillListed(state: AppState, owner: DiffCommentOwner): boolean {
-  if (owner.kind === 'folder') {
-    const scope = parseWorkspaceKey(owner.worktreeId)
-    return scope?.type === 'folder'
-      ? selectFolderWorkspaceCopies(state, scope.folderWorkspaceId).length > 0
-      : false
-  }
-  return (
-    findIndexedWorktreeRows(
-      selectWorktreesByRepo(state),
-      getRepoIdFromWorktreeId(owner.worktreeId),
-      owner.worktreeId
-    ).length > 0
-  )
-}
+const lengthOf = (rows: readonly unknown[] | undefined): number => rows?.length ?? 0
 
 function hasOwnedCopy(state: AppState, owner: DiffCommentOwner): boolean {
   if (owner.kind === 'folder') {
@@ -99,24 +73,42 @@ export function recordDiffCommentFailureOwner(args: {
 /** Retires tracking for exactly the copies no longer in the store; a same-id copy on another host keeps its own. */
 function sweepDiffCommentFailureOwners(
   state: AppState,
-  stillListed?: (state: AppState, owner: DiffCommentOwner) => boolean
+  mayHaveLeft: (owner: DiffCommentOwner) => boolean = () => true
 ): void {
   for (const [key, entry] of ownNoteIdsAfterFailure) {
-    if (!stillListed?.(state, entry.owner) && !hasOwnedCopy(state, entry.owner)) {
+    if (mayHaveLeft(entry.owner) && !hasOwnedCopy(state, entry.owner)) {
       ownNoteIdsAfterFailure.delete(key)
     }
   }
 }
 
-/** Every path that drops a copy changes a catalog input, so one listener retires its tracking whichever path it was. */
+/** Every path that drops a copy shortens a catalog list or removes a host, so one listener retires its tracking. */
 export function installDiffCommentFailureOwnerRetirement(store: StoreObserverHost): void {
   store.subscribe((state, previous) => {
-    if (
-      ownNoteIdsAfterFailure.size > 0 &&
-      COPY_CATALOG_INPUTS.some((key) => state[key] !== previous[key])
-    ) {
-      sweepDiffCommentFailureOwners(state, idStillListed)
+    if (ownNoteIdsAfterFailure.size === 0) {
+      return
     }
+    // Why lengths: metadata, unread and activity writes replace catalog arrays without removing a row; they cost nothing.
+    const hostsLeft =
+      lengthOf(state.runtimeEnvironments) < lengthOf(previous.runtimeEnvironments) ||
+      state.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds ||
+      lengthOf(state.repos) < lengthOf(previous.repos)
+    const foldersShrank =
+      hostsLeft ||
+      lengthOf(selectFolderWorkspaces(state)) < lengthOf(selectFolderWorkspaces(previous)) ||
+      lengthOf(state.projectGroups) < lengthOf(previous.projectGroups)
+    const rowsByRepo = selectWorktreesByRepo(state)
+    const rowsByRepoBefore = selectWorktreesByRepo(previous)
+    if (!foldersShrank && rowsByRepo === rowsByRepoBefore) {
+      return
+    }
+    sweepDiffCommentFailureOwners(state, (owner) => {
+      if (owner.kind === 'folder') {
+        return foldersShrank
+      }
+      const repoId = getRepoIdFromWorktreeId(owner.worktreeId)
+      return hostsLeft || lengthOf(rowsByRepo?.[repoId]) < lengthOf(rowsByRepoBefore?.[repoId])
+    })
   })
 }
 
