@@ -12,23 +12,19 @@ const unresolved = new Map<string, number>()
 const closing = new Set<string>()
 
 /**
- * An unanswered spawn may still have started the agent, and nothing may start beside it. The
- * daemon's own list says: an agent it lists for the chat that no app took is ended, never taken
- * (it may run on settings this launch no longer has), and the start is refused until the list
- * shows none; a daemon that can't answer refuses it too, until its own end for such an agent.
+ * An unanswered spawn may still start the agent: the daemon can still be preparing it, or another
+ * app may hold it. So nothing starts for the chat until the daemon's own end for an agent no app
+ * took has passed, whatever its list shows now. An agent it lists for the chat that no app took is
+ * ended meanwhile, never taken (it may run on settings this launch no longer has).
  * Why its own request: a shared listing can be one taken before the spawn.
  */
-async function settle(channel: ProviderRelayChannel | null, chatKey: string): Promise<void> {
+async function settle(channel: ProviderRelayChannel | null, chatKey: string): Promise<never> {
   const listed = channel
     ? await channel.list(undefined, { chatKeys: [chatKey] }).catch(() => null)
     : null
   const orphan = listed?.relays.find(
     (info) => info.chatKey === chatKey && !info.attached && info.exit === null
   )
-  if (listed && !orphan) {
-    unresolved.delete(chatKey)
-    return
-  }
   if (!unresolved.has(chatKey)) {
     unresolved.set(chatKey, Date.now() + UNANSWERED_SPAWN_ENDED_MS)
   }
@@ -61,7 +57,7 @@ export async function settleUnansweredSpawn(
   }
 }
 
-/** A spawn whose reply is lost is settled from the daemon's list before anything else starts. */
+/** A spawn whose reply is lost refuses the chat's starts until its window ends; see `settle`. */
 export async function spawnSettlingUnanswered(
   channel: ProviderRelayChannel,
   chatKey: string,
@@ -73,7 +69,7 @@ export async function spawnSettlingUnanswered(
     // Moved to the back, keeping the map in deadline order.
     unresolved.delete(chatKey)
     unresolved.set(chatKey, Date.now() + UNANSWERED_SPAWN_ENDED_MS)
-    await settle(channel, chatKey)
-    return { refused: 'unavailable' }
+    // Never a direct start in its place: the daemon may still start this one.
+    return await settle(channel, chatKey)
   }
 }
