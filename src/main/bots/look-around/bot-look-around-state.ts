@@ -21,7 +21,7 @@ const STARTED_RECALL_MS = 14 * DAY_MS
 const MAX_SUGGESTIONS = 200
 const MAX_RUNS = 50
 
-type SuggestionStatus = 'open' | 'started' | 'dismissed' | 'replaced'
+export type SuggestionStatus = 'open' | 'started' | 'dismissed' | 'replaced'
 
 export type StoredSuggestion = Suggestion & {
   /** The look that made it, or last suggested it again. */
