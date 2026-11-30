@@ -9,7 +9,11 @@ import {
   defaultScheduleTimer,
   type ScheduleTimer
 } from '../../platform/timer-scheduler'
-import { openFirstReachableHostEndpoint, hostEndpointCandidates } from './host-endpoint-selection'
+import {
+  hostEndpointCandidates,
+  openFirstReachableHostEndpoint,
+  rotateHostEndpointCandidates
+} from './host-endpoint-selection'
 import { lastGoodHostEndpointHere, recordHostGoodEndpoint } from './host-endpoint-memory'
 
 const INITIAL_PROBE_DELAY_MS = 1_500
@@ -24,6 +28,7 @@ export class HostEndpointFallback {
   private timer: ReturnType<typeof setTimeout> | null = null
   private selection: AbortController | null = null
   private retryIndex = 0
+  private probeCursor = 0
   private stopped = false
   private started = false
   private foreground = true
@@ -83,6 +88,7 @@ export class HostEndpointFallback {
     }
     if (reason === 'network-change') {
       this.retryIndex = 0
+      this.probeCursor = 0
       this.cancel()
       this.schedule(0)
       return
@@ -105,6 +111,7 @@ export class HostEndpointFallback {
     }
     if (state === 'connected') {
       this.retryIndex = 0
+      this.probeCursor = 0
       this.clear()
       // Relay is the supervisor's route; a direct endpoint is not what answered.
       if (this.deps.logical.getActivePath() !== 'relay') {
@@ -181,10 +188,13 @@ export class HostEndpointFallback {
     let picked: Awaited<ReturnType<typeof openFirstReachableHostEndpoint>> = null
     try {
       picked = await openFirstReachableHostEndpoint({
-        candidates,
+        candidates: rotateHostEndpointCandidates(candidates, this.probeCursor),
         openDirect: this.deps.openDirect,
         signal: selection.signal,
-        budgetMs: SELECTION_BUDGET_MS
+        budgetMs: SELECTION_BUDGET_MS,
+        onAttempt: () => {
+          this.probeCursor = (this.probeCursor + 1) % candidates.length
+        }
       })
       const selected = picked
       if (
@@ -212,6 +222,7 @@ export class HostEndpointFallback {
         throw error
       }
       this.retryIndex = 0
+      this.probeCursor = 0
       this.deps.onSelected?.(selected.endpoint.address)
       await this.remember(selected.endpoint.address)
     } catch {

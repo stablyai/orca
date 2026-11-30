@@ -98,6 +98,8 @@ function fallbackFor(
   fake: ReturnType<typeof createFakeLogical>,
   timers: ReturnType<typeof createManualTimers>,
   overrides: {
+    endpoints?: readonly HostEndpoint[]
+    activeEndpoint?: string
     openDirect?: (endpoint: string) => RpcClient
     lastGoodEndpoint?: () => Promise<string | null>
     recordGoodEndpoint?: () => Promise<void>
@@ -107,8 +109,8 @@ function fallbackFor(
   return new HostEndpointFallback({
     logical: fake.logical,
     hostId: 'host-1',
-    endpoints: ENDPOINTS,
-    activeEndpoint: LAN.address,
+    endpoints: overrides.endpoints ?? ENDPOINTS,
+    activeEndpoint: overrides.activeEndpoint ?? LAN.address,
     hasRelay: false,
     openDirect: overrides.openDirect ?? (() => createFakeRpcClient()),
     isForeground: () => true,
@@ -228,6 +230,47 @@ describe('host endpoint fallback', () => {
 
     fallback.setForeground(true)
     expect(timers.delays()).toEqual([0])
+  })
+
+  it('rotates retries so a later slow route still gets its full probe', async () => {
+    vi.useFakeTimers()
+    try {
+      const endpoints = Array.from({ length: 8 }, (_, index) => ({
+        address: `ws://192.168.1.${30 + index}:6768`,
+        kind: 'lan' as const
+      }))
+      const working = endpoints[7]!
+      const dialed: string[] = []
+      const fake = createFakeLogical()
+      const timers = createManualTimers()
+      const fallback = fallbackFor(fake, timers, {
+        endpoints,
+        activeEndpoint: endpoints[0]!.address,
+        openDirect: (address) => {
+          dialed.push(address)
+          const client = createFakeRpcClient({ getState: () => 'connecting' })
+          if (address === working.address) {
+            setTimeout(() => client.pushState('connected'), 2_000)
+          }
+          return client
+        }
+      })
+
+      fallback.start()
+      timers.runNext()
+      await vi.advanceTimersByTimeAsync(12_000)
+
+      expect(fake.migrations).toHaveLength(0)
+      expect(dialed).not.toContain(working.address)
+
+      timers.runNext()
+      await vi.advanceTimersByTimeAsync(12_000)
+
+      expect(fake.migrations).toHaveLength(1)
+      expect(dialed).toContain(working.address)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('restarts immediately when the network changes', () => {

@@ -5,7 +5,7 @@ import {
   hostEndpointCandidates,
   hostEndpointProbeTimeoutMs,
   openFirstReachableHostEndpoint,
-  shareHostEndpointProbeBudget
+  rotateHostEndpointCandidates
 } from './host-endpoint-selection'
 
 const LAN: HostEndpoint = { address: 'ws://192.168.1.5:6768', kind: 'lan' }
@@ -32,10 +32,11 @@ describe('host endpoint selection', () => {
     expect(hostEndpointProbeTimeoutMs(TAILNET)).toBe(6_000)
   })
 
-  it('shares the budget so every saved route gets a turn', () => {
-    expect(shareHostEndpointProbeBudget(LAN, 12_000, 3)).toBe(3_000)
-    expect(shareHostEndpointProbeBudget(TAILNET, 12_000, 3)).toBe(4_000)
-    expect(shareHostEndpointProbeBudget(TAILNET, 1, 3)).toBe(1)
+  it('rotates the start so a retry reaches routes the last round missed', () => {
+    const routes = [LAN, TAILNET, OTHER_LAN]
+    expect(rotateHostEndpointCandidates(routes, 1)).toEqual([TAILNET, OTHER_LAN, LAN])
+    expect(rotateHostEndpointCandidates(routes, 4)).toEqual([TAILNET, OTHER_LAN, LAN])
+    expect(rotateHostEndpointCandidates([], 2)).toEqual([])
   })
 
   it('falls back past dead routes to the first authenticated endpoint', async () => {

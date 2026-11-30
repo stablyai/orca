@@ -10,16 +10,18 @@ export function hostEndpointProbeTimeoutMs(endpoint: HostEndpoint): number {
 }
 
 /**
- * Share the remaining selection budget across the routes still to try, so a slow early address
- * cannot consume the whole budget and leave a working later address untried.
+ * Start a retry at the next saved route. Each route then gets its full probe timeout instead of
+ * a shrinking share, and routes missed in one round are reached in the next.
  */
-export function shareHostEndpointProbeBudget(
-  endpoint: HostEndpoint,
-  remainingMs: number,
-  remainingCandidates: number
-): number {
-  const share = Math.floor(remainingMs / Math.max(remainingCandidates, 1))
-  return Math.max(1, Math.min(hostEndpointProbeTimeoutMs(endpoint), share))
+export function rotateHostEndpointCandidates(
+  candidates: readonly HostEndpoint[],
+  offset: number
+): HostEndpoint[] {
+  if (candidates.length === 0) {
+    return []
+  }
+  const start = ((offset % candidates.length) + candidates.length) % candidates.length
+  return [...candidates.slice(start), ...candidates.slice(0, start)]
 }
 
 /**
@@ -53,16 +55,18 @@ export async function openFirstReachableHostEndpoint(args: {
   signal: AbortSignal
   budgetMs: number
   now?: () => number
+  onAttempt?: (endpoint: HostEndpoint) => void
 }): Promise<ReachableHostEndpoint | null> {
   const now = args.now ?? Date.now
   const deadline = now() + args.budgetMs
-  for (const [index, endpoint] of args.candidates.entries()) {
+  for (const endpoint of args.candidates) {
     if (args.signal.aborted || now() >= deadline) {
       return null
     }
+    args.onAttempt?.(endpoint)
     const client = await openAuthenticatedDirectEndpoint(
       () => args.openDirect(endpoint.address),
-      shareHostEndpointProbeBudget(endpoint, deadline - now(), args.candidates.length - index),
+      Math.min(hostEndpointProbeTimeoutMs(endpoint), deadline - now()),
       args.signal
     )
     if (!client) {
