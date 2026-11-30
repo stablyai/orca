@@ -110,7 +110,7 @@ export function startItemReads<TWaiter extends OrchestrationMessageWaiter>(
     settled: async (messages) => {
       let timer: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
-        Promise.all(messages.map((message) => signals.get(message.id))),
+        Promise.all(messages.map((message) => signals.get(message.id) ?? Promise.resolve())),
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, REPORT_ITEM_BUDGET_MS)
           timer.unref?.()
