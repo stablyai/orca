@@ -21820,7 +21820,8 @@
       "offerCard": {
         "notNow": "今はしない",
         "dismiss": "閉じる",
-        "notSent": "bot に送信できませんでした。もう一度お試しください。"
+        "notSent": "bot に送信できませんでした。もう一度お試しください。",
+        "maybeSent": "bot が受け取ったか確認できませんでしたが、すでに届いている可能性があります。"
       },
       "tidyUp": {
         "tidiedMemory": "メモリーを整理しました",
@@ -28595,6 +28596,14 @@
         "commentLabel": "{{name}}、{{time}}",
         "replyingTo": "返信先: {{question}}。質問へ移動",
         "linked": "が {{links}} をリンクしました",
+        "setWait": "待機 {{name}} を設定しました",
+        "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
+        "waitWoke": "待機 {{name}} が起動しました",
+        "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",
+        "waitExpired": "待機 {{name}} は起動せずに期限切れになりました",
+        "waitCancelled": "待機 {{name}} はキャンセルされました",
+        "openChat": "チャットを開く",
+        "onPr": "PR #{{number}} の",
         "made": "がこの項目を追加しました",
         "madeNeedsYou": "がこの項目を「対応が必要」として追加しました",
         "moved": "がこの項目のステータスを次に変更しました:",
@@ -28712,7 +28721,7 @@
         "serverPr": "サーバーでの作業の PR はまだ表示されません",
         "automation": "オートメーション",
         "automationOn": "この項目のために Agent を起こします",
-        "automationEnded": "終了"
+        "watchingPr": "PR #{{number}} を監視中"
       },
       "menu": {
         "waiting": "待機中…"

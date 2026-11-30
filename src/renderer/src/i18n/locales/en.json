@@ -22914,7 +22914,8 @@
       "offerCard": {
         "notNow": "Not now",
         "dismiss": "Dismiss",
-        "notSent": "Couldn't send that to the bot. Try again."
+        "notSent": "Couldn't send that to the bot. Try again.",
+        "maybeSent": "Couldn't confirm the bot got this, but it may already have it."
       },
       "tidyUp": {
         "tidiedMemory": "Tidied memory",
@@ -30733,6 +30734,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Replying to: {{question}}. Go to the question",
         "linked": "linked {{links}}",
+        "setWait": "set wait {{name}}",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "openChat": "Open chat",
+        "onPr": "on PR #{{number}}",
         "made": "added this item",
         "madeNeedsYou": "added this item as Needs you",
         "moved": "moved this to",
@@ -30850,7 +30859,7 @@
         "serverPr": "PR not shown for server work yet",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "automationEnded": "Ended"
+        "watchingPr": "Watching PR #{{number}}"
       },
       "menu": {
         "waiting": "Waiting…"

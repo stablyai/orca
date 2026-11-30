@@ -1,17 +1,27 @@
-use crate::filter::{canonicalize_clean, WatchFilter};
+#[cfg(not(target_os = "linux"))]
+use crate::filter::canonicalize_clean;
+use crate::filter::WatchFilter;
+#[cfg(target_os = "linux")]
+use crate::linux_inotify::{start_linux_inotify, LinuxInotifyState};
 use crate::protocol::{
     HostToWatcherMessage, NdjsonEmitter, WatcherDeliveryOptions, WatcherEvent,
     WatcherSubscribeOptions, WatcherToHostMessage,
 };
+#[cfg(not(target_os = "linux"))]
 use notify::event::{ModifyKind, RenameMode};
+#[cfg(not(target_os = "linux"))]
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
 #[cfg(target_os = "macos")]
 use std::collections::HashSet;
 use std::io::{self, BufRead};
-use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "linux"))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+#[cfg(not(target_os = "linux"))]
+use std::sync::Mutex;
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,12 +31,14 @@ const DEFAULT_MAX_EVENTS_PER_BATCH: usize = 2048;
 const MAX_TRACKED_CREATED_PATHS: usize = 16_384;
 
 struct ActiveSubscription {
-    // Shared with the Linux dynamic-subdirectory registration loop; dropped on unsubscribe/EOF.
+    #[cfg(not(target_os = "linux"))]
     _watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
+    #[cfg(target_os = "linux")]
+    _linux_state: Arc<LinuxInotifyState>,
     stop: Arc<AtomicBool>,
 }
 
-enum BatchItem {
+pub(crate) enum BatchItem {
     Event(WatcherEvent),
     CrawlNewDir(PathBuf),
     Overflow,
@@ -92,11 +104,55 @@ pub fn run_watch_loop() -> io::Result<()> {
 
 fn teardown_subscription(sub: ActiveSubscription) {
     sub.stop.store(true, Ordering::Release);
+    #[cfg(not(target_os = "linux"))]
     if let Ok(mut guard) = sub._watcher.lock() {
         *guard = None;
     }
 }
 
+#[cfg(target_os = "linux")]
+fn start_subscription(
+    id: u64,
+    root: PathBuf,
+    opts: WatcherSubscribeOptions,
+    delivery: WatcherDeliveryOptions,
+    emitter: NdjsonEmitter,
+) -> Result<ActiveSubscription, String> {
+    if !root.exists() {
+        return Err(format!("Watch directory does not exist: {}", root.display()));
+    }
+    let filter = Arc::new(WatchFilter::new(root, &opts));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::channel::<BatchItem>();
+    let include_dir_meta = delivery.include_directory_metadata;
+    let max_batch = delivery
+        .max_events_per_batch
+        .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
+
+    let linux_state = start_linux_inotify(id, filter.clone(), include_dir_meta, stop.clone(), tx)?;
+    let coalescer_cfg = CoalescerConfig {
+        id,
+        stop: stop.clone(),
+        max_batch,
+        include_dir_meta,
+        emitter,
+        linux_state: linux_state.clone(),
+        filter,
+    };
+    thread::Builder::new()
+        .name(format!("orca-watch-{id}"))
+        .spawn(move || {
+            run_coalescer(rx, coalescer_cfg);
+        })
+        .map_err(|err| err.to_string())?;
+
+    Ok(ActiveSubscription {
+        _linux_state: linux_state,
+        stop,
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
 fn start_subscription(
     id: u64,
     root: PathBuf,
@@ -200,25 +256,22 @@ fn start_subscription(
     )
     .map_err(|err| err.to_string())?;
 
-    register_watch_root(&mut raw_watcher, &root, &filter)?;
+    // Watch the canonicalized root so notify emits paths matching WatchFilter (e.g. expanding Windows 8.3 short paths).
+    register_watch_root(&mut raw_watcher, filter.root(), &filter)?;
 
     let shared_watcher = Arc::new(Mutex::new(Some(raw_watcher)));
-    let worker_watcher = shared_watcher.clone();
-    let worker_filter = filter.clone();
-    let worker_stop = stop.clone();
+    let coalescer_cfg = CoalescerConfig {
+        id,
+        stop: stop.clone(),
+        max_batch,
+        include_dir_meta,
+        emitter,
+        filter,
+    };
     thread::Builder::new()
         .name(format!("orca-watch-{id}"))
         .spawn(move || {
-            run_coalescer(
-                id,
-                rx,
-                worker_stop,
-                max_batch,
-                include_dir_meta,
-                emitter,
-                worker_watcher,
-                worker_filter,
-            );
+            run_coalescer(rx, coalescer_cfg);
         })
         .map_err(|err| err.to_string())?;
 
@@ -228,6 +281,7 @@ fn start_subscription(
     })
 }
 
+#[cfg(not(target_os = "linux"))]
 fn register_watch_root(
     watcher: &mut RecommendedWatcher,
     root: &Path,
@@ -238,34 +292,18 @@ fn register_watch_root(
             .watch(root, RecursiveMode::NonRecursive)
             .map_err(|err| err.to_string());
     }
-    #[cfg(target_os = "linux")]
-    {
-        register_linux_tree(watcher, root, filter)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        watcher
-            .watch(root, RecursiveMode::Recursive)
-            .map_err(|err| err.to_string())
-    }
+    watcher
+        .watch(root, RecursiveMode::Recursive)
+        .map_err(|err| err.to_string())
 }
 
-#[cfg(target_os = "linux")]
-fn register_linux_tree(
-    watcher: &mut RecommendedWatcher,
-    start: &Path,
-    filter: &WatchFilter,
-) -> Result<(), String> {
-    crawl_dir_tree(Some(watcher), start, filter, false, 0, None)
-}
-
+#[cfg(not(target_os = "linux"))]
 fn crawl_dir_tree(
-    #[allow(unused_variables, unused_mut)] mut watcher: Option<&mut RecommendedWatcher>,
     start: &Path,
     filter: &WatchFilter,
     include_dir_meta: bool,
     max_synthesized: usize,
-    mut synthesized: Option<&mut Vec<WatcherEvent>>,
+    synthesized: &mut Vec<WatcherEvent>,
 ) -> Result<(), String> {
     for entry in walkdir::WalkDir::new(start)
         .follow_links(false)
@@ -276,35 +314,21 @@ fn crawl_dir_tree(
             continue;
         };
         let is_dir = ent.file_type().is_dir();
-        #[cfg(target_os = "linux")]
-        if is_dir {
-            if let Some(active) = watcher.as_deref_mut() {
-                if let Err(err) = active.watch(ent.path(), RecursiveMode::NonRecursive) {
-                    // Surface ENOSPC (inotify max_user_watches exhausted) instead of blind spots.
-                    if matches!(err.kind, notify::ErrorKind::MaxFilesWatch) {
-                        return Err(err.to_string());
-                    }
-                }
+        if ent.depth() >= 1 && filter.should_emit(ent.path()) {
+            if synthesized.len() >= max_synthesized {
+                return Err("synthesized directory crawl exceeded max_events_per_batch".into());
             }
-        }
-        if ent.depth() >= 1 {
-            if let Some(out) = synthesized.as_deref_mut() {
-                if filter.should_emit(ent.path()) {
-                    if out.len() >= max_synthesized {
-                        return Err("synthesized directory crawl exceeded max_events_per_batch".into());
-                    }
-                    out.push(WatcherEvent {
-                        kind: "create",
-                        path: ent.path().to_string_lossy().into_owned(),
-                        is_directory: if include_dir_meta { Some(is_dir) } else { None },
-                    });
-                }
-            }
+            synthesized.push(WatcherEvent {
+                kind: "create",
+                path: ent.path().to_string_lossy().into_owned(),
+                is_directory: if include_dir_meta { Some(is_dir) } else { None },
+            });
         }
     }
     Ok(())
 }
 
+#[cfg(not(target_os = "linux"))]
 fn normalize_event_kind(
     kind: &EventKind,
     path: &Path,
@@ -350,16 +374,28 @@ fn merge_event(pending: &mut HashMap<String, WatcherEvent>, ev: WatcherEvent) {
     }
 }
 
-fn run_coalescer(
+struct CoalescerConfig {
     id: u64,
-    rx: mpsc::Receiver<BatchItem>,
     stop: Arc<AtomicBool>,
     max_batch: usize,
-    #[allow(unused_variables)] include_dir_meta: bool,
+    include_dir_meta: bool,
     emitter: NdjsonEmitter,
-    #[allow(unused_variables)] watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
-    #[allow(unused_variables)] filter: Arc<WatchFilter>,
-) {
+    #[cfg(target_os = "linux")]
+    linux_state: Arc<LinuxInotifyState>,
+    filter: Arc<WatchFilter>,
+}
+
+fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
+    let CoalescerConfig {
+        id,
+        stop,
+        max_batch,
+        include_dir_meta,
+        emitter,
+        #[cfg(target_os = "linux")]
+        linux_state,
+        filter,
+    } = cfg;
     let window = Duration::from_millis(COALESCE_WINDOW_MS);
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
     let mut flush_at: Option<Instant> = None;
@@ -395,30 +431,20 @@ fn run_coalescer(
             Some(BatchItem::CrawlNewDir(dir)) => {
                 let mut synthesized = Vec::new();
                 #[cfg(target_os = "linux")]
-                let crawl_result = if let Ok(mut guard) = watcher.lock() {
-                    if let Some(active) = guard.as_mut() {
-                        crawl_dir_tree(
-                            Some(active),
-                            &dir,
-                            &filter,
-                            include_dir_meta,
-                            max_batch.saturating_add(1),
-                            Some(&mut synthesized),
-                        )
-                    } else {
-                        Ok(())
-                    }
-                } else {
-                    Ok(())
-                };
-                #[cfg(not(target_os = "linux"))]
-                let crawl_result = crawl_dir_tree(
-                    None,
+                let crawl_result = linux_state.register_tree(
                     &dir,
                     &filter,
                     include_dir_meta,
                     max_batch.saturating_add(1),
                     Some(&mut synthesized),
+                );
+                #[cfg(not(target_os = "linux"))]
+                let crawl_result = crawl_dir_tree(
+                    &dir,
+                    &filter,
+                    include_dir_meta,
+                    max_batch.saturating_add(1),
+                    &mut synthesized,
                 );
                 if crawl_result.is_err() {
                     pending.clear();

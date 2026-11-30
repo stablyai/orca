@@ -22587,7 +22587,8 @@
       "offerCard": {
         "notNow": "Pas maintenant",
         "dismiss": "Ignorer",
-        "notSent": "Impossible d’envoyer cela au bot. Réessayez."
+        "notSent": "Impossible d’envoyer cela au bot. Réessayez.",
+        "maybeSent": "Impossible de confirmer que le bot l’a reçu, mais il l’a peut-être déjà."
       },
       "tidyUp": {
         "tidiedMemory": "Mémoire rangée",
@@ -29162,6 +29163,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Réponse à : {{question}}. Aller à la question",
         "linked": "a lié {{links}}",
+        "setWait": "a défini l’attente {{name}}",
+        "waitWokeOn": "L’attente {{name}} s’est réveillée : {{event}}",
+        "waitWoke": "L’attente {{name}} s’est réveillée",
+        "waitWokeAtDeadline": "L’attente {{name}} s’est réveillée à son échéance",
+        "waitExpired": "L’attente {{name}} a expiré sans se réveiller",
+        "waitCancelled": "L’attente {{name}} a été annulée",
+        "openChat": "Ouvrir le chat",
+        "onPr": "sur la PR #{{number}}",
         "made": "· ajout de cet élément",
         "madeNeedsYou": "· ajout de cet élément au statut « À traiter »",
         "moved": "· passage au statut",
@@ -29332,7 +29341,7 @@
         "serverPr": "PR pas encore affichée pour le travail sur serveur",
         "automation": "Automatisation",
         "automationOn": "Réveillera l’agent pour cet élément",
-        "automationEnded": "Terminée"
+        "watchingPr": "Surveille la PR #{{number}}"
       },
       "menu": {
         "waiting": "En attente…"

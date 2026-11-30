@@ -33,6 +33,7 @@ import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -54,6 +55,8 @@ if (
 }
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
+setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
+const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes'])
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
@@ -88,8 +91,7 @@ async function open(): Promise<void> {
     if (!readOnly) {
       // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
       db.pragma('cache_size = -16384')
-      db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
-      db.exec(JOURNAL_PRODUCER_ORDINAL_INDEX)
+      db.exec(`${JOURNAL_ASYNC_QUESTION_INDEXES};${JOURNAL_PRODUCER_ORDINAL_INDEX}`)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
     }
     forks = new JournalForkStages(db, stateDirectory)
@@ -124,6 +126,10 @@ port.on('message', (request: JournalSqlRequest) => {
     }
     return
   }
+  if (request.command.type === 'stored-output-writes') {
+    setJournalStoredOutputWrites(request.command.enabled)
+    return
+  }
   if (closing || !db) {
     reply({
       type: 'failed',
@@ -154,6 +160,7 @@ port.on('message', (request: JournalSqlRequest) => {
 })
 
 function reply(response: JournalSqlResponse): void {
+  settleJournalLazyOutputs(response)
   port.postMessage(response)
 }
 
@@ -172,8 +179,7 @@ async function drain(): Promise<void> {
   const pending = queue.take()
   const urgent = pending.every((request) => request.urgent)
   const writes = pending.filter(
-    (request): request is JournalSqlWriteRequest =>
-      request.command.type !== 'close' && request.command.type !== 'promote'
+    (request): request is JournalSqlWriteRequest => !CONTROL_COMMANDS.has(request.command.type)
   )
   const close = pending.find((request) => request.command.type === 'close')
   const database = db

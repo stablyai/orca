@@ -22721,7 +22721,8 @@
       "offerCard": {
         "notNow": "Şimdi değil",
         "dismiss": "Kapat",
-        "notSent": "Bota gönderilemedi. Yeniden deneyin."
+        "notSent": "Bota gönderilemedi. Yeniden deneyin.",
+        "maybeSent": "Botun bunu aldığı doğrulanamadı, ama zaten almış olabilir."
       },
       "tidyUp": {
         "tidiedMemory": "Bellek düzenlendi",
@@ -28649,6 +28650,14 @@
       },
       "activity": {
         "linked": "{{links}} bağlantılarını bağladı",
+        "setWait": "{{name}} beklemesini ayarladı",
+        "waitWokeOn": "{{name}} beklemesi uyandı: {{event}}",
+        "waitWoke": "{{name}} beklemesi uyandı",
+        "waitWokeAtDeadline": "{{name}} beklemesi süresi dolunca uyandı",
+        "waitExpired": "{{name}} beklemesi uyanmadan sona erdi",
+        "waitCancelled": "{{name}} beklemesi iptal edildi",
+        "openChat": "Sohbeti aç",
+        "onPr": "PR #{{number}}",
         "you": "Siz",
         "canceled": "bunu iptal etti",
         "changed": "{{field}} alanını değiştirdi",
@@ -28817,7 +28826,7 @@
         "serverPr": "Sunucuda yürütülen işler için PR henüz gösterilmiyor",
         "automation": "Otomasyon",
         "automationOn": "Bu öğe için ajanı uyandıracak",
-        "automationEnded": "Sona erdi"
+        "watchingPr": "PR #{{number}} izleniyor"
       },
       "menu": {
         "waiting": "Bekleniyor…"

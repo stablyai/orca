@@ -22709,7 +22709,8 @@
       "offerCard": {
         "notNow": "Jetzt nicht",
         "dismiss": "Ausblenden",
-        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen."
+        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen.",
+        "maybeSent": "Nicht bestätigt, dass der Bot das erhalten hat, aber er hat es vielleicht schon."
       },
       "tidyUp": {
         "tidiedMemory": "Gedächtnis aufgeräumt",
@@ -28689,6 +28690,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Antwort auf: {{question}}. Zur Frage gehen",
         "linked": "hat {{links}} verknüpft",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "openChat": "Chat öffnen",
+        "onPr": "auf PR #{{number}}",
         "made": "· Element hinzugefügt",
         "madeNeedsYou": "· Element mit Status „Braucht dich“ hinzugefügt",
         "moved": "· Verschoben in den Status",
@@ -28806,7 +28815,7 @@
         "serverPr": "PR für Serverarbeit noch nicht sichtbar",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für dieses Element",
-        "automationEnded": "Beendet"
+        "watchingPr": "Beobachtet PR #{{number}}"
       },
       "menu": {
         "waiting": "Wartet…"

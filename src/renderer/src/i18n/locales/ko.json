@@ -22000,7 +22000,8 @@
       "offerCard": {
         "notNow": "나중에",
         "dismiss": "닫기",
-        "notSent": "봇에 보내지 못했습니다. 다시 시도하세요."
+        "notSent": "봇에 보내지 못했습니다. 다시 시도하세요.",
+        "maybeSent": "봇이 받았는지 확인하지 못했지만 이미 받았을 수 있습니다."
       },
       "tidyUp": {
         "tidiedMemory": "메모리 정리됨",
@@ -29285,6 +29286,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "답장 대상: {{question}}. 질문으로 이동",
         "linked": "· {{links}} 연결함",
+        "setWait": "대기 {{name}}을(를) 설정함",
+        "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
+        "waitWoke": "대기 {{name}}이(가) 깨어남",
+        "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
+        "waitExpired": "대기 {{name}}이(가) 깨어나지 않고 만료됨",
+        "waitCancelled": "대기 {{name}}이(가) 취소됨",
+        "openChat": "채팅 열기",
+        "onPr": "PR #{{number}}",
         "made": "· 이 항목을 추가함",
         "madeNeedsYou": "· 이 항목을 확인 필요로 추가함",
         "moved": "· 이 항목을 이동함 →",
@@ -29402,7 +29411,7 @@
         "serverPr": "서버 작업의 PR은 아직 표시되지 않습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "automationEnded": "종료됨"
+        "watchingPr": "PR #{{number}} 지켜보는 중"
       },
       "menu": {
         "waiting": "대기 중…"

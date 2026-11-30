@@ -21773,7 +21773,8 @@
       "offerCard": {
         "notNow": "暂不",
         "dismiss": "忽略",
-        "notSent": "无法发送给 bot。请重试"
+        "notSent": "无法发送给 bot。请重试",
+        "maybeSent": "无法确认 bot 是否已收到，但它可能已经收到了。"
       },
       "tidyUp": {
         "tidiedMemory": "已整理记忆",
@@ -28638,6 +28639,14 @@
         "commentLabel": "{{name}}，{{time}}",
         "replyingTo": "回复：{{question}}。转到该问题",
         "linked": "关联了 {{links}}",
+        "setWait": "设置了等待 {{name}}",
+        "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
+        "waitWoke": "等待 {{name}} 已唤醒",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止时间唤醒",
+        "waitExpired": "等待 {{name}} 未唤醒即已过期",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "openChat": "打开聊天",
+        "onPr": "PR #{{number}}",
         "made": "添加了此事项",
         "madeNeedsYou": "添加了此事项，并标记为“需要你”",
         "moved": "将此事项移至",
@@ -28754,8 +28763,8 @@
         "pr": "PR #{{number}}",
         "serverPr": "服务器上的工作暂不显示 PR",
         "automation": "自动化",
-        "automationEnded": "已结束",
-        "automationOn": "会为这个事项唤醒智能体"
+        "automationOn": "会为这个事项唤醒智能体",
+        "watchingPr": "正在关注 PR #{{number}}"
       },
       "menu": {
         "waiting": "等待中…"

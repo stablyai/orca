@@ -23768,7 +23768,8 @@
       "offerCard": {
         "notNow": "Agora não",
         "dismiss": "Dispensar",
-        "notSent": "Não foi possível enviar isso ao bot. Tente novamente."
+        "notSent": "Não foi possível enviar isso ao bot. Tente novamente.",
+        "maybeSent": "Não foi possível confirmar se o bot recebeu isso, mas ele pode já ter recebido."
       },
       "memoryUpdated": {
         "added": "Adicionado",
@@ -29517,6 +29518,14 @@
       },
       "activity": {
         "linked": "vinculou {{links}}",
+        "setWait": "definiu a espera {{name}}",
+        "waitWokeOn": "A espera {{name}} foi acionada: {{event}}",
+        "waitWoke": "A espera {{name}} foi acionada",
+        "waitWokeAtDeadline": "A espera {{name}} foi acionada no prazo",
+        "waitExpired": "A espera {{name}} expirou sem ser acionada",
+        "waitCancelled": "A espera {{name}} foi cancelada",
+        "openChat": "Abrir chat",
+        "onPr": "no PR #{{number}}",
         "anotherAgent": "Outro agente",
         "you": "Você",
         "waitingOn": "Aguardando",
@@ -29619,13 +29628,13 @@
       "link": {
         "automation": "Automação",
         "automationOn": "Vai despertar o agente para este item",
-        "automationEnded": "Encerrada",
         "fileIsFolder": "{{path}} é uma pasta",
         "fileOutside": "{{path}} não está na pasta deste bot",
         "issue": "Issue #{{number}}",
         "notRead": "Ainda não lido",
         "pr": "PR #{{number}}",
-        "serverPr": "PR ainda não exibido para trabalho em servidor"
+        "serverPr": "PR ainda não exibido para trabalho em servidor",
+        "watchingPr": "Acompanhando o PR #{{number}}"
       },
       "menu": {
         "waiting": "Aguardando…"

@@ -111,7 +111,9 @@ export async function readCodexHistoryJournalView(
           // An abandoned catch-up reads no further page.
           signal,
           // A helper's view reads only its rows, so its rebuild never walks the chat's journal.
-          ...(helper ? { agentId: threadId } : {})
+          ...(helper ? { agentId: threadId } : {}),
+          // Only ids, kinds and turn facts are read here, never output text.
+          outputs: 'preview'
         },
         (itemId, _sequence, body, attribution, item) => {
           const identity = parseAgentJournalItemKey(itemId)

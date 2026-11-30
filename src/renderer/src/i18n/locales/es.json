@@ -22219,7 +22219,8 @@
       "offerCard": {
         "notNow": "Ahora no",
         "dismiss": "Descartar",
-        "notSent": "No se pudo enviar eso al bot. Inténtalo de nuevo."
+        "notSent": "No se pudo enviar eso al bot. Inténtalo de nuevo.",
+        "maybeSent": "No se pudo confirmar que el bot lo recibió, pero puede que ya lo tenga."
       },
       "tidyUp": {
         "tidiedMemory": "Memoria ordenada",
@@ -29404,6 +29405,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "En respuesta a: {{question}}. Ir a la pregunta",
         "linked": "enlazó {{links}}",
+        "setWait": "configuró la espera {{name}}",
+        "waitWokeOn": "La espera {{name}} se activó: {{event}}",
+        "waitWoke": "La espera {{name}} se activó",
+        "waitWokeAtDeadline": "La espera {{name}} se activó en su plazo",
+        "waitExpired": "La espera {{name}} caducó sin activarse",
+        "waitCancelled": "La espera {{name}} se canceló",
+        "openChat": "Abrir chat",
+        "onPr": "en la PR #{{number}}",
         "made": "· Elemento agregado",
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
         "moved": "· Cambio de estado a",
@@ -29521,7 +29530,7 @@
         "serverPr": "Aún no se muestra el PR del trabajo en el servidor",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "automationEnded": "Finalizada"
+        "watchingPr": "Vigilando la PR #{{number}}"
       },
       "menu": {
         "waiting": "En espera…"

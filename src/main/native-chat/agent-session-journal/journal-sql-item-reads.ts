@@ -49,6 +49,7 @@ export type JournalSqlItemRead =
       agentId?: string
       afterOrdinal: number
       limit: number
+      outputs?: 'preview'
     }
   | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
