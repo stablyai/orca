@@ -1,9 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { writeShellWrapperFiles } from '../../pty/shell-startup/shell-wrapper-file-writer'
-import { buildDaemonShellReadyWrapperFiles } from './daemon-shell-ready-wrapper-fileset'
+import {
+  buildDaemonShellReadyWrapperFiles,
+  getShellWrapperContractPath
+} from './daemon-shell-ready-wrapper-fileset'
 import { getShellLaunchConfig, getShellReadyWrapperRoot } from './shell-ready'
 
 let userData: string
@@ -46,10 +49,22 @@ it.skipIf(process.platform === 'win32')('uses only a complete app tree inside th
   const foreign = writeTree(join(outside, 'shell-ready'))
   const escaping = join(userData, 'shell-wrappers', '..', '..', 'escape', 'shell-ready')
   const incomplete = join(userData, 'shell-wrappers', 'missing-build', 'shell-ready')
+  const otherContract = writeTree(join(userData, 'shell-wrappers', 'other-contract', 'shell-ready'))
+  writeFileSync(getShellWrapperContractPath(otherContract), '0')
 
   expect(zdotdirFor(app)).toBe(join(app, 'zsh'))
   expect(zdotdirFor(foreign)).toBe(own)
   expect(zdotdirFor(escaping)).toBe(own)
   expect(zdotdirFor(incomplete)).toBe(own)
   expect(zdotdirFor('relative/shell-ready')).toBe(own)
+  expect(zdotdirFor(otherContract)).toBe(own)
+
+  const fishInit = (appWrapperRoot: string) =>
+    getShellLaunchConfig('/usr/bin/fish', ['ready'], {
+      hasStartupCommand: true,
+      inheritedXdgDataDirs: undefined,
+      appWrapperRoot
+    }).args?.[2]
+  expect(fishInit(app)).toContain(join(app, 'fish'))
+  expect(fishInit(foreign)).not.toContain(outside)
 })

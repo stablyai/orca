@@ -1,15 +1,12 @@
 import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join, relative, win32 as pathWin32 } from 'node:path'
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
   getPowerShellOsc133Bootstrap,
   isPowerShellExecutableName
 } from '../../pty/shell-startup/powershell-osc133-bootstrap'
-import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
-import { getFishClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
 import { getFishXdgDataDirsLaunchEnv } from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
-import { getFishShellReadyInitCommand } from '../../pty/shell-startup/shell-templates'
 import {
   encodeShellStartupFeatures,
   SHELL_STARTUP_FEATURE_ENV,
@@ -19,13 +16,17 @@ import { resolveShellWrapperRoot } from '../../pty/shell-startup/shell-wrapper-c
 import { writeShellWrapperFiles } from '../../pty/shell-startup/shell-wrapper-file-writer'
 import {
   buildDaemonShellReadyWrapperFiles,
-  getDaemonShellReadyWrapperPaths
+  buildFishStartupInit,
+  getDaemonShellReadyWrapperPaths,
+  getFishStartupInitPath,
+  getShellWrapperContractPath,
+  SHELL_WRAPPER_CONTRACT
 } from './daemon-shell-ready-wrapper-fileset'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   inheritedZdotdirEnv,
   resolveInheritedZdotdir
 } from '../../pty/shell-startup/zsh-wrapper-dir-ownership'
-import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
 
 const ORCA_USER_DATA_PATH_ENV = 'ORCA_USER_DATA_PATH'
 
@@ -76,7 +77,28 @@ function appWrapperRoot(root: string | undefined): string | null {
   if (!inside || inside.startsWith('..') || isAbsolute(inside)) {
     return null
   }
+  try {
+    if (readFileSync(getShellWrapperContractPath(root), 'utf8') !== SHELL_WRAPPER_CONTRACT) {
+      return null
+    }
+  } catch {
+    return null
+  }
   return wrapperTreeComplete(root) ? root : null
+}
+
+function appFishStartupInit(appRoot: string | undefined, emitReadyMarker: boolean): string | null {
+  const root = appWrapperRoot(appRoot)
+  if (!root) {
+    return null
+  }
+  const path = getFishStartupInitPath(root, emitReadyMarker)
+  try {
+    // fish `source` loses job control; eval keeps the inline `-C` behavior.
+    return statSync(path).size > 0 ? `eval (string collect < ${quotePosixShell(path)})` : null
+  } catch {
+    return null
+  }
 }
 
 function resolveSpawnWrapperRoot(appRoot: string | undefined): string | null {
@@ -213,7 +235,8 @@ export function getShellLaunchConfig(
       args: [
         '-l',
         '-C',
-        `${getFishShellReadyInitCommand(SHELL_READY_MARKER, features.includes('ready'))}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction()}`
+        appFishStartupInit(options?.appWrapperRoot, features.includes('ready')) ??
+          buildFishStartupInit(features.includes('ready'))
       ],
       env: {},
       supportsReadyMarker: features.includes('ready')
