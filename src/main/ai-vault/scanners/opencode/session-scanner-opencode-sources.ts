@@ -27,11 +27,16 @@ export function opencodeDiscoveries(
   return opencodeSources(options, wslHomeDirs, issues).flatMap((source) => {
     const { storageDir } = source
     const paths = source.dbPaths()
+    // Current releases share opencode.db with v1; the worker checks for v2 tables.
+    const opencode2Discovery = paths.then((dbPaths) =>
+      discoverOpenCode2Sessions(storageDir, dbPaths, limit, issues, options)
+    )
     return [
       paths.then((dbPaths) =>
         discoverOpenCodeSessions({
           storageDir,
           dbPaths: dbPaths.filter((path) => !isOpenCodeV2DatabaseName(basename(path))),
+          opencode2Discovery,
           limitPerAgent: limit,
           issues,
           scopePaths: options.scopePaths,
@@ -39,10 +44,7 @@ export function opencodeDiscoveries(
           signal: options.signal
         })
       ),
-      // Current releases share opencode.db with v1; the worker checks for v2 tables.
-      paths.then((dbPaths) =>
-        discoverOpenCode2Sessions(storageDir, dbPaths, limit, issues, options)
-      )
+      opencode2Discovery
     ]
   })
 }

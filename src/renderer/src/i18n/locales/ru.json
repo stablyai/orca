@@ -7970,7 +7970,9 @@
           "inputLabel": "Фильтр или путь",
           "fileHint": "Файлы нельзя открывать как проекты",
           "invalidPathRepeatedSeparators": "Недопустимый путь: повторяющиеся разделители",
-          "invalidPathControlCharacters": "Недопустимый путь: управляющие символы запрещены"
+          "invalidPathControlCharacters": "Недопустимый путь: управляющие символы запрещены",
+          "parentFolder": "Родительская папка",
+          "homeFolder": "Домашняя папка"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Перевести рабочее пространство в сон",
@@ -9671,7 +9673,8 @@
           "b4e9d3f2a1c5": "Файлы cookie ({{value0}}) импортированы из {{value1}} в {{value2}}.",
           "c5a273a809": "Из {{value0}}",
           "80bffd32bf": "Импортировать файлы cookie",
-          "bd7d68f138": "Из файла…"
+          "bd7d68f138": "Из файла…",
+          "removeProfile": "Удалить профиль"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Если импорт файлов cookie не подходит, Computer Use может управлять локальными приложениями и использовать существующие сессии входа в браузере, где это возможно. Установите навык Orca Computer Use; в macOS также нужны разрешения конфиденциальности.",
@@ -15637,7 +15640,8 @@
             "selectedCount_many": "выбрано: {{count}}",
             "selectedCount_other": "выбрано: {{count}}",
             "stageCount": "Добавить в индекс ({{count}})",
-            "unstageCount": "Убрать из индекса ({{count}})"
+            "unstageCount": "Убрать из индекса ({{count}})",
+            "clearSelection": "Снять выбор"
           },
           "ChecksPanel": {
             "2ef90c9819": "ИИ-агент запущен для исправления ошибок проверок.",
@@ -18716,6 +18720,11 @@
           "759463a221": "Не удалось открыть папку: {{value0}}",
           "docLinkAmbiguous": "Неоднозначная ссылка на документ",
           "docLinkNotFound": "Документ не найден"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Карусель изображений",
+          "roledescription": "карусель",
+          "unavailable": "Изображение недоступно"
         },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Нет заголовков",
@@ -22178,6 +22187,8 @@
         "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
         "continuedOutside": "Разговор продолжен вне этого чата.",
         "continuedOutsideRewound": "Разговор продолжен вне этого чата. Предыдущие ответы выше больше не входят в его историю.",
+        "antigravityOutdated": "Версия Antigravity CLI старше 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
+        "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "stoppedBeforeStart": "Остановлено вручную",
         "dismiss": "Скрыть",
         "copyError": "Копировать ошибку",
@@ -28367,6 +28378,7 @@
       "contains": "с текстом «{{text}}»",
       "from": "от {{people}}",
       "except": "кроме {{people}}",
+      "project": "в проекте {{projects}}",
       "you": "вас",
       "onOwnerMessage": "на ваши сообщения",
       "slackThread": "в обсуждении в {{channel}}",
@@ -28390,6 +28402,10 @@
         "linearTeam_few": "{{count}} командах Linear",
         "linearTeam_many": "{{count}} командах Linear",
         "linearTeam_other": "{{count}} командах Linear",
+        "linearProject_one": "{{count}} проекте Linear",
+        "linearProject_few": "{{count}} проектах Linear",
+        "linearProject_many": "{{count}} проектах Linear",
+        "linearProject_other": "{{count}} проектах Linear",
         "githubSubject": "задачам или пул-реквестам",
         "linearSubject": "задаче Linear",
         "people_one": "{{count}} человека",
