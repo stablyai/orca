@@ -17,7 +17,7 @@ export function selectBareRecipientOwner(params: {
   forReply?: boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
-  /** Whether another live coordinator (not the gone chat itself) currently owns the named Run. */
+  /** Whether the named Run currently has a non-null coordinator other than the gone chat. */
   hasOtherCoordinator?: (runId: string) => boolean
   fallback: () => BareRecipientResolution
 }): BareRecipientResolution {
@@ -26,10 +26,19 @@ export function selectBareRecipientOwner(params: {
   const getChatReach = (): BareRecipientResolution => (cachedChatReach ??= params.fallback())
   const boundRuns = params.boundRuns()
   const addressedRunId = params.explicitRunId ?? params.senderRunId
-  const boundRun =
-    boundRuns.length > 0 && params.forReply && params.chatRecipient && !getChatReach().ok
-      ? undefined
-      : (boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0])
+  const candidateBoundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
+  let boundRun: { id: string } | undefined = candidateBoundRun
+  if (candidateBoundRun && params.forReply && params.chatRecipient) {
+    const reach = getChatReach()
+    if (!reach.ok) {
+      boundRun =
+        reach.code !== 'session_caller_unknown' &&
+        candidateBoundRun.id === params.senderRunId &&
+        !params.senderCoordinates?.(candidateBoundRun.id)
+          ? candidateBoundRun
+          : undefined
+    }
+  }
   if (boundRun) {
     const mismatch = runMismatch(handle, boundRun.id, params.explicitRunId)
     return mismatch ?? { ok: true, to: `run:${boundRun.id}`, runId: boundRun.id }

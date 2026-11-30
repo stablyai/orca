@@ -118,4 +118,21 @@ describe('reply to a deleted or closed chat with Run history', () => {
       })
     ).toEqual({ ok: true, to: 'run:run-old', runId: 'run-old' })
   })
+
+  it('still follows a Run bound to a closed coordinator chat for a worker replying inside that Run', () => {
+    expect(
+      selectBareRecipientOwner({
+        handle: CHAT,
+        senderRunId: 'run-old',
+        boundRuns: () => [{ id: 'run-old' }],
+        dispatches: () => [],
+        ownerRunIds: () => ['run-old'],
+        chatRecipient: true,
+        forReply: true,
+        senderCoordinates: () => false,
+        hasOtherCoordinator: () => false,
+        fallback: () => closed
+      })
+    ).toEqual({ ok: true, to: 'run:run-old', runId: 'run-old' })
+  })
 })
