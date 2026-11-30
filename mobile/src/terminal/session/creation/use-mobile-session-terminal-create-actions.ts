@@ -87,7 +87,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     })
     // A connected host without the fork method is too old: the shared update line names it.
     if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities)) {
-      reportFork(hostUpdate.message)
+      reportFork(hostUpdate)
       return sourceOutcome('unavailable')
     }
     if (!client || (sourceFork && !isCurrent())) {

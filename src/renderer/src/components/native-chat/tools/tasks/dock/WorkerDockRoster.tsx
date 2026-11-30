@@ -10,7 +10,6 @@ import { cn } from '@/lib/class-names'
 import { workerDockChip, workerDockSummary } from './worker-dock-summary'
 import {
   workerDockEmptyCopy,
-  workerDockIsAgentKind,
   workerDockRegionLabel,
   workerDockSpokenTitle
 } from './worker-dock-labels'
@@ -116,9 +115,7 @@ export function WorkerDockRoster(props: {
     card,
     shown,
     expanded: props.expanded,
-    counts: [count, needsYou, elsewhere.running],
-    workers: sorted,
-    rows: props.rows
+    counts: [count, needsYou, elsewhere.running]
   })
   const activeIndex = useMemo(() => items.findIndex((row) => row.id === focused), [items, focused])
   const rowKeys = useMemo(() => items.map((item) => ({ key: item.id })), [items])
@@ -225,13 +222,7 @@ export function WorkerDockRoster(props: {
   const own = workerDockChip(t, {
     summary,
     rows: itemCounts,
-    empty: top ? null : workerDockEmptyCopy(t, unlisted).title,
-    // With other chats' work too, the chip counts rather than naming one worker.
-    single:
-      !elsewhere.running && topRow && workerDockIsAgentKind(topRow.kind)
-        ? workerDockRowTitle(topRow)
-        : null,
-    open: props.expanded
+    empty: top ? null : workerDockEmptyCopy(t, unlisted).title
   })
   // No worker of this chat to list: the chip says only that work runs elsewhere ("25 elsewhere").
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
@@ -307,7 +298,6 @@ export function WorkerDockRoster(props: {
               : (unlisted || !ownShown) && 'running'
           }
           label={chip.label}
-          titled={chip.titled}
           spokenLabel={chip.spoken}
           ariaLabel={ownShown ? undefined : chip.spoken}
           commandsOnly={named.commands > 0 && named.workers === 0}
