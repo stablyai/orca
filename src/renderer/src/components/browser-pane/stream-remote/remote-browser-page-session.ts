@@ -6,6 +6,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-bl
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import * as pending from './remote-browser-initial-open'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserOperationTokens
@@ -166,7 +167,8 @@ export class RemoteBrowserPageSession {
       this.deps.tokens.setRemotePage(handle.remotePageId)
       return handle.remotePageId
     }
-    return this.ensureRemotePage(token)
+    // The command that asked has its own target, so this page is not opening the row's old address.
+    return this.ensureRemotePage(token, true)
   }
 
   private async readTabInfo(token: RemoteBrowserOperationToken): Promise<BrowserTabInfo | null> {
@@ -182,7 +184,10 @@ export class RemoteBrowserPageSession {
     return shown.tab
   }
 
-  async ensureRemotePage(token: RemoteBrowserOperationToken): Promise<string | null> {
+  async ensureRemotePage(
+    token: RemoteBrowserOperationToken,
+    navigating = false
+  ): Promise<string | null> {
     const { tokens } = this.deps
     if (!tokens.isCurrent(token)) {
       return null
@@ -196,7 +201,7 @@ export class RemoteBrowserPageSession {
           return adopted
         }
       }
-      return this.createRemotePage(token)
+      return this.createRemotePage(token, navigating)
     }
     tokens.setRemotePage(existingHandle.remotePageId)
     try {
@@ -280,34 +285,36 @@ export class RemoteBrowserPageSession {
     return provisional
   }
 
-  private async createRemotePage(token: RemoteBrowserOperationToken): Promise<string | null> {
+  private async createRemotePage(
+    token: RemoteBrowserOperationToken,
+    navigating: boolean
+  ): Promise<string | null> {
+    const { tokens, callRpc, getWorktreeSelector, getCurrentUrl, writeStoredHandle } = this.deps
     const target: RuntimeClientTarget = { kind: 'environment', environmentId: token.environmentId }
-    const worktree = this.deps.getWorktreeSelector()
-    const currentUrl = this.deps.getCurrentUrl()
+    const worktree = getWorktreeSelector()
+    const currentUrl = getCurrentUrl()
     const initialUrl =
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
-    const created = await this.deps.callRpc<{ browserPageId: string }>(
-      target,
-      'browser.tabCreate',
-      { worktree, url: initialUrl },
-      { timeoutMs: 30_000, suppressFeatureInteraction: true }
-    )
-    if (!this.deps.tokens.isCurrent(token)) {
-      void this.deps
-        .callRpc(
+    const openingUrl = navigating ? '' : initialUrl
+    return pending.trackRemoteBrowserInitialOpen(token.tabId, openingUrl, async () => {
+      const { browserPageId } = await callRpc<{ browserPageId: string }>(
+        target,
+        'browser.tabCreate',
+        { worktree, url: initialUrl },
+        { timeoutMs: 30_000, suppressFeatureInteraction: true }
+      )
+      if (!tokens.isCurrent(token)) {
+        void callRpc(
           target,
           'browser.tabClose',
-          { worktree, page: created.browserPageId },
+          { worktree, page: browserPageId },
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
-        .catch(() => {})
-      return null
-    }
-    this.deps.tokens.setRemotePage(created.browserPageId)
-    this.deps.writeStoredHandle({
-      environmentId: target.environmentId,
-      remotePageId: created.browserPageId
+        ).catch(() => {})
+        return null
+      }
+      tokens.setRemotePage(browserPageId)
+      writeStoredHandle({ environmentId: target.environmentId, remotePageId: browserPageId })
+      return browserPageId
     })
-    return created.browserPageId
   }
 }

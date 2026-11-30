@@ -34,6 +34,10 @@ import { ReopenBrowserPageOnServerButton } from '../navigate/reopen-on-server/Re
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
 import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
 import {
+  shouldShowRemoteBrowserNewTabPage,
+  useRemoteBrowserPendingInitialOpen
+} from './remote-browser-initial-open'
+import {
   canReconnectRemoteBrowserStream,
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
@@ -165,6 +169,10 @@ export function RemoteBrowserPageViewport({
   const remoteFailureExternalUrl = resolveRemoteFailureExternalUrl(remoteFailureUrl)
   const showRemoteFailureOverlay = Boolean(loadError) && !isBlankBrowserUrl(remoteFailureUrl)
   const phoneDriven = pageDriver?.driver.kind === 'mobile'
+  const showNewTabPage = shouldShowRemoteBrowserNewTabPage(
+    isBlankBrowserUrl(browserTab.url),
+    useRemoteBrowserPendingInitialOpen(browserTab.id)
+  )
 
   return (
     <div
@@ -260,7 +268,7 @@ export function RemoteBrowserPageViewport({
           </div>
         </div>
       )}
-      {isBlankBrowserUrl(browserTab.url) ? (
+      {showNewTabPage ? (
         <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
       ) : null}
       {annotateOverlays}
