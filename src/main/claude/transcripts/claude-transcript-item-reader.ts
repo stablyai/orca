@@ -21,6 +21,8 @@ import {
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
+import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
+import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/journal-tool-output-cap'
 
 /** Every saved item used by the projection is a conditional commit dependency, even if equal. */
 export async function createClaudeTranscriptItemReader(
@@ -140,6 +142,10 @@ export function claudeTranscriptItemKeys(
     return []
   }
   const keys: string[] = []
+  const boundary = claudeCompactionIdentity(frame)
+  if (boundary) {
+    keys.push(agentJournalItemKey(boundary))
+  }
   const envelope = readClaudeMessageEnvelope(frame)
   if (envelope?.role === 'assistant') {
     if (envelope.messageId && typeof row.apiBlockIndex === 'number') {
@@ -188,9 +194,14 @@ export function claudeRestoredItemBody(
   existing: AgentJournalItemBody
 ): AgentJournalItemBody {
   if (body.kind === 'tool-call' && existing.kind === 'tool-call') {
-    return body.state === 'running'
-      ? existing
-      : { ...existing, ...body, name: existing.name, input: existing.input }
+    if (body.state === 'running') {
+      return existing
+    }
+    const restored = { ...existing, ...body, name: existing.name, input: existing.input }
+    // The transcript holds the whole of an output the journal saved cut: the saved copy stands.
+    return body.output && existing.output && isWholeOfCutOutput(body.output.head, existing.output)
+      ? { ...restored, output: existing.output }
+      : restored
   }
   if (body.kind === 'message' && body.role === 'reasoning' && existing.kind === 'message') {
     return { ...existing, ...body }

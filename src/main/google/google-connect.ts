@@ -2,15 +2,11 @@
 // sign-in flows a client starts here. Only the client that started a flow can see or answer it.
 import { googleClientView, type GoogleClientView } from '../../shared/google/google-client-config'
 import { googleClientFile, parseGoogleClientFile } from './google-client-file'
-import {
-  GOOGLE_CONNECT_RUNTIME_CAPABILITY,
-  GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
-  GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY,
-  GOOGLE_CONNECTED_ANSWER_RUNTIME_CAPABILITY,
-  type GoogleAccountView,
-  type GoogleClientKeyState,
-  type GoogleSignInPrompt,
-  type GoogleSignInStatus
+import type {
+  GoogleAccountView,
+  GoogleClientKeyState,
+  GoogleSignInPrompt,
+  GoogleSignInStatus
 } from '../../shared/google/google-connect-types'
 import {
   GOOGLE_SERVICE_CHOICES,
@@ -19,7 +15,11 @@ import {
   type GoogleServiceChoice
 } from '../../shared/google/google-scopes'
 import { CallerOwnedSignInFlows } from '../runtime/caller-owned-sign-in-flows'
-import { googleAccessToken, GoogleAccountUnavailableError } from './google-account-tokens'
+import {
+  googleAccessToken,
+  GoogleAccountUnavailableError,
+  googleRefusalText
+} from './google-account-tokens'
 import {
   hasGoogleAccount,
   listGoogleAccounts,
@@ -53,6 +53,7 @@ export function googleAccountView(record: GoogleAccountRecord): GoogleAccountVie
     email: record.email,
     status: record.status,
     ...(record.reason ? { reason: record.reason } : {}),
+    ...(record.googleError ? { googleError: googleRefusalText(record.googleError) } : {}),
     services: record.services,
     ...(record.checkedAt ? { checkedAt: record.checkedAt } : {}),
     connectedAt: record.connectedAt,
@@ -196,7 +197,7 @@ export class GoogleConnect {
         try {
           const accessToken = await googleAccessToken(email, deps)
           const record = await readGoogleAccount(email)
-          if (!record) {
+          if (!record?.refreshToken) {
             return
           }
           const services = await checkGoogleServices({
@@ -206,7 +207,11 @@ export class GoogleConnect {
             choices: record.choices ?? grantedGoogleChoices(record.grantedScopes),
             ...(record.projectId ? { projectId: record.projectId } : {})
           })
-          await saveGoogleAccount({ ...record, services, checkedAt: this.deps.now() })
+          // A refresh that ended the grant during the probes wins.
+          await saveGoogleAccount(
+            { ...record, services, checkedAt: this.deps.now() },
+            record.refreshToken
+          )
         } catch (error) {
           if (!(error instanceof GoogleAccountUnavailableError)) {
             throw error
@@ -309,24 +314,9 @@ function toWire(status: {
 const keyOf = (client: { clientId: string; savedAt: number }): string =>
   `${client.clientId}:${client.savedAt}`
 
-let installed: GoogleConnect | null = null
-
-/** One per host process; the runtime advertises google.connect only once installed. */
-export function installGoogleConnect(connect: GoogleConnect | null): void {
-  installed = connect
-}
-
-export function getGoogleConnect(): GoogleConnect | null {
-  return installed
-}
-
-export function googleRuntimeCapabilities(): string[] {
-  return installed
-    ? [
-        GOOGLE_CONNECT_RUNTIME_CAPABILITY,
-        GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
-        GOOGLE_CONNECTED_ANSWER_RUNTIME_CAPABILITY,
-        GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY
-      ]
-    : []
-}
+export {
+  getGoogleConnect,
+  googleRuntimeCapabilities,
+  installGoogleConnect,
+  resolveGoogleConnect
+} from './google-connect-slot'

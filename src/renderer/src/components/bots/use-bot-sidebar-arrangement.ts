@@ -17,12 +17,14 @@ import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entrie
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 
-/** Each home's own status and its workers' (their root workspaces), in `homes` order. */
-export function useBotHomeWorkers(homes: readonly FolderWorkspace[]): {
+export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   workers: Worktree[]
   workerStatuses: WorktreeStatus[]
-}[] {
+}
+
+/** Each home's own status and its workers' (their root workspaces), in `homes` order. */
+export function useBotHomeWorkers(homes: readonly FolderWorkspace[]): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const workersByHome = useMemo(
     () =>
@@ -40,22 +42,27 @@ export function useBotHomeWorkers(homes: readonly FolderWorkspace[]): {
   )
   const own = useWorktreeActivityStatuses(homeIds)
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
-  return homes.map((home, index) => ({
-    own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
-    workers: workersByHome[index]!,
-    workerStatuses: workersByHome[index]!.map(
-      (worker) => workerStatuses.get(worker.id) ?? 'inactive'
-    )
-  }))
+  return useMemo(
+    () =>
+      homes.map((home, index) => ({
+        own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
+        workers: workersByHome[index]!,
+        workerStatuses: workersByHome[index]!.map(
+          (worker) => workerStatuses.get(worker.id) ?? 'inactive'
+        )
+      })),
+    [homes, workersByHome, own, workerStatuses]
+  )
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
-export function useBotSidebarArrangement(entries: readonly Entry[]): Entry[] {
+export function useBotSidebarArrangement(
+  entries: readonly Entry[],
+  homeWorkers: readonly BotHomeWorkersEntry[]
+): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
-  const homes = useMemo(() => entries.map((entry) => entry.home), [entries])
-  const homeWorkers = useBotHomeWorkers(homes)
   const ranked = arrangeBotSidebarEntries(
     entries.map((entry, index) => ({ ...entry, index })),
     view,
