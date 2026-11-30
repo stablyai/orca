@@ -4733,7 +4733,8 @@
           "statusDownloaded": "Aktualisierung zur Installation bereit",
           "statusError": "Aktualisierungsfehler"
         },
-        "b3b02a9d84": "Erneut versuchen"
+        "b3b02a9d84": "Erneut versuchen",
+        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Navigieren",
@@ -6555,6 +6556,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Verbleibende Nutzung anzeigen",
             "showUsed": "Verbrauchte Nutzung anzeigen"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Nicht angezeigt",
+            "notShown": "Nicht angezeigt, gemäß Googles Vorgaben",
+            "why": "Um Googles Vorgaben zu folgen, liest Orca das aktuelle Kontingent von Antigravity nicht aus. Wenn es aufgebraucht ist, erhältst du trotzdem einen Hinweis."
           }
         }
       },
@@ -7681,7 +7687,9 @@
           "inputLabel": "Filter oder Pfad",
           "fileHint": "Dateien können nicht als Projekt geöffnet werden",
           "invalidPathRepeatedSeparators": "Ungültiger Pfad: wiederholte Trennzeichen",
-          "invalidPathControlCharacters": "Ungültiger Pfad: Steuerzeichen sind nicht erlaubt"
+          "invalidPathControlCharacters": "Ungültiger Pfad: Steuerzeichen sind nicht erlaubt",
+          "parentFolder": "Übergeordneter Ordner",
+          "homeFolder": "Home-Ordner"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Arbeitsbereich in Ruhezustand versetzen",
@@ -9320,7 +9328,8 @@
           "b4e9d3f2a1c5": "{{value0}} Cookies aus {{value1}} in {{value2}} importiert.",
           "c5a273a809": "Aus {{value0}}",
           "80bffd32bf": "Cookies importieren",
-          "bd7d68f138": "Aus Datei…"
+          "bd7d68f138": "Aus Datei…",
+          "removeProfile": "Profil entfernen"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Falls der Cookie-Import nicht geeignet ist, kann Computer Use lokale Apps steuern und gegebenenfalls bestehende angemeldete Browser-Sitzungen nutzen. Den Orca Computer Use-Skill installieren; unter macOS sind zusätzlich Datenschutzberechtigungen erforderlich.",
@@ -15254,7 +15263,8 @@
             "selectedCount_one": "{{count}} ausgewählt",
             "selectedCount_other": "{{count}} ausgewählt",
             "stageCount": "Vormerken ({{count}})",
-            "unstageCount": "Vormerkung aufheben ({{count}})"
+            "unstageCount": "Vormerkung aufheben ({{count}})",
+            "clearSelection": "Auswahl aufheben"
           },
           "ChecksPanel": {
             "2ef90c9819": "Ein KI-Agent für die fehlgeschlagenen Checks wurde gestartet.",
@@ -18822,6 +18832,11 @@
           "tooLarge": "{{value0}} ist zu groß, um in {{value1}} geöffnet zu werden ({{value2}}; das Limit ist {{value3}}).",
           "unsupported": "{{value0}} kann diese Datei an ihrem Speicherort nicht lesen. Aktualisiere den Orca-Server, auf dem sie liegt, oder wechsle zu „Quelle“.",
           "readFailed": "{{value0}} konnte für {{value1}} nicht gelesen werden. {{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Bildkarussell",
+          "roledescription": "Karussell",
+          "unavailable": "Bild nicht verfügbar"
         }
       },
       "diff": {
@@ -21008,7 +21023,15 @@
         "ownershipUnknownShort": "Noch nicht bereit.",
         "notAttachedShort": "Keine Verbindung.",
         "dispatchRejectedShort": "Der Agent hat abgelehnt.",
-        "unsupportedShort": "Orca kann ihn nicht fortsetzen."
+        "unsupportedShort": "Orca kann ihn nicht fortsetzen.",
+        "mayStillRunShort": "Sein Agent läuft möglicherweise noch.",
+        "notSignedInShort": "Nicht angemeldet.",
+        "notInstalledShort": "Der Agent ist nicht installiert.",
+        "conversationGoneShort": "Die gespeicherte Unterhaltung ist weg.",
+        "otherAccountShort": "Die Unterhaltung liegt in einem anderen Konto.",
+        "folderGoneShort": "Der Ordner ist weg.",
+        "startFailedShort": "Der Agent ist nicht gestartet.",
+        "commandNotRunnableShort": "Sein Befehl in den Einstellungen hat den Agent nicht gestartet."
       }
     },
     "i18n": {
@@ -21585,7 +21608,11 @@
         "accountNotMoved": "Dieser Chat konnte nicht zu {{to}} wechseln: {{reason}}",
         "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
         "forkedFrom": "Abgezweigt von",
-        "forkedFromUnknown": "Abgezweigt von einem anderen Chat"
+        "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
+        "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
+        "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
+        "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet."
       },
       "composer": {
         "send": "Senden",
@@ -22709,7 +22736,8 @@
       "offerCard": {
         "notNow": "Jetzt nicht",
         "dismiss": "Ausblenden",
-        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen."
+        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen.",
+        "maybeSent": "Nicht bestätigt, dass der Bot das erhalten hat, aber er hat es vielleicht schon."
       },
       "tidyUp": {
         "tidiedMemory": "Gedächtnis aufgeräumt",
@@ -24271,6 +24299,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Fetter Text in hellen Farben",
         "boldBrightDescription": "Fetten Text in der hellen Variante der acht ANSI-Grundfarben darstellen. Deaktiviere dies, um die normalen Farben beizubehalten."
+      },
+      "terminalThemes": {
+        "serverDescription": "Terminal-Designs, die {{host}} für Smartphones und Headless-Terminals verwendet.",
+        "serverLoadFailed": "Terminal-Designs konnten nicht von {{host}} geladen werden.",
+        "retry": "Erneut versuchen"
       }
     },
     "agentChildRow": {
@@ -26706,13 +26739,21 @@
       "pid": "PID",
       "idCopied": "Orca-Sitzungs-ID kopiert",
       "copyFailed": "Orca-Sitzungs-ID konnte nicht kopiert werden",
+      "detailsNamed": "Details zu {{terminal}}",
       "goToTerminal": "Zum Terminal wechseln",
       "copyId": "Orca-Sitzungs-ID kopieren",
       "refreshBeforeEnd": "Beenden ist erst nach dem Aktualisieren der PTYs verfügbar.",
       "endUnsupported": "Beenden ist für dieses Terminal nicht verfügbar. Sein Host unterstützt die erforderlichen Sicherheitsprüfungen nicht. Das Terminal über seinen Tab oder auf seinem Host schließen.",
       "checkingTabs": "Tabs werden geprüft…",
+      "lastProcess": "Zuletzt beobachteter Prozess: {{process}}",
       "ending": "Wird beendet…",
       "unassigned": "Nicht zugewiesen",
+      "thisComputer": "Dieser Computer",
+      "localOwnedCount_one": "{{count}} Orca-PTY auf diesem Computer",
+      "localOwnedCount_other": "{{count}} Orca-PTYs auf diesem Computer",
+      "withoutTab": "{{count}} ohne Tab",
+      "observedTime": "Zuletzt beobachtet: {{time}}",
+      "failed": "Nicht überprüfbar: Lokale Terminals konnten nicht aktualisiert werden. Die zuletzt beobachteten Terminals werden angezeigt.",
       "retry": "Erneut versuchen",
       "loading": "Terminals werden geladen…",
       "noLocalOrcaPtys": "Keine lokalen Orca-PTYs",
@@ -26722,7 +26763,11 @@
       "endHint": "Dieses Terminal und seine untergeordneten Prozesse beenden.",
       "claimed": "Dieses Terminal ist jetzt einem Agenten zugeordnet. Vor einem erneuten Versuch aktualisieren.",
       "attached": "Ein Client ist jetzt mit diesem Terminal verbunden. Vor einem erneuten Versuch aktualisieren.",
-      "unverifiableEnd": "Nicht überprüfbar: Der Host konnte das Ergebnis nicht bestätigen. Das Terminal läuft möglicherweise noch."
+      "unverifiableEnd": "Nicht überprüfbar: Der Host konnte das Ergebnis nicht bestätigen. Das Terminal läuft möglicherweise noch.",
+      "selectAll": "Alle Terminals auswählen",
+      "selectAllShort": "Alle auswählen",
+      "endSelected": "Ausgewählte beenden ({{count}})",
+      "selectNamed": "{{terminal}} auswählen"
     },
     "resources": "Ressourcen",
     "ptys": "PTYs",
@@ -27465,12 +27510,16 @@
         "slackChannel": "{{count}} Slack-Kanälen",
         "githubRepo": "{{count}} Repositorys",
         "linearTeam": "{{count}} Linear-Teams",
-        "people": "{{count}} Personen"
+        "people": "{{count}} Personen",
+        "linearProject_one": "einem Linear-Projekt",
+        "linearProject_other": "{{count}} Linear-Projekten"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
       "editDraft": "Ändere die Automatisierung „{{name}}“: ",
-      "nextRun": "Läuft bei Ereignissen"
+      "nextRun": "Läuft bei Ereignissen",
+      "except": "außer von {{people}}",
+      "project": "im Projekt {{projects}}"
     },
     "wontFire": "Wird nicht ausgeführt: benötigt den Connector {{connectors}}",
     "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Connector {{connectors}}",
@@ -28693,7 +28742,15 @@
         "snoozedBare": "· Zurückgestellt",
         "unsnoozed": "· Zurückstellung aufgehoben",
         "snoozeEnded": "Zurückstellung vorzeitig beendet",
-        "waitingOn": "Wartet auf"
+        "waitingOn": "Wartet auf",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "openChat": "Chat öffnen",
+        "onPr": "auf PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "{{count}} abbrechen",
@@ -28793,7 +28850,8 @@
         "serverPr": "PR für Serverarbeit noch nicht sichtbar",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für dieses Element",
-        "automationEnded": "Beendet"
+        "automationEnded": "Beendet",
+        "watchingPr": "Beobachtet PR #{{number}}"
       },
       "menu": {
         "waiting": "Wartet…"

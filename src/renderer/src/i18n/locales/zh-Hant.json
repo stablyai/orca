@@ -4681,7 +4681,8 @@
           "statusDownloaded": "更新已準備就緒，可安裝",
           "statusError": "更新錯誤"
         },
-        "b3b02a9d84": "重試"
+        "b3b02a9d84": "重試",
+        "2d6c3703a9": "更新期間，你的終端機工作階段和大多數聊天不會中斷。"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "移動",
@@ -6465,6 +6466,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "顯示剩餘用量",
             "showUsed": "顯示已用用量"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "不顯示",
+            "notShown": "依 Google 的指引不顯示",
+            "why": "為遵循 Google 的指引，Orca 不會讀取 Antigravity 的即時配額。用完時仍會顯示通知。"
           }
         }
       },
@@ -7550,7 +7556,9 @@
           "inputLabel": "篩選或路徑",
           "fileHint": "無法將檔案作為專案開啟",
           "invalidPathRepeatedSeparators": "無效路徑：分隔符號重複",
-          "invalidPathControlCharacters": "無效路徑：不允許使用控制字元"
+          "invalidPathControlCharacters": "無效路徑：不允許使用控制字元",
+          "parentFolder": "上層資料夾",
+          "homeFolder": "家目錄"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "讓工作區進入休眠",
@@ -9165,7 +9173,8 @@
           "b4e9d3f2a1c5": "已從 {{value1}} 匯入 {{value0}} 個 Cookie 到 {{value2}}。",
           "c5a273a809": "從 {{value0}}",
           "80bffd32bf": "匯入 Cookie",
-          "bd7d68f138": "從檔案…"
+          "bd7d68f138": "從檔案…",
+          "removeProfile": "刪除設定檔"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "如果 Cookie 匯入不合適，「電腦使用」可以控制本機應用程式，並可視情況使用瀏覽器現有的已登入工作階段。安裝 Orca Computer Use 技能；macOS 還需要隱私權限。",
@@ -15097,7 +15106,8 @@
           "BulkActionBar": {
             "selectedCount_other": "已選取 {{count}} 項",
             "stageCount": "暫存（{{count}}）",
-            "unstageCount": "取消暫存（{{count}}）"
+            "unstageCount": "取消暫存（{{count}}）",
+            "clearSelection": "清除選取"
           },
           "ChecksPanel": {
             "2ef90c9819": "已啟動 AI 代理程式處理失敗的檢查。",
@@ -18622,6 +18632,11 @@
           "tooLarge": "{{value0}} 過大，無法在 {{value1}} 中開啟（{{value2}}；上限為 {{value3}}）。",
           "unsupported": "{{value0}} 無法從此檔案的儲存位置讀取它。請更新託管該檔案的 Orca 伺服器，或切換到原始碼。",
           "readFailed": "無法為 {{value1}} 讀取 {{value0}}。{{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "圖片輪播",
+          "roledescription": "輪播",
+          "unavailable": "無法載入圖片"
         }
       },
       "diff": {
@@ -20762,7 +20777,15 @@
         "ownershipUnknownShort": "尚未準備好恢復。",
         "notAttachedShort": "未重新連線。",
         "dispatchRejectedShort": "代理拒絕繼續。",
-        "unsupportedShort": "Orca 無法恢復此代理程式。"
+        "unsupportedShort": "Orca 無法恢復此代理程式。",
+        "mayStillRunShort": "它的代理程式可能仍在執行。",
+        "notSignedInShort": "未登入。",
+        "notInstalledShort": "代理程式未安裝。",
+        "conversationGoneShort": "已儲存的對話不見了。",
+        "otherAccountShort": "對話在另一個帳號中。",
+        "folderGoneShort": "資料夾不見了。",
+        "startFailedShort": "代理程式未能啟動。",
+        "commandNotRunnableShort": "設定中的命令未能啟動代理程式。"
       }
     },
     "i18n": {
@@ -21337,7 +21360,11 @@
         "accountNotMoved": "無法將此聊天移至 {{to}}：{{reason}}",
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",
-        "forkedFromUnknown": "分支來源：另一個聊天"
+        "forkedFromUnknown": "分支來源：另一個聊天",
+        "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
+        "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
+        "orcaStopReboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+        "orcaStopRebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。"
       },
       "composer": {
         "planMode": "規劃",
@@ -22410,7 +22437,8 @@
       "offerCard": {
         "notNow": "暫時不要",
         "dismiss": "關閉",
-        "notSent": "無法將此內容傳送給 bot。請再試一次。"
+        "notSent": "無法將此內容傳送給 bot。請再試一次。",
+        "maybeSent": "無法確認 bot 是否已收到，但它可能已經收到了。"
       },
       "tidyUp": {
         "tidiedMemory": "已整理記憶",
@@ -23932,6 +23960,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "以亮色繪製粗體文字",
         "boldBrightDescription": "使用八種基本 ANSI 顏色的明亮變體繪製粗體文字。關閉後維持其一般顏色。"
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} 用於手機與無頭終端機的終端機佈景主題。",
+        "serverLoadFailed": "無法從 {{host}} 載入終端機佈景主題。",
+        "retry": "重試"
       }
     },
     "agentChildRow": {
@@ -26172,13 +26205,21 @@
       "pid": "PID",
       "idCopied": "已複製 Orca 工作階段 ID",
       "copyFailed": "無法複製 Orca 工作階段 ID",
+      "detailsNamed": "{{terminal}} 的詳細資訊",
       "goToTerminal": "前往終端機",
       "copyId": "複製 Orca 工作階段 ID",
       "refreshBeforeEnd": "重新整理 PTY 後才能結束終端機。",
       "endUnsupported": "無法結束此終端機。其主機不支援必要的安全檢查，請從該終端機的分頁或在其主機上關閉。",
       "checkingTabs": "正在檢查分頁…",
+      "lastProcess": "上次觀測到的行程：{{process}}",
       "ending": "正在結束…",
       "unassigned": "未指派",
+      "thisComputer": "這台電腦",
+      "localOwnedCount_one": "這台電腦上的 {{count}} 個 Orca PTY",
+      "localOwnedCount_other": "這台電腦上的 {{count}} 個 Orca PTY",
+      "withoutTab": "{{count}} 個沒有分頁",
+      "observedTime": "上次觀測時間：{{time}}",
+      "failed": "無法驗證：無法重新整理本機終端機。目前顯示上次觀測到的終端機。",
       "retry": "重試",
       "loading": "正在載入終端機…",
       "noLocalOrcaPtys": "沒有本機 Orca PTY",
@@ -26188,7 +26229,11 @@
       "endHint": "結束此終端機及其子行程。",
       "claimed": "代理程式已接管此終端機。請重新整理後再試。",
       "attached": "已有用戶端連線至此終端機。請重新整理後再試。",
-      "unverifiableEnd": "無法驗證：主機無法確認結果。終端機可能仍在執行。"
+      "unverifiableEnd": "無法驗證：主機無法確認結果。終端機可能仍在執行。",
+      "selectAll": "選擇所有終端機",
+      "selectAllShort": "選擇全部",
+      "endSelected": "結束所選項目（{{count}}）",
+      "selectNamed": "選擇 {{terminal}}"
     },
     "resources": "資源",
     "ptys": "PTY",
@@ -27093,12 +27138,16 @@
         "slackChannel": "{{count}} 個 Slack 頻道",
         "githubRepo": "{{count}} 個存放庫",
         "linearTeam": "{{count}} 個 Linear 團隊",
-        "people": "{{count}} 個人"
+        "people": "{{count}} 個人",
+        "linearProject_one": "一個 Linear 專案",
+        "linearProject_other": "{{count}} 個 Linear 專案"
       },
       "newDraft": "請設定自動化，觸發條件是 ",
       "addDraft": "請修改自動化「{{name}}」，新增的觸發條件是 ",
       "editDraft": "修改自動化「{{name}}」： ",
-      "nextRun": "由事件觸發執行"
+      "nextRun": "由事件觸發執行",
+      "except": "{{people}} 除外",
+      "project": "在專案 {{projects}} 中"
     },
     "wontFire": "不會執行：需要 {{connectors}} 連接器",
     "eventsWontFire": "僅依排程執行：需要 {{connectors}} 連接器",
@@ -28349,7 +28398,15 @@
         "snoozedBare": "推遲了這個項目",
         "unsnoozed": "取消推遲這個項目",
         "snoozeEnded": "提前結束推遲",
-        "waitingOn": "等待的事項"
+        "waitingOn": "等待的事項",
+        "setWait": "設定了等待 {{name}}",
+        "waitWokeOn": "等待 {{name}} 已喚醒：{{event}}",
+        "waitWoke": "等待 {{name}} 已喚醒",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止時間喚醒",
+        "waitExpired": "等待 {{name}} 未喚醒即已過期",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "openChat": "打開聊天",
+        "onPr": "PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "取消 {{count}} 個",
@@ -28449,7 +28506,8 @@
         "serverPr": "伺服器上的工作目前不顯示 PR",
         "automation": "自動化",
         "automationOn": "會為這個項目喚醒代理程式",
-        "automationEnded": "已結束"
+        "automationEnded": "已結束",
+        "watchingPr": "正在關注 PR #{{number}}"
       },
       "menu": {
         "waiting": "等待中…"

@@ -4124,7 +4124,8 @@
         "runCommandsNow": "Run commands now",
         "skipForNow": "Skip for now",
         "skipCommands": "Skip commands",
-        "connectProject": "Connect {{name}}"
+        "connectProject": "Connect {{name}}",
+        "manageHosts": "Manage hosts"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Create worktree",
@@ -4758,7 +4759,8 @@
           "statusDownloaded": "Update ready to install",
           "statusError": "Update error"
         },
-        "b3b02a9d84": "Try again"
+        "b3b02a9d84": "Try again",
+        "2d6c3703a9": "Your terminal sessions and most chats won't be interrupted during the update."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Move",
@@ -6584,6 +6586,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
             "showUsed": "Show used usage"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Not shown",
+            "notShown": "Not shown, per Google's guidance",
+            "why": "To follow Google's guidance, Orca doesn't read Antigravity's live quota. You'll still see a notice when you run out."
           }
         }
       },
@@ -7710,7 +7717,9 @@
           "inputLabel": "Filter or path",
           "fileHint": "Files can't be opened as a project",
           "invalidPathRepeatedSeparators": "Invalid path: repeated separators",
-          "invalidPathControlCharacters": "Invalid path: control characters are not allowed"
+          "invalidPathControlCharacters": "Invalid path: control characters are not allowed",
+          "parentFolder": "Parent folder",
+          "homeFolder": "Home folder"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Sleep Workspace",
@@ -9349,7 +9358,8 @@
           "b4e9d3f2a1c5": "Imported {{value0}} cookies from {{value1}} into {{value2}}.",
           "c5a273a809": "From {{value0}}",
           "80bffd32bf": "Import cookies",
-          "bd7d68f138": "From file…"
+          "bd7d68f138": "From file…",
+          "removeProfile": "Remove profile"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "If cookie import is not the right fit, Computer Use can control local apps and may use existing logged-in browser sessions where applicable. Install the Orca Computer Use skill; macOS also requires privacy permissions.",
@@ -13576,7 +13586,10 @@
           "liveTabs": "{{value0}} live tabs",
           "livePaneOne": "1 live pane",
           "livePanes": "{{value0}} live panes",
-          "dca6780b3a": "Update remote Orca servers"
+          "dca6780b3a": "Update remote Orca servers",
+          "offlineHelp": "Orca couldn’t reach this server.",
+          "showDetails": "Show details",
+          "hideDetails": "Hide details"
         },
         "RemoteServerUpdateStatus": {
           "checking": "Checking…",
@@ -14352,7 +14365,7 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "live": "Not done: terminals on this server are still running. Close them and try again.",
+            "live": "Not done: terminals or chats on this server are still running. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
@@ -15303,7 +15316,8 @@
             "selectedCount_one": "{{count}} selected",
             "selectedCount_other": "{{count}} selected",
             "stageCount": "Stage ({{count}})",
-            "unstageCount": "Unstage ({{count}})"
+            "unstageCount": "Unstage ({{count}})",
+            "clearSelection": "Clear selection"
           },
           "ChecksPanel": {
             "2ef90c9819": "Started an AI agent for the broken checks.",
@@ -17210,7 +17224,8 @@
             "browse": "Browse projects",
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
-            "projectDetail": "Project"
+            "projectDetail": "Project",
+            "manageProjects": "Manage projects"
           },
           "RunTargetCombobox": {
             "listLabel": "Run targets",
@@ -18871,6 +18886,11 @@
           "open": "Open with default app",
           "downloadOpen": "Download & open",
           "openFailed": "No app on this computer opened this file."
+        },
+        "MarkdownImageCarousel": {
+          "label": "Image carousel",
+          "roledescription": "carousel",
+          "unavailable": "Image unavailable"
         }
       },
       "diff": {
@@ -20812,7 +20832,15 @@
         "ownershipUnknownShort": "Not ready to resume yet.",
         "notAttachedShort": "Didn’t reconnect.",
         "dispatchRejectedShort": "The agent declined to continue.",
-        "unsupportedShort": "Orca can’t resume this agent."
+        "unsupportedShort": "Orca can’t resume this agent.",
+        "mayStillRunShort": "Its agent may still be running.",
+        "notSignedInShort": "Not signed in.",
+        "notInstalledShort": "The agent isn’t installed.",
+        "conversationGoneShort": "Its saved conversation is gone.",
+        "otherAccountShort": "Its conversation is in another account.",
+        "folderGoneShort": "Its folder is gone.",
+        "startFailedShort": "The agent didn’t start.",
+        "commandNotRunnableShort": "Its Command in Settings didn’t start the agent."
       },
       "web": {
         "preloadApi": {
@@ -21636,7 +21664,11 @@
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
         "forkedFrom": "Forked from",
-        "forkedFromUnknown": "Forked from another chat"
+        "forkedFromUnknown": "Forked from another chat",
+        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+        "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
+        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress."
       },
       "composer": {
         "send": "Send",
@@ -22914,7 +22946,8 @@
       "offerCard": {
         "notNow": "Not now",
         "dismiss": "Dismiss",
-        "notSent": "Couldn't send that to the bot. Try again."
+        "notSent": "Couldn't send that to the bot. Try again.",
+        "maybeSent": "Couldn't confirm the bot got this, but it may already have it."
       },
       "tidyUp": {
         "tidiedMemory": "Tidied memory",
@@ -23812,7 +23845,12 @@
         "promptSuggestionsTitle": "Suggested prompts",
         "promptSuggestionsCopy": "After Claude or Codex replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward that agent's usage.",
         "promptSuggestionsSearchNext": "next prompt",
-        "promptSuggestionsSearchGhost": "ghost text"
+        "promptSuggestionsSearchGhost": "ghost text",
+        "displayFolderAndBranchDetailsTitle": "Display folder and branch details",
+        "composerDetailsSearchComposer": "composer",
+        "composerDetailsSearchRow": "bottom row",
+        "composerDetailsSearchBranch": "branch",
+        "composerDetailsSearchFolder": "folder"
       },
       "voice": {
         "dictationLanguage": {
@@ -24324,6 +24362,11 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"
+      },
+      "terminalThemes": {
+        "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",
+        "serverLoadFailed": "Couldn't load terminal themes from {{host}}.",
+        "retry": "Try again"
       }
     },
     "agentChildRow": {
@@ -26522,7 +26565,10 @@
       "linkedAndUnavailable": "{{value0}} in linked worktrees · {{value1}} unavailable",
       "linked": "Linked",
       "linkedAndScannedCount_one": "{{size}} in linked worktrees · {{count}} workspace",
-      "linkedAndScannedCount_other": "{{size}} in linked worktrees · {{count}} workspaces"
+      "linkedAndScannedCount_other": "{{size}} in linked worktrees · {{count}} workspaces",
+      "rescan": "Rescan",
+      "notScanned": "Not scanned",
+      "scanFailed": "Scan failed"
     },
     "savedScan": {
       "folderDetailsUnavailable": "Folder details are not saved with past scans. Refresh to inspect this workspace."
@@ -26769,13 +26815,21 @@
       "pid": "PID",
       "idCopied": "Orca session ID copied",
       "copyFailed": "Could not copy Orca session ID",
+      "detailsNamed": "Details for {{terminal}}",
       "goToTerminal": "Go to terminal",
       "copyId": "Copy Orca session ID",
       "refreshBeforeEnd": "End is unavailable until PTYs are refreshed.",
       "endUnsupported": "End is unavailable for this terminal. Its host does not support the required safety checks. Close it from its tab or on its host.",
       "checkingTabs": "Checking tabs…",
+      "lastProcess": "Last seen process: {{process}}",
       "ending": "Ending…",
       "unassigned": "Unassigned",
+      "thisComputer": "This computer",
+      "localOwnedCount_one": "{{count}} Orca PTY on this computer",
+      "localOwnedCount_other": "{{count}} Orca PTYs on this computer",
+      "withoutTab": "{{count}} without a tab",
+      "observedTime": "Last observed {{time}}",
+      "failed": "Unverifiable: local terminals could not be refreshed. Last-observed terminals are shown.",
       "retry": "Retry",
       "loading": "Loading terminals…",
       "noLocalOrcaPtys": "No local Orca PTYs",
@@ -26783,11 +26837,15 @@
       "endNamed": "End {{terminal}}",
       "endShort": "End",
       "endHint": "End this terminal and its child processes.",
-      "agentRunning": "Agent running",
-      "workStarted": "Work started. Use End all again to review.",
       "claimed": "An agent now owns this terminal. Refresh before trying again.",
       "attached": "A client is now attached to this terminal. Refresh before trying again.",
       "unverifiableEnd": "Unverifiable: the host could not confirm the result. The terminal may still be running.",
+      "selectAll": "Select all terminals",
+      "selectAllShort": "Select all",
+      "endSelected": "End selected ({{count}})",
+      "selectNamed": "Select {{terminal}}",
+      "agentRunning": "Agent running",
+      "workStarted": "Work started. Use End all again to review.",
       "project": "Project",
       "process": "Last seen process",
       "notInTab": "Not in a tab",
@@ -26809,7 +26867,9 @@
       "endCount": "End {{count}}",
       "notEnded": "Not ended",
       "endRefusedCount_one": "Could not end {{count}} terminal.",
-      "endRefusedCount_other": "Could not end {{count}} terminals."
+      "endRefusedCount_other": "Could not end {{count}} terminals.",
+      "localOwnedCountShort_one": "{{count}} Orca PTY",
+      "localOwnedCountShort_other": "{{count}} Orca PTYs"
     },
     "resources": "Resources",
     "ptys": "PTYs",
@@ -26833,7 +26893,16 @@
     "browserProcesses": "Browser tabs",
     "sharedAgentProcesses": "Shared agent processes",
     "moreActions": "More actions",
-    "killAllLocalMenu": "Kill all local sessions…"
+    "killAllLocalMenu": "Kill all local sessions…",
+    "homeFolder": "Home folder",
+    "stale": "Stale",
+    "restartLocalMenu": "Restart local daemon…",
+    "noWorkspacesRunning": "No workspaces or agents running",
+    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
+    "terminalsWithNoTab_other": "{{count}} terminals with no tab",
+    "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
+    "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
+    "killAllSessionsMenu": "Kill all sessions…"
   },
   "browserExtensions": {
     "permission": {
@@ -27597,12 +27666,16 @@
         "slackChannel": "{{count}} Slack channels",
         "githubRepo": "{{count}} repositories",
         "linearTeam": "{{count}} Linear teams",
-        "people": "{{count}} people"
+        "people": "{{count}} people",
+        "linearProject_one": "a Linear project",
+        "linearProject_other": "{{count}} Linear projects"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
       "editDraft": "Change the automation “{{name}}”: ",
-      "nextRun": "Runs on events"
+      "nextRun": "Runs on events",
+      "except": "except {{people}}",
+      "project": "in project {{projects}}"
     },
     "wontFire": "Won’t run: needs the {{connectors}} connector",
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
@@ -30763,7 +30836,15 @@
         "snoozedBare": "snoozed this",
         "unsnoozed": "unsnoozed this",
         "snoozeEnded": "Back from snooze early",
-        "waitingOn": "Waiting on"
+        "waitingOn": "Waiting on",
+        "setWait": "set wait {{name}}",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "openChat": "Open chat",
+        "onPr": "on PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",
@@ -30863,7 +30944,8 @@
         "serverPr": "PR not shown for server work yet",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "automationEnded": "Ended"
+        "automationEnded": "Ended",
+        "watchingPr": "Watching PR #{{number}}"
       },
       "menu": {
         "waiting": "Waiting…"
@@ -31664,6 +31746,12 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    }
+  },
+  "orchestration": {
+    "progressNote": {
+      "earlierSuffix": "(earlier note)",
+      "fromSuffix": "(note from {{clock}})"
     }
   }
 }

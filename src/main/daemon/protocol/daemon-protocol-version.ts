@@ -1,4 +1,5 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
+// v67 combines PTY idle-termination verification and color-query suppression at the PTY owner.
 // v66 verifies that an automatically ended workspace terminal is still idle.
 // v65 adds the tool relay front, so a bot chat's tools outlive the app.
 // v64 guarantees the relay keep and batched-ack capabilities, which some v63 bundles lacked.
@@ -24,7 +25,7 @@
 // v43 dropped it with the revert); v41 stages long startup commands as sourced scripts; v40 rolled
 // the #25130/#24636 shell-wrapper changes and the wider agent list into a fresh daemon; older owners
 // stay attachable.
-export const PROTOCOL_VERSION = 66
+export const PROTOCOL_VERSION = 67
 export const IDLE_FENCED_TERMINATION_PROTOCOL_VERSION = 66
 export const REPAINT_REQUEST_PROTOCOL_VERSION = 60
 export const FOCUS_LOSS_REPORT_PROTOCOL_VERSION = 56

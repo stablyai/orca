@@ -4855,7 +4855,8 @@
           "statusDownloaded": "Обновление готово к установке",
           "statusError": "Ошибка обновления"
         },
-        "b3b02a9d84": "Повторить попытку"
+        "b3b02a9d84": "Повторить попытку",
+        "2d6c3703a9": "Сеансы терминала и большинство чатов не прервутся во время обновления."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Перемещение",
@@ -6759,6 +6760,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Показать оставшийся лимит",
             "showUsed": "Показать использованный лимит"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Не показывается",
+            "notShown": "Не показывается по рекомендации Google",
+            "why": "Следуя рекомендациям Google, Orca не считывает текущую квоту Antigravity. Когда она закончится, вы всё равно увидите уведомление."
           }
         }
       },
@@ -7975,7 +7981,9 @@
           "inputLabel": "Фильтр или путь",
           "fileHint": "Файлы нельзя открывать как проекты",
           "invalidPathRepeatedSeparators": "Недопустимый путь: повторяющиеся разделители",
-          "invalidPathControlCharacters": "Недопустимый путь: управляющие символы запрещены"
+          "invalidPathControlCharacters": "Недопустимый путь: управляющие символы запрещены",
+          "parentFolder": "Родительская папка",
+          "homeFolder": "Домашняя папка"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Перевести рабочее пространство в сон",
@@ -9676,7 +9684,8 @@
           "b4e9d3f2a1c5": "Файлы cookie ({{value0}}) импортированы из {{value1}} в {{value2}}.",
           "c5a273a809": "Из {{value0}}",
           "80bffd32bf": "Импортировать файлы cookie",
-          "bd7d68f138": "Из файла…"
+          "bd7d68f138": "Из файла…",
+          "removeProfile": "Удалить профиль"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Если импорт файлов cookie не подходит, Computer Use может управлять локальными приложениями и использовать существующие сессии входа в браузере, где это возможно. Установите навык Orca Computer Use; в macOS также нужны разрешения конфиденциальности.",
@@ -15642,7 +15651,8 @@
             "selectedCount_many": "выбрано: {{count}}",
             "selectedCount_other": "выбрано: {{count}}",
             "stageCount": "Добавить в индекс ({{count}})",
-            "unstageCount": "Убрать из индекса ({{count}})"
+            "unstageCount": "Убрать из индекса ({{count}})",
+            "clearSelection": "Снять выбор"
           },
           "ChecksPanel": {
             "2ef90c9819": "ИИ-агент запущен для исправления ошибок проверок.",
@@ -19338,6 +19348,11 @@
           "open": "Открыть в приложении по умолчанию",
           "downloadOpen": "Скачать и открыть",
           "openFailed": "Ни одно приложение на этом компьютере не открыло этот файл."
+        },
+        "MarkdownImageCarousel": {
+          "label": "Карусель изображений",
+          "roledescription": "карусель",
+          "unavailable": "Изображение недоступно"
         }
       },
       "diff": {
@@ -21611,7 +21626,15 @@
         "ownershipUnknownShort": "Ещё не готов.",
         "notAttachedShort": "Не переподключился.",
         "dispatchRejectedShort": "Агент отказался продолжить.",
-        "unsupportedShort": "Orca не может его возобновить."
+        "unsupportedShort": "Orca не может его возобновить.",
+        "mayStillRunShort": "Его агент, возможно, ещё работает.",
+        "notSignedInShort": "Вход не выполнен.",
+        "notInstalledShort": "Агент не установлен.",
+        "conversationGoneShort": "Сохранённый разговор пропал.",
+        "otherAccountShort": "Разговор находится в другой учётной записи.",
+        "folderGoneShort": "Папка пропала.",
+        "startFailedShort": "Агент не запустился.",
+        "commandNotRunnableShort": "Его команда из настроек не запустила агента."
       },
       "task-page": {
         "checksPill": {
@@ -22203,7 +22226,11 @@
         "accountNotMoved": "Не удалось перенести этот чат на {{to}}: {{reason}}",
         "modelFallback": "Claude переключил модель: {{from}} → {{to}}.",
         "forkedFrom": "Ответвление от",
-        "forkedFromUnknown": "Ответвление от другого чата"
+        "forkedFromUnknown": "Ответвление от другого чата",
+        "antigravityOutdated": "Версия Antigravity CLI старше 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
+        "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
+        "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа."
       },
       "composer": {
         "planMode": "Планирование",
@@ -23433,7 +23460,8 @@
       "offerCard": {
         "notNow": "Не сейчас",
         "dismiss": "Скрыть",
-        "notSent": "Не удалось отправить. Повторите попытку."
+        "notSent": "Не удалось отправить. Повторите попытку.",
+        "maybeSent": "Не удалось подтвердить, что бот это получил, но, возможно, он уже получил."
       },
       "memoryUpdated": {
         "added": "Добавлено",
@@ -25083,6 +25111,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Жирный текст яркими цветами",
         "boldBrightDescription": "Отображать жирный текст яркими вариантами восьми базовых цветов ANSI. Отключите, чтобы сохранить их обычные цвета."
+      },
+      "terminalThemes": {
+        "serverDescription": "Темы терминала, которые {{host}} использует для телефонов и headless-терминалов.",
+        "serverLoadFailed": "Не удалось загрузить темы терминала с {{host}}.",
+        "retry": "Повторить"
       }
     },
     "agentChildRow": {
@@ -27422,13 +27455,23 @@
       "pid": "PID",
       "idCopied": "ID сессии Orca скопирован",
       "copyFailed": "Не удалось скопировать ID сессии Orca",
+      "detailsNamed": "Сведения о {{terminal}}",
       "goToTerminal": "Перейти к терминалу",
       "copyId": "Копировать ID сессии Orca",
       "refreshBeforeEnd": "Завершение недоступно до обновления списка PTY.",
       "endUnsupported": "Этот терминал нельзя завершить здесь: его компьютер не поддерживает нужные проверки безопасности. Закройте терминал из его вкладки или на его компьютере.",
       "checkingTabs": "Проверка вкладок…",
+      "lastProcess": "Последний замеченный процесс: {{process}}",
       "ending": "Завершение…",
       "unassigned": "Не назначено",
+      "thisComputer": "Этот компьютер",
+      "localOwnedCount_one": "{{count}} PTY Orca на этом компьютере",
+      "localOwnedCount_few": "PTY Orca на этом компьютере: {{count}}",
+      "localOwnedCount_many": "PTY Orca на этом компьютере: {{count}}",
+      "localOwnedCount_other": "PTY Orca на этом компьютере: {{count}}",
+      "withoutTab": "Без вкладки: {{count}}",
+      "observedTime": "Последнее наблюдение: {{time}}",
+      "failed": "Невозможно проверить: не удалось обновить локальные терминалы. Показаны терминалы по последним наблюдениям.",
       "retry": "Повторить",
       "loading": "Загрузка терминалов…",
       "noLocalOrcaPtys": "Нет локальных PTY Orca",
@@ -27438,7 +27481,11 @@
       "endHint": "Завершить этот терминал и его дочерние процессы.",
       "claimed": "Этим терминалом теперь владеет агент. Обновите данные перед повторной попыткой.",
       "attached": "К этому терминалу теперь подключён клиент. Обновите данные перед повторной попыткой.",
-      "unverifiableEnd": "Невозможно проверить: компьютер не подтвердил результат. Терминал может продолжать работать."
+      "unverifiableEnd": "Невозможно проверить: компьютер не подтвердил результат. Терминал может продолжать работать.",
+      "selectAll": "Выбрать все терминалы",
+      "selectAllShort": "Выбрать все",
+      "endSelected": "Завершить выбранные ({{count}})",
+      "selectNamed": "Выбрать {{terminal}}"
     },
     "resources": "Ресурсы",
     "ptys": "PTY",
@@ -28379,12 +28426,18 @@
         "slackChannel": "{{count}} каналах Slack",
         "githubRepo": "{{count}} репозиториях",
         "linearTeam": "{{count}} командах Linear",
-        "people": "{{count}} человек"
+        "people": "{{count}} человек",
+        "linearProject_one": "{{count}} проекте Linear",
+        "linearProject_few": "{{count}} проектах Linear",
+        "linearProject_many": "{{count}} проектах Linear",
+        "linearProject_other": "{{count}} проектах Linear"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
       "editDraft": "Измени автоматизацию «{{name}}»: ",
-      "nextRun": "Запускается по событиям"
+      "nextRun": "Запускается по событиям",
+      "except": "кроме {{people}}",
+      "project": "в проекте {{projects}}"
     },
     "wontFire": "Не будет запускаться: нужен коннектор {{connectors}}",
     "eventsWontFire": "Запускается только по расписанию: нужен коннектор {{connectors}}",
@@ -29240,7 +29293,15 @@
         "snoozedBare": "отложил(а)",
         "unsnoozed": "снял(а) отсрочку",
         "snoozeEnded": "Возвращено из отсрочки досрочно",
-        "waitingOn": "Ожидает"
+        "waitingOn": "Ожидает",
+        "setWait": "установил ожидание {{name}}",
+        "waitWokeOn": "Ожидание {{name}} сработало: {{event}}",
+        "waitWoke": "Ожидание {{name}} сработало",
+        "waitWokeAtDeadline": "Ожидание {{name}} сработало по сроку",
+        "waitExpired": "Ожидание {{name}} истекло, не сработав",
+        "waitCancelled": "Ожидание {{name}} отменено",
+        "openChat": "Открыть чат",
+        "onPr": "PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "Отменить: {{count}}",
@@ -29353,7 +29414,8 @@
         "serverPr": "PR для работы на сервере пока не показываются",
         "automation": "Автоматизация",
         "automationOn": "Разбудит агента для этого элемента",
-        "automationEnded": "Завершена"
+        "automationEnded": "Завершена",
+        "watchingPr": "Следит за PR #{{number}}"
       },
       "menu": {
         "waiting": "Ожидание…"

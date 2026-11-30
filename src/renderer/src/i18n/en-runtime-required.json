@@ -1491,7 +1491,9 @@
         "people_other": "{{count}} people",
         "slackChannel": "{{count}} Slack channels",
         "slackChannel_one": "a Slack channel",
-        "slackChannel_other": "{{count}} Slack channels"
+        "slackChannel_other": "{{count}} Slack channels",
+        "linearProject_one": "a Linear project",
+        "linearProject_other": "{{count}} Linear projects"
       }
     },
     "extraAgentArgs": {
@@ -1823,7 +1825,14 @@
     },
     "items": {
       "activity": {
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "onPr": "on PR #{{number}}",
+        "setWait": "set wait {{name}}",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}"
       },
       "pill": {
         "moveCount_one": "Move {{count}} item to",
@@ -1840,6 +1849,10 @@
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
         "confirm_other": "Cancel {{count}} stale items?"
+      },
+      "link": {
+        "automation": "Automation",
+        "watchingPr": "Watching PR #{{number}}"
       }
     },
     "new": {
@@ -2966,7 +2979,10 @@
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
         "restartContinued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
         "restartNotConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
-        "stoppedBeforeStart": "Stopped manually"
+        "stoppedBeforeStart": "Stopped manually",
+        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress."
       },
       "openedPullRequests": {
         "many_one": "Opened {{count}} pull request",
@@ -3586,6 +3602,8 @@
   },
   "resourceManager": {
     "pty": {
+      "localOwnedCount_one": "{{count}} Orca PTY on this computer",
+      "localOwnedCount_other": "{{count}} Orca PTYs on this computer",
       "count_one": "{{count}} PTY",
       "count_other": "{{count}} PTYs",
       "endAllRunningCount_one": "{{count}} session is running an agent or another program.",
@@ -3593,8 +3611,14 @@
       "endAllUnverifiableCount_one": "Couldn't check for running work in {{count}} terminal.",
       "endAllUnverifiableCount_other": "Couldn't check for running work in {{count}} terminals.",
       "endRefusedCount_one": "Could not end {{count}} terminal.",
-      "endRefusedCount_other": "Could not end {{count}} terminals."
-    }
+      "endRefusedCount_other": "Could not end {{count}} terminals.",
+      "localOwnedCountShort_one": "{{count}} Orca PTY",
+      "localOwnedCountShort_other": "{{count}} Orca PTYs"
+    },
+    "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
+    "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
+    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
+    "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },
   "runtime": {
     "remoteServerPairingErrors": {

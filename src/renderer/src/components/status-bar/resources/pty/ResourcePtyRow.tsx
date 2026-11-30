@@ -71,7 +71,7 @@ export const ResourcePtyRow = memo(function ResourcePtyRow({
     <div data-resource-pty-row={row.identity} data-selected={selected}>
       <div
         className={cn(
-          'group/row flex h-[26px] items-center gap-1.5 pr-2',
+          'group/row flex h-7 items-center gap-1.5 rounded-md px-2',
           selected
             ? 'bg-[color-mix(in_srgb,var(--foreground)_13%,var(--background))] text-accent-foreground ring-1 ring-foreground/20 ring-inset dark:bg-accent'
             : 'hover:bg-accent/50',
@@ -82,7 +82,7 @@ export const ResourcePtyRow = memo(function ResourcePtyRow({
           type="button"
           aria-expanded={detailsOpen}
           onClick={(event) => onActivate(row, event, !endUnavailable && !ending)}
-          className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-6 text-left text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-[18px] text-left text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {process ? (
             <Tooltip>

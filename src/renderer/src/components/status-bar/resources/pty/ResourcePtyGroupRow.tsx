@@ -35,14 +35,14 @@ export const ResourcePtyGroupRow = memo(function ResourcePtyGroupRow({
   return (
     <div
       data-resource-pty-group={group.key}
-      className="group/line flex h-[26px] items-center gap-1.5 pr-2 hover:bg-accent/50"
+      className="group/line flex h-7 items-center gap-1.5 rounded-md px-2 hover:bg-accent"
     >
       <button
         type="button"
         title={name}
         aria-expanded={open}
         onClick={() => onToggle(group.key)}
-        className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <ChevronRight
           aria-hidden

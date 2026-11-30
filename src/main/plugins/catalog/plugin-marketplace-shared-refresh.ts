@@ -1,5 +1,7 @@
 import type { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
+import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
+import type { PluginMarketplaceService } from './plugin-marketplace-service'
 import type { PluginMarketplaceSourceState } from './plugin-marketplace-projection'
 
 /** How long one update review's catalog refresh is reused by its other previews. */
@@ -77,7 +79,9 @@ export function sharedSourceRefresh(refresh: SourceRefresh): SharedSourceRefresh
 export async function refreshInstalledPluginCatalog(
   services: {
     installer: Pick<PluginMarketplaceInstaller, 'readInstallLockfile'>
-    marketplace: { refreshSourceShared: (sourceId: string) => Promise<unknown> }
+    marketplace: Pick<PluginMarketplaceService, 'listSources'> & {
+      refreshSourceShared: (sourceId: string) => Promise<unknown>
+    }
   },
   pluginKey: string
 ): Promise<void> {
@@ -86,7 +90,10 @@ export async function refreshInstalledPluginCatalog(
     // one a refresh would repair.
     const lock = await services.installer.readInstallLockfile()
     const installed = marketplaceInstallOf(lock.plugins[pluginKey] ?? null)
-    await (installed ? services.marketplace.refreshSourceShared(installed.sourceId) : null)
+    const source =
+      installed &&
+      installedCatalogSource(installed.marketplace, await services.marketplace.listSources())
+    await (source ? services.marketplace.refreshSourceShared(source.id) : null)
   } catch (error) {
     console.warn('[plugins] catalog refresh before update preview failed:', error)
   }

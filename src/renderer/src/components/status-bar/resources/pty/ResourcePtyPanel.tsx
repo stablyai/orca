@@ -16,6 +16,7 @@ import {
   type ResourcePtyRow
 } from './resource-pty-view-model'
 import { ResourcePtyList, type ResourcePtyListItem } from './ResourcePtyList'
+import { RESOURCE_LIST_CLS } from '../popover/resource-usage-metrics'
 import { ResourcePtyEndAnnouncements } from './ResourcePtyEndAnnouncements'
 import type { useResourceSessionInventory } from '../inventory/use-resource-session-inventory'
 import {
@@ -314,7 +315,7 @@ export function ResourcePtyPanel({
         ref={setScrollElement}
         data-resource-pty-body
         tabIndex={-1}
-        className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className={`min-h-0 flex-1 ${RESOURCE_LIST_CLS} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
       >
         {inventory.observedAt === null && !inventory.sessionsError && (
           <p role="status" className="p-3 text-xs text-muted-foreground">

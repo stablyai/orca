@@ -1,5 +1,6 @@
 import { gzipSync } from 'node:zlib'
 import {
+  COMPRESSED_FRAME_HEADER_BYTES,
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
   COMPRESSED_FRAME_MIN_BYTES,
   compressedFramesDisabled,
@@ -29,8 +30,8 @@ export function compressMobileE2EEV2Item(
   const payload = item.kind === 'text' ? Buffer.from(item.plaintext, 'utf8') : item.plaintext
   // Why: terminal binary streams continuously on the main thread; level 1 keeps ~95% of the saving at 2-4x less CPU.
   const gzipped = gzipSync(payload, item.kind === 'binary' ? { level: 1 } : undefined)
-  // Why: already-dense payloads can grow under gzip; the plain frame then costs less.
-  if (gzipped.byteLength >= payload.byteLength) {
+  // Why: already-dense payloads can grow under gzip + the 6-byte header, and near the frame cap that trips 1013.
+  if (gzipped.byteLength + COMPRESSED_FRAME_HEADER_BYTES >= payload.byteLength) {
     return item
   }
   return {
