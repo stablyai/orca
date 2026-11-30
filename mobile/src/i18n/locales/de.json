@@ -1618,6 +1618,11 @@
       "disableLineWrap": "Zeilenumbruch deaktivieren",
       "codeLabel": "Code"
     },
+    "markdownCarousel": {
+      "label": "Bildkarussell",
+      "previous": "Vorheriges Bild",
+      "next": "Nächstes Bild"
+    },
     "markdownCallout": {
       "note": "Hinweis",
       "tip": "Tipp",

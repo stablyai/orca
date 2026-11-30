@@ -1618,6 +1618,11 @@
       "disableLineWrap": "Satır kaydırmayı kapat",
       "codeLabel": "Kod"
     },
+    "markdownCarousel": {
+      "label": "Görsel döngüsü",
+      "previous": "Önceki görsel",
+      "next": "Sonraki görsel"
+    },
     "markdownCallout": {
       "note": "Not",
       "tip": "İpucu",

@@ -1699,6 +1699,11 @@
       "disableLineWrap": "Disable line wrap",
       "codeLabel": "Code"
     },
+    "markdownCarousel": {
+      "label": "Image carousel",
+      "previous": "Previous image",
+      "next": "Next image"
+    },
     "markdownCallout": {
       "note": "Note",
       "tip": "Tip",

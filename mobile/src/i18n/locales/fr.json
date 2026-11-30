@@ -1668,6 +1668,11 @@
       "disableLineWrap": "Désactiver le retour à la ligne",
       "codeLabel": "Code"
     },
+    "markdownCarousel": {
+      "label": "Carrousel d’images",
+      "previous": "Image précédente",
+      "next": "Image suivante"
+    },
     "markdownCallout": {
       "note": "Remarque",
       "tip": "Conseil",

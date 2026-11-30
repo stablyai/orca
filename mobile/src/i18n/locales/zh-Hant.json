@@ -1614,6 +1614,11 @@
       "disableLineWrap": "停用自動換行",
       "codeLabel": "程式碼"
     },
+    "markdownCarousel": {
+      "label": "圖片輪播",
+      "previous": "上一張圖片",
+      "next": "下一張圖片"
+    },
     "markdownCallout": {
       "note": "備註",
       "tip": "提示",

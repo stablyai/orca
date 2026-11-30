@@ -18271,6 +18271,11 @@
           "docLinkAmbiguous": "Document link is ambiguous",
           "docLinkNotFound": "Document not found"
         },
+        "MarkdownImageCarousel": {
+          "label": "Image carousel",
+          "roledescription": "carousel",
+          "unavailable": "Image unavailable"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "No headings",
           "bbe8369097": "Close table of contents",
