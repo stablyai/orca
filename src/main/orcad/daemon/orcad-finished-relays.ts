@@ -5,21 +5,37 @@ import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-re
  * chat agent still running or holding output for its chat is work to wait for.
  */
 async function listRelaysByStart(): Promise<
-  { close: (relayId: string) => Promise<unknown>; relays: ProviderRelayInfo[] }[] | null
+  | {
+      close: (relayId: string) => Promise<unknown>
+      relays: ProviderRelayInfo[]
+      /** A newer Orca's daemon: its agents may be ones this build can't judge. */
+      newer: boolean
+    }[]
+  | null
 > {
-  const [{ providerRelayRoute }, { providerRelayChannel }] = await Promise.all([
-    import('../../provider-relay/provider-relay-route'),
-    import('../../provider-relay/provider-relay-channel')
-  ])
+  const [{ providerRelayRoute }, { providerRelayChannel }, { isNewerDaemonRelayClient }] =
+    await Promise.all([
+      import('../../provider-relay/provider-relay-route'),
+      import('../../provider-relay/provider-relay-channel'),
+      import('../../daemon/providers/routing/daemon-newer-protocol-relay-clients')
+    ])
   const route = providerRelayRoute()
   if (!route) {
-    return null
+    // No relay route (native Windows): this host keeps no chat agents.
+    return []
   }
+  // Every daemon start the host can reach, a newer Orca's included; one that can't answer is unknown.
   const listings = await Promise.all(
     (await route.all()).map(async (client) => {
       const channel = providerRelayChannel(client)
       const listed = await channel.list().catch(() => null)
-      return listed && { close: (id: string) => channel.close(id), relays: listed.relays }
+      return (
+        listed && {
+          close: (id: string) => channel.close(id),
+          relays: listed.relays,
+          newer: isNewerDaemonRelayClient(client)
+        }
+      )
     })
   )
   return listings.every((listing) => listing !== null) ? listings : null
@@ -35,7 +51,11 @@ async function outstanding(): Promise<(info: ProviderRelayInfo) => boolean> {
 export async function countOutstandingRelays(): Promise<number | null> {
   const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
   return starts
-    ? starts.reduce((sum, start) => sum + start.relays.filter(isOutstanding).length, 0)
+    ? starts.reduce(
+        (sum, start) =>
+          sum + (start.newer ? start.relays.length : start.relays.filter(isOutstanding).length),
+        0
+      )
     : null
 }
 
@@ -43,8 +63,10 @@ export async function countOutstandingRelays(): Promise<number | null> {
 export async function closeFinishedRelays(): Promise<void> {
   const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
   await Promise.allSettled(
-    (starts ?? []).flatMap((start) =>
-      start.relays.filter((info) => !isOutstanding(info)).map((info) => start.close(info.relayId))
-    )
+    (starts ?? [])
+      .filter((start) => !start.newer)
+      .flatMap((start) =>
+        start.relays.filter((info) => !isOutstanding(info)).map((info) => start.close(info.relayId))
+      )
   )
 }

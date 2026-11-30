@@ -10,11 +10,12 @@ import {
 } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
-import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
+import { managedOrcadInstallDir, resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
+import { topUpOrcadBrowserDriver } from '../install/orcad-remote-browser-top-up'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
@@ -63,6 +64,9 @@ export async function autoUpdateManagedOrcadEnvironment(
       failedBefore: args.failedBefore()
     })
     if (plan.action === 'skip') {
+      if (plan.reason === 'current' && candidateVersion) {
+        await topUpCurrentSlot(managed.environment.id, context, candidateVersion)
+      }
       return { outcome: 'skipped', reason: plan.reason }
     }
     args.onUpdating()
@@ -104,6 +108,34 @@ export async function autoUpdateManagedOrcadEnvironment(
 }
 
 type OrcadTarget = Parameters<typeof materializeOrcadArtifact>[0]
+
+/** Slots this session already topped up, so a reconnect doesn't probe the host each time. */
+const toppedUp = new Set<string>()
+
+/**
+ * A host already running this build may have been installed by one without the optional browser
+ * driver (the build's identity leaves it out), so the active slot gets the one this build carries.
+ */
+async function topUpCurrentSlot(
+  environmentId: string,
+  context: Awaited<ReturnType<typeof resolveLinkedOrcadContext>>,
+  version: string
+): Promise<void> {
+  const slot = managedOrcadInstallDir(context, version)
+  const key = `${environmentId}\n${slot}`
+  if (toppedUp.has(key)) {
+    return
+  }
+  toppedUp.add(key)
+  await topUpOrcadBrowserDriver(
+    {
+      conn: context.connection,
+      host: context.host,
+      localOrcadDir: await materializeOrcadArtifact(context.serverTarget)
+    },
+    slot
+  ).catch(() => toppedUp.delete(key))
+}
 
 // Packaged templates cannot change during this session; avoid repeated hashing.
 const bundledVersions = new Map<OrcadTarget, Promise<string | null>>()

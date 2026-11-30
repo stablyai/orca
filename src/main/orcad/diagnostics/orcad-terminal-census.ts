@@ -61,9 +61,12 @@ export async function collectOrcadTerminalCensus(
   }
   const sessions = generations.flatMap((generation) => generation.sessions)
   // Kept chat agents live in the daemon like terminals: every stop, restart and update keeps it.
-  const recorded = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
-  const outstanding = recorded > 0 ? await countOutstanding().catch(() => null) : 0
-  const liveRelays = outstanding === null ? recorded : Math.min(recorded, outstanding)
+  // Every relay generation the host reaches (a newer Orca's daemon too, which the terminal
+  // adapters don't list) counts; one that can't answer leaves the census unverifiable.
+  const liveRelays = await countOutstanding().catch(() => null)
+  if (liveRelays === null) {
+    return { ...UNVERIFIABLE, inProcessSessions: inProcess }
+  }
   const timestampsKnown = sessions.every(
     (session) => Number.isFinite(session.createdAt) && session.createdAt > 0
   )
