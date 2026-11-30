@@ -1,7 +1,10 @@
 import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-message-sender'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
-import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import {
+  type WorkerDockElsewhereEntry,
+  workerDockClearable
+} from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { truncateOutlinePreview } from '../../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkerDockRowView } from './WorkerDockRow'
@@ -27,6 +30,34 @@ export function openWorkerDockRow(
     },
     target,
     ended ? { ended: () => showWorkerDockNothingToOpen(row, ended, target, clear) } : undefined
+  )
+}
+
+/** Opens the chat an Other chats row counts work in; one whose place is unknown says so in a toast. */
+export function openWorkerDockElsewhere(
+  entry: WorkerDockElsewhereEntry,
+  target: RuntimeClientTarget
+): void {
+  void openOrchestrationCrewAgent(
+    {
+      partyKey: `elsewhere:${entry.source}`,
+      role: 'worker',
+      label:
+        entry.title?.trim() ||
+        translate('components.native-chat.workerDock.untitledChat', 'Untitled chat'),
+      agentKind: 'unknown',
+      status: 'running',
+      ...(entry.workspaceId
+        ? {
+            openTarget: {
+              kind: 'chat' as const,
+              worktreeId: entry.workspaceId,
+              sessionId: entry.sessionId
+            }
+          }
+        : {})
+    },
+    target
   )
 }
 

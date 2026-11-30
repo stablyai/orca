@@ -51,6 +51,7 @@
       },
       "permissionsAgentsLink": "設定 → Agent",
       "permissionsTitle": "新しいチャットの権限",
+      "permissionsAgentList": "新しいチャットの権限（Agent 別）",
       "permissionsDescription": "新しいチャットにのみ適用されます。ターミナルで開くAgentには、設定 → Agent → Agentの権限が適用されます。",
       "description": "チャットの外観と動作を選びます。",
       "names": {
@@ -3372,14 +3373,12 @@
       "PullRequestPage": {
         "2560588245": "レビュアーのリクエストに失敗しました",
         "6ad2c1ab9c": "ファイルは変更されませんでした。",
-        "4d18310d55": "ファイルが変更されました",
         "94d95cf1f7": "チェック",
         "9e8d45700e": "会話",
         "00b7b82329": "ヘッドブランチ",
         "c44b70352b": "ベースブランチ",
         "8ecda455a0": "GitHub で開く",
         "1a2570e18e": "新規ワークスペースを開始",
-        "57c13a5aa4": "PR ワークスペースのその他の操作",
         "25690a3855": "PR からワークスペースを開始する",
         "a459866967": "PR に紐づくワークスペースを再開",
         "347034903a": "GitHub リンクをコピーする",
@@ -3422,7 +3421,6 @@
         "c057f2fcb0": "リポジトリパスがないとチェックを更新できません。",
         "6591b1fa82": "キャンセル",
         "7df8d5fc60": "GitHub マージボックスを開く",
-        "1939d0f663": "PR",
         "973ef2fac9": "自動マージを無効にできませんでした",
         "d31f4b508c": "自動マージを有効にできませんでした",
         "0f5821b035": "自動マージが無効になっています",
@@ -3474,30 +3472,21 @@
         "dace0d1a9f": "レビュアーを入力",
         "77d9388fb0": "不明",
         "c9e7094a7b": "ワークスペースを再開",
-        "3b6886b2ee": "コピーしました",
         "35a0573f41": "注釈",
-        "a4541fd3db": "失敗したチェックを修正",
         "c808db1dd1": "修正チェック",
         "c4c02ea23e": "修正ワークスペースを自動的に作成できません。",
         "f119e5f5ef": "返事",
         "894cfd884b": "投稿中…",
-        "9d5425918e": "PR 再開",
         "96d013ed28": "PR を閉じる",
-        "eca289e593": "マージには登録済みのローカルリポジトリが必要です",
         "31a7b202f2": "@{{value0}} に返信",
         "408e634fbb": "このレビュースレッドに返信する",
         "34b9f7c264": ":L{{value0}}",
         "5821aab360": "返信の投稿に失敗しました。",
-        "1378d79e83": "サイドバイサイド",
-        "e5f4a24f78": "インライン",
-        "dd94111c18": "すべて折りたたむ",
-        "eb722a5a8c": "すべて展開",
         "19628e058d": "レビューコメントの追加に失敗しました。",
         "56ec6eafb7": "PR の詳細を開いて、現在のレビュアーを表示します。",
         "7f964a365a": "レビュアーを削除",
         "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "checkActionRequiredHint": "マージのブロックを解除するには、GitHub 上での手動操作（例: 実行の承認）が必要です。",
-        "dd5d9a4f17": "{{value0}}に更新",
         "71a3c0f9d2": "ワークスペースを開始",
         "filesUnavailable": "変更されたファイルを読み込めませんでした。",
         "filesRetry": "再試行",
@@ -3510,7 +3499,6 @@
         "6b1d5ee3e4": "このチェックではインライン詳細は利用できません。",
         "e04c027d98": "チェックの詳細をロードできませんでした。",
         "5df7c41d2a": "再試行",
-        "filesViewed_other": "{{viewed}} / {{count}} ファイルを閲覧済み",
         "updatedRelativeTime": "{{time}} に更新",
         "resolvedThreadBy": "{{author}} の解決済みスレッド",
         "resolvedCommentBy": "{{author}} の解決済みコメント",
@@ -3520,7 +3508,9 @@
           "commenter": "コメント投稿者",
           "participant": "参加者",
           "teamMember": "チームメンバー"
-        }
+        },
+        "eb722a5a8c": "すべて展開",
+        "dd94111c18": "すべて折りたたむ"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移動",
@@ -5616,9 +5606,7 @@
                   "sessionsGroupedByWorkspace": "ターミナルセッションはワークスペースごとにグループ化されます。",
                   "noTerminalSessions": "ターミナルセッションはまだありません。",
                   "ariaLabel": "リソースマネージャー、{{sessions}}",
-                  "ariaLabelWithSpaceScan": "リソースマネージャー、{{sessions}}、{{spaceScan}}",
-                  "appMemory": "Orca アプリのメモリ: {{memory}}",
-                  "appMemoryAndSessions": "Orca アプリのメモリ {{memory}}（ターミナルや Agent CLI を除く、Orca 自体のプロセス）、{{sessions}}"
+                  "ariaLabelWithSpaceScan": "リソースマネージャー、{{sessions}}、{{spaceScan}}"
                 }
               }
             }
@@ -10474,7 +10462,7 @@
             "4355f18ac6": "メモリ",
             "9c4d5f0894": "マネージャー",
             "c690a15849": "リソース",
-            "81ef5abc2f": "CPU、メモリ、ターミナルセッション、ワークスペースディスクの使用状況をステータスバーに表示します。",
+            "81ef5abc2f": "ステータスバーからリソースマネージャーを開くと、CPU、メモリ、ターミナルセッション、ワークスペースのディスク使用量を確認できます。",
             "fe192b060e": "ホスト",
             "f4997e0f8a": "接続",
             "a278406ed5": "リモート",
@@ -10589,11 +10577,7 @@
             "c29089716e": "Kimi 使用量",
             "96e32c1118": "MiniMax 使用量",
             "e8d2710689": "Muse 使用量",
-            "aff6e6afdf": "IDE フォント",
-            "statusBarMemory": {
-              "title": "ステータスバーにメモリを表示",
-              "description": "リソースマネージャーのアイコンの横に Orca アプリのメモリを表示します。ウィンドウにフォーカスがある間、30 秒ごとに更新されます。"
-            }
+            "aff6e6afdf": "IDE フォント"
           }
         },
         "auto": {
@@ -13144,8 +13128,6 @@
           "rcDescription": "安定版の公開前に提供されるリリース候補版です。",
           "hourlyLabel": "毎時",
           "hourlyDescription": "main から 1 時間ごとに作成されます。",
-          "dailyLabel": "毎日",
-          "dailyDescription": "main から毎日 1 回作成されます。",
           "adhocLabel": "ブランチ版",
           "adhocDescription": "マージ前の変更を試すため、ブランチから個別に作成したバージョンです。",
           "devChannelPlatforms": "macOS と Windows",
@@ -14428,10 +14410,6 @@
             "653c105ecc": "その他の PR 操作",
             "f316a8ca2b": "未解決のコメントが選択されていません。",
             "d00ebdc402": "{{value0}} のコメントを AI で解決",
-            "5eb2163b6b": "Agent を開始する前にプロンプトを確認してください。プロンプトの送信後、Orca は選択したホスト上のスレッドを解決し、解決できないコメントには返信します。",
-            "f273f2271c": "Agent を開始しました。{{value0}} 件を解決し、{{value1}} 件に返信し、{{value2}} 件をスキップし、{{value3}} 件の処理に失敗しました。{{value4}}",
-            "aa95b81a3a": "Agent を開始しました。{{value0}} 件を解決し、{{value1}} 件に返信し、{{value2}} 件をスキップし、{{value3}} 件の処理に失敗しました。",
-            "495b2f8c4b": "Agent を開始しましたが、選択したコメントの解決または返信ができませんでした。",
             "review": {
               "auto_retry": "Orca は {{time}} に再試行します。",
               "open_review": "レビューを開く",
@@ -14441,12 +14419,16 @@
               "pending": "同期中…",
               "branch": "ブランチを同期"
             },
-            "7e4b2a19c0": "返信先の GitHub PR を特定できませんでした。",
             "430f1a62d4": "選択したスレッドをホスト上で解決できませんでした。",
             "updateReactionFailed": "反応を更新できませんでした。",
             "gitlabMoreActions": "その他の MR 操作",
             "gitlabLinkAnother": "別の MR をリンクする",
-            "reviewUpdatedAt": "{{review}} を {{time}} に更新"
+            "reviewUpdatedAt": "{{review}} を {{time}} に更新",
+            "5c1e8f0a7d": "Agent を開始する前にプロンプトを確認してください。プロンプトの送信後、Orca は選択したホスト上のスレッドを解決します。",
+            "3b7d0e95c2": "Agent を開始しました。解決したスレッド: {{value0}} 件、失敗: {{value1}} 件。{{value2}}",
+            "9e41c7a6d8": "Agent を開始しました。解決したスレッド: {{value0}} 件。",
+            "6f2a8d13b4": "Agent を開始しました。",
+            "d84c2f0e61": "Agent を開始しましたが、選択したスレッドを解決できませんでした。"
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "プッシュして{{value0}}を作成"
@@ -18954,8 +18936,12 @@
           "failed": "その自動化操作は完了しませんでした。"
         },
         "externalScope": {
-          "uncheckedHost": "{{hostLabel}} の外部自動化マネージャーをチェックできませんでした。",
-          "uncheckedHostCount_other": "{{count}} 台のホスト上の外部オートメーションマネージャーを確認できませんでした。"
+          "uncheckedHost": "{{host}} を確認できませんでした",
+          "uncheckedHostCount_other": "{{count}} 台のホストを確認できませんでした",
+          "retryUncheckedHosts": "再試行",
+          "uncheckedHostActions": "ホストの操作",
+          "removeNamedUncheckedHost": "{{host}} を削除…",
+          "removeUncheckedHost": "ホストを削除…"
         },
         "enablement": {
           "paused": "一時停止中"
@@ -21808,7 +21794,15 @@
         "workersKeepRunning": "ワーカーは実行を続けます",
         "clearFailedWorkers": "失敗したワーカーをクリア",
         "mixedCount": "{{workers}} · {{commands}}",
-        "mixedCountSpoken": "{{workers}}、{{commands}}"
+        "mixedCountSpoken": "{{workers}}、{{commands}}",
+        "elsewhereChip_other": "他で {{count}} 件",
+        "elsewhereSpoken_other": "他のチャットで {{count}} 件のワーカーが実行中",
+        "elsewhereMoreSpoken_other": "他のチャットでさらに {{count}} 件が実行中",
+        "elsewhereRow_other": "{{chat}}、実行中 {{count}} 件、チャットを開く",
+        "elsewhereRowStatic_other": "{{chat}}、実行中 {{count}} 件",
+        "moreChats_other": "他 {{count}} 件のチャット",
+        "otherChats": "他のチャット",
+        "untitledChat": "無題のチャット"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",
@@ -25126,8 +25120,6 @@
       "refresh": "アカウントを更新",
       "upgrade": "アカウントが表示されない場合はOrcaホストを更新または再起動してください。",
       "system": "システムの既定",
-      "active": "使用中",
-      "select": "選択",
       "remove": "削除",
       "removeTitle": "管理アカウントを削除しますか？",
       "removeDescription": "まずこのプロファイルを使う Agent を停止してください。削除すると保存済みの認証情報と会話データが消去されます。システムのログインには影響しません。",
@@ -25200,7 +25192,6 @@
       "currentNotSaved": "現在の agy ログイン · 未保存",
       "noEmailNotSaved": "agy からメールアドレスが返されませんでした · 未保存",
       "saveShort": "保存",
-      "active": "アクティブ",
       "chatTitle": "Antigravity チャット",
       "terminalTitle": "ターミナルの agy",
       "terminalDescription": "agy 自身に保存されたアカウントを使用します。切り替えは新規 agy セッションに適用されます。",
@@ -28929,7 +28920,9 @@
     "usageLimit": {
       "continuesAt": "{{time}} に再開",
       "continuesShort": "{{time}} に再開",
-      "rowLine": "使用上限 · {{time}}",
+      "reachedTitle": "使用上限に達しました",
+      "resumesDetail": "再開: {{time}}",
+      "resetsDetail": "リセット: {{time}}",
       "continuesTip": "{{time}} に自動的に再開",
       "hitLimit": "上限に到達 · {{time}} にリセット",
       "hitShort": "上限に到達",

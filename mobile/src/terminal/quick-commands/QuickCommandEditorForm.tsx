@@ -6,6 +6,7 @@ import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SettingsNote } from '../../settings/settings-screen-frame'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { getQuickCommandAgentLabel } from './quick-commands'
 import { getTerminalQuickCommandBodySize } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
@@ -167,14 +168,23 @@ export function QuickCommandEditorForm({
       {promptTooLong ? (
         <>
           {/* Why static text in the alert: a live count would re-announce on every keystroke. */}
-          <SettingsNote error>
-            {promptSize.olderHostCap
-              ? t(
-                  'session.quickCommandEditorForm.olderHostPromptTooLong',
-                  'Too long for this host. Update Orca on the host to save longer prompts.'
-                )
-              : t('session.quickCommandEditorForm.promptTooLong', 'Too long to save.')}
-          </SettingsNote>
+          {promptSize.olderHostCap ? (
+            <View accessibilityRole="alert" accessibilityLiveRegion="polite">
+              <ListGroup>
+                <HostUpdateNotice
+                  variant="row"
+                  feature={t(
+                    'session.quickCommandEditorForm.longerPromptsNeedNewerOrca',
+                    'Too long for this computer. Longer prompts need a newer version.'
+                  )}
+                />
+              </ListGroup>
+            </View>
+          ) : (
+            <SettingsNote error>
+              {t('session.quickCommandEditorForm.promptTooLong', 'Too long to save.')}
+            </SettingsNote>
+          )}
           <SettingsNote>
             {promptSize.unit === 'bytes'
               ? t(

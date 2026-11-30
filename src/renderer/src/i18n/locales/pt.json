@@ -2016,6 +2016,7 @@
     "chat": {
       "permissionsAgentsLink": "Configurações → Agentes",
       "permissionsTitle": "Permissões para novos chats",
+      "permissionsAgentList": "Permissões para novos chats, por agente",
       "permissionsDescription": "Somente novos chats. Os padrões de cada agente estão em Configurações → Agentes.",
       "description": "Escolha a aparência e o comportamento dos chats.",
       "names": {
@@ -5146,9 +5147,7 @@
                   "sessionsGroupedByWorkspace": "As sessões de terminal são agrupadas por espaço de trabalho.",
                   "noTerminalSessions": "Nenhuma sessão de terminal ainda.",
                   "ariaLabel": "Gerenciador de Recursos, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Gerenciador de Recursos, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Memória do app Orca: {{memory}}",
-                  "appMemoryAndSessions": "memória do app Orca {{memory}} (processos do próprio Orca, sem terminais nem CLIs de agentes), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Gerenciador de Recursos, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -5983,7 +5982,7 @@
             "4355f18ac6": "memória",
             "9c4d5f0894": "gerenciador",
             "c690a15849": "recurso",
-            "81ef5abc2f": "Mostra CPU, memória, sessões de terminal e uso de disco do espaço de trabalho na barra de status.",
+            "81ef5abc2f": "Abra o Gerenciador de Recursos pela barra de status para ver o uso de CPU, memória e disco do espaço de trabalho, além das sessões de terminal.",
             "fe192b060e": "host",
             "f4997e0f8a": "conexão",
             "a278406ed5": "remoto",
@@ -6091,10 +6090,6 @@
             "96e32c1118": "Uso do MiniMax",
             "e8d2710689": "Uso do Muse",
             "aff6e6afdf": "Fonte do IDE",
-            "statusBarMemory": {
-              "title": "Mostrar memória na barra de status",
-              "description": "Mostra a memória do app Orca ao lado do ícone do Gerenciador de Recursos. Atualiza a cada 30 segundos enquanto a janela está em foco."
-            },
             "statusBarUsageFormat": {
               "title": "Formato de uso",
               "description": "Personalize, com marcadores, como o uso de cada provedor aparece na barra de status.",
@@ -9085,8 +9080,6 @@
           "rcDescription": "Versões candidatas publicadas antes de uma versão estável.",
           "hourlyLabel": "Por hora",
           "hourlyDescription": "Versão gerada a cada hora a partir de main.",
-          "dailyLabel": "Diário",
-          "dailyDescription": "Versão gerada uma vez por dia a partir de main.",
           "adhocLabel": "Pontual",
           "adhocDescription": "Versões pontuais de uma branch para experimentar alterações antes de integrá-las.",
           "devChannelPlatforms": "macOS e Windows",
@@ -12605,10 +12598,6 @@
             "653c105ecc": "Mais ações de PR",
             "f316a8ca2b": "Nenhum comentário não resolvido selecionado.",
             "d00ebdc402": "Resolver {{value0}} Comentários Com IA",
-            "5eb2163b6b": "Revise o prompt antes de iniciar um agente. Depois que o prompt for entregue, o Orca resolve as threads do host selecionadas e responde aos comentários que não conseguir resolver.",
-            "f273f2271c": "Agente iniciado. Marcados {{value0}} como resolvidos, respondidos {{value1}}, ignorados {{value2}}, falharam {{value3}}.{{value4}}",
-            "aa95b81a3a": "Agente iniciado. Marcados {{value0}} como resolvidos, respondidos {{value1}}, ignorados {{value2}}, falharam {{value3}}.",
-            "495b2f8c4b": "Agente iniciado, mas não foi possível resolver ou responder os comentários selecionados.",
             "review": {
               "auto_retry": "O Orca vai tentar novamente às {{time}}.",
               "open_review": "Abrir Review",
@@ -12618,12 +12607,16 @@
               "pending": "Sincronizando…",
               "branch": "Sincronizar Branch"
             },
-            "7e4b2a19c0": "Não foi possível resolver o PR do GitHub para responder.",
             "430f1a62d4": "Não foi possível resolver a thread selecionada no host.",
             "updateReactionFailed": "Falha ao atualizar a reação.",
             "gitlabMoreActions": "Mais ações de MR",
             "gitlabLinkAnother": "Vincular outro MR",
-            "reviewUpdatedAt": "{{review}} atualizado {{time}}"
+            "reviewUpdatedAt": "{{review}} atualizado {{time}}",
+            "5c1e8f0a7d": "Revise o prompt antes de iniciar um agente. Depois que o prompt for entregue, o Orca resolve as threads do host selecionadas.",
+            "3b7d0e95c2": "Agente iniciado. Threads resolvidas: {{value0}}, com falha: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Agente iniciado. Threads resolvidas: {{value0}}.",
+            "6f2a8d13b4": "Agente iniciado.",
+            "d84c2f0e61": "Agente iniciado, mas não foi possível resolver as threads selecionadas."
           },
           "FileExplorerRow": {
             "addc01145f": "Excluir",
@@ -16691,10 +16684,14 @@
           "874b72195b": "Quando esta automação criar um espaço de trabalho, prepare-o da mesma forma que criar uma worktree manualmente faz — execute a configuração do projeto e abra suas abas de terminal."
         },
         "externalScope": {
-          "uncheckedHost": "Os gerenciadores de automação externa em {{hostLabel}} não puderam ser verificados.",
-          "uncheckedHostCount_one": "Não foi possível verificar os gerenciadores de automações externos em {{count}} host.",
-          "uncheckedHostCount_other": "Não foi possível verificar os gerenciadores de automações externos em {{count}} hosts.",
-          "uncheckedHostCount_many": "Não foi possível verificar os gerenciadores de automações externos em {{count}} hosts."
+          "uncheckedHost": "Não foi possível verificar {{host}}",
+          "uncheckedHostCount_one": "Não foi possível verificar {{count}} host",
+          "uncheckedHostCount_other": "Não foi possível verificar {{count}} hosts",
+          "uncheckedHostCount_many": "Não foi possível verificar {{count}} hosts",
+          "retryUncheckedHosts": "Tentar novamente",
+          "uncheckedHostActions": "Ações do host",
+          "removeNamedUncheckedHost": "Remover {{host}}…",
+          "removeUncheckedHost": "Remover host…"
         },
         "AutomationPromptDisclosure": {
           "showLess": "Mostrar menos",
@@ -19039,16 +19036,13 @@
         "6ad2c1ab9c": "Nenhum arquivo alterado.",
         "filesUnavailable": "Não foi possível carregar os arquivos alterados.",
         "filesRetry": "Tentar novamente",
-        "4d18310d55": "Arquivos alterados",
         "94d95cf1f7": "Verificações",
         "9e8d45700e": "Conversa",
-        "dd5d9a4f17": "atualizado {{value0}}",
         "71a3c0f9d2": "Iniciar espaço de trabalho",
         "00b7b82329": "branch head",
         "c44b70352b": "branch base",
         "8ecda455a0": "Abrir no GitHub",
         "1a2570e18e": "Iniciar novo espaço de trabalho",
-        "57c13a5aa4": "Mais ações de espaço de trabalho do PR",
         "25690a3855": "Iniciar espaço de trabalho a partir do PR",
         "a459866967": "Retomar espaço de trabalho anexado ao PR",
         "347034903a": "Copiar link do GitHub",
@@ -19091,7 +19085,6 @@
         "c057f2fcb0": "Não é possível atualizar as verificações sem um caminho de repositório.",
         "6591b1fa82": "Cancelar",
         "7df8d5fc60": "Abrir a caixa de merge do GitHub",
-        "1939d0f663": "Pull request",
         "973ef2fac9": "Falha ao desativar o merge automático",
         "d31f4b508c": "Falha ao ativar o merge automático",
         "0f5821b035": "Merge automático desativado",
@@ -19143,24 +19136,16 @@
         "dace0d1a9f": "Digite um revisor",
         "77d9388fb0": "desconhecido",
         "c9e7094a7b": "Retomar espaço de trabalho",
-        "3b6886b2ee": "Copiado",
         "35a0573f41": "Anotação",
-        "a4541fd3db": "Corrigir verificações com falha",
         "c808db1dd1": "Corrigir verificações",
         "c4c02ea23e": "Não foi possível criar um espaço de trabalho de correção automaticamente.",
         "f119e5f5ef": "Responder",
         "894cfd884b": "Publicando…",
-        "9d5425918e": "Reabrir PR",
         "96d013ed28": "Fechar pull request",
-        "eca289e593": "O merge requer um repositório local registrado",
         "31a7b202f2": "Responder a @{{value0}}",
         "408e634fbb": "Responder nesta thread de revisão",
         "34b9f7c264": ":L{{value0}}",
         "5821aab360": "Falha ao publicar a resposta.",
-        "1378d79e83": "Lado a Lado",
-        "e5f4a24f78": "Inline",
-        "dd94111c18": "Recolher Tudo",
-        "eb722a5a8c": "Expandir Tudo",
         "19628e058d": "Falha ao adicionar o comentário de revisão.",
         "56ec6eafb7": "Abra os detalhes do PR para ver os revisores atuais.",
         "7f964a365a": "Remover revisor",
@@ -19175,9 +19160,6 @@
         "closePullRequestFailed": "Falha ao fechar o pull request",
         "reopenPullRequestFailed": "Falha ao reabrir o pull request",
         "diffLoadTimedOut": "Tempo esgotado ao carregar este diff.",
-        "filesViewed_one": "{{viewed}} / {{count}} arquivo visualizado",
-        "filesViewed_other": "{{viewed}} / {{count}} arquivos visualizados",
-        "filesViewed_many": "{{viewed}} / {{count}} arquivos visualizados",
         "updatedRelativeTime": "atualizado {{time}}",
         "resolvedThreadBy": "Thread resolvida de {{author}}",
         "resolvedCommentBy": "Comentário resolvido de {{author}}",
@@ -19187,7 +19169,9 @@
           "commenter": "Autor de comentário",
           "participant": "Participante",
           "teamMember": "Membro da equipe"
-        }
+        },
+        "eb722a5a8c": "Expandir Tudo",
+        "dd94111c18": "Recolher Tudo"
       },
       "tab": {
         "bar": {
@@ -24227,7 +24211,27 @@
         "workersKeepRunning": "Os workers continuam em execução",
         "clearFailedWorkers": "Limpar workers com falha",
         "mixedCount": "{{workers}} · {{commands}}",
-        "mixedCountSpoken": "{{workers}}, {{commands}}"
+        "mixedCountSpoken": "{{workers}}, {{commands}}",
+        "elsewhereChip_one": "{{count}} em outro chat",
+        "elsewhereChip_other": "{{count}} em outros chats",
+        "elsewhereChip_many": "{{count}} em outros chats",
+        "elsewhereSpoken_one": "{{count}} worker em execução em outros chats",
+        "elsewhereSpoken_other": "{{count}} workers em execução em outros chats",
+        "elsewhereSpoken_many": "{{count}} workers em execução em outros chats",
+        "elsewhereMoreSpoken_one": "mais {{count}} em execução em outros chats",
+        "elsewhereMoreSpoken_other": "mais {{count}} em execução em outros chats",
+        "elsewhereMoreSpoken_many": "mais {{count}} em execução em outros chats",
+        "elsewhereRow_one": "{{chat}}, {{count}} em execução, abre o chat",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} em execução",
+        "elsewhereRow_other": "{{chat}}, {{count}} em execução, abre o chat",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} em execução",
+        "elsewhereRow_many": "{{chat}}, {{count}} em execução, abre o chat",
+        "elsewhereRowStatic_many": "{{chat}}, {{count}} em execução",
+        "moreChats_one": "+{{count}} chat",
+        "moreChats_other": "+{{count}} chats",
+        "moreChats_many": "+{{count}} chats",
+        "otherChats": "Outros chats",
+        "untitledChat": "Chat sem título"
       },
       "webhookSetup": {
         "heading": "Configurar um webhook",
@@ -26157,7 +26161,6 @@
       "currentNotSaved": "Login atual do agy · não salvo",
       "noEmailNotSaved": "agy não informou um e-mail · não salvo",
       "saveShort": "Salvar",
-      "active": "Ativo",
       "chatTitle": "Chat do Antigravity",
       "terminalTitle": "agy no terminal",
       "terminalDescription": "Usa as contas salvas do próprio agy. A troca vale para novas sessões do agy.",
@@ -26303,8 +26306,6 @@
       "refresh": "Atualizar contas",
       "upgrade": "Se as contas não aparecerem, atualize ou reinicie o host do Orca.",
       "system": "Padrão do sistema",
-      "active": "Ativa",
-      "select": "Selecionar",
       "remove": "Remover",
       "removeTitle": "Remover conta gerenciada?",
       "removeDescription": "Primeiro, pare os agentes que usam este perfil. A remoção exclui as credenciais salvas e os dados de conversas. Seu login do sistema permanece igual.",
@@ -29855,7 +29856,9 @@
     "usageLimit": {
       "continuesAt": "Continua às {{time}}",
       "continuesShort": "Continua {{time}}",
-      "rowLine": "Limite de uso · {{time}}",
+      "reachedTitle": "Limite de uso atingido",
+      "resumesDetail": "Retomada: {{time}}",
+      "resetsDetail": "Redefinição: {{time}}",
       "continuesTip": "Continua automaticamente às {{time}}",
       "hitLimit": "Limite atingido · reinicia às {{time}}",
       "hitShort": "Limite atingido",

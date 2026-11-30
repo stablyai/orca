@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
       "permissionsTitle": "Yeni sohbetlerin izinleri",
+      "permissionsAgentList": "Yeni sohbetlerin izinleri, ajana göre",
       "permissionsDescription": "Yalnızca yeni sohbetler için geçerlidir. Ajana özel varsayılanlar Ayarlar → Ajanlar bölümündedir.",
       "description": "Sohbetlerin görünümünü ve davranışını seçin.",
       "names": {
@@ -4138,16 +4139,13 @@
         "6ad2c1ab9c": "Değiştirilen dosya yok.",
         "filesUnavailable": "Değiştirilen dosyalar yüklenemedi.",
         "filesRetry": "Yeniden dene",
-        "4d18310d55": "Değiştirilen dosyalar",
         "94d95cf1f7": "Kontroller",
         "9e8d45700e": "Görüşme",
-        "dd5d9a4f17": "{{value0}} güncellendi",
         "71a3c0f9d2": "Çalışma alanı başlat",
         "00b7b82329": "head branch",
         "c44b70352b": "temel branch",
         "8ecda455a0": "GitHub'da aç",
         "1a2570e18e": "Yeni çalışma alanı başlat",
-        "57c13a5aa4": "Diğer PR çalışma alanı işlemleri",
         "25690a3855": "PR'dan çalışma alanı başlat",
         "a459866967": "PR'a bağlı çalışma alanını sürdür",
         "347034903a": "GitHub bağlantısını kopyala",
@@ -4190,7 +4188,6 @@
         "c057f2fcb0": "Repository yolu olmadan kontroller yenilenemiyor.",
         "6591b1fa82": "İptal",
         "7df8d5fc60": "GitHub merge kutusunu aç",
-        "1939d0f663": "Pull request",
         "973ef2fac9": "Otomatik merge devre dışı bırakılamadı",
         "d31f4b508c": "Otomatik merge etkinleştirilemedi",
         "0f5821b035": "Otomatik merge devre dışı bırakıldı",
@@ -4242,24 +4239,16 @@
         "dace0d1a9f": "Bir inceleyen girin",
         "77d9388fb0": "bilinmiyor",
         "c9e7094a7b": "Çalışma alanını sürdür",
-        "3b6886b2ee": "Kopyalandı",
         "35a0573f41": "Not",
-        "a4541fd3db": "Bozuk kontrolleri düzelt",
         "c808db1dd1": "Kontrolleri düzelt",
         "c4c02ea23e": "Düzeltme çalışma alanı otomatik olarak oluşturulamıyor.",
         "f119e5f5ef": "Yanıtla",
         "894cfd884b": "Gönderiliyor…",
-        "9d5425918e": "PR'ı yeniden aç",
         "96d013ed28": "Pull request'i kapat",
-        "eca289e593": "Merge işlemi için kayıtlı bir yerel repo gerekir",
         "31a7b202f2": "@{{value0}} kullanıcısına yanıt ver",
         "408e634fbb": "Bu inceleme dizisinde yanıtla",
         "34b9f7c264": ":L{{value0}}",
         "5821aab360": "Yanıt gönderilemedi.",
-        "1378d79e83": "Yan Yana",
-        "e5f4a24f78": "Satır İçi",
-        "dd94111c18": "Tümünü Daralt",
-        "eb722a5a8c": "Tümünü Genişlet",
         "19628e058d": "İnceleme yorumu eklenemedi.",
         "56ec6eafb7": "Mevcut inceleyenleri görmek için PR ayrıntılarını açın.",
         "7f964a365a": "İnceleyeni kaldır",
@@ -4274,8 +4263,6 @@
         "closePullRequestFailed": "Pull request kapatılamadı",
         "reopenPullRequestFailed": "Pull request yeniden açılamadı",
         "diffLoadTimedOut": "Bu diff yüklenirken zaman aşımına uğradı.",
-        "filesViewed_other": "{{viewed}} / {{count}} dosya görüntülendi",
-        "filesViewed_one": "{{viewed}} / {{count}} dosya görüntülendi",
         "updatedRelativeTime": "{{time}} güncellendi",
         "resolvedThreadBy": "{{author}} tarafından yazılan çözülmüş tartışma dizisi",
         "resolvedCommentBy": "{{author}} tarafından yazılan çözülmüş yorum",
@@ -4285,7 +4272,9 @@
           "commenter": "Yorum yapan",
           "participant": "Katılımcı",
           "teamMember": "Ekip üyesi"
-        }
+        },
+        "eb722a5a8c": "Tümünü Genişlet",
+        "dd94111c18": "Tümünü Daralt"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Taşı",
@@ -6433,9 +6422,7 @@
                   "sessionsGroupedByWorkspace": "Terminal oturumları çalışma alanına göre gruplandırılır.",
                   "noTerminalSessions": "Henüz terminal oturumu yok.",
                   "ariaLabel": "Kaynak Yöneticisi, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Kaynak Yöneticisi, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Orca uygulama belleği: {{memory}}",
-                  "appMemoryAndSessions": "Orca uygulama belleği {{memory}} (Orca'nın kendi süreçleri; terminaller veya ajan CLI'leri değil), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Kaynak Yöneticisi, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11396,7 +11383,7 @@
             "4355f18ac6": "bellek",
             "9c4d5f0894": "yönetici",
             "c690a15849": "kaynak",
-            "81ef5abc2f": "Durum çubuğunda CPU, bellek, terminal oturumları ve çalışma alanı disk kullanımını gösterin.",
+            "81ef5abc2f": "CPU ve bellek kullanımını, terminal oturumlarını ve çalışma alanı disk kullanımını görmek için durum çubuğundan Kaynak Yöneticisini açın.",
             "fe192b060e": "sunucu",
             "f4997e0f8a": "bağlantı",
             "a278406ed5": "uzak",
@@ -11500,10 +11487,6 @@
             "c29089716e": "Kimi Kullanımı",
             "96e32c1118": "MiniMax Kullanımı",
             "aff6e6afdf": "IDE Yazı Tipi",
-            "statusBarMemory": {
-              "title": "Belleği durum çubuğunda göster",
-              "description": "Orca'nın uygulama belleğini Kaynak Yöneticisi simgesinin yanında göster. Pencere odaktayken 30 saniyede bir güncellenir."
-            },
             "museUsageDescription": "Muse abonelik kotasını durum çubuğunda göster.",
             "muse": "muse",
             "meta": "meta",
@@ -13955,8 +13938,6 @@
           "rcDescription": "Kararlı sürümden önce yayımlanan sürüm adayları.",
           "hourlyLabel": "Saatlik",
           "hourlyDescription": "main dalından her saat derlenir.",
-          "dailyLabel": "Günlük",
-          "dailyDescription": "main dalından günde bir kez derlenir.",
           "adhocLabel": "Tek seferlik",
           "adhocDescription": "Değişiklikleri birleştirilmeden önce denemek için bir daldan üretilen tek seferlik sürümler.",
           "devChannelPlatforms": "macOS ve Windows",
@@ -15326,10 +15307,6 @@
             "653c105ecc": "Diğer PR işlemleri",
             "f316a8ca2b": "Çözülmemiş yorum seçilmedi.",
             "d00ebdc402": "{{value0}} Yorumu AI ile Çöz",
-            "5eb2163b6b": "Bir ajan başlatmadan önce istemi gözden geçirin. İstem iletildikten sonra Orca, sunucudaki seçili yorum dizilerini çözüldü olarak işaretler ve çözemediği yorumlara yanıt verir.",
-            "f273f2271c": "Ajan başlatıldı. {{value0}} tanesi çözüldü olarak işaretlendi, {{value1}} tanesine yanıt verildi, {{value2}} tanesi atlandı, {{value3}} tanesi başarısız oldu.{{value4}}",
-            "aa95b81a3a": "Ajan başlatıldı. {{value0}} tanesi çözüldü olarak işaretlendi, {{value1}} tanesine yanıt verildi, {{value2}} tanesi atlandı, {{value3}} tanesi başarısız oldu.",
-            "495b2f8c4b": "Ajan başlatıldı, ancak seçilen yorumlar çözülemedi veya yanıtlanamadı.",
             "review": {
               "auto_retry": "Orca {{time}} saatinde tekrar deneyecek.",
               "open_review": "İncelemeyi Aç",
@@ -15339,12 +15316,16 @@
               "pending": "Senkronize ediliyor…",
               "branch": "Branch'i Senkronize Et"
             },
-            "7e4b2a19c0": "Yanıt verilecek GitHub PR'ı bulunamadı.",
             "430f1a62d4": "Sunucudaki seçili yorum dizisi çözüldü olarak işaretlenemedi.",
             "updateReactionFailed": "Tepki güncellenemedi.",
             "gitlabMoreActions": "Diğer MR işlemleri",
             "gitlabLinkAnother": "Başka bir MR bağla",
-            "reviewUpdatedAt": "{{review}} {{time}} güncellendi"
+            "reviewUpdatedAt": "{{review}} {{time}} güncellendi",
+            "5c1e8f0a7d": "Bir ajan başlatmadan önce istemi gözden geçirin. İstem iletildikten sonra Orca, sunucudaki seçili yorum dizilerini çözüldü olarak işaretler.",
+            "3b7d0e95c2": "Ajan başlatıldı. Çözülen yorum dizisi: {{value0}}, başarısız: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Ajan başlatıldı. Çözülen yorum dizisi: {{value0}}.",
+            "6f2a8d13b4": "Ajan başlatıldı.",
+            "d84c2f0e61": "Ajan başlatıldı, ancak seçilen yorum dizileri çözülemedi."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Push Yap ve {{value0}} Oluştur"
@@ -19861,9 +19842,13 @@
           "failed": "Bu otomasyon işlemi tamamlanmadı."
         },
         "externalScope": {
-          "uncheckedHost": "{{hostLabel}} üzerindeki harici otomasyon yöneticileri kontrol edilemedi.",
-          "uncheckedHostCount_other": "{{count}} sunucudaki harici otomasyon yöneticileri kontrol edilemedi.",
-          "uncheckedHostCount_one": "{{count}} sunucudaki harici otomasyon yöneticileri kontrol edilemedi."
+          "uncheckedHost": "{{host}} kontrol edilemedi",
+          "uncheckedHostCount_one": "{{count}} sunucu kontrol edilemedi",
+          "uncheckedHostCount_other": "{{count}} sunucu kontrol edilemedi",
+          "retryUncheckedHosts": "Yeniden dene",
+          "uncheckedHostActions": "Sunucu işlemleri",
+          "removeNamedUncheckedHost": "{{host}} kaldır…",
+          "removeUncheckedHost": "Sunucuyu kaldır…"
         },
         "enablement": {
           "paused": "Duraklatıldı"
@@ -23093,7 +23078,21 @@
         "workersKeepRunning": "Çalışanlar çalışmaya devam eder",
         "clearFailedWorkers": "Başarısız çalışanları temizle",
         "mixedCount": "{{workers}} · {{commands}}",
-        "mixedCountSpoken": "{{workers}}, {{commands}}"
+        "mixedCountSpoken": "{{workers}}, {{commands}}",
+        "elsewhereChip_one": "{{count}} başka sohbette",
+        "elsewhereChip_other": "{{count}} başka sohbette",
+        "elsewhereSpoken_one": "Başka sohbetlerde {{count}} çalışan çalışıyor",
+        "elsewhereSpoken_other": "Başka sohbetlerde {{count}} çalışan çalışıyor",
+        "elsewhereMoreSpoken_one": "Başka sohbetlerde {{count}} tane daha çalışıyor",
+        "elsewhereMoreSpoken_other": "Başka sohbetlerde {{count}} tane daha çalışıyor",
+        "elsewhereRow_one": "{{chat}}, {{count}} çalışıyor, sohbeti açar",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} çalışıyor",
+        "elsewhereRow_other": "{{chat}}, {{count}} çalışıyor, sohbeti açar",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} çalışıyor",
+        "moreChats_one": "+{{count}} sohbet daha",
+        "moreChats_other": "+{{count}} sohbet daha",
+        "otherChats": "Diğer sohbetler",
+        "untitledChat": "Adsız sohbet"
       },
       "webhookSetup": {
         "heading": "Webhook kur",
@@ -25733,7 +25732,6 @@
       "currentNotSaved": "Geçerli agy oturumu · kaydedilmedi",
       "noEmailNotSaved": "agy e-posta adresi bildirmedi · kaydedilmedi",
       "saveShort": "Kaydet",
-      "active": "Etkin",
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "Terminalde agy",
       "terminalDescription": "agy’nin kendi kayıtlı hesaplarını kullanır. Hesap değişikliği yeni agy oturumları için geçerlidir.",
@@ -25872,8 +25870,6 @@
       "refresh": "Hesapları yenile",
       "upgrade": "Hesaplar görünmüyorsa Orca ana makinesini güncelleyin veya yeniden başlatın.",
       "system": "Sistem varsayılanı",
-      "active": "Etkin",
-      "select": "Seç",
       "remove": "Kaldır",
       "removeTitle": "Yönetilen hesap kaldırılsın mı?",
       "removeDescription": "Önce bu profili kullanan ajanları durdurun. Kaldırma işlemi kayıtlı kimlik bilgilerini ve konuşma verilerini siler. Sistem oturumunuz değişmez.",
@@ -28966,7 +28962,9 @@
     "usageLimit": {
       "continuesAt": "{{time}} saatinde devam eder",
       "continuesShort": "{{time}} devam eder",
-      "rowLine": "Kullanım sınırı · {{time}}",
+      "reachedTitle": "Kullanım sınırına ulaşıldı",
+      "resumesDetail": "Devam: {{time}}",
+      "resetsDetail": "Sıfırlanma: {{time}}",
       "continuesTip": "{{time}} saatinde otomatik devam eder",
       "hitLimit": "Limite ulaşıldı · {{time}} saatinde sıfırlanır",
       "hitShort": "Limite ulaşıldı",

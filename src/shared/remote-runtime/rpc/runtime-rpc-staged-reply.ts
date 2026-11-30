@@ -8,6 +8,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY = 'rpc.staged-reply.v1' as const
 
 export const RUNTIME_RPC_REPLY_STAGED_CODE = 'reply_staged'
+export const RUNTIME_RPC_REPLY_TOO_LARGE_CODE = 'reply_too_large'
 export const RUNTIME_RPC_READ_STAGED_REPLY_METHOD = 'rpc.readStagedReply'
 
 // Same per-result cap as a This-device page's staged automation result.
