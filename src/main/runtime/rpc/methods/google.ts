@@ -294,25 +294,24 @@ export const GOOGLE_METHODS = [
       ctx.runtime.bots.assertEnabled()
       // Nothing reaches the bot before tellBotCardAnswer, so a failure here is a refusal: the card can
       // be pressed again.
-      const connect = await resolveGoogleConnect()
-      if (!connect) {
-        throw new InvalidArgumentError(GOOGLE_UNAVAILABLE)
-      }
-      // Read now, not at the click: the sign-in can take minutes.
-      const read = await Promise.all([connect.accounts(), connect.defaultAccount()]).catch(
-        (error: unknown) => {
-          console.warn('[google] Connected card answer not sent:', error)
-          return null
+      let line: string
+      try {
+        const connect = await resolveGoogleConnect()
+        if (!connect) {
+          throw new InvalidArgumentError(GOOGLE_UNAVAILABLE)
         }
-      )
-      if (!read) {
+        if (!(await connect.accounts()).some((entry) => entry.email === account)) {
+          throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
+        }
+        // Read now, not at the click: the sign-in can take minutes.
+        line = googleConnectedLine(account, await connect.defaultAccount())
+      } catch (error) {
+        if (error instanceof InvalidArgumentError) {
+          throw error
+        }
+        console.warn('[google] Connected card answer not sent:', error)
         return { sent: false }
       }
-      const [accounts, defaultAccount] = read
-      if (!accounts.some((entry) => entry.email === account)) {
-        throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
-      }
-      const line = googleConnectedLine(account, defaultAccount)
       return tellBotCardAnswer(ctx.runtime, botId, sessionId, line)
     }
   })

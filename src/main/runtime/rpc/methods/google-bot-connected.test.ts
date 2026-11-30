@@ -12,8 +12,8 @@ const { host, sends, state } = vi.hoisted(() => {
   const sends: Send[] = []
   const state: {
     defaultAccount: string | null
-    /** Google on this computer: missing on an older build, or its saved accounts can't be read. */
-    google: 'ready' | 'missing' | 'unreadable'
+    /** Google on this computer: missing on an older build, failing to load, or its saved accounts unreadable. */
+    google: 'ready' | 'missing' | 'unloadable' | 'unreadable'
     /** Why the chat record refuses before any send, or why the send itself fails. */
     record: Error | null
     send: Error | null
@@ -49,8 +49,11 @@ const { host, sends, state } = vi.hoisted(() => {
 })
 
 vi.mock('../../../google/google-connect-slot', () => ({
-  resolveGoogleConnect: async () =>
-    state.google === 'missing'
+  resolveGoogleConnect: async () => {
+    if (state.google === 'unloadable') {
+      throw new Error('Cannot find module google-connect')
+    }
+    return state.google === 'missing'
       ? null
       : {
           accounts: async () => {
@@ -61,6 +64,7 @@ vi.mock('../../../google/google-connect-slot', () => ({
           },
           defaultAccount: async () => state.defaultAccount
         }
+  }
 }))
 
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
@@ -177,7 +181,9 @@ describe('google.bot.connected', () => {
     expect(sends).toHaveLength(0)
   })
 
-  it("answers not sent when the accounts can't be read or the chat record refuses", async () => {
+  it("answers not sent when Google won't load, the accounts can't be read or the chat record refuses", async () => {
+    state.google = 'unloadable'
+    await expect(connected('work@example.com')).resolves.toEqual({ sent: false })
     state.google = 'unreadable'
     await expect(connected('work@example.com')).resolves.toEqual({ sent: false })
     state.google = 'ready'
@@ -185,6 +191,13 @@ describe('google.bot.connected', () => {
       reason: 'recordUnreadable'
     })
     await expect(connected('work@example.com')).resolves.toEqual({ sent: false })
+    expect(sends).toHaveLength(0)
+  })
+
+  it('still refuses an account that is not connected, with its message', async () => {
+    const refused = connected('stranger@example.com')
+    await expect(refused).rejects.toBeInstanceOf(InvalidArgumentError)
+    await expect(refused).rejects.toThrow("stranger@example.com isn't connected on this computer.")
     expect(sends).toHaveLength(0)
   })
 
