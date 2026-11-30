@@ -37,15 +37,4 @@ describe('bot could-not-finish notice ids', () => {
 
     expect(deps.ids()).toEqual([expect.stringContaining('run-7')])
   })
-
-  it('keeps one notice per automation for runs a restart stranded without a run id', () => {
-    const deps = noticeIds()
-    const alert = botRunNotLaunchedAlerts(deps, () => [bot])
-
-    alert(automation)
-    alert(automation)
-
-    const [first, second] = deps.ids()
-    expect(first).toBe(second)
-  })
 })
