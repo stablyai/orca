@@ -102,6 +102,11 @@ export const BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY = 'bots.slack-post-as.v1' as 
 // an older host refuses those calls, so the phone hands that step to the computer.
 export const BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY = 'bots.google-phone-sign-in.v1' as const
 
+// Host lets a phone finish a sign-in in its own browser when nothing can show the page: Linear's and GitHub's
+// trip ends at "Open Orca" (bots.connect.start `returnTo`), and Google's address is pasted (google.finishSignIn).
+export const CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY =
+  'connectors.sign-in-on-phone.v1' as const
+
 // Host serves bots.offer.answer: an offer card's answers reach the bot as queued card answers, never
 // steering its running turn. An older host only takes them typed.
 export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as const
@@ -133,5 +138,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
-  BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY
+  BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
+  CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY
 ] as const
