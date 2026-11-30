@@ -49,6 +49,7 @@ function daemon(relays: ProviderRelayInfo[]) {
       launchNonce: INSTANCE
     }),
     isConnected: () => true,
+    connectedListeners: new Set<() => void>(),
     ensureConnectedWithin: async () => {},
     onEvent: () => () => {},
     onDisconnected: () => () => {},
