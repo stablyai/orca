@@ -36,7 +36,12 @@ it('a wait on an older host says nothing about the send', async () => {
     ['request-id', '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e']
   ])
 
-  const refused = AGENT_CONVERSATION_HANDLERS['agent wait']!({ flags, client, cwd: '/', json: true })
+  const refused = AGENT_CONVERSATION_HANDLERS['agent wait']!({
+    flags,
+    client,
+    cwd: '/',
+    json: true
+  })
 
   await expect(refused).rejects.toThrow(
     "This Orca host doesn't have `orca agent wait` yet. Update Orca on build-box."
@@ -51,7 +56,6 @@ it('a retried send carries the replay-only contract; a fresh one carries none', 
       .orchestrationContractVersion
   ).toBe(ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION)
   expect(
-    buildRuntimeRequestEnvelope('agent.send', undefined, 'request', {})
-      .orchestrationContractVersion
+    buildRuntimeRequestEnvelope('agent.send', undefined, 'request', {}).orchestrationContractVersion
   ).toBeUndefined()
 })

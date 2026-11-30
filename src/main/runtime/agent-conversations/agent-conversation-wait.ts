@@ -20,10 +20,11 @@ import {
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { createKeyedTrailingEdgeCoalescer } from '../client/events/keyed-trailing-edge-coalescer'
 
-
 export type AgentSendWaitHost = StructuredSendObservationHost &
   Pick<StructuredAgentSessionHost, 'subscribeTurnCompletions' | 'subscribe'> & {
-    deps: { store: Pick<StructuredAgentSessionHost['deps']['store'], 'getRecord' | 'readCommandReceipt'> }
+    deps: {
+      store: Pick<StructuredAgentSessionHost['deps']['store'], 'getRecord' | 'readCommandReceipt'>
+    }
   }
 
 /** Streaming changes the journal many times a second; the wait re-reads once it settles. */
@@ -112,16 +113,24 @@ export async function watchAgentSend(
     for (;;) {
       const before = changes
       // A journal that can't be read can't tell which turn was this send's.
-      const verdict = await readAgentSendVerdict(host, chat).catch(
-        (): WaitVerdict => ({ status: 'unproven', reason: 'unread' })
-      )
+      const verdict = await readAgentSendVerdict(host, chat).catch((): WaitVerdict => ({
+        status: 'unproven',
+        reason: 'unread'
+      }))
       if (verdict.status !== 'timed_out') {
         return verdict
       }
       if (ended) {
         return { status: 'unproven', reason: 'host_stopped' }
       }
-      if (!(await changed(() => changes !== before, deadline, signal, (next) => (wake = next)))) {
+      if (
+        !(await changed(
+          () => changes !== before,
+          deadline,
+          signal,
+          (next) => (wake = next)
+        ))
+      ) {
         return verdict
       }
     }
@@ -205,7 +214,11 @@ export async function readAgentSendVerdict(
     // A turn stopped on a question or permission for the person has not finished.
     const asking = await observed.asking(sent.itemId)
     if (sent.turn.state === 'running' || asking) {
-      return { status: 'timed_out', stage: 'turn_running', ...(asking ? { blockedOn: asking } : {}) }
+      return {
+        status: 'timed_out',
+        stage: 'turn_running',
+        ...(asking ? { blockedOn: asking } : {})
+      }
     }
   }
   switch (outcome) {
@@ -217,7 +230,10 @@ export async function readAgentSendVerdict(
       // Orca ended the record for a newer turn; that proves nothing about the agent's own end.
       return { status: 'unproven', reason: 'superseded' }
     case null:
-      return { status: 'unproven', reason: sent.turn.state === 'completed' ? 'unread' : sent.turn.state }
+      return {
+        status: 'unproven',
+        reason: sent.turn.state === 'completed' ? 'unread' : sent.turn.state
+      }
   }
 }
 

@@ -62,7 +62,10 @@ async function start() {
   const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))
   vi.spyOn(state.runtime.bots, 'list').mockReturnValue([])
   vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  let dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
+  let dispatcher = new RpcDispatcher({
+    runtime: state.runtime,
+    methods: AGENT_CONVERSATION_METHODS
+  })
   let rpc = 0
   const dispatch = (
     method: string,
@@ -266,8 +269,16 @@ it('two same-text sends behind a live turn each end with their own turn', async 
   const secondHandoff = await handoffOf(current, second.chat.operationId)
   await current.settleAccepted(secondHandoff, 'second-turn')
   await writeTurn(current, secondHandoff, 'second-turn', 'completed', 'failure')
-  expect(await agentWait(REQUEST_B)).toMatchObject({ status: 'done', turn: 'own', outcome: 'failure' })
-  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
+  expect(await agentWait(REQUEST_B)).toMatchObject({
+    status: 'done',
+    turn: 'own',
+    outcome: 'failure'
+  })
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'done',
+    turn: 'own',
+    outcome: 'success'
+  })
 })
 
 it('an edited card never completes as the message that was sent', async () => {
@@ -349,7 +360,10 @@ it('a send the agent refused before any turn is refused, never done', async () =
     expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
   )
   await current.settleRejected(sent.chat.operationId, 'The model is not available.')
-  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'refused', reason: 'rejected_before_turn' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'refused',
+    reason: 'rejected_before_turn'
+  })
 })
 
 it('after a restart the journal still proves the end, and a replaced context fences it', async () => {
@@ -363,7 +377,11 @@ it('after a restart the journal still proves the end, and a replaced context fen
 
   await restart()
 
-  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'done',
+    turn: 'own',
+    outcome: 'success'
+  })
   // The same records under a context the message never entered.
   const { readAgentSendVerdict } = await import('./agent-conversation-wait')
   expect(
@@ -458,7 +476,10 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
   expect(db.getMutationReceipt(caller, REQUEST_B)).toBeUndefined()
   expect(db.getMutationReceipt(caller, REQUEST_A)?.state).toBe('completed')
   expect(db.getMutationReceipt('other-caller', 'old-pending')?.state).toBe('pending')
-  expect(await agentWait(REQUEST_B)).toMatchObject({ status: 'unproven', reason: 'receipt_unavailable' })
+  expect(await agentWait(REQUEST_B)).toMatchObject({
+    status: 'unproven',
+    reason: 'receipt_unavailable'
+  })
   expect(await send(REQUEST_B, 'admitted second', { replayOnly: true })).toMatchObject({
     ok: false,
     error: { code: 'retry_not_replayable' }
@@ -535,7 +556,8 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
   expect(live).toBe(0)
 
   // The server bounds the wait.
-  expect(await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 600_001 })).toMatchObject(
-    { ok: false, error: { code: 'invalid_argument' } }
-  )
+  expect(await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 600_001 })).toMatchObject({
+    ok: false,
+    error: { code: 'invalid_argument' }
+  })
 })
