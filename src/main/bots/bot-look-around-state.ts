@@ -227,7 +227,8 @@ export function resolve(
   if (!entry) {
     return { state, outcome: { ok: false, refusal: 'not_found' } }
   }
-  if (entry.status !== 'open') {
+  // An open one past its age is off Up next even before a look rewrites it.
+  if (entry.status !== 'open' || now - entry.createdAt > OPEN_FOR_MS) {
     const refusal =
       entry.status === 'started'
         ? 'already_started'
