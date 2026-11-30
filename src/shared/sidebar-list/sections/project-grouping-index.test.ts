@@ -96,6 +96,11 @@ describe('project grouping resolver', () => {
       devbox: `project:${PROJECT}`,
       notes: `project:${FOLDER_PROJECT}`
     })
+    // One repo id seen on two hosts splits when either registration's override says so, as in Settings.
+    const runtimeTwin = setup('clone-a', '/Users/me/a/orca', { hostId: 'runtime:mac' })
+    expect(groupKeys([cloneA, runtimeTwin], keepCloneASeparate)['clone-a']).toBe(
+      `project:${PROJECT}::setup:clone-a`
+    )
     // Re-added under a new repo id at the same host and path, the override still applies.
     const readded = setup('clone-a-readded', '/Users/me/a/orca/')
     expect(groupKeys([readded, cloneB, devbox], keepCloneASeparate)['clone-a-readded']).toBe(

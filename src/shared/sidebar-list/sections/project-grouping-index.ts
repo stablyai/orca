@@ -41,6 +41,8 @@ export type ProjectSectionModel = {
 export type ProjectGroupingIndex = {
   projectById: Map<string, ProjectSectionProject>
   setupByRepoId: Map<string, ProjectSectionSetup>
+  /** Every setup per repo id: one id can be registered on several hosts. */
+  setupsByRepoId: Map<string, ProjectSectionSetup[]>
   groupingSettings: ProjectGroupingSettings | undefined
   /** Surfaces holding 2+ clones; only read for checkouts with no resolved mode. */
   legacySplitSurfaceKeys: Set<string>
@@ -137,10 +139,24 @@ export function buildProjectGroupingIndex(
     projectById.set(projects[i].id, projects[i])
   }
   const setupByRepoId = new Map<string, ProjectSectionSetup>()
+  const setupsByRepoId = new Map<string, ProjectSectionSetup[]>()
   for (let i = 0; i < projectHostSetups.length; i += 1) {
-    setupByRepoId.set(projectHostSetups[i].repoId, projectHostSetups[i])
+    const setup = projectHostSetups[i]
+    setupByRepoId.set(setup.repoId, setup)
+    const sameRepo = setupsByRepoId.get(setup.repoId)
+    if (sameRepo) {
+      sameRepo.push(setup)
+    } else {
+      setupsByRepoId.set(setup.repoId, [setup])
+    }
   }
-  const index = { projectById, setupByRepoId, groupingSettings, legacySplitSurfaceKeys }
+  const index = {
+    projectById,
+    setupByRepoId,
+    setupsByRepoId,
+    groupingSettings,
+    legacySplitSurfaceKeys
+  }
   projectGroupingIndexCache.set(model, index)
   return index
 }
@@ -161,6 +177,20 @@ export function isCheckoutScopedProjectSetup(
   return (
     isDistinctUserCheckout(setup) &&
     projectIndex.legacySplitSurfaceKeys.has(getProjectSetupSurfaceKey(setup))
+  )
+}
+
+// Why: with settings, split a repo id when any of its setups is (as Settings does); unset keeps main's per-registration answer.
+function isCheckoutScopedRepo(
+  repoId: string,
+  setup: ProjectSectionSetup,
+  projectIndex: ProjectGroupingIndex
+): boolean {
+  if (!projectIndex.groupingSettings) {
+    return isCheckoutScopedProjectSetup(setup, projectIndex)
+  }
+  return (projectIndex.setupsByRepoId.get(repoId) ?? [setup]).some((candidate) =>
+    isCheckoutScopedProjectSetup(candidate, projectIndex)
   )
 }
 
@@ -200,7 +230,7 @@ export function getProjectGroupingForRepo<R extends Pick<ProjectSectionRepo, 'di
       label: repo?.displayName ?? 'Unknown',
       repo
     }
-  } else if (projectIndex && isCheckoutScopedProjectSetup(setup, projectIndex)) {
+  } else if (projectIndex && isCheckoutScopedRepo(repoId, setup, projectIndex)) {
     result = {
       key: `project:${project.id}::setup:${repoId}`,
       label: repo?.displayName ?? setup.displayName,
