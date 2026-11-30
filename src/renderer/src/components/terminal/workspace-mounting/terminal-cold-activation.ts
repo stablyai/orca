@@ -31,7 +31,6 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     activityTerminalPortals,
     backgroundMountTabIdsByWorktreeRef,
     effectiveParkedTerminalWorktreeIds,
-    forceParkedTerminalWorktreeIds,
     groupsByWorktree,
     hiddenWorkspaceMountEvictionRef,
     hydrationSucceeded,
@@ -217,13 +216,11 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     mountedWorktreeIds: mountedWorktreeIdsRef.current,
     renderedActiveWorktreeId,
     parkedWorktreeIds: effectiveParkedTerminalWorktreeIds,
-    forceParkedWorktreeIds: forceParkedTerminalWorktreeIds,
     measurableBackgroundWorktreeIds: measurableBackgroundWorktreeIdsRef.current,
     prewarmLeases: prewarmLeasesRef.current,
     backgroundMountTabIdsByWorktree: backgroundMountTabIdsByWorktreeRef.current,
     activationDeferredMountTabIdsByWorktree: activationDeferredMountTabIdsByWorktreeRef.current,
-    startupHeldWorktreeId,
-    activityTerminalPortals
+    startupHeldWorktreeId
   })
   const anyMountedWorktreeHasLayout = computeAnyMountedWorktreeHasLayout(
     workspaceSurfaceIds,
