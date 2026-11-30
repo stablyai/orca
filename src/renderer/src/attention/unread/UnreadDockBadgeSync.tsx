@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactElement } from 'react'
 import { createUnreadBadgeCountSelector } from '@/attention/unread/unread-badge-count-selector'
 import { useAppStore } from '@/store/index'
 import { selectFloatingWorkspaceHasUnread } from '@/store/workspaces/floating/floating-workspace-unread-selector'
@@ -13,25 +13,18 @@ function setUnreadDockBadgeCountBestEffort(count: number): void {
   })
 }
 
-/** Renders nothing; its own subscription keeps count changes from rerendering the App root. */
-export function UnreadDockBadgeSync({
+function ActiveUnreadDockBadgeSync({
   floatingTerminalOpen
 }: {
   floatingTerminalOpen: boolean
 }): null {
-  const enabled = useAppStore((s) => s.settings?.notifications?.dockUnreadBadge !== false)
-  // Why recreated: the selector caches the last store state, which must not outlive turning the badge off.
-  const selectUnreadBadgeCount = useMemo(
-    () => (enabled ? createUnreadBadgeCountSelector() : null),
-    [enabled]
-  )
+  const selectUnreadBadgeCount = useMemo(() => createUnreadBadgeCountSelector(), [])
   // Why capped here: past 99+ the Dock cannot show a change, so this component need not rerender for one.
-  const unreadWorkspaceCount = useAppStore((s) => Math.min(100, selectUnreadBadgeCount?.(s) ?? 0))
+  const unreadWorkspaceCount = useAppStore((s) => Math.min(100, selectUnreadBadgeCount(s)))
   // Why: the floating terminal has no workspace flag, so it counts exactly while its launcher shows the dot.
   // Skipped while the panel is open or the count is capped, where it cannot change the label.
   const floatingTerminalHasUnread = useAppStore(
     (s) =>
-      enabled &&
       !floatingTerminalOpen &&
       unreadWorkspaceCount < 100 &&
       s.settings?.floatingTerminalEnabled === true &&
@@ -46,4 +39,17 @@ export function UnreadDockBadgeSync({
   useEffect(() => () => setUnreadDockBadgeCountBestEffort(0), [])
 
   return null
+}
+
+/** Renders nothing; its own subscription keeps count changes from rerendering the App root, and when off it mounts no badge selector. */
+export function UnreadDockBadgeSync({
+  floatingTerminalOpen
+}: {
+  floatingTerminalOpen: boolean
+}): ReactElement | null {
+  const enabled = useAppStore((s) => s.settings?.notifications?.dockUnreadBadge === true)
+  if (!enabled) {
+    return null
+  }
+  return <ActiveUnreadDockBadgeSync floatingTerminalOpen={floatingTerminalOpen} />
 }

@@ -2087,7 +2087,7 @@
     "notifications": {
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
-        "description": "Show how many workspaces have unread activity on the Dock icon.",
+        "description": "Show how many workspaces have unread activity on the Dock icon. Off by default.",
         "search": {
           "dock": "dock",
           "badge": "badge",
