@@ -27,7 +27,8 @@ export function reportChatModelWait(
       ) {
         continue
       }
-      sent = reportWorkerModelWait(db, { kind: 'local', dispatch }, { ...notice, from }, deps) && sent
+      sent =
+        reportWorkerModelWait(db, { kind: 'local', dispatch }, { ...notice, from }, deps) && sent
     }
     return sent
   } catch (error) {
