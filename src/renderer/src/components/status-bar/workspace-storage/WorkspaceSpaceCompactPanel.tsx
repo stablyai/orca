@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { AlertTriangle, HardDrive } from 'lucide-react'
+import { HardDrive } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
@@ -75,85 +75,73 @@ export function WorkspaceSpaceCompactPanel({
           'Workspace disk usage is not scanned.'
         )
   // Why: the row shows a short status so it fits at 320px; the full sentence is in the tooltip.
+  // A failed scan reads as one line; Scan is the retry and the full error is in the tooltip.
   const shortStatus = isScanning
     ? (progressLabel ?? getWorkspaceSpaceScanningFallbackLabel(t))
-    : analysis
-      ? formatBytes(analysis.reclaimableBytes)
-      : t('workspaceSpace.compact.notScanned', 'Not scanned')
+    : scanError
+      ? t('workspaceSpace.compact.scanFailed', 'Scan failed')
+      : analysis
+        ? formatBytes(analysis.reclaimableBytes)
+        : t('workspaceSpace.compact.notScanned', 'Not scanned')
 
   // Why: one row in the footer's row style; the full status and scanned totals live in its tooltip.
   return (
-    <>
-      <div className={RESOURCE_ROW_CLS}>
-        <ResourceRowLead level={0} icon={<HardDrive className="size-3" aria-hidden />}>
-          <span className="shrink-0">
-            {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.8ff597593d', 'Space')}
-          </span>
-          <span className="shrink-0 text-2xs text-muted-foreground">
-            {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.c361440dc0', 'Beta')}
-          </span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                tabIndex={0}
-                className="min-w-0 flex-1 truncate rounded-sm text-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {shortStatus}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
-              <div className={analysis ? 'mb-1' : undefined}>{status}</div>
-              {analysis ? (
-                <dl className="grid grid-cols-[auto_auto] gap-x-3 tabular-nums">
-                  <dt className="opacity-70">
-                    {t(
-                      'auto.components.status.bar.WorkspaceSpaceCompactPanel.f4d2651498',
-                      'Scanned'
-                    )}
-                  </dt>
-                  <dd>{formatBytes(analysis.totalSizeBytes)}</dd>
-                  <dt className="opacity-70">{t('workspaceSpace.compact.linked', 'Linked')}</dt>
-                  <dd>{formatBytes(analysis.reclaimableBytes)}</dd>
-                  <dt className="opacity-70">
-                    {t(
-                      'auto.components.status.bar.WorkspaceSpaceCompactPanel.a471aa9c24',
-                      'Updated'
-                    )}
-                  </dt>
-                  <dd>
-                    {getWorkspaceSpaceScanTimeLabel(analysis.scannedAt, undefined, intlLocale)}
-                  </dd>
-                </dl>
-              ) : null}
-            </TooltipContent>
-          </Tooltip>
-        </ResourceRowLead>
-        <div className="-mr-2 flex shrink-0 items-center">
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={isScanning ? cancelScan : scan}
-            disabled={progress?.state === 'cancelling'}
-          >
-            {isScanning
-              ? progress?.state === 'cancelling'
-                ? t('auto.components.status.bar.WorkspaceSpaceCompactPanel.5691353a21', 'Stopping')
-                : t('auto.components.status.bar.WorkspaceSpaceCompactPanel.2af2174d6d', 'Cancel')
-              : analysis
-                ? t('workspaceSpace.compact.rescan', 'Rescan')
-                : t('auto.components.status.bar.WorkspaceSpaceCompactPanel.0582df6d2e', 'Scan')}
-          </Button>
-          <Button variant="ghost" size="xs" onClick={onOpenFullPage}>
-            {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.6a5dc3c61a', 'Review')}
-          </Button>
-        </div>
+    <div className={RESOURCE_ROW_CLS}>
+      <ResourceRowLead level={0} icon={<HardDrive className="size-3" aria-hidden />}>
+        <span className="shrink-0">
+          {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.8ff597593d', 'Space')}
+        </span>
+        <span className="shrink-0 text-2xs text-muted-foreground">
+          {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.c361440dc0', 'Beta')}
+        </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              tabIndex={0}
+              className="min-w-0 flex-1 truncate rounded-sm text-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {shortStatus}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
+            {scanError && !isScanning ? <div className="mb-1 break-words">{scanError}</div> : null}
+            <div className={analysis ? 'mb-1' : undefined}>{status}</div>
+            {analysis ? (
+              <dl className="grid grid-cols-[auto_auto] gap-x-3 tabular-nums">
+                <dt className="opacity-70">
+                  {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.f4d2651498', 'Scanned')}
+                </dt>
+                <dd>{formatBytes(analysis.totalSizeBytes)}</dd>
+                <dt className="opacity-70">{t('workspaceSpace.compact.linked', 'Linked')}</dt>
+                <dd>{formatBytes(analysis.reclaimableBytes)}</dd>
+                <dt className="opacity-70">
+                  {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.a471aa9c24', 'Updated')}
+                </dt>
+                <dd>{getWorkspaceSpaceScanTimeLabel(analysis.scannedAt, undefined, intlLocale)}</dd>
+              </dl>
+            ) : null}
+          </TooltipContent>
+        </Tooltip>
+      </ResourceRowLead>
+      <div className="-mr-2 flex shrink-0 items-center">
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={isScanning ? cancelScan : scan}
+          disabled={progress?.state === 'cancelling'}
+        >
+          {isScanning
+            ? progress?.state === 'cancelling'
+              ? t('auto.components.status.bar.WorkspaceSpaceCompactPanel.5691353a21', 'Stopping')
+              : t('auto.components.status.bar.WorkspaceSpaceCompactPanel.2af2174d6d', 'Cancel')
+            : analysis
+              ? t('workspaceSpace.compact.rescan', 'Rescan')
+              : t('auto.components.status.bar.WorkspaceSpaceCompactPanel.0582df6d2e', 'Scan')}
+        </Button>
+        <Button variant="ghost" size="xs" onClick={onOpenFullPage}>
+          {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.6a5dc3c61a', 'Review')}
+        </Button>
       </div>
-      {scanError ? (
-        <div className="flex items-start gap-1.5 px-2 pb-1 text-2xs text-destructive">
-          <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
-          <span className="min-w-0 break-words">{scanError}</span>
-        </div>
-      ) : null}
-    </>
+    </div>
   )
 }

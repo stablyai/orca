@@ -33,7 +33,7 @@ const BASE_SNAPSHOT: Omit<MemorySnapshot, 'app' | 'worktrees' | 'totalCpu' | 'to
 
 // ---- Polished-popover scenarios: made-up projects, workspaces and chats at a set popover width ----
 
-type ScenarioKind = 'normal' | 'worst' | 'stale' | 'empty' | 'ptys' | 'spaceScanned'
+type ScenarioKind = 'normal' | 'worst' | 'stale' | 'empty' | 'ptys' | 'spaceScanned' | 'spaceFailed'
 
 const LONG_CHAT_NAMES = [
   'Refactor the billing reconciliation job to stream rows instead of loading everything',
@@ -257,7 +257,13 @@ function scenarioStore(kind: ScenarioKind): Partial<AppState> {
       'wt-atlas-main': [tab('tab-a', 'wt-atlas-main', 'term-atlas-1', 'zsh')],
       'wt-notes-main': [tab('tab-n', 'wt-notes-main', 'term-notes-1', 'dev server')]
     },
-    ...(kind === 'spaceScanned' ? { workspaceSpaceAnalysis: SCENARIO_SPACE } : {})
+    ...(kind === 'spaceScanned' ? { workspaceSpaceAnalysis: SCENARIO_SPACE } : {}),
+    ...(kind === 'spaceFailed'
+      ? {
+          workspaceSpaceScanError:
+            'Could not measure /work/atlas-web/.worktrees/feature-checkout-flow: permission denied while reading node_modules/.cache (EACCES).'
+        }
+      : {})
   }
 }
 
@@ -335,4 +341,13 @@ export const menuOpen380 = popoverScenario('normal', 380, async (frame) => {
       '[data-slot="popover-content"] button[aria-label="More actions"]'
     )
     ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+})
+export const spaceFailed320 = popoverScenario('spaceFailed', 320, async (frame) => {
+  await openResourcePopover(frame, 320)
+  selectResourceTab(1)
+  await new Promise(requestAnimationFrame)
+  const status = [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="popover-content"] span')
+  ].find((el) => el.textContent === 'Scan failed')
+  status?.focus()
 })
