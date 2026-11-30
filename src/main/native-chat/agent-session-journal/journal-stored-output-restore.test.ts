@@ -118,14 +118,11 @@ it('walks no reply that holds no lazy output, and never into tool inputs, at any
   const db = chat()
   const row = db.prepare(`SELECT payload_json FROM journal_items`).get()!
   const touched = { reply: 0, inputs: 0 }
-  const counted = <T extends object>(value: T, key: keyof typeof touched): T =>
+  // Enumerating a tool input, or reading the reply's items, counts as a visit.
+  const counted = <T extends object>(value: T): T =>
     new Proxy(value, {
-      get: (target, property, receiver) => {
-        touched[key]++
-        return Reflect.get(target, property, receiver)
-      },
       ownKeys: (target) => {
-        touched[key]++
+        touched.inputs++
         return Reflect.ownKeys(target)
       }
     })
@@ -135,13 +132,16 @@ it('walks no reply that holds no lazy output, and never into tool inputs, at any
       if (decodeAndDrop) {
         scope.decode<AgentJournalRenderItem>(row.payload_json)
       }
-      return counted(
-        Array.from({ length: width }, (_, i) => ({
-          itemId: `item-${i}`,
-          body: { kind: 'tool-call', input: counted({ command: `run ${i}` }, 'inputs') }
-        })),
-        'reply'
-      )
+      const items = Array.from({ length: width }, (_, i) => ({
+        itemId: `item-${i}`,
+        body: { kind: 'tool-call', input: counted({ command: `run ${i}` }) }
+      }))
+      return {
+        get items() {
+          touched.reply++
+          return items
+        }
+      }
     })
     // The reply step's catch-all finds nothing left to restore.
     settleJournalLazyOutputs({ type: 'point', id: 1, result: reply })

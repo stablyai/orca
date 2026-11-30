@@ -180,7 +180,7 @@ export function journalItemOutputPreview<T extends AgentJournalRenderItem>(item:
  * The item with its stored text restored on the first read of its output (or patch). A read that
  * never touches it never decodes; sending, saving or comparing the item reads it, so they get it whole.
  */
-const LAZY_OUTPUT = Symbol('journal lazy output')
+const lazyRestores = new WeakMap<object, () => void>()
 
 /** Outputs left as getters since the last settle; zero means a reply has nothing to restore. */
 let pendingLazyOutputs = 0
@@ -212,13 +212,9 @@ function settleReachableLazyOutputs(value: unknown, seen: WeakSet<object>): void
     return
   }
   seen.add(value)
-  const kind: unknown = Reflect.get(value, 'kind')
-  if (kind === 'tool-call' || kind === 'diff') {
-    // Only these bodies are lazy, and nothing inside one (inputs, outputs) can be.
-    const key: unknown = Reflect.get(value, LAZY_OUTPUT)
-    if (typeof key === 'string') {
-      void Reflect.get(value, key)
-    }
+  // Only tool-call and diff bodies are lazy, and nothing inside one (inputs, outputs) can be.
+  if ('kind' in value && (value.kind === 'tool-call' || value.kind === 'diff')) {
+    lazyRestores.get(value)?.()
     return
   }
   const children =
@@ -241,7 +237,6 @@ export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
     return item
   }
   const body: T['body'] = { ...item.body }
-  Object.defineProperty(body, LAZY_OUTPUT, { value: key, configurable: true })
   pendingLazyOutputs++
   const generation = lazyGeneration
   let pending = true
@@ -250,7 +245,7 @@ export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
       pendingLazyOutputs--
     }
     pending = false
-    Reflect.deleteProperty(body, LAZY_OUTPUT)
+    lazyRestores.delete(body)
     Object.defineProperty(body, key, {
       value,
       writable: true,
@@ -258,16 +253,18 @@ export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
       configurable: true
     })
   }
+  const restore = () => {
+    const restored = bodyPayload(hydrateJournalItemOutput(item, blob()).body)
+    settle(restored)
+    return restored
+  }
   Object.defineProperty(body, key, {
     enumerable: true,
     configurable: true,
-    get: () => {
-      const restored = bodyPayload(hydrateJournalItemOutput(item, blob()).body)
-      settle(restored)
-      return restored
-    },
+    get: restore,
     set: settle
   })
+  lazyRestores.set(body, restore)
   return { ...item, body }
 }
 
