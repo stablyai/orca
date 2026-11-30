@@ -1,6 +1,10 @@
 // What New bot asks the chosen computer: its agent choices, and its Orca account.
 import * as z from 'zod'
-import { sharedBotOfferRead } from '../../../src/shared/bots/bot-offer-agent-read-cache'
+import {
+  forgetSettledBotOfferRead,
+  sharedBotOfferRead,
+  type BotOfferReadEntry
+} from '../../../src/shared/bots/bot-offer-agent-read-cache'
 import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, type BotAgent } from '../../../src/shared/bot-types'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
@@ -62,10 +66,7 @@ export async function readNewBotAgentChoices(client: RpcClient): Promise<NewBotA
   }
 }
 
-const offerChoiceReads = new WeakMap<
-  RpcClient,
-  { read: Promise<NewBotAgentChoices>; settledAt: number | null }
->()
+const offerChoiceReads = new WeakMap<RpcClient, BotOfferReadEntry<NewBotAgentChoices>>()
 
 /** The computer's New bot agent choices for offer cards, read once for all of them. */
 export function readOfferAgentChoices(client: RpcClient): Promise<NewBotAgentChoices> {
@@ -77,9 +78,9 @@ export function readOfferAgentChoices(client: RpcClient): Promise<NewBotAgentCho
   )
 }
 
-/** Drops the kept answer, for a card whose agent the computer couldn't check in time. */
-export function forgetOfferAgentChoices(client: RpcClient): void {
-  offerChoiceReads.delete(client)
+/** Drops the kept answer when it is still the specific settled `stale` answer. */
+export function forgetOfferAgentChoices(client: RpcClient, stale: NewBotAgentChoices): void {
+  forgetSettledBotOfferRead(offerChoiceReads, client, stale)
 }
 
 export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {

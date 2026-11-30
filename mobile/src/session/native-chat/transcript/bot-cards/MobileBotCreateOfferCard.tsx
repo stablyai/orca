@@ -258,7 +258,7 @@ export function MobileBotCreateOfferCard({
         setOpen(!open)
         if (runs?.create === 'unavailable') {
           if (client && choices?.unavailable?.[runs.agent] === 'check-failed') {
-            forgetOfferAgentChoices(client)
+            forgetOfferAgentChoices(client, choices)
           }
           setAskedAgain(askedAgain + 1)
         }

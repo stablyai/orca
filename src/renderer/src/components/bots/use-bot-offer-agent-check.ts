@@ -8,7 +8,11 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isBotAgent, type BotAgent } from '../../../../shared/bot-types'
 import type { ChatUnavailableReason } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import { sharedBotOfferRead } from '../../../../shared/bots/bot-offer-agent-read-cache'
+import {
+  forgetSettledBotOfferRead,
+  sharedBotOfferRead,
+  type BotOfferReadEntry
+} from '../../../../shared/bots/bot-offer-agent-read-cache'
 
 export type BotOfferAgentAvailability =
   | { kind: 'checking' }
@@ -22,7 +26,7 @@ type HostAnswer = {
 
 // Keyed by the host and, for a paired one, the machine it is paired to now: re-pairing the same
 // host to another machine asks that machine.
-const reads = new Map<string, { read: Promise<HostAnswer>; settledAt: number | null }>()
+const reads = new Map<string, BotOfferReadEntry<HostAnswer>>()
 
 function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswer> {
   return sharedBotOfferRead(
@@ -114,8 +118,8 @@ export function useBotOfferAgentCheck(
   const check = availability(agent, key, answer)
   const recheck = (): void => {
     // The computer couldn't check this agent in time: its kept answer says nothing new.
-    if (check.kind === 'unavailable' && check.reason === 'check-failed') {
-      reads.delete(key)
+    if (check.kind === 'unavailable' && check.reason === 'check-failed' && answer) {
+      forgetSettledBotOfferRead(reads, key, answer.value)
     }
     setAsked((count) => count + 1)
   }
