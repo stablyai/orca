@@ -23,7 +23,6 @@ import {
   manuallyDisconnectedEnvironmentIds,
   requireActiveEnvironment
 } from '../../runtime/client/web-runtime-session'
-import { readLocalWebUIState } from '../preferences/web-ui-state'
 import { noopUnsubscribe } from '../web-storage'
 
 const SCAN_STREAM_METHOD = 'workspaceCleanup.scanStream'
@@ -112,9 +111,11 @@ function buildScanRpcParams(
       ? { includeAllWorkspaces: args.includeAllWorkspaces }
       : {}),
     // Main refreshes activity for a single target implicitly; the batch form needs it said.
-    ...(args?.refreshActivity !== undefined || args?.worktreeId !== undefined
-      ? { refreshActivity: args?.refreshActivity ?? true }
-      : {})
+    ...(args?.worktreeId !== undefined
+      ? { refreshActivity: true }
+      : args?.refreshActivity !== undefined
+        ? { refreshActivity: args.refreshActivity }
+        : {})
   }
 }
 
@@ -257,7 +258,8 @@ async function readPairedHostCachedScan(): Promise<WorkspaceCleanupScanResult | 
 }
 
 async function persistWebDismissals(args: WorkspaceCleanupDismissArgs): Promise<void> {
-  const current = readLocalWebUIState().workspaceCleanup?.dismissals
+  // Read current host UI state first so another client's dismissals are not overwritten.
+  const current = (await window.api.ui.get()).workspaceCleanup?.dismissals
   await window.api.ui.set({
     workspaceCleanup: { dismissals: applyWorkspaceCleanupDismissArgs(current, args) }
   })
