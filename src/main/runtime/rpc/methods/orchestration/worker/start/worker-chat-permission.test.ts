@@ -390,7 +390,11 @@ it.each<Case>([
     const receipt = await started
     expect(receipt).toMatchObject({ mode: { mode: 'structured' } })
     if (scenario.retryPermission) {
-      if (!isStartReceipt(receipt)) {
+      if (
+        !isStartReceipt(receipt) ||
+        !('taskId' in receipt) ||
+        typeof receipt.taskId !== 'string'
+      ) {
         throw new Error('Missing the previous worker Dispatch')
       }
       const retry = startWorker(
