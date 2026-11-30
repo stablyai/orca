@@ -55,6 +55,10 @@ import {
   createCancelledConnectAttemptError,
   isCancelledConnectAttemptError
 } from './reconnect/ssh-connect-attempt-cancellation'
+import {
+  isConnectAttemptDeadlineError,
+  withConnectAttemptDeadline
+} from './reconnect/ssh-connect-attempt-deadline'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import {
   requiresSystemSshForSecurityKey,
@@ -318,7 +322,10 @@ export class SshConnection {
     for (let attempt = 0; attempt < INITIAL_RETRY_ATTEMPTS; attempt++) {
       const connectGeneration = ++this.connectGeneration
       try {
-        await this.attemptConnect(connectGeneration)
+        await withConnectAttemptDeadline(
+          this.attemptConnect(connectGeneration),
+          () => this.openCredentialPrompts > 0
+        )
         this.reconnector.markInitialConnect()
         return
       } catch (err) {
@@ -335,6 +342,11 @@ export class SshConnection {
           isCancelledConnectAttemptError(lastError)
         ) {
           throw lastError
+        }
+
+        if (isConnectAttemptDeadlineError(lastError)) {
+          // Supersede the stalled attempt before the next one claims a generation.
+          this.closeTransportsForReconnect()
         }
 
         if (isAuthError(lastError) || isPassphraseError(lastError)) {
@@ -548,6 +560,7 @@ export class SshConnection {
       isDisposed: () => this.disposed,
       status: () => this.state.status,
       isAwaitingCredential: () => this.isAwaitingCredential(),
+      hasOpenCredentialPrompt: () => this.openCredentialPrompts > 0,
       claimGeneration: () => ++this.connectGeneration,
       currentGeneration: () => this.connectGeneration,
       isCurrentAttempt: (connectGeneration) => this.isCurrentConnectAttempt(connectGeneration),

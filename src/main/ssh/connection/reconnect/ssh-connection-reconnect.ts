@@ -6,6 +6,10 @@ import {
   isTransientReconnectError
 } from './ssh-reconnect-error-classification'
 import { isCancelledConnectAttemptError } from './ssh-connect-attempt-cancellation'
+import {
+  isConnectAttemptDeadlineError,
+  withConnectAttemptDeadline
+} from './ssh-connect-attempt-deadline'
 import { SshReconnectLadder } from './ssh-reconnect-ladder'
 import { isSshUserDisconnected } from '../ssh-user-disconnect'
 import { isSshHostHeldAsleep } from '../ssh-host-sleep-hold'
@@ -20,6 +24,7 @@ export type SshConnectionReconnectHost = {
   isDisposed: () => boolean
   status: () => SshConnectionStatus
   isAwaitingCredential: () => boolean
+  hasOpenCredentialPrompt: () => boolean
   /** Claims the next connect generation, superseding any attempt still in flight. */
   claimGeneration: () => number
   currentGeneration: () => number
@@ -135,7 +140,10 @@ export class SshConnectionReconnector {
     try {
       // Publish reconnectAttempt0 on connected so ssh.ts re-establishes the relay.
       this.host.setReconnectAttempt(0)
-      await this.host.attemptConnect(connectGeneration)
+      await withConnectAttemptDeadline(
+        this.host.attemptConnect(connectGeneration),
+        this.host.hasOpenCredentialPrompt
+      )
       if (!this.host.isCurrentAttempt(connectGeneration)) {
         return
       }
@@ -147,6 +155,10 @@ export class SshConnectionReconnector {
         return
       }
       const error = err instanceof Error ? err : new Error(String(err))
+      if (isConnectAttemptDeadlineError(error)) {
+        // Supersede the stalled attempt so it can neither publish nor adopt a client later.
+        this.host.closeTransportsForReconnect()
+      }
       if (isCancelledConnectAttemptError(error)) {
         return
       }

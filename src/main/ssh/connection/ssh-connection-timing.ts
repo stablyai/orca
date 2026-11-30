@@ -7,3 +7,6 @@ export const SSH_CREDENTIAL_TIMEOUT_MS = 120_000
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
+
+// Covers the slowest bounded chain (ssh -G, trust reads, handshake, two system-ssh probes) with room to spare.
+export const CONNECT_ATTEMPT_DEADLINE_MS = 5 * CONNECT_TIMEOUT_MS
