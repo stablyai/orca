@@ -274,11 +274,15 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     if (fence === null) {
       return 'park'
     }
-    const { body } = structuredMailMessage({
+    const allowWhole =
+      message.whole_offer_operation_id == null ||
+      again?.row.operation_id === message.whole_offer_operation_id
+    const { body, whole } = structuredMailMessage({
       db,
       mailboxHandle,
       ...target,
       message,
+      allowWhole,
       cliCommand: this.deps.getCliCommand(),
       senderSnapshot,
       followUp: this.replyFollowUp(db, message, sessionId),
@@ -295,7 +299,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     }
     // Reserved before the send, with its delivered stamp, so a crash after it lands finds the card
     // instead of sending twice. Only the pass whose reservation lands sends.
-    if (!db.reserveStructuredMailSend(attempt, again?.row.operation_id)) {
+    if (!db.reserveStructuredMailSend(attempt, again?.row.operation_id, whole)) {
       return 'next'
     }
     // The host's last answer, set inside its own check: a holder, so the read after the send sees it.

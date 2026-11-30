@@ -92,7 +92,7 @@ class OrchestrationDbCore {
     installWorkerTerminalPriorOwnerIndex(this)
     for (const [table, columns] of [
       // reply_to: the message a reply answers, when its sender named one.
-      ['messages', ['answer_sender_snapshot', 'reply_to']],
+      ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
       ['federation_relay_items', ['answer_sender_report']],
       ['message_dispatch_provenance', ['sender_snapshot']]
     ] as const) {
@@ -105,6 +105,14 @@ class OrchestrationDbCore {
       for (const column of columns) {
         if (!existing.has(column)) {
           this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
+          if (table === 'messages' && column === 'whole_offer_operation_id') {
+            this.db.exec(`
+              UPDATE messages SET whole_offer_operation_id =
+                (SELECT s.operation_id FROM structured_mail_sends s
+                  WHERE s.message_id = messages.id AND s.mailbox_handle = messages.to_handle LIMIT 1)
+              WHERE id IN (SELECT message_id FROM structured_mail_sends)
+            `)
+          }
         }
       }
     }

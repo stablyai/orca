@@ -217,18 +217,8 @@ function createRunAndMessage(
   return { run, mailbox, message }
 }
 
-function readWholeOfferOpId(db: OrchestrationDb, messageId: string): string | null | undefined {
-  const columns = db.db
-    .prepare('PRAGMA table_info(messages)')
-    .all()
-    .map((row) => row.name)
-  if (!columns.includes('whole_offer_operation_id')) {
-    return undefined
-  }
-  const row = db.db
-    .prepare('SELECT whole_offer_operation_id FROM messages WHERE id = ?')
-    .get(messageId) as { whole_offer_operation_id: string | null } | undefined
-  return row?.whole_offer_operation_id ?? null
+function readWholeOfferOpId(db: OrchestrationDb, messageId: string): string | null {
+  return db.getMessageById(messageId)!.whole_offer_operation_id
 }
 
 function expectPointerSend(send: RecordedSend, messageId: string, bodySnippet: string) {
