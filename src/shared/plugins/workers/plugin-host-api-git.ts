@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /**
@@ -25,6 +26,9 @@ const repoPath = lazyZodSchema(() => z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LEN
 const limit = lazyZodSchema(() => z.number().int().positive().max(PLUGIN_GIT_MAX_LIMIT))
 const skip = lazyZodSchema(() => z.number().int().nonnegative().max(PLUGIN_GIT_MAX_SKIP))
 const sha = lazyZodSchema(() => z.string().min(1).max(128))
+const historyRefName = lazyZodSchema(() =>
+  z.string().max(1024).refine(isGitHistoryRefName, 'Expected full branch or tag ref names')
+)
 
 const workspaceReposParams = lazyZodSchema(() => z.strictObject({ workspaceId }))
 const workspaceReposResult = lazyZodSchema(() =>
@@ -50,8 +54,10 @@ const historyParams = lazyZodSchema(() =>
     limit,
     /** Anchor the page at this ref instead of HEAD. */
     baseRef: z.string().max(1024).optional(),
-    /** `all`, `head`, or the refs to walk; absent walks every ref. */
-    refs: z.string().max(4096).optional(),
+    /** `all`, `head`, or the full ref names to walk; absent walks every ref. */
+    refs: z
+      .union([z.literal('head'), z.literal('all'), z.array(historyRefName).max(1000)])
+      .optional(),
     skip: skip.optional(),
     /** Read each commit's diff stat; the host pays one diff per commit. */
     includeStatistics: z.boolean().optional()

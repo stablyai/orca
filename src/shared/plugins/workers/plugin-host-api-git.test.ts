@@ -65,6 +65,42 @@ it('takes the statistics parameter on git.history and advertises it as host API 
   ).toBe(true)
 })
 
+it('takes the refs to walk on git.history as the RPC contract takes them', () => {
+  const params = PLUGIN_GIT_API['git.history'].params
+
+  expect(params.safeParse({ workspaceId: 'ws-1', repo: '', limit: 50 }).success).toBe(true)
+  expect(
+    params.safeParse({
+      workspaceId: 'ws-1',
+      repo: 'pkg/sub',
+      limit: 50,
+      skip: 10,
+      includeStatistics: true
+    }).success
+  ).toBe(true)
+  expect(params.safeParse({ workspaceId: 'ws-1', repo: '', limit: 50, refs: 'head' }).success).toBe(
+    true
+  )
+  expect(params.safeParse({ workspaceId: 'ws-1', repo: '', limit: 50, refs: 'all' }).success).toBe(
+    true
+  )
+  expect(
+    params.safeParse({ workspaceId: 'ws-1', repo: '', limit: 50, refs: ['refs/heads/feat/x'] })
+      .success
+  ).toBe(true)
+  expect(
+    params.safeParse({
+      workspaceId: 'ws-1',
+      repo: '',
+      limit: 50,
+      refs: ['refs/heads/feat/x', 'refs/tags/v1.0.0', 'refs/remotes/origin/main']
+    }).success
+  ).toBe(true)
+  expect(
+    params.safeParse({ workspaceId: 'ws-1', repo: '', limit: 50, refs: ['feat'] }).success
+  ).toBe(false)
+})
+
 it('TC-007-1 advertises git.remotes as a worker-only workspace read since host API 14', () => {
   const spec = PLUGIN_GIT_API['git.remotes']
 
