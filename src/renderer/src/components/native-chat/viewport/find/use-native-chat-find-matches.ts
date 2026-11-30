@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
 import { keptMatchIndex, keptMatchOf, type KeptMatch } from './native-chat-find-kept-match'
 import {
@@ -7,6 +7,14 @@ import {
   type DomTextSearchInstance,
   type DomTextSearchScope
 } from '@/lib/text-search/dom-text-search-highlights'
+import {
+  anchorOf,
+  firstVisibleMatch,
+  survivingMatchIndex,
+  type MatchAnchor
+} from './native-chat-find-match-position'
+import type { NativeChatFindTarget } from './use-native-chat-host-find'
+import { useNativeChatFindJump } from './use-native-chat-find-jump'
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
 
 // Must match the ::highlight() selectors in native-chat-find.css.
@@ -17,6 +25,7 @@ const chatFindHighlights = createDomTextSearchHighlights({
 
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
+
 /** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
 const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
 /** A streamed reply's text node while its words fade in: each new word is its own element. */
@@ -60,55 +69,6 @@ function visibleTextScope(reuse: Range[]): DomTextSearchScope {
   }
 }
 
-type MatchAnchor = { node: Node; offset: number }
-function anchorOf(range: Range | undefined): MatchAnchor | null {
-  return range ? { node: range.startContainer, offset: range.startOffset } : null
-}
-
-function firstVisibleMatch(
-  matches: readonly Range[],
-  scroller: Element | null,
-  bar: DOMRectReadOnly | null
-): { index: number; inView: boolean } {
-  if (matches.length === 0) {
-    return { index: -1, inView: false }
-  }
-  if (!scroller) {
-    return { index: 0, inView: false }
-  }
-  const geometry = nativeChatFindGeometry(scroller)
-  const viewTop = scroller.getBoundingClientRect().top
-  let below = -1
-  for (const [index, match] of matches.entries()) {
-    const rect = match.getBoundingClientRect()
-    if (rect.bottom < viewTop) {
-      continue
-    }
-    if (geometry.inView(match, bar)) {
-      return { index, inView: true }
-    }
-    if (below === -1 && rect.top >= viewTop) {
-      below = index
-    }
-  }
-  return { index: below === -1 ? matches.length - 1 : below, inView: false }
-}
-
-function survivingMatchIndex(matches: readonly Range[], anchor: MatchAnchor): number {
-  const exact = matches.findIndex(
-    (match) => match.startContainer === anchor.node && match.startOffset === anchor.offset
-  )
-  if (exact !== -1) {
-    return exact
-  }
-  const point = document.createRange()
-  point.setStart(anchor.node, Math.min(anchor.offset, anchor.node.textContent?.length ?? 0))
-  const after = matches.findIndex(
-    (match) => match.compareBoundaryPoints(Range.START_TO_START, point) >= 0
-  )
-  return after === -1 ? matches.length - 1 : after
-}
-
 export type NativeChatFindMatches = {
   matchCount: number
   /** -1 when there is no match. */
@@ -122,7 +82,9 @@ export function useNativeChatFindMatches({
   query,
   isVisible,
   revealMatch,
-  restoredQuery = null
+  restoredQuery = null,
+  target,
+  revealEntry
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
   barRef: React.RefObject<HTMLElement | null>
@@ -131,11 +93,16 @@ export function useNativeChatFindMatches({
   revealMatch: (match: Range) => void
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
+  /** Set when the host counts and selects matches: highlight its match, drawing its row first.
+   *  Undefined when matches are what the page draws. */
+  target?: NativeChatFindTarget | null
+  revealEntry?: (entryId: string) => (() => void) | null
 }): NativeChatFindMatches {
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
   const matchesRef = useRef<readonly Range[]>([])
+  const foundRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
   const searchedQueryRef = useRef<string | null>(restoredQuery)
@@ -145,7 +112,6 @@ export function useNativeChatFindMatches({
   const keptRef = useNativeChatViewRef<KeptMatch | null>('find-active', null)
   // Until its row draws, a remount shows what's on screen without replacing the kept match; a step or new query ends it.
   const resumingRef = useRef(true)
-
   const activate = useCallback(
     (matches: readonly Range[], index: number) => {
       activeIndexRef.current = index
@@ -159,6 +125,27 @@ export function useNativeChatFindMatches({
     [instance, keptRef]
   )
 
+  const showTarget = useNativeChatFindJump({
+    target,
+    isVisible,
+    activate,
+    revealEntry,
+    revealMatch
+  })
+  const hostSelection = useRef({ target, showTarget })
+  useLayoutEffect(() => {
+    hostSelection.current = { target, showTarget }
+  }, [showTarget, target])
+  useEffect(() => {
+    if (isVisible && target !== undefined && searchedQueryRef.current === query) {
+      showTarget(
+        rootRef.current?.querySelector(TRANSCRIPT_COLUMN_SELECTOR) ?? null,
+        matchesRef.current,
+        foundRef.current
+      )
+    }
+  }, [isVisible, query, rootRef, showTarget, target])
+
   const search = useCallback(() => {
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
@@ -168,6 +155,7 @@ export function useNativeChatFindMatches({
       : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
+    foundRef.current = found
     const newQuery = searchedQueryRef.current !== query
     searchedQueryRef.current = query
     matchesRef.current = matches
@@ -176,6 +164,10 @@ export function useNativeChatFindMatches({
     )
     chatFindHighlights.setMatches(instance, matches)
     setMatchCount(matches.length)
+    if (hostSelection.current.target !== undefined) {
+      hostSelection.current.showTarget(column ?? null, matches, found)
+      return
+    }
     const kept = keptRef.current
     resumingRef.current = resumingRef.current && !newQuery && kept?.query === query
     const keptIndex = resumingRef.current && kept ? keptMatchIndex(matches, kept) : -1
@@ -263,7 +255,7 @@ export function useNativeChatFindMatches({
       characterData: true,
       attributes: true,
       // Disclosures; row positioning writes `style` on every scroll and is not a content change.
-      attributeFilter: ['hidden', 'open', 'data-state']
+      attributeFilter: ['hidden', 'open', 'data-state', 'data-native-chat-user-message-folded']
     })
     return () => {
       observer.disconnect()

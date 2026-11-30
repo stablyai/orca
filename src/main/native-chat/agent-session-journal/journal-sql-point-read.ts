@@ -48,6 +48,8 @@ function read(
   operation: JournalSqlPointRead['operation']
 ): JournalSqlPointReadResult {
   switch (operation.kind) {
+    case 'find-page':
+      throw new Error('Find pages require the search reader')
     case 'mail-observation':
       return {
         kind: operation.kind,

@@ -295,7 +295,11 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
 
   if (message.agentStart && message.from) {
     return (
-      <div ref={rowRef} data-native-chat-message-id={message.id}>
+      <div
+        ref={rowRef}
+        data-native-chat-message-id={message.id}
+        data-native-chat-find-entry={message.id}
+      >
         <NativeChatAgentMessageCard
           message={message}
           from={message.from}

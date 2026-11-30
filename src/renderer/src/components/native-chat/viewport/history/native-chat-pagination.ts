@@ -13,9 +13,10 @@ export type NativeChatOlderPageResult =
   | 'failed'
   | 'superseded'
 
-export function nextNativeChatLimit(currentLimit: number): number {
-  return currentLimit + NATIVE_CHAT_PAGE
-}
+export type NativeChatFindHistoryRequest = { entryId: string; signal: AbortSignal }
+export type LoadNativeChatOlderHistory = (
+  find?: NativeChatFindHistoryRequest
+) => Promise<NativeChatOlderPageResult>
 
 /** A full window may have older rows; a short read proves exhaustion. */
 export function hasMoreNativeChatHistory(returnedCount: number, requestedLimit: number): boolean {

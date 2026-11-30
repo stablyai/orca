@@ -6,6 +6,8 @@ import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatFind } from './use-native-chat-find'
 import { useNativeChatFindMatches } from './use-native-chat-find-matches'
+import { nativeChatFindStartOnScreen } from './native-chat-find-target'
+import { useNativeChatHostFind } from './use-native-chat-host-find'
 
 export function NativeChatFindBar({
   find,
@@ -15,17 +17,40 @@ export function NativeChatFindBar({
   isVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { query, setQuery, close, rootRef, barRef, inputRef, takeOpenFocus, revealMatch } = find
+  const {
+    query,
+    setQuery,
+    close,
+    rootRef,
+    barRef,
+    inputRef,
+    takeOpenFocus,
+    revealMatch,
+    revealEntry
+  } = find
   // A bar restored with its chat doesn't jump to a match: the reader's place comes back instead.
-  const [restored] = useState(() => !find.isOpenedHere())
-  const { matchCount, activeIndex, step } = useNativeChatFindMatches({
+  const [restoredQuery] = useState(() => (find.isOpenedHere() ? null : query))
+  const host = useNativeChatHostFind({
+    search: find.search,
+    query,
+    isVisible,
+    restoredQuery,
+    readStart: () => nativeChatFindStartOnScreen(rootRef.current)
+  })
+  const page = useNativeChatFindMatches({
     rootRef,
     barRef,
     query,
     isVisible,
     revealMatch,
-    restoredQuery: restored ? query : null
+    restoredQuery,
+    ...(host.mode === 'host' ? { target: host.target, revealEntry } : {})
   })
+  const { matchCount, activeIndex, step } =
+    host.mode === 'host'
+      ? { matchCount: host.totalMatches, activeIndex: host.activeIndex, step: host.step }
+      : page
+  const pending = host.mode === 'host' && host.pending
 
   const opened = useRef(false)
   useEffect(() => {
@@ -41,9 +66,11 @@ export function NativeChatFindBar({
   }, [inputRef, takeOpenFocus])
 
   const status =
-    query && matchCount === 0
-      ? t('components.native-chat.find.noResults', 'No results')
-      : `${activeIndex + 1}/${matchCount}`
+    pending || !query
+      ? ''
+      : query && matchCount === 0
+        ? t('components.native-chat.find.noResults', 'No results')
+        : `${activeIndex + 1}/${matchCount}`
   const previousLabel = t('components.native-chat.find.previousMatch', 'Previous match')
   const nextLabel = t('components.native-chat.find.nextMatch', 'Next match')
   const closeLabel = t('components.native-chat.find.close', 'Close')
