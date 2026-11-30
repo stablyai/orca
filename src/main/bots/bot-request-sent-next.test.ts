@@ -146,3 +146,12 @@ it('keeps a failure whose command, path or output only mentions again', () => {
     expect(quotedReason(`${failure} Send your message to try again.`)).toBe(failure)
   }
 })
+
+it('keeps a quoted detail whole, even when it holds a sentence break', () => {
+  const quoted = 'Codex couldn\'t start: "Build failed. Try again later".'
+  expect(quotedReason(`${quoted} Send your message to try again.`)).toBe(quoted)
+  const curly = "Codex couldn't start: \u201cBuild failed. Try again later\u201d."
+  expect(quotedReason(`${curly} Send your message to try again.`)).toBe(curly)
+  const path = "Claude's Command is /opt/again/claude."
+  expect(quotedReason(`${path} Send your message to try again.`)).toBe(path)
+})

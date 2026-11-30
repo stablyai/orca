@@ -39,19 +39,22 @@ export function botRequestNotStartedText(
 
 /** A failure's words are written for the chat's owner, and many end by telling them to send, try
  *  or run it again. Quoted to a sender told not to send it again, that advice contradicts the
- *  notice, so those sentences are dropped and the ones saying what went wrong are kept. */
+ *  notice, so those sentences are dropped and the ones saying what went wrong are kept. Quoted
+ *  words (a command, its output) and paths describe the failure, never advise: they are set aside
+ *  whole before the reason is split into sentences, and put back after. */
 function withoutResendAdvice(reason: string): string {
-  return reason
+  const held: string[] = []
+  const masked = reason.replace(QUOTED_OR_PATH, (span) => `@@${held.push(span) - 1}@@`)
+  return masked
     .split(/(?<=[.!?])\s+/)
-    .filter((sentence) => !isResendAdvice(sentence))
+    .filter((sentence) => !SEND_AGAIN.test(sentence))
     .join(' ')
+    .replace(/@@(\d+)@@/g, (_, index: string) => held[Number(index)] ?? '')
 }
 
-/** Quoted words (a command, its output) and paths describe the failure, never advise: they are
- *  read past, so a program named `again` doesn't hide why it failed. */
-const QUOTED_OR_PATH = /`[^`]*`|"[^"]*"|“[^”]*”|(?<!\w)'[^']*'(?!\w)|\S*[/\\]\S*/g
+/** Backticks, straight or curly double quotes, single quotes that aren't an apostrophe, and a
+ *  path, without the punctuation that ends its sentence. ASCII only: the orcad bundle allows no
+ *  other character. */
+const QUOTED_OR_PATH =
+  /`[^`]*`|"[^"]*"|\u201c[^\u201d]*\u201d|(?<!\w)'[^']*'(?!\w)|[^\s`"']*[/\\][^\s`"']*?(?=[.!?,;:)]*(?:\s|$))/g
 const SEND_AGAIN = /\b(send|try|run)\b.*\b(again|once more)\b/i
-
-function isResendAdvice(sentence: string): boolean {
-  return SEND_AGAIN.test(sentence.replace(QUOTED_OR_PATH, ''))
-}
