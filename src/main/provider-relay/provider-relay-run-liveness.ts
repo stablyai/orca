@@ -24,7 +24,10 @@ import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
 import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
-import { newerDaemonRelayClientInstance } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import {
+  isNewerDaemonRelayClient,
+  newerDaemonRelayClientInstance
+} from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { providerRelayRequirementsMet } from '../daemon/protocol/daemon-provider-relay-protocol'
 
 /** `kept`: its daemon start holds it. `gone`: proven ended. `unknown`: its daemon can't say yet. */
@@ -103,7 +106,7 @@ async function decide(
       // A relay needing what this build can't serve (or an integration it lacks) stays kept for a
       // newer app; its refusal says so.
       const usable =
-        providerRelayRequirementsMet(info) &&
+        providerRelayRequirementsMet(info, !isNewerDaemonRelayClient(client)) &&
         (typeof info.agent !== 'string' || providerRelayAgentReattachable(info.agent))
       if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
         noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
