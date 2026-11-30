@@ -77,13 +77,12 @@ describe('MobileNativeChatSendButton', () => {
     })
     const root = renderer!.root
     const send = root.find((node) => String(node.type) === 'Pressable')
+    // The deadline passes while the finger is down, before the hold is recognized.
     act(() => {
       send.props.onPressIn?.()
-      send.props.onLongPress()
-    })
-    act(() => {
       vi.advanceTimersByTime(2000)
     })
+    act(() => send.props.onLongPress())
     const sheet = root.find((node) => String(node.type) === 'ActionSheetModal')
     const actions: SheetAction[] = sheet.props.actions
     act(() => actions.find((action) => action.id === 'steer')?.onPress())
