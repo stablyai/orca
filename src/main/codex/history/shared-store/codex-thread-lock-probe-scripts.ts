@@ -8,12 +8,14 @@ export const THREAD_LOCK_NAME =
 // deleted. Codex takes coordination before opening a thread lock, so nothing can start between the
 // listing and the try, and a Codex that needs coordination meanwhile waits for it instead of failing.
 // Every folder's coordination is taken first; only the first folder's held locks count, and with
-// ORCA_CODEX_THREAD_IDS (comma-separated) only those threads'. In `hold` mode an idle answer is
-// `ready`, and coordination stays held until stdin closes.
+// ORCA_CODEX_THREAD_IDS (comma-separated) only those threads'. With ORCA_CODEX_SWEEP_IDS only those
+// threads' locks are tried at all, so a caller about a few threads leaves the rest untouched. In
+// `hold` mode an idle answer is `ready`, and coordination stays held until stdin closes.
 export const PERL_PROBE = `
 use Fcntl qw(:flock);
 my ($mode, @dirs) = @ARGV;
 my %only = map { lc($_) => 1 } grep { length } split /,/, ($ENV{ORCA_CODEX_THREAD_IDS} // '');
+my %sweep = map { lc($_) => 1 } grep { length } split /,/, ($ENV{ORCA_CODEX_SWEEP_IDS} // '');
 $| = 1;
 sub answer { print "$_[0]\\n"; exit 0 }
 my @coordination;
@@ -28,6 +30,7 @@ for my $i (0 .. $#dirs) {
   opendir(my $d, $dir) or answer('unknown');
   for my $name (readdir $d) {
     next unless $name =~ /${THREAD_LOCK_NAME.source}/i;
+    next if %sweep && !$sweep{lc((split /\\./, $name)[0])};
     my $path = "$dir/$name";
     my $l;
     unless (open($l, '+<', $path)) { next if $!{ENOENT}; answer('unknown') }
@@ -68,6 +71,12 @@ for dir in "$@"; do
   [ -r "$dir" ] && [ -x "$dir" ] || answer unknown
   for path in "$dir"/*; do
     case "\${path##*/}" in ${SH_THREAD_LOCK_NAME}) ;; *) continue ;; esac
+    if [ -n "\${ORCA_CODEX_SWEEP_IDS:-}" ]; then
+      stem=\${path##*/}
+      stem=\${stem%%.*}
+      case $stem in *[A-F]*) stem=$(printf '%s' "$stem" | tr 'A-F' 'a-f') ;; esac
+      case ",$ORCA_CODEX_SWEEP_IDS," in *",$stem,"*) ;; *) continue ;; esac
+    fi
     lock=unopened
     { if flock -n 9; then flock -u 9; lock=free; else lock=held; fi; } 9<"$path"
     case $lock in
@@ -109,10 +118,12 @@ export const POWERSHELL_PROBE = [
   `$pattern = '${THREAD_LOCK_NAME.source}'`,
   '$held = $false',
   "$ids = @($env:ORCA_CODEX_THREAD_IDS -split ',' | Where-Object { $_ })",
+  "$sweep = @($env:ORCA_CODEX_SWEEP_IDS -split ',' | Where-Object { $_ })",
   'for ($i = 0; $i -lt $dirs.Count; $i++) {',
   "  try { $paths = [IO.Directory]::GetFiles($dirs[$i]) } catch { Answer 'unknown' }",
   '  foreach ($path in $paths) {',
   '    if ([IO.Path]::GetFileName($path) -notmatch $pattern) { continue }',
+  '    if ($sweep.Count -gt 0 -and $sweep -notcontains [IO.Path]::GetFileNameWithoutExtension($path)) { continue }',
   "    try { $l = [IO.File]::Open($path, 'Open', 'ReadWrite', 'ReadWrite, Delete') }",
   "    catch [IO.FileNotFoundException] { continue } catch { Answer 'unknown' }",
   '    $free = $false',

@@ -11,9 +11,11 @@ import {
   keptKey,
   readKeptCopies,
   writeKeptCopies,
+  writeOversizedCopies,
   type KeptCopies,
   type KeptRecord
 } from './codex-account-copies-kept'
+import { noteHomeWalk, skipQuietHome } from './codex-account-copies-quiet'
 import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import { homePath, putBackLeftovers } from './codex-account-copies-trash'
 import {
@@ -163,8 +165,11 @@ export function listCodexAccountCopies(args: {
     // Gone or changed: forgotten, and this launch takes a normal turn instead.
     if (big) {
       kept.oversized = kept.oversized.filter((name) => name !== big.name)
-      writeKeptCopies(args.accountHome, kept)
+      writeOversizedCopies(args.accountHome, kept.oversized)
     }
+  }
+  if (skipQuietHome(args.accountHome)) {
+    return { candidates: [], tally }
   }
   const candidates: CopyCandidate[] = []
   const stillKept: KeptCopies = {}
@@ -222,15 +227,16 @@ export function listCodexAccountCopies(args: {
   tally.error += stop.failed
   // A walk that didn't reach every copy keeps the notes it didn't look at.
   const partial = stop.cut || stop.failed > 0
+  noteHomeWalk(args.accountHome, { complete: !partial, found: candidates.length + oversized.size })
   const next: KeptRecord = {
     differs: partial ? { ...kept.differs, ...stillKept } : stillKept,
     oversized: [...(partial ? new Set([...kept.oversized, ...oversized]) : oversized)].sort()
   }
-  if (
-    Object.keys(next.differs).length !== Object.keys(kept.differs).length ||
-    next.oversized.join('\n') !== [...kept.oversized].sort().join('\n')
-  ) {
+  if (Object.keys(next.differs).length !== Object.keys(kept.differs).length) {
     writeKeptCopies(args.accountHome, next)
+  }
+  if (next.oversized.join('\n') !== [...kept.oversized].sort().join('\n')) {
+    writeOversizedCopies(args.accountHome, next.oversized)
   }
   return { candidates, tally }
 }

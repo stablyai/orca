@@ -10,6 +10,7 @@ import {
   hasNoLinkBelowHome,
   isInsideHome,
   isThreadBusy,
+  threadIdsOf,
   lstatOrNull,
   safeToRemove,
   type CopyCandidate,
@@ -84,7 +85,12 @@ export async function moveCopiesToTrash(
     return { trashed, tally, heldMs: null }
   }
   const releaseBy = Date.now() + holdMs
-  const hold = lockFolders.length > 0 ? await holdLocks(lockFolders, onHelper) : null
+  // Only this batch's threads' locks are swept: a copy without an ID is busy anyway ('-' names none).
+  const ids = [...new Set(copies.flatMap((copy) => threadIdsOf(copy.copy)))]
+  const hold =
+    lockFolders.length > 0
+      ? await holdLocks(lockFolders, onHelper, ids.length > 0 ? ids : ['-'])
+      : null
   if (!hold) {
     tally.busy += copies.length
     return { trashed, tally, heldMs: null }

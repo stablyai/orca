@@ -1,17 +1,13 @@
 import { join } from 'node:path'
 import { findOpenFiles } from '../../../filesystem/open-file-check'
+import type { CleanUpCopiesArgs } from './codex-account-copies-cleanup-args'
 import { findFilesWithAcl } from '../../../filesystem/macos-file-acl'
 import { distinctFolders } from '../bridges/codex-legacy-session-copy-writer-locks'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { addTally, emptyTally, type CopiesTally } from './codex-account-copies-tally'
-import type { CopyCandidate, TrashedCopy } from './codex-account-copy-checks'
-import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
-import {
-  killRecordedChildren,
-  volumeVerdict,
-  type CodexAccountCopiesWorker
-} from './codex-account-copies-worker'
+import type { ComparedCopy, CopyCandidate, TrashedCopy } from './codex-account-copy-checks'
+import { killRecordedChildren, volumeVerdict } from './codex-account-copies-worker'
 import type { CodexAccountCopiesResponse } from './codex-account-copies-worker-protocol'
 
 // One launch reads at most this much of the copies and their originals, whole files only; the
@@ -34,36 +30,9 @@ const BATCH = 128
 const STEP_WAIT_MS = 60_000
 
 /** Deletes leftover copies ~/.codex holds; null when nothing ran (Linux, or stopped). */
-export async function cleanUpCodexAccountCopies(args: {
-  homes: string[]
-  storeHome: string
-  /**
-   * The home's move outcome this run, asked before each step; null once it is no longer shared or
-   * a pass is due. Stuck homes (busy, refused, incomplete, failed) keep every file.
-   */
-  moveOutcome: (accountHome: string) => CodexHistoryMoveOutcome | null
-  shouldStop: () => boolean
-  worker: CodexAccountCopiesWorker
-  findOpen?: typeof findOpenFiles
-  findAcl?: typeof findFilesWithAcl
-  /** The longest Codex's lock coordination is held for one batch, from asking for it on. */
-  lockHoldMs?: number
-  /** How long past that a move may take to answer before its lock helper is killed. */
-  lockSlackMs?: number
-  /** Waits between steps (after each lock hold, and between homes). */
-  pause?: (ms: number) => Promise<void>
-  /** How long a step outside the locks may run past its deadline before the run is abandoned. */
-  stepWaitMs?: number
-  /** True while a move may hold Codex's lock: only then does a stop wait for the run. */
-  onHold?: (holding: boolean) => void
-  /** Called after any batch deleted a copy, so a stop midway still refreshes disk usage. */
-  onDeleted?: () => void
-  platform?: NodeJS.Platform
-  /** Where Orca keeps account homes: the worker confirms each home is one of them. */
-  managedAccountsRoot: string
-  /** Picks the first home (the rest follow in order) and oversized turns. */
-  random?: () => number
-}): Promise<(CopiesTally & { homes: number; maxHoldMs: number }) | null> {
+export async function cleanUpCodexAccountCopies(
+  args: CleanUpCopiesArgs
+): Promise<(CopiesTally & { homes: number; maxHoldMs: number }) | null> {
   const platform = args.platform ?? process.platform
   if (platform !== 'darwin' && platform !== 'win32') {
     return null
@@ -228,23 +197,29 @@ export async function cleanUpCodexAccountCopies(args: {
       return true
     }
     const paths = compared.passed.map((copy) => copy.trashed)
-    const probe = await settle(findOpen(paths, { shouldStop: args.shouldStop }))
+    // macOS: the originals too, as a writer's shared mapping can change one without changing its
+    // key. Not on Windows, where the exclusive-open check could fail a starting Codex.
+    const originals = platform === 'darwin' ? compared.passed.map((copy) => copy.original) : []
+    const probe = await settle(findOpen([...paths, ...originals], { shouldStop: args.shouldStop }))
     const aclProbe = probe?.value ? await settle(findAcl(paths)) : { value: null }
     if (!probe || !aclProbe || args.shouldStop()) {
       return false
     }
-    const open = probe.value
-    const withAcl = aclProbe.value
+    const [open, withAcl] = [probe.value, aclProbe.value]
     // A home no longer moved, or checks that can't answer, clear nothing: every copy goes back.
     const stillMoved = moved(accountHome)
-    const clear = (path: string): boolean =>
-      stillMoved && !!open && !!withAcl && !open.has(path) && !withAcl.has(path)
+    const clear = ({ trashed, original }: ComparedCopy): boolean =>
+      stillMoved &&
+      !!open &&
+      !!withAcl &&
+      ![trashed, original].some((path) => open.has(path)) &&
+      !withAcl.has(trashed)
     const finishAnswer = await settle(
       args.worker.call({
         op: 'finish',
         accountHome,
-        remove: compared.passed.filter((copy) => clear(copy.trashed)),
-        back: compared.passed.filter((copy) => !clear(copy.trashed)),
+        remove: compared.passed.filter(clear),
+        back: compared.passed.filter((copy) => !clear(copy)),
         backAs: stillMoved ? 'open' : 'busy'
       })
     )

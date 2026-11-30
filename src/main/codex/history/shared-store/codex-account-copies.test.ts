@@ -29,7 +29,8 @@ import {
   addKeptCopies,
   foldKeptCopies,
   readKeptCopies,
-  writeKeptCopies
+  writeKeptCopies,
+  writeOversizedCopies
 } from './codex-account-copies-kept'
 import type { CodexAccountCopiesRequest } from './codex-account-copies-worker-protocol'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
@@ -210,6 +211,8 @@ describe('cleanUpCodexAccountCopies', () => {
     await run({ events })
     expect(events).not.toContain('trash')
     appendFileSync(storeFile(), LINE_2)
+    // That quiet walk backs the home off one launch.
+    await run({ events })
     await run({ events })
 
     expect(events).toContain('trash')
@@ -545,7 +548,7 @@ describe('cleanUpCodexAccountCopies', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'forgets a remembered oversized copy that is gone, even when the walk is cut short',
+    'forgets a gone oversized copy, even on a cut-short walk, without rewriting other notes',
     () => {
       put(storeFile(), LINE_1)
       put(conflictCopy(), LINE_1)
@@ -553,10 +556,9 @@ describe('cleanUpCodexAccountCopies', () => {
       const locked = join(home, 'sessions.orca-profile-merge', '2025')
       mkdirSync(locked, { recursive: true })
       chmodSync(locked, 0o000)
-      writeKeptCopies(home, {
-        differs: {},
-        oversized: [`sessions.orca-profile-merge/${otherThread(7)}`]
-      })
+      writeKeptCopies(home, { differs: { 'old/a.jsonl': 'key-a' }, oversized: [] })
+      writeOversizedCopies(home, [`sessions.orca-profile-merge/${otherThread(7)}`])
+      const notes = lstatSync(join(home, '.orca-history-copies-kept.json')).ino
 
       try {
         listCodexAccountCopies({
@@ -573,8 +575,33 @@ describe('cleanUpCodexAccountCopies', () => {
       }
 
       expect(readKeptCopies(home).oversized).toEqual([])
+      expect(lstatSync(join(home, '.orca-history-copies-kept.json')).ino).toBe(notes)
     }
   )
+
+  it('backs off walking a home whose whole walk found nothing to delete', async () => {
+    put(storeFile(otherThread(9)), LINE_1)
+    put(conflictCopy(), LINE_1)
+    const walked: number[] = []
+
+    for (let launch = 0; launch < 6; launch += 1) {
+      walked.push((await run())?.missing_original ?? -1)
+    }
+
+    expect(walked).toEqual([1, 0, 1, 0, 0, 1])
+  })
+
+  it('keeps a copy on macOS when its original is open at the delete', async () => {
+    put(storeFile(), LINE_1)
+    const copy = put(conflictCopy(), LINE_1)
+
+    await run({
+      open: (paths, at) =>
+        new Set(at === 'delete' ? paths.filter((path) => path === storeFile()) : [])
+    })
+
+    expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
+  })
 
   it('offers the oversized turn to the next home when the first remembers no such pair', async () => {
     const second = join(root, 'codex-accounts', 'acct-2', 'home')

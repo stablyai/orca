@@ -99,8 +99,13 @@ const THREAD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
  * a live Codex (any user): that thread, the copy's or the original's, may be written. A name with
  * no thread id, or a lock folder that can't be read, proves nothing.
  */
+/** The thread IDs in a rollout's name, which name its writer locks. */
+export function threadIdsOf(copy: string): string[] {
+  return basename(copy).toLowerCase().match(THREAD_ID) ?? []
+}
+
 export function isThreadBusy(copy: string, lockFolders: readonly string[]): boolean {
-  const ids = basename(copy).toLowerCase().match(THREAD_ID) ?? []
+  const ids = threadIdsOf(copy)
   if (ids.length === 0) {
     return true
   }

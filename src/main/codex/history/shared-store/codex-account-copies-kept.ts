@@ -16,6 +16,8 @@ const MAX_NOTES_BYTES = 256 * 1024 * 1024
 // Differing copies found since the record was last written, a `[name, keptKey]` line each:
 // appending costs only the new notes, and the next write of the record takes them in.
 const ADDED_FILE = '.orca-history-copies-kept.added.jsonl'
+// Kept apart from the differing notes: changing one name never rewrites them.
+const OVERSIZED_FILE = '.orca-history-copies-oversized.json'
 
 /** Name to `keptKey` as last compared. */
 export type KeptCopies = Record<string, string>
@@ -31,6 +33,14 @@ export const keptKey = (copyKey: string, original: string, originalKey: string):
 
 export function readKeptCopies(accountHome: string): KeptRecord {
   const record = readRecord(accountHome)
+  try {
+    const names: unknown = JSON.parse(readNotes(join(accountHome, OVERSIZED_FILE)))
+    record.oversized = Array.isArray(names)
+      ? names.filter((name): name is string => typeof name === 'string')
+      : []
+  } catch {
+    // Missing (or from before this file): what the record held, else found again by a walk.
+  }
   try {
     for (const line of readNotes(join(accountHome, ADDED_FILE)).split('\n')) {
       try {
@@ -115,20 +125,33 @@ function readRecord(accountHome: string): KeptRecord {
   return { differs: {}, oversized: [] }
 }
 
-// Only ever a hint: every copy it names is checked in full before anything is done to it.
+/** Writes the differing notes (folding in the added ones); oversized names have their own file. */
 export function writeKeptCopies(accountHome: string, record: KeptRecord): void {
-  const target = join(accountHome, KEPT_COPIES_FILE)
-  const staged = `${target}.${process.pid}.tmp`
-  try {
-    writeFileSync(staged, `${JSON.stringify({ version: 2, ...record })}\n`)
-    renameSync(staged, target)
+  if (
+    replaceKeptFile(join(accountHome, KEPT_COPIES_FILE), { version: 2, differs: record.differs })
+  ) {
     // The record just written was read with the added notes in it.
     rmSync(join(accountHome, ADDED_FILE), { force: true })
+  }
+}
+
+export function writeOversizedCopies(accountHome: string, names: string[]): void {
+  replaceKeptFile(join(accountHome, OVERSIZED_FILE), names)
+}
+
+/** Replaces a hints file whole. Only ever a hint: every copy it names is checked in full first. */
+export function replaceKeptFile(target: string, value: unknown): boolean {
+  const staged = `${target}.${process.pid}.tmp`
+  try {
+    writeFileSync(staged, `${JSON.stringify(value)}\n`)
+    renameSync(staged, target)
+    return true
   } catch {
     try {
       unlinkSync(staged)
     } catch {
       // Nothing staged.
     }
+    return false
   }
 }

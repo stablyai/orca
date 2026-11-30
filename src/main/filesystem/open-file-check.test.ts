@@ -2,8 +2,19 @@ import { linkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type * as FsPromises from 'node:fs/promises'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findOpenFiles } from './open-file-check'
+
+const lookups = vi.hoisted(() => ({ count: 0 }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const realpath = vi.fn(async (...args: Parameters<typeof actual.realpath>) => {
+    lookups.count += 1
+    return actual.realpath(...args)
+  })
+  return { ...actual, realpath, default: { ...actual, realpath } }
+})
 
 let root: string
 
@@ -16,6 +27,15 @@ afterEach(() => {
 })
 
 describe('findOpenFiles', () => {
+  it('looks up nothing more once its caller stops', async () => {
+    const files = ['a', 'b', 'c'].map((name) => join(root, `${name}.jsonl`))
+    files.forEach((path) => writeFileSync(path, 'x'))
+    lookups.count = 0
+
+    expect(await findOpenFiles(files, { shouldStop: () => lookups.count >= 1 })).toBeNull()
+    expect(lookups.count).toBe(1)
+  })
+
   it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
     'finds a file a process holds open, and counts one with another name as open',
     async () => {

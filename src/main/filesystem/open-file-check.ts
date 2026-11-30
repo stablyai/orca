@@ -16,14 +16,17 @@ type Target = { path: string; ino: bigint }
 // file is open, 1 with output when some are, and 1 with no output when none are; anything on
 // stderr means it failed or skipped something. Processes of other users are invisible to it, so
 // callers also keep files others could write.
-async function openOnMac(targets: Target[]): Promise<Set<string> | null> {
+async function openOnMac(
+  targets: Target[],
+  shouldStop: () => boolean
+): Promise<Set<string> | null> {
   // Batched well under ARG_MAX (1 MiB on macOS), so a long list never fails to start.
   const found = new Set<string>()
   let batch: Target[] = []
   let bytes = 0
   for (const target of [...targets, null]) {
     if (target === null || (batch.length > 0 && bytes + target.path.length > LSOF_ARGS_BYTES)) {
-      const open = await openOnMacBatch(batch)
+      const open = shouldStop() ? null : await openOnMacBatch(batch)
       if (!open) {
         return null
       }
@@ -74,9 +77,15 @@ async function openOnMacBatch(targets: Target[]): Promise<Set<string> | null> {
 
 // Opening exclusively for an instant: a Codex opening that same file then gets a sharing error
 // for that one start.
-async function openOnWindows(targets: Target[]): Promise<Set<string>> {
+async function openOnWindows(
+  targets: Target[],
+  shouldStop: () => boolean
+): Promise<Set<string> | null> {
   const found = new Set<string>()
   for (const { path } of targets) {
+    if (shouldStop()) {
+      return null
+    }
     try {
       await (await open(path, constants.O_RDONLY | WINDOWS_EXCLUSIVE_OPEN)).close()
     } catch (error) {
@@ -91,12 +100,17 @@ async function openOnWindows(targets: Target[]): Promise<Set<string>> {
 // A file that's gone can't be open; one Orca can't look up makes the answer unknown. One with
 // another name counts as open unasked: that name may be a live Codex's, which a probe would disturb.
 async function resolveTargets(
-  files: string[]
+  files: string[],
+  shouldStop: () => boolean
 ): Promise<{ targets: Target[]; original: Map<string, string>; linked: string[] } | null> {
   const targets: Target[] = []
   const original = new Map<string, string>()
   const linked: string[] = []
   for (const file of files) {
+    // A stopped caller's answer is thrown away: nothing more is looked up for it.
+    if (shouldStop()) {
+      return null
+    }
     try {
       const path = await realpath(file)
       const stats = await lstat(path, { bigint: true })
@@ -117,16 +131,17 @@ async function resolveTargets(
 
 async function findFiles(
   files: string[],
-  check: (targets: Target[]) => Promise<Set<string> | null>
+  check: (targets: Target[], shouldStop: () => boolean) => Promise<Set<string> | null>,
+  shouldStop: () => boolean
 ): Promise<Set<string> | null> {
-  const resolved = await resolveTargets(files)
+  const resolved = await resolveTargets(files, shouldStop)
   if (!resolved) {
     return null
   }
   if (resolved.targets.length === 0) {
     return new Set(resolved.linked)
   }
-  const found = await check(resolved.targets)
+  const found = await check(resolved.targets, shouldStop)
   return (
     found &&
     new Set([...resolved.linked, ...[...found].map((path) => resolved.original.get(path) ?? path)])
@@ -135,7 +150,10 @@ async function findFiles(
 
 // Linux can't be told reliably: an undumpable process (Codex is one) hides its descriptors, and
 // another PID or mount namespace hides the process itself. So the answer there is always unknown.
-function openOnThisPlatform(): (targets: Target[]) => Promise<Set<string> | null> {
+function openOnThisPlatform(): (
+  targets: Target[],
+  shouldStop: () => boolean
+) => Promise<Set<string> | null> {
   return process.platform === 'win32'
     ? openOnWindows
     : process.platform === 'linux'
@@ -151,6 +169,7 @@ export async function findOpenFiles(
   files: string[],
   options: { shouldStop?: () => boolean } = {}
 ): Promise<Set<string> | null> {
-  const open = await findFiles(files, openOnThisPlatform())
-  return options.shouldStop?.() ? null : open
+  const shouldStop = options.shouldStop ?? (() => false)
+  const open = await findFiles(files, openOnThisPlatform(), shouldStop)
+  return shouldStop() ? null : open
 }

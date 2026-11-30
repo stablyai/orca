@@ -50,9 +50,14 @@ async function startProbe(
   dirs: string[],
   hold: boolean,
   threadIds: readonly string[] = [],
-  onSpawn?: (pid: number) => void
+  onSpawn?: (pid: number) => void,
+  sweepIds: readonly string[] = []
 ): Promise<LockHold | null> {
-  const env = { ...process.env, ORCA_CODEX_THREAD_IDS: threadIds.join(',').toLowerCase() }
+  const env = {
+    ...process.env,
+    ORCA_CODEX_THREAD_IDS: threadIds.join(',').toLowerCase(),
+    ORCA_CODEX_SWEEP_IDS: sweepIds.join(',').toLowerCase()
+  }
   if (process.platform === 'win32') {
     return runProbe(
       {
@@ -256,9 +261,11 @@ const NO_THREAD = '-'
 export async function holdThreadLockFolders(
   locksDirs: string[],
   /** Gets the helper's PID: killing it lets go of everything it holds. */
-  onSpawn?: (pid: number) => void
+  onSpawn?: (pid: number) => void,
+  /** Only these threads' locks are swept (all when empty), so other threads' are never tried. */
+  sweepIds: readonly string[] = []
 ): Promise<ThreadLockFoldersHold | null> {
-  const hold = await startProbe(locksDirs, true, [NO_THREAD], onSpawn)
+  const hold = await startProbe(locksDirs, true, [NO_THREAD], onSpawn, sweepIds)
   return hold && 'release' in hold && hold.stillHeld() ? hold : null
 }
 
