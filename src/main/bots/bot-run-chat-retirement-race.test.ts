@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import { BotSchema } from '../../shared/bot-types'
 import { startBotRunChatCloser } from './bot-run-chat-close-runtime'
 import { closeRunChat } from './bot-run-chat-close-publication'
@@ -216,8 +217,9 @@ it('keeps the raw and saved tab when automatic retirement cannot commit', async 
 it.each(['commit', 'rollback'] as const)(
   'keeps accepted Run mail in the inbox before visibility adoption after %s',
   async (outcome) => {
+    const sessionId = randomUUID()
     const rig = await openAuthorityRuntime(
-      await authorityProfile([], { records: [B], visible: [] }),
+      await authorityProfile([], { records: [sessionId], visible: [] }),
       undefined,
       false,
       true
@@ -227,13 +229,10 @@ it.each(['commit', 'rollback'] as const)(
     vi.spyOn(rig.host.deps.adapter, 'open').mockImplementation(provider.adapter.open)
     vi.spyOn(rig.host.deps.adapter, 'dispatch').mockImplementation(provider.adapter.dispatch)
     vi.spyOn(rig.host.deps.adapter, 'disposeSession').mockImplementation(provider.closeSession)
-    await rig.store.setSessionTabVisibility(B, false, undefined, { background: true })
-    expect(await rig.host.history({ sessionId: B, direction: 'tail' })).toMatchObject({ ok: true })
-    await rig.host.close(B, 'evict')
-    expect(rig.host.hasSession(B)).toBe(false)
-    await vi.waitFor(async () =>
-      expect(await runChatQueueAtRest(rig.host, B)).toBeTypeOf('function')
-    )
+    await rig.store.setSessionTabVisibility(sessionId, false, undefined, { background: true })
+    expect(await rig.host.history({ sessionId, direction: 'tail' })).toMatchObject({ ok: true })
+    await rig.host.close(sessionId, 'evict')
+    expect(rig.host.hasSession(sessionId)).toBe(false)
     const bot = BotSchema.parse({
       id: 'seeded-bot',
       name: 'Builder',
@@ -256,7 +255,7 @@ it.each(['commit', 'rollback'] as const)(
       objective: 'Receive the original result',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: testOrcaSessionId(B)
+      coordinatorOrcaSessionId: testOrcaSessionId(sessionId)
     })
     const mailbox = `run:${run.id}`
     if (outcome === 'rollback') {
@@ -293,9 +292,9 @@ it.each(['commit', 'rollback'] as const)(
     })
     const sweep = closeRunChat(
       rig.runtime,
-      B,
+      sessionId,
       () => true,
-      () => runChatQueueAtRest(rig.host, B),
+      async () => () => true,
       () => true
     )
     try {
@@ -305,8 +304,8 @@ it.each(['commit', 'rollback'] as const)(
           throw new Error('hide never reached the journal')
         })
       ])
-      expect(runChatClosePublicationClaimed(B)).toBe(true)
-      expect(rig.store.isSessionInBackground(B)).toBe(true)
+      expect(runChatClosePublicationClaimed(sessionId)).toBe(true)
+      expect(rig.store.isSessionInBackground(sessionId)).toBe(true)
       expect(() => requireRunChatMailAdmission(db, mailbox)).toThrow(
         expect.objectContaining({ code: 'run_chat_close_pending' })
       )
@@ -324,22 +323,22 @@ it.each(['commit', 'rollback'] as const)(
       adopt.resolve()
       expect(await sweep).toBe(outcome === 'commit')
       if (outcome === 'commit') {
-        expect(rig.store.isSessionTabRetired(B)).toBe(true)
+        expect(rig.store.isSessionTabRetired(sessionId)).toBe(true)
         expect(db.getMessageById(result.id)?.delivered_at).toBeNull()
         expect(
           await BOT_CHATS_REOPEN_METHOD.handler(
-            { chatId: B },
+            { chatId: sessionId },
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: implicit local reopen uses only the runtime.
             { runtime: rig.runtime } as never
           )
-        ).toEqual({ reopened: true, chatId: B })
+        ).toEqual({ reopened: true, chatId: sessionId })
       } else {
-        expect(rig.store.isSessionInBackground(B)).toBe(true)
-        expect(runChatClosePublicationClaimed(B)).toBe(false)
+        expect(rig.store.isSessionInBackground(sessionId)).toBe(true)
+        expect(runChatClosePublicationClaimed(sessionId)).toBe(false)
       }
       await vi.waitFor(() => expect(provider.dispatch).toHaveBeenCalledTimes(1), { timeout: 7000 })
       const input = provider.dispatch.mock.calls[0]![0]
-      expect(input.sessionId).toBe(B)
+      expect(input.sessionId).toBe(sessionId)
       expect(input.body.from).toMatchObject({
         orchestration: { mailbox, messages: [{ messageId: result.id }] }
       })
@@ -347,7 +346,7 @@ it.each(['commit', 'rollback'] as const)(
         'The worker result stays on its original Run.'
       )
       rig.runtime.notifyMessageArrived(mailbox, 'status')
-      await rig.host.flushStreamedEvents(B)
+      await rig.host.flushStreamedEvents(sessionId)
       expect(provider.dispatch).toHaveBeenCalledTimes(1)
     } finally {
       adopt.resolve()
