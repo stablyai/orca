@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { gt, valid } from 'semver'
+import type { PluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'
+import type { PluginGitUpdateReview } from '../../../shared/plugins/installation/plugin-git-update-review'
+import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   PluginCliError,
   PLUGIN_NOT_FOUND_CODE
@@ -13,7 +17,10 @@ import {
 export type GitEntry = PluginLockEntry & {
   source: Extract<PluginLockEntry['source'], { kind: 'git' }>
 }
-type Candidate = PluginCliInstallCandidate & { resolvedCommit: string; source: { ref: string } }
+export type Candidate = PluginCliInstallCandidate & {
+  resolvedCommit: string
+  source: { ref: string }
+}
 export type CandidateIdentity = {
   ref: string
   commit: string
@@ -104,4 +111,34 @@ export function matchesGitUpdateCandidate(
     expected.contentHash === candidate.contentHash &&
     expected.consentFingerprint === candidate.consentFingerprint
   )
+}
+
+/** The desktop review for a candidate that asks for more access than the installed version. */
+export function gitUpdateReviewPayload(
+  previous: GitEntry,
+  installedManifest: PluginManifest,
+  candidate: Candidate,
+  accessGrowth: PluginUpdateAccessGrowth
+): PluginGitUpdateReview {
+  return {
+    reviewId: randomUUID(),
+    installedHash: previous.contentHash,
+    installedManifest,
+    preview: {
+      pluginKey: previous.pluginKey,
+      manifest: candidate.manifest,
+      source: { kind: 'git', url: previous.source.url, ref: candidate.source.ref },
+      resolvedCommit: candidate.resolvedCommit,
+      accessGrowth,
+      official: false,
+      bundled: false
+    }
+  }
+}
+
+/** Why: staging cleanup must not replace the outcome of an update that already published. */
+export async function disposeGitUpdateCandidate(candidate: Candidate): Promise<void> {
+  await candidate.dispose().catch((error: unknown) => {
+    console.warn('[plugins] Git update staging cleanup failed:', error)
+  })
 }
