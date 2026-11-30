@@ -1,6 +1,7 @@
-import type {
-  AgentSessionAttachmentUploadCommitResult,
-  AgentSessionAttachmentUploadStartResult
+import {
+  agentSessionAttachmentUploadDestination,
+  type AgentSessionAttachmentUploadCommitResult,
+  type AgentSessionAttachmentUploadStartResult
 } from './agent-session-attachments'
 
 export type AgentSessionAttachmentCall = (
@@ -20,7 +21,7 @@ export async function uploadAgentSessionAttachment(
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the matching uploadStart handler returns this shape.
   const { uploadId } = (await call('agentSessionAttachment.uploadStart', {
-    sessionId,
+    ...agentSessionAttachmentUploadDestination(sessionId),
     name: file.name,
     byteLength: file.byteLength
   })) as AgentSessionAttachmentUploadStartResult

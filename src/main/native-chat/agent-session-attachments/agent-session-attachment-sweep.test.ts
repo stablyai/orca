@@ -132,11 +132,11 @@ async function seedUpload(
   return join(uploadDir, file)
 }
 
-function claim(sessionId: string, path: string, required = true): void {
+function claim(sessionId: string, path: string, required = true, preparedPath?: string): void {
   const body: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'image-ref', path }]
+    blocks: [{ type: 'image-ref', path, preparedPath }]
   }
   db.exec('BEGIN')
   try {
@@ -168,6 +168,18 @@ async function remaining(): Promise<string[]> {
 }
 
 describe('sweepAgentSessionAttachments', () => {
+  it('keeps a prepared upload and accepts a source whose prepared upload expired', async () => {
+    const source = join(stateDirectory, 'original.png')
+    const prepared = await seedUpload(SENT, OLD)
+    claim('session-1', source, true, prepared)
+    claim('session-2', source, true, join(store.rootDir, UNSENT, 'gone.png'))
+
+    await sweepAgentSessionAttachments(store, facts(), NOW)
+
+    expect(await remaining()).toEqual([SENT])
+    expect(claimedSessions()).toEqual(['session-1'])
+  })
+
   it('releases the prepared image together with its claimed source upload', async () => {
     const source = await seedUpload(SENT, OLD)
     await writeFile(source, PNG.sync.write(new PNG({ width: 8001, height: 1 })))
@@ -212,6 +224,39 @@ describe('sweepAgentSessionAttachments', () => {
     }
     expect(isAgentSessionAttachmentExpiredError(refused)).toBe(true)
     expect(claimedSessions()).toEqual([])
+  })
+
+  it('keeps every old upload when item-mail retention cannot read its store', async () => {
+    await seedUpload(UNSENT, OLD)
+    const markForSweep = vi.fn(facts().markForSweep)
+    await sweepAgentSessionAttachments(
+      store,
+      facts({
+        markForSweep,
+        retention: {
+          isUnclaimed: () => true,
+          uploads: async () => null
+        }
+      }),
+      NOW
+    )
+    expect(await remaining()).toEqual([UNSENT])
+    expect(markForSweep).not.toHaveBeenCalled()
+  })
+
+  it('sweeps an old upload when an opened item-mail store has no retained uploads', async () => {
+    await seedUpload(UNSENT, OLD)
+    await sweepAgentSessionAttachments(
+      store,
+      facts({
+        retention: {
+          isUnclaimed: () => true,
+          uploads: async () => new Set()
+        }
+      }),
+      NOW
+    )
+    expect(await remaining()).toEqual([])
   })
 
   it('judges no claim orphaned while the record list is incomplete', async () => {

@@ -148,13 +148,17 @@ export async function fitAgentImagePath(path: string, signal?: AbortSignal): Pro
   }
 }
 
+export function agentMessageHasLocalImages(body: AgentJournalMessageItem): boolean {
+  return body.blocks.some((block) => block.type === 'image-ref' && block.path && !block.url)
+}
+
 export async function fitAgentMessageImages(
   body: AgentJournalMessageItem,
   signal?: AbortSignal,
   fitted = new Map<string, string>(),
   provider?: string
 ): Promise<AgentJournalMessageItem> {
-  if (!body.blocks.some((block) => block.type === 'image-ref' && block.path && !block.url)) {
+  if (!agentMessageHasLocalImages(body)) {
     return body
   }
   if (

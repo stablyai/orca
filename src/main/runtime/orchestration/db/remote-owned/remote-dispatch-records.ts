@@ -2,6 +2,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
 import { writtenRow } from './written-row'
+import type { RemoteCreatorColumns } from './remote-placement-hold'
 
 export type RemoteDispatchRow = {
   dispatch_id: string
@@ -23,7 +24,9 @@ export type RemoteDispatchRow = {
   task_settled_here: number
   created_at: string
   updated_at: string
-}
+  asker_proven: number
+  worktree_id: string | null
+} & RemoteCreatorColumns
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
 /** `task_settled_here` for an attempt abandoned here, which a retry may follow at once. */
@@ -100,27 +103,26 @@ export function countRemoteDispatches(db: OrchestrationDb, runId: string | undef
   return row.count
 }
 
-/** Identity only: which server runs the Dispatch and for which Task. State comes from the server's queue. */
-export function ensureRemoteDispatchRecord(
+/** This Orca's own receipt of the start proves its placement's asker asked for the attempt, when
+ *  the attempt's record names that asker: only then does its start outcome report where it was
+ *  asked. Adoption alone proves no one. */
+export function markRemoteAskerProven(
   db: OrchestrationDb,
-  link: RemoteRunLinkRow,
-  identity: { dispatchId: string; taskId: string; agent?: string | null }
-): RemoteDispatchRow {
+  dispatchId: string,
+  placement: RemoteCreatorColumns
+): void {
   db.db
     .prepare(
-      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, agent)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(dispatch_id) DO UPDATE SET agent = COALESCE(remote_dispatches.agent, excluded.agent)`
+      `UPDATE remote_dispatches SET asker_proven = 1
+       WHERE dispatch_id = ? AND creator_orca_session_id IS ? AND creator_handle IS ?
+         AND creator_turn_source IS ?`
     )
     .run(
-      identity.dispatchId,
-      link.conversation_id,
-      link.run_id,
-      link.environment_id,
-      identity.taskId,
-      identity.agent ?? null
+      dispatchId,
+      placement.creator_orca_session_id,
+      placement.creator_handle,
+      placement.creator_turn_source
     )
-  return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }
 
 /** The server's state for the Dispatch, applied in its queue order. A terminal state sends any stop owed at once: its receipt is now the proof. */
@@ -296,6 +298,9 @@ export type RemoteOwnedQuestionRow = {
   run_id: string
   environment_id: string
   dispatch_id: string
+  taken_by: string | null
+  awaiting: 1 | null
+  ended: 'answered' | 'unanswered' | 'dropped' | null
 }
 
 /** A question a remote worker asked here, which its server answers. */
@@ -307,4 +312,13 @@ export function getRemoteOwnedQuestion(
   return db.db
     .prepare('SELECT * FROM remote_owned_questions WHERE message_id = ?')
     .get(messageId) as RemoteOwnedQuestionRow | undefined
+}
+
+/** Its answer reached the worker's computer: no notice is owed, even after one went. */
+export function recordRemoteAskAnswered(db: OrchestrationDb, messageId: string): void {
+  db.db
+    .prepare(
+      `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL WHERE message_id = ?`
+    )
+    .run(messageId)
 }

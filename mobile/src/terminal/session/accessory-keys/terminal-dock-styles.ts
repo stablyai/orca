@@ -1,13 +1,26 @@
 import { StyleSheet } from 'react-native'
-import { colors, feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
 const KEY_GAP = spacing.sm
+// The phone's fixed bar: each key's touch box is the key itself, with no hit slop to overlap.
+export const PHONE_BAR_KEY_SIZE = 48
+export const PHONE_BAR_KEY_PADDING = spacing.sm
+export const PHONE_BAR_PADDING = spacing.sm
+export const PHONE_BAR_GAP = KEY_GAP
+// One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
+const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
 // The smart group wraps its keys with this much room on each side, inside the same row.
 const SMART_GROUP_INSET = spacing.xs
+
+/** An arrow segment's touch box: the row's height, and halfway into the gap on the cluster's ends. */
+export const TERMINAL_ARROW_HIT_SLOP = {
+  top: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2,
+  bottom: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2
+} as const
 
 /** Grows each 32 pt key to the row's height and halfway into its neighbours' gaps. */
 export const TERMINAL_KEY_HIT_SLOP = {
@@ -28,7 +41,7 @@ const key = {
   gap: 5
 } as const
 
-export const terminalDockStyles = themedStyleSheet(() => ({
+export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   dock: {
     zIndex: 20,
     backgroundColor: colors.bgPanel
@@ -58,6 +71,44 @@ export const terminalDockStyles = themedStyleSheet(() => ({
     flex: 1,
     minWidth: 0
   },
+  phoneBar: {
+    height: PHONE_BAR_KEY_SIZE + spacing.sm,
+    paddingHorizontal: PHONE_BAR_PADDING,
+    // On a phone too narrow for ⌫, it shows clipped for the first frame, before the bar is measured.
+    overflow: 'hidden'
+  },
+  // Every bar key looks alike and shares the spare width, so Enter stays as compact as its neighbours.
+  phoneBarKey: {
+    height: PHONE_BAR_KEY_SIZE,
+    minWidth: PHONE_BAR_KEY_SIZE,
+    paddingHorizontal: PHONE_BAR_KEY_PADDING,
+    flexGrow: 1
+  },
+  // Enter's word gives way down to a full-size key when even five keys run out of room.
+  phoneBarWord: {
+    flexShrink: 1
+  },
+  // The menu key's faint outline, the composer's border, sets it apart from the keys it opens.
+  phoneBarMore: {
+    borderColor: colors.composerBorder
+  },
+  // Enter's hidden copy, laid out at full width so the bar can tell whether ⌫ fits.
+  phoneBarMeasure: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    opacity: 0
+  },
+  phoneBarLabel: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600'
+  },
+  // The scrolling row inside ⋯ on the phone sits on the sheet, not the dock.
+  sheetKeyRow: {
+    borderTopWidth: 0,
+    backgroundColor: 'transparent'
+  },
   keyScrollContent: {
     alignItems: 'center',
     gap: KEY_GAP,
@@ -66,6 +117,26 @@ export const terminalDockStyles = themedStyleSheet(() => ({
   key: {
     ...key,
     backgroundColor: colors.bgRaised
+  },
+  arrowCluster: {
+    height: KEY_HEIGHT,
+    flexDirection: 'row',
+    borderRadius: KEY_RADIUS,
+    backgroundColor: colors.bgRaised,
+    overflow: 'hidden'
+  },
+  arrowKey: {
+    width: ARROW_SEGMENT_WIDTH,
+    height: KEY_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  arrowKeyDivided: {
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: colors.translucentFill
+  },
+  arrowKeyPressed: {
+    backgroundColor: colors.translucentFill
   },
   // The user's own keys from Settings, told apart from the built-in ones.
   customKey: {
@@ -144,26 +215,7 @@ export const terminalDockStyles = themedStyleSheet(() => ({
     opacity: feedback.disabledOpacity
   },
   sheetContent: {
-    gap: spacing.md,
     paddingBottom: spacing.lg
-  },
-  sheetActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm
-  },
-  sheetAction: {
-    ...key,
-    height: 38,
-    paddingHorizontal: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.composerSurface
-  },
-  sheetActionText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '500'
   },
   sheetKey: {
     backgroundColor: colors.sheetGroup
@@ -172,9 +224,5 @@ export const terminalDockStyles = themedStyleSheet(() => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: KEY_GAP
-  },
-  sheetEmpty: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
   }
 }))

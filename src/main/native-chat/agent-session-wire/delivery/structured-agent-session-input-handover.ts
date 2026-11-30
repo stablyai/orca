@@ -1,12 +1,13 @@
 import {
-  StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionInputAdmission
+  admitStructuredAgentSessionHostInput,
+  StructuredAgentSessionInputNotAdmitted
 } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
+import { awaitToolsRefresh } from './structured-agent-session-delivery-loop-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -26,6 +27,10 @@ import { structuredAgentSessionEndedChildFailure } from '../termination/structur
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
+const neverReachedAgent = () => ({
+  failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
+})
+
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
 /** The scheduler's selected input keeps one handover while its exact child binding changes. */
@@ -42,8 +47,9 @@ export async function beginStructuredAgentSessionInputHandover(
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
-  const toolsDue = async () =>
-    (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) === true
+  const toolsRefresh = async () =>
+    (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
+  const toolsDue = async () => (await toolsRefresh()) === 'due'
   const validate = (signal?: AbortSignal) =>
     assertStructuredAgentSessionInputReady({
       deps,
@@ -79,47 +85,32 @@ export async function beginStructuredAgentSessionInputHandover(
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
 
-      admitFreshInput: async (enqueue, signal, prepare, kind = 'fresh', prepareImages) => {
-        let admission: StructuredAgentSessionInputAdmission | undefined
-        const prepared =
-          kind === 'fresh'
-            ? await deps.serialize(sessionId, async () => {
-                await validate(signal)
-                return prepare(binding.fence)
-              })
-            : undefined
-        const body = prepared && prepareImages ? await prepareImages(prepared, signal) : prepared
-        const invoked = deps.serialize(sessionId, async () => {
-          await validate(signal)
-          const mode = deps.immediatePermission?.(sessionId)
-          if (
-            mode &&
-            (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
-              mode !== binding.permissionMode)
-          ) {
-            return { kind: 'acquire' as const, reason: 'permission' as const }
+      admitFreshInput: (enqueue, signal, prepare, kind = 'fresh', prepareImages) =>
+        admitStructuredAgentSessionHostInput({
+          serialize: (run) => deps.serialize(sessionId, run),
+          validate: () => validate(signal),
+          prepare: kind === 'fresh' ? () => prepare(binding.fence) : undefined,
+          prepareImages,
+          enqueue,
+          signal,
+          attempt: async (write, body) => {
+            const mode = deps.immediatePermission?.(sessionId)
+            if (
+              mode &&
+              (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
+                mode !== binding.permissionMode)
+            ) {
+              return { kind: 'acquire', reason: 'permission' }
+            }
+            // A child awaiting a tool refresh can finish owed work, but cannot take new input.
+            if ((await toolsRefresh()) !== 'not-due') {
+              return { kind: 'acquire', reason: 'tools' }
+            }
+            const retained = await deps.retainedWork?.(sessionId, next.clientMessageId)
+            await validate(signal)
+            return write(mode ?? 'own', retained === true, body)
           }
-          // A new turn after Orca changed the bot's tools starts a child that has them; a send that
-          // joins work still owed goes to this child with the tools it has.
-          if (await toolsDue()) {
-            return { kind: 'acquire' as const, reason: 'tools' as const }
-          }
-          const retained = await deps.retainedWork?.(sessionId, next.clientMessageId)
-          await validate(signal)
-          admission = enqueue(mode ?? 'own', retained === true, body)
-          return admission
-        })
-        try {
-          return await waitForPromiseWithSignal(invoked, signal)
-        } catch (error) {
-          // Enqueue is synchronous; Promise delivery must not turn an actual write into a withdrawal.
-          if (admission?.kind === 'sent') {
-            return admission
-          }
-          await validate(signal)
-          throw error
-        }
-      },
+        }),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (
           cause: StartFailure['cause'],
@@ -133,11 +124,16 @@ export async function beginStructuredAgentSessionInputHandover(
             fence,
             startKey
           )
+        // Never reached a child; a kept child lacking the launch's tools gets nothing, so a retry works.
+        const restartFailed = () =>
+          deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
         try {
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               await validate(signal)
-              return reason === 'tools' ? null : deps.immediatePermission?.(sessionId)
+              return reason === 'tools' || reason === 'replaced'
+                ? null
+                : deps.immediatePermission?.(sessionId)
             }),
             signal
           )
@@ -160,14 +156,13 @@ export async function beginStructuredAgentSessionInputHandover(
             ))
           ) {
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
-            return deps.serialize(sessionId, () =>
-              failed(
-                {
-                  failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
-                },
-                binding.fence
-              )
-            )
+            return restartFailed()
+          }
+          // Outside the chat's lane, bounded: the kept child's replay acks on its own meanwhile.
+          const held = reason === 'tools' ? await awaitToolsRefresh(toolsRefresh, signal) : null
+          if (held === 'pending') {
+            // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
+            return restartFailed()
           }
           const claim = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
@@ -184,7 +179,9 @@ export async function beginStructuredAgentSessionInputHandover(
                 (!!latest &&
                   (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
                     latest !== binding.permissionMode))
-              const acquire = reason === 'tools' ? await toolsDue() : permissionAcquire
+              // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
+              const acquire =
+                reason === 'tools' ? await toolsDue() : reason === 'replaced' || permissionAcquire
               if (!acquire) {
                 return null
               }
