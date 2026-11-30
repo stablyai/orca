@@ -1,4 +1,4 @@
-use crate::filter::WatchFilter;
+use crate::filter::{canonicalize_clean, WatchFilter};
 use crate::protocol::{
     HostToWatcherMessage, NdjsonEmitter, WatcherDeliveryOptions, WatcherEvent,
     WatcherSubscribeOptions, WatcherToHostMessage,
@@ -117,7 +117,7 @@ fn start_subscription(
         .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
 
     let cb_filter = filter.clone();
-    let cb_root = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+    let cb_root = canonicalize_clean(&root);
     let cb_stop = stop.clone();
     let cb_tx = tx.clone();
 

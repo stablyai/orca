@@ -12,19 +12,33 @@ pub struct WatchFilter {
     include_rel: HashSet<PathBuf>,
 }
 
+/// Canonicalizes `path` while stripping Windows' `\\?\` verbatim prefix so prefix comparisons
+/// match the normal `C:\...` paths emitted by `notify`'s ReadDirectoryChangesW backend.
+pub fn canonicalize_clean(path: &Path) -> PathBuf {
+    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    #[cfg(target_os = "windows")]
+    {
+        let text = canonical.to_string_lossy();
+        if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{unc}"));
+        }
+        if let Some(stripped) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    canonical
+}
+
 impl WatchFilter {
     pub fn new(root: PathBuf, opts: &WatcherSubscribeOptions) -> Self {
-        let canonical_root = std::fs::canonicalize(&root).unwrap_or(root);
+        let canonical_root = canonicalize_clean(&root);
         let shallow = opts.mode.as_deref() == Some("shallow");
         let ignore_names = opts.ignore.iter().cloned().collect();
         #[allow(unused_mut)]
         let mut ignore_paths: Vec<PathBuf> = opts
             .ignore_paths
             .iter()
-            .map(|p| {
-                let path = PathBuf::from(p);
-                std::fs::canonicalize(&path).unwrap_or(path)
-            })
+            .map(|p| canonicalize_clean(Path::new(p)))
             .collect();
 
         // Mirror `withMacosProtectedWatchExclusions` child-side: only exclude protected paths
