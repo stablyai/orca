@@ -35,7 +35,8 @@ export abstract class RateLimitServiceState {
     grok: null,
     cursor: null,
     zcode: null,
-    muse: null
+    muse: null,
+    mistralVibe: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
@@ -54,7 +55,8 @@ export abstract class RateLimitServiceState {
     grok: 0,
     cursor: 0,
     zcode: 0,
-    muse: 0
+    muse: 0,
+    'mistral-vibe': 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -66,7 +68,8 @@ export abstract class RateLimitServiceState {
     grok: 0,
     cursor: 0,
     zcode: 0,
-    muse: 0
+    muse: 0,
+    'mistral-vibe': 0
   }
   protected mainWindow: BrowserWindow | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
