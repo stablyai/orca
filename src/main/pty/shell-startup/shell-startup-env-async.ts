@@ -13,17 +13,34 @@ async function fishSnippetPathsAsync(snippetDir: string): Promise<readonly strin
   }
 }
 
+async function zshStartupFilePathsAsync(home: string): Promise<readonly string[]> {
+  const zshEnvPath = posix.join(home, _shellStartupEnvInternals.ZSH_ENV_FILE)
+  let zshEnv: string | null = null
+  try {
+    zshEnv = await readFile(zshEnvPath, 'utf8')
+  } catch {
+    zshEnv = null
+  }
+  const zshDir = zshEnv
+    ? (_shellStartupEnvInternals.parseAssignedValue(zshEnv, 'ZDOTDIR', home, 'export') ?? home)
+    : home
+  return [
+    zshEnvPath,
+    ..._shellStartupEnvInternals.ZSH_AFTER_ENV_FILES.map((file) => posix.join(zshDir, file))
+  ]
+}
+
 async function shellStartupFilesAsync(
   home: string,
   shell: string | undefined,
   configHome: string | undefined
 ): Promise<{ paths: readonly string[]; syntax: 'export' | 'fish-set' }> {
   if (!shell) {
-    return { paths: _shellStartupEnvInternals.zshStartupFilePaths(home), syntax: 'export' }
+    return { paths: await zshStartupFilePathsAsync(home), syntax: 'export' }
   }
   const name = posix.basename(shell).toLowerCase()
   if (name === 'zsh') {
-    return { paths: _shellStartupEnvInternals.zshStartupFilePaths(home), syntax: 'export' }
+    return { paths: await zshStartupFilePathsAsync(home), syntax: 'export' }
   }
   if (name === 'bash') {
     return {

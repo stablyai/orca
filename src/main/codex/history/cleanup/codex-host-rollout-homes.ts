@@ -8,10 +8,10 @@ import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-scan-roots'
 import { codexHomeSessionsDir } from '../../../ai-vault/discovery/session-scanner-roots'
 import {
-  assertOwnedHostCodexManagedHomePath,
   UntrustedManagedCodexHomeError,
   type CodexAccountHomeCandidate
 } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
+import { assertOwnedHostCodexManagedHomePathAsync } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership-async'
 import { GUEST_CODEX_ACCOUNTS_ROOT_SEGMENTS } from '../../../codex-accounts/managed-homes/guest-codex-account-homes'
 import {
   getOrcaUserDataPath,
@@ -42,12 +42,14 @@ async function listAccountHomeCandidates(
 }
 
 /** The candidates' homes Orca owns; one that can't be read throws, since its copy may be in use. */
-function ownedAccountHomes(candidates: readonly CodexAccountHomeCandidate[]): string[] {
+async function ownedAccountHomesAsync(
+  candidates: readonly CodexAccountHomeCandidate[]
+): Promise<string[]> {
   const homes: string[] = []
   for (const { accountsRoot, accountId } of candidates) {
     const home = join(accountsRoot, accountId, 'home')
     try {
-      assertOwnedHostCodexManagedHomePath({
+      await assertOwnedHostCodexManagedHomePathAsync({
         candidatePath: home,
         managedAccountsRoot: accountsRoot,
         systemCodexHomePath: getSystemCodexHomePath(),
@@ -120,7 +122,7 @@ export async function listHostCodexRolloutHomes(
       dirname(codexHomeSessionsDir()),
       getSystemCodexHomePath(),
       resolveOrcaManagedCodexHomePath(),
-      ...ownedAccountHomes(accounts),
+      ...(await ownedAccountHomesAsync(accounts)),
       ...configuredAdditionalCodexHomePaths()
     ]),
     // Kept even inside WSL: a host folder can link into it.

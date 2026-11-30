@@ -30,15 +30,6 @@ export type CacheDatabaseRemoval = 'retry' | 'fail-fast'
 
 const preparedCacheDirs = new Set<string>()
 
-export function prepareVersionedCacheDirectory(path: string, directoryMode?: number): void {
-  if (path === ':memory:') {
-    return
-  }
-  const dir = dirname(path)
-  mkdirSync(dir, { recursive: true, mode: directoryMode })
-  preparedCacheDirs.add(dir)
-}
-
 export function prepareVersionedCacheDirectoryAsync(path: string, directoryMode?: number): void {
   if (path === ':memory:') {
     return
@@ -73,8 +64,10 @@ export function openVersionedCacheDatabase(
       'code' in error &&
       error.code === 'SQLITE_CANTOPEN'
     ) {
-      preparedCacheDirs.delete(dirname(path))
-      prepareVersionedCacheDirectory(path, schema.directoryMode)
+      const dir = dirname(path)
+      preparedCacheDirs.delete(dir)
+      mkdirSync(dir, { recursive: true, mode: schema.directoryMode })
+      preparedCacheDirs.add(dir)
       return openExisting(path, schema)
     }
     if (!isUnusableDatabaseError(error)) {

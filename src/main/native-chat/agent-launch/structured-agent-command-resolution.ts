@@ -29,7 +29,8 @@ import {
   guestNativePathEnv,
   readGuestWindowsDriveMountsAsync,
   resolveGuestNativeProgram,
-  resolveGuestNativeProgramAsync
+  resolveGuestNativeProgramAsync,
+  withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
 
@@ -150,10 +151,17 @@ async function resolveOverrideAsync(
   )
   const overlay = settings?.agentDefaultEnv?.[agent]
   const mounts = await readGuestWindowsDriveMountsAsync()
+  const rawPathEnv = options.pathEnv ?? overlay?.PATH ?? overlay?.Path
+  const pathEnv =
+    mounts.length === 0
+      ? rawPathEnv
+      : (rawPathEnv ?? process.env.PATH ?? null) === null
+        ? null
+        : withoutWindowsDriveMountDirs(rawPathEnv ?? process.env.PATH ?? '', mounts)
   const command = plan
     ? await resolveExecutableCommandAsync(plan.program, {
         ...options,
-        pathEnv: guestNativePathEnv(options.pathEnv ?? overlay?.PATH ?? overlay?.Path, mounts)
+        pathEnv
       })
     : null
   return command && plan

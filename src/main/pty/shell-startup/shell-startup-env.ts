@@ -270,9 +270,10 @@ export const _shellStartupEnvInternals = {
   FISH_SNIPPET_DIR,
   FISH_SNIPPET_SUFFIX,
   SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES,
+  ZSH_AFTER_ENV_FILES,
+  ZSH_ENV_FILE,
   cache,
-  parseAssignedValue,
-  zshStartupFilePaths
+  parseAssignedValue
 }
 
 export function __resetShellStartupEnvCache(): void {

@@ -103,12 +103,8 @@ export class KeyedJsonRowCache {
    * in the same transaction, and removes that file once committed. Throws on failure (busy
    * included); the baseline is unchanged, so a retry is exact.
    */
-  write(
-    rows: readonly RowPlan.KeyedJsonRow[],
-    options: { importReceipt?: string; busyTimeoutMs?: number } = {}
-  ): void {
+  write = (rows: readonly RowPlan.KeyedJsonRow[], options: RowPlan.RowWriteOptions = {}): void =>
     this.save(() => rows, undefined, options)
-  }
 
   close(): void {
     this.closed = true
@@ -116,13 +112,11 @@ export class KeyedJsonRowCache {
   }
 
   /** Addressed updates opt in; an uncertain baseline lazily reconciles the full owner. */
-  patch(
+  patch = (
     changes: ReadonlyMap<string, string | null>,
     fullRows: () => readonly RowPlan.KeyedJsonRow[],
     options: RowPlan.RowWriteOptions = {}
-  ): void {
-    this.save(fullRows, changes, options)
-  }
+  ): void => this.save(fullRows, changes, options)
 
   private save(
     fullRows: () => readonly RowPlan.KeyedJsonRow[],
@@ -192,13 +186,7 @@ export class KeyedJsonRowCache {
       this.maxSeq = plan.maxSeq
       this.dataVersion = version
     } catch (error) {
-      if (db.isTransaction) {
-        try {
-          db.exec('ROLLBACK')
-        } catch {
-          // Best-effort rollback before surfacing the write error.
-        }
-      }
+      rollback(db)
       // A failed COMMIT may have landed without changing this connection's data_version.
       this.dataVersion = undefined
       throw error
@@ -262,10 +250,14 @@ export class KeyedJsonRowCache {
     this.walRegistration = this.walCheckpoints.attach(this.path, () => (this.reopen = true))
     void hardenSqliteDatabaseFilesAsync(this.path)
     // A fresh connection cannot vouch for a baseline read through an earlier one.
+    this.resetBaseline()
+    return db
+  }
+
+  private resetBaseline(): void {
     this.dataVersion = undefined
     this.stored = new Map()
     this.maxSeq = 0
-    return db
   }
 
   private closeDatabase(): void {
@@ -278,9 +270,7 @@ export class KeyedJsonRowCache {
       // Closing a failed handle must not mask the original error.
     }
     this.db = null
-    this.dataVersion = undefined
-    this.stored = new Map()
-    this.maxSeq = 0
+    this.resetBaseline()
   }
 
   private readStoredSnapshot(
@@ -315,9 +305,7 @@ export class KeyedJsonRowCache {
         }
         return { kind: 'rows', receipt }
       } finally {
-        if (db.isTransaction) {
-          db.exec('ROLLBACK')
-        }
+        rollback(db)
       }
     } catch (error) {
       if (classifyRowCacheFailure(error) !== 'corrupt') {
@@ -335,6 +323,12 @@ export class KeyedJsonRowCache {
     } finally {
       db?.close()
     }
+  }
+}
+
+function rollback(db: SyncDatabase): void {
+  if (db.isTransaction) {
+    db.exec('ROLLBACK')
   }
 }
 
