@@ -28,13 +28,19 @@ const MAX_QUESTION_LINES = 5
 // Refusals no retry lifts, as the leave-thread line reads them.
 const NEVER_STATUS = new Set([400, 403, 404, 413, 422])
 
-type Thread = Pick<ExternalConversationLink, 'source' | 'externalId' | 'paneKey'>
+type Thread = Pick<ExternalConversationLink, 'source' | 'externalId' | 'paneKey' | 'bot'>
+type AskingBot = Pick<Bot, 'id' | 'paused'> & { notifications: { needsPermission: boolean } }
+type AskedItem = Pick<BotItem, 'number' | 'title' | 'question'>
+type AskedRecord = Pick<BotItemRecord, 'uid' | 'chatId' | 'ownerBotId' | 'questionEvent'>
 
 export type BotItemQuestionOriginDeps = {
   /** The conversation the item's chat (its live session) is bound to; null for none. */
-  linkOfChat: (bot: Bot, chatId: string) => Promise<ExternalConversationLink | null>
+  linkOfChat: (botId: string, chatId: string) => Promise<Thread | null>
   /** The item as stored now and where its work started, read just before posting. */
-  reportFact: (uid: string) => Promise<{ item: BotItemRecord; startedIn: string | null } | null>
+  reportFact: (uid: string) => Promise<{
+    item: Pick<BotItemRecord, 'status' | 'questionEvent'>
+    startedIn: string | null
+  } | null>
   /** The running turn of the thread's chat, so the line goes with it as `bot reply` does. */
   runningTurn: (thread: Thread) => number | null
   /** Null while no client runs. */
@@ -42,7 +48,7 @@ export type BotItemQuestionOriginDeps = {
   signedOut: () => boolean
   signInServer?: () => OrcaSignInServer
   /** An Orca note in the chat that takes the item's mail. */
-  note: (bot: Bot, chatId: string, noteId: string, text: string) => Promise<unknown>
+  note: (botId: string, chatId: string, noteId: string, text: string) => Promise<unknown>
   now?: () => number
 }
 
@@ -61,7 +67,7 @@ export function botItemQuestionReplyId(itemUid: string, askEventId: number): str
 }
 
 /** The line: the item and its question lines only, never the comment's context or attachments. */
-export function botItemQuestionOriginText(item: Pick<BotItem, 'number' | 'title' | 'question'>) {
+export function botItemQuestionOriginText(item: AskedItem): string {
   const decisions = (item.question?.decisions ?? [])
     .map((decision) => botItemQuestionLine(decision.question))
     .filter(Boolean)
@@ -90,10 +96,10 @@ function threadRef(link: Pick<ExternalConversationLink, 'source' | 'externalId'>
 /** The Slack thread the item's own chat answers for the item's bot; null posts nothing. A
  *  `startedIn` naming another thread wins over the chat: nothing is posted. */
 export function botItemQuestionThread(
-  link: ExternalConversationLink | null,
+  link: Thread | null,
   ownerBotId: string,
   startedIn: string | null
-): ExternalConversationLink | null {
+): Thread | null {
   if (!link || link.bot?.kind !== 'bot' || link.bot.botId !== ownerBotId) {
     return null
   }
@@ -106,28 +112,28 @@ export function botItemQuestionThread(
  *  Slack thread in the background. A failure leaves one Orca note, never a later post. */
 export function postBotItemQuestionToOrigin(
   deps: BotItemQuestionOriginDeps,
-  bot: Bot | undefined,
-  item: BotItem,
-  record: Pick<BotItemRecord, 'uid' | 'chatId' | 'ownerBotId' | 'questionEvent'>,
-  write: readonly BotItemEventRecord[]
+  bot: AskingBot | undefined,
+  item: AskedItem,
+  record: AskedRecord,
+  write: readonly Pick<BotItemEventRecord, 'id' | 'kind' | 'data'>[]
 ): Promise<void> {
   const asked = write.findLast((event) => event.kind === 'status' && event.data.to === 'needs_you')
   if (!bot || bot.paused || !bot.notifications.needsPermission || !asked) {
     return Promise.resolve()
   }
-  return post(deps, bot, item, record, asked.id).catch((error: unknown) =>
+  return post(deps, bot.id, item, record, asked.id).catch((error: unknown) =>
     console.warn('[bots] could not post an item question in its thread', error)
   )
 }
 
 async function post(
   deps: BotItemQuestionOriginDeps,
-  bot: Bot,
-  item: BotItem,
-  record: Pick<BotItemRecord, 'uid' | 'chatId' | 'ownerBotId' | 'questionEvent'>,
+  botId: string,
+  item: AskedItem,
+  record: AskedRecord,
   askId: number
 ): Promise<void> {
-  const link = await deps.linkOfChat(bot, record.chatId)
+  const link = await deps.linkOfChat(botId, record.chatId)
   // Read after the link: an answer or a newer ask meanwhile means this one is no longer owed.
   const fact = await deps.reportFact(record.uid)
   const thread = botItemQuestionThread(link, record.ownerBotId, fact?.startedIn ?? null)
@@ -144,7 +150,7 @@ async function post(
   const notPosted = (reason: string) =>
     deps
       .note(
-        bot,
+        botId,
         record.chatId,
         `item-ask-not-posted:${record.uid}:${askId}`,
         BOT_ITEM_QUESTION_ORIGIN_COPY.notPosted(item.number, reason)
@@ -181,9 +187,10 @@ export function runtimeBotItemQuestionOrigin(
   runtime: OrcaRuntimeService
 ): BotItemQuestionOriginDeps {
   return {
-    linkOfChat: async (bot, chatId) => {
+    linkOfChat: async (botId, chatId) => {
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
       // A chat that takes no mail (gone, left, closed) answers no thread.
-      const live = await botChatTakingMail(runtime, bot, chatId)
+      const live = bot ? await botChatTakingMail(runtime, bot, chatId) : null
       const store = runtime.requireStore()
       return live ? (findLinkForSession(store, live.sessionId)?.link ?? null) : null
     },
@@ -193,12 +200,16 @@ export function runtimeBotItemQuestionOrigin(
     reply: (body) => runtime.getConnectorCloud()?.reply(body) ?? null,
     signedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
     signInServer: () => orcaSignInServer(runtime),
-    note: async (bot, chatId, noteId, text) =>
-      writeStructuredAgentSessionOrcaNote(
-        await requireStructuredHost(runtime),
-        await botMailSession(runtime, bot, chatId),
-        noteId,
-        { kind: 'status', text }
-      )
+    note: async (botId, chatId, noteId, text) => {
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      if (bot) {
+        await writeStructuredAgentSessionOrcaNote(
+          await requireStructuredHost(runtime),
+          await botMailSession(runtime, bot, chatId),
+          noteId,
+          { kind: 'status', text }
+        )
+      }
+    }
   }
 }
