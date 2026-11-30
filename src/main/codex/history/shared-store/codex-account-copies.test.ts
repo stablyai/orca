@@ -55,7 +55,9 @@ function run(
     /** The home's volume verdict (null: can't tell). */
     volume?: 'ok' | 'network' | 'volume-type' | null
     /** Runs just before the worker gets this request. */
-    before?: Partial<Record<CodexAccountCopiesRequest['op'], (request: CodexAccountCopiesRequest) => void>>
+    before?: Partial<
+      Record<CodexAccountCopiesRequest['op'], (request: CodexAccountCopiesRequest) => void>
+    >
     /** This worker step never answers, as on a hung mount. */
     hang?: CodexAccountCopiesRequest['op']
     events?: string[]

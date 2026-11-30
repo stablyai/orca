@@ -129,7 +129,10 @@ export function compareTrashedCopies(
   for (const copy of copies) {
     let outcome: ReturnType<typeof compareOne>
     try {
-      outcome = Date.now() > deadline ? { reason: 'deferred' } : compareOne(accountHome, insideStore, copy, read)
+      outcome =
+        Date.now() > deadline
+          ? { reason: 'deferred' }
+          : compareOne(accountHome, insideStore, copy, read)
     } catch {
       outcome = { reason: 'error' }
     }

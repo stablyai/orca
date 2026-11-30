@@ -1,14 +1,14 @@
 import { join } from 'node:path'
 import { findOpenFiles } from '../../../filesystem/open-file-check'
 import { findFilesWithAcl } from '../../../filesystem/macos-file-acl'
-import { checkVolume, type VolumeVerdict } from '../../../filesystem/local-volume-check'
+import { checkVolume, worstVolume } from '../../../filesystem/local-volume-check'
 import { distinctFolders } from '../bridges/codex-legacy-session-copy-writer-locks'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { addTally, emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import type { CopyCandidate, TrashedCopy } from './codex-account-copy-checks'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
-import type { CodexAccountCopiesWorker } from './codex-account-copies-worker'
+import { killLockHelper, type CodexAccountCopiesWorker } from './codex-account-copies-worker'
 import type { CodexAccountCopiesResponse } from './codex-account-copies-worker-protocol'
 
 // One launch reads at most this much of the copies and their originals, whole files only; the
@@ -101,13 +101,6 @@ export async function cleanUpCodexAccountCopies(args: {
   }
   const volume = args.volume ?? checkVolume
   const storeVolume = volume(args.storeHome, args.shouldStop)
-  // Unknown counts as a network volume: nothing on it is touched.
-  const worst = (verdicts: (VolumeVerdict | null)[]): VolumeVerdict =>
-    verdicts.includes(null) || verdicts.includes('network')
-      ? 'network'
-      : verdicts.includes('volume-type')
-        ? 'volume-type'
-        : 'ok'
   const random = args.random ?? Math.random
   const start = Math.floor(random() * args.homes.length)
   const homes = [...args.homes.slice(start), ...args.homes.slice(0, start)]
@@ -177,14 +170,7 @@ export async function cleanUpCodexAccountCopies(args: {
         // A rename stuck on a hung disk: killing the helper lets go of the lock now, so Codex
         // never waits on it. A rename that still lands later loses nothing; the next launch puts
         // it back.
-        const pid = Atomics.load(helperPid, 0)
-        if (pid > 0) {
-          try {
-            process.kill(pid)
-          } catch {
-            // Already gone.
-          }
-        }
+        killLockHelper(helperPid)
         void args.worker.stop()
         return null
       }
@@ -286,9 +272,7 @@ export async function cleanUpCodexAccountCopies(args: {
     // Both the copies' and the originals' volumes: a remote writer is invisible to the open
     // checks, and coarse timestamps can hide a same-size rewrite from the keys.
     const checked = await settle(
-      Promise.all([storeVolume, volume(accountHome, args.shouldStop)]).then((verdicts) =>
-        worst(verdicts)
-      )
+      Promise.all([storeVolume, volume(accountHome, args.shouldStop)]).then(worstVolume)
     )
     if (!checked || args.shouldStop()) {
       return null

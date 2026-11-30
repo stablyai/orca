@@ -34,7 +34,7 @@ export function parseMount(
   const marker = ` on ${mountPoint} (`
   for (const line of mountOutput.split('\n')) {
     const at = line.indexOf(marker)
-    if (at >= 0 && line.endsWith(')')) {
+    if (at !== -1 && line.endsWith(')')) {
       const options = line.slice(at + marker.length, -1).split(', ')
       return { type: options[0].toLowerCase(), local: options.includes('local') }
     }
@@ -79,6 +79,14 @@ async function volumeOnWindows(path: string): Promise<{ type: string; local: boo
   return kind && format !== undefined
     ? { type: format.toLowerCase(), local: kind === 'Fixed' || kind === 'Removable' }
     : null
+}
+
+/** The worst of several verdicts; unknown counts as a network volume, so nothing on it is touched. */
+export function worstVolume(verdicts: (VolumeVerdict | null)[]): VolumeVerdict {
+  if (verdicts.includes(null) || verdicts.includes('network')) {
+    return 'network'
+  }
+  return verdicts.includes('volume-type') ? 'volume-type' : 'ok'
 }
 
 /**

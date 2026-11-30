@@ -52,3 +52,15 @@ export function startCodexAccountCopiesWorker(): CodexAccountCopiesWorker {
     }
   }
 }
+
+/** Kills the lock helper whose PID the worker put in `slot`: that lets go of Codex's lock. */
+export function killLockHelper(slot: Int32Array): void {
+  const pid = Atomics.load(slot, 0)
+  if (pid > 0) {
+    try {
+      process.kill(pid)
+    } catch {
+      // Already gone.
+    }
+  }
+}
