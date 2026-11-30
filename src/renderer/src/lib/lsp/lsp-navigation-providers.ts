@@ -1,7 +1,9 @@
 // src/renderer/src/lib/lsp/lsp-navigation-providers.ts
 import type * as Monaco from 'monaco-editor'
 import {
+  collapseSameFileDefinitions,
   isLspRange,
+  type LspLocation,
   toHoverContents,
   toLspLocations,
   toLspPosition,
@@ -25,7 +27,8 @@ export function registerLspNavigationProviders(
     model: Monaco.editor.ITextModel,
     method: string,
     extra: object,
-    fallback: () => Promise<Monaco.languages.Location[] | null>
+    fallback: () => Promise<Monaco.languages.Location[] | null>,
+    narrow: (locations: LspLocation[]) => LspLocation[] = (locations) => locations
   ) => {
     const client = await sync.clientFor(model)
     if (!client) {
@@ -33,13 +36,17 @@ export function registerLspNavigationProviders(
     }
     const params = { textDocument: { uri: model.uri.toString() }, ...extra }
     const result = await client.request(method, params).catch(() => null)
-    return resolveLocationModels<Monaco.Uri>(monaco, toLspLocations(result), readFile)
+    return resolveLocationModels<Monaco.Uri>(monaco, narrow(toLspLocations(result)), readFile)
   }
   return [
     monaco.languages.registerDefinitionProvider(languages, {
       provideDefinition: (model, position) =>
-        locationsFor(model, 'textDocument/definition', { position: toLspPosition(position) }, () =>
-          worker.definition(model, position)
+        locationsFor(
+          model,
+          'textDocument/definition',
+          { position: toLspPosition(position) },
+          () => worker.definition(model, position),
+          collapseSameFileDefinitions
         )
     }),
     monaco.languages.registerReferenceProvider(languages, {

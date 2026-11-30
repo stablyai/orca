@@ -50,12 +50,11 @@ const COMPOSER_NAVIGATIONS: Navigation[] = [
     expected: { phpactor: GREET_METHOD, intelephense: GREET_METHOD }
   },
   {
-    title:
-      'class with a constructor (Intelephense returns class and constructor, so Monaco opens a peek)',
+    title: 'class with a constructor (Intelephense also returns the constructor, in the same file)',
     origin: 'src/app.php',
     lineText: 'new Mailer',
     token: 'Mailer',
-    expected: { phpactor: MAILER, intelephense: null }
+    expected: { phpactor: MAILER, intelephense: MAILER }
   }
 ]
 
