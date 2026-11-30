@@ -720,7 +720,7 @@ describe('compareTrashedCopies', () => {
         trashed,
         from: `sessions.orca-profile-merge/${rel}`,
         original: storeFile(rel),
-        size: lstatSync(trashed).size
+        size: LINE_1.length
       })
 
       const { passed } = compareTrashedCopies(
