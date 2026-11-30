@@ -148,15 +148,17 @@ export class JsonlRpcTimelineLane {
     }
   }
 
-  whenTurnLeaves(turnId: string): Promise<void> {
+  whenTurnLeaves(turnId: string, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve) => {
       const check = (): void => {
-        if (this.ended || this.openTurnId !== turnId) {
+        if (this.ended || signal?.aborted || this.openTurnId !== turnId) {
           this.watchers.delete(check)
+          signal?.removeEventListener('abort', check)
           resolve()
         }
       }
       this.watchers.add(check)
+      signal?.addEventListener('abort', check, { once: true })
       check()
     })
   }
