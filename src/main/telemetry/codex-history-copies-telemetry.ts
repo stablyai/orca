@@ -51,7 +51,8 @@ export async function reportCodexHistoryCopiesCleanup(
     kept_error: cap(tally.error),
     kept_compressed: cap(tally.compressed),
     kept_busy: cap(tally.busy),
-    deferred: cap(tally.deferred)
+    deferred: cap(tally.deferred),
+    stuck_network_volume: cap(tally.stuckNetworkVolume, 1000)
   })
   if (!sent) {
     return

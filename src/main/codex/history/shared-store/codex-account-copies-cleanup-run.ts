@@ -17,8 +17,8 @@ import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-m
 const DELAY_MS = 2 * 60_000
 const RETRY_MS = 60_000
 const MAX_RETRIES = 10
-// A lock hold ends within 10 s, its release within its limit too.
-const STOP_WAIT_MS = 20_000
+// A stopped run ends within one open check (5 s) and its lock release.
+const STOP_WAIT_MS = 12_000
 const inRootContext = AsyncLocalStorage.snapshot()
 
 /** The run's one cleanup of old account copies; a pass stops it before touching a home. */

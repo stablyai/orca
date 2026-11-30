@@ -12,6 +12,8 @@ export type CodexAccountCopiesRequest =
       storeHome: string
       managedAccountsRoot: string
       maxBytes: number
+      launchBytes: number
+      oversizedTurn: boolean
       deadline: number
     }
   | {

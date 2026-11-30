@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { findOpenFiles } from '../../../filesystem/open-file-check'
 import { findFilesWithAcl } from '../../../filesystem/macos-file-acl'
+import { isOnLocalVolume } from '../../../filesystem/local-volume-check'
 import { distinctFolders } from '../bridges/codex-legacy-session-copy-writer-locks'
 import { holdThreadLockFolders, WRITER_LOCKS } from './codex-thread-writer-locks'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -14,6 +15,7 @@ import type { CodexAccountCopiesResponse } from './codex-account-copies-worker-p
 // rest waits for later launches, so a heavy history costs a few idle minutes spread over runs.
 const MAX_BYTES_PER_LAUNCH = 4 * 1024 ** 3
 const MAX_MS_PER_LAUNCH = 3 * 60_000
+const OVERSIZED_TURN_ODDS = 0.25
 const GAP_BETWEEN_HOMES_MS = 1_000
 // Codex retries lock coordination every 50 ms: a pause after each hold lets a waiting one in.
 const GAP_BETWEEN_HOLDS_MS = 100
@@ -39,6 +41,8 @@ export async function cleanUpCodexAccountCopies(args: {
   /** Holds Codex's lock coordination in these folders; null when it can't be taken. */
   holdLocks?: typeof holdThreadLockFolders
   findAcl?: typeof findFilesWithAcl
+  /** Whether a home is on a volume of this machine; null when that can't be told. */
+  isLocal?: typeof isOnLocalVolume
   /** The longest Codex's lock coordination is held for one batch, from asking for it on. */
   lockHoldMs?: number
   /** Waits between steps (after each lock hold, and between homes). */
@@ -50,7 +54,7 @@ export async function cleanUpCodexAccountCopies(args: {
   platform?: NodeJS.Platform
   /** Where Orca keeps account homes: the worker confirms each home is one of them. */
   managedAccountsRoot: string
-  /** Picks the first home; the rest follow in order, so a heavy home can't starve the others. */
+  /** Picks the first home (the rest follow in order) and oversized turns. */
   random?: () => number
 }): Promise<(CopiesTally & { homes: number }) | null> {
   const platform = args.platform ?? process.platform
@@ -91,7 +95,8 @@ export async function cleanUpCodexAccountCopies(args: {
     )
     total.error += 1
   }
-  const start = Math.floor((args.random ?? Math.random)() * args.homes.length)
+  const random = args.random ?? Math.random
+  const start = Math.floor(random() * args.homes.length)
   const homes = [...args.homes.slice(start), ...args.homes.slice(0, start)]
 
   /**
@@ -116,6 +121,9 @@ export async function cleanUpCodexAccountCopies(args: {
     }
     const batch = listedBatch.filter((copy) => !withAcl.has(copy.copy))
     total.open += listedBatch.length - batch.length
+    if (args.shouldStop()) {
+      return null
+    }
     if (batch.length === 0) {
       return []
     }
@@ -270,6 +278,15 @@ export async function cleanUpCodexAccountCopies(args: {
       // Later homes wait for a later launch.
       break
     }
+    // A writer on another machine is invisible to lsof and the exclusive open: keep every copy.
+    const local = await settle((args.isLocal ?? isOnLocalVolume)(accountHome))
+    if (!local || args.shouldStop()) {
+      return null
+    }
+    if (local.value !== true) {
+      total.stuckNetworkVolume += 1
+      continue
+    }
     const listAnswer = await settle(
       args.worker.call({
         op: 'list',
@@ -277,6 +294,9 @@ export async function cleanUpCodexAccountCopies(args: {
         storeHome: args.storeHome,
         managedAccountsRoot: args.managedAccountsRoot,
         maxBytes: bytesLeft,
+        launchBytes: MAX_BYTES_PER_LAUNCH,
+        // About one launch in four, the first home spends it all on one pair larger than the budget.
+        oversizedTurn: accountHome === homes[0] && random() < OVERSIZED_TURN_ODDS,
         deadline
       }),
       deadline

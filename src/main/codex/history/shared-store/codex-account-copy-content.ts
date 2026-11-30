@@ -4,6 +4,9 @@ import { COMPRESSED_ROLLOUT_SUFFIX } from '../rollouts/codex-rollout-compressed-
 // Sync reads on purpose: this runs on the copies cleanup's own worker thread.
 const CHUNK_BYTES = 1024 * 1024
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0
+// One pair for every compare on this thread: compares run one at a time.
+const mine = Buffer.allocUnsafe(CHUNK_BYTES)
+const other = Buffer.allocUnsafe(CHUNK_BYTES)
 
 /** `changed`: an opened file isn't the one lstat saw (swapped or written since). */
 export type CompareResult = 'holds' | 'differs' | 'changed'
@@ -65,8 +68,6 @@ export function originalHoldsCopy(
       return 'changed'
     }
     try {
-      const mine = Buffer.allocUnsafe(CHUNK_BYTES)
-      const other = Buffer.allocUnsafe(CHUNK_BYTES)
       const total = Number(size)
       for (let position = 0; position < total; position += CHUNK_BYTES) {
         const want = Math.min(CHUNK_BYTES, total - position)

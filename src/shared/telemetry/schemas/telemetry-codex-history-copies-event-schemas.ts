@@ -30,7 +30,9 @@ export const codexHistoryCopiesCleanupSchema = lazyZodSchema(() =>
       // A Codex holds the thread's writer lock, or the locks couldn't be held.
       kept_busy: fileCount,
       // Past this launch's read budget; checked on a later launch.
-      deferred: fileCount
+      deferred: fileCount,
+      // Homes on a network volume: kept whole, since no open check sees a remote writer.
+      stuck_network_volume: z.number().int().nonnegative().max(1000)
     })
     .strict()
 )

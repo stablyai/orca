@@ -20,6 +20,9 @@ import { assertOwnedHostCodexManagedHomePath } from '../../../codex-accounts/man
 
 // Sync file calls on purpose: this runs on its own worker thread (see the worker entry).
 
+// Within this much of the budget, the walk stops: no more small copies are worth the listing.
+const FULL_SLACK_BYTES = 4 * 1024 ** 2
+
 // Throws unless this is Orca's own account home (its marker names its account).
 function assertOwnedHome(args: {
   accountHome: string
@@ -35,9 +38,9 @@ function assertOwnedHome(args: {
 }
 
 /**
- * Puts back anything an earlier launch left in the trash, then lists each rollout copy the home
- * kept whose ~/.codex original is in the same form and at least as long, whole files only, until
- * the pairs fill `maxBytes` (both files counted). Reads no file's bytes.
+ * Puts back anything an earlier launch left in the trash, then lists rollout copies whose ~/.codex
+ * original is in the same form and at least as long, whole files only, until the pairs fill
+ * `maxBytes` (both files counted). Reads no file's bytes.
  */
 export function listCodexAccountCopies(args: {
   accountHome: string
@@ -45,12 +48,17 @@ export function listCodexAccountCopies(args: {
   managedAccountsRoot: string
   maxBytes: number
   deadline: number
+  /** The whole launch's budget: a pair larger than it never fits in a normal turn. */
+  launchBytes: number
+  /** This launch spends its budget on one such pair, alone. */
+  oversizedTurn: boolean
 }): { candidates: CopyCandidate[]; tally: CopiesTally } {
   assertOwnedHome(args)
   const tally = emptyTally()
   putBackLeftovers(args.accountHome, tally)
   const candidates: CopyCandidate[] = []
-  const eligible: CopyCandidate[] = []
+  let oversized = 0
+  let bigOne: CopyCandidate | null = null
   const kept = readKeptCopies(args.accountHome)
   const stillKept: KeptCopies = {}
   const stop: WalkStop = { failed: 0, cut: false }
@@ -114,26 +122,38 @@ export function listCodexAccountCopies(args: {
         tally.differs += 1
         continue
       }
-      eligible.push({
-        copy,
-        original: original.path,
-        copyKey: fileKey(stats),
-        size: Number(stats.size)
-      })
+      const size = Number(stats.size)
+      const candidate = { copy, original: original.path, copyKey: fileKey(stats), size }
+      if (2 * size > args.launchBytes) {
+        // Larger than the whole budget: one such pair, picked at random, gets its own turn.
+        oversized += 1
+        if (args.oversizedTurn && Math.random() * oversized < 1) {
+          bigOne = candidate
+        }
+        tally.deferred += 1
+        continue
+      }
+      if (args.oversizedTurn) {
+        continue
+      }
+      if (reserved + 2 * size > args.maxBytes) {
+        tally.deferred += 1
+        continue
+      }
+      reserved += 2 * size
+      candidates.push(candidate)
+      // The budget is spent: the rest waits, unvisited, for a later launch.
+      if (reserved >= args.maxBytes - FULL_SLACK_BYTES) {
+        stop.cut = true
+        break
+      }
     } catch {
       tally.error += 1
     }
   }
-  // From a random place each launch, so copies that keep failing (open, busy) can't hold the
-  // budget ahead of the rest. Whole files only: a pair larger than what's left waits.
-  const start = Math.floor(Math.random() * eligible.length)
-  for (const candidate of [...eligible.slice(start), ...eligible.slice(0, start)]) {
-    if (reserved + 2 * candidate.size > args.maxBytes) {
-      tally.deferred += 1
-      continue
-    }
-    reserved += 2 * candidate.size
-    candidates.push(candidate)
+  if (bigOne) {
+    tally.deferred -= 1
+    candidates.push(bigOne)
   }
   tally.error += stop.failed
   // A walk that didn't reach every copy keeps the notes it didn't look at.

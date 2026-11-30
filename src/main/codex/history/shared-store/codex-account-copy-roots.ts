@@ -50,7 +50,7 @@ export function listCopyRoots(
 }
 
 export type WalkedCopy = { root: CopyRoot; copy: string }
-/** `failed`: folders that couldn't be listed and were skipped. `cut`: the deadline stopped it. */
+/** `failed`: folders that couldn't be listed and were skipped. `cut`: stopped before the end. */
 export type WalkStop = { failed: number; cut: boolean }
 
 function* rolloutFiles(
@@ -72,7 +72,10 @@ function* rolloutFiles(
     }
     return
   }
-  for (const entry of entries) {
+  // From a random place in each folder, wrapping: a walk the budget stops early still reaches
+  // every copy over a few launches, with no cursor saved.
+  const start = Math.floor(Math.random() * entries.length)
+  for (const entry of [...entries.slice(start), ...entries.slice(0, start)]) {
     if (stop.cut) {
       return
     }
@@ -101,7 +104,8 @@ export function* walkCopies(
     stop.failed += 1
     return
   }
-  for (const root of roots) {
+  const start = Math.floor(Math.random() * roots.length)
+  for (const root of [...roots.slice(start), ...roots.slice(0, start)]) {
     yield* rolloutFiles(root, root.root, deadline, stop)
   }
 }
