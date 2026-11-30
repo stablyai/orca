@@ -291,33 +291,32 @@ export async function readOpenCodeTranscriptSignalViaWorker(
   return value
 }
 
+async function openCodeClientForDb(dbPath: string, signal?: AbortSignal) {
+  const wsl = openCodeWslPath(dbPath)
+  const client = wsl
+    ? await openCodeWslClient(wsl.distro, dbPath, signal)
+    : await getNativeOpenCodeSqliteClient()
+  return { client, readerDbPath: wsl?.linuxPath ?? dbPath }
+}
+
 export async function readOpenCodeForkCoverageViaWorker(
   args: { dbPath: string; sessionId: string; sourceSessionId: string },
   signal?: AbortSignal
 ): Promise<string[]> {
-  const wsl = openCodeWslPath(args.dbPath)
-  const client = wsl
-    ? await openCodeWslClient(wsl.distro, args.dbPath, signal)
-    : await getNativeOpenCodeSqliteClient()
-  return client.readForkCoverage({ ...args, dbPath: wsl?.linuxPath ?? args.dbPath }, signal)
+  const { client, readerDbPath } = await openCodeClientForDb(args.dbPath, signal)
+  return client.readForkCoverage({ ...args, dbPath: readerDbPath }, signal)
 }
 
 export async function readStoredOpenCodeSessionIdsViaWorker(
   args: { dbPath: string; sessionIds: readonly string[] },
   signal?: AbortSignal
 ): Promise<string[]> {
-  const wsl = openCodeWslPath(args.dbPath)
-  const client = wsl
-    ? await openCodeWslClient(wsl.distro, args.dbPath, signal)
-    : await getNativeOpenCodeSqliteClient()
+  const { client, readerDbPath } = await openCodeClientForDb(args.dbPath, signal)
   const stored: string[] = []
   for (let start = 0; start < args.sessionIds.length; start += STORED_SESSION_ID_REQUEST_CHUNK) {
     const sessionIds = args.sessionIds.slice(start, start + STORED_SESSION_ID_REQUEST_CHUNK)
     stored.push(
-      ...(await client.readStoredSessionIds(
-        { dbPath: wsl?.linuxPath ?? args.dbPath, sessionIds },
-        signal
-      ))
+      ...(await client.readStoredSessionIds({ dbPath: readerDbPath, sessionIds }, signal))
     )
   }
   return stored
