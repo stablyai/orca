@@ -31,11 +31,12 @@ async function endChats(): Promise<void> {
 
 async function endListedRelays(client: DaemonClient, deadline: number): Promise<void> {
   const channel = providerRelayChannel(client)
-  const live = async () =>
-    (await channel.list(LIST_TIMEOUT_MS)).relays.filter((relay) => relay.exit === null)
-  const relays = await live()
+  // Ended agents whose output nobody read count as live work too; closing one drops it and its
+  // spool, as the chats' end did before they were kept.
+  const listed = async () => (await channel.list(LIST_TIMEOUT_MS)).relays
+  const relays = await listed()
   await Promise.all(relays.map((relay) => channel.close(relay.relayId).catch(() => {})))
-  while (relays.length > 0 && Date.now() < deadline && (await live()).length > 0) {
+  while (relays.length > 0 && Date.now() < deadline && (await listed()).length > 0) {
     await new Promise((resolve) => setTimeout(resolve, RELIST_MS))
   }
 }

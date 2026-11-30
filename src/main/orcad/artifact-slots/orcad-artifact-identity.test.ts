@@ -12,6 +12,8 @@ import {
 import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import { computeOrcadFullVersion } from '../../../../config/scripts/orcad-distribution/server-bundle/orcad-artifact-version.mjs'
 import { listOrcadArtifactFilenames, readOrcadArtifactIdentity } from './orcad-artifact-identity'
+import { verifiedArtifactIdentity } from './orcad-artifact-source-verification'
+import { fileSha256 } from '../../node-runtime/pinned-runtime-materializer'
 
 const TARGET = 'linux-x64-glibc'
 const dirs: string[] = []
@@ -51,11 +53,29 @@ it('names one build for a slot with and without the optional browser driver', as
   expect(computeOrcadFullVersion(withBrowser, { target: TARGET })).toBe(built)
   expect(await readOrcadArtifactIdentity(bare)).toBe(built)
   expect(await readOrcadArtifactIdentity(withBrowser)).toBe(built)
+  // The desktop materializes slots from its template: that version must match the server's read.
+  expect(await materializedVersion(withBrowser)).toBe(built)
   // The delivered driver is still among the files a replaced install re-qualifies on.
   expect(await listOrcadArtifactFilenames(withBrowser)).toContain(
     orcadAgentBrowserNativeName('linux', 'x64', 'glibc')
   )
 })
+
+/** The version the desktop's template materializer gives the slot, the browser source optional. */
+async function materializedVersion(dir: string): Promise<string> {
+  const browser = orcadAgentBrowserNativeName('linux', 'x64', 'glibc')
+  const sources = (await listOrcadArtifactFilenames(dir)).map((filename) => ({
+    filename,
+    path: join(dir, filename),
+    ...(filename === browser ? { optional: true as const } : {})
+  }))
+  const expected = new Map<string, { sha256: string; label: string }>()
+  for (const source of sources) {
+    const sha256 = (await fileSha256(source.path)) ?? ''
+    expected.set(source.filename, { sha256, label: source.filename })
+  }
+  return (await verifiedArtifactIdentity(sources, expected, null, Date.now(), false)).fullVersion
+}
 
 it('names another build when a required file changes', async () => {
   const dir = slot(false)
