@@ -9,9 +9,7 @@ use std::collections::HashMap;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
-#[cfg(target_os = "linux")]
-use std::sync::Mutex;
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -19,12 +17,15 @@ const COALESCE_WINDOW_MS: u64 = 50;
 const DEFAULT_MAX_EVENTS_PER_BATCH: usize = 2048;
 
 struct ActiveSubscription {
-    _watcher: RecommendedWatcher,
+    // Shared with the Linux dynamic-subdirectory registration loop; dropped on unsubscribe/EOF.
+    _watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
     stop: Arc<AtomicBool>,
 }
 
 enum BatchItem {
     Event(WatcherEvent),
+    #[cfg(target_os = "linux")]
+    WatchNewDir(PathBuf),
     Overflow,
     RootDeleted,
 }
@@ -57,7 +58,7 @@ pub fn run_watch_loop() -> io::Result<()> {
             } => {
                 emitter.emit(&WatcherToHostMessage::SubscribeStarted { id });
                 if let Some(prev) = subscriptions.remove(&id) {
-                    prev.stop.store(true, Ordering::Release);
+                    teardown_subscription(prev);
                 }
                 match start_subscription(id, PathBuf::from(dir), opts, delivery, emitter.clone()) {
                     Ok(sub) => {
@@ -72,8 +73,7 @@ pub fn run_watch_loop() -> io::Result<()> {
             HostToWatcherMessage::Unsubscribe { id }
             | HostToWatcherMessage::CancelSubscribe { id } => {
                 if let Some(sub) = subscriptions.remove(&id) {
-                    sub.stop.store(true, Ordering::Release);
-                    drop(sub);
+                    teardown_subscription(sub);
                 }
                 emitter.emit(&WatcherToHostMessage::Unsubscribed { id });
             }
@@ -82,9 +82,16 @@ pub fn run_watch_loop() -> io::Result<()> {
 
     // Parent closed stdin: drop every watcher cleanly so Windows handles release before exit.
     for (_, sub) in subscriptions.drain() {
-        sub.stop.store(true, Ordering::Release);
+        teardown_subscription(sub);
     }
     Ok(())
+}
+
+fn teardown_subscription(sub: ActiveSubscription) {
+    sub.stop.store(true, Ordering::Release);
+    if let Ok(mut guard) = sub._watcher.lock() {
+        *guard = None;
+    }
 }
 
 fn start_subscription(
@@ -106,18 +113,12 @@ fn start_subscription(
         .max_events_per_batch
         .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
 
-    // On Linux inotify, we dynamically register newly created non-ignored directories.
-    #[cfg(target_os = "linux")]
-    let dynamic_dirs: Arc<Mutex<Option<mpsc::Sender<PathBuf>>>> = Arc::new(Mutex::new(None));
-
     let cb_filter = filter.clone();
-    let cb_root = root.clone();
+    let cb_root = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
     let cb_stop = stop.clone();
     let cb_tx = tx.clone();
-    #[cfg(target_os = "linux")]
-    let cb_dyn = dynamic_dirs.clone();
 
-    let mut watcher = RecommendedWatcher::new(
+    let mut raw_watcher = RecommendedWatcher::new(
         move |res: notify::Result<Event>| {
             if cb_stop.load(Ordering::Acquire) {
                 return;
@@ -150,11 +151,7 @@ fn start_subscription(
                 };
                 #[cfg(target_os = "linux")]
                 if kind == "create" && !cb_filter.is_shallow() && path.is_dir() {
-                    if let Ok(guard) = cb_dyn.lock() {
-                        if let Some(dir_tx) = guard.as_ref() {
-                            let _ = dir_tx.send(path.clone());
-                        }
-                    }
+                    let _ = cb_tx.send(BatchItem::WatchNewDir(path.clone()));
                 }
                 let is_directory = if include_dir_meta {
                     if kind == "delete" {
@@ -178,18 +175,29 @@ fn start_subscription(
     )
     .map_err(|err| err.to_string())?;
 
-    register_watch_root(&mut watcher, &root, &filter)?;
+    register_watch_root(&mut raw_watcher, &root, &filter)?;
 
+    let shared_watcher = Arc::new(Mutex::new(Some(raw_watcher)));
+    let worker_watcher = shared_watcher.clone();
+    let worker_filter = filter.clone();
     let worker_stop = stop.clone();
     thread::Builder::new()
         .name(format!("orca-watch-{id}"))
         .spawn(move || {
-            run_coalescer(id, rx, worker_stop, max_batch, emitter);
+            run_coalescer(
+                id,
+                rx,
+                worker_stop,
+                max_batch,
+                emitter,
+                worker_watcher,
+                worker_filter,
+            );
         })
         .map_err(|err| err.to_string())?;
 
     Ok(ActiveSubscription {
-        _watcher: watcher,
+        _watcher: shared_watcher,
         stop,
     })
 }
@@ -206,18 +214,7 @@ fn register_watch_root(
     }
     #[cfg(target_os = "linux")]
     {
-        for entry in walkdir::WalkDir::new(root)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|e| e.depth() == 0 || !filter.is_ignored(e.path()))
-        {
-            if let Ok(ent) = entry {
-                if ent.file_type().is_dir() {
-                    let _ = watcher.watch(ent.path(), RecursiveMode::NonRecursive);
-                }
-            }
-        }
-        Ok(())
+        register_linux_tree(watcher, root, filter)
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -225,6 +222,32 @@ fn register_watch_root(
             .watch(root, RecursiveMode::Recursive)
             .map_err(|err| err.to_string())
     }
+}
+
+#[cfg(target_os = "linux")]
+fn register_linux_tree(
+    watcher: &mut RecommendedWatcher,
+    start: &Path,
+    filter: &WatchFilter,
+) -> Result<(), String> {
+    for entry in walkdir::WalkDir::new(start)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !filter.is_ignored(e.path()))
+    {
+        let Ok(ent) = entry else {
+            continue;
+        };
+        if ent.file_type().is_dir() {
+            if let Err(err) = watcher.watch(ent.path(), RecursiveMode::NonRecursive) {
+                // Surface ENOSPC (inotify max_user_watches exhausted) instead of blind spots.
+                if matches!(err.kind, notify::ErrorKind::MaxFilesWatch) {
+                    return Err(err.to_string());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn normalize_event_kind(kind: &EventKind, path: &Path) -> Option<&'static str> {
@@ -245,12 +268,29 @@ fn normalize_event_kind(kind: &EventKind, path: &Path) -> Option<&'static str> {
     }
 }
 
+fn merge_event(pending: &mut HashMap<String, WatcherEvent>, ev: WatcherEvent) {
+    if let Some(existing) = pending.get_mut(&ev.path) {
+        // Preserve `create` when an immediate `update` lands in the same coalescing window.
+        if existing.kind == "create" && ev.kind == "update" {
+            if ev.is_directory.is_some() {
+                existing.is_directory = ev.is_directory;
+            }
+            return;
+        }
+        *existing = ev;
+    } else {
+        pending.insert(ev.path.clone(), ev);
+    }
+}
+
 fn run_coalescer(
     id: u64,
     rx: mpsc::Receiver<BatchItem>,
     stop: Arc<AtomicBool>,
     max_batch: usize,
     emitter: NdjsonEmitter,
+    #[allow(unused_variables)] watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
+    #[allow(unused_variables)] filter: Arc<WatchFilter>,
 ) {
     let window = Duration::from_millis(COALESCE_WINDOW_MS);
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
@@ -279,6 +319,16 @@ fn run_coalescer(
             },
         };
         match item {
+            #[cfg(target_os = "linux")]
+            Some(BatchItem::WatchNewDir(dir)) => {
+                if let Ok(mut guard) = watcher.lock() {
+                    if let Some(active) = guard.as_mut() {
+                        if register_linux_tree(active, &dir, &filter).is_err() {
+                            emitter.emit(&WatcherToHostMessage::Overflow { id });
+                        }
+                    }
+                }
+            }
             Some(BatchItem::RootDeleted) => {
                 pending.clear();
                 flush_at = None;
@@ -296,7 +346,7 @@ fn run_coalescer(
                 if flush_at.is_none() {
                     flush_at = Some(Instant::now() + window);
                 }
-                pending.insert(ev.path.clone(), ev);
+                merge_event(&mut pending, ev);
                 if pending.len() > max_batch {
                     pending.clear();
                     flush_at = None;

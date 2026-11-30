@@ -17,7 +17,7 @@ impl WatchFilter {
         let canonical_root = std::fs::canonicalize(&root).unwrap_or(root);
         let shallow = opts.mode.as_deref() == Some("shallow");
         let ignore_names = opts.ignore.iter().cloned().collect();
-        let ignore_paths = opts
+        let mut ignore_paths: Vec<PathBuf> = opts
             .ignore_paths
             .iter()
             .map(|p| {
@@ -25,6 +25,27 @@ impl WatchFilter {
                 std::fs::canonicalize(&path).unwrap_or(path)
             })
             .collect();
+
+        // Mirror `withMacosProtectedWatchExclusions` child-side so statting events under
+        // home-rooted watches never triggers macOS TCC privacy prompts.
+        #[cfg(target_os = "macos")]
+        if let Ok(home) = std::env::var("HOME") {
+            let home_path = PathBuf::from(home);
+            let canonical_home = std::fs::canonicalize(&home_path).unwrap_or(home_path);
+            let library = canonical_home.join("Library");
+            if library.starts_with(&canonical_root) || canonical_root.starts_with(&library) {
+                for protected in [
+                    library.clone(),
+                    library.join("Containers"),
+                    library.join("Group Containers"),
+                ] {
+                    if protected != canonical_root && !ignore_paths.contains(&protected) {
+                        ignore_paths.push(protected);
+                    }
+                }
+            }
+        }
+
         let ignore_regexes = opts
             .ignore_globs
             .iter()
@@ -79,9 +100,11 @@ impl WatchFilter {
             }
         }
         if !self.ignore_regexes.is_empty() {
-            let text = path.to_string_lossy();
+            // `buildNestedDirectoryRegex` sends anchored watch-root-relative regexes.
+            let rel_text = rel.to_string_lossy();
+            let abs_text = path.to_string_lossy();
             for re in &self.ignore_regexes {
-                if re.is_match(&text) {
+                if re.is_match(&rel_text) || re.is_match(&abs_text) {
                     return true;
                 }
             }
@@ -95,12 +118,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn filters_ignored_segments_paths_and_globs() {
+    fn filters_ignored_segments_paths_and_anchored_relative_regexes() {
         let root = PathBuf::from("/repo");
         let opts = WatcherSubscribeOptions {
             ignore: vec!["node_modules".into(), ".git".into()],
             ignore_paths: vec!["/repo/Library".into()],
-            ignore_globs: vec![r"\.tmp$".into()],
+            // Exact anchored relative-path regex shape produced by Orca's buildNestedDirectoryRegex
+            ignore_globs: vec![
+                r"^(?:[^/]+/)*(?:__pycache__|\.turbo|\.gradle)(?:/.*)?$".into(),
+                r"\.tmp$".into(),
+            ],
             mode: Some("recursive".into()),
             include: vec![],
         };
@@ -108,6 +135,8 @@ mod tests {
         assert!(!filter.should_emit(Path::new("/repo/node_modules/a/index.js")));
         assert!(!filter.should_emit(Path::new("/repo/.git/HEAD")));
         assert!(!filter.should_emit(Path::new("/repo/Library/Preferences/foo")));
+        assert!(!filter.should_emit(Path::new("/repo/src/__pycache__/mod.pyc")));
+        assert!(!filter.should_emit(Path::new("/repo/.turbo/cache.json")));
         assert!(!filter.should_emit(Path::new("/repo/src/file.tmp")));
         assert!(filter.should_emit(Path::new("/repo/src/main.ts")));
     }
