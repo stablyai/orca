@@ -161,7 +161,6 @@ function rows(width: number): ReturnType<typeof defineFixture> {
             removing={false}
             isBusy={false}
             managed={scene.managed ? lifecycle(scene.managed) : null}
-            onOpenUpdate={() => {}}
             onDisconnect={() => {}}
             onConnect={() => {}}
             onRemove={() => {}}

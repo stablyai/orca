@@ -22,6 +22,14 @@ export type RemoteServerUpdatePhase =
   | 'updated'
   | 'failed'
 
+export type RemoteServerUpdateRetainedExplicitResult = {
+  phase: RemoteServerUpdatePhase
+  currentVersion: string | null
+  targetVersion: string | null
+  runtimeId: string | null
+  checkOptions: UpdateCheckOptions
+}
+
 export type RemoteServerUpdateEntry = {
   environmentId: string
   name: string
@@ -40,6 +48,8 @@ export type RemoteServerUpdateEntry = {
   clientVersion?: string | null
   /** Explicit updater-channel options that produced this check result, if any. */
   checkOptions?: UpdateCheckOptions
+  /** Last explicit channel-check result preserved across transient offline observations. */
+  retainedExplicitResult?: RemoteServerUpdateRetainedExplicitResult
   /** The restart the host accepted, so a client can wait for it again. */
   install?: RemoteServerUpdateInstallResult
 }

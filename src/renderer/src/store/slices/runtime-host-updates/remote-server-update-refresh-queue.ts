@@ -9,6 +9,11 @@ export type RemoteServerUpdateRefreshMode = {
   preserveFailureDetails?: boolean
 }
 
+export type RemoteServerUpdateRefreshPassOutcome<TResult> = {
+  result: TResult
+  deferredIds?: readonly string[]
+}
+
 type RefreshPurpose = 'plain' | 'explicit'
 
 type PendingPass<TResult> = {
@@ -84,7 +89,7 @@ export function createRemoteServerUpdateRefreshQueue<TResult = void>(deps: {
     checkOptions: UpdateCheckOptions | undefined,
     environmentIds: ReadonlySet<string> | null,
     preserveFailureDetails: boolean
-  ) => Promise<TResult>
+  ) => Promise<RemoteServerUpdateRefreshPassOutcome<TResult>>
   onIdle: () => void
 }) {
   let active = false
@@ -94,13 +99,16 @@ export function createRemoteServerUpdateRefreshQueue<TResult = void>(deps: {
   const enqueue = (
     options: UpdateCheckOptions | undefined,
     environmentIds: ReadonlySet<string> | null,
-    preserveFailureDetails: boolean
+    preserveFailureDetails: boolean,
+    preserveExistingOptions = false
   ): Promise<TResult | undefined> => {
     const purpose: RefreshPurpose = options ? 'explicit' : 'plain'
     const existing = pending.find((item) => item.purpose === purpose)
     if (existing) {
       if (purpose === 'explicit') {
-        existing.options = options
+        if (!preserveExistingOptions) {
+          existing.options = options
+        }
       } else {
         existing.preserveFailureDetails = existing.preserveFailureDetails && preserveFailureDetails
       }
@@ -121,15 +129,32 @@ export function createRemoteServerUpdateRefreshQueue<TResult = void>(deps: {
       try {
         while (current) {
           inFlight = current.promise
+          let deferred: readonly string[] | undefined
+          let passResult: TResult | undefined
           try {
-            const result = await deps.runPass(
+            const outcome = await deps.runPass(
               normalizeCheckOptions(current.options),
               current.environmentIds,
               current.preserveFailureDetails
             )
-            current.resolve(result)
+            passResult = outcome.result
+            deferred =
+              current.options && outcome.deferredIds && outcome.deferredIds.length > 0
+                ? outcome.deferredIds
+                : undefined
           } catch (error) {
             current.reject(error)
+            if (pending.length === 0 || deps.isBatchRunning()) {
+              break
+            }
+            current = pending.shift() ?? null
+            continue
+          }
+          if (deferred) {
+            const queued = enqueue(current.options, new Set(deferred), false, true)
+            queued.then(current.resolve, current.reject)
+          } else {
+            current.resolve(passResult)
           }
           // Preserve queued passes when an update batch started meanwhile; batch finalization drains them.
           if (pending.length === 0 || deps.isBatchRunning()) {

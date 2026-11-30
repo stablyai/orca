@@ -97,7 +97,6 @@ function rows(scenes: Scene[]): ReturnType<typeof defineFixture>['render'] {
           disconnecting={false}
           removing={false}
           isBusy={false}
-          onOpenUpdate={() => {}}
           onDisconnect={() => {}}
           onConnect={() => {}}
           onRemove={() => {}}
