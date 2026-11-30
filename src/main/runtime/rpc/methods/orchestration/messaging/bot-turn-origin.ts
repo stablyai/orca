@@ -51,6 +51,7 @@ export async function readBotTurnStart(
   const firm =
     chatId !== null &&
     turn.rootItemId !== null &&
+    turn.readBack !== true &&
     (recorded !== undefined || turn.automationRun === true)
   return { place: turn.originPlace ?? null, actsFor: firm ? requestAskersOf(turn) : null }
 }

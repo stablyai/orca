@@ -164,6 +164,19 @@ describe('whom a close keeps its item acting for', () => {
       })
     ]
     expect(await closing('request', await added('home'))).toEqual([KEPT])
+    // Nor the earlier turn's opener the read falls back to, here an automation's run.
+    host.newest = [
+      {
+        ...message({
+          origin: 'automation-run',
+          automationRun: { automationId: 'a1', runId: 'r1', name: 'Digest' }
+        }),
+        itemId: 'm0',
+        sequence: 0
+      },
+      ...host.newest
+    ]
+    expect(await closing('request', await added('request'))).toEqual([KEPT])
   })
 
   it("falls back to main's chat record, then first message, when the add could not tell", async () => {

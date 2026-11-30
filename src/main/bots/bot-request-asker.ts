@@ -61,6 +61,8 @@ export type BotActingTurn = {
   typedByAnother?: true
   /** An automation's run opened it: it acts for the owner, whomever its conversation acts for. */
   automationRun?: true
+  /** Its newest turn only a worker's report opened, so this is the earlier turn it read back to. */
+  readBack?: true
   /** Who did the event behind the automation prompt that opened the turn, for the record only. */
   triggeredBy?: AutomationTriggeredBy
   /** The event this turn acts on, as the host recorded it: its automation prompt's, or the one the
@@ -289,6 +291,7 @@ export function readBotActingTurnWithin(
         requestIds,
         wokenAt: null,
         ...(typedByAnother ? { typedByAnother: true as const } : {}),
+        ...(index > 0 ? { readBack: true as const } : {}),
         ...(origin ? { origin } : {}),
         ...(originPlace ? { originPlace } : {})
       }
@@ -347,6 +350,7 @@ export function readBotActingTurnWithin(
         ...(typedByOwner ? { typedByOwner: true as const } : {}),
         ...(typedByAnother ? { typedByAnother: true as const } : {}),
         ...(ran ? { automationRun: true as const } : {}),
+        ...(index > 0 ? { readBack: true as const } : {}),
         ...(opener.reading.kind === 'conversation' && opener.reading.triggeredBy
           ? { triggeredBy: opener.reading.triggeredBy }
           : {}),
