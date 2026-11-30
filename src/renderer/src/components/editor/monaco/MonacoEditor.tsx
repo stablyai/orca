@@ -325,7 +325,10 @@ export default function MonacoEditor({
           lineNumbers: 'on',
           renderLineHighlight: 'line',
           automaticLayout: true,
-          unicodeHighlight: buildEditorUnicodeHighlightOptions(language),
+          unicodeHighlight: buildEditorUnicodeHighlightOptions(
+            language,
+            settings?.editorHighlightAmbiguousCharacters
+          ),
           tabSize: 2,
           readOnly,
           scrollbar: autoHeight

@@ -2022,7 +2022,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "автор",
-      "inlineBlameKeywordAnnotation": "аннотация"
+      "inlineBlameKeywordAnnotation": "аннотация",
+      "ambiguousCharactersTitle": "Выделять неоднозначные символы",
+      "ambiguousCharactersDescription": "Обводить буквы, похожие на обычные символы ASCII, например турецкую ı без точки. Markdown не обводится.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "неоднозначный",
+      "ambiguousCharactersKeywordConfusable": "похожий",
+      "ambiguousCharactersKeywordHighlight": "выделение"
     },
     "openInApp": {
       "preset": {

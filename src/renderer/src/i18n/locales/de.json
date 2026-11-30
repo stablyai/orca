@@ -1482,7 +1482,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "Autor",
-      "inlineBlameKeywordAnnotation": "Anmerkung"
+      "inlineBlameKeywordAnnotation": "Anmerkung",
+      "ambiguousCharactersTitle": "Mehrdeutige Zeichen hervorheben",
+      "ambiguousCharactersDescription": "Zeichen einrahmen, die gängigen ASCII-Zeichen ähneln, etwa das türkische punktlose ı. Markdown wird nie eingerahmt.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "mehrdeutig",
+      "ambiguousCharactersKeywordConfusable": "verwechselbar",
+      "ambiguousCharactersKeywordHighlight": "hervorheben"
     },
     "openInApp": {
       "preset": {

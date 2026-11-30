@@ -137,6 +137,25 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('settings.general.inlineBlameKeywordAnnotation', 'annotation')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.ambiguousCharacters, {
+    title: translate('settings.general.ambiguousCharactersTitle', 'Highlight ambiguous characters'),
+    description: translate(
+      'settings.general.ambiguousCharactersDescription',
+      'Box letters that look like common ASCII ones, such as the Turkish dotless i. Markdown is never boxed.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.ambiguousCharactersKeywordUnicode', 'unicode'),
+      ...translateSearchKeyword(
+        'settings.general.ambiguousCharactersKeywordAmbiguous',
+        'ambiguous'
+      ),
+      ...translateSearchKeyword(
+        'settings.general.ambiguousCharactersKeywordConfusable',
+        'confusable'
+      ),
+      ...translateSearchKeyword('settings.general.ambiguousCharactersKeywordHighlight', 'highlight')
+    ]
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.markdownView, {
     title: translate('auto.components.settings.general.search.0f9304f821', 'Default Markdown view'),
     description: translate(

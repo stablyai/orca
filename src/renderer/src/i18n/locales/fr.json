@@ -1752,7 +1752,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "auteur",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "ambiguousCharactersTitle": "Surligner les caractères ambigus",
+      "ambiguousCharactersDescription": "Encadre les lettres qui ressemblent à des caractères ASCII courants, comme le ı turc sans point. Le Markdown n’est jamais encadré.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambigu",
+      "ambiguousCharactersKeywordConfusable": "confusable",
+      "ambiguousCharactersKeywordHighlight": "surligner"
     },
     "openInApp": {
       "preset": {

@@ -1759,7 +1759,13 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "yazar",
-      "inlineBlameKeywordAnnotation": "açıklama"
+      "inlineBlameKeywordAnnotation": "açıklama",
+      "ambiguousCharactersTitle": "Belirsiz karakterleri vurgula",
+      "ambiguousCharactersDescription": "ASCII harflerine benzeyen harfleri (noktasız ı gibi) kutu içine al. Markdown dosyalarında kutu çizilmez.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "belirsiz",
+      "ambiguousCharactersKeywordConfusable": "karıştırılabilir",
+      "ambiguousCharactersKeywordHighlight": "vurgula"
     },
     "updateDelay": {
       "keywordDelay": "gecikme",
