@@ -4,6 +4,11 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { PairedServerAsks } from './paired-server-asks-pull'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
 
 const RETURN_TIMEOUT_MS = 15_000
 const PAGE = 50
@@ -18,7 +23,7 @@ const Returned = lazyZodSchema(() =>
 )
 
 // Per server: a flush is running, and whether a wake landed while it ran.
-type Flush = { again: boolean; done: Promise<void> }
+type Flush = { again: boolean; done: Promise<void>; db: OrchestrationDb; lifetime?: AbortSignal }
 const flushingByRuntime = new WeakMap<object, Map<string, Flush>>()
 
 const OWED_SQL = `SELECT DISTINCT c.conversation_id FROM peer_mail_conversations c
@@ -27,8 +32,12 @@ const OWED_SQL = `SELECT DISTINCT c.conversation_id FROM peer_mail_conversations
   ORDER BY c.conversation_id`
 
 /** One page to the server; true when more may be waiting. */
-async function returnPage(runtime: OrcaRuntimeService, asks: PairedServerAsks): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+async function returnPage(
+  runtime: OrcaRuntimeService,
+  asks: PairedServerAsks,
+  state: Flush
+): Promise<boolean> {
+  const { db, lifetime } = state
   const conversations = db.db
     .prepare(OWED_SQL)
     .all(asks.environmentId)
@@ -46,22 +55,33 @@ async function returnPage(runtime: OrcaRuntimeService, asks: PairedServerAsks): 
       Math.max(sentThrough.get(item.dispatch_id) ?? 0, item.sequence)
     )
   }
+  const timeout = AbortSignal.timeout(RETURN_TIMEOUT_MS)
+  const signal = lifetime ? AbortSignal.any([lifetime, timeout]) : timeout
   const returned = Returned.parse(
-    await runtime.callOrchestrationWorkerServer(
-      asks.environmentId,
-      'orchestration.peerMailReturn',
-      {
-        items: items.map((item) => ({
-          conversationId: item.dispatch_id,
-          sequence: item.sequence,
-          messageId: item.message_id,
-          kind: item.kind,
-          payload: item.payload
-        }))
-      },
-      RETURN_TIMEOUT_MS
+    await waitForPromiseWithSignal(
+      runtime.callOrchestrationWorkerServer(
+        asks.environmentId,
+        'orchestration.peerMailReturn',
+        {
+          items: items.map((item) => ({
+            conversationId: item.dispatch_id,
+            sequence: item.sequence,
+            messageId: item.message_id,
+            kind: item.kind,
+            payload: item.payload
+          }))
+        },
+        RETURN_TIMEOUT_MS,
+        undefined,
+        { signal }
+      ),
+      signal
     )
   )
+  throwIfSignalAborted(signal)
+  if (runtime.getOrchestrationDb() !== db) {
+    return false
+  }
   for (const ack of returned.acknowledgments) {
     const sentMax = sentThrough.get(ack.conversationId)
     if (sentMax === undefined) {
@@ -92,29 +112,38 @@ async function returnPage(runtime: OrcaRuntimeService, asks: PairedServerAsks): 
  *  one runs makes it page again, and resolves when it ends. */
 export function flushPairedServerReturns(
   runtime: OrcaRuntimeService,
-  asks: PairedServerAsks
+  asks: PairedServerAsks,
+  lifetime?: AbortSignal
 ): Promise<void> {
+  if (lifetime?.aborted) {
+    return Promise.resolve()
+  }
+  const db = runtime.getOrchestrationDb()
   const flushing = flushingByRuntime.get(runtime) ?? new Map<string, Flush>()
   flushingByRuntime.set(runtime, flushing)
   const running = flushing.get(asks.environmentId)
-  if (running) {
+  if (running?.db === db && !running.lifetime?.aborted) {
     running.again = true
     return running.done
   }
-  const state: Flush = { again: true, done: Promise.resolve() }
+  const state: Flush = { again: true, done: Promise.resolve(), db, lifetime }
   flushing.set(asks.environmentId, state)
   state.done = (async () => {
     try {
-      while (state.again) {
+      while (state.again && !lifetime?.aborted && runtime.getOrchestrationDb() === db) {
         state.again = false
-        if (await returnPage(runtime, asks)) {
+        if (await returnPage(runtime, asks, state)) {
           state.again = true
         }
       }
     } catch (error) {
-      console.warn(`[orchestration] Returning replies to ${asks.serverName} failed:`, error)
+      if (!lifetime?.aborted) {
+        console.warn(`[orchestration] Returning replies to ${asks.serverName} failed:`, error)
+      }
     } finally {
-      flushing.delete(asks.environmentId)
+      if (flushing.get(asks.environmentId) === state) {
+        flushing.delete(asks.environmentId)
+      }
     }
   })()
   return state.done

@@ -29,6 +29,7 @@ import type { PairedServerAsks } from './paired-server-asks-pull'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 import { replySubject } from '../../../../../shared/orchestration/mailbox/reply-subject'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
 
 const Withdrawn = lazyZodSchema(() => z.object({ requestId: z.string().min(1) }))
 
@@ -203,8 +204,10 @@ export async function importPairedServerItem(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   asks: PairedServerAsks,
-  item: PulledItem
+  item: PulledItem,
+  signal?: AbortSignal
 ): Promise<{ card: boolean }> {
+  throwIfSignalAborted(signal)
   // Replies wait in the relay keyed by conversation; any other id could name a dispatch there.
   if (!isGeneratedId(item.conversationId, 'peerconv')) {
     console.warn(
@@ -247,6 +250,7 @@ export async function importPairedServerItem(
           environmentId: asks.environmentId,
           senderSnapshot: peerMailSenderSnapshot(data.senderLabel, data.sender),
           admits: (to) => tookPart(db, item.conversationId, to),
+          ...(signal ? { signal } : {}),
           keepLegacyAttachedRouting: true
         },
         () => (db.getPeerMailMessage(item.messageId) ? true : null)

@@ -3,12 +3,23 @@ import { PeerMailAckParams } from '../../../../../shared/rpc-contract/orchestrat
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
-import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
+import type {
+  OrchestrationEnvironmentCallOptions,
+  OrchestrationWorkerServer
+} from '../../federation/environment-transport'
 import { PeerMailRelay } from '../../federation/peer-mail/peer-mail-relay'
+import { remoteWorkerShow } from '../../federation/remote-owned/remote-owned-reads'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { adoptRemoteAttempt, recordRemoteStart, reserveRemotePlacement } from './remote-placements'
-import { openRemoteRunLink, remoteServerPin, type RemoteRunLinkRow } from './remote-run-links'
+import {
+  getRemoteRunLink,
+  noteRemoteRunLinkError,
+  openRemoteRunLink,
+  remoteServerPin,
+  type RemoteRunLinkRow
+} from './remote-run-links'
+import { getRemoteDispatch } from './remote-dispatch-records'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
@@ -49,6 +60,7 @@ describe('worker_done from a worker on a paired server', () => {
     }).run_id
   })
   afterEach(() => {
+    vi.useRealTimers()
     home.close()
     server.close()
   })
@@ -114,16 +126,27 @@ describe('worker_done from a worker on a paired server', () => {
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
   })
 
-  it('imports and acknowledges a queued report after a pull stops answering', async () => {
-    const dispatchId = startOnServer(TASK, 'term_worker')
-    const report = queueWorkerDone(dispatchId, { taskId: TASK, dispatchId })
-    const stalled = new AbortController()
-    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(stalled.signal)
-    const firstPull = Promise.withResolvers<void>()
-    const canAnswer = Promise.withResolvers<void>()
-    let started = false
-    const queued = () => server.listPendingFederationRelay(link.conversation_id, 'to_home')
-    const respond = async (method: string, params: unknown): Promise<unknown> => {
+  const queued = () => server.listPendingFederationRelay(link.conversation_id, 'to_home')
+  const page = () => ({
+    items: queued().map((item) => ({
+      conversationId: item.dispatch_id,
+      sequence: item.sequence,
+      messageId: item.message_id,
+      kind: item.kind,
+      payload: item.payload
+    }))
+  })
+
+  function startRelay(options: {
+    pull: (signal: AbortSignal | undefined) => Promise<unknown>
+    resolve?: () => Promise<OrchestrationWorkerServer>
+    readDb?: () => OrchestrationDb
+  }) {
+    const respond = async (
+      method: string,
+      params: unknown,
+      signal?: AbortSignal
+    ): Promise<unknown> => {
       if (method === 'orchestration.peerMailAck') {
         for (const ack of PeerMailAckParams.parse(params).acknowledgments) {
           server.acknowledgeFederationRelay({
@@ -133,35 +156,21 @@ describe('worker_done from a worker on a paired server', () => {
           })
         }
       }
-      if (method !== 'orchestration.peerMailPull') {
-        return {}
-      }
-      if (!started) {
-        started = true
-        firstPull.resolve()
-        return new Promise<never>(() => {})
-      }
-      await canAnswer.promise
-      const pending = queued()
-      if (pending.length === 0) {
-        return new Promise<never>(() => {})
-      }
-      return {
-        items: pending.map((item) => ({
-          conversationId: item.dispatch_id,
-          sequence: item.sequence,
-          messageId: item.message_id,
-          kind: item.kind,
-          payload: item.payload
-        }))
-      }
+      return method === 'orchestration.peerMailPull' ? options.pull(signal) : {}
     }
     const runtime = {
-      getOrchestrationDb: () => home,
-      resolveOrchestrationWorkerServer: async () => SERVER,
+      getOrchestrationDb: options.readDb ?? (() => home),
+      getRuntimeId: () => 'home',
+      resolveOrchestrationWorkerServer: options.resolve ?? (async () => SERVER),
       notifyMessageArrived: () => {},
-      callOrchestrationWorkerServer: (_id: string, method: string, params: unknown) =>
-        respond(method, params)
+      callOrchestrationWorkerServer: (
+        _id: string,
+        method: string,
+        params: unknown,
+        _timeout?: number,
+        _envelope?: unknown,
+        call?: OrchestrationEnvironmentCallOptions
+      ) => respond(method, params, call?.signal)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture supplies the runtime methods used by this paired Run.
     const relay = new PeerMailRelay(runtime as unknown as OrcaRuntimeService, () => ({
@@ -173,23 +182,154 @@ describe('worker_done from a worker on a paired server', () => {
         _meta: { runtimeId: 'server' }
       })
     }))
+    return {
+      relay,
+      show: (dispatchId: string) =>
+        remoteWorkerShow(
+          {
+            ...runtime,
+            getPeerServerAnswerStatus: (id) => relay.answerStatus(id)
+          },
+          getRemoteDispatch(home, dispatchId)!
+        )
+    }
+  }
+
+  it('marks an answering server unreachable at the deadline and recovers its queued report', async () => {
+    vi.useFakeTimers()
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    recordRemoteStart(home, {
+      conversationId: link.conversation_id,
+      taskId: TASK,
+      dispatchId,
+      requestKey: KEY,
+      peerRunId
+    })
+    const report = queueWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    const stalled = Promise.withResolvers<AbortSignal | undefined>()
+    let pulls = 0
+    const { relay, show } = startRelay({
+      pull: async (signal) => {
+        pulls += 1
+        if (pulls === 1) {
+          return { items: [] }
+        }
+        if (pulls === 2) {
+          stalled.resolve(signal)
+          return new Promise<never>(() => {})
+        }
+        return queued().length > 0 ? page() : new Promise<never>(() => {})
+      }
+    })
     try {
       relay.ensure()
-      await firstPull.promise
-      stalled.abort(new Error('Pull deadline expired'))
-      await vi.waitFor(() =>
-        expect(relay.answerStatus(SERVER.environmentId)?.syncError).toBe(
-          'Timed out waiting for orchestration.peerMailPull.'
-        )
-      )
-      canAnswer.resolve()
-      await vi.waitFor(() => expect(queued()).toEqual([]), { timeout: 5_000 })
+      const signal = await stalled.promise
+      expect((await show(dispatchId)).server.reachable).toBe(true)
+      await vi.advanceTimersToNextTimerAsync()
+      expect(signal?.reason).toMatchObject({ code: 'runtime_timeout' })
+      expect((await show(dispatchId)).server.reachable).toBe(false)
+      await vi.advanceTimersToNextTimerAsync()
+      await vi.waitFor(() => expect(queued()).toEqual([]))
+      expect(home.getMessageById(report.id)?.subject).toBe('done')
+      expect((await show(dispatchId)).server.reachable).toBe(true)
+    } finally {
+      relay.stop()
+    }
+  })
+
+  it('retries a pending pairing lookup and ignores its late answer', async () => {
+    vi.useFakeTimers()
+    const lookup = Promise.withResolvers<OrchestrationWorkerServer>()
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    const report = queueWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    let first = true
+    const { relay } = startRelay({
+      resolve: async () => {
+        if (!first) {
+          return SERVER
+        }
+        first = false
+        return lookup.promise
+      },
+      pull: async () => (queued().length > 0 ? page() : new Promise<never>(() => {}))
+    })
+    try {
+      relay.ensure()
+      await vi.advanceTimersToNextTimerAsync()
+      expect(relay.answerStatus(SERVER.environmentId)?.unreachableSince).toEqual(expect.any(Number))
+      await vi.advanceTimersToNextTimerAsync()
+      await vi.waitFor(() => expect(queued()).toEqual([]))
+      lookup.resolve({ ...SERVER, pairingRevision: 2 })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(getRemoteRunLink(home, link.conversation_id)?.state).toBe('open')
       expect(home.getMessageById(report.id)?.subject).toBe('done')
     } finally {
       relay.stop()
-      canAnswer.resolve()
-      timeout.mockRestore()
     }
+  })
+
+  it.each(['stop', 'replace the database'] as const)(
+    'ignores a late pull after %s',
+    async (action) => {
+      const response = Promise.withResolvers<unknown>()
+      const pulled = Promise.withResolvers<AbortSignal | undefined>()
+      const replacement = new OrchestrationDb(':memory:')
+      let active = home
+      const dispatchId = startOnServer(TASK, 'term_worker')
+      const report = queueWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+      const { relay } = startRelay({
+        readDb: () => active,
+        pull: async (signal) => {
+          pulled.resolve(signal)
+          return response.promise
+        }
+      })
+      try {
+        relay.ensure()
+        const signal = await pulled.promise
+        if (action === 'stop') {
+          relay.stop()
+        } else {
+          active = replacement
+          relay.ensure()
+        }
+        expect(signal?.aborted).toBe(true)
+        response.resolve(page())
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(home.getMessageById(report.id)).toBeUndefined()
+        expect(replacement.getMessageById(report.id)).toBeUndefined()
+        expect(queued().some((item) => item.message_id === report.id)).toBe(true)
+        expect(relay.answerStatus(SERVER.environmentId)).toBeUndefined()
+      } finally {
+        relay.stop()
+        replacement.close()
+      }
+    }
+  )
+
+  it('keeps a held item warning through a page of earlier duplicate items', () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    queueWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    const items = page().items
+    const held = items.at(-1)!
+    const importItem = (item: typeof held) =>
+      importRemoteOwnedItem(home, remoteServerPin(SERVER), item)
+    for (const item of items.slice(0, -1)) {
+      importItem(item)
+    }
+    const unreadable = { ...held, payload: 'invalid JSON' }
+    expect(() => importItem(unreadable)).toThrow('its payload is not JSON')
+    noteRemoteRunLinkError(
+      home,
+      link.conversation_id,
+      new Error('The next item could not be read.')
+    )
+    importItem(items[0]!)
+    expect(getRemoteRunLink(home, link.conversation_id)?.last_error).toBe(
+      'The next item could not be read.'
+    )
+    importItem(held)
+    expect(getRemoteRunLink(home, link.conversation_id)?.last_error).toBeNull()
   })
 
   it("delivers a follow-up's report although its Task exists only on the server", () => {

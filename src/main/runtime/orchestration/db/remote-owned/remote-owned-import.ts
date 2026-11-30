@@ -66,9 +66,6 @@ export function importRemoteOwnedItem(
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
     }
     if (item.sequence <= link.last_imported_sequence) {
-      if (link.state === 'open' && link.last_error !== null) {
-        advanceImportPosition(db, link, link.last_imported_sequence)
-      }
       return undefined
     }
     advanceImportPosition(db, link, item.sequence)

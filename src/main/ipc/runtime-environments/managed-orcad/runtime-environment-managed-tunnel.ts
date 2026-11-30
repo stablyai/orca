@@ -48,6 +48,7 @@ import { broadcastSshState } from '../../ssh/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../ssh/ssh-managed-port-forward-restore'
 import { recipeVmWakeIntentFor } from '../../../../shared/remote-runtime/recipe-vm-wake'
 import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 
 /** `wslStart: 'never'` serves a WSL host only while it runs: a paired phone never boots a distro.
  *  `recipeVmHoldMs` bounds how long an open of a sleeping recipe VM workspace is held.
@@ -81,6 +82,7 @@ export async function prepareManagedRuntimeRequest(
   signal?: AbortSignal
 ): Promise<PreparedManagedRuntimeRequest> {
   const environment = await resolveEnvironment(userDataPath, selector)
+  throwIfSignalAborted(signal)
   // Enforce the WSL gate for calls, subscriptions and status probes.
   assertWslHostReachable(environment)
   const vm = await prepareRecipeVm(
@@ -90,6 +92,7 @@ export async function prepareManagedRuntimeRequest(
     preparation?.recipeVmHoldMs,
     signal
   )
+  throwIfSignalAborted(signal)
   const host = classifyRuntimeEnvironmentHost(environment)
   switch (host.kind) {
     case 'wsl':
@@ -102,10 +105,12 @@ export async function prepareManagedRuntimeRequest(
       break
     case 'network':
     case 'ssh':
-      await prepareNetworkServerForCall(userDataPath, environment)
+      await prepareNetworkServerForCall(userDataPath, environment, signal)
       break
   }
+  throwIfSignalAborted(signal)
   const prepared = await resolveEnvironment(userDataPath, environment.id)
+  throwIfSignalAborted(signal)
   return {
     environment: prepared,
     before: environment,
@@ -125,9 +130,11 @@ type PreparedManagedRuntimeRequest = {
 export async function requireWslHostWithoutStart(
   userDataPath: string,
   selector: string,
-  preparation: ManagedRuntimeCallPreparation
+  preparation: ManagedRuntimeCallPreparation,
+  signal?: AbortSignal
 ): Promise<void> {
   const environment = await resolveEnvironment(userDataPath, selector)
+  throwIfSignalAborted(signal)
   if (classifyRuntimeEnvironmentHost(environment).kind === 'wsl') {
     assertWslHostReachable(environment)
     await prepareWslHostForCall(environment, preparation)
@@ -168,12 +175,15 @@ async function prepareWslHostForCall(
 
 async function prepareNetworkServerForCall(
   userDataPath: string,
-  environment: KnownRuntimeEnvironment
+  environment: KnownRuntimeEnvironment,
+  signal?: AbortSignal
 ): Promise<void> {
   await ensureOrcadManagedTunnel(userDataPath, environment.id)
+  throwIfSignalAborted(signal)
   restoreForwardsOverTunnel(environment)
   // Calls must restart managed servers stopped by idle timeout, kill or host reboot.
   const serving = await verifyOrcadManagedServing(userDataPath, environment.id)
+  throwIfSignalAborted(signal)
   const crashLoop =
     serving.state === 'unverifiable' ? getManagedOrcadCrashLoopBrake().detail(environment.id) : null
   if (crashLoop) {
@@ -191,10 +201,12 @@ async function prepareNetworkServerForCall(
   if (isStoppedElsewhere(serving)) {
     // Await redeployment: another desktop can stop the server mid-session.
     if (await redeployStoppedManagedOrcad(environment.id, createDeps)) {
+      throwIfSignalAborted(signal)
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId
       if (targetId) {
         await forgetLaunchSessionVerdictLazily(targetId)
       }
+      throwIfSignalAborted(signal)
       // Redeployment may change the server port behind the existing forward.
       await rebuildOrcadManagedTunnel(userDataPath, environment.id)
     }

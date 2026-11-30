@@ -12,11 +12,16 @@ import {
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-import'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
+import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 
 // Admissions running now, by message id, so two answers or two passes never admit one ask twice.
 const admitting = new Set<string>()
 
-async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Promise<void> {
+async function admit(
+  runtime: OrcaRuntimeService,
+  row: PairedServerAskRow,
+  signal?: AbortSignal
+): Promise<void> {
   const db = runtime.getOrchestrationDb()
   const parsed = ClientAskPayload.safeParse(safeJson(row.payload))
   // The pairing the ask came under, kept here: admitting needs no connection, and the answer goes
@@ -34,10 +39,16 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
     return
   }
   // Named as this computer's own catalog names it, never as the server says.
-  const serverName = await runtime
-    .resolveOrchestrationWorkerServer(row.environment_id)
-    .then((server) => toSafeDisplayLine(server.name))
-    .catch(() => '')
+  const serverName = await waitForPromiseWithSignal(
+    runtime
+      .resolveOrchestrationWorkerServer(row.environment_id)
+      .then((server) => toSafeDisplayLine(server.name))
+      .catch(() => ''),
+    signal
+  ).catch(() => '')
+  if (signal?.aborted || runtime.getOrchestrationDb() !== db) {
+    return
+  }
   try {
     const routed = await deliverPeerMailToBot(
       runtime,
@@ -53,14 +64,21 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       {
         environmentId: row.environment_id,
         serverName,
+        ...(signal ? { signal } : {}),
         alsoOnAdmitted: () => void dropPairedServerAsk(db, row.message_id)
       }
     )
+    if (signal?.aborted || runtime.getOrchestrationDb() !== db) {
+      return
+    }
     if (routed !== 'delivered') {
       // Only an agent's bot takes these; anything else is declined.
       decline()
     }
   } catch (error) {
+    if (signal?.aborted || runtime.getOrchestrationDb() !== db) {
+      return
+    }
     if (error instanceof OrchestrationError && error.code === 'delivery_in_progress') {
       return
     }
@@ -78,16 +96,20 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
  *  time per ask. */
 export async function admitPairedServerAsks(
   runtime: OrcaRuntimeService,
-  environmentId?: string
+  environmentId?: string,
+  signal?: AbortSignal
 ): Promise<void> {
   const db = runtime.getOrchestrationDb()
   for (const row of listPairedServerAsks(db, { state: 'admit', environmentId })) {
+    if (signal?.aborted || runtime.getOrchestrationDb() !== db) {
+      return
+    }
     if (admitting.has(row.message_id)) {
       continue
     }
     admitting.add(row.message_id)
     try {
-      await admit(runtime, row)
+      await admit(runtime, row, signal)
     } finally {
       admitting.delete(row.message_id)
     }

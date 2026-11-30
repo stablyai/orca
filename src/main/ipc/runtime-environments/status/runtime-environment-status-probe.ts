@@ -16,6 +16,10 @@ import {
 import { runtimeEnvironmentChangedFailure } from '../requests/runtime-environment-revision-guard'
 import { attachRemoteControlDiagnostics } from './runtime-environment-status-diagnostics'
 import { withTailscaleHintForResponse } from '../requests/runtime-environment-tailscale-response'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 
 export async function getRuntimeEnvironmentStatus(
   userDataPath: string,
@@ -25,7 +29,13 @@ export async function getRuntimeEnvironmentStatus(
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
   followRepair = true
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const signal = options?.signal
+  throwIfSignalAborted(signal)
+  const environment = await waitForPromiseWithSignal(
+    resolveEnvironment(userDataPath, selector),
+    signal
+  )
+  throwIfSignalAborted(signal)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return {
       id: 'status.get',
@@ -37,16 +47,21 @@ export async function getRuntimeEnvironmentStatus(
     }
   }
   const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
-  const response = await (
-    await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
-  ).refresh({
+  const owner = await waitForPromiseWithSignal(
+    getRuntimeEnvironmentStatusOwner(userDataPath, environment.id),
+    signal
+  )
+  throwIfSignalAborted(signal)
+  const response = await owner.refresh({
     timeoutMs,
     ...options
   })
+  throwIfSignalAborted(signal)
   // A retired request must not publish old status or borrow its replacement's diagnostics.
   if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {
     // Follow one repair started by this probe; the successor owner verifies the new pairing.
-    return followRepair && (await repairedSameServer(userDataPath, environment))
+    return followRepair &&
+      (await waitForPromiseWithSignal(repairedSameServer(userDataPath, environment), signal))
       ? getRuntimeEnvironmentStatus(userDataPath, environment.id, timeoutMs, options, false)
       : runtimeEnvironmentChangedFailure(environment, 'status.get')
   }

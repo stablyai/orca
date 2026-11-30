@@ -26,6 +26,7 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer, type RemoteOwnedRuntime } from './remote-owned-calls'
 import { REMOTE_SERVER_UNREACHABLE_CODES } from './remote-server-unreachable'
+import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 
 const STOP_TIMEOUT_MS = 60_000
 const CANCEL_TIMEOUT_MS = 120_000
@@ -51,17 +52,25 @@ export function serverAnswered(error: unknown): boolean {
 /** The server answers for that link's work only under the pairing it was made with; a re-pair ends it. */
 async function closeOnPairingChange(
   runtime: RemoteOwnedRuntime,
+  db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  error: unknown
+  error: unknown,
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (
     error instanceof OrchestrationError &&
     (error.code === 'server_pairing_changed' || error.code === 'runtime_environment_changed')
   ) {
-    const now = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+    const now = await waitForPromiseWithSignal(
+      runtime.resolveOrchestrationWorkerServer(link.environment_id),
+      signal
+    )
+    if (signal?.aborted || runtime.getOrchestrationDb() !== db) {
+      return false
+    }
     if (!remoteRunLinkPinMatches(link, remoteServerPin(now))) {
       closeRemoteRunLink(
-        runtime.getOrchestrationDb(),
+        db,
         link.conversation_id,
         `The pairing with ${now.name} was re-made.`,
         (handle, type) => runtime.notifyMessageArrived(handle, type)
@@ -99,7 +108,8 @@ export function isRemoteStopProof(receipt: unknown): boolean {
 export async function sendOwedRemoteStop(
   runtime: RemoteOwnedRuntime,
   record: RemoteDispatchRow,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  signal?: AbortSignal
 ): Promise<unknown> {
   const db = runtime.getOrchestrationDb()
   const link = getRemoteRunLink(db, record.conversation_id)
@@ -112,12 +122,16 @@ export async function sendOwedRemoteStop(
       params: { dispatch: record.dispatch_id },
       timeoutMs: STOP_TIMEOUT_MS,
       requestId: remoteStopKey(record),
-      whileLink: ['open']
+      whileLink: ['open'],
+      signal
     })
+    if (signal?.aborted || runtime.getOrchestrationDb() !== db) {
+      return undefined
+    }
     if (isRemoteStopProof(receipt)) {
-      settleRemoteDispatchStop(runtime.getOrchestrationDb(), record.dispatch_id, record.stop_count)
+      settleRemoteDispatchStop(db, record.dispatch_id, record.stop_count)
     } else {
-      deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
+      deferRemoteDispatchStop(db, record, {
         answered: true,
         error: 'The server has not proven the stop yet.',
         retryAt: remoteResendRetryAt(record.stop_retries, now())
@@ -125,8 +139,15 @@ export async function sendOwedRemoteStop(
     }
     return receipt
   } catch (error) {
-    if (!(await closeOnPairingChange(runtime, link, error))) {
-      deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
+    if (signal?.aborted || runtime.getOrchestrationDb() !== db) {
+      throw error
+    }
+    if (
+      !(await closeOnPairingChange(runtime, db, link, error, signal)) &&
+      !signal?.aborted &&
+      runtime.getOrchestrationDb() === db
+    ) {
+      deferRemoteDispatchStop(db, record, {
         answered: serverAnswered(error),
         error: error instanceof Error ? error.message : String(error),
         retryAt: remoteResendRetryAt(record.stop_retries, now())
@@ -143,15 +164,19 @@ export async function sendOwedRemoteStop(
 export async function sendOwedRemoteRunCancel(
   runtime: RemoteOwnedRuntime,
   link: RemoteRunLinkRow,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  signal?: AbortSignal
 ): Promise<void> {
   if (!link.cancel_key) {
     return
   }
+  const db = runtime.getOrchestrationDb()
   const settle = (update: { closed: boolean; answered: boolean; error: string | null }): void => {
-    runtime
-      .getOrchestrationDb()
-      .db.prepare(
+    if (signal?.aborted || runtime.getOrchestrationDb() !== db) {
+      return
+    }
+    db.db
+      .prepare(
         `UPDATE remote_run_links SET
            state = CASE WHEN ? THEN 'closed' ELSE state END,
            cancel_attempt = CASE WHEN ? THEN cancel_attempt + 1 ELSE cancel_attempt END,
@@ -178,7 +203,8 @@ export async function sendOwedRemoteRunCancel(
         params: {},
         timeoutMs: CANCEL_TIMEOUT_MS,
         requestId: `${link.cancel_key}.${link.cancel_attempt}`,
-        whileLink: ['cancel_owed']
+        whileLink: ['cancel_owed'],
+        signal
       })
     )
     settle({
@@ -188,7 +214,11 @@ export async function sendOwedRemoteRunCancel(
         answer.remaining === 0 ? null : `${answer.remaining} workers there are not proven stopped.`
     })
   } catch (error) {
-    if (await closeOnPairingChange(runtime, link, error)) {
+    if (
+      signal?.aborted ||
+      runtime.getOrchestrationDb() !== db ||
+      (await closeOnPairingChange(runtime, db, link, error, signal))
+    ) {
       return
     }
     settle({
@@ -204,17 +234,20 @@ export async function resendOwedRemoteActions(
   runtime: RemoteOwnedRuntime,
   db: OrchestrationDb,
   environmentId: string,
-  options: { now?: () => number } = {}
+  options: { now?: () => number; signal?: AbortSignal } = {}
 ): Promise<void> {
   const now = options.now ?? Date.now
+  const signal = options.signal
   const due = (retryAt: number | null) => retryAt === null || retryAt <= now()
   const actions: (() => Promise<unknown>)[] = [
     ...listOwedRemoteStops(db, environmentId, now()).map(
-      (record) => () => sendOwedRemoteStop(runtime, record, now)
+      (record) => () => sendOwedRemoteStop(runtime, record, now, signal)
     ),
     ...listOwedRemoteRunCancels(db, environmentId)
       .filter((link) => due(link.cancel_retry_at))
-      .map((link) => () => sendOwedRemoteRunCancel(runtime, link, now))
+      .map((link) => () => sendOwedRemoteRunCancel(runtime, link, now, signal))
   ]
-  await mapWithConcurrency(actions, RESEND_CONCURRENCY, (action) => action().catch(() => undefined))
+  await mapWithConcurrency(actions, RESEND_CONCURRENCY, async (action) =>
+    signal?.aborted ? undefined : action().catch(() => undefined)
+  )
 }

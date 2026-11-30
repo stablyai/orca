@@ -157,7 +157,8 @@ export class RuntimeOrchestrationFederation {
       undefined,
       timeoutMs,
       undefined,
-      internal?.expectedEnvironmentPairingRevision
+      internal?.expectedEnvironmentPairingRevision,
+      internal?.signal ? { signal: internal.signal } : undefined
     )
     if (statusResponse.ok === false) {
       throw new UnsentRequestError(

@@ -6,6 +6,7 @@ import {
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import { runtimeEnvironmentRevisionFailure } from './runtime-environment-revision-guard'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 
 type Expected = { pairingRevision: number | undefined; runtimeId: string | undefined }
 
@@ -28,8 +29,10 @@ export async function prepareFencedRuntimeRequest(
   | { failure: null; environment: KnownRuntimeEnvironment; expected: Expected }
 > {
   // A stale caller is refused before its request can wake (and re-pair) a VM.
+  const environment = await resolveEnvironment(userDataPath, environmentId)
+  throwIfSignalAborted(signal)
   const stale = runtimeEnvironmentRevisionFailure(
-    await resolveEnvironment(userDataPath, environmentId),
+    environment,
     expected.pairingRevision,
     method,
     expected.runtimeId
@@ -44,11 +47,12 @@ export async function prepareFencedRuntimeRequest(
     method,
     signal
   )
-  const { environment, wokenPairingRevision: woken } = prepared
+  throwIfSignalAborted(signal)
+  const { environment: current, wokenPairingRevision: woken } = prepared
   const failure =
     woken === null
       ? runtimeEnvironmentRevisionFailure(
-          environment,
+          current,
           expected.pairingRevision,
           method,
           expected.runtimeId
@@ -60,13 +64,13 @@ export async function prepareFencedRuntimeRequest(
           expected.runtimeId
         ) ??
         // Past its own wake, the request is held to exactly the pairing that wake made.
-        runtimeEnvironmentRevisionFailure(environment, woken, method))
+        runtimeEnvironmentRevisionFailure(current, woken, method))
   if (failure) {
     return { failure }
   }
   return {
     failure: null,
-    environment,
+    environment: current,
     expected:
       woken === null
         ? expected

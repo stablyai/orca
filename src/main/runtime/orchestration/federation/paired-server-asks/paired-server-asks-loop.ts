@@ -34,6 +34,10 @@ import {
   type PulledItem
 } from './paired-server-ask-import'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
 
 const Answered = lazyZodSchema(() =>
   z.object({ clientAsks: z.object({ seenAs: z.string() }).optional() })
@@ -42,6 +46,7 @@ const Answered = lazyZodSchema(() =>
 // The servers each runtime's loops take asks from now, so a queued reply knows where to go.
 const activeByRuntime = new WeakMap<object, Map<string, PairedServerAsks>>()
 const watchedDatabases = new WeakSet<object>()
+const ANNOUNCE_TIMEOUT_MS = 15_000
 
 function activeOf(runtime: OrcaRuntimeService): Map<string, PairedServerAsks> {
   const active = activeByRuntime.get(runtime) ?? new Map<string, PairedServerAsks>()
@@ -50,9 +55,16 @@ function activeOf(runtime: OrcaRuntimeService): Map<string, PairedServerAsks> {
 }
 
 async function pairedEnvironments(
-  transport: OrchestrationEnvironmentTransport | null
+  transport: OrchestrationEnvironmentTransport | null,
+  signal: AbortSignal
 ): Promise<ReadonlySet<string> | null> {
-  const listed = await transport?.list?.().catch(() => undefined)
+  const pending = transport?.list?.()
+  const listed =
+    pending &&
+    (await waitForPromiseWithSignal(
+      pending.catch(() => undefined),
+      signal
+    ))
   return listed ? new Set(listed.map((entry) => entry.environmentId)) : null
 }
 
@@ -78,8 +90,11 @@ export async function refreshPairedServerAsks(
   runtime: OrcaRuntimeService,
   holder: PairedServerAsksHolder,
   server: OrchestrationWorkerServer,
-  transport: OrchestrationEnvironmentTransport | null
+  transport: OrchestrationEnvironmentTransport | null,
+  signal: AbortSignal,
+  lifetime: AbortSignal
 ): Promise<void> {
+  throwIfSignalAborted(signal)
   const pairing = peerMailPairing(server)
   const known = supportKey(pairing, knownServerAsksSupport(runtime, server))
   if (!holder.asksStale && known !== undefined && known === holder.asksFrom) {
@@ -95,39 +110,43 @@ export async function refreshPairedServerAsks(
     !holder.forceOnce &&
     !pairedServerAsksWanted(holder.db, server.environmentId)
   ) {
-    void readServerAsksSupport(runtime, server).catch(() => undefined)
+    void readServerAsksSupport(runtime, server, { signal: lifetime }).catch(() => undefined)
     return
   }
   const next = await pairedServerAsksFor(runtime, holder.db, server.environmentId, {
     server,
-    fresh: holder.asksStale
+    fresh: holder.asksStale,
+    signal
   }).catch(() => undefined)
+  throwIfSignalAborted(signal)
   if (next === undefined) {
     // Unread: the next pull tries again.
     return
   }
-  holder.asksStale = false
-  holder.asksFrom = supportKey(pairing, knownServerAsksSupport(runtime, server))
   const same =
     next && holder.asks?.pairing === next.pairing && holder.asks.serverKey === next.serverKey
+  const paired = next && !same ? await pairedEnvironments(transport, signal) : null
+  throwIfSignalAborted(signal)
+  holder.asksStale = false
+  holder.asksFrom = supportKey(pairing, knownServerAsksSupport(runtime, server))
   if (same) {
     return
   }
   endPairedServerAsks(runtime, holder.asks)
   holder.asks = next
   if (next) {
-    await beginPairedServerAsks(runtime, holder.db, next, transport)
+    beginPairedServerAsks(runtime, holder.db, next, paired)
   }
 }
 
-async function beginPairedServerAsks(
+function beginPairedServerAsks(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   asks: PairedServerAsks,
-  transport: OrchestrationEnvironmentTransport | null
-): Promise<void> {
+  paired: ReadonlySet<string> | null
+): void {
   activeOf(runtime).set(asks.environmentId, asks)
-  const paired = await pairedEnvironments(transport)
+  activeLifetimes.set(asks, new AbortController())
   if (paired) {
     followServerRoute(db, asks, paired)
   }
@@ -135,12 +154,18 @@ async function beginPairedServerAsks(
     watchedDatabases.add(db.db)
     // A reply or notice queued here goes back now, not after the pull's long wait.
     onPeerMailQueued(db.db, () => {
-      for (const active of activeOf(runtime).values()) {
-        void flushPairedServerReturns(runtime, active)
+      const activeSessions = activeOf(runtime)
+      if (activeSessions.size === 0 || runtime.getOrchestrationDb() !== db) {
+        return
+      }
+      for (const active of activeSessions.values()) {
+        void flushPairedServerReturns(runtime, active, activeLifetimes.get(active)?.signal)
       }
     })
   }
 }
+
+const activeLifetimes = new WeakMap<PairedServerAsks, AbortController>()
 
 /** The loop stops taking asks under this session: the server hears it, so sends there fail as
  *  offline at once rather than when its pull times out. */
@@ -150,6 +175,7 @@ export function endPairedServerAsks(
 ): void {
   if (asks && activeOf(runtime).get(asks.environmentId) === asks) {
     activeOf(runtime).delete(asks.environmentId)
+    activeLifetimes.get(asks)?.abort()
     void leavePairedServer(runtime, asks)
   }
 }
@@ -197,8 +223,9 @@ export function afterPairedServerPull(
   asks: PairedServerAsks | null | undefined
 ): void {
   if (asks) {
-    void admitPairedServerAsks(runtime, asks.environmentId)
-    void flushPairedServerReturns(runtime, asks)
+    const lifetime = activeLifetimes.get(asks)?.signal
+    void admitPairedServerAsks(runtime, asks.environmentId, lifetime)
+    void flushPairedServerReturns(runtime, asks, lifetime)
   }
 }
 
@@ -209,20 +236,25 @@ export function admitPairedServerAsksNow(runtime: OrcaRuntimeService, environmen
 
 /** At startup, and when a pairing is verified: a capable server this computer hasn't announced
  *  itself to under its current pairing gets one pull, so the server can end the pairing it replaced. */
-export async function announcePairedServers(
+async function announcePairedServers(
   runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
   transport: OrchestrationEnvironmentTransport | null,
   pullOnce: (environmentId: string) => void,
+  lifetime: AbortSignal,
   only?: string
 ): Promise<void> {
-  const paired = await pairedEnvironments(transport)
-  const db = runtime.getOrchestrationDb()
+  const paired = await pairedEnvironments(transport, announcementSignal(lifetime)).catch(() => null)
   for (const environmentId of only ? [only] : [...(paired ?? [])]) {
+    if (lifetime.aborted) {
+      return
+    }
     // A server that just turned verified may have restarted on a new version: read it again.
-    const asks = await pairedServerAsksFor(runtime, db, environmentId, { fresh: !!only }).catch(
-      () => null
-    )
-    if (!asks) {
+    const asks = await pairedServerAsksFor(runtime, db, environmentId, {
+      fresh: !!only,
+      signal: announcementSignal(lifetime)
+    }).catch(() => null)
+    if (!asks || lifetime.aborted || runtime.getOrchestrationDb() !== db) {
       continue
     }
     if (paired) {
@@ -234,20 +266,30 @@ export async function announcePairedServers(
   }
 }
 
+function announcementSignal(lifetime: AbortSignal): AbortSignal {
+  return AbortSignal.any([lifetime, AbortSignal.timeout(ANNOUNCE_TIMEOUT_MS)])
+}
+
 /** Announces at once, and again for each pairing that is verified later, until unsubscribed. */
 export function watchPairedServers(
   runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
   transport: OrchestrationEnvironmentTransport,
   pullOnce: (environmentId: string) => void
 ): () => void {
+  const lifetime = new AbortController()
+  const announce = (id?: string) =>
+    void announcePairedServers(runtime, db, transport, pullOnce, lifetime.signal, id).catch(
+      (error) => console.warn('[orchestration] Announcing paired servers failed:', error)
+    )
   // Approved before a restart: admitted now, not at the server's next answer.
-  void admitPairedServerAsks(runtime)
-  void announcePairedServers(runtime, transport, pullOnce)
-  return (
-    transport.onEnvironmentVerified?.(
-      (environmentId) => void announcePairedServers(runtime, transport, pullOnce, environmentId)
-    ) ?? (() => {})
-  )
+  void admitPairedServerAsks(runtime, undefined, lifetime.signal)
+  announce()
+  const unwatch = transport.onEnvironmentVerified?.(announce)
+  return () => {
+    lifetime.abort()
+    unwatch?.()
+  }
 }
 
 /** Imports an item a server that sends this computer asks queued for it; false for any other item. */
@@ -255,12 +297,13 @@ export async function importAsk(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   asks: PairedServerAsks | null | undefined,
-  item: PulledItem
+  item: PulledItem,
+  signal: AbortSignal
 ): Promise<boolean> {
   if (!asks || !PAIRED_SERVER_ITEM_KINDS.has(item.kind ?? '')) {
     return false
   }
-  await importPairedServerItem(runtime, db, asks, item)
+  await importPairedServerItem(runtime, db, asks, item, signal)
   return true
 }
 
@@ -285,12 +328,16 @@ export async function leavePairedServer(
   runtime: OrcaRuntimeService,
   asks: PairedServerAsks
 ): Promise<void> {
-  await runtime
-    .callOrchestrationWorkerServer(
+  const signal = AbortSignal.timeout(LEAVE_TIMEOUT_MS)
+  await waitForPromiseWithSignal(
+    runtime.callOrchestrationWorkerServer(
       asks.environmentId,
       'orchestration.peerMailPull',
       { waitMs: 0, clientAsks: { ...asks.wire, leave: true } },
-      LEAVE_TIMEOUT_MS
-    )
-    .catch(() => undefined)
+      LEAVE_TIMEOUT_MS,
+      undefined,
+      { signal }
+    ),
+    signal
+  ).catch(() => undefined)
 }

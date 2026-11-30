@@ -5,6 +5,10 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routing'
 import { prepareSessionRecipient } from '../messaging/session-recipient'
 import { refuseLegacyAttachedRecipient } from '../messaging/legacy-attachment-recipient-refusal'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../../shared/concurrency/abort-signal-reason'
 
 const NOTHING_DELIVERED = { effectsApplied: false } as const
 
@@ -34,15 +38,22 @@ export async function storePeerMailForAgent<R>(
     admits?: (to: string) => boolean
     /** A reply coming home to this Orca's own asker keeps its routing. */
     keepLegacyAttachedRouting?: true
+    signal?: AbortSignal
   },
   landedAgain: () => R | null | Promise<R | null>,
   received?: (to: string, takenByWaiter: boolean) => R | Promise<R>
 ): Promise<R | null> {
   const db = runtime.getOrchestrationDb()
   const { to } = params
-  const terminalRecipient = await prepareSessionRecipient(runtime, to)
+  throwIfSignalAborted(params.signal)
+  const terminalRecipient = await waitForPromiseWithSignal(
+    prepareSessionRecipient(runtime, to),
+    params.signal
+  )
+  throwIfSignalAborted(params.signal)
   // Read again after the wait: a copy of this delivery may have landed meanwhile.
   const landed = await landedAgain()
+  throwIfSignalAborted(params.signal)
   if (landed) {
     return landed
   }

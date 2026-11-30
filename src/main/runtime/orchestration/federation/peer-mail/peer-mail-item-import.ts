@@ -11,6 +11,10 @@ import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import
 import { getRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
 import { storePeerReply } from './peer-reply-store'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
 
 export const PulledPeerMail = lazyZodSchema(() => z.object({ items: z.array(PeerMailItem) }))
 
@@ -19,10 +23,16 @@ export async function importPeerMailItem(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   environmentId: string,
-  item: z.infer<typeof PeerMailItem>
+  item: z.infer<typeof PeerMailItem>,
+  signal: AbortSignal
 ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
+  throwIfSignalAborted(signal)
   if (getRemoteRunLink(db, item.conversationId)) {
-    const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
+    const server = await waitForPromiseWithSignal(
+      runtime.resolveOrchestrationWorkerServer(environmentId),
+      signal
+    )
+    throwIfSignalAborted(signal)
     return importRemoteOwnedItem(db, remoteServerPin(server), item, {
       name: server.name,
       notify: (handle, type) => runtime.notifyMessageArrived(handle, type),

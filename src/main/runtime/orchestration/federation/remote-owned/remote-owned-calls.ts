@@ -3,6 +3,10 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
 import { pairedOrchestrationPeers, type OrchestrationWorkerServer } from '../environment-transport'
 import {
   closeRemoteRunLink,
@@ -36,10 +40,17 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     whileLink: readonly RemoteRunLinkRow['state'][]
+    signal?: AbortSignal
   }
 ): Promise<unknown> {
+  throwIfSignalAborted(call.signal)
   const db = runtime.getOrchestrationDb()
-  const server = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+  const resolveServer = () =>
+    waitForPromiseWithSignal(
+      runtime.resolveOrchestrationWorkerServer(link.environment_id),
+      call.signal
+    )
+  const server = await resolveServer()
   const pairingChanged = (now: OrchestrationWorkerServer): OrchestrationError =>
     new OrchestrationError(
       'server_pairing_changed',
@@ -47,6 +58,7 @@ export async function callRemoteOwnedServer(
       { effectsApplied: false, server: now.name }
     )
   const requireLink = (now: OrchestrationWorkerServer): void => {
+    throwIfSignalAborted(call.signal)
     if (runtime.getOrchestrationDb() !== db) {
       throw new OrchestrationError(
         'remote_link_closed',
@@ -80,7 +92,7 @@ export async function callRemoteOwnedServer(
     }
   }
   const prepareGuard: RuntimeRequestGuard = async (connection) => {
-    const now = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+    const now = await resolveServer()
     const generation = environmentStoreWriteCount()
     const peers = pairedOrchestrationPeers(
       connection.hostPublicKeyB64,
@@ -100,24 +112,28 @@ export async function callRemoteOwnedServer(
       return true
     }
   }
-  requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
-  return runtime.callOrchestrationWorkerServer(
-    link.environment_id,
-    call.method,
-    call.params,
-    call.timeoutMs,
-    {
-      ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName()
+  requireLink(await resolveServer())
+  return waitForPromiseWithSignal(
+    runtime.callOrchestrationWorkerServer(
+      link.environment_id,
+      call.method,
+      call.params,
+      call.timeoutMs,
+      {
+        ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
+        orchestrationPeerRun: {
+          runId: link.run_id,
+          conversationId: link.conversation_id,
+          label: runtime.readMachineName()
+        }
+      },
+      {
+        expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
+        ...(call.signal ? { signal: call.signal } : {}),
+        prepareGuard
       }
-    },
-    {
-      expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
-      prepareGuard
-    }
+    ),
+    call.signal
   )
 }
 

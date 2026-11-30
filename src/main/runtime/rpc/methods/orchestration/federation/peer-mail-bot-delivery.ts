@@ -7,6 +7,7 @@ import { botAddressReach } from '../messaging/bot-recipient'
 import { pairedLabelComputer } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { readPeerMailAskers } from './peer-mail-askers'
 import { agentMessageSenderName } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { throwIfSignalAborted } from '../../../../../../shared/concurrency/abort-signal-reason'
 
 // Deliveries being admitted on this Orca, by message id.
 const admitting = new Set<string>()
@@ -21,7 +22,12 @@ export async function deliverPeerMailToBot(
   senderSnapshot: string | undefined,
   /** Mail a server this Orca dials queued for it: its conversation names that server, and
    *  `alsoOnAdmitted` commits with the request's admission. */
-  pulled?: { environmentId: string; serverName: string; alsoOnAdmitted: () => void }
+  pulled?: {
+    environmentId: string
+    serverName: string
+    alsoOnAdmitted: () => void
+    signal?: AbortSignal
+  }
 ): Promise<'delivered' | { to: string; body?: string }> {
   const db = runtime.getOrchestrationDb()
   // The label is no party here, so the request reads as the owner's own.
@@ -41,6 +47,7 @@ export async function deliverPeerMailToBot(
   }
   db.assertPeerMailConversation(params.conversationId, peerFingerprint)
   const link = () => {
+    throwIfSignalAborted(pulled?.signal)
     db.linkPeerMailMessage({
       conversationId: params.conversationId,
       peerFingerprint,

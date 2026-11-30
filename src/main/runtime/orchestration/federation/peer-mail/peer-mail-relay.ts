@@ -1,24 +1,33 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import { federationRelayRetryDelayMs } from '../relay/federation-relay-scheduler'
 import { HeldPeerConversations } from './held-peer-conversations'
-import { importPeerMailItem, PulledPeerMail } from './peer-mail-item-import'
-import type { OrchestrationEnvironmentTransport } from '../environment-transport'
+import { PulledPeerMail } from './peer-mail-item-import'
+import { importPeerMailBatch } from './peer-mail-batch'
+import type {
+  OrchestrationEnvironmentTransport,
+  OrchestrationWorkerServer
+} from '../environment-transport'
 import { peerMailRelayEnvironments, peerMailRelayWants } from './peer-mail-relay-environments'
-import { dueRemoteResendsNow, noteRemoteRunLinkError } from '../../db/remote-owned/remote-run-links'
+import { dueRemoteResendsNow } from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
-import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
 import { retryRemoteAskNotices } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import {
-  isAbortSignalReason,
+  throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../../shared/concurrency/abort-signal-reason'
+import { delayUnlessAborted } from '../../../../../shared/concurrency/abort-aware-delay'
+import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
 
 // Under the relay edge's idle cutoff, so an idle pull ends by itself instead of being dropped.
 const PULL_WAIT_MS = 20_000
 const PULL_TIMEOUT_MS = PULL_WAIT_MS + 15_000
+const ACK_TIMEOUT_MS = 15_000
+const PREPARE_TIMEOUT_MS = 15_000
+const ATTEMPT_TIMEOUT_MS = PREPARE_TIMEOUT_MS + PULL_TIMEOUT_MS + ACK_TIMEOUT_MS
 
 /** What this Orca's pull loop last heard from a paired server; nothing until its first pull settles. */
 export type PeerServerAnswerStatus = {
@@ -32,7 +41,8 @@ export type PeerServerAnswerStatus = {
 
 // Named on a server that sends this computer asks; `forceOnce` pulls once with no reason, to announce.
 type Loop = asksLoop.PairedServerAsksHolder & {
-  stopped: boolean
+  lifetime: AbortController
+  serverName: string
   resending: boolean
   held: HeldPeerConversations
 }
@@ -44,6 +54,7 @@ export class PeerMailRelay {
   private readonly loops = new Map<string, Loop>()
   private readonly answers = new Map<string, PeerServerAnswerStatus>()
   private unwatch: (() => void) | null = null
+  private db: OrchestrationDb | undefined
 
   constructor(
     private readonly runtime: OrcaRuntimeService,
@@ -55,15 +66,19 @@ export class PeerMailRelay {
     if (!transport) {
       return
     }
-    this.unwatch ??= asksLoop.watchPairedServers(this.runtime, transport, (id) =>
+    const db = this.runtime.getOrchestrationDb()
+    if (this.db !== db) {
+      this.stop()
+      this.db = db
+    }
+    this.unwatch ??= asksLoop.watchPairedServers(this.runtime, db, transport, (id) =>
       this.ensure(id, { forceOnce: true })
     )
-    const db = this.runtime.getOrchestrationDb()
     for (const environmentId of targetEnvironmentId === undefined
       ? peerMailRelayEnvironments(db)
       : [targetEnvironmentId]) {
       const current = this.loops.get(environmentId)
-      if (current && !current.stopped && current.db === db) {
+      if (current) {
         // A running loop announces on its next pull, under what the server says now.
         current.forceOnce ||= options.forceOnce
         current.asksStale ||= options.forceOnce
@@ -71,7 +86,8 @@ export class PeerMailRelay {
       }
       const loop: Loop = {
         db,
-        stopped: false,
+        lifetime: new AbortController(),
+        serverName: environmentId,
         resending: false,
         held: new HeldPeerConversations(),
         forceOnce: options.forceOnce
@@ -89,16 +105,17 @@ export class PeerMailRelay {
     this.unwatch?.()
     this.unwatch = null
     for (const loop of this.loops.values()) {
-      loop.stopped = true
-      // Told now: a stopped loop's pull may wait out its full timeout first.
+      loop.lifetime.abort()
       asksLoop.endPairedServerAsks(this.runtime, loop.asks)
     }
     this.loops.clear()
+    this.answers.clear()
+    this.db = undefined
   }
 
   private isCurrent(environmentId: string, loop: Loop): boolean {
     return (
-      !loop.stopped &&
+      !loop.lifetime.signal.aborted &&
       this.loops.get(environmentId) === loop &&
       this.runtime.getOrchestrationDb() === loop.db
     )
@@ -106,15 +123,14 @@ export class PeerMailRelay {
 
   private async run(environmentId: string, loop: Loop): Promise<void> {
     let failures = 0
-    // Named while it is still paired, so a removal can say which server went.
-    const serverName = await remoteServerName(this.runtime, environmentId)
+    const lifetime = loop.lifetime.signal
     // Ends with its last reason to pull; a later conversation or link starts a new loop through ensure().
     while (
       this.isCurrent(environmentId, loop) &&
       (loop.forceOnce || peerMailRelayWants(loop.db, environmentId))
     ) {
       try {
-        await this.pullOnce(environmentId, loop)
+        const heldUntil = await this.attempt(environmentId, loop)
         if (!this.isCurrent(environmentId, loop)) {
           break
         }
@@ -132,23 +148,33 @@ export class PeerMailRelay {
           this.answers.set(environmentId, { answeredAt: status.answeredAt })
         }
         failures = 0
+        if (heldUntil > Date.now()) {
+          await delayUnlessAborted(heldUntil - Date.now(), lifetime)
+        }
       } catch (error) {
         if (!this.isCurrent(environmentId, loop)) {
           break
         }
         const syncError = error instanceof Error ? error.message || error.name : String(error)
-        this.answers.set(environmentId, { ...this.answers.get(environmentId), syncError })
+        const known = this.answers.get(environmentId)
+        this.answers.set(environmentId, {
+          ...known,
+          syncError,
+          ...(isRemoteServerUnreachable(error)
+            ? { unreachableSince: known?.unreachableSince ?? Date.now() }
+            : {})
+        })
         if (failures === 0) {
           console.warn(`[orchestration] Report sync from ${environmentId} failed:`, syncError)
         }
-        const removed = await this.isEnvironmentRemoved(environmentId)
+        const removed = await this.isEnvironmentRemoved(environmentId, lifetime)
         if (!this.isCurrent(environmentId, loop)) {
           break
         }
         if (removed) {
           // A removed server cannot answer for its Runs' work again; their Tasks here fail with why.
           try {
-            settleRemovedPairedServer(this.runtime, loop.db, environmentId, serverName)
+            settleRemovedPairedServer(this.runtime, loop.db, environmentId, loop.serverName)
           } catch (error) {
             console.warn(
               `[orchestration] Settling the Runs on removed server ${environmentId} failed:`,
@@ -158,9 +184,7 @@ export class PeerMailRelay {
           break
         }
         failures += 1
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, federationRelayRetryDelayMs(failures)).unref?.()
-        })
+        await delayUnlessAborted(federationRelayRetryDelayMs(failures), lifetime)
       }
     }
     asksLoop.endPairedServerAsks(this.runtime, loop.asks)
@@ -170,12 +194,15 @@ export class PeerMailRelay {
   }
 
   /** A store read error keeps the loop retrying rather than ending it. */
-  private async isEnvironmentRemoved(environmentId: string): Promise<boolean> {
+  private async isEnvironmentRemoved(
+    environmentId: string,
+    lifetime: AbortSignal
+  ): Promise<boolean> {
     try {
       return (
         (await waitForPromiseWithSignal(
           Promise.resolve(this.transport()?.hasEnvironment?.(environmentId)),
-          AbortSignal.timeout(PULL_TIMEOUT_MS)
+          AbortSignal.any([lifetime, AbortSignal.timeout(PREPARE_TIMEOUT_MS)])
         )) === false
       )
     } catch {
@@ -183,35 +210,53 @@ export class PeerMailRelay {
     }
   }
 
-  private async pullOnce(environmentId: string, loop: Loop): Promise<void> {
+  private async attempt(environmentId: string, loop: Loop): Promise<number> {
+    const deadline = new AbortController()
+    const signal = AbortSignal.any([loop.lifetime.signal, deadline.signal])
+    const timer = setTimeout(() => {
+      deadline.abort(
+        new RemoteRuntimeClientError('runtime_timeout', 'Timed out syncing worker reports.')
+      )
+    }, ATTEMPT_TIMEOUT_MS).unref()
+    try {
+      return await this.pullOnce(environmentId, loop, signal)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private async pullOnce(environmentId: string, loop: Loop, signal: AbortSignal): Promise<number> {
     // A re-pair is noticed here, not only by the next call through a link: its held Tasks fail now.
-    const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
+    const server = await waitForPromiseWithSignal(
+      this.runtime.resolveOrchestrationWorkerServer(environmentId),
+      signal
+    )
+    throwIfSignalAborted(signal)
+    loop.serverName = server.name
     settleRepairedServer(this.runtime, loop.db, server)
-    await asksLoop.refreshPairedServerAsks(this.runtime, loop, server, this.transport())
+    await asksLoop.refreshPairedServerAsks(
+      this.runtime,
+      loop,
+      server,
+      this.transport(),
+      signal,
+      loop.lifetime.signal
+    )
+    throwIfSignalAborted(signal)
     this.resendOwed(environmentId, loop)
     const { holdBack, waitMs } = loop.held.forPull(Date.now(), PULL_WAIT_MS)
     const response = await this.call(
-      environmentId,
+      server,
       'orchestration.peerMailPull',
       {
         waitMs,
         ...(holdBack.length > 0 ? { holdBack } : {}),
         ...asksLoop.pairedServerPullParams(this.runtime, loop.db, loop.asks)
       },
-      PULL_TIMEOUT_MS
-    ).catch((error: unknown) => {
-      if (isRemoteServerUnreachable(error) && this.isCurrent(environmentId, loop)) {
-        const known = this.answers.get(environmentId)
-        this.answers.set(environmentId, {
-          ...known,
-          unreachableSince: known?.unreachableSince ?? Date.now()
-        })
-      }
-      throw error
-    })
-    if (!this.isCurrent(environmentId, loop)) {
-      return
-    }
+      PULL_TIMEOUT_MS,
+      signal
+    )
+    throwIfSignalAborted(signal)
     this.answers.set(environmentId, {
       answeredAt: Date.now(),
       syncError: this.answers.get(environmentId)?.syncError
@@ -219,99 +264,49 @@ export class PeerMailRelay {
     asksLoop.notePairedServerAnswer(loop.db, loop.asks, response)
     const { items } = PulledPeerMail.parse(response)
     if (items.length === 0) {
-      return
+      return 0
     }
-    const through = new Map<string, number>()
-    const stuck = new Map<string, unknown>()
-    // One clock for the batch, and a held conversation stays skipped to its end: none of its later
-    // items is imported, so the ack never passes the item it is waiting to retry.
-    const now = Date.now()
-    const heldBack = new Set<string>()
-    let onlyHeldBack = true
-    for (const item of items) {
-      // An item that cannot be read holds back its own conversation only; the others keep moving.
-      if (stuck.has(item.conversationId) || heldBack.has(item.conversationId)) {
-        continue
-      }
-      if (loop.held.isWaiting(item.conversationId, now)) {
-        heldBack.add(item.conversationId)
-        continue
-      }
-      onlyHeldBack = false
-      try {
-        const stored = (await asksLoop.importAsk(this.runtime, loop.db, loop.asks, item))
-          ? undefined
-          : await importPeerMailItem(this.runtime, loop.db, environmentId, item)
-        // Wake before the ack: a replay after a failed ack finds the row stored and stays quiet.
-        if (stored) {
-          this.runtime.notifyMessageArrived(stored.to, stored.type)
-        }
-      } catch (error) {
-        stuck.set(item.conversationId, error)
-        loop.held.failed(item.conversationId, now)
-        noteRemoteRunLinkError(loop.db, item.conversationId, error)
-        continue
-      }
-      loop.held.read(item.conversationId)
-      through.set(
-        item.conversationId,
-        Math.max(through.get(item.conversationId) ?? 0, item.sequence)
-      )
-    }
-    if (through.size > 0) {
+    const { acknowledgments, skipped } = await importPeerMailBatch(
+      this.runtime,
+      loop.db,
+      environmentId,
+      items,
+      loop.held,
+      loop.asks,
+      signal
+    )
+    if (acknowledgments.length > 0) {
       await this.call(
-        environmentId,
+        server,
         'orchestration.peerMailAck',
-        {
-          acknowledgments: [...through].map(([conversationId, throughSequence]) => ({
-            conversationId,
-            throughSequence
-          }))
-        },
-        15_000
-      )
-    }
-    const [failure] = stuck.values()
-    if (failure !== undefined) {
-      console.warn(
-        `[orchestration] Holding back ${stuck.size} conversation(s) from ${environmentId}:`,
-        failure instanceof Error ? failure.message : failure
-      )
-    }
-    if (onlyHeldBack) {
-      // Only conversations still waiting came back (an older server, or past the cap): no hot re-pull.
-      await loop.held.untilFirstDue(heldBack, now, PULL_WAIT_MS)
-    }
-  }
-
-  private async call(
-    environmentId: string,
-    method: 'orchestration.peerMailPull' | 'orchestration.peerMailAck',
-    params: unknown,
-    timeoutMs: number
-  ): Promise<unknown> {
-    // The socket's deadline starts after request admission and preparation.
-    const signal = AbortSignal.timeout(timeoutMs)
-    try {
-      return await waitForPromiseWithSignal(
-        this.runtime.callOrchestrationWorkerServer(
-          environmentId,
-          method,
-          params,
-          timeoutMs,
-          undefined,
-          {
-            signal
-          }
-        ),
+        { acknowledgments },
+        ACK_TIMEOUT_MS,
         signal
       )
-    } catch (error) {
-      if (isAbortSignalReason(signal, error)) {
-        throw new Error(`Timed out waiting for ${method}.`, { cause: error })
-      }
-      throw error
     }
+    const now = Date.now()
+    return skipped ? now + loop.held.msUntilDue(skipped, now, PULL_WAIT_MS) : 0
+  }
+
+  private call(
+    server: OrchestrationWorkerServer,
+    method: 'orchestration.peerMailPull' | 'orchestration.peerMailAck',
+    params: unknown,
+    timeoutMs: number,
+    signal: AbortSignal
+  ): Promise<unknown> {
+    throwIfSignalAborted(signal)
+    return waitForPromiseWithSignal(
+      this.runtime.callOrchestrationWorkerServer(
+        server.environmentId,
+        method,
+        params,
+        timeoutMs,
+        undefined,
+        { signal, expectedEnvironmentPairingRevision: server.pairingRevision }
+      ),
+      signal
+    )
   }
 
   /** Stops and cancels owed to the server go out beside the pull, one batch at a time, so a slow answer never holds mail back. */
@@ -320,7 +315,9 @@ export class PeerMailRelay {
       return
     }
     loop.resending = true
-    void resendOwedRemoteActions(this.runtime, loop.db, environmentId)
+    void resendOwedRemoteActions(this.runtime, loop.db, environmentId, {
+      signal: loop.lifetime.signal
+    })
       .catch((error: unknown) => {
         console.warn(`[orchestration] Owed actions for ${environmentId} failed:`, error)
       })

@@ -66,9 +66,6 @@ export function shouldRouteCallBySupport(method: string, environmentId: string):
 }
 
 export function shouldRouteSubscriptionBySupport(method: string): boolean {
-  if (method === 'browser.screencast' || method === 'terminal.multiplex') {
-    return false
-  }
   return (
     method === 'runtime.clientEvents.subscribe' ||
     method === 'session.tabs.subscribe' ||
@@ -137,7 +134,7 @@ export function executeSupportRoutedCall(args: {
             args.responseTimeoutMs
           ),
     markUsed: (environmentId, response) => {
-      if (response.ok) {
+      if (response.ok && !args.signal?.aborted) {
         recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, {
           runtimeId: response._meta.runtimeId
         })
@@ -217,6 +214,7 @@ export async function routeRuntimeEnvironmentCallBySupport(args: {
 }): Promise<RuntimeRpcResponse<unknown>> {
   let environment = args.initialEnvironment
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    args.signal?.throwIfAborted()
     const revisionFailure = runtimeEnvironmentRevisionFailure(
       environment,
       args.expectedPairingRevision,

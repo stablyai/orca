@@ -10,6 +10,10 @@ import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../
 import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { peerMailPairing } from '../peer-mail/peer-mail-delivery'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import {
   getAnnouncedPairing,
@@ -48,7 +52,12 @@ type Runtime = Pick<
 /** What the server said it can do under one pairing: null when it can't send asks. */
 export type ServerAsksSupport = { serverInstallationId: string } | null
 
-type SupportRead = { pairing: string; read: Promise<ServerAsksSupport>; value?: ServerAsksSupport }
+type SupportRead = {
+  pairing: string
+  read: Promise<ServerAsksSupport>
+  value?: ServerAsksSupport
+  signal: AbortSignal
+}
 
 const pairingKey = (server: OrchestrationWorkerServer): string =>
   `${server.pairingRevision ?? ''}\0${peerMailPairing(server)}`
@@ -69,17 +78,26 @@ export function knownServerAsksSupport(
 export function readServerAsksSupport(
   runtime: Runtime,
   server: OrchestrationWorkerServer,
-  options: { fresh?: boolean } = {}
+  options: { fresh?: boolean; signal?: AbortSignal } = {}
 ): Promise<ServerAsksSupport> {
+  throwIfSignalAborted(options.signal)
   const known = supportByRuntime.get(runtime) ?? new Map<string, SupportRead>()
   supportByRuntime.set(runtime, known)
   const current = known.get(server.environmentId)
-  if (current && current.pairing === pairingKey(server) && !options.fresh) {
-    return current.read
+  if (
+    current &&
+    current.pairing === pairingKey(server) &&
+    !options.fresh &&
+    (current.value !== undefined || !current.signal.aborted)
+  ) {
+    return waitForPromiseWithSignal(current.read, options.signal)
   }
+  const timeout = AbortSignal.timeout(STATUS_TIMEOUT_MS)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   const entry: SupportRead = {
     pairing: pairingKey(server),
-    read: statusSupport(runtime, server)
+    read: waitForPromiseWithSignal(statusSupport(runtime, server, signal), signal),
+    signal
   }
   known.set(server.environmentId, entry)
   entry.read.then(
@@ -97,7 +115,8 @@ export function readServerAsksSupport(
 
 async function statusSupport(
   runtime: Runtime,
-  server: OrchestrationWorkerServer
+  server: OrchestrationWorkerServer,
+  signal: AbortSignal
 ): Promise<ServerAsksSupport> {
   const status = ServerStatus.safeParse(
     await runtime.callOrchestrationWorkerServer(
@@ -106,7 +125,7 @@ async function statusSupport(
       undefined,
       STATUS_TIMEOUT_MS,
       undefined,
-      { expectedEnvironmentPairingRevision: server.pairingRevision }
+      { expectedEnvironmentPairingRevision: server.pairingRevision, signal }
     )
   )
   const serverInstallationId = status.success ? status.data.hostDescriptor?.installationId : null
@@ -123,14 +142,21 @@ export async function pairedServerAsksFor(
   runtime: Runtime,
   db: OrchestrationDb,
   environmentId: string,
-  options: { fresh?: boolean; server?: OrchestrationWorkerServer } = {}
+  options: { fresh?: boolean; server?: OrchestrationWorkerServer; signal?: AbortSignal } = {}
 ): Promise<PairedServerAsks | null> {
+  throwIfSignalAborted(options.signal)
   const installationId = getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId
   if (!installationId) {
     return null
   }
-  const server = options.server ?? (await runtime.resolveOrchestrationWorkerServer(environmentId))
+  const server =
+    options.server ??
+    (await waitForPromiseWithSignal(
+      runtime.resolveOrchestrationWorkerServer(environmentId),
+      options.signal
+    ))
   const support = await readServerAsksSupport(runtime, server, options)
+  throwIfSignalAborted(options.signal)
   if (!support) {
     return null
   }

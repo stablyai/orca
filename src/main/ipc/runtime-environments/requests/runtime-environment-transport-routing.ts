@@ -28,6 +28,11 @@ import {
 import { shouldUseSharedControlEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-send'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
+import {
+  isAbortSignalReason,
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 
@@ -53,18 +58,27 @@ export async function callRuntimeEnvironment(
     wake?: boolean
   }
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  const signal = options?.signal
+  throwIfSignalAborted(signal)
+  const resolveTarget = () =>
+    waitForPromiseWithSignal(resolveEnvironment(userDataPath, selector), signal)
   if (method === 'status.get') {
     let statusOptions = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.
     if (options?.preparation) {
       const { preparation, ...rest } = options
-      await requireWslHostWithoutStart(userDataPath, selector, preparation)
+      await waitForPromiseWithSignal(
+        requireWslHostWithoutStart(userDataPath, selector, preparation, signal),
+        signal
+      )
       statusOptions = rest
     }
-    const environment = await resolveEnvironment(userDataPath, selector)
+    const environment = await resolveTarget()
+    throwIfSignalAborted(signal)
     if (options?.wake) {
-      await wakeIdleStoppedWslHost(environment.id)
+      await waitForPromiseWithSignal(wakeIdleStoppedWslHost(environment.id), signal)
     }
+    throwIfSignalAborted(signal)
     const failure = runtimeEnvironmentRevisionFailure(
       environment,
       expectedEnvironmentPairingRevision,
@@ -81,7 +95,7 @@ export async function callRuntimeEnvironment(
       )
     )
   }
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const environment = await resolveTarget()
   // Connect failures reject; retain the dispatched endpoint for hints because queued re-pairing can change it.
   let endpoint = getPreferredPairedRuntimeConnection(environment).endpoint
   try {
@@ -90,19 +104,24 @@ export async function callRuntimeEnvironment(
       method,
       () =>
         resumeAfterIdleStop(async () => {
-          const prepared = await prepareFencedRuntimeRequest(
-            userDataPath,
-            environment.id,
-            method,
-            options?.background || options?.wake
-              ? { ...options.preparation, background: options.background, wake: options.wake }
-              : options?.preparation,
-            {
-              pairingRevision: expectedEnvironmentPairingRevision,
-              runtimeId: options?.expectedEnvironmentRuntimeId
-            },
-            options?.signal
+          throwIfSignalAborted(signal)
+          const prepared = await waitForPromiseWithSignal(
+            prepareFencedRuntimeRequest(
+              userDataPath,
+              environment.id,
+              method,
+              options?.background || options?.wake
+                ? { ...options.preparation, background: options.background, wake: options.wake }
+                : options?.preparation,
+              {
+                pairingRevision: expectedEnvironmentPairingRevision,
+                runtimeId: options?.expectedEnvironmentRuntimeId
+              },
+              signal
+            ),
+            signal
           )
+          throwIfSignalAborted(signal)
           if (prepared.failure) {
             return prepared.failure
           }
@@ -126,6 +145,7 @@ export async function callRuntimeEnvironment(
               { ...call, envelope },
               expected.runtimeId
             )
+            throwIfSignalAborted(signal)
             markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
             return response
           }
@@ -142,19 +162,23 @@ export async function callRuntimeEnvironment(
               effectiveTimeoutMs,
               options?.signal
             )
+            throwIfSignalAborted(signal)
             markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
             return response
           }
           if (shouldRouteCallBySupport(method, currentEnvironment.id)) {
-            return executeSupportRoutedCall({
-              userDataPath,
-              environment: currentEnvironment,
-              ...call,
-              responseTimeoutMs: options?.responseTimeoutMs,
-              expectedPairingRevision: expected.pairingRevision,
-              expectedRuntimeId: expected.runtimeId,
-              envelope: sharedControlEnvelope
-            })
+            return waitForPromiseWithSignal(
+              executeSupportRoutedCall({
+                userDataPath,
+                environment: currentEnvironment,
+                ...call,
+                responseTimeoutMs: options?.responseTimeoutMs,
+                expectedPairingRevision: expected.pairingRevision,
+                expectedRuntimeId: expected.runtimeId,
+                envelope: sharedControlEnvelope
+              }),
+              signal
+            )
           }
           // One-shot startup/control RPCs keep repo hydration independent of stale terminal-control sockets.
           const response = await sendRemoteRuntimeRequestAbortable(
@@ -168,6 +192,7 @@ export async function callRuntimeEnvironment(
             options?.prepareRequest,
             options?.prepareGuard
           )
+          throwIfSignalAborted(signal)
           markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
           return response
         }, options?.wake === true),
@@ -175,7 +200,12 @@ export async function callRuntimeEnvironment(
       params
     )
   } catch (error) {
-    if (error instanceof Error && error.name !== 'AbortError') {
+    if (
+      error instanceof Error &&
+      !(error instanceof DOMException) &&
+      error.name !== 'AbortError' &&
+      !isAbortSignalReason(signal, error)
+    ) {
       error.message = withRuntimeUnreachableHint(environment, error.message, endpoint)
     }
     throw error
