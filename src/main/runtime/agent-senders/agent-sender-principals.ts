@@ -60,31 +60,35 @@ export async function prepareAgentSenderPrincipals(
   return {
     values: observation?.value ?? (db ? cached.values : []),
     current: () =>
-      observation === undefined ||
-      (deps.getDb() === db &&
-        deps.pairingGeneration() === observedPairing &&
-        observation.current &&
-        (!db || readAgentSenderGeneration(db, false).principals === generation))
+      deps.getDb() === db &&
+      deps.pairingGeneration() === observedPairing &&
+      (!observation || observation.current) &&
+      (!db || readAgentSenderGeneration(db, false).principals === generation)
   }
 }
 
-export async function prepareCurrentAgentSenderPrincipals(
+/** Runs preparation and consumes synchronously in the same turn once `prepared.current()` holds. */
+export async function withPreparedAgentSenderPrincipals<T>(
   deps: Dependencies,
   cached: {
     db: OrchestrationDb | null
     generation: string
     pairing: number
     values: AgentSenderPrincipal[]
-  }
-): Promise<{ values: AgentSenderPrincipal[] } | { error: unknown }> {
+  },
+  consume: (prepared: { values: AgentSenderPrincipal[] } | { error: unknown }) => T
+): Promise<T> {
+  let result: { values: AgentSenderPrincipal[] } | { error: unknown }
   try {
     for (;;) {
       const prepared = await prepareAgentSenderPrincipals(deps, cached)
       if (prepared.current()) {
-        return { values: prepared.values }
+        result = { values: prepared.values }
+        break
       }
     }
   } catch (error) {
-    return { error }
+    result = { error }
   }
+  return consume(result)
 }

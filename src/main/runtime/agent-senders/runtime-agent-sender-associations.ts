@@ -11,7 +11,7 @@ import type {
 } from '../../../shared/orchestration/mailbox/agent-sender-associations'
 import { readLiveAgentSenderPanes, type AgentSenderPane } from './agent-sender-live-panes'
 import {
-  prepareCurrentAgentSenderPrincipals,
+  withPreparedAgentSenderPrincipals,
   type AgentSenderPrincipal
 } from './agent-sender-principals'
 import { readAgentSenderSessions } from './agent-sender-chat-sessions'
@@ -110,20 +110,23 @@ export class RuntimeAgentSenderAssociations {
     return result
   }
 
-  private async prepareAndConsume<T>(
+  private prepareAndConsume<T>(
     consume: () => T extends PromiseLike<unknown> ? never : T
   ): Promise<T> {
-    this.preparedPrincipals = await prepareCurrentAgentSenderPrincipals(this.deps, {
+    const cached = {
       db: this.database,
       generation: this.principalsRead,
       pairing: this.pairing,
       values: this.principals
-    })
-    try {
-      return consume()
-    } finally {
-      this.preparedPrincipals = undefined
     }
+    return withPreparedAgentSenderPrincipals(this.deps, cached, (prepared) => {
+      this.preparedPrincipals = prepared
+      try {
+        return consume()
+      } finally {
+        this.preparedPrincipals = undefined
+      }
+    })
   }
 
   /** Display bookkeeping: a failure preserves ordinary rows but withdraws unproved workers. */
@@ -152,11 +155,8 @@ export class RuntimeAgentSenderAssociations {
     this.build()
     return this.publisher.forGraph(base)
   }
-
-  buildForFrame(worktreeId: string): AgentSenderPublication {
-    return this.buildForFramePass()(worktreeId)
-  }
-
+  buildForFrame = (worktreeId: string): AgentSenderPublication =>
+    this.buildForFramePass()(worktreeId)
   buildForFramePass(): (worktreeId: string) => AgentSenderPublication {
     this.build()
     return (worktreeId) => this.publisher.frame(worktreeId)
