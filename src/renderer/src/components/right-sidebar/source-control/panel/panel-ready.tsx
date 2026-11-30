@@ -43,7 +43,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     handleRelinkSuppressedGitHubPR,
     handleSourceControlKeyDown,
     handleToggleSourceControlViewMode,
-    hasUncommittedEntries,
     hostedReview,
     isCreatePrIntentInFlight,
     isCreatingPr,
@@ -52,7 +51,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     prGenerating,
     isGitHistoryVisible,
     refreshBranchCompare,
-    repositoryHuge,
     resolveSplitTargetGroupId,
     selectedKeys,
     setBaseRefDialogOpen,
@@ -146,12 +144,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           onRefreshBranchCompare={panelActions.onRefreshBranchCompare}
           branchSummary={branchSummary}
           branchLineTotal={branchLineTotal}
-          reserveLineTotal={
-            branchSummary?.status === 'ready' &&
-            branchSummary.mergeBase !== null &&
-            !repositoryHuge &&
-            (hasUncommittedEntries || branchSummary.changedFiles > 0)
-          }
           compareBaseRef={compareBaseRef}
           headDisplay={gitIdentityDisplay}
           operationRow={

@@ -41,7 +41,6 @@ type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   headControl?: React.ReactNode
   headDisplay?: WorktreeGitIdentityDisplay | null
   branchLineTotal?: GitBranchLineTotal | null
-  reserveLineTotal?: boolean
   operationRow?: React.ReactNode
   /** Labeled Git Graph button; null where the context has no Git history (folders). */
   graphControl?: React.ReactNode
@@ -69,7 +68,6 @@ export function SourceControlHeaderToolbar({
   headDisplay = null,
   headControl,
   branchLineTotal,
-  reserveLineTotal,
   operationRow,
   graphControl,
   toolsInFileListHeader
@@ -105,7 +103,6 @@ export function SourceControlHeaderToolbar({
       headDisplay={headDisplay}
       headControl={headControl}
       branchLineTotal={branchLineTotal}
-      reserveLineTotal={reserveLineTotal}
       reviewControl={reviewControl}
       operationRow={operationRow}
       onRetry={onRefreshBranchCompare}

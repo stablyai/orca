@@ -32,6 +32,7 @@ type Scenario = {
   scope?: SourceControlChangeScope
   graphSupported?: boolean
   layout?: 'folderCard' | 'noGit'
+  clean?: boolean
   /** A paused rebase on this branch, which replaces the HEAD row. */
   rebasing?: string
 }
@@ -79,7 +80,7 @@ function summaryFor(scenario: Scenario): GitBranchCompareSummary {
     compareRef: scenario.branch ?? 'feature/settings-panel',
     headOid: 'h1',
     mergeBase: 'm1',
-    changedFiles: 34,
+    changedFiles: scenario.clean ? 0 : 34,
     commitsAhead: scenario.ahead ?? 0,
     commitsBehind: scenario.behind ?? 0
   }
@@ -99,6 +100,7 @@ function Panel(scenario: Scenario) {
   const [menuOpen, setMenuOpen] = useState(false)
   const isFolderCard = scenario.layout === 'folderCard'
   const hasGit = scenario.layout !== 'noGit'
+  const files = scenario.clean ? [] : FILES
   const branch = scenario.branch ?? 'feature/settings-panel'
   const headDisplay = hasGit
     ? getWorktreeGitIdentityDisplay(
@@ -117,7 +119,7 @@ function Panel(scenario: Scenario) {
     onChangeBaseRef: () => {},
     onRefreshBranchCompare: () => {},
     branchCompareRefreshDisabled: !hasGit,
-    diffCommentCount: hasGit ? 2 : 0,
+    diffCommentCount: hasGit && !scenario.clean ? 2 : 0,
     onExpandNotes: () => {},
     onOpenGitGraph: hasGit ? () => {} : undefined,
     gitGraphDisabled: graphSupport.support !== true
@@ -130,17 +132,17 @@ function Panel(scenario: Scenario) {
   }
   const review = hasGit && scenario.review === undefined ? 'create' : scenario.review
   const model = {
-    branchEntries: FILES.map((entry) => ({ ...entry, added: 40, removed: 4 })),
+    branchEntries: files.map((entry) => ({ ...entry, added: 40, removed: 4 })),
     branchLineTotal,
     branchSummary: summary,
     changeScope,
     changeScopeMenuOpen: menuOpen,
     commitScopeFiles:
       changeScope.kind === 'commit'
-        ? { commitId: changeScope.commit.id, status: 'ready', entries: FILES }
+        ? { commitId: changeScope.commit.id, status: 'ready', entries: files }
         : null,
     compareBaseRef: 'origin/main',
-    entries: FILES.map((entry) => ({ ...entry, added: 12, removed: 3 })),
+    entries: files.map((entry) => ({ ...entry, added: 12, removed: 3 })),
     gitHistoryContextKey: 'fixture-history',
     gitHistoryState: { status: 'ready', result: null },
     openAllDiffs: () => {},
@@ -221,7 +223,7 @@ function Panel(scenario: Scenario) {
       />
       {hasGit ? (
         <div className="pt-1">
-          <FixtureCommitComposer />
+          <FixtureCommitComposer hasChanges={files.length > 0} />
           <div className="border-t border-border">
             <SourceControlChangeScopeBar
               {...props}
@@ -237,7 +239,7 @@ function Panel(scenario: Scenario) {
               }
             />
           </div>
-          {FILES.map((entry) => (
+          {files.map((entry) => (
             <UncommittedEntryRow
               key={entry.path}
               entryKey={entry.path}
@@ -258,7 +260,7 @@ function Panel(scenario: Scenario) {
     </div>
   )
   return isFolderCard ? (
-    <FixtureFolderCard changes={FILES.length}>{content}</FixtureFolderCard>
+    <FixtureFolderCard changes={files.length}>{content}</FixtureFolderCard>
   ) : (
     content
   )
@@ -337,7 +339,7 @@ export const compareFailed = defineFixture({
 })
 export const nothingToShow = defineFixture({
   width: panelWidth(264),
-  render: () => <Panel lines={null} />
+  render: () => <Panel clean lines={null} review={null} />
 })
 export const creatingPr = defineFixture({
   width: panelWidth(240),

@@ -59,7 +59,6 @@ export function SourceControlBranchContextRow({
   headDisplay = null,
   headControl,
   branchLineTotal,
-  reserveLineTotal = false,
   reviewControl,
   operationRow = null,
   onRetry
@@ -69,7 +68,6 @@ export function SourceControlBranchContextRow({
   headDisplay?: WorktreeGitIdentityDisplay | null
   headControl?: React.ReactNode
   branchLineTotal?: GitBranchLineTotal | null
-  reserveLineTotal?: boolean
   reviewControl?: React.ReactNode
   /** A paused rebase, merge, cherry-pick or revert; it replaces the HEAD row and status line. */
   operationRow?: React.ReactNode
@@ -118,7 +116,6 @@ export function SourceControlBranchContextRow({
     <ReadyStatusLine
       stats={buildSourceControlCompareBaseStats(summary, displayedBaseRef ?? '', t)}
       branchLineTotal={branchLineTotal}
-      reserveLineTotal={reserveLineTotal}
     />
   ) : null
 
@@ -161,16 +158,14 @@ export function SourceControlBranchContextRow({
 
 function ReadyStatusLine({
   stats,
-  branchLineTotal,
-  reserveLineTotal
+  branchLineTotal
 }: {
   stats: SourceControlBranchContextStat[]
   branchLineTotal: GitBranchLineTotal | null | undefined
-  reserveLineTotal: boolean
 }): React.JSX.Element | null {
   const hasLineTotal = (branchLineTotal?.added ?? 0) > 0 || (branchLineTotal?.removed ?? 0) > 0
-  const lineTotalPending = reserveLineTotal && !branchLineTotal
-  if (stats.length === 0 && !hasLineTotal && !lineTotalPending) {
+  // Up to date with nothing changed: hide the line rather than say so.
+  if (stats.length === 0 && !hasLineTotal) {
     return null
   }
   return (

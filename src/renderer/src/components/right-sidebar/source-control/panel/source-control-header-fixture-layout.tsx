@@ -66,11 +66,11 @@ export function FixtureFolderCard({ changes, children }: { changes: number; chil
   )
 }
 
-export function FixtureCommitComposer() {
+export function FixtureCommitComposer({ hasChanges }: { hasChanges: boolean }) {
   const inputs = {
     stagedCount: 0,
-    hasUnstagedChanges: true,
-    hasStageableChanges: true,
+    hasUnstagedChanges: hasChanges,
+    hasStageableChanges: hasChanges,
     hasPartiallyStagedChanges: false,
     hasMessage: false,
     hasUnresolvedConflicts: false,
