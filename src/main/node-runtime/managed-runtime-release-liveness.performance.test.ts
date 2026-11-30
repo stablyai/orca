@@ -1,9 +1,11 @@
 // Perf contract for STA-16273: every startup checks the releases it keeps, and every open terminal
 // records itself in each installed agent's release. Keeping them needs only which pids are alive,
 // so their records' contents (process identities) must not be read, whatever their number; nor for
-// releases kept until reboot because they predate recording. A record
+// releases kept until reboot because they predate recording. A terminal checked in every agent's
+// release has its identity read once. A record
 // whose write fails must leave nothing behind, or a full disk grows each release's folder per launch.
 import type * as FsPromises from 'node:fs/promises'
+import type * as ReleaseUsers from './managed-runtime-release-users'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +15,18 @@ import { RUNTIME_RELEASE_RECEIPT } from './managed-runtime-release'
 import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import { noteRuntimeReleaseUser, RELEASE_USERS_DIRECTORY } from './managed-runtime-release-users'
 
-const reads = vi.hoisted(() => ({ records: 0, failStagedWrites: false }))
+const reads = vi.hoisted(() => ({ records: 0, identities: 0, failStagedWrites: false }))
+
+vi.mock('./managed-runtime-release-users', async (original) => {
+  const users = await original<typeof ReleaseUsers>()
+  return {
+    ...users,
+    processStartIdentity: (pid: number, like?: string) => {
+      reads.identities += 1
+      return users.processStartIdentity(pid, like)
+    }
+  }
+})
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FsPromises>()
@@ -102,4 +115,18 @@ it.each([9, 90])('keeps %i pre-recording releases without reading a record', asy
   expect(await reclaimRuntimeReleases(root, ['current'])).toEqual([])
   expect(reads.records).toBe(0)
   expect((await readdir(root)).filter((name) => !name.startsWith('.')).length).toBe(count + 1)
+})
+
+it.each([9, 90])('reads one live terminal identity once across %i releases', async (count) => {
+  data = await mkdtemp(join(tmpdir(), 'orca-release-liveness-'))
+  const folders = Array.from({ length: count }, (_, index) => join(data!, String(index)))
+  for (const folder of folders) {
+    await mkdir(join(folder, RELEASE_USERS_DIRECTORY), { recursive: true })
+    await writeFile(join(folder, RELEASE_USERS_DIRECTORY, String(process.pid)), 'clock-tick:1')
+  }
+  reads.identities = 0
+
+  await runtimeReleasesUse(folders.slice(0, count / 2), { identity: true })
+  await runtimeReleasesUse(folders.slice(count / 2), { identity: true })
+  expect(reads.identities).toBeLessThanOrEqual(1)
 })

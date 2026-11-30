@@ -14,13 +14,34 @@ import {
   STAGED_RECORD
 } from './managed-runtime-release-users'
 
+// A terminal records itself in every agent's release, and each runtime's cleanup checks it, so one
+// read per pid serves them all for a minute. A stale answer only ever keeps a release: an exited
+// pid is dropped before this is asked, and a reused one reads as its recorder.
+const IDENTITY_REUSE_MS = 60_000
+let identities = new Map<string, Promise<string | null>>()
+let identitiesSince = 0
+
+function currentIdentity(record: LiveRecord): Promise<string | null> {
+  if (Date.now() - identitiesSince > IDENTITY_REUSE_MS) {
+    identities = new Map()
+    identitiesSince = Date.now()
+  }
+  const key = `${record.pid}:${record.identity.split(':')[0]}`
+  let read = identities.get(key)
+  if (!read) {
+    read = processStartIdentity(record.pid, record.identity)
+    identities.set(key, read)
+  }
+  return read
+}
+
 /** Whether the process at a recorded pid is the one that recorded it; null when unknown. */
 async function sameProcess(record: LiveRecord): Promise<boolean | null> {
   if (!record.identity) {
     return null
   }
   // An unreadable or malformed identity proves nothing either way.
-  const current = await processStartIdentity(record.pid, record.identity)
+  const current = await currentIdentity(record)
   if (current === null) {
     return processExists(record.pid) ? null : false
   }
