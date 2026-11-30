@@ -361,6 +361,23 @@ const mouseTap = (target: HTMLElement) =>
     target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
   })
 
+// A finger touching down or lifting, with the fingers still down after it (each on what it
+// touched), as a browser reports it.
+type Down = [identifier: number, on: Element]
+function finger(type: 'touchstart' | 'touchend', target: Element, id: number, down: Down[]) {
+  const touchOf = ([identifier, on]: Down) => new Touch({ identifier, target: on })
+  act(() => {
+    target.dispatchEvent(
+      new TouchEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        changedTouches: [touchOf([id, target])],
+        touches: down.map(touchOf)
+      })
+    )
+  })
+}
+
 // A keyboard hold whose release is lost: Space down on the key, then focus goes elsewhere.
 async function abandonSpaceHold(target: HTMLElement) {
   keyDown(target, ' ')
@@ -640,6 +657,53 @@ describe('a keyboard hold', () => {
     mouseUp(backspace)
     expect(await sendsOver(sent, 1000)).toBe(0)
   })
+
+  it.each(['its own lift', 'the next touch without it, its lift missed'] as const)(
+    "keeps a reset-ended touch hold through another finger's lift, until %s [touch contact]",
+    async (end) => {
+      const { sent } = renderBar('phoneBar', { repeating: true })
+      const backspace = key('Backspace')
+      const arrow = key('Arrow Up')
+      // A touch that takes ↑ over from a keyboard press leaves react-native-web listening on ↑.
+      keyDown(arrow, 'Enter')
+      finger('touchstart', arrow, 1, [[1, arrow]])
+      finger('touchend', arrow, 1, [])
+      keyUp(document.body, 'Enter')
+      // Past that press's own long-press timer, which react-native-web leaves running.
+      await holdFor(500)
+      keyDown(backspace, ' ')
+      await holdFor(100)
+      // Finger 1 holds ↑, the latest hold, when ⌫ loses focus and is reset.
+      finger('touchstart', arrow, 1, [[1, arrow]])
+      await holdFor(600)
+      act(() => outsideField().focus())
+      // Finger 2 taps elsewhere while finger 1 stays on ↑.
+      finger('touchstart', document.body, 2, [
+        [1, arrow],
+        [2, document.body]
+      ])
+      finger('touchend', document.body, 2, [[1, arrow]])
+      sent.length = 0
+      expect(await sendsOver(sent, 1000)).toBeGreaterThan(5)
+      expect(sent.every((bytes) => bytes === '\x1b[A')).toBe(true)
+      if (end === 'its own lift') {
+        finger('touchend', arrow, 1, [])
+      } else {
+        // Finger 1 came up where no event reached the page; finger 2's next touch shows it gone.
+        finger('touchstart', document.body, 2, [[2, document.body]])
+      }
+      expect(await sendsOver(sent, 1000)).toBe(0)
+      // react-native-web's touch tracking is page-wide: lift every finger, then send the mouse event
+      // a browser follows touches with, before it takes mouse presses again in later tests.
+      if (end !== 'its own lift') {
+        finger('touchend', document.body, 2, [[1, arrow]])
+        finger('touchend', arrow, 1, [])
+      }
+      act(() => {
+        document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+      })
+    }
+  )
 
   it('takes a touch tap on a key still held from the keyboard [touch drop]', async () => {
     const { sent } = renderBar('phoneBar', { repeating: true })

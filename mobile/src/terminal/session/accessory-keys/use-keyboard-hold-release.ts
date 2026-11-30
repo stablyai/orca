@@ -20,8 +20,43 @@ const repeatOwners = new WeakMap<() => void, { latest: number }>()
 // The releases this hook shows react-native-web, which no gesture may take for its own.
 const resetKeyups = new WeakSet<Event>()
 
-// A touch press lifts with any of these; a window blur ends it too.
-const TOUCH_LIFTS = ['touchend', 'touchcancel', 'mouseup', 'pointerup', 'pointercancel'] as const
+// What a touch press began with, as react-native-web numbers it: one finger, or the mouse.
+type Contact = { mouse: true } | { mouse: false; finger: number }
+// The touch and mouse events react-native-web presses with; a window blur ends a press too.
+const CONTACT_EVENTS = ['touchstart', 'touchend', 'touchcancel', 'mouseup', 'dragstart'] as const
+// react-native-web folds a finger's identifier like this before handing it to a press.
+const fingerOf = (identifier: number) => (identifier > 20 ? identifier % 20 : identifier)
+const isTouchEvent = (event: Event): event is TouchEvent =>
+  typeof TouchEvent !== 'undefined' && event instanceof TouchEvent
+
+function contactOf(event: GestureResponderEvent): Contact | undefined {
+  const native: unknown = event.nativeEvent
+  if (typeof native !== 'object' || native === null || !('type' in native)) {
+    return undefined
+  }
+  if (native.type === 'mousedown') {
+    return { mouse: true }
+  }
+  const identifier = 'identifier' in native ? native.identifier : undefined
+  return native.type === 'touchstart' && typeof identifier === 'number'
+    ? { mouse: false, finger: identifier }
+    : undefined
+}
+
+/** Whether this event ends the press `contact` began; another finger's lift does not. */
+function lifts(contact: Contact, event: Event): boolean {
+  if (event.type === 'blur') {
+    return true
+  }
+  if (contact.mouse) {
+    return event.type === 'mouseup' || event.type === 'dragstart'
+  }
+  // Mouse events after a finger's tap elsewhere are not this finger's lift.
+  return (
+    isTouchEvent(event) &&
+    !Array.from(event.touches).some((touch) => fingerOf(touch.identifier) === contact.finger)
+  )
+}
 
 const hasDom = () => typeof document !== 'undefined' && typeof window !== 'undefined'
 const isSpace = (key: string) => key === ' ' || key === 'Spacebar'
@@ -55,6 +90,7 @@ export function useKeyboardHoldRelease(
   disarm: (id: string) => void
 ) {
   const gesturesRef = useRef(new Map<string, Gesture>())
+  const contactsRef = useRef(new Map<string, Contact | undefined>())
   const liftWatchesRef = useRef(new Set<() => void>())
   const mountedRef = useRef(false)
   // Stable, so the ⌫ fit effect that depends on it runs only when ⌫ comes or goes.
@@ -107,26 +143,35 @@ export function useKeyboardHoldRelease(
     }
   }
   // That release can also end another key's live touch press, through the listener an earlier
-  // keyboard press left on it. Its finger lift then goes unheard, so its hold ends at that lift.
-  const stopAtTouchLift = () => {
+  // keyboard press left on it. react-native-web then ignores that press's own lift, so its hold
+  // ends when the finger (or mouse) it began with comes up: the next touch event without that
+  // finger, so even a lift this misses ends it at the next touch. Another finger's lift, or a
+  // newer hold, leaves it be. Removing the key or its row cancels the repeat anyway.
+  const stopAtContactLift = (contact: Contact | undefined) => {
+    if (!contact) {
+      stopRepeat()
+      return
+    }
     const claim = owner.latest
-    const lift = () => {
-      unwatch()
-      if (owner.latest === claim) {
+    const watch = (event: Event) => {
+      if (owner.latest !== claim) {
+        unwatch()
+      } else if (lifts(contact, event)) {
+        unwatch()
         stopRepeat()
       }
     }
     const unwatch = () => {
       liftWatchesRef.current.delete(unwatch)
-      for (const type of TOUCH_LIFTS) {
-        document.removeEventListener(type, lift, true)
+      for (const type of CONTACT_EVENTS) {
+        document.removeEventListener(type, watch, true)
       }
-      window.removeEventListener('blur', lift)
+      window.removeEventListener('blur', watch)
     }
-    for (const type of TOUCH_LIFTS) {
-      document.addEventListener(type, lift, true)
+    for (const type of CONTACT_EVENTS) {
+      document.addEventListener(type, watch, true)
     }
-    window.addEventListener('blur', lift)
+    window.addEventListener('blur', watch)
     liftWatchesRef.current.add(unwatch)
   }
   // Ends a press that react-native-web lost; the row's stale press was used up by the reset.
@@ -159,7 +204,7 @@ export function useKeyboardHoldRelease(
         // A touch press, even one a stale keyboard release ended.
         keyboardPresses.release(id)
         if (event instanceof Event && resetKeyups.has(event)) {
-          stopAtTouchLift()
+          stopAtContactLift(contactsRef.current.get(id))
         } else {
           stopRepeat()
         }
@@ -180,6 +225,7 @@ export function useKeyboardHoldRelease(
     pressIn: (id: string, event: GestureResponderEvent, forget: () => void) => {
       drop(id)
       if (event.type !== 'keydown') {
+        contactsRef.current.set(id, contactOf(event))
         return
       }
       owner.latest += 1
