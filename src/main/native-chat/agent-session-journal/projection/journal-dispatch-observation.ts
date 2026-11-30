@@ -8,9 +8,10 @@ export type AgentJournalDispatchObservation = {
 
 export async function latestJournalDispatchObservation(
   journal: { reads: { input: JournalInputReader } },
-  fence: number
+  fence: number,
+  signal?: AbortSignal
 ): Promise<AgentJournalDispatchObservation | null> {
-  const { submission } = await journal.reads.input({ kind: 'latest-submission', fence })
+  const { submission } = await journal.reads.input({ kind: 'latest-submission', fence }, signal)
   return submission
     ? { state: submission.dispatchState, recovered: submission.recovered === true }
     : null

@@ -19,6 +19,7 @@ export type StructuredAgentSessionStopWindDown = {
   feedbackId?: string
   noteFence?: () => number
   waitsForProvider: boolean
+  workerInterrupt?: true
   stoppedAt: number
   stopNote: AgentJournalItemIdentity
   stopNoteWrite?: Promise<void>
@@ -53,6 +54,9 @@ export async function endStoppedStructuredAgentSession(
     await windDown.stopNoteWrite?.catch(onError)
   } catch (error) {
     onError(error)
+    if (windDown.workerInterrupt) {
+      return
+    }
     if (windDown.outcome?.errors.length === 0) {
       windDown.outcome.errors.push(error)
     }
@@ -72,6 +76,7 @@ export async function endStoppedStructuredAgentSession(
   const writerStopped =
     outcome?.root === 'exited' || outcome?.deathEvidenceKind === 'kill-delivered'
   if (
+    !windDown.workerInterrupt &&
     outcome &&
     (outcome.errors.length > 0 ||
       outcome.pause === 'unconfirmed' ||

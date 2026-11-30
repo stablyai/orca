@@ -510,14 +510,14 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   expect(database.getTask(task.id)?.status).toBe('completed')
 })
 
-
-it.each(['settled', 'fallback', 'error', 'refused'] as const)(
+it.each(['settled', 'fallback', 'error', 'refused', 'guard-error'] as const)(
   'releases the resolved Run mailbox when a worker interrupt is %s',
   async (outcome) => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
     onTestFinished(() => clock.mockRestore())
     const worker = await startWorker()
     const { current, dispatch, database, ctx, runtime } = worker
+    const fence = worker.record().lease.runtimeFence
     const nestedRun = database.createRun({
       objective: 'coordinate a helper',
       coordinatorHandle: HANDLE,
@@ -530,11 +530,22 @@ it.each(['settled', 'fallback', 'error', 'refused'] as const)(
     expect(queued).toMatchObject({ ok: true, value: { queued: { messageId: expect.any(String) } } })
     const entered = deferred<void>()
     const release = deferred<void>()
-    current.cancelTurn.mockImplementationOnce(async () => {
+    current.cancelTurn.mockImplementationOnce(async ({ resolveLiveTurnId }) => {
       entered.resolve()
       await release.promise
       if (outcome === 'refused') {
         return { cancelled: false, refusal: { unsupported: true } }
+      }
+      if (outcome === 'guard-error') {
+        const read = vi
+          .spyOn(worker.journal, 'readWork')
+          .mockRejectedValueOnce(new Error('The turn read was interrupted'))
+        try {
+          await resolveLiveTurnId?.()
+        } finally {
+          read.mockRestore()
+        }
+        throw new Error('Expected an unreadable turn to refuse cancellation')
       }
       if (outcome === 'settled') {
         worker.endTimeline()
@@ -582,13 +593,14 @@ it.each(['settled', 'fallback', 'error', 'refused'] as const)(
     expect(result).toMatchObject({
       interrupt: { state: interrupted ? 'interrupted' : 'unconfirmed' }
     })
-    if (outcome === 'refused') {
+    if (outcome === 'refused' || outcome === 'guard-error') {
       const turnId = (await current.host.currentWork(SESSION))?.activeTurnId()
       expect(turnId).toEqual(expect.any(String))
       expect(await worker.journal.stopMarks.personStopDecides(turnId ?? null)).toBe(false)
       expect(result).toMatchObject({
         interrupt: { message: expect.stringContaining('orca orchestration worker-show') }
       })
+      expect(worker.record().lease.runtimeFence).toBe(fence)
     }
     if (outcome === 'fallback') {
       expect(result).toMatchObject({

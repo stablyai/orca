@@ -278,7 +278,7 @@ async function prepareChatInterrupt(
               case 'restarting':
                 receipt = {
                   state: 'interrupted',
-                  message: `The turn didn’t settle within ${outcome.graceMs / 1_000} seconds. Orca stopped the provider so it can restart on the next message. The worker and its edits are kept.`
+                  message: `Orca couldn’t confirm the turn ended within ${outcome.graceMs / 1_000} seconds. The agent restarts for this message. Its task and edits are kept. Background tasks may have ended.`
                 }
                 break
               case 'refused':

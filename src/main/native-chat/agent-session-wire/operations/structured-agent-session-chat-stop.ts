@@ -32,10 +32,13 @@ import {
   endStoppedStructuredAgentSession,
   type StructuredAgentSessionStopWindDown
 } from '../termination/structured-agent-session-stop-wind-down'
-import { performCancel, type AcceptedChatStop } from './structured-agent-session-turns-cancel'
+import {
+  performCancel,
+  refuseWorkerChatInterrupt,
+  type AcceptedChatStop
+} from './structured-agent-session-turns-cancel'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
-import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import {
   finishStructuredWorkerInterrupt,
   type StructuredWorkerInterrupt
@@ -223,17 +226,12 @@ export function mutateWithChatStop<TValue>(
       child: context.sessions.get(ctx.sessionId)?.child ?? null,
       ...named,
       endsSession: true,
+      ...(workerInterrupt ? { workerInterrupt: true } : {}),
       stoppedPrePrompt: reached || operations.length > 0 || flight !== undefined,
       stoppedSend: params.stoppedSend,
       withdrawsContinue: withdrawnCut !== undefined
     })
-    if (
-      !target ||
-      (params.workerInterrupt &&
-        (target.reach !== 'interrupt' ||
-          turnId === undefined ||
-          (await readContextStructuredAgentSessionTurn(ctx)).activeTurnId !== turnId))
-    ) {
+    if (!target) {
       return { ok: true, value: { ...named, cancelled: false } }
     }
     workerInterrupt?.beforeInterrupt()
@@ -288,6 +286,15 @@ export function mutateWithChatStop<TValue>(
         readWork
       )
     } catch (error) {
+      if (workerInterrupt) {
+        await refuseWorkerChatInterrupt(
+          ctx,
+          workerInterrupt,
+          turnId,
+          'Orca could not reach the current turn.'
+        )
+        throw error
+      }
       // Note post-commit failure on the most specific turn, then answer from the durable receipt.
       const stoppedTurnId =
         accepted.value.turnId ??

@@ -146,7 +146,10 @@ async function cancelAndNote(
   }
   // Target current work only; an ended generation’s turn remains ineligible before cleanup lands.
   // Capture the note’s turn before cancel can settle it.
-  const live = await readContextStructuredAgentSessionTurn(ctx)
+  const live =
+    input.workerInterrupt && input.acceptedStop
+      ? { activeTurnId: input.acceptedStop.turnId, turnScope: input.acceptedStop.turnScope }
+      : await readContextStructuredAgentSessionTurn(ctx)
   const turnScope =
     input.acceptedStop?.turnScope ??
     (input.turnId !== undefined
@@ -172,7 +175,7 @@ async function cancelAndNote(
   // One rule for every agent: a chat's Stop ends its session, background work included; the next
   // send resumes the conversation. A task row's Stop has its own targeted path.
   const endsSession = input.endSession !== undefined
-  const stoppedAt = Date.now()
+  let stoppedAt = Date.now()
   const noteIdentity = structuredAgentSessionStopNoteIdentity(
     stoppedTurnId ?? input.clientOperationId
   )
@@ -197,20 +200,35 @@ async function cancelAndNote(
   let taken: boolean | undefined
   let interruptFailed = false
   let refusal: AgentSessionCancelOutcome['refusal']
-  try {
-    const dispatchStatus = await latestJournalDispatchObservation(ctx.journal, ctx.fence)
-    if (input.workerInterrupt) {
-      try {
+  let guardFailure: string | undefined
+  let requestedInterrupt = false
+  const resolveLiveTurnId = async () => {
+    try {
+      const { activeTurnId } = await readContextStructuredAgentSessionTurn(ctx)
+      if (input.workerInterrupt) {
         input.workerInterrupt.beforeInterrupt()
-      } catch (error) {
-        return refuseWorkerChatInterrupt(
-          ctx,
-          input.workerInterrupt,
-          input.turnId,
-          error instanceof Error ? error.message : 'The worker changed before the interrupt.'
-        )
+        if (activeTurnId !== input.turnId) {
+          throw new Error('The captured turn ended before Orca could interrupt it.')
+        }
       }
+      return activeTurnId
+    } catch (error) {
+      guardFailure =
+        error instanceof Error ? error.message : 'Orca could not verify the current turn.'
+      throw error
     }
+  }
+  try {
+    const dispatchStatus = await latestJournalDispatchObservation(
+      ctx.journal,
+      ctx.fence,
+      input.workerInterrupt?.signal
+    )
+    if (input.workerInterrupt) {
+      await resolveLiveTurnId()
+      stoppedAt = Date.now()
+    }
+    requestedInterrupt = !stoppedBefore
     const outcome: AgentSessionCancelOutcome = stoppedBefore
       ? { cancelled: false }
       : await ctx.adapter.cancelTurn({
@@ -220,8 +238,7 @@ async function cancelAndNote(
           ...(endsSession ? { stoppedAt } : {}),
           ...(input.workerInterrupt ? { workerInterrupt: true as const } : {}),
           // Validate against the journal the client used to name its turn.
-          resolveLiveTurnId: async () =>
-            (await readContextStructuredAgentSessionTurn(ctx)).activeTurnId,
+          resolveLiveTurnId,
           ...(dispatchStatus ? { dispatchStatus } : {}),
           ...(input.prompt ? { prompt: { itemId: input.prompt.itemId } } : {})
         })
@@ -229,12 +246,14 @@ async function cancelAndNote(
     taken = outcome.cancelled
     cancelled = outcome.cancelled
     refusal = outcome.refusal
-    if (input.workerInterrupt && refusal?.unsupported) {
+    if (input.workerInterrupt && !cancelled) {
       return refuseWorkerChatInterrupt(
         ctx,
         input.workerInterrupt,
         input.turnId,
-        'This chat provider does not support turn interruption.'
+        refusal?.unsupported
+          ? 'This chat provider does not support turn interruption.'
+          : (guardFailure ?? 'The provider did not accept the interrupt.')
       )
     }
     stoppedTurn = outcome.turnId
@@ -252,6 +271,14 @@ async function cancelAndNote(
   } catch (error) {
     if (input.prompt) {
       throw error
+    }
+    if (input.workerInterrupt && (!requestedInterrupt || guardFailure)) {
+      return refuseWorkerChatInterrupt(
+        ctx,
+        input.workerInterrupt,
+        input.turnId,
+        guardFailure ?? 'Orca could not verify the current turn.'
+      )
     }
     interruptFailed = true
     note = {
@@ -274,6 +301,7 @@ async function cancelAndNote(
       noteFence: input.noteFence,
       operationId: input.clientOperationId,
       waitsForProvider: taken === true && !input.workerInterrupt,
+      ...(input.workerInterrupt ? { workerInterrupt: true } : {}),
       stoppedAt,
       stopNote: noteIdentity,
       stopNoteWrite,
@@ -338,9 +366,7 @@ async function cancelAndNote(
       : requestNoteWrite)
   return { ok: true, value }
 }
-
-
-async function refuseWorkerChatInterrupt(
+export async function refuseWorkerChatInterrupt(
   ctx: AgentSessionTurnContext,
   interrupt: StructuredWorkerInterrupt,
   turnId: string | undefined,

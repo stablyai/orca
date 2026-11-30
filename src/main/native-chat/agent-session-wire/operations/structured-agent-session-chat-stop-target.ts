@@ -33,12 +33,31 @@ export async function captureChatStopTarget(
     child: StructuredAgentSessionProviderChild | null
     turnId?: string
     endsSession: boolean
+    workerInterrupt?: true
     stoppedPrePrompt?: boolean
     stoppedSend?: boolean
     withdrawsContinue?: boolean
   }
 ): Promise<ChatStopTarget | null> {
   const { child, turnId } = input
+  if (input.workerInterrupt) {
+    if (!child || child.close || child.phase === 'starting' || turnId === undefined) {
+      return null
+    }
+    const live = await readContextStructuredAgentSessionTurn(ctx)
+    return live.activeTurnId === turnId
+      ? {
+          reach: 'interrupt',
+          child,
+          turnId,
+          turnScope: live.turnScope,
+          named: true,
+          eventTurnId: turnId,
+          queued: false,
+          marks: true
+        }
+      : null
+  }
   const reached = await stopReachesUnrecordedWork(ctx, turnId)
   if (reached === 'late') {
     return null

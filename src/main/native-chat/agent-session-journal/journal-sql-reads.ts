@@ -136,9 +136,10 @@ export function journalSqlReads(
   }
   const metadata = () => read({ kind: 'metadata' })
   const input: JournalInputReader = async <K extends JournalInputRead['kind']>(
-    operation: Extract<JournalInputRead, { kind: K }>
+    operation: Extract<JournalInputRead, { kind: K }>,
+    signal?: AbortSignal
   ) => {
-    const { result } = await read({ kind: 'input-read', operation })
+    const { result } = await read({ kind: 'input-read', operation }, signal)
     if (result.kind !== operation.kind) {
       throw new Error(`journal input reader answered ${result.kind} for ${operation.kind}`)
     }

@@ -5,6 +5,7 @@ import type { AgentSessionTurnContext } from '../operations/structured-agent-ses
 import { settleTakenStop } from './structured-agent-session-taken-stop-settle'
 
 export const WORKER_INTERRUPT_GRACE_MS = 5_000
+const FALLBACK_READ_MS = 1_000
 
 export type StructuredWorkerInterruptResult =
   | { state: 'settled' }
@@ -32,25 +33,36 @@ export async function finishStructuredWorkerInterrupt(
     WORKER_INTERRUPT_GRACE_MS
   )
   const worked = waiting ? await withTimeoutResult(waiting, remaining()) : undefined
-  const readTurn = () => readContextStructuredAgentSessionTurn(ctx)
-  const { activeTurnId } = await readTurn()
   if (worked?.ok && worked.value === true) {
-    if (activeTurnId === turnId && !(await settleTakenStop(ctx, turnId))) {
+    if (!(await settleTakenStop(ctx, turnId))) {
       throw new Error('The provider stopped the turn, but Orca could not save its end.')
     }
     return { state: 'settled' }
   }
 
-  const newerTurn = activeTurnId !== null && activeTurnId !== turnId
-  if (newerTurn || (!waiting && activeTurnId === null)) {
-    return { state: 'settled' }
-  }
-
   await delay(remaining())
-  const afterWait = (await readTurn()).activeTurnId
-  if (afterWait !== turnId && (!waiting || afterWait !== null)) {
+  // Hold the writer for one short read so unrelated output cannot invalidate every snapshot.
+  const signal = AbortSignal.any([interrupt.signal, AbortSignal.timeout(FALLBACK_READ_MS)])
+  const readWork = ctx.readWork
+  const answer = await withTimeoutResult(
+    ctx.journal.readInOrder(async () => {
+      signal.throwIfAborted()
+      return readContextStructuredAgentSessionTurn({
+        readWork: readWork && ((operation) => readWork(operation, signal))
+      })
+    }),
+    FALLBACK_READ_MS
+  )
+  if (!answer.ok) {
+    return {
+      state: 'refused',
+      message: 'Orca could not verify the current turn within 1 second after the interrupt grace.'
+    }
+  }
+  if (answer.value.activeTurnId !== turnId) {
     return { state: 'settled' }
   }
+  interrupt.signal.throwIfAborted()
   interrupt.requireCurrent()
   await stopChild()
   return { state: 'restarting', graceMs: WORKER_INTERRUPT_GRACE_MS }
