@@ -1,5 +1,10 @@
 // Keeps the gateway's copy of this host's Needs-you count current; the gateway sums every host's count into the phone's icon badge.
 import { randomUUID } from 'node:crypto'
+import type {
+  MobilePushRegistration,
+  MobilePushRegisterInput
+} from '../../../shared/notifications/mobile-push-contract'
+import { mobilePushTokenDigest } from './push-token-digest'
 import type { PushGatewayClient } from './push-gateway-client'
 import {
   dropDeadPushRegistrations,
@@ -70,10 +75,22 @@ export class PushBadgeSync {
     this.expiryTimer = null
   }
 
-  /** A phone (re)registered: a badge push it missed while offline is gone, so send the count again. */
-  noteRegistered(registrationId: string): void {
-    this.accepted.delete(registrationId)
-    this.reregistered.add(registrationId)
+  noteRegistered(
+    registrationId: string,
+    input: MobilePushRegisterInput,
+    previous: MobilePushRegistration | undefined
+  ): void {
+    // The iOS app just cleared its icon. Renewing a live lease must keep an unchanged count cached.
+    const renewsLiveIosBadge =
+      input.platform === 'ios' &&
+      previous?.registrationId === registrationId &&
+      previous.filter.badge === true &&
+      previous.expiresAt > Date.now() &&
+      previous.tokenDigest === mobilePushTokenDigest(input)
+    if (!renewsLiveIosBadge) {
+      this.accepted.delete(registrationId)
+      this.reregistered.add(registrationId)
+    }
     this.request()
   }
 
@@ -104,7 +121,7 @@ export class PushBadgeSync {
     try {
       backoffMs = await this.sendChangedCount()
     } catch (error) {
-      console.warn('[push] Failed to send the unread badge count:', error)
+      console.warn('[push] Failed to send the Needs You badge count:', error)
       backoffMs = this.nextRetryDelay()
     } finally {
       this.running = false

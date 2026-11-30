@@ -78,14 +78,19 @@ export async function countNeedsYouForBadge(
     }
     agentCount++
     if (!structuredHostOwned) {
-      trackExpiry(agentStatusEvidenceObservedAt(freshness) + AGENT_STATUS_STALE_AFTER_MS - now)
+      trackExpiry(
+        Math.max(1, agentStatusEvidenceObservedAt(freshness) + AGENT_STATUS_STALE_AFTER_MS - now)
+      )
     }
   }
 
   const [botCounts, accessResult] = await Promise.all([
-    source.botItems ? source.botItems.needsYouCounts(now).catch(() => null) : Promise.resolve(null),
-    source.botAccessWatch ? source.botAccessWatch.list().catch(() => null) : Promise.resolve(null)
+    source.botItems?.needsYouCounts(now),
+    source.botAccessWatch?.list()
   ])
+  if (botCounts === null || accessResult?.ok === false) {
+    throw new Error('Needs You badge sources are temporarily unavailable')
+  }
 
   let botItemCount = 0
   if (botCounts) {

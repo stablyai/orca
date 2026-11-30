@@ -104,6 +104,18 @@ describe('countNeedsYouForBadge', () => {
     expect(result.count).toBe(1)
     expect(result.nextExpiryMs).toBe(AGENT_STATUS_STALE_AFTER_MS - 10_000)
   })
+
+  it('schedules another recount when an agent is exactly at its freshness cutoff', async () => {
+    const source: NeedsYouBadgeSource = {
+      getAgentStatusSnapshotFn: () => [statusRow({ receivedAt: NOW - AGENT_STATUS_STALE_AFTER_MS })]
+    }
+
+    await expect(countNeedsYouForBadge(source, NOW)).resolves.toEqual({
+      count: 1,
+      nextExpiryMs: 1
+    })
+    await expect(countNeedsYouForBadge(source, NOW + 1)).resolves.toEqual({ count: 0 })
+  })
 })
 
 describe('subscribeNeedsYouBadgeChanges', () => {
