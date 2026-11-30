@@ -95,7 +95,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       },
       this.reopenFloor,
       now,
-      opened.queueRevision ?? `${target.epoch}:0`
+      opened.queueRevision ?? `${target.epoch}:0`,
+      opened.queueWaitingCount
     )
     // The open operation returns its physical position before ordinary recovery.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open command returns the physical cursor captured before recovery.
@@ -221,14 +222,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       }
       const advanced = !sameJournalCursor(this.acknowledged, commit.cursor)
       this.acknowledged = { ...commit.cursor }
-      if (commit.queueRevision !== undefined) {
-        this.queuedMessages.adoptRevision(commit.queueRevision)
-      }
-      if (commit.publication?.editDeadline !== undefined) {
-        this.queuedMessages.editLeases.adoptDeadline(commit.publication.editDeadline)
-      } else if (operation.kind === 'epoch-replace') {
-        this.queuedMessages.editLeases.adoptDeadline(null)
-      }
+      this.stopMarks.observeCommit(operation.kind, commit.forkInstalled)
+      this.queuedMessages.adoptCommit(commit, operation.kind)
       if (advanced || commit.inputChanged || commit.items.length > 0) {
         this.listener?.(commit)
       }
