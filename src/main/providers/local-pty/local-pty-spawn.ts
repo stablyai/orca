@@ -157,7 +157,7 @@ export async function spawnLocalPty(
       }
 
       const proc = spawnResult.process
-      noteTerminalRuntimeReleaseUser(finalEnv, plan.shellPath, proc.pid)
+      noteTerminalRuntimeReleaseUser(finalEnv, [plan.shellPath, ...plan.shellArgs], proc.pid)
       const spawnedShellIsWsl =
         process.platform === 'win32' &&
         pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'

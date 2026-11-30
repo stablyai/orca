@@ -44,9 +44,12 @@ let root: string
 beforeEach(async () => {
   data = await mkdtemp(join(tmpdir(), 'orca-runtime-autoupdate-'))
   root = join(data, 'agent-runtimes', 'server')
-  // Recording began long before the machine last started, so no older Orca's processes remain.
+  // Recording began in an earlier boot, so no older Orca's processes remain.
   await mkdir(join(data, 'agent-runtimes'), { recursive: true })
-  await writeFile(join(data, 'agent-runtimes', '.release-users-since'), '1')
+  await writeFile(
+    join(data, 'agent-runtimes', '.release-users-baseline.json'),
+    JSON.stringify({ boot: { id: 'earlier-boot', startedAt: 0, uptimeMs: 0 }, releases: [] })
+  )
 })
 
 afterEach(async () => {

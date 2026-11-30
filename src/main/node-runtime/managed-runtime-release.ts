@@ -8,7 +8,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
 import type { ArchiveDigest } from './runtime-archive-download'
-import { runtimeReleasesUse, unrecordedUsersSince } from './managed-runtime-release-liveness'
+import { preRecordingRelease, runtimeReleasesUse } from './managed-runtime-release-liveness'
 
 export type ManagedRuntimeMember = { path: string; sha256: string; bytes: number }
 
@@ -241,20 +241,10 @@ export async function reclaimRuntimeReleases(
     keep.map((name) => join(root, name)),
     { identity: false }
   )
-  // A release published before Orca recorded its users may still hold an older Orca's terminals
-  // and chats, until the machine restarts.
-  const since = await unrecordedUsersSince(dirname(root))
-  const unrecorded =
-    since === null
-      ? candidates.map(() => false)
-      : await Promise.all(
-          candidates.map((name) =>
-            lstat(join(root, name, RUNTIME_RELEASE_RECEIPT)).then(
-              (receipt) => receipt.mtimeMs < since,
-              () => false
-            )
-          )
-        )
+  // A release present before Orca recorded its users may still hold an older Orca's terminals and
+  // chats, until the machine restarts.
+  const preRecording = await preRecordingRelease(dirname(root))
+  const unrecorded = candidates.map((name) => preRecording(`${basename(root)}/${name}`))
   const stale = candidates.filter((_, index) => use[index] === 'unused' && !unrecorded[index])
   const results = await Promise.allSettled(
     stale.map((name) => rm(join(root, name), { recursive: true, force: true }))

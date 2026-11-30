@@ -142,29 +142,96 @@ export async function runtimeReleasesUse(
   )
 }
 
-const RECORDING_SINCE = '.release-users-since'
+// Releases present when a build that records users first ran here, and the boot it ran in.
+const RECORDING_BASELINE = '.release-users-baseline.json'
+
+type Boot = { id: string | null; startedAt: number; uptimeMs: number }
+type Baseline = { boot: Boot; releases: string[] }
+
+async function currentBoot(): Promise<Boot> {
+  const id =
+    process.platform === 'linux'
+      ? (await readFile('/proc/sys/kernel/random/boot_id', 'utf8').catch(() => '')).trim() || null
+      : null
+  const uptimeMs = uptime() * 1000
+  return { id, startedAt: Date.now() - uptimeMs, uptimeMs }
+}
+
+function restartedSince(baseline: Boot, now: Boot): boolean {
+  if (baseline.id && now.id) {
+    return baseline.id !== now.id
+  }
+  // Without a boot id: a boot after the baseline started at least its uptime later.
+  return now.uptimeMs < baseline.uptimeMs || now.startedAt - baseline.startedAt >= baseline.uptimeMs
+}
+
+async function listReleases(runtimesRoot: string): Promise<string[]> {
+  const list = (path: string) => readdir(path).catch((): string[] => [])
+  const runtimes = (await list(runtimesRoot)).filter((name) => !name.startsWith('.'))
+  const releases = await Promise.all(
+    runtimes.map(async (runtime) =>
+      (await list(join(runtimesRoot, runtime)))
+        .filter((name) => !name.startsWith('.'))
+        .map((name) => `${runtime}/${name}`)
+    )
+  )
+  return releases.flat()
+}
+
+function parseBaseline(text: string): Baseline | null {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (typeof value !== 'object' || value === null || !('boot' in value) || !('releases' in value)) {
+    return null
+  }
+  const { boot, releases } = value
+  if (typeof boot !== 'object' || boot === null || !Array.isArray(releases)) {
+    return null
+  }
+  const id = 'id' in boot && typeof boot.id === 'string' ? boot.id : null
+  const startedAt = 'startedAt' in boot ? Number(boot.startedAt) : Number.NaN
+  const uptimeMs = 'uptimeMs' in boot ? Number(boot.uptimeMs) : Number.NaN
+  if (!Number.isFinite(startedAt) || !Number.isFinite(uptimeMs)) {
+    return null
+  }
+  return {
+    boot: { id, startedAt, uptimeMs },
+    releases: releases.filter((release): release is string => typeof release === 'string')
+  }
+}
 
 /**
- * When a build that records release users first ran here, or null while processes from before
- * then may still run: those recorded nothing, until the machine restarts after that time.
+ * Whether `runtime/release` existed before Orca recorded release users and the machine hasn't
+ * restarted since: processes an older Orca started recorded nothing, so they may still run it.
  */
-export async function unrecordedUsersSince(runtimesRoot: string): Promise<number | null> {
-  const file = join(runtimesRoot, RECORDING_SINCE)
-  const now = Date.now()
-  let since: number
+export async function preRecordingRelease(
+  runtimesRoot: string
+): Promise<(release: string) => boolean> {
+  const file = join(runtimesRoot, RECORDING_BASELINE)
+  const now = await currentBoot()
+  let text: string
   try {
-    since = Number(await readFile(file, 'utf8'))
+    text = await readFile(file, 'utf8')
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
-      // Unreadable: keep what may be used, without moving the first-run time.
-      return now
+      // Unreadable: keep what may be used.
+      return () => true
     }
-    since = Number.NaN
+    const baseline: Baseline = { boot: now, releases: await listReleases(runtimesRoot) }
+    await writeFile(file, JSON.stringify(baseline), { flag: 'wx' }).catch(() => undefined)
+    text = await readFile(file, 'utf8').catch(() => JSON.stringify(baseline))
   }
-  // A marker from a clock that ran ahead would keep every later release; restart it from now.
-  if (!Number.isFinite(since) || since <= 0 || since > now) {
-    since = now
-    await writeFile(file, String(since)).catch(() => undefined)
+  const baseline = parseBaseline(text)
+  if (!baseline) {
+    return () => true
   }
-  return now - uptime() * 1000 < since ? since : null
+  if (restartedSince(baseline.boot, now)) {
+    return () => false
+  }
+  const releases = new Set(baseline.releases)
+  return (release) => releases.has(release)
 }

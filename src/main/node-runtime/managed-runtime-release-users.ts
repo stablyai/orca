@@ -32,13 +32,14 @@ export async function noteRuntimeReleaseUser(
 /** A terminal holds the releases its program and the agent folders Orca gave its PATH came from. */
 export function noteTerminalRuntimeReleaseUser(
   env: Record<string, string | undefined> | undefined,
-  program: string | undefined,
+  program: string | readonly string[] | undefined,
   pid: number | null | undefined
 ): void {
   const folders = env?.ORCA_MANAGED_AGENT_PATH?.split(
     process.platform === 'win32' ? ';' : delimiter
   )
-  void noteRuntimeReleaseUser([program, ...(folders ?? [])], pid)
+  const programs = typeof program === 'string' || program === undefined ? [program] : program
+  void noteRuntimeReleaseUser([...programs, ...(folders ?? [])], pid)
 }
 
 export function processExists(pid: number): boolean {
