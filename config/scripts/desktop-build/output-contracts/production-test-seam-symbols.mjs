@@ -42,6 +42,13 @@ export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   'renderer-open-files-lazy-scan',
   'renderer-unshown-tracking',
   'renderer-frame-apply',
+  'renderer-frame-provenance',
+  'verifyFrameWriteProvenance',
+  // Per-write memo oracles (renderer-memo-oracles.ts)
+  'verifyMemoizedView',
+  'verifyMemoizedHostRouting',
+  'window-view-memo',
+  'host-routing-memo',
   'notifyLayoutFrameApplied',
   'observeLayoutFrameApply',
   'layoutFrameApplyObserver',

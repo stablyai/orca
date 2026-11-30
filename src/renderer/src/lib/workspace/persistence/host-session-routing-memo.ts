@@ -25,7 +25,9 @@ export function memoizedHostSessionRouting(
 ): HostSessionRouting {
   const inputs = routingInputs(state)
   if (last && inputs.every((input, at) => input === last?.inputs[at])) {
-    verifyMemoizedHostRouting(state, last.routing, build)
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      verifyMemoizedHostRouting(state, last.routing, build)
+    }
     return last.routing
   }
   const routing = build(state)

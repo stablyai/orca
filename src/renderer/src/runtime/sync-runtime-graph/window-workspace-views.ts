@@ -213,7 +213,9 @@ export function changedWindowWorkspaceViews(
     let shown: { view: WindowWorkspaceView; json: string }
     if (inputs && previous?.shown && previous.inputs && sameSources(previous.inputs, inputs)) {
       shown = previous.shown
-      verifyMemoizedView(worktreeId, shown.json, build)
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        verifyMemoizedView(worktreeId, shown.json, build)
+      }
     } else {
       const view = build()
       shown = { view, json: JSON.stringify(view) }
