@@ -1,20 +1,39 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
+import type { BotAutomationFacts } from '../../../bots/bot-automation-rows'
+import type { AutomationRunMessage } from '../../../automations/automation-run-message'
 import { nativeChatBotChatRowKind } from './native-chat-bot-chat-rows'
 
-const row = (extra: Partial<NativeChatMessage>, role: NativeChatMessage['role'] = 'user') =>
-  ({
-    id: 'r',
-    role,
-    source: 'transcript',
-    timestamp: 1,
-    blocks: [{ type: 'text', text: 'words' }],
-    ...extra
-  }) as NativeChatMessage
+const row = (
+  extra: Partial<NativeChatMessage>,
+  role: NativeChatMessage['role'] = 'user'
+): NativeChatMessage => ({
+  id: 'r',
+  role,
+  source: 'transcript',
+  timestamp: 1,
+  blocks: [{ type: 'text', text: 'words' }],
+  ...extra
+})
 
 const ITEM = { uid: 'u', number: 1, title: 'Export default' }
 const FROM = { kind: 'agent', senders: [], orchestration: null } as const
-const AUTOMATION = { id: 'a', name: 'Nightly' } as never
+const AUTOMATION: BotAutomationFacts = {
+  id: 'a',
+  name: 'Nightly',
+  enabled: true,
+  nextRunAt: 0,
+  updatedAt: 0,
+  dtstart: 0,
+  rrule: 'FREQ=DAILY',
+  workspaceId: null
+}
+const RUN: AutomationRunMessage = {
+  runId: 'r',
+  automation: AUTOMATION,
+  trigger: 'scheduled',
+  instructionsLength: 0
+}
 
 it("keeps the owner's words and the bot's answers", () => {
   expect(nativeChatBotChatRowKind(row({}))).toBe('kept')
@@ -24,11 +43,7 @@ it("keeps the owner's words and the bot's answers", () => {
 it('folds mail, worker starts, automation runs and terse cards as updates', () => {
   expect(nativeChatBotChatRowKind(row({ from: FROM }))).toBe('update')
   expect(nativeChatBotChatRowKind(row({ agentStart: true, from: FROM }))).toBe('update')
-  expect(
-    nativeChatBotChatRowKind(
-      row({ automationRun: { runId: 'r', automation: AUTOMATION } as never })
-    )
-  ).toBe('update')
+  expect(nativeChatBotChatRowKind(row({ automationRun: RUN }))).toBe('update')
   expect(
     nativeChatBotChatRowKind(
       row({ automationSaved: { change: 'created', automation: AUTOMATION } }, 'system')
@@ -38,7 +53,8 @@ it('folds mail, worker starts, automation runs and terse cards as updates', () =
 
 it("keeps waiting mail and a run that couldn't start on their own rows", () => {
   expect(nativeChatBotChatRowKind(row({ from: FROM, queued: true }))).toBe('kept')
-  expect(nativeChatBotChatRowKind(row({ automationRunNotStarted: {} as never }, 'system'))).toBe(
+  const notStarted = { run: RUN, actsFor: [], error: 'Offline', text: 'Run it', at: 1 }
+  expect(nativeChatBotChatRowKind(row({ automationRunNotStarted: notStarted }, 'system'))).toBe(
     'kept'
   )
 })

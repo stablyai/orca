@@ -70,9 +70,14 @@ const askNote = (id: string): NativeChatMessage =>
     ]
   })
 
+const NO_WORKERS: OrchestrationSessionWorker[] = []
+
 function slotsOf(
   messages: NativeChatMessage[],
-  { botChat = true, workers = [] as OrchestrationSessionWorker[] } = {}
+  {
+    botChat = true,
+    workers = NO_WORKERS
+  }: { botChat?: boolean; workers?: OrchestrationSessionWorker[] } = {}
 ): NativeChatTranscriptSlot[] {
   return buildNativeChatTranscriptSlots({
     messages,
@@ -123,13 +128,22 @@ it('keeps one update plain and folds it with the second, in the same slot', () =
 
 it("ends a fold at the owner's words, the bot's answer, a Needs you card and a failure", () => {
   // The worker that sent m9, by its mailbox address; its Dispatch failed.
-  const failed = {
+  const failed: OrchestrationSessionWorker = {
     dispatchId: 'd-fail',
+    taskId: 't',
+    runId: 'r',
+    title: 'Sync job',
+    agent: 'claude',
     state: 'failed',
+    liveness: 'exited',
+    host: 'local',
+    worktreeId: null,
     address: 'term_m9',
+    paneKey: null,
     chatSessionId: null,
-    startedAt: 0
-  } as unknown as OrchestrationSessionWorker
+    startedAt: 0,
+    settledAt: 1
+  }
   const messages = [
     mail('m1'),
     mail('m2'),

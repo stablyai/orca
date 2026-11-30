@@ -24,39 +24,30 @@ export const NATIVE_CHAT_BOT_FOLD_PAGE = 50
 
 type FoldHead = { count: number; newest: NativeChatMessage }
 
-/** The head the row shows: the first at once, then a newer one no sooner than `calmMs` after the
- *  last change, the newest one waiting winning. One timer, cleared when the row goes. */
-export function useNativeChatCalmFoldHead(head: FoldHead, calmMs = NATIVE_CHAT_BOT_FOLD_CALM_MS) {
-  const [shown, setShown] = useState(head)
+/** The head the row shows: a change lands no sooner than `calmMs` after the last one (the first at
+ *  once), the newest waiting winning. One timer per pending change, cleared with the row. */
+export function useNativeChatCalmFoldHead(
+  count: number,
+  newest: NativeChatMessage,
+  calmMs = NATIVE_CHAT_BOT_FOLD_CALM_MS
+): FoldHead {
+  const [shown, setShown] = useState<FoldHead>({ count, newest })
   const changedAt = useRef(0)
-  const latest = useRef(head)
-  latest.current = head
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const differs = shown.count !== head.count || shown.newest.id !== head.newest.id
+  const pending = shown.count !== count || shown.newest.id !== newest.id
   useEffect(() => {
-    if (!differs || timer.current !== null) {
-      return
+    if (!pending) {
+      return undefined
     }
-    const wait = Math.max(0, changedAt.current + calmMs - Date.now())
-    const land = (): void => {
-      timer.current = null
-      changedAt.current = Date.now()
-      setShown(latest.current)
-    }
-    if (wait === 0) {
-      land()
-      return
-    }
-    timer.current = setTimeout(land, wait)
-  }, [differs, calmMs])
-  useEffect(
-    () => () => {
-      if (timer.current !== null) {
-        clearTimeout(timer.current)
-      }
-    },
-    []
-  )
+    // The deadline is fixed by the last change, so later arrivals only replace what lands then.
+    const timer = setTimeout(
+      () => {
+        changedAt.current = Date.now()
+        setShown({ count, newest })
+      },
+      Math.max(0, changedAt.current + calmMs - Date.now())
+    )
+    return () => clearTimeout(timer)
+  }, [pending, count, newest, calmMs])
   return shown
 }
 
@@ -88,10 +79,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const disclosure = useNativeChatDisclosure(nativeChatBotFoldKey(updates), false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const { findActive } = useContext(NativeChatToolRunWindowContext)
-  const head = useNativeChatCalmFoldHead({
-    count: nativeChatBotFoldCount(updates),
-    newest: updates.at(-1)!
-  })
+  const head = useNativeChatCalmFoldHead(nativeChatBotFoldCount(updates), updates.at(-1)!)
   const [pages, setPages] = useState(1)
   const open = disclosure.open || findActive
   const { sender, line } = nativeChatBotUpdateLine(head.newest, t)

@@ -82,18 +82,14 @@ const ASK = {
 const askEvent: BotItemEvent = {
   id: 'e-2',
   kind: 'commented',
-  actor: { kind: 'bot', botId: 'bot-1', chatId: 'chat' } as never,
+  actor: { kind: 'bot', botId: 'bot-1', chatId: 'chat' },
   data: { text: 'CSV or JSON?', ask: ASK },
   at: 2
 }
-const item = (status: BotItem['status']): BotItem =>
-  ({
-    uid: 'item-7',
-    number: 7,
-    title: 'Export default',
-    status,
-    question: status === 'needs_you' ? { eventId: 'e-2', text: 'CSV or JSON?' } : null
-  }) as unknown as BotItem
+const item = (status: BotItem['status']): Pick<BotItem, 'status' | 'question'> => ({
+  status,
+  question: status === 'needs_you' ? { eventId: 'e-2', text: 'CSV or JSON?' } : null
+})
 
 it('shows the open question and its quick replies while the ask waits', () => {
   const state = nativeChatBotAskState(item('needs_you'), [askEvent], true)
@@ -109,7 +105,7 @@ it('goes quiet with the answer once the owner answered', () => {
   const answer: BotItemEvent = {
     id: 'e-3',
     kind: 'commented',
-    actor: { kind: 'owner' } as never,
+    actor: { kind: 'owner' },
     data: { text: 'CSV', answers: 'e-2' },
     at: 3
   }

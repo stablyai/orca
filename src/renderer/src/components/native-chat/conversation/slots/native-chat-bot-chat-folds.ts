@@ -93,9 +93,11 @@ function foldSlot(members: readonly NativeChatMessageSlot[]): NativeChatMessageS
 
 /** A drawn ask note's slot as its Needs you cards. */
 function withNeedsYou(slot: NativeChatTranscriptSlot): NativeChatTranscriptSlot {
-  const note = slot.kind === 'message' && slot.drawsMessage ? slot.message.botItemNote : undefined
-  const needsYou = note ? nativeChatBotNoteAskedItems(note) : []
-  return needsYou.length > 0 ? { ...(slot as NativeChatMessageSlot), needsYou } : slot
+  if (slot.kind !== 'message' || !slot.drawsMessage || !slot.message.botItemNote) {
+    return slot
+  }
+  const needsYou = nativeChatBotNoteAskedItems(slot.message.botItemNote)
+  return needsYou.length > 0 ? { ...slot, needsYou } : slot
 }
 
 /** How drawn slots group: a bot's chat shows its asks as cards and folds its background updates;

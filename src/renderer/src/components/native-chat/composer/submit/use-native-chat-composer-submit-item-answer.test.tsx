@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { NativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
 
 // The item's host: an answer posted there is the only way a bound draft leaves.
 const answer = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ eventId: 'e-3' }))
@@ -14,7 +15,8 @@ const { setNativeChatItemAnswerTarget } =
 const SCOPE = 'structured:session-answer'
 
 function submit(draft: string) {
-  const sendStructured = vi.fn(async () => true)
+  const sendStructured = vi.fn<NativeChatStructuredComposerSend>(async () => true)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send reads only these transport fields before choosing its route.
   const transport = {
     onError: vi.fn(),
     optionSnapshot: [],
@@ -31,7 +33,7 @@ function submit(draft: string) {
       imageAttachments: [],
       disabled: false,
       sendPty: vi.fn(),
-      sendStructured: sendStructured as never,
+      sendStructured,
       setDraft: vi.fn(),
       setCaret: vi.fn()
     })

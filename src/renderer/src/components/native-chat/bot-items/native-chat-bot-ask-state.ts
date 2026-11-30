@@ -24,7 +24,7 @@ export type NativeChatBotAskState =
 /** What the card shows for the item as read: the ask it waits on and its first open line, else the
  *  newest ask and its first answer. */
 export function nativeChatBotAskState(
-  item: BotItem | null,
+  item: Pick<BotItem, 'status' | 'question' | 'waitingAsk'> | null,
   events: readonly BotItemEvent[],
   eventsRead: boolean
 ): NativeChatBotAskState {
