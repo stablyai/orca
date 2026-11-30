@@ -79,8 +79,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   /** The cursor this child last attached from. */
   attachedFrom = 0
   private state: RelayState = 'attaching'
-  /** An end that came while output was held; it runs once the output is released. */
-  private parkedEnd: { exit: ProviderRelayExit; lost: boolean } | null = null
+  /** An end that came while output was held (`ended-while-held`); it runs once output is released.
+   *  Read-only outside. */
+  parkedEnd: { exit: ProviderRelayExit; lost: boolean } | null = null
   private exitStatus: ProviderRelayExit | null = null
   private unbind: (() => void) | null = null
   private readonly output: RelayedProviderOutput
@@ -334,6 +335,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     // Output held for a reattach waits for its chat: the end comes after it, never before the chat exists.
     if (this.output.holding) {
       this.parkedEnd ??= { exit, lost }
+      // A consumer still opening can give up now rather than wait on an agent that is gone.
+      this.emit('ended-while-held')
       return
     }
     this.state = 'exited'

@@ -3,7 +3,10 @@ import type { RelayedProviderChild } from '../../provider-relay/relayed-provider
 import { readClaudeReportedPermissionMode } from '../structured/startup/claude-structured-init-proof'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
-import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
+import {
+  relayedKeptLaunchOutgrown,
+  type RelayedKeptLaunchOutgrown
+} from '../../provider-relay/relayed-provider-replay-settle'
 
 /** Claude's own word on its mode: its init, and the status line it writes for each mode change
  *  (the CLI writes these keys first and in this order). */
@@ -116,11 +119,7 @@ function readKeptMode(line: string): string | null | undefined {
   }
 }
 
-/** The answer `StructuredAgentSessionAdapter.keptLaunchOutgrown` gives for a kept agent. */
-export type ClaudeKeptLaunchOutgrown = (
-  toolsOutdated: boolean,
-  owesWork: () => Promise<boolean>
-) => Promise<boolean | 'pending' | undefined>
+export type ClaudeKeptLaunchOutgrown = RelayedKeptLaunchOutgrown
 
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`, for an agent reattached for a launch
  *  with these MCP servers (and app-bound grants it lacks, when `appBound`): a fresh agent is owed
@@ -133,18 +132,5 @@ export async function claudeKeptLaunchOutgrown(
 ): Promise<ClaudeKeptLaunchOutgrown> {
   // A key that can't be made matches no note: a fresh agent is owed.
   const key = await claudeLaunchToolsKey(launch.mcpServers).catch(() => '')
-  const owed = appBound === true || claudeKeptToolsOutgrown(child, key)
-  return async (toolsOutdated, owesWork) => {
-    if (!owed && !toolsOutdated) {
-      return child.replayAcked() ? undefined : false
-    }
-    if (await owesWork()) {
-      return false
-    }
-    await settleRelayedReplay(child)
-    if (!child.replayAcked()) {
-      return owed ? 'pending' : false
-    }
-    return owed || undefined
-  }
+  return relayedKeptLaunchOutgrown(child, appBound === true || claudeKeptToolsOutgrown(child, key))
 }

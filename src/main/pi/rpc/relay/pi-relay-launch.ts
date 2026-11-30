@@ -14,6 +14,11 @@ import type { PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
 import { buildPiRpcLaunch } from '../launch/rpc-launch'
 import { piRelayBackgroundWork } from './pi-relay-background-folder'
 import { PI_RPC_PEER_OPTIONS } from '../prompts/rpc-prompt'
+import {
+  relayedKeptLaunchOutgrown,
+  type RelayedKeptLaunchOutgrown
+} from '../../../provider-relay/relayed-provider-replay-settle'
+import { piRelayToolsKey } from './pi-relay-kept-tools'
 
 /** A Pi agent running under the terminal daemon, as this app reached it. */
 export type PiRelayedRun = {
@@ -28,9 +33,12 @@ export type PiRelayedRun = {
   releaseOutput: () => void
   /** The line being read is from the reattach's replay, which an earlier app's prompts wrote. */
   replayed: () => boolean
+  /** A kept Pi launched with other bot tools than this launch's is replaced (see the adapter's). */
+  launchOutgrown: RelayedKeptLaunchOutgrown
 }
 
-type PiRelayNote = { g: string; b?: string }
+/** The launch's generation, its background folder and its bot tools' key. */
+type PiRelayNote = { g: string; b?: string; t?: string }
 
 function readNote(note: string | undefined): PiRelayNote | null {
   try {
@@ -39,7 +47,10 @@ function readNote(note: string | undefined): PiRelayNote | null {
       return null
     }
     const b = 'b' in parsed && typeof parsed.b === 'string' ? parsed.b : undefined
-    return typeof parsed.g === 'string' ? { g: parsed.g, ...(b ? { b } : {}) } : null
+    const t = 't' in parsed && typeof parsed.t === 'string' ? parsed.t : undefined
+    return typeof parsed.g === 'string'
+      ? { g: parsed.g, ...(b ? { b } : {}), ...(t ? { t } : {}) }
+      : null
   } catch {
     return null
   }
@@ -52,7 +63,7 @@ function readNote(note: string | undefined): PiRelayNote | null {
  */
 async function launchRelayedPi(
   chatKey: string,
-  resolved: Pick<PiRpcResolvedLaunch, 'backgroundWork' | 'appBoundGrants'>,
+  resolved: Pick<PiRpcResolvedLaunch, 'backgroundWork' | 'appBoundGrants' | 'botTools'>,
   launch: ProviderProcessLaunch,
   generation: string
 ): Promise<PiRelayedRun | null> {
@@ -71,9 +82,11 @@ async function launchRelayedPi(
   const spawns = !input.appBound && (await piRelaySpawns())
   const idScope = jsonlRpcIdScope()
   let holding = true
+  const toolsKey = await piRelayToolsKey(resolved.botTools?.servers)
   const note: PiRelayNote = {
     g: input.generation,
-    ...(input.backgroundDirectory ? { b: basename(input.backgroundDirectory) } : {})
+    ...(input.backgroundDirectory ? { b: basename(input.backgroundDirectory) } : {}),
+    ...(toolsKey ? { t: toolsKey } : {})
   }
   const relay: ProviderRelayLaunch = {
     chatKey: input.chatKey,
@@ -104,6 +117,10 @@ async function launchRelayedPi(
       const through = relayed.child.attachResult?.replayThroughSeq ?? 0
       return relayed.reattached && seq !== null && seq <= through
     },
+    launchOutgrown: relayedKeptLaunchOutgrown(
+      relayed.child,
+      relayed.reattached && (!toolsKey || kept?.t !== toolsKey)
+    ),
     releaseOutput: () => {
       // From here the agent's own order holds: an answer to a later request follows the replay.
       holding = false

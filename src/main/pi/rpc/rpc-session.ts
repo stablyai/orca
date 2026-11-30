@@ -73,6 +73,12 @@ export class PiRpcSession {
     readonly relayed: PiRelayedRun | null = null
   ) {
     void this.startupFailure.promise.catch(() => {})
+    const child = relayed?.relayed.child
+    const gone = () => this.startupFailure.reject(new Error('Pi exited while its chat reconnected'))
+    if (child?.parkedEnd) {
+      gone()
+    }
+    child?.once('ended-while-held', gone)
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
       throw new Error('Pi structured chat requires the shared timeline sink')

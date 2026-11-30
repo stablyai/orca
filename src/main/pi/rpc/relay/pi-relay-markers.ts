@@ -82,6 +82,13 @@ export function piRelayKeep(note: string): ProviderRelayKeepSpec {
  * Pi line ends a subagent or bridge-reported background work, so with either the work is unknown
  * (null): the daemon keeps the agent until its detached cap rather than track work it can't see end.
  */
+/** The adapter's `relayOpenWork`, for its chats' sessions. */
+export function piRelayOpenWork(
+  sessions: ReadonlyMap<string, Pick<PiRpcSession, 'relayed' | 'turns' | 'dialogs'>>
+): (id: string, turn: boolean) => Record<string, string[][]> | null {
+  return (id, turn) => piSessionRelayOpenWork(sessions.get(id), turn)
+}
+
 export function piSessionRelayOpenWork(
   session: Pick<PiRpcSession, 'relayed' | 'turns' | 'dialogs'> | undefined,
   turn: boolean

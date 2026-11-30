@@ -12,6 +12,7 @@ import type {
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
 import { piStartExitError } from './rpc-exit-classification'
 import { compactPiRpcSession } from './rpc-compaction'
+import { piKeptLaunchOutgrown } from './relay/pi-relay-kept-tools'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { PiRpcSession, type PiRpcSessionDeps, type PiRpcConnection } from './rpc-session'
 import { dispatchPiRpcMessage } from './rpc-message-dispatch'
@@ -21,7 +22,7 @@ import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/s
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
 import { preparePiLaunch } from './relay/pi-relay-launch'
-import { piSessionRelayOpenWork } from './relay/pi-relay-markers'
+import { piRelayOpenWork } from './relay/pi-relay-markers'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   resolveLaunch: (input: {
@@ -121,8 +122,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     }
   }
 
-  relayOpenWork: NonNullable<StructuredAgentSessionAdapter['relayOpenWork']> = (id, turn) =>
-    piSessionRelayOpenWork(this.sessions.get(id), turn)
+  relayOpenWork = piRelayOpenWork(this.sessions)
+  keptLaunchOutgrown = piKeptLaunchOutgrown(this.sessions)
   open: NonNullable<StructuredAgentSessionAdapter['open']> = (input) =>
     openPiStart(this.sessions, this.endings, input)
 

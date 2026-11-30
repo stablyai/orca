@@ -30,3 +30,31 @@ export async function settleRelayedReplay(child: RelayedProviderChild): Promise<
     waitSpent.add(child)
   }
 }
+
+/** The answer `StructuredAgentSessionAdapter.keptLaunchOutgrown` gives for a kept agent. */
+export type RelayedKeptLaunchOutgrown = (
+  toolsOutdated: boolean,
+  owesWork: () => Promise<boolean>
+) => Promise<boolean | 'pending' | undefined>
+
+/** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`, for a reattached agent that lacks the
+ *  tools its launch has (`owed`): only when a refresh could follow, and it owes no work, does it
+ *  wait (bounded) for the replay to be acked; until then an owed one is `pending`. */
+export function relayedKeptLaunchOutgrown(
+  child: RelayedProviderChild,
+  owed: boolean
+): RelayedKeptLaunchOutgrown {
+  return async (toolsOutdated, owesWork) => {
+    if (!owed && !toolsOutdated) {
+      return child.replayAcked() ? undefined : false
+    }
+    if (await owesWork()) {
+      return false
+    }
+    await settleRelayedReplay(child)
+    if (!child.replayAcked()) {
+      return owed ? 'pending' : false
+    }
+    return owed || undefined
+  }
+}
