@@ -381,7 +381,9 @@ it('never silently loses updates on overlapping direct async commits or external
   const urlA = 'https://mcp.alpha.example/mcp'
   const urlB = 'https://mcp.beta.example/mcp'
 
-  // Direct overlapping commits share file order: at most one passes CAS, and every reported commit survives on disk.
+  // Direct overlapping commits share file order: every reported commit must survive on disk
+  // (either one wins CAS and the other returns undefined, or the second read after the first
+  // published and both survive).
   for (let trial = 0; trial < 5; trial += 1) {
     const folder = tempDir(`lost-login-cas-overlap-${trial}-`)
     const [a, b] = await Promise.all([
@@ -396,13 +398,16 @@ it('never silently loses updates on overlapping direct async commits or external
         record: { resource: urlB }
       }))
     ])
-    expect([Boolean(a), Boolean(b)].filter(Boolean)).toHaveLength(1)
+    expect(Boolean(a) || Boolean(b)).toBe(true)
     if (a) {
       expect(readBotToolOAuth(folder, 'cred-a')).toMatchObject({ url: urlA, grant: 0 })
-      expect(readBotToolOAuth(folder, 'cred-b')).toBeNull()
     } else {
-      expect(readBotToolOAuth(folder, 'cred-b')).toMatchObject({ url: urlB, grant: 0 })
       expect(readBotToolOAuth(folder, 'cred-a')).toBeNull()
+    }
+    if (b) {
+      expect(readBotToolOAuth(folder, 'cred-b')).toMatchObject({ url: urlB, grant: 0 })
+    } else {
+      expect(readBotToolOAuth(folder, 'cred-b')).toBeNull()
     }
   }
 
