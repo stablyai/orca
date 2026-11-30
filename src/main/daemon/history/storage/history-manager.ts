@@ -77,7 +77,11 @@ export class HistoryManager {
         activeFreeze,
         hostingResizeModel: this.hostingResizeModel() ?? null,
         quarantine: () =>
-          quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null),
+          quarantineTerminalHistorySession(
+            this.basePath,
+            sessionId,
+            activeFreeze.fingerprint ?? null
+          ),
         releaseFreeze: () => this.recoveryFreezes.release(sessionId)
       })
       this.writers.set(
@@ -238,7 +242,10 @@ export class HistoryManager {
   ): Promise<HistoryCheckpointResult> {
     const writer = !this.disabledSessions.has(sessionId) ? this.writers.get(sessionId) : null
     if (!writer) {
-      return this.mutations.track(sessionId, Promise.resolve<HistoryCheckpointResult>('unavailable'))
+      return this.mutations.track(
+        sessionId,
+        Promise.resolve<HistoryCheckpointResult>('unavailable')
+      )
     }
     return this.mutations.track(
       sessionId,
@@ -282,7 +289,8 @@ export class HistoryManager {
   isSessionDisabled = (sessionId: string): boolean => this.disabledSessions.has(sessionId)
   disabledSessionCount = (): number => this.disabledSessions.size
   hasWriter = (sessionId: string): boolean => this.writers.has(sessionId)
-  hasHistory = (sessionId: string): boolean => existsSync(join(this.sessionDir(sessionId), 'meta.json'))
+  hasHistory = (sessionId: string): boolean =>
+    existsSync(join(this.sessionDir(sessionId), 'meta.json'))
   readMeta = (sessionId: string): SessionMeta | null =>
     readTerminalHistoryMetaFromDir(this.sessionDir(sessionId))
 
@@ -305,7 +313,7 @@ export class HistoryManager {
   private sessionDir = (sessionId: string): string =>
     join(this.basePath, getHistorySessionDirName(sessionId))
 
-  private requireRecoveryFreeze(
+private requireRecoveryFreeze(
     sessionId: string,
     recoveryFreeze: HistoryRecoveryFreeze
   ): ActiveHistoryRecoveryFreeze {

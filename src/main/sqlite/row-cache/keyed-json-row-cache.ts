@@ -62,7 +62,9 @@ export class KeyedJsonRowCache {
     if (loaded.kind === 'unavailable') {
       return loaded
     }
-    return loaded.kind === 'import' ? { ...loaded, rows } : { kind: 'rows', rows: loaded.rebuilt ? [] : rows }
+    return loaded.kind === 'import'
+      ? { ...loaded, rows }
+      : { kind: 'rows', rows: loaded.rebuilt ? [] : rows }
   }
 
   loadStreamed<T>(
