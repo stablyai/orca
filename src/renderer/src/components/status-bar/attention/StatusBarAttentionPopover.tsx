@@ -71,7 +71,11 @@ function Row({
       {icon}
       {name}
       {/* Why it may shrink: a long translated status must not squeeze the name to nothing. */}
-      <span className="ms-auto min-w-0 max-w-[45%] truncate text-2xs text-muted-foreground tabular-nums">
+      {/* dir="auto": the translated string sets its own direction, so a count never trails its label. */}
+      <span
+        dir="auto"
+        className="ms-auto min-w-0 max-w-[45%] truncate text-2xs text-muted-foreground tabular-nums"
+      >
         {status}
       </span>
       {action}

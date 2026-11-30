@@ -130,7 +130,8 @@ function AgentCliUpdateListRow({
           ) : (
             <>
               {update ? (
-                <span className="text-2xs text-muted-foreground tabular-nums">
+                // Versions always read left to right, so an RTL layout never shows an upgrade backwards.
+                <span dir="ltr" className="text-2xs text-muted-foreground tabular-nums">
                   {t('agentCliUpdate.versions', '{{installed}} → {{latest}}', {
                     installed: update.installedVersion,
                     latest: update.latestVersion
