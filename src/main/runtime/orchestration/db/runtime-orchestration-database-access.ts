@@ -122,7 +122,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       }
       const verdict = this.restoredChatAgent(handle)
       if (verdict === 'running') {
-        this.orchestrationMailboxNotifications.deliverForHandle(handle)
+        this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
       } else if (verdict === 'unknown' && attempt + 1 < RESTORED_MAIL_RECHECK_MS.length) {
         this.redriveWhenAgentProvenRunning(handle, attempt + 1)
       }

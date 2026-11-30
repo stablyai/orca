@@ -1,4 +1,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import {
+  offerMailToAnyAgent,
+  offerRestoredMailOnlyToRunningAgent
+} from '../structured-pointer/restored-mail-admission'
 import type {
   OrchestrationMailboxOwner,
   OrchestrationMailboxTerminal,
@@ -34,10 +38,17 @@ export class OrchestrationMailboxNotificationCoordinator<
   constructor(private readonly deps: NotificationCoordinatorDependencies<TWaiter>) {}
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    offerMailToAnyAgent(handle)
     if (this.deps.structuredPointerDelivery?.deliverForHandle(handle, reservedTypes)) {
       return
     }
     this.deps.pointerDelivery.deliverForHandle(handle, reservedTypes)
+  }
+
+  /** Mail restored across a restart, offered only to a chat whose agent already runs. */
+  deliverRestoredForHandle(handle: string): void {
+    offerRestoredMailOnlyToRunningAgent(handle)
+    this.deps.structuredPointerDelivery?.deliverForHandle(handle)
   }
 
   deliverForTerminal(terminal: OrchestrationMailboxTerminal): void {

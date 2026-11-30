@@ -308,6 +308,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       dispatchId: target.dispatchId,
       operationId: attempt.operation_id,
       expectedRuntimeFence: fence,
+      mailboxHandle,
       body,
       stillOwed: () => {
         last.owed = this.authority.owedTo(sessionId, mailboxHandle, [message.id])
