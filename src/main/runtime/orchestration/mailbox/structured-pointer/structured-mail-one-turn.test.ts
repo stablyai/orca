@@ -188,7 +188,8 @@ describe('structured mail: one turn per wake', () => {
     const second = send('fyi 2')
     delivery.deliverForHandle(MAILBOX)
     await drain()
-    expect(chat.handed()).toEqual([[first, second]])
+    // A working chat takes each in at its next step, so each is its own card.
+    expect(chat.handed()).toEqual([[first], [second]])
   })
 
   it.each(['before', 'after'] as const)(
