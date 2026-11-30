@@ -1,14 +1,8 @@
 import { withForkMarker, type ForkMarker } from './agent-session-fork-marker'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import {
-  boundedFrameItem,
-  boundProjectedRows,
-  optionalRowOwnerBytes,
-  stripOptionalRowOwnersFromItems
-} from './agent-session-bounded-frame-item'
+import { boundedFrameItem } from './agent-session-bounded-frame-item'
 import { boundedQueuePublication } from '../subscribers/agent-session-bounded-queue'
 import { emptyAgentSessionBatch } from '../subscribers/agent-session-empty-batch'
 import {
@@ -152,7 +146,6 @@ type BoundedSideLists = {
 
 /** Batches whose rows were each sized as they were formed and sum within the budget. */
 const fittingBatches = new WeakSet<object>()
-const measuredBatchBytes = new WeakMap<object, number>()
 
 /** Marks a batch built from rows already sized to fit together, so it is not measured again. */
 export function markBoundedBatchFits<T extends object>(batch: T): T {
@@ -160,151 +153,41 @@ export function markBoundedBatchFits<T extends object>(batch: T): T {
   return batch
 }
 
-/** Reserve for the outer JSON-RPC subscription envelope around a bounded snapshot/reset frame. */
-const BOUNDED_SNAPSHOT_ENVELOPE_RESERVE_BYTES = 16 * 1024
-
-/** True when projected metadata added to a bounded snapshot/reset fits inside the exact remaining non-row headroom without re-serializing unchanged rows. */
-export function fitsBoundedSnapshotProjection(
-  original: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>,
-  projected: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>
-): boolean {
-  const nonRowBytes = jsonBytes(
-    boundedHistoryFrame({ ...original, page: { ...original.page, items: [], submissions: [] } })
-  )
-  const maxDeltaBytes =
-    MOBILE_BRIDGE_MAX_FRAME_BYTES -
-    BOUNDED_SNAPSHOT_ENVELOPE_RESERVE_BYTES -
-    BOUNDED_FRAME_CONTENT_BUDGET_BYTES -
-    nonRowBytes
-  if (maxDeltaBytes <= 0) {
-    return false
-  }
-  const before = original.page.items
-  const after = projected.page.items
-  let addedBytes = 0
-  for (let i = 0; i < after.length; i++) {
-    const nextItem = after[i]
-    if (!nextItem || nextItem === before[i]) {
-      continue
-    }
-    addedBytes +=
-      nextItem.body.kind === 'bot-item-note' && nextItem.body.owner !== undefined
-        ? jsonBytes({ owner: nextItem.body.owner }) + 2
-        : jsonBytes(nextItem)
-    if (addedBytes > maxDeltaBytes) {
-      return false
-    }
-  }
-  return true
-}
-
-/** Enforce both per-row 72 KiB and snapshot aggregate bounds on projected subscribe metadata without re-serializing unchanged rows. */
-export function boundProjectedSubscribeEvent(
-  original: AgentSessionSubscribeEvent,
-  projected: AgentSessionSubscribeEvent
-): AgentSessionSubscribeEvent {
-  if (projected === original) {
-    return original
-  }
-  if (original.type === 'batch' && projected.type === 'batch') {
-    const rows = boundProjectedRows(original.batch.items, projected.batch.items)
-    const candidate = rows.changed
-      ? { ...projected, batch: { ...projected.batch, items: [...rows.items] } }
-      : projected
-    let addedBytes = 0
-    for (let i = 0; i < candidate.batch.items.length; i++) {
-      const nextItem = candidate.batch.items[i]
-      if (nextItem && nextItem !== original.batch.items[i]) {
-        addedBytes += optionalRowOwnerBytes(nextItem)
-      }
-    }
-    const originalBytes = jsonBytes(original.batch)
-    if (originalBytes + addedBytes <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
-      markBoundedBatchFits(candidate.batch)
-      return candidate
-    }
-    if (originalBytes <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
-      markBoundedBatchFits(original.batch)
-      return original
-    }
-    measuredBatchBytes.set(candidate.batch, originalBytes + addedBytes)
-    return candidate
-  }
-  if (
-    (original.type === 'snapshot' || original.type === 'reset') &&
-    (projected.type === 'snapshot' || projected.type === 'reset')
-  ) {
-    const rows = boundProjectedRows(original.page.items, projected.page.items)
-    const candidate = rows.changed
-      ? { ...projected, page: { ...projected.page, items: [...rows.items] } }
-      : projected
-    return fitsBoundedSnapshotProjection(original, candidate) ? candidate : original
-  }
-  return projected
-}
-
 /** Send history first, then side lists; reuse empty history batches for the first list. */
 export function boundedFrames(
   event: AgentSessionSubscribeEvent,
   side: BoundedSideLists,
-  previousCursor?: AgentJournalCursor,
-  ownerStripped = false
+  previousCursor?: AgentJournalCursor
 ): AgentSessionSubscribeEvent[] {
   if (event.type === 'end') {
     return [event]
   }
-  let frameEvent: Exclude<AgentSessionSubscribeEvent, { type: 'end' }> = event
-  if (event.type === 'batch' && !fittingBatches.has(event.batch)) {
-    const batchBytes = measuredBatchBytes.get(event.batch) ?? jsonBytes(event.batch)
-    if (batchBytes > BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
-      let activeBatch = event.batch
-      if (!ownerStripped) {
-        const { items: strippedItems, savedBytes } = stripOptionalRowOwnersFromItems(
-          event.batch.items
-        )
-        if (savedBytes > 0) {
-          activeBatch = { ...event.batch, items: strippedItems }
-          if (batchBytes - savedBytes <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
-            markBoundedBatchFits(activeBatch)
-            return boundedFrames({ ...event, batch: activeBatch }, side, previousCursor, true)
-          }
-        }
-      }
-      const { items, submissions, removedItemIds } = activeBatch
-      if (items.length + submissions.length + removedItemIds.length > 1) {
-        const split = <T>(values: T[], first: boolean): T[] => {
-          const middle = Math.ceil(values.length / 2)
-          return first ? values.slice(0, middle) : values.slice(middle)
-        }
-        const half = (first: boolean): BatchFrame => ({
-          ...event,
-          batch: {
-            cursor: first ? (previousCursor ?? activeBatch.cursor) : activeBatch.cursor,
-            items: split(items, first),
-            submissions: split(submissions, first),
-            removedItemIds: split(removedItemIds, first)
-          }
-        })
-        return [
-          ...boundedFrames(
-            half(true),
-            { queued: undefined, backgroundTasks: undefined },
-            previousCursor,
-            true
-          ),
-          ...boundedFrames(half(false), side, previousCursor, true)
-        ]
-      }
-      if (items.length === 1) {
-        const fitted = boundedFrameItem({ item: items[0], bytes: jsonBytes(items[0]) }).item
-        if (fitted !== items[0]) {
-          activeBatch = { ...activeBatch, items: [fitted] }
-        }
-      }
-      if (activeBatch !== event.batch) {
-        frameEvent = { ...event, batch: activeBatch }
-      }
+  if (
+    event.type === 'batch' &&
+    !fittingBatches.has(event.batch) &&
+    jsonBytes(event.batch) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES
+  ) {
+    const split = <T>(values: T[], first: boolean): T[] => {
+      const middle = Math.ceil(values.length / 2)
+      return first ? values.slice(0, middle) : values.slice(middle)
     }
+    const half = (first: boolean): BatchFrame => ({
+      ...event,
+      batch: {
+        cursor: first ? (previousCursor ?? event.batch.cursor) : event.batch.cursor,
+        items: split(event.batch.items, first),
+        submissions: split(event.batch.submissions, first),
+        removedItemIds: split(event.batch.removedItemIds, first)
+      }
+    })
+    return [
+      ...boundedFrames(
+        half(true),
+        { queued: undefined, backgroundTasks: undefined },
+        previousCursor
+      ),
+      ...boundedFrames(half(false), side, previousCursor)
+    ]
   }
   const lists: SideFields[] = [
     ...(side.queued === undefined ? [] : [boundedQueuePublication(side.queued)]),
@@ -312,13 +195,13 @@ export function boundedFrames(
       ? []
       : [{ backgroundTasks: boundedBackgroundTasks(side.backgroundTasks) }])
   ]
-  const history = boundedHistoryFrame(frameEvent)
+  const history = boundedHistoryFrame(event)
   const carrier = (fields: SideFields): BatchFrame => ({
     type: 'batch',
-    sessionId: frameEvent.sessionId,
-    batch: emptyAgentSessionBatch(cursorAfter(frameEvent)),
-    ...(frameEvent.fence === undefined ? {} : { fence: frameEvent.fence }),
-    ...(frameEvent.hostNow === undefined ? {} : { hostNow: frameEvent.hostNow }),
+    sessionId: event.sessionId,
+    batch: emptyAgentSessionBatch(cursorAfter(event)),
+    ...(event.fence === undefined ? {} : { fence: event.fence }),
+    ...(event.hostNow === undefined ? {} : { hostNow: event.hostNow }),
     ...fields
   })
   if (lists.length > 0 && isEmptyBatch(history)) {

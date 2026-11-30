@@ -25,6 +25,7 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
     })
   }
   ensureJournalStoredOutputColumn(db)
+  ensureJournalItemOwnerColumns(db)
   ensureJournalTextTailTable(db)
   ensureJournalLookupIndexes(db)
   ensureJournalConnectorRepliesSchema(db)
@@ -38,5 +39,17 @@ function ensureJournalStoredOutputColumn(db: Database.Database): void {
     .get()
   if (!present) {
     db.exec('ALTER TABLE journal_items ADD COLUMN output_blob BLOB')
+  }
+}
+
+/** Added without a user_version change: released builds name their columns and ignore optional owner metadata. */
+function ensureJournalItemOwnerColumns(db: Database.Database): void {
+  for (const table of ['journal_items', 'journal_queue_cards'] as const) {
+    const present = db
+      .prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name='item_owner_json'`)
+      .get()
+    if (!present) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN item_owner_json TEXT`)
+    }
   }
 }

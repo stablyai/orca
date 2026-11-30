@@ -12,7 +12,6 @@ import type {
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
-import { readBotItemMailUids } from '../messages/bot-item-mail-payload-read'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -46,7 +45,6 @@ const IN_PLACE: {
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
-  botItemMailUids: (connection, args) => readBotItemMailUids(connection, args.messageIds),
   workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId)
 }
 
@@ -131,51 +129,17 @@ export class OrchestrationReaderClient {
 }
 
 let shared: OrchestrationReaderClient | null = null
-let attributionReader: OrchestrationReaderClient | null = null
-let pendingAttributionClose: Promise<void> | null = null
 
-/** The process's one orchestration reader for worker/connector inventory. */
+/** The process's one orchestration reader. */
 export function orchestrationReader(): OrchestrationReaderClient {
   shared ??= new OrchestrationReaderClient()
   return shared
 }
 
-/** Dedicated lazy reader for best-effort legacy item-owner lookups so they never block worker/connector reads. */
-export function attributionOrchestrationReader(): OrchestrationReaderClient {
-  attributionReader ??= new OrchestrationReaderClient()
-  return attributionReader
-}
-
-/** Close only the dedicated attribution reader on clean host stop so it never outlives shutdown. */
-export async function closeAttributionOrchestrationReader(): Promise<void> {
-  const client = attributionReader
-  attributionReader = null
-  const activeClose = client ? client.close().catch(() => {}) : null
-  if (activeClose) {
-    const previous = pendingAttributionClose
-    const joined = (
-      previous ? Promise.all([previous, activeClose]).then(() => {}) : activeClose
-    ).finally(() => {
-      if (pendingAttributionClose === joined) {
-        pendingAttributionClose = null
-      }
-    })
-    pendingAttributionClose = joined
-    await joined
-    return
-  }
-  if (pendingAttributionClose) {
-    await pendingAttributionClose
-  }
-}
-
-/** At quit, before the file is replaced: idle connections would otherwise keep it open. */
+/** At quit, before the file is replaced: the thread's idle connection would otherwise keep it open. */
 export async function closeOrchestrationReader(): Promise<void> {
   const client = shared
   shared = null
   // A thread that failed to retire may still hold the file; the swap then finds it busy.
-  await Promise.all([
-    ...(client ? [client.close().catch(() => {})] : []),
-    closeAttributionOrchestrationReader()
-  ])
+  await client?.close().catch(() => {})
 }

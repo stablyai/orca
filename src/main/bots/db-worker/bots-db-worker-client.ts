@@ -71,22 +71,10 @@ export class BotsDbWorkerClient {
   }
 
   /** One store call in the worker; a store's refusal comes back as the same error. */
-  async call(
-    store: BotsDbStoreName,
-    path: string,
-    op: string,
-    args: unknown[],
-    signal?: AbortSignal
-  ): Promise<unknown> {
+  async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
     let response: BotsDbWorkerResponse
     try {
-      response = await this.queue.dispatch(
-        (id) => ({ id, store, path, op, args }),
-        this.timeoutMs,
-        signal,
-        undefined,
-        signal !== undefined
-      )
+      response = await this.queue.dispatch((id) => ({ id, store, path, op, args }), this.timeoutMs)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       if (store !== 'items') {
@@ -109,12 +97,7 @@ export class BotsDbWorkerClient {
     const remote = Object.fromEntries(
       BOT_ITEMS_OPS.map((op) => [
         op,
-        (...args: unknown[]) => {
-          const signal =
-            op === 'ownerBotIds' && args[1] instanceof AbortSignal ? args[1] : undefined
-          const callArgs = signal ? [args[0]] : args
-          return around(op, () => this.call('items', path, op, callArgs, signal))
-        }
+        (...args: unknown[]) => around(op, () => this.call('items', path, op, args))
       ])
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each op forwards its own arguments to the store method of that name, whose return value the worker answers unchanged.

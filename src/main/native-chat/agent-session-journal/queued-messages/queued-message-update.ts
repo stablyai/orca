@@ -6,11 +6,7 @@ import {
   queuedMessageWithEdit,
   type QueuedMessageEdit
 } from '../../../../shared/native-chat/input/queued-messages/queued-message-edit'
-import {
-  botItemMailOwner,
-  normalizeBotItemOwner,
-  type BotItemOwner
-} from '../../../../shared/bots/bot-item-owner'
+import { botItemMailOwner, readBotItemOwner } from '../../../../shared/bots/bot-item-owner'
 import { isUnsettledQueuedMessage, type QueuedMessageRow } from './queued-message-table'
 
 export type QueuedMessageUpdate = QueuedMessageEdit & {
@@ -18,8 +14,6 @@ export type QueuedMessageUpdate = QueuedMessageEdit & {
   expectedBodyFingerprint: string
   /** Where the edit was typed, from its transport; the changed card keeps no earlier stamp. */
   typedBy?: AgentJournalTypedBy
-  /** Host-resolved owning bot for a legacy item-mail card missing `from.orchestration.itemOwner`. */
-  itemOwner?: BotItemOwner
 }
 
 /** A user edit: reconcile lost replies before CAS, then durably attribute changed content to the user. */
@@ -53,12 +47,7 @@ export function queuedMessageUpdateDecision(
   if (row.fingerprint !== input.expectedBodyFingerprint) {
     return { status: 'changed', messageId }
   }
-  const preservedItemOwner =
-    botItemMailOwner(row.body.from) ??
-    (row.body.itemOwner
-      ? normalizeBotItemOwner(row.body.itemOwner.botId, row.body.itemOwner.name)
-      : null) ??
-    (input.itemOwner ? normalizeBotItemOwner(input.itemOwner.botId, input.itemOwner.name) : null)
+  const preservedItemOwner = botItemMailOwner(row.body.from) ?? readBotItemOwner(row.body.itemOwner)
   const { from: _sender, typedBy: _typedBefore, ...body } = edited.body
   return {
     status: 'ready',

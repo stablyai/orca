@@ -17,10 +17,6 @@ import {
   measureHistoryItem,
   submissionBytesByItemId
 } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
-import {
-  optionalRowOwnerBytes,
-  stripOptionalRowOwner
-} from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import type { RpcContext } from '../../../core'
 import { structuredCallerFor } from '../creation/structured-agent-session-gate'
 
@@ -61,41 +57,13 @@ function projectItems(
   if (items.every((item, index) => item === content.items[index])) {
     return content.items
   }
-  const measured = items.map(measureHistoryItem)
-  const submissionBytes = submissionBytesByItemId(content.submissions)
-  const bytes = historyContentBytes(measured, content.removedItemIds, submissionBytes)
+  const bytes = historyContentBytes(
+    items.map(measureHistoryItem),
+    content.removedItemIds,
+    submissionBytesByItemId(content.submissions)
+  )
   // Display metadata must not consume the envelope reserve or displace existing history.
-  if (bytes <= budgetBytes) {
-    return items
-  }
-  // Drop optional bot-item owner metadata before ever suppressing existing question/approval receipt labels,
-  // subtracting exact owner-field bytes without re-serializing row text.
-  let strippedAny = false
-  const strippedMeasured = measured.slice()
-  const withoutOwners = items.map((item, index) => {
-    const ownerBytes = optionalRowOwnerBytes(item)
-    if (ownerBytes === 0) {
-      return item
-    }
-    const stripped = stripOptionalRowOwner(item)
-    strippedAny = true
-    strippedMeasured[index] = {
-      item: stripped,
-      bytes: Math.max(0, measured[index]!.bytes - ownerBytes)
-    }
-    return stripped
-  })
-  if (strippedAny) {
-    const strippedBytes = historyContentBytes(
-      strippedMeasured,
-      content.removedItemIds,
-      submissionBytes
-    )
-    if (strippedBytes <= budgetBytes) {
-      return withoutOwners
-    }
-  }
-  return content.items
+  return bytes <= budgetBytes ? items : content.items
 }
 
 function projectPage(

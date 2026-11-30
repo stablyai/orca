@@ -144,7 +144,7 @@ export class BotItemsHost {
   }
 
   /** This profile's store, opened only when its items file exists. */
-  async existingStore(): Promise<BotItemsRemote | null> {
+  private async existingStore(): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
     const onDisk = () =>
       access(path).then(

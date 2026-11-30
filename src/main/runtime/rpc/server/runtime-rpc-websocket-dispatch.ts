@@ -9,7 +9,7 @@ import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
-import { isBotItemOwnerTrimMethod, limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
+import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
@@ -227,92 +227,84 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         request.id,
         device.deviceId,
         abortRegistration?.signal
-      ),
-      isBotItemOwnerTrimMethod(request.method)
+      )
     )
+    const replyForRequest =
+      request.method === 'status.get'
+        ? (response: string): void => boundedReply(injectDeviceScope(response, device.scope))
+        : boundedReply
 
     const connectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined
     try {
-      await this.dispatcher.dispatchStreamingObjects(
-        request,
-        (response) => {
-          const encoded = JSON.stringify(response)
-          if (request.method === 'status.get') {
-            boundedReply(injectDeviceScope(encoded, device.scope))
-          } else {
-            boundedReply(encoded, response)
-          }
-        },
-        {
-          // Validated credentials preserve federation ownership without trusting request fields.
-          authenticatedCallerFingerprint: principal.callerFingerprint,
-          connectionId,
-          clientId: principal.clientId,
-          pairedDeviceId: device.deviceId,
-          pairedDeviceParentId: device.parentDeviceId,
-          // Diet only mobile payloads; retain full web/desktop replies.
-          clientKind: device.scope,
-          callerScope,
-          clientCapabilities: authenticatedSocket?.clientCapabilities,
-          capabilitySource: authenticatedSocket?.capabilitySource,
-          updateClientCapabilities:
-            authenticatedSocket && device.scope === 'mobile'
-              ? (clientCapabilities) => {
-                  authenticatedSocket.clientCapabilities = clientCapabilities
-                }
-              : undefined,
-          pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),
-          pairingDirectEndpoints:
-            authenticatedSocket && device.scope === 'mobile'
-              ? this.readPairingDirectEndpoints
-              : undefined,
-          deviceSelf:
-            authenticatedSocket && this.deviceRegistry
-              ? {
-                  registerDeviceKey: (params) =>
-                    registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
-                  exchangePairingTicket: (params) =>
-                    exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
-                  ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
-                }
-              : undefined,
-          mobileRelayHosts: this.mobileRelayHostCatalog ?? undefined,
-          // Only an authenticated desktop socket can say which installation it is.
-          peerDesktops:
-            device.scope === 'runtime' && authenticatedSocket
-              ? {
-                  list: (clientInstanceId) =>
-                    this.declaredDesktopClients.peers(
-                      { connectionId: authenticatedSocket.connectionId, clientInstanceId },
-                      (deviceId) => this.deviceRegistry?.getDevice(deviceId) ?? null
-                    ),
-                  declare: (clientInstanceId) =>
-                    this.declaredDesktopClients.declare(
-                      authenticatedSocket.connectionId,
-                      device.deviceId,
-                      clientInstanceId
-                    )
-                }
-              : undefined,
-          delegatedMobileDevices:
-            device.scope === 'runtime'
-              ? {
-                  sync: (phones, clientInstanceId) =>
-                    this.syncDelegatedMobileDevices(device.deviceId, phones, {
-                      connectionId,
-                      clientInstanceId
-                    })
-                }
-              : undefined,
-          delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
-          signal: abortRegistration?.signal,
-          sendBinary,
-          registerBinaryStreamHandler: (streamId, handler) =>
-            this.registerBinaryStreamHandler(connectionId, streamId, handler),
-          registerBinaryMessageHandler: (handler) =>
-            this.registerBinaryMessageHandler(connectionId, handler)
-        }
-      )
+      await this.dispatcher.dispatchStreaming(request, replyForRequest, {
+        // Validated credentials preserve federation ownership without trusting request fields.
+        authenticatedCallerFingerprint: principal.callerFingerprint,
+        connectionId,
+        clientId: principal.clientId,
+        pairedDeviceId: device.deviceId,
+        pairedDeviceParentId: device.parentDeviceId,
+        // Diet only mobile payloads; retain full web/desktop replies.
+        clientKind: device.scope,
+        callerScope,
+        clientCapabilities: authenticatedSocket?.clientCapabilities,
+        capabilitySource: authenticatedSocket?.capabilitySource,
+        updateClientCapabilities:
+          authenticatedSocket && device.scope === 'mobile'
+            ? (clientCapabilities) => {
+                authenticatedSocket.clientCapabilities = clientCapabilities
+              }
+            : undefined,
+        pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),
+        pairingDirectEndpoints:
+          authenticatedSocket && device.scope === 'mobile'
+            ? this.readPairingDirectEndpoints
+            : undefined,
+        deviceSelf:
+          authenticatedSocket && this.deviceRegistry
+            ? {
+                registerDeviceKey: (params) =>
+                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
+                exchangePairingTicket: (params) =>
+                  exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
+                ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
+              }
+            : undefined,
+        mobileRelayHosts: this.mobileRelayHostCatalog ?? undefined,
+        // Only an authenticated desktop socket can say which installation it is.
+        peerDesktops:
+          device.scope === 'runtime' && authenticatedSocket
+            ? {
+                list: (clientInstanceId) =>
+                  this.declaredDesktopClients.peers(
+                    { connectionId: authenticatedSocket.connectionId, clientInstanceId },
+                    (deviceId) => this.deviceRegistry?.getDevice(deviceId) ?? null
+                  ),
+                declare: (clientInstanceId) =>
+                  this.declaredDesktopClients.declare(
+                    authenticatedSocket.connectionId,
+                    device.deviceId,
+                    clientInstanceId
+                  )
+              }
+            : undefined,
+        delegatedMobileDevices:
+          device.scope === 'runtime'
+            ? {
+                sync: (phones, clientInstanceId) =>
+                  this.syncDelegatedMobileDevices(device.deviceId, phones, {
+                    connectionId,
+                    clientInstanceId
+                  })
+              }
+            : undefined,
+        delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
+        signal: abortRegistration?.signal,
+        sendBinary,
+        registerBinaryStreamHandler: (streamId, handler) =>
+          this.registerBinaryStreamHandler(connectionId, streamId, handler),
+        registerBinaryMessageHandler: (handler) =>
+          this.registerBinaryMessageHandler(connectionId, handler)
+      })
     } finally {
       abortRegistration?.dispose()
       this.releaseLongPoll(longPoll, device.deviceId)

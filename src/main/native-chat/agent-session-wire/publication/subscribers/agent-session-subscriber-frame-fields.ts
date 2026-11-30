@@ -10,10 +10,7 @@ import type {
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentSessionCommandDetailTuple } from '../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
-import {
-  boundedFrames,
-  boundProjectedSubscribeEvent
-} from '../history/agent-session-bounded-frames'
+import { boundedFrames } from '../history/agent-session-bounded-frames'
 import { rememberSubscriberHostWork } from './agent-session-subscriber-live-text'
 // Deduplicate against last sent values only; withheld fields must not suppress final replacements.
 
@@ -23,20 +20,13 @@ export type SubscriberFieldState = {
   cursor?: AgentJournalCursor
   /** Every frame to fit a phone's bridge frame; see `boundedFrames`. */
   boundedFrames: boolean
-  projectQueuePublication?: (
-    publication: QueuePublication,
-    signal?: AbortSignal
-  ) => QueuePublication | Promise<QueuePublication>
+  projectQueuePublication?: (publication: QueuePublication) => QueuePublication
   projectJournalEvent?: (
     journal: AgentSessionJournal,
     event: AgentSessionSubscribeEvent,
     previous: QueuePublication | undefined,
     current: QueuePublication | undefined,
     work?: AgentSessionPublishedWork
-  ) => AgentSessionSubscribeEvent | Promise<AgentSessionSubscribeEvent>
-  projectSubscribeEvent?: (
-    event: AgentSessionSubscribeEvent,
-    signal?: AbortSignal
   ) => AgentSessionSubscribeEvent | Promise<AgentSessionSubscribeEvent>
   commands?: AgentSessionSlashCommand[] | null
   /** Deduplicate canonical state before reader-specific projection. */
@@ -99,13 +89,12 @@ export function backgroundTaskFingerprint(state: AgentSessionBackgroundTaskState
 /** Advance dedup references only after successful emission. */
 async function buildSubscriberFrame(
   hooks: SubscriberFieldHooks,
-  subscriber: SubscriberFieldState & { stopped?: AbortSignal },
+  subscriber: SubscriberFieldState,
   event: AgentSessionSubscribeEvent,
   withholdQueued: boolean,
   work?: AgentSessionPublishedWork,
   journal?: AgentSessionJournal,
-  queuePublication?: { value: QueuePublication | undefined },
-  isActive?: () => boolean
+  queuePublication?: { value: QueuePublication | undefined }
 ): Promise<SubscriberFrame> {
   const commands =
     subscriber.boundedFrames && !subscriber.commandsOnRequest
@@ -135,20 +124,10 @@ async function buildSubscriberFrame(
         work
       )) ?? event)
     : event
-  const active = !isActive || isActive()
-  const [projectedEvent, sideQueued] = await Promise.all([
-    subscriber.projectSubscribeEvent && active
-      ? subscriber.projectSubscribeEvent(event, subscriber.stopped)
-      : Promise.resolve(event),
-    attachedQueued && active
-      ? (subscriber.projectQueuePublication?.(queued, subscriber.stopped) ??
-        Promise.resolve(queued))
-      : Promise.resolve(undefined)
-  ])
-  event = subscriber.boundedFrames
-    ? boundProjectedSubscribeEvent(event, projectedEvent)
-    : projectedEvent
   const backgroundTasks = subscriberBackgroundTasks(hooks, subscriber, event)
+  const sideQueued = attachedQueued
+    ? (subscriber.projectQueuePublication?.(queued) ?? queued)
+    : undefined
   return {
     frames: subscriber.boundedFrames
       ? boundedFrames(event, { queued: sideQueued, backgroundTasks }, subscriber.cursor).map(
@@ -259,8 +238,7 @@ export async function emitSubscriberFrame(
     options?.withholdQueued === true,
     options?.currentWork,
     options?.journal,
-    options?.queuePublication,
-    options?.isActive
+    options?.queuePublication
   )
   if (options?.isActive && !options.isActive()) {
     return

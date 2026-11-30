@@ -1,5 +1,4 @@
 import type Database from '../../sqlite/sync-database'
-import { invalidateAllJournalQueueOwnerBytes } from './journal-domain-queue-rows'
 import { JournalDomainRequestFailure } from './journal-domain-request-failure'
 import type {
   JournalRequestEvent,
@@ -72,7 +71,6 @@ export function checkpointJournalRequestEvents(db: Database.Database): () => voi
   const pending = capture && new Map(capture.pending)
   const length = capture?.events.length ?? 0
   return () => {
-    invalidateAllJournalQueueOwnerBytes(db)
     if (capture && pending) {
       capture.pending = pending
       capture.events.length = length

@@ -1,5 +1,4 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { withoutMailNoticeItemOwner } from '../../../../shared/bots/bot-item-owner'
 import {
   type AgentSessionWireRefusal,
   refuse
@@ -33,10 +32,5 @@ export function queuedMessagePublishedBytesRefusal(
 }
 
 export function publishedQueuedBodyBytes(body: AgentJournalMessageItem): number {
-  const base = withoutMailNoticeItemOwner(body) ?? body
-  if (base.itemOwner !== undefined) {
-    const { itemOwner: _omitted, ...rest } = base
-    return Buffer.byteLength(JSON.stringify(rest), 'utf8')
-  }
-  return Buffer.byteLength(JSON.stringify(base), 'utf8')
+  return Buffer.byteLength(JSON.stringify(body), 'utf8')
 }

@@ -63,8 +63,18 @@ export function resolveBotItemOwnerName(
   )
 }
 
-function parseBotItemsPayload(payload: string | null | undefined): readonly unknown[] | null {
-  if (!payload) {
+/** Validate an unknown value as a normalized owning-bot descriptor, or null when absent/invalid. */
+export function readBotItemOwner(value: unknown): BotItemOwner | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null
+  }
+  const record = value as { botId?: unknown; name?: unknown }
+  return typeof record.botId === 'string' ? normalizeBotItemOwner(record.botId, record.name) : null
+}
+
+/** Read the optional Orca-authored owning-bot descriptor persisted in an item-mail JSON payload. */
+export function parseBotItemMailOwner(payload: string | null | undefined): BotItemOwner | null {
+  if (!payload || !payload.includes('"itemOwner"')) {
     return null
   }
   let parsed: unknown
@@ -73,65 +83,8 @@ function parseBotItemsPayload(payload: string | null | undefined): readonly unkn
   } catch {
     return null
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !('botItems' in parsed)) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !('itemOwner' in parsed)) {
     return null
   }
-  return Array.isArray(parsed.botItems) ? parsed.botItems : null
-}
-
-/** Single-pass decode of Orca-authored item-mail JSON payload into ownerBotId (if uniform) and deduplicated UIDs. */
-export function parseBotItemMailMeta(payload: string | null | undefined): {
-  ownerBotId: string | null
-  uids: string[]
-} {
-  const items = parseBotItemsPayload(payload)
-  if (!items || items.length === 0) {
-    return { ownerBotId: null, uids: [] }
-  }
-  const uids = new Set<string>()
-  let ownerBotId: string | null = null
-  let ownerUniform = true
-  for (const entry of items) {
-    if (!entry || typeof entry !== 'object') {
-      ownerUniform = false
-      continue
-    }
-    if ('uid' in entry && typeof entry.uid === 'string' && entry.uid.length > 0) {
-      uids.add(entry.uid)
-    }
-    if (ownerUniform) {
-      if (
-        'ownerBotId' in entry &&
-        typeof entry.ownerBotId === 'string' &&
-        entry.ownerBotId.trim().length > 0
-      ) {
-        const id = entry.ownerBotId.trim()
-        if (ownerBotId === null) {
-          ownerBotId = id
-        } else if (ownerBotId !== id) {
-          ownerUniform = false
-        }
-      } else {
-        ownerUniform = false
-      }
-    }
-  }
-  return { ownerBotId: ownerUniform ? ownerBotId : null, uids: [...uids] }
-}
-
-/** Return a copy of a message body without optional `from.orchestration.itemOwner`, or null if absent. */
-export function withoutMailNoticeItemOwner<T extends { from?: AgentMessageSource }>(
-  body: T
-): T | null {
-  const from = body.from
-  if (!from || from.orchestration?.message !== 'mail-notice' || !from.orchestration.itemOwner) {
-    return null
-  }
-  const { itemOwner: _omitted, ...orchestration } = from.orchestration
-  return { ...body, from: { ...from, orchestration } }
-}
-
-/** Deduplicated item UIDs stored in an Orca-authored item-mail JSON payload. */
-export function botItemMailPayloadUids(payload: string | null | undefined): string[] {
-  return parseBotItemMailMeta(payload).uids
+  return readBotItemOwner(parsed.itemOwner)
 }

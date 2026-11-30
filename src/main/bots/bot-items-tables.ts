@@ -57,33 +57,6 @@ export class BotItemsTables {
     return row ? itemRecordOf(row) : null
   }
 
-  /** Batch owning-bot lookup for a bounded, deduplicated set of item UIDs. */
-  ownerBotIds(uids: readonly string[]): Record<string, string> {
-    const unique = [...new Set(uids.filter((uid) => uid.length > 0))].slice(0, 200)
-    if (unique.length === 0) {
-      return {}
-    }
-    const placeholders = unique.map(() => '?').join(', ')
-    const rows = this.db
-      .prepare(`SELECT uid, owner_bot_id FROM items WHERE uid IN (${placeholders})`)
-      .all(...unique)
-    const out: Record<string, string> = {}
-    for (const row of rows) {
-      if (
-        row &&
-        typeof row === 'object' &&
-        'uid' in row &&
-        'owner_bot_id' in row &&
-        typeof row.uid === 'string' &&
-        typeof row.owner_bot_id === 'string' &&
-        row.owner_bot_id.length > 0
-      ) {
-        out[row.uid] = row.owner_bot_id
-      }
-    }
-    return out
-  }
-
   byNumber(number: number): BotItemRecord | null {
     const row = this.db.prepare('SELECT * FROM items WHERE number = ?').get(number)
     return row ? itemRecordOf(row) : null

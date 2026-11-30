@@ -4,7 +4,6 @@ import type { BotItemsStore } from './bot-items-store'
 
 export const BOT_ITEMS_OPS = [
   'get',
-  'ownerBotIds',
   'byNumber',
   'links',
   'events',

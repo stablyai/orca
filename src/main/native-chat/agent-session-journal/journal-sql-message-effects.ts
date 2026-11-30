@@ -11,10 +11,7 @@ import { isWriteFailureSubmission } from '../../../shared/agent-session/requests
 import type { JournalItemRow } from './durable-rows/journal-row-schema'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import { journalDispatchRowApplies } from './projection/journal-dispatch-settlement'
-import {
-  readJournalDomainQueueRow,
-  removeJournalQueueOwnerCards
-} from './journal-domain-queue-rows'
+import { readJournalDomainQueueRow } from './journal-domain-queue-rows'
 import type { JournalDomainSubmissionStoredFacts } from './journal-domain-submission-records'
 import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
@@ -139,14 +136,14 @@ export function spendJournalSqlCommandCards(
     WHERE session_id=? AND epoch=? AND state='returned'
       AND command_turn_item_id IN (SELECT value FROM json_each(?)) AND EXISTS(SELECT 1 FROM journal_items AS item
       WHERE item.session_id=card.session_id AND item.epoch=card.epoch AND item.item_id=card.command_turn_item_id)
-    RETURNING message_id, revision, state, position, payload_json`)
+    RETURNING message_id, revision, state, position, payload_json, item_owner_json`)
     .all(...prefix, JSON.stringify(itemIds))
     .map((row) => readJournalDomainQueueRow(target.sessionId, row).card)
-  const withdrawnIds = cards.map((card) => card.messageId)
-  if (withdrawnIds.length > 0) {
-    removeJournalQueueOwnerCards(db, target.sessionId, target.epoch, withdrawnIds)
-  }
-  return retireJournalDomainEditHolds(db, target, withdrawnIds)
+  return retireJournalDomainEditHolds(
+    db,
+    target,
+    cards.map((card) => card.messageId)
+  )
     ? { cards, editDeadline: journalDomainEditLeaseDeadline(db, target, savedAt) }
     : { cards }
 }

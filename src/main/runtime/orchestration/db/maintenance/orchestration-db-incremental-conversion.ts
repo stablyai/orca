@@ -261,9 +261,5 @@ export async function maintainOrchestrationDbAtQuit(
     }
   } catch (error) {
     console.warn('[orchestration] database maintenance at quit failed', error)
-  } finally {
-    const { closeAttributionOrchestrationReader } =
-      await import('../reader-worker/orchestration-reader-client')
-    await closeAttributionOrchestrationReader()
   }
 }

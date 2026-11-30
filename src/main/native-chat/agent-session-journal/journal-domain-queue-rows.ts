@@ -4,6 +4,10 @@ import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionCommandTurnIdentity } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { QueuedMessageRow, QueuedMessageState } from './queued-messages/queued-message-table'
+import {
+  extractJournalQueueCardOwner,
+  hydrateJournalQueueCardOwner
+} from './journal-item-owner-column'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -11,13 +15,14 @@ type Target = { sessionId: string; epoch: string }
 export type JournalDomainQueueRow = { card: QueuedMessageRow; revision: number }
 
 export const SELECT_JOURNAL_DOMAIN_QUEUE_ROW = `SELECT message_id, revision, state, position,
-  payload_json FROM journal_queue_cards`
+  payload_json, item_owner_json FROM journal_queue_cards`
 
 export function readJournalDomainQueueRow(
   sessionId: string,
   row: SqliteRow
 ): JournalDomainQueueRow {
-  const card: QueuedMessageRow = JSON.parse(String(row.payload_json))
+  const parsed: QueuedMessageRow = JSON.parse(String(row.payload_json))
+  const card = hydrateJournalQueueCardOwner(parsed, row.item_owner_json)
   return {
     card: {
       ...card,
@@ -55,135 +60,16 @@ function commandTurnItemId(card: QueuedMessageRow): string | null {
     : null
 }
 
-function payload(card: QueuedMessageRow): string {
+function payloadAndOwner(card: QueuedMessageRow): { payload: string; ownerJson: string | null } {
+  const extracted = extractJournalQueueCardOwner(card)
   const {
     messageId: _id,
     position: _position,
     state: _state,
     fingerprint: _derived,
     ...rest
-  } = card
-  return JSON.stringify(rest)
-}
-
-export type JournalQueueOwnerBytesScope = {
-  readonly byId: ReadonlyMap<string, number>
-  readonly totalBytes: number
-}
-
-type MutableQueueOwnerBytesScope = {
-  byId: Map<string, number>
-  totalBytes: number
-}
-
-const MAX_TRACKED_QUEUE_OWNER_SCOPES = 2_000
-const queueOwnerBytesByDb = new WeakMap<
-  Database.Database,
-  Map<string, MutableQueueOwnerBytesScope>
->()
-
-function queueOwnerScopeKey(sessionId: string, epoch: string): string {
-  return `${sessionId}\0${epoch}`
-}
-
-function cardBodyOwnerBytes(card: QueuedMessageRow): number {
-  let bytes = 0
-  if (card.body.itemOwner !== undefined) {
-    bytes += Buffer.byteLength(JSON.stringify(card.body.itemOwner), 'utf8') + 13
-  }
-  const from = card.body.from
-  if (
-    from?.orchestration?.message === 'mail-notice' &&
-    from.orchestration.itemOwner !== undefined
-  ) {
-    bytes += Buffer.byteLength(JSON.stringify(from.orchestration.itemOwner), 'utf8') + 13
-  }
-  return bytes
-}
-
-function updateCachedQueueOwnerCard(
-  db: Database.Database,
-  target: Target,
-  card: QueuedMessageRow
-): void {
-  const scope = queueOwnerBytesByDb.get(db)?.get(queueOwnerScopeKey(target.sessionId, target.epoch))
-  if (!scope) {
-    return
-  }
-  const prevBytes = scope.byId.get(card.messageId) ?? 0
-  if (card.state !== 'waiting' && card.state !== 'returned') {
-    if (prevBytes > 0) {
-      scope.byId.delete(card.messageId)
-      scope.totalBytes = Math.max(0, scope.totalBytes - prevBytes)
-    }
-    return
-  }
-  const bytes = cardBodyOwnerBytes(card)
-  if (bytes > 0) {
-    scope.byId.set(card.messageId, bytes)
-  } else if (prevBytes > 0) {
-    scope.byId.delete(card.messageId)
-  }
-  scope.totalBytes = Math.max(0, scope.totalBytes - prevBytes + bytes)
-}
-
-export function getJournalQueueOwnerBytes(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string
-): JournalQueueOwnerBytesScope | undefined {
-  return queueOwnerBytesByDb.get(db)?.get(queueOwnerScopeKey(sessionId, epoch))
-}
-
-export function setJournalQueueOwnerBytes(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string,
-  ownerByMessageId: Map<string, number>
-): JournalQueueOwnerBytesScope {
-  let map = queueOwnerBytesByDb.get(db)
-  if (!map) {
-    map = new Map()
-    queueOwnerBytesByDb.set(db, map)
-  }
-  let totalBytes = 0
-  for (const bytes of ownerByMessageId.values()) {
-    totalBytes += bytes
-  }
-  const entry: MutableQueueOwnerBytesScope = { byId: ownerByMessageId, totalBytes }
-  const key = queueOwnerScopeKey(sessionId, epoch)
-  map.delete(key)
-  map.set(key, entry)
-  if (map.size > MAX_TRACKED_QUEUE_OWNER_SCOPES) {
-    const oldest = map.keys().next().value
-    if (oldest !== undefined) {
-      map.delete(oldest)
-    }
-  }
-  return entry
-}
-
-export function removeJournalQueueOwnerCards(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string,
-  messageIds: readonly string[]
-): void {
-  const scope = queueOwnerBytesByDb.get(db)?.get(queueOwnerScopeKey(sessionId, epoch))
-  if (!scope) {
-    return
-  }
-  for (const messageId of messageIds) {
-    const prevBytes = scope.byId.get(messageId)
-    if (prevBytes !== undefined) {
-      scope.byId.delete(messageId)
-      scope.totalBytes = Math.max(0, scope.totalBytes - prevBytes)
-    }
-  }
-}
-
-export function invalidateAllJournalQueueOwnerBytes(db: Database.Database): void {
-  queueOwnerBytesByDb.delete(db)
+  } = extracted.card
+  return { payload: JSON.stringify(rest), ownerJson: extracted.ownerJson }
 }
 
 export function insertJournalDomainQueueRow(
@@ -191,17 +77,18 @@ export function insertJournalDomainQueueRow(
   target: Target,
   card: QueuedMessageRow
 ): void {
+  const stored = payloadAndOwner(card)
   db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,state,position,
-      command_turn_item_id,payload_json) VALUES(?,?,?,1,?,?,?,?)`).run(
+      command_turn_item_id,payload_json,item_owner_json) VALUES(?,?,?,1,?,?,?,?,?)`).run(
     target.sessionId,
     target.epoch,
     card.messageId,
     card.state,
     card.position,
     commandTurnItemId(card),
-    payload(card)
+    stored.payload,
+    stored.ownerJson
   )
-  updateCachedQueueOwnerCard(db, target, card)
 }
 
 /** Rewrites content or state in place; the next revision ends edit holds on the addressed one. */
@@ -214,13 +101,15 @@ export function replaceJournalDomainQueueRow(
   if (prior.card.messageId !== card.messageId || prior.card.position !== card.position) {
     throw new Error('journal queue replacement must keep its card and placement')
   }
+  const stored = payloadAndOwner(card)
   const replaced = db
     .prepare(`UPDATE journal_queue_cards SET revision=revision+1, state=?, command_turn_item_id=?,
-      payload_json=? WHERE session_id=? AND epoch=? AND message_id=? AND revision=?`)
+      payload_json=?, item_owner_json=? WHERE session_id=? AND epoch=? AND message_id=? AND revision=?`)
     .run(
       card.state,
       commandTurnItemId(card),
-      payload(card),
+      stored.payload,
+      stored.ownerJson,
       target.sessionId,
       target.epoch,
       card.messageId,
@@ -229,7 +118,6 @@ export function replaceJournalDomainQueueRow(
   if (replaced.changes !== 1) {
     throw new Error('journal queue card was already replaced')
   }
-  updateCachedQueueOwnerCard(db, target, card)
 }
 
 /** A hold reason is neither content nor state, so edit holds survive it. */
