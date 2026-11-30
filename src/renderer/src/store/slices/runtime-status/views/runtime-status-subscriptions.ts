@@ -1,5 +1,6 @@
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { teammateViewStatusEntry } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import type { RuntimeHostConnectionState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { createPairedRuntimeParkingEnvironmentIdsSelector } from '@/components/terminal-pane/parking/retention/paired-runtime-parking-capabilities'
 
@@ -26,6 +27,14 @@ type ConnectionSubscription = {
   listeners: Set<Listener>
 }
 
+/** A host's entry. A view of a teammate's workspace has none, and reads as the status its entry probed. */
+export function runtimeHostStatusEntry(
+  statuses: RuntimeStatuses,
+  environmentId: string
+): RuntimeEnvironmentStatus | undefined {
+  return statuses.get(environmentId) ?? teammateViewStatusEntry(environmentId)
+}
+
 export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
   const connections = new Map<string, ConnectionSubscription>()
   const entryListeners = new Map<string, Set<Listener>>()
@@ -43,7 +52,7 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
 
   function getConnectionSnapshot(environmentId: string | null): RuntimeHostConnectionState {
     return runtimeHostConnectionStateForEntry(
-      environmentId === null ? undefined : readStatuses().get(environmentId)
+      environmentId === null ? undefined : runtimeHostStatusEntry(readStatuses(), environmentId)
     )
   }
 
@@ -101,7 +110,9 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
         if (statuses.get(environmentId) === previous?.get(environmentId)) {
           continue
         }
-        const snapshot = runtimeHostConnectionStateForEntry(statuses.get(environmentId))
+        const snapshot = runtimeHostConnectionStateForEntry(
+          runtimeHostStatusEntry(statuses, environmentId)
+        )
         if (snapshot === subscription.snapshot) {
           continue
         }
