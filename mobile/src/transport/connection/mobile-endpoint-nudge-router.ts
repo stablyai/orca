@@ -10,6 +10,8 @@ export class MobileEndpointNudgeRouter {
   private readsStarted = 0
   private lastAppliedRead = 0
   private connectivitySeen = readConnectivitySequence()
+  // A regained or moved network owes Relay one backoff reset; kept until a demand dials (not mid direct dial).
+  private resetOwed = false
 
   constructor(
     private readonly args: {
@@ -47,23 +49,25 @@ export class MobileEndpointNudgeRouter {
       args.setForeground(true)
     }
     args.controller.handleActiveNudge(args.logical, reason)
-    // Regained connectivity (cellular back, or the same Wi-Fi rejoined) restarts Relay backoff.
+    // Regained connectivity (cellular back, the same Wi-Fi rejoined) owes a reset; a resume already reset.
     const connectivity = readConnectivitySequence()
-    if (reason === 'network-change' && connectivity !== this.connectivitySeen) {
+    if (connectivity !== this.connectivitySeen) {
       this.connectivitySeen = connectivity
-      args.controller.handleDemand(args.logical)
+      this.resetOwed = reason === 'network-change'
+    } else if (reason === 'app-resume') {
+      this.resetOwed = false
     }
     if (reason !== 'network-change') {
       args.scheduleDirectProbe()
     }
     // The phone usually joins home Wi-Fi in a pocket, so a resume can be the first sight of the new network.
     if (reason !== 'focus') {
-      void this.routeNetworkChange()
+      void this.routeNetworkChange(reason)
     }
   }
 
   // iOS repeats callbacks for an unchanged network; only a move onto a new Wi-Fi network is an arrival.
-  private async routeNetworkChange(): Promise<void> {
+  private async routeNetworkChange(reason: ForegroundNudgeReason): Promise<void> {
     const read = ++this.readsStarted
     let network: string | null
     try {
@@ -72,6 +76,7 @@ export class MobileEndpointNudgeRouter {
       // Keep the baseline: a failed read isn't a move.
       if (!this.args.isStopped()) {
         this.args.scheduleDirectProbe()
+        this.payOwedReset()
       }
       return
     }
@@ -79,16 +84,26 @@ export class MobileEndpointNudgeRouter {
       return
     }
     this.lastAppliedRead = read
-    if (network === this.lastLocalNetwork) {
+    const moved = network !== this.lastLocalNetwork
+    this.lastLocalNetwork = network
+    // One reset per handoff, whichever signal saw it; repeated callbacks for the same network owe none.
+    if (moved && reason === 'network-change') {
+      this.resetOwed = true
+    }
+    this.payOwedReset()
+    if (!moved) {
       return
     }
-    this.lastLocalNetwork = network
-    // A real move restarts Relay backoff; repeated callbacks for the same network don't.
-    this.args.controller.handleDemand(this.args.logical)
     if (network === null) {
       this.args.scheduleDirectProbe()
     } else {
       this.args.onLocalNetworkArrival()
+    }
+  }
+
+  private payOwedReset(): void {
+    if (this.resetOwed && this.args.controller.handleDemand(this.args.logical)) {
+      this.resetOwed = false
     }
   }
 }

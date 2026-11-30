@@ -19,7 +19,7 @@ export function subscribeConnectionRevivalTriggers(
     }
   })
   const networkSub = addNetworkStateListener((state) => {
-    recordNetworkState(state.isConnected === true, String(state.type))
+    recordNetworkState(state.isConnected === true, String(state.type), state.isInternetReachable)
     if (state.isConnected !== true) {
       return
     }

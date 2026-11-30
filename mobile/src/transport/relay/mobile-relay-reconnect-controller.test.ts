@@ -99,10 +99,14 @@ describe('RelayReconnectController offline backoff', () => {
     expect(waitBeforeRetry(reconnect, onRetry)).toBe(10_000)
   })
 
-  it('regaining cellular on the same network dials at once', async () => {
-    const { reconnect } = backedOff()
-    const router = new MobileEndpointNudgeRouter({
-      logical: downLogical,
+  function cellularRouter(reconnect: Reconnect, state: { current: string }) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the router and controller read only getState and getActivePath
+    const logical = {
+      getState: () => state.current,
+      getActivePath: () => 'lan'
+    } as never as StableLogicalRpcClient
+    return new MobileEndpointNudgeRouter({
+      logical,
       controller: reconnect,
       isStopped: () => false,
       isForeground: () => true,
@@ -111,18 +115,60 @@ describe('RelayReconnectController offline backoff', () => {
       readLocalNetwork: async () => null,
       onLocalNetworkArrival: () => {}
     })
-    await vi.advanceTimersByTimeAsync(0)
-    recordNetworkState(true, 'CELLULAR')
-    router.nudge('network-change')
-    expect(reconnect.deferral()).toBeNull()
-    reconnect.registerFailure(hostOffline())
-    recordNetworkState(true, 'CELLULAR')
-    router.nudge('network-change')
-    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(0)
+
+  it('regaining cellular or internet reachability resets once; repeats do not', async () => {
+    const { reconnect, onRetry } = backedOff()
+    const router = cellularRouter(reconnect, { current: 'disconnected' })
+    await settle()
     recordNetworkState(false, 'NONE')
     recordNetworkState(true, 'CELLULAR')
     router.nudge('network-change')
+    await settle()
     expect(reconnect.deferral()).toBeNull()
+    reconnect.registerFailure(hostOffline())
+    const before = onRetry.mock.calls.length
+    recordNetworkState(true, 'CELLULAR')
+    router.nudge('network-change')
+    await settle()
+    expect(onRetry.mock.calls.length - before).toBe(1)
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+    recordNetworkState(true, 'CELLULAR', false)
+    recordNetworkState(true, 'CELLULAR', true)
+    router.nudge('network-change')
+    await settle()
+    expect(reconnect.deferral()).toBeNull()
+  })
+
+  it('a restoration seen mid direct dial resets on the next callback', async () => {
+    const { reconnect } = backedOff()
+    const state = { current: 'connecting' }
+    const router = cellularRouter(reconnect, state)
+    await settle()
+    recordNetworkState(false, 'NONE')
+    recordNetworkState(true, 'CELLULAR')
+    router.nudge('network-change')
+    await settle()
+    state.current = 'disconnected'
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+    router.nudge('network-change')
+    await settle()
+    expect(reconnect.deferral()).toBeNull()
+  })
+
+  it('a resume after a background handoff owes no second reset', async () => {
+    const { reconnect } = backedOff()
+    const router = cellularRouter(reconnect, { current: 'disconnected' })
+    await settle()
+    recordNetworkState(false, 'NONE')
+    recordNetworkState(true, 'CELLULAR')
+    router.nudge('app-resume')
+    await settle()
+    reconnect.registerFailure(hostOffline())
+    router.nudge('network-change')
+    await settle()
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
   })
 
   it('a holder returning inside the demand throttle still gets its retry', () => {
