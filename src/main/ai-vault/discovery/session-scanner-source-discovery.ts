@@ -53,7 +53,7 @@ export async function discoverAiVaultSessionSources(args: {
     )
   ])
   const native = [...custom, ...agents.flat()]
-  const journal = orcaJournalDiscoveries(options, limitPerAgent, issues, native)
+  const journal = await orcaJournalDiscoveries(options, limitPerAgent, issues, native)
   return [...native, ...journal]
 }
 

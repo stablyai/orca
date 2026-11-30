@@ -1,7 +1,45 @@
+import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { join, resolve } from 'node:path'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
+import type * as OrcaJournalWorker from './session-scanner-orca-journal-worker'
+
+const workerClientHolder = vi.hoisted(
+  (): { current: OrcaJournalWorker.OrcaJournalSqliteWorkerClient | null } => ({ current: null })
+)
+
+vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) => {
+  const actual = await importOriginal<typeof OrcaJournalWorker>()
+  const require = createRequire(import.meta.url)
+  const loader = require.resolve('tsx/cjs')
+  const entry = resolve('src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts')
+  const client = () => {
+    workerClientHolder.current ??= new actual.OrcaJournalSqliteWorkerClient({
+      workerFactory: () =>
+        spawnWorkerThread(`require(${JSON.stringify(loader)}); require(${JSON.stringify(entry)})`, {
+          name: 'orca-foreign-sqlite-reader',
+          eval: true,
+          execArgv: ['--conditions=orca-source']
+        })
+    })
+    return workerClientHolder.current
+  }
+  return {
+    ...actual,
+    getOrcaJournalSqliteClient: async () => client(),
+    discoverOrcaJournalRowsViaWorker: (
+      args: Parameters<typeof actual.discoverOrcaJournalRowsViaWorker>[0]
+    ) => client().discover(args),
+    parseOrcaJournalSessionViaWorker: (
+      args: Parameters<typeof actual.parseOrcaJournalSessionViaWorker>[0]
+    ) => client().parse(args),
+    captureOrcaJournalSessionViaWorker: (
+      args: Parameters<typeof actual.captureOrcaJournalSessionViaWorker>[0]
+    ) => client().capture(args)
+  }
+})
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -165,6 +203,11 @@ describe('Orca journal session scanner & search indexing', () => {
     resetTranscriptConsumersForTests()
     setStructuredAgentSessionHost(null)
     await rm(root, { recursive: true, force: true })
+  })
+
+  afterAll(() => {
+    workerClientHolder.current?.dispose()
+    workerClientHolder.current = null
   })
 
   it('recovers tabless embedded Devin ACP chats across worktree and folder scopes while filtering empty/forgotten chats', async () => {
