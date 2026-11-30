@@ -265,6 +265,20 @@ export class PushDispatcher {
         )
       }
       this.outcomes.record(result.reason)
+      // An older gateway rejects unknown reply fields and drops the whole alert. Send it once more
+      // without those fields, and stop attaching them until the next capability probe.
+      if (
+        attempt === 0 &&
+        result.reason === 'rejected' &&
+        notificationHasReplyFields(notification)
+      ) {
+        this.replyCategory?.refuse()
+        return this.deliver(
+          currentTargets,
+          notificationWithoutReplyFields(notification),
+          attempt + 1
+        )
+      }
       // Retry transport misses once; an identical refused payload will be refused again.
       if (attempt === 0 && result.reason === 'unreachable') {
         this.scheduleRetry(() => {
@@ -276,4 +290,16 @@ export class PushDispatcher {
     }
     return NOTHING_QUEUED
   }
+}
+
+function notificationHasReplyFields(notification: PushSendNotification): boolean {
+  return notification.replyTarget !== undefined || notification.category === 'orca.reply'
+}
+
+function notificationWithoutReplyFields(notification: PushSendNotification): PushSendNotification {
+  if (!notificationHasReplyFields(notification)) {
+    return notification
+  }
+  const { replyTarget: _replyTarget, category, ...rest } = notification
+  return category === 'orca.reply' ? rest : { ...rest, category }
 }

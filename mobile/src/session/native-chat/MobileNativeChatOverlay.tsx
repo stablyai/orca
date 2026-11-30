@@ -152,7 +152,6 @@ function MobileNativeChatOverlayContent({
   const composerTray = useMobileNativeChatComposerTray({
     queued: {
       cards: queued.cards,
-      steerOrder: queued.steerOrder,
       onSend: queued.send,
       onDelete: queued.delete,
       onClearAll: queued.clear,
@@ -165,9 +164,7 @@ function MobileNativeChatOverlayContent({
       sessionKey: queued.sessionKey,
       // Hold steering while Stop ends the turn; use the session’s single display-status decision.
       steerHeld: controller.nativeChatTurnIndicator?.stopping === true,
-      agentWorking: controller.nativeChatTurnActive,
-      agentMail: queued.agentMail,
-      agentMailEditable: queued.agentMailEditable
+      agentWorking: controller.nativeChatTurnActive
     },
     taskList,
     backgroundTasks: controller.nativeChatBackgroundTasks,

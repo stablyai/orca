@@ -1,6 +1,7 @@
 import { delayUnlessAborted } from '../../../../src/shared/concurrency/abort-aware-delay'
 
-const RETRY_DELAYS = [250, 500, 1000, 2000, 4000] as const
+// The last gap must outlast durableDraftRow's 10s read cooldown, or every retry sees the same pending miss.
+const RETRY_DELAYS = [250, 500, 1000, 2000, 4000, 4000] as const
 
 export async function recoverNotificationReplyDrafts(
   attempt: () => Promise<boolean>,

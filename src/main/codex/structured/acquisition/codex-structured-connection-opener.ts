@@ -6,6 +6,13 @@ import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-sha
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provider-relays'
+import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
+import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
+import {
+  providerRelayFrontPinned,
+  refuseFrontOutsideRelay
+} from '../../../provider-relay/provider-relay-front-pins'
 import type {
   CodexStructuredLaunch,
   CodexStructuredSessionAdapterDeps
@@ -38,25 +45,53 @@ export function codexConnectionOpener(
   if (deps.openConnection) {
     return deps.openConnection
   }
-  // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
-  // Windows launches its own as always, and so does a bot's chat: its grants end with this app.
-  if (launch.customCommand || platform === 'win32' || deps.sharedServers?.() !== true) {
-    return platform === 'win32' || launch.appBoundGrants
+  // One whose tool grants end with this app starts its own too, but first reattaches the chat's
+  // kept agent, so no second one ever runs beside it.
+  const own =
+    platform === 'win32'
       ? spawnCodexAppServerConnection
-      : spawnRelayedCodexAppServerConnection(sessionId)
+      : spawnRelayedCodexAppServerConnection({
+          chatKey: sessionId,
+          ...(launch.appBoundGrants ? { only: 'reattach' as const } : {})
+        })
+  // A run kept on a shared server is reattached there whatever the setting says now.
+  const pooledRun = platform !== 'win32' && codexPooledRunOf(sessionId) !== null
+  // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
+  // Windows launches its own as always, and so does a chat whose tools were given the daemon's
+  // front (a bot's): a shared server has none, so its tools would end with this app.
+  const pooled =
+    !launch.customCommand &&
+    platform !== 'win32' &&
+    deps.sharedServers?.() === true &&
+    !providerRelayFrontPinned(sessionId)
+  if (!pooledRun && !pooled) {
+    return own
   }
   const skillRoots = codexSkillRoots({
     ...(launch.visuals ? { visualsSkillsRoot: launch.visuals.skill.skillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
-  const open: CodexConnectionOpen = (connectionLaunch, handlers) => {
+  const open: CodexConnectionOpen = async (connectionLaunch, handlers) => {
+    // A chat's own agent kept from its last run is reattached as its own, never beside a pooled one;
+    // a pooled run that ended lets a chat no longer pooled start its own.
+    const ownNext = pooledRun
+      ? !pooled && (await providerRelayRunGate(sessionId, 'gone')) === 'gone'
+      : await ownRunMayBeKept(sessionId)
+    if (ownNext) {
+      sharedOpeners.delete(open)
+      return own(connectionLaunch, handlers)
+    }
+    // A pooled thread isn't kept by a daemon start, so its tools may not name one's front.
+    refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
     takeProviderRelayHandedBack(sessionId)
     return pool()
       .open(connectionLaunch, handlers ?? {}, {
         sessionId,
         skillRoots,
-        codexVersion: launch.codexVersion ?? null
+        codexVersion: launch.codexVersion ?? null,
+        // A shared server runs no daemon tool front: a bot's tools here end with this app, so its run does.
+        keepable: !launch.appBoundGrants
       })
       .catch((error: unknown) => {
         // A chat nobody waits for any more gets no server of its own.
@@ -71,4 +106,10 @@ export function codexConnectionOpener(
   }
   sharedOpeners.add(open)
   return open
+}
+
+/** The chat's last run was its own relayed agent, and only a gone verdict lets a pool replace it. */
+async function ownRunMayBeKept(sessionId: string): Promise<boolean> {
+  const run = providerRelayPlacedRunOf(sessionId)
+  return run !== null && (await providerRelayRunGate(sessionId, 'gone')) !== 'gone'
 }

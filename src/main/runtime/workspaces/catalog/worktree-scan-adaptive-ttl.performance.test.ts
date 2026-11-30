@@ -25,6 +25,7 @@ import {
   invalidateDetectedWorktreeScanCache,
   listDetectedGitWorktrees
 } from '../../../ipc/worktrees/listing/detected-worktree-scan-cache'
+import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 
 function makeWorktrees(count: number, repoTag: string, commitSeq: number): GitWorktreeInfo[] {
   const head = String(commitSeq).padStart(40, '0')
@@ -52,6 +53,8 @@ describe('adaptive worktree scan TTL performance contract', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(0)
+    // An earlier OrcaRuntime in this worker may leave its route resolver installed, which skips the scans.
+    setWorktreeCatalogRouteResolver(null)
     listRepoWorktreesForDetectedScan.mockReset()
     createLocalAdminFingerprintVerifier.mockReset()
   })

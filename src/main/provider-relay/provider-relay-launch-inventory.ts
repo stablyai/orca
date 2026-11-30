@@ -3,12 +3,11 @@ import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { readFile } from 'node:fs/promises'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { spawnTokenFromEnvironBlock } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
-import {
-  forgetProviderRelayRunVerdict,
-  providerRelayRunAskUnfenced,
-  providerRelayRunUnknown
-} from './provider-relay-run-verdicts'
+import { serveKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
+import { scheduleProviderRelayRelist } from './provider-relay-relist'
+import { providerRelayRunAskUnfenced, providerRelayRunUnknown } from './provider-relay-run-verdicts'
 export {
   beginProviderRelayRunAsk,
   forgetIdleProviderRelayRunVerdict,
@@ -18,6 +17,12 @@ export {
   providerRelayRunAskCurrent,
   providerRelayRunUnknown
 } from './provider-relay-run-verdicts'
+
+import {
+  providerRelayAgentShared,
+  registerSharedProviderRelayAgent,
+  type SharedProviderRelayAgent
+} from './provider-relay-shared-agents'
 
 const LIST_TIMEOUT_MS = 3_000
 /** Launch waits this long for the daemon before treating its relays as unknown (not absent). */
@@ -55,7 +60,12 @@ const keepableProviders = new Set<string>()
 
 export function registerReattachableProviderRelayAgent(
   agent: string,
-  options: { opensEnded?: boolean; provider?: string } = {}
+  options: {
+    opensEnded?: boolean
+    provider?: string
+    /** One agent serves many chats; it hears a chat (deleted) that no longer wants its part. */
+    shared?: SharedProviderRelayAgent
+  } = {}
 ): void {
   reattachableAgents.add(agent)
   if (options.provider) {
@@ -64,11 +74,18 @@ export function registerReattachableProviderRelayAgent(
   if (options.opensEnded) {
     opensEndedAgents.add(agent)
   }
+  if (options.shared) {
+    registerSharedProviderRelayAgent(agent, options.shared)
+  }
 }
 
 /** Output the agent printed that no app took. */
 export function keptProviderRelayUnread(info: ProviderRelayInfo): boolean {
   return info.nextSeq - 1 > info.ackedSeq
+}
+
+export function providerRelayAgentReattachable(agent: string): boolean {
+  return reattachableAgents.has(agent)
 }
 
 export function providerRelayAgentOpensEnded(agent: string | null): boolean {
@@ -95,13 +112,21 @@ export function keptProviderRelayAttachable(
 
 /**
  * A relay someone else is attached to belongs to another running app. One this build can't
- * reattach (left by a newer build) is ended, so its chat recovers as today and never gets a second
- * agent beside the kept one.
+ * reattach (left by a newer build on this build's daemon) is ended, so its chat recovers as today
+ * and never gets a second agent beside the kept one. A newer Orca's own daemon keeps it instead:
+ * its chat's run gate finds it kept and refuses with the update message.
  */
 async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRelayInfo[]) {
+  // A newer Orca's daemon keeps its own integrations' agents for that Orca, not for this build to end.
+  const newer = isNewerDaemonRelayClient(channel.client)
   for (const info of relays) {
     // A daemon from before agents were named lists none (undefined): its relays stay listed.
-    if (!info.attached && typeof info.agent === 'string' && !reattachableAgents.has(info.agent)) {
+    if (
+      !newer &&
+      !info.attached &&
+      typeof info.agent === 'string' &&
+      !reattachableAgents.has(info.agent)
+    ) {
       await channel.close(info.relayId).catch(() => {})
       continue
     }
@@ -123,7 +148,10 @@ export async function placeKeptProviderRelay(
     return
   }
   // The row and its token are published together, so no ask ever sees a row whose token is pending.
-  const token = await sharedTokenRead(chatKey, relay.info)
+  // A shared agent carries the token of whichever chat started it, never this chat's.
+  const token = providerRelayAgentShared(relay.info.agent)
+    ? null
+    : await sharedTokenRead(chatKey, relay.info)
   if (!providerRelayRunAskUnfenced(chatKey, ask) || placed()) {
     return
   }
@@ -262,12 +290,19 @@ function instanceListing(client: DaemonClient, instance: string, fresh: boolean)
 }
 
 async function listOne(client: DaemonClient): Promise<boolean> {
+  // A newer Orca's daemon is asked only by the chats whose run names it, connecting it then.
+  if (isNewerDaemonRelayClient(client) && !client.isConnected()) {
+    return true
+  }
   const identity = client.getDaemonIdentity()
   // A disconnected client's daemon is unknown, not one without relays.
   if (!identity?.providerRelay) {
     return identity !== null
   }
-  return (await listProviderRelayInstance(client, identity.launchNonce)) !== null
+  const listing = await listProviderRelayInstance(client, identity.launchNonce)
+  // An agent this start keeps carries a tool grant: its front is served from now on.
+  serveKeptToolGrants(listing?.values() ?? [])
+  return listing !== null
 }
 
 /**
@@ -286,6 +321,10 @@ export function listKeptProviderRelays(clients: () => Promise<DaemonClient[]>): 
       const answered = all ? await Promise.all(all.map(listOne)) : [false]
       if (answered.includes(false)) {
         retryAt = Date.now() + RETRY_AFTER_MS
+        scheduleProviderRelayRelist(RETRY_AFTER_MS, () => {
+          retryAt = 0
+          void listKeptProviderRelays(clients)
+        })
       } else {
         launchListed = true
       }
@@ -335,21 +374,6 @@ export function forgetKeptProviderRelay(chatKey: string, relay: KeptProviderRela
 export function keptRunningProviderRelayPid(chatKey: string): number | null {
   const relay = keptProviderRelay(chatKey)
   return relay && keptProviderRelayOutstanding(relay.info) ? relay.info.pid : null
-}
-
-/** Ended relays found at launch are dropped once their chat cold-resumes. */
-/** `keepUnread`: output no app took stays with the daemon (it expires there); a deleted chat drops it. */
-export function dropListedProviderRelay(chatKey: string, keepUnread = false): void {
-  if (!keepUnread) {
-    forgetProviderRelayRunVerdict(chatKey)
-  }
-  const relay = keptProviderRelay(chatKey)
-  if (relay) {
-    forgetKeptProviderRelay(chatKey, relay)
-    if (!keepUnread || !keptProviderRelayUnread(relay.info)) {
-      void relay.channel.close(relay.info.relayId).catch(() => {})
-    }
-  }
 }
 
 /** Chats whose agent this app reattached from the last run; it stays true after that agent ends. */

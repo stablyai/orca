@@ -14,6 +14,8 @@ export type ProviderRelayRecordTaking = {
   taken: () => void
   /** The reader dropped lines without a record each, so its count no longer lines up. */
   uncounted: () => void
+  /** The daemon seq of the record the reader is handling now; null when the count can't say. */
+  seq?: () => number | null
 }
 
 /**
@@ -63,6 +65,8 @@ export class RelayedProviderConsumption {
   private mode: 'unclaimed' | 'claimed' | 'off' = 'unclaimed'
   /** The seq covered once each queued line is taken; `head` is the next one the reader takes. */
   private readonly after: number[] = []
+  /** Each queued line's own seq; a cursor-only push moves `after`, never these. */
+  private readonly lineSeqs: number[] = []
   private head = 0
   private consumed = 0
   private readonly caughtUp: (() => void)[] = []
@@ -70,6 +74,7 @@ export class RelayedProviderConsumption {
   constructor(private readonly onTaken: () => void) {}
 
   readonly taking: ProviderRelayRecordTaking = {
+    seq: () => (this.mode === 'claimed' ? (this.lineSeqs[this.head] ?? null) : null),
     claim: () => {
       if (this.mode === 'unclaimed') {
         this.mode = 'claimed'
@@ -85,6 +90,7 @@ export class RelayedProviderConsumption {
         this.consumed = Math.max(this.consumed, this.after[this.head++]!)
         if (this.head > 1_024 && this.head * 2 > this.after.length) {
           this.after.splice(0, this.head)
+          this.lineSeqs.splice(0, this.head)
           this.head = 0
         }
         this.onTaken()
@@ -109,6 +115,7 @@ export class RelayedProviderConsumption {
 
   reset(seq: number): void {
     this.after.length = 0
+    this.lineSeqs.length = 0
     this.head = 0
     this.consumed = seq
     this.notifyCaughtUp()
@@ -121,6 +128,7 @@ export class RelayedProviderConsumption {
     }
     if (line) {
       this.after.push(seq)
+      this.lineSeqs.push(seq)
     } else if (this.head === this.after.length) {
       this.consumed = Math.max(this.consumed, seq)
     } else {

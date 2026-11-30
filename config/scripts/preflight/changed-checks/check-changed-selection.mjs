@@ -23,7 +23,19 @@ const FULL_SUITE_TRIGGER =
 const IMPORTABLE = /\.(?:[cm]?[jt]sx?|json|css|scss|svg|html|wasm|ya?ml|txt|sql)$/
 const UNIT_TEST_FILE = /\.test\.[cm]?[jt]sx?$/
 const COLOCATED_TEST_STEMS = new Map([
-  ['config/scripts/preflight/changed-checks/check-changed-slot-processes.mjs', 'check-changed-slot']
+  [
+    'config/scripts/preflight/changed-checks/check-changed-slot-processes.mjs',
+    'check-changed-slot'
+  ],
+  // The collector's rules live beside it; their fixture suite is the collector's.
+  [
+    'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs',
+    'check-mobile-react-compiler-hazard-ratchet'
+  ],
+  [
+    'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-render-ownership-hazards.mjs',
+    'check-mobile-react-compiler-hazard-ratchet'
+  ]
 ])
 
 const SOURCE_ROOTS = ['src/', 'mobile/', 'tests/', 'config/']
@@ -365,7 +377,7 @@ const TYPECHECK_INPUTS = [
     config: 'config/tsconfig.tc.web.json',
     inputs: ['src/renderer/', 'src/preload/', 'src/shared/', 'src/main/']
   },
-  { config: 'config/tsconfig.tc.cli.json', inputs: ['src/cli/', 'src/shared/', 'src/main/'] },
+  { config: 'config/tsconfig.cli.json', inputs: ['src/cli/', 'src/shared/', 'src/main/'] },
   {
     config: 'config/tsconfig.tc.bot-evals.json',
     inputs: ['src/cli/', 'src/shared/', 'src/main/', 'cloud/packages/connector-contract/']
@@ -423,6 +435,11 @@ const RATCHET_SHARED_MODULES = {
     'check-main-blocking-api-ratchet.mjs',
     'check-main-blocking-helper-ratchet.mjs'
   ],
+  'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs': [
+    'check-mobile-react-compiler-hazard-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-render-ownership-hazards.mjs':
+    ['check-mobile-react-compiler-hazard-ratchet.mjs'],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-hazards.mjs': [
     'check-mobile-react-compiler-hazard-ratchet.mjs',
     'check-react-compiler-compat-ratchet.mjs'

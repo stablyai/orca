@@ -3,6 +3,7 @@ import type {
   ProviderRelayRecord
 } from '../protocol/daemon-provider-relay-protocol'
 import {
+  isProviderRelayKeptLine,
   isProviderRelayQuietLine,
   ProviderRelayOpenWork,
   ProviderRelayWorkReader
@@ -57,6 +58,10 @@ export class ProviderRelayIdleStop {
   private lastActivityAt = Date.now()
   private timer: ReturnType<typeof setTimeout> | null = null
   private quietNames: ReadonlySet<string> = new Set()
+  private forgettable: ReadonlySet<string> | null = null
+  /** Armed with a forgettable list: an unread line since the detach isn't on it. Judged as each
+   *  line arrives, since the spool moves unread lines to its file, out of reach, at the detach. */
+  private keptUnread = false
 
   constructor(private readonly host: IdleStopHost) {}
 
@@ -170,6 +175,12 @@ export class ProviderRelayIdleStop {
       this.adopt(policy)
     }
     this.work = policy?.open ? this.openWorkAtDetach(policy.open) : null
+    const forgettable = this.forgettable
+    if (forgettable) {
+      const lines = this.host.unacked()
+      this.keptUnread =
+        lines === null || lines.some(({ line }) => isProviderRelayKeptLine(line, forgettable))
+    }
     this.armed = this.work !== null
     this.host.log?.('relay-detached', { armed: this.armed, busy: this.work?.busy ?? null })
     this.waitingForLine = false
@@ -211,6 +222,9 @@ export class ProviderRelayIdleStop {
   /** Called for every stdout line; attached it reads lines only while handed work is open. */
   observeAgentLine(line: string): void {
     this.lastActivityAt = Date.now()
+    if (this.armed && this.forgettable && !this.keptUnread) {
+      this.keptUnread = isProviderRelayKeptLine(line, this.forgettable)
+    }
     if (this.armed && this.work && this.reader) {
       this.reader.read(line).forEach((change) => this.work?.apply(change))
       // Lost count of, or left only waiting on an approval, while detached: the cap counts it
@@ -243,8 +257,14 @@ export class ProviderRelayIdleStop {
     }
     this.policy = policy
     this.quietNames = new Set(policy.quiet ?? [])
+    this.forgettable = policy.forgettable ? new Set(policy.forgettable) : null
     this.host.workRequests?.(policy.workRequests ?? [])
     this.host.startApprovals?.(policy.startApprovals ?? [])
+  }
+
+  /** Unread output an app may need back: lines named forgettable (or replies) don't count. */
+  private unreadKept(): boolean {
+    return this.forgettable ? this.keptUnread : this.host.unread?.() === true
   }
 
   private openWorkAtDetach(open: Record<string, string[][]>): ProviderRelayOpenWork {
@@ -299,7 +319,7 @@ export class ProviderRelayIdleStop {
       return
     }
     // Only an attach takes it; the detached cap bounds how long it waits.
-    if (this.host.unread?.()) {
+    if (this.unreadKept()) {
       this.host.log?.('relay-idle-unread', { quietMs: quietFor })
       this.host.idleUnread?.()
       return
