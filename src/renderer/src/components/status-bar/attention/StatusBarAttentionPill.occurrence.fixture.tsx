@@ -56,8 +56,13 @@ function createHostStub() {
       failed: offers[host].failed.filter((row) => !gone.has(row.sessionId))
     }
   }
-  async function call(request: { method: string; params?: { sessionIds?: string[] } }) {
-    const ids = request.params?.sessionIds ?? []
+  const sessionIdsOf = (params: unknown): string[] => {
+    const value =
+      params && typeof params === 'object' && 'sessionIds' in params ? params.sessionIds : []
+    return Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []
+  }
+  async function call(request: { method: string; params?: unknown }) {
+    const ids = sessionIdsOf(request.params)
     switch (request.method) {
       case 'agentSession.restartResumable':
         log.push(`read ${reading}`)
@@ -124,7 +129,7 @@ function install(): void {
   Reflect.set(window.api, 'runtime', {
     ...runtime,
     call: async (request: Parameters<typeof runtime.call>[0]) =>
-      (await active.call(request as never)) ?? passthrough(request)
+      (await active.call(request)) ?? passthrough(request)
   })
   stores = {
     local: createNativeChatRestartStore({ kind: 'local' }),
