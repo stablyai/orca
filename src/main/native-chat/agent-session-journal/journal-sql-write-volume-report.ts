@@ -42,9 +42,9 @@ export class JournalSqlWriteVolumeReport {
     }
   }
 
+  /** Reports the last partial window, so a burst right before quit or relaunch isn't lost. */
   dispose(): void {
-    clearTimeout(this.flushing)
-    this.flushing = undefined
+    this.flush()
   }
 
   private flush(): void {

@@ -189,6 +189,7 @@ async function drain(): Promise<void> {
             JSON.stringify(legacyDestinationIdentity(workerData.filename)))
     }
     const framesBefore = checkpoint?.log ?? 0
+    const copiedBefore = checkpoint?.checkpointed ?? 0
     let { responses, rolledBack } = await runWrites(context, batch, writes, urgent)
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
     const runMs = performance.now() - startedAt - gate.ms
@@ -201,8 +202,9 @@ async function drain(): Promise<void> {
       responses = []
     }
     const walFrames = checkpoint?.log ?? 0
-    // A smaller log means the commit restarted the WAL, so everything in it is this drain's.
-    const addedFrames = walFrames >= framesBefore ? walFrames - framesBefore : walFrames
+    // A restart (less of the log copied, or a shorter log) leaves only this drain's frames in it.
+    const restarted = (checkpoint?.checkpointed ?? 0) < copiedBefore || walFrames < framesBefore
+    const addedFrames = restarted ? walFrames : walFrames - framesBefore
     // A transfer failure after COMMIT must surface as a lost acknowledgement, never a rollback.
     for (const [index, response] of responses.entries()) {
       const request = writes[index]!
