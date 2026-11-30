@@ -17,7 +17,7 @@ export function showClaudePluginRefusedNotice(policy: boolean): void {
         )
       : translate(
           'auto.lib.claudeAgentRowView.pluginOmitted',
-          'Subagent navigation is off in this terminal because it started without the Orca plugin it needs.'
+          'Subagent navigation is off in this terminal because it started without the Orca plugin it needs. Open a new terminal to use it.'
         ),
     {
       id: 'claude-plugin-refused',

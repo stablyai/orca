@@ -3251,7 +3251,7 @@
         "subagentNavigationSetup": "Enable Claude subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.",
         "permissionPrompt": "Answer Claude’s permission prompt before switching agents.",
         "pluginRefused": "Subagent navigation is off in this terminal. Your organization’s Claude settings block the Orca plugin it needs.",
-        "pluginOmitted": "Subagent navigation is off in this terminal because it started without the Orca plugin it needs.",
+        "pluginOmitted": "Subagent navigation is off in this terminal because it started without the Orca plugin it needs. Open a new terminal to use it.",
         "pluginRefusedDontShow": "Don't show again"
       },
       "wslHostWindowsDriveRefusal": {

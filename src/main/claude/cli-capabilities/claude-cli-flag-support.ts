@@ -119,10 +119,6 @@ export type ClaudeCliFlagSupport = {
   sideloadRefused?: (
     launch: Pick<ClaudeCliLaunch, 'env' | 'hostKey' | 'accountConfigDir' | 'cwd'>
   ) => boolean
-  /** True when a probe for this account is already running or cached fresh, so callers skip env prep. */
-  sideloadProbeFresh?: (
-    launch: Pick<ClaudeCliLaunch, 'env' | 'hostKey' | 'accountConfigDir' | 'cwd'>
-  ) => boolean
   probeSideload?: (
     launch: ClaudeCliLaunch,
     /** `start` returns false when the subprocess budget is spent; skip that attempt. */
@@ -132,9 +128,7 @@ export type ClaudeCliFlagSupport = {
       stderr: string
       timedOut?: boolean
       skipped?: boolean
-      retryAfterMs?: number
-    }>,
-    isCurrent?: () => boolean
+    }>
   ) => Promise<ClaudeCliFlagFact>
   /** Share probes by binary and cwd; budget expiry leaves the flag unknown for this launch only. */
   check: (
@@ -266,19 +260,16 @@ export function createClaudeCliFlagSupport(
     }
   }
 
-  const sideloadProbe = createClaudeSideloadProbe({
-    accountKey: claudeAccountKey,
-    refused: (launch) => pluginOptions.some((option) => accounts.refused(launch, option)),
-    remember,
-    forget: (launch) => accounts.forget(launch, pluginOptions),
-    now: deps.now,
-    ttlMs: managedRefusalTtlMs
-  })
-
   return {
     sideloadRefused: (launch) => accounts.everRefused(launch, pluginOptions),
-    sideloadProbeFresh: sideloadProbe.isFresh,
-    probeSideload: sideloadProbe.probe,
+    probeSideload: createClaudeSideloadProbe({
+      accountKey: claudeAccountKey,
+      refused: (launch) => pluginOptions.some((option) => accounts.refused(launch, option)),
+      remember,
+      forget: (launch) => accounts.forget(launch, pluginOptions),
+      now: deps.now,
+      ttlMs: managedRefusalTtlMs
+    }),
     check: async (flag, launch, budgetMs = deps.budgetMs, startProbe = true) => {
       if (accounts.refused(launch, flag.option)) {
         return 'unsupported'
