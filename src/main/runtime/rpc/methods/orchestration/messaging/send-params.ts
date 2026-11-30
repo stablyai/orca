@@ -13,6 +13,7 @@ import {
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
+import { storedSenderName } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
 
 const SEND_MESSAGE_TYPE_ERROR = [
   `Invalid --type. Expected one of: ${MESSAGE_TYPES.join(', ')}.`,
@@ -72,7 +73,10 @@ export const SendParams = lazyZodSchema(() =>
         })
       }
     })
-    .transform((params): typeof params =>
-      params.body === '' ? { ...params, body: undefined } : params
-    )
+    // Both names of a background-task wake are stored as Orca's one sender.
+    .transform((params): typeof params => ({
+      ...params,
+      ...(params.from === undefined ? {} : { from: storedSenderName(params.from) }),
+      ...(params.body === '' ? { body: undefined } : {})
+    }))
 )

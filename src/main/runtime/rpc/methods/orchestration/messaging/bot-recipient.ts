@@ -45,6 +45,7 @@ import {
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isBackgroundWakeSender } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
+import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 /** `chat` is the chat an address names; null when the bot is named, which reaches its Home Chat.
@@ -73,17 +74,19 @@ export function toOtherChat(receiving: ReceivingBot, senderSessionId: string | n
   return canonicalOrcaSessionId(chat) !== canonicalOrcaSessionId(senderSessionId)
 }
 
-/** A background job's exit wake to the chat it was started from is that chat's own mail, not a request:
- *  sent as the chat, or by a helper with no identity of its own, to the chat by its address. */
+/** A background job's exit wake to its own chat is that chat's mail, not a request: sent as the chat
+ *  (bound to its own chat), or by a local helper with no identity, to an unpaused bot's chat by address. */
 function isOwnBackgroundWake(
-  from: string | undefined,
+  { from, pairedSender }: ActingMail,
   receiving: ReceivingBot,
   callerSessionId: string | undefined
 ): boolean {
   if (!isBackgroundWakeSender(from) || receiving.via !== 'address' || receiving.newChat) {
     return false
   }
-  return !callerSessionId || (receiving.chat !== null && !toOtherChat(receiving, callerSessionId))
+  return callerSessionId
+    ? receiving.chat !== null && !toOtherChat(receiving, callerSessionId)
+    : !pairedSender && !receiving.bot.paused
 }
 
 export function refuse(refusal: BotRequestRefusal): never {
@@ -204,6 +207,8 @@ export type ActingMail = {
   sender: OrchestrationCallerIdentity
   /** The declared sender; a background-wake name here marks a job's exit wake. */
   from?: string
+  /** Set when the mail came from an agent on a paired computer. */
+  pairedSender?: PairedSender
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]
 }
@@ -214,15 +219,19 @@ export async function readActingSender(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   callerSessionId: string | undefined,
-  { sender, carriedAskers, from }: ActingMail,
+  mail: ActingMail,
   /** Null for a bot on another computer: its mail is never a bot's own chat here. */
   receiving: ReceivingBot | null
 ): Promise<ActingSender | null> {
-  if (receiving && isOwnBackgroundWake(from, receiving, callerSessionId)) {
+  if (
+    receiving &&
+    runtime.bots.enabled() &&
+    isOwnBackgroundWake(mail, receiving, callerSessionId)
+  ) {
     return null
   }
-  const read = await readOwnActingSender(runtime, db, callerSessionId, sender, receiving)
-  return read && { ...read, turn: withCarriedAskers(read.turn, carriedAskers) }
+  const read = await readOwnActingSender(runtime, db, callerSessionId, mail.sender, receiving)
+  return read && { ...read, turn: withCarriedAskers(read.turn, mail.carriedAskers) }
 }
 
 async function readOwnActingSender(

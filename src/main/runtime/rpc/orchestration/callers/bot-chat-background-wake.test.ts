@@ -7,6 +7,7 @@ import {
   orchestrationRequest,
   resultOf,
   SESSION_X,
+  SESSION_Y,
   type SessionCallerHarness
 } from './session.test-fixture'
 
@@ -96,12 +97,33 @@ describe("a background job's exit wake to the bot chat that started it", () => {
     expect(h.db.getMessageById(id)?.from_handle).toBe('orca:background-tasks')
   })
 
-  it("takes the helper's own name as the same wake", async () => {
-    await delivered(wake({ from: 'orca-bg-wake' }, SESSION_X))
+  it('wakes the chat once, as ordinary mail, from a helper with no identity', async () => {
+    const id = await delivered(wake({ from: 'orca-bg-wake' }))
+    expect(h.db.getMessageById(id)?.from_handle).toBe('orca:background-tasks')
   })
 
-  it('wakes the chat once, as ordinary mail, from a helper with no identity', async () => {
-    await delivered(wake({ from: 'orca-bg-wake' }))
+  it("never lends the wake sender to a chat's mail for anyone else", async () => {
+    await h.dispatch(
+      orchestrationRequest(
+        'orchestration.runCreate',
+        { objective: 'other' },
+        { sessionId: SESSION_Y }
+      )
+    )
+    const other = h.db.listRuns().runs.find((entry) => `run:${entry.id}` !== run && !entry.legacy)
+    expect(await wake({ from: 'orca-bg-wake', to: `run:${other?.id}` }, SESSION_X)).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('cannot act as') }
+    })
+    expect(wakes).toEqual([])
+  })
+
+  it('keeps a paused bot paused for a helper with no identity', async () => {
+    vi.spyOn(h.runtime.bots, 'list').mockReturnValue([
+      makeTestBot({ id: 'docs', name: 'Docs', paused: true })
+    ])
+    expect(await wake({ from: 'orca-bg-wake' })).toMatchObject({ ok: false })
+    expect(wakes).toEqual([])
   })
 
   it('still refuses the chat mailing itself', async () => {

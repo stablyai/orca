@@ -35,11 +35,8 @@ import { structuredWorkerHostScope } from '../../../orchestration/terminal-autho
 import { BOT_ITEM_WRITE_METHOD_NAMES } from '../../../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
 import type { RpcRequest } from '../../core'
-import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import {
-  BACKGROUND_WAKE_SENDER,
-  isBackgroundWakeSender
-} from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
 import type { OrchestrationCallerField } from '../../methods/orchestration/access/orchestration-method-access'
 
 export type OrchestrationRequestRoute = {
@@ -279,13 +276,8 @@ function bindDeclaredCaller(
   }
   const values: Record<string, unknown> = { ...params }
   const declared = values[name]
-  // The session's background job waking it: still this caller, but sent as Orca's wake, never a report.
-  if (
-    method === 'orchestration.send' &&
-    typeof declared === 'string' &&
-    isBackgroundWakeSender(declared) &&
-    !isDispatchMutationMessageType(typeof values.type === 'string' ? values.type : undefined)
-  ) {
+  // The session's own background job waking it: still this caller, but sent as Orca's wake.
+  if (method === 'orchestration.send' && isOwnBackgroundWakeSend(values, caller, db)) {
     values[name] = BACKGROUND_WAKE_SENDER
     return values
   }
