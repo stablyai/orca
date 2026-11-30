@@ -222,6 +222,8 @@ export type AgentSessionStatusSummary = {
     phase: 'queued' | 'starting' | 'continued' | 'refused' | 'unconfirmed' | 'skipped'
   }
   latestPrompt: string
+  /** The latest prompt is Orca's kickoff to a new bot, shown as its label; absent from older hosts. */
+  latestPromptOrigin?: 'bot-created'
   /** Provider model in force for the next turn; absent until the host has read the options. */
   model?: string
   /** Legacy host execution report; clients use the saved model for option invalidation. */

@@ -65,22 +65,39 @@ export function getSelectedFolderTwinHostId(
     : undefined
 }
 
+type FolderWorkspaceOwnerRecord = Pick<
+  FolderWorkspace,
+  'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
+>
+
+/** The copy a host-less or host-named read picks, with the host the catalog qualifies it on (an
+ *  older folder's SSH host can come from the repos inside it). `hostId` is absent only before the
+ *  catalog loads, when the copy comes from the unqualified index. */
+export function findFolderWorkspaceOwnerWithHost(
+  state: FolderWorkspaceRuntimeOwnerState,
+  folderWorkspaceId: string,
+  executionHostId?: ExecutionHostId
+): { workspace: FolderWorkspaceOwnerRecord; hostId: ExecutionHostId | undefined } | null {
+  const preferred = getPreferredFolderExecutionHostId(state, folderWorkspaceId, executionHostId)
+  const result = resolveQualifiedIndexedFolderWorkspace(state, folderWorkspaceId, preferred)
+  if (result.kind === 'selected') {
+    return { workspace: result.value.workspace, hostId: result.value.hostId }
+  }
+  const unqualified =
+    !state.repos || !state.projectGroups
+      ? findIndexedFolderWorkspaceOwner(state.folderWorkspaces, folderWorkspaceId, preferred)
+      : null
+  return unqualified ? { workspace: unqualified, hostId: undefined } : null
+}
+
 export function findFolderWorkspaceOwner(
   state: FolderWorkspaceRuntimeOwnerState,
   folderWorkspaceId: string,
   executionHostId?: ExecutionHostId
-): Pick<
-  FolderWorkspace,
-  'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
-> | null {
-  const preferred = getPreferredFolderExecutionHostId(state, folderWorkspaceId, executionHostId)
-  const result = resolveQualifiedIndexedFolderWorkspace(state, folderWorkspaceId, preferred)
-  if (result.kind === 'selected') {
-    return result.value.workspace
-  }
-  return !state.repos || !state.projectGroups
-    ? findIndexedFolderWorkspaceOwner(state.folderWorkspaces, folderWorkspaceId, preferred)
-    : null
+): FolderWorkspaceOwnerRecord | null {
+  return (
+    findFolderWorkspaceOwnerWithHost(state, folderWorkspaceId, executionHostId)?.workspace ?? null
+  )
 }
 
 function findFolderProjectGroup(

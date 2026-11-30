@@ -32,6 +32,7 @@ import { statusStructuredAgentSessionToolCall } from './structured-agent-session
 import {
   hasStructuredAgentSessionRequest,
   latestStructuredAgentSessionPrompt,
+  latestStructuredAgentSessionPromptIsBotKickoff,
   latestStructuredAgentSessionRequest,
   type StructuredAgentSessionLatestRequest
 } from '../requests/structured-agent-session-latest-request'
@@ -172,6 +173,7 @@ export type StructuredAgentSessionStatusProjection = Pick<
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
+  latestPromptOrigin?: 'bot-created'
   /** Present only while a turn is running — see showsAgentToolPreview, which reads
    *  these on any state that carries them. */
   toolName?: string
@@ -214,6 +216,7 @@ export function projectStructuredAgentSessionStatusState(
   pendingPromptIds: string[]
 } {
   const latestPrompt = latestStructuredAgentSessionPrompt(items)
+  const latestPromptIsKickoff = latestStructuredAgentSessionPromptIsBotKickoff(items)
   if (!hasStructuredAgentSessionRequest(items, submissions, currentFence)) {
     return {
       summary: { status: null, latestPrompt: '' },
@@ -260,6 +263,7 @@ export function projectStructuredAgentSessionStatusState(
     summary: {
       status,
       latestPrompt: normalizePromptField(latestPrompt),
+      ...(latestPromptIsKickoff ? { latestPromptOrigin: 'bot-created' as const } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),
       ...(lastAssistantMessage ? { lastAssistantMessage } : {}),

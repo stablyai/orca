@@ -13,11 +13,13 @@ import {
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
-import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import {
-  findFolderWorkspaceOwner,
-  getRuntimeEnvironmentIdForFolderWorkspace
-} from '../ownership/folder-workspace-runtime-owner'
+  folderActivationRouteHostId,
+  folderActivationTransport,
+  isBotHomeOnHost
+} from './folder-activation-route'
+import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
+import { findFolderWorkspaceOwnerWithHost } from '../ownership/folder-workspace-runtime-owner'
 import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
@@ -62,21 +64,22 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   opts?: FolderWorkspaceActivationOptions
 ): WorkspaceActivationOutcome {
   const state = useAppStore.getState()
-  const folderWorkspaceOwner = findFolderWorkspaceOwner(
-    state,
-    folderWorkspaceId,
-    opts?.executionHostId
-  )
+  const routeHostId = folderActivationRouteHostId(opts)
+  const owner = findFolderWorkspaceOwnerWithHost(state, folderWorkspaceId, routeHostId)
   const folderWorkspace = selectFolderWorkspaces(state).find(
-    (workspace) => workspace === folderWorkspaceOwner
+    (workspace) => workspace === owner?.workspace
   )
-  if (!folderWorkspace) {
+  if (!owner || !folderWorkspace) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
-  const runtimeEnvironmentId =
-    opts && 'runtimeEnvironmentId' in opts
-      ? (opts.runtimeEnvironmentId ?? null)
-      : getRuntimeEnvironmentIdForFolderWorkspace(state, folderWorkspaceId, opts?.executionHostId)
+  // The copy picked above, the host the catalog qualifies it on, and the runtime it is reached
+  // through: its path check, notice, selection, visit, gate, reveal and wake all follow this one
+  // copy, named or inferred. The host is unqualified only before the catalog loads; then the
+  // setter infers it and the notice falls back to the record's own host.
+  const selectionHostId = routeHostId ?? owner.hostId
+  const folderHostId =
+    selectionHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups)
+  const runtimeEnvironmentId = folderActivationTransport(state, folderWorkspaceId, selectionHostId)
   const pathStatus = state.getFreshFolderWorkspacePathStatus(
     {
       scope: 'folder-workspace',
@@ -85,7 +88,10 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     { runtimeEnvironmentId }
   )
   if (blocksFolderWorkspaceActivation(pathStatus)) {
-    notifyBlockedFolderWorkspacePath(pathStatus, folderWorkspace.folderPath)
+    notifyBlockedFolderWorkspacePath(pathStatus, folderWorkspace, {
+      host: folderHostId,
+      botHome: isBotHomeOnHost(state, folderWorkspaceId, folderHostId)
+    })
     return { refused: { reason: 'path-blocked', failureNotified: true } }
   }
 
@@ -94,12 +100,12 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
 
   const previousActive = readPreviousActive(state)
-  state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId)
+  state.setActiveFolderWorkspace(folderWorkspaceId, selectionHostId)
 
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
-  markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
+  markVisited(state, workspaceKey, previousActive, selectionHostId, opts?.navigationIntent)
   if (!state.isNavigatingHistory) {
     state.recordWorktreeVisit(workspaceKey)
   }
@@ -119,7 +125,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     gateAndReseedEmptyWorkspace(workspaceKey, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,
-      ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
+      ...(selectionHostId ? { executionHostId: selectionHostId } : {})
     })
   }
   const primaryTabId = shouldGateAgentActivation
@@ -135,8 +141,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
   if (opts?.revealInSidebar !== false) {
     state.revealWorktreeInSidebar(workspaceKey, {
-      executionHostId:
-        opts?.executionHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups),
+      executionHostId: folderHostId,
       ...(opts?.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {})
     })
   }

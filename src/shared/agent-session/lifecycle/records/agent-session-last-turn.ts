@@ -8,6 +8,8 @@ export type AgentSessionLastTurn = {
   outcome?: AgentTurnOutcome
   at: number
   prompt?: string
+  /** `prompt` is Orca's kickoff to a new bot, saved as its label; absent from older records. */
+  promptOrigin?: 'bot-created'
   reply?: string
 }
 
@@ -27,6 +29,9 @@ export function isAgentSessionLastTurn(value: unknown): value is AgentSessionLas
     value.at >= 0 &&
     (!('outcome' in value) || value.outcome === undefined || isAgentTurnOutcome(value.outcome)) &&
     (!('prompt' in value) || isPreview(value.prompt)) &&
+    (!('promptOrigin' in value) ||
+      value.promptOrigin === undefined ||
+      value.promptOrigin === 'bot-created') &&
     (!('reply' in value) || isPreview(value.reply))
   )
 }

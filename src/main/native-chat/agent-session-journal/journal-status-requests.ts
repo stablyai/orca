@@ -18,6 +18,9 @@ export function readJournalRequestStatus(
       currentFence
     ),
     latestPrompt: projected.summary.latestPrompt,
+    ...(projected.summary.latestPromptOrigin
+      ? { latestPromptOrigin: projected.summary.latestPromptOrigin }
+      : {}),
     latestRequest: projected.latestRequest,
     ...(projected.summary.lastAssistantMessage
       ? { lastAssistantMessage: projected.summary.lastAssistantMessage }

@@ -28356,6 +28356,12 @@
     "chatOpen": {
       "homeDidNotLoad": "Bot's Home didn't load."
     },
+    "homePathBlocked": {
+      "title": "Couldn't open Home",
+      "missing": "Its folder was moved or deleted.",
+      "notDirectory": "Its path is no longer a folder.",
+      "unavailable": "Orca can't check its folder right now."
+    },
     "activity": {
       "title": "Activity",
       "completed": "Completed",

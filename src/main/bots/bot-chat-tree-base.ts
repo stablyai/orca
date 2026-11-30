@@ -1,7 +1,7 @@
 // What a bot's chats tree is built from on its host, apart from live status, tabs and read state: the
 // chats its records name and the Dispatches they started. The index keeps one per bot between reads;
 // a full build from every record is the same function, and the index's oracle.
-import { botChatPreviewText } from '../../shared/bots/bot-chat-preview-text'
+import { botChatRowPreview } from '../../shared/bots/bot-chat-preview-text'
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { defaultAgentChatLabel } from '../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import type { Automation } from '../../shared/automations/automation-definition'
@@ -175,7 +175,10 @@ function botChatBaseChatOfRow(
   }
   const closed = root ? structuredSessionMailReachWith(reach, store, root).kind === 'ended' : false
   const origin = row.home ? { origin: 'home' as const } : build.originBySessionId.get(row.id)
-  const preview = botChatPreviewText(row.lastSaid ?? row.lastAsked ?? '')
+  const preview = botChatRowPreview({
+    ...row,
+    lastAskedKickoff: record.lastTurn?.promptOrigin === 'bot-created'
+  })
   return {
     chatId: row.id,
     home: row.home,

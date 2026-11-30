@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 import type {
   FolderWorkspacePathStatus,
@@ -187,16 +188,66 @@ export function formatFolderWorkspaceCreateError(error: unknown): {
   )
 }
 
+/** A bot's Home is not a workspace the user imported, so its notice leaves out the folder path and
+ *  the re-import advice: one short line the toast fits without wrapping. */
+function botHomePathStatusCopy(status: FolderWorkspacePathStatus | null | undefined): {
+  title: string
+  description: string
+} {
+  // No bot name: the user just picked that bot, and a long name would wrap the title.
+  const title = translate('bots.homePathBlocked.title', "Couldn't open Home")
+  const reason = status && isHandledPathStatusReason(status.reason) ? status.reason : null
+  switch (reason) {
+    case 'missing':
+      return {
+        title,
+        description: translate('bots.homePathBlocked.missing', 'Its folder was moved or deleted.')
+      }
+    case 'not-directory':
+      return {
+        title,
+        description: translate(
+          'bots.homePathBlocked.notDirectory',
+          'Its path is no longer a folder.'
+        )
+      }
+    // An unknown wire reason reads as one Orca can't check, never as a healthy Home.
+    case 'ambiguous-connection':
+    case 'unavailable':
+    case undefined:
+    case null:
+      return {
+        title,
+        description: translate(
+          'bots.homePathBlocked.unavailable',
+          "Orca can't check its folder right now."
+        )
+      }
+  }
+}
+
+/** `host`: the host the folder was resolved on. `botHome`: the folder is a bot's Home (the caller
+ *  reads the bots, so this module never imports the store that folder creation imports it from). */
 export function notifyBlockedFolderWorkspacePath(
   status: FolderWorkspacePathStatus | null | undefined,
-  folderPath: string
+  folderWorkspace: { id: string; folderPath: string },
+  { host, botHome }: { host: ExecutionHostId; botHome: boolean }
 ): void {
-  toast.error(
-    getFolderWorkspacePathStatusTitle(status) ??
-      translate(
-        'auto.lib.worktree.activation.cannotOpenFolderWorkspace',
-        'Cannot open folder workspace'
-      ),
-    { description: getFolderWorkspacePathStatusDescription(status) ?? folderPath }
-  )
+  const copy = botHome
+    ? botHomePathStatusCopy(status)
+    : {
+        title:
+          getFolderWorkspacePathStatusTitle(status) ??
+          translate(
+            'auto.lib.worktree.activation.cannotOpenFolderWorkspace',
+            'Cannot open folder workspace'
+          ),
+        description: getFolderWorkspacePathStatusDescription(status) ?? folderWorkspace.folderPath
+      }
+  // Why a stable id: every open of the same blocked folder (a Home tab and its chat, a Retry) would
+  // otherwise stack another copy of this notice behind the first.
+  toast.error(copy.title, {
+    id: `folder-path-blocked:${host}:${folderWorkspace.id}`,
+    description: copy.description
+  })
 }
