@@ -203,69 +203,65 @@ function normalizeStructuredValue(
   }
   budget.seen.add(value)
 
-  let isError = false
-  let isArray = false
+  // Classify and walk Error/Array/object inside a single try/catch with ZERO duplicate instanceof
+  // or Array.isArray checks so stateful/revoked Proxies never escape unguarded (C3-F2).
   try {
-    // Revoked Proxies throw on instanceof / Array.isArray; fail closed cleanly (C3-F2).
-    isError = value instanceof Error
-    isArray = !isError && Array.isArray(value)
+    if (value instanceof Error) {
+      const out: Record<string, unknown> = {}
+      const standardFields: readonly [string, () => unknown][] = [
+        ['name', () => value.name],
+        ['message', () => value.message],
+        ['stack', () => value.stack],
+        ['cause', () => value.cause]
+      ]
+      for (const [key, getter] of standardFields) {
+        if (budget.overflowed) {
+          return SIGN_IN_DIAGNOSTIC_HIDDEN
+        }
+        const read = safeReadValue(getter)
+        if (!read.ok) {
+          if (!consumeNode(budget)) {
+            return SIGN_IN_DIAGNOSTIC_HIDDEN
+          }
+          defineOwnOutputProp(out, key, SIGN_IN_DIAGNOSTIC_HIDDEN)
+        } else if (read.value !== undefined) {
+          if (!consumeNode(budget) || !consumeBytes(budget, utf8ByteLength(key))) {
+            return SIGN_IN_DIAGNOSTIC_HIDDEN
+          }
+          defineOwnOutputProp(
+            out,
+            key,
+            normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
+          )
+        }
+      }
+      return walkBoundedOwnEntries(value, out, depth, budget, knownIdentifiers, true)
+        ? out
+        : SIGN_IN_DIAGNOSTIC_HIDDEN
+    }
+
+    if (Array.isArray(value)) {
+      if (value.length > MAX_NODES - budget.nodes) {
+        budget.overflowed = true
+        return SIGN_IN_DIAGNOSTIC_HIDDEN
+      }
+      const out: unknown[] = []
+      for (let i = 0; i < value.length; i += 1) {
+        if (budget.overflowed) {
+          return SIGN_IN_DIAGNOSTIC_HIDDEN
+        }
+        const read = safeReadValue(() => value[i])
+        out.push(
+          read.ok
+            ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
+            : SIGN_IN_DIAGNOSTIC_HIDDEN
+        )
+      }
+      return budget.overflowed ? SIGN_IN_DIAGNOSTIC_HIDDEN : out
+    }
   } catch {
     budget.overflowed = true
     return SIGN_IN_DIAGNOSTIC_HIDDEN
-  }
-
-  if (isError && value instanceof Error) {
-    const out: Record<string, unknown> = {}
-    const standardFields: readonly [string, () => unknown][] = [
-      ['name', () => value.name],
-      ['message', () => value.message],
-      ['stack', () => value.stack],
-      ['cause', () => value.cause]
-    ]
-    for (const [key, getter] of standardFields) {
-      if (budget.overflowed) {
-        return SIGN_IN_DIAGNOSTIC_HIDDEN
-      }
-      const read = safeReadValue(getter)
-      if (!read.ok) {
-        if (!consumeNode(budget)) {
-          return SIGN_IN_DIAGNOSTIC_HIDDEN
-        }
-        defineOwnOutputProp(out, key, SIGN_IN_DIAGNOSTIC_HIDDEN)
-      } else if (read.value !== undefined) {
-        if (!consumeNode(budget) || !consumeBytes(budget, utf8ByteLength(key))) {
-          return SIGN_IN_DIAGNOSTIC_HIDDEN
-        }
-        defineOwnOutputProp(
-          out,
-          key,
-          normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-        )
-      }
-    }
-    return walkBoundedOwnEntries(value, out, depth, budget, knownIdentifiers, true)
-      ? out
-      : SIGN_IN_DIAGNOSTIC_HIDDEN
-  }
-
-  if (isArray && Array.isArray(value)) {
-    if (value.length > MAX_NODES - budget.nodes) {
-      budget.overflowed = true
-      return SIGN_IN_DIAGNOSTIC_HIDDEN
-    }
-    const out: unknown[] = []
-    for (let i = 0; i < value.length; i += 1) {
-      if (budget.overflowed) {
-        return SIGN_IN_DIAGNOSTIC_HIDDEN
-      }
-      const read = safeReadValue(() => value[i])
-      out.push(
-        read.ok
-          ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-          : SIGN_IN_DIAGNOSTIC_HIDDEN
-      )
-    }
-    return budget.overflowed ? SIGN_IN_DIAGNOSTIC_HIDDEN : out
   }
 
   const out: Record<string, unknown> = {}

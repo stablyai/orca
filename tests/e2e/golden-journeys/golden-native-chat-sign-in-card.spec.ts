@@ -21,11 +21,16 @@ function isProcessGone(pid: number): boolean {
 }
 
 function readValidExitPid(filePath: string): number | null {
-  if (!existsSync(filePath)) {
+  try {
+    if (!existsSync(filePath)) {
+      return null
+    }
+    const parsed = Number.parseInt(readFileSync(filePath, 'utf8').trim(), 10)
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
+  } catch {
+    // Tolerate transient Windows ENOENT/EPERM/EBUSY races during atomic rename (C4-F3).
     return null
   }
-  const parsed = Number.parseInt(readFileSync(filePath, 'utf8').trim(), 10)
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
 }
 
 function getSignInStubLaunchEnv(): NodeJS.ProcessEnv {
@@ -91,7 +96,7 @@ test('joined sign-in card recovers a refused structured submission through termi
     )
     .not.toBeNull()
   await expect.poll(() => isProcessGone(turn1Pid!), { timeout: 10_000 }).toBe(true)
-  await expect(orcaPage.getByRole('button', { name: /^Stop$/i })).toHaveCount(0, {
+  await expect(orcaPage.locator('[data-native-chat-critical-action="stop"]')).toHaveCount(0, {
     timeout: 10_000
   })
   rmSync(authMarkerFile, { force: true })

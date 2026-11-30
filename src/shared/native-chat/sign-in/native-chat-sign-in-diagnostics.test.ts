@@ -10,8 +10,8 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
         'Cookie: theme=dark; session_id=cookie_secret_val\n' +
         'Mid-sentence failure with Cookie: sid=mid_cookie_val and Set-Cookie: auth=mid_set_cookie\n' +
         'Token: ya29.splitPartOne\n  splitPartTwoXYZ\n' +
-        'Spaced POSIX: Failed reading /Users/Alice Smith/project and /Users/Alice and Smith/project and /Users/Bob Jones/My Repo/auth.json while checking /etc/motd.\n' +
-        'Spaced Windows: Failed reading C:\\Users\\Alice Smith\\project and C:\\Users\\Alice and Smith\\project and C:\\Users\\Bob Jones\\My Docs\\auth.json while opening D:\\bar.\n' +
+        'Spaced POSIX: Failed reading /Users/Alice Smith/project and /Users/Alice and Smith/project and /Users/Alice while Smith/project and /Users/Bob Jones/My Repo/auth.json while checking /etc/motd.\n' +
+        'Spaced Windows: Failed reading C:\\Users\\Alice Smith\\project and C:\\Users\\Alice and Smith\\project and C:\\Users\\Alice while Smith\\project and C:\\Users\\Bob Jones\\My Docs\\auth.json while opening D:\\bar.\n' +
         'Lowercase homes: Failed reading /users/loweruser/cfg and c:\\users\\lowerwin\\cfg while checking /etc/issue.\n' +
         'Home: "/Users/Jane Doe/repo" and Failed reading /Users/alice while checking /etc/hosts and C:\\Users\\alice while opening D:\\foo and \\\\filesrv\\share\\secret.txt and /root/creds.json.\n' +
         'Remote: deploy@prod.example.com:/srv/app and acct_12345678 and org_abcdef99\n' +
@@ -59,6 +59,7 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     expect(out).not.toContain('Jane Doe')
     expect(out).not.toContain('Alice Smith')
     expect(out).not.toContain('Alice and Smith')
+    expect(out).not.toContain('Alice while Smith')
     expect(out).not.toContain('Smith/project')
     expect(out).not.toContain('Smith\\project')
     expect(out).not.toContain('Bob Jones')
@@ -132,10 +133,47 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     const hugeKeyObj = { ['k'.repeat(40_000)]: 'val' }
     expect(sanitizeSignInDiagnostic(hugeKeyObj)).toBe('[hidden]')
 
-    // Revoked Proxy fails closed cleanly without throwing (C3-F2).
+    // C4-F2 regression: escaped `\n` between a POSIX home path and credential headers (both orders)
+    // MUST decode `\n` BEFORE home-path scrubbing so header names are never eaten and secrets never leak!
+    const escapedHeaderPayloads = [
+      'Failed reading /Users/alice\\nCookie: sid=live_cookie_secret_99',
+      'Failed reading /Users/alice\\nSet-Cookie: auth=live_set_cookie_99',
+      'Failed reading /Users/alice\\nX-Api-Key: opaque_api_key_99',
+      'Failed reading /Users/alice\\nAuthorization: Basic dXNlcjpwYXNz',
+      'Cookie: sid=reversed_cookie_99\\nFailed reading /Users/alice',
+      'Authorization: Basic cmV2ZXJzZWQ6cGFzcw==\\nFailed reading /Users/alice'
+    ]
+    for (const payload of escapedHeaderPayloads) {
+      const scrubbed = sanitizeSignInDiagnostic(payload)
+      expect(scrubbed).toContain('[hidden]')
+      expect(scrubbed).not.toContain('live_cookie_secret_99')
+      expect(scrubbed).not.toContain('live_set_cookie_99')
+      expect(scrubbed).not.toContain('opaque_api_key_99')
+      expect(scrubbed).not.toContain('dXNlcjpwYXNz')
+      expect(scrubbed).not.toContain('reversed_cookie_99')
+      expect(scrubbed).not.toContain('cmV2ZXJzZWQ6cGFzcw==')
+      expect(scrubbed).not.toContain('/Users/alice')
+    }
+
+    // Revoked Proxy and stateful Proxy (succeeds once on getPrototypeOf, throws on second) fail closed (C3-F2).
     const revocable = Proxy.revocable({ a: 1 }, {})
     revocable.revoke()
     expect(sanitizeSignInDiagnostic(revocable.proxy)).toBe('[hidden]')
+
+    let protoCalls = 0
+    const statefulProxy = new Proxy(
+      {},
+      {
+        getPrototypeOf() {
+          protoCalls += 1
+          if (protoCalls === 1) {
+            return Error.prototype
+          }
+          throw new Error('stateful proxy boom')
+        }
+      }
+    )
+    expect(sanitizeSignInDiagnostic(statefulProxy)).toBe('[hidden]')
 
     // Own keys named toString/constructor/__proto__ are preserved safely without prototype pollution (C3-F2).
     const specialKeys: Record<string, unknown> = {}

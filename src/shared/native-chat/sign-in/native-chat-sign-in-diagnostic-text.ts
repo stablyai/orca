@@ -128,6 +128,14 @@ function decodeJsonEscapesLinear(input: string): { text: string; malformed: bool
       if (/^[0-9a-fA-F]{4}$/.test(hex)) {
         out += String.fromCharCode(Number.parseInt(hex, 16))
         i += 5
+      } else if (
+        i >= 2 &&
+        input[i - 1] === ':' &&
+        /[A-Za-z]/.test(input[i - 2] ?? '') &&
+        /^users\\/i.test(input.slice(i + 1, i + 7))
+      ) {
+        // Raw Windows drive path `c:\users\...` is not a malformed JSON \uXXXX escape (C4-F2).
+        out += ch
       } else {
         malformed = true
         out += ch
@@ -267,13 +275,10 @@ export function scrubSignInDiagnosticText(
   ) {
     return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
-  // Catch raw UNC paths (`\\host\share`) and Windows lowercase home paths (`c:\users\...`, whose `\u`
-  // would otherwise look like a malformed JSON unicode escape) before JSON escape decoding.
-  const prescrubbed = redactHomePathsLinear(
-    raw.replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN),
-    SIGN_IN_DIAGNOSTIC_HIDDEN
-  )
-  const decoded = decodeJsonEscapesLinear(prescrubbed)
+  // Catch raw UNC paths (`\\host\share`) before JSON escape decoding turns `\\` into `\`.
+  // Full home-path redaction MUST run after JSON decode + header redaction so `\nCookie:` is never eaten (C4-F2).
+  const uncPrescrubbed = raw.replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN)
+  const decoded = decodeJsonEscapesLinear(uncPrescrubbed)
   if (decoded.malformed && SIGN_IN_MALFORMED_SECRET_HINT.test(raw)) {
     return SIGN_IN_DIAGNOSTIC_HIDDEN
   }

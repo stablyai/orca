@@ -58,6 +58,10 @@ export function useNativeChatSignInRefusalState(input: {
 
   const headCard = submits.queuedMessages.cards[0]
   const headPending = headCard ? submits.queuedMessages.pending(headCard.messageId) : null
+  const activeCardIds = useMemo(
+    () => submits.queuedMessages.cards.map((card) => card.messageId),
+    [submits.queuedMessages.cards]
+  )
   const launchIsOtherFolder =
     provisionalLaunch.failure?.code === 'agent_session_identity_required' &&
     provisionalLaunch.failure.details?.otherFolder === true
@@ -72,6 +76,7 @@ export function useNativeChatSignInRefusalState(input: {
     launchStarting: provisionalLaunch.starting,
     headCard,
     headPending,
+    activeCardIds,
     submissions,
     unresolvedRow,
     availNotSignedIn: unavailable?.reason === 'notSignedIn',
