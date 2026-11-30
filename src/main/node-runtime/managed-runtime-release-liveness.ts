@@ -26,7 +26,8 @@ function currentIdentity(record: LiveRecord): Promise<string | null> {
     identities = new Map()
     identitiesSince = Date.now()
   }
-  const key = `${record.pid}:${record.identity.split(':')[0]}`
+  // Keyed on the recorded identity too, so a pid reused within the minute is read afresh.
+  const key = `${record.pid}:${record.identity}`
   let read = identities.get(key)
   if (!read) {
     read = processStartIdentity(record.pid, record.identity)
@@ -63,11 +64,13 @@ async function readUsage(folder: string, identity: boolean): Promise<ReleaseUsag
   const records: LiveRecord[] = []
   for (const name of names) {
     if (name.startsWith(STAGED_RECORD)) {
-      // Being written while its writer lives; a writer that died left it behind.
+      // A record another process (the terminal daemon) is still writing: its user is unknown yet,
+      // so the release stays. A writer that died left it behind.
       const writer = Number(name.slice(STAGED_RECORD.length).split('-')[0])
-      if (!(Number.isSafeInteger(writer) && writer > 0 && processExists(writer))) {
-        await unlink(join(users, name)).catch(() => undefined)
+      if (Number.isSafeInteger(writer) && writer > 0 && processExists(writer)) {
+        return 'unknown'
       }
+      await unlink(join(users, name)).catch(() => undefined)
       continue
     }
     const pid = Number(name)
