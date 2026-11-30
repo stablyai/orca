@@ -168,8 +168,6 @@ it('lets saves past the WAL ceiling while a live worker stays inside one checkpo
 })
 
 it('a released bulk wait stops rechecking WAL pressure', async () => {
-  vi.useFakeTimers()
-  cleanup.push(() => vi.useRealTimers())
   const root = mkdtempSync(join(tmpdir(), 'journal-checkpoint-release-'))
   cleanup.push(() => rmSync(root, { recursive: true }))
   const filename = join(root, 'chat.db')
@@ -195,13 +193,14 @@ it('a released bulk wait stops rechecking WAL pressure', async () => {
   writer.prepare('INSERT INTO writes VALUES(1, zeroblob(6000000))').run()
   owner.afterCommit()
   const waiting = owner.beforeWrite(false)
-  vi.advanceTimersByTime(1_000)
-  expect(rechecks.mock.calls.length).toBeGreaterThan(5)
+  // The owner's 100 ms recheck runs on real timers.
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  expect(rechecks.mock.calls.length).toBeGreaterThan(3)
 
   owner.release(false)
   await waiting
   const released = rechecks.mock.calls.length
-  vi.advanceTimersByTime(10_000)
+  await new Promise((resolve) => setTimeout(resolve, 500))
   expect(rechecks.mock.calls.length).toBe(released)
   expect(owner.admits(false)).toBe(false)
 })
