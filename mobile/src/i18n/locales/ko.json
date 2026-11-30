@@ -7577,7 +7577,7 @@
         "movedOne": "{{status}}(으)로 이동함: {{title}}",
         "movedMany": "항목 {{count}}개를 {{status}}(으)로 이동함",
         "doneFailed": "완료로 표시하지 못했습니다: {{why}}",
-        "moveFailed_one": "항목 {{count}}개를 이동하지 못했습니다: {{why}}",
+        "moveFailed_one": "이동하지 못했습니다: {{why}}",
         "moveFailed_other": "항목 {{count}}개를 이동하지 못했습니다: {{why}}",
         "snoozeFailed": "다시 알림을 설정하지 못했습니다: {{why}}",
         "unsnoozedOne": "다시 알림 해제함: {{title}}",
