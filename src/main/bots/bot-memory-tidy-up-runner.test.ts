@@ -5,39 +5,64 @@ import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { tidyUpState } from './bot-memory-tidy-up'
 import type { BotTurnEnd } from './bot-run-turn-watch'
+import { EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
+import type { TidyUpFiles } from './bot-memory-ops-pilot'
 
 const NIGHT = new Date(2026, 10, 29, 6, 30).getTime()
 
+const unused = async (): Promise<never> => {
+  throw new Error('not used here')
+}
+
+/** A bot home with no pilot marker, its MEMORY.md read by `readText`. */
+function files(readText: TidyUpFiles['readText']): TidyUpFiles {
+  return {
+    readText,
+    statFile: async () => null,
+    writeText: unused,
+    replaceText: unused,
+    makeDirectory: unused
+  }
+}
+
 function rig(count: number) {
-  const bots = Array.from(
-    { length: count },
-    (_, index) =>
-      ({
-        id: `bot-${index}`,
-        agent: 'codex',
-        createdAt: 0,
-        paused: false,
-        chatSessionId: null
-      }) as unknown as Bot
-  )
-  const states = new Map<string, object>()
+  const bots = Array.from({ length: count }, (_, index): Bot => ({
+    id: `bot-${index}`,
+    name: `Bot ${index}`,
+    hostId: 'local',
+    folder: `bot-${index}`,
+    folderWorkspaceId: null,
+    agent: 'codex',
+    avatar: null,
+    paused: false,
+    permissionMode: 'ask',
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    chatSessionId: null,
+    linear: null,
+    github: null,
+    createdAt: 0,
+    updatedAt: 0
+  }))
+  const states = new Map<string, BotLookState>()
   const ends = new Map<string, (end: BotTurnEnd) => void>()
   let live = 0
   let peak = 0
   const deps: BotTidyUpRunnerDeps = {
     bots: () => bots,
     store: {
-      get: (botId) => (states.get(botId) ?? { runs: [] }) as never,
+      get: (botId) => states.get(botId) ?? EMPTY_BOT_LOOK,
       update: (botId, change) => {
-        const { state, result } = change((states.get(botId) ?? { runs: [] }) as never)
+        const { state, result } = change(states.get(botId) ?? EMPTY_BOT_LOOK)
         states.set(botId, state)
         return result
       }
     },
     newChats: async () => [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }],
     busy: () => false,
-    memory: { change: async () => ({}) as never, history: async () => [] },
-    fs: { readText: async () => '', statFile: async () => null } as never,
+    memory: { change: unused, history: async () => [] },
+    fs: files(async () => ''),
     memoryFiles: async () => [],
     homeFolder: (bot) => `/homes/${bot.id}`,
     sessions: {
@@ -139,10 +164,7 @@ it('frees the slots of runs whose memory reads never settle, without holding the
     let holds = 0
     deps.power = { ...deps.power, awakeNow: () => awake, holdAwake: () => (holds++, () => {}) }
     const hung = new Set(['/homes/bot-0/MEMORY.md', '/homes/bot-1/MEMORY.md'])
-    deps.fs = {
-      readText: (path: string) => (hung.has(path) ? new Promise(() => {}) : Promise.resolve('')),
-      statFile: async () => null
-    } as never
+    deps.fs = files((path) => (hung.has(path) ? new Promise(() => {}) : Promise.resolve('')))
     const runner = new BotTidyUpRunner(deps)
     await runner.tick()
     await vi.advanceTimersByTimeAsync(0)
