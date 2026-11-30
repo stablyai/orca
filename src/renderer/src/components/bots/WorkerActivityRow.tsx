@@ -8,7 +8,7 @@ import { ActivityRowButton } from './ActivityRowButton'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
@@ -26,7 +26,7 @@ import {
   sessionWorkerIsWorking,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
-import { localizedProgressNoteAge } from '@/lib/orchestration-progress-note-label'
+import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export type WorkerActivityRowProps = {
@@ -116,18 +116,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   )
   const look = worker ? sessionWorkerLook(worker) : null
   const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
-  const intlLocale = useIntlLocale()
-  // A note with no time never changes its label, so it needs no clock.
-  const now = useNow(60_000, showsNote && typeof worker?.progressUpdatedAt === 'number')
   const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
-  const progressAge =
-    worker && progressNote
-      ? localizedProgressNoteAge(t, intlLocale, {
-          updatedAt: worker.progressUpdatedAt,
-          midTurn: sessionWorkerIsWorking(worker),
-          now
-        })
-      : null
+  const progressAge = useProgressNoteAge(showsNote, {
+    updatedAt: worker?.progressUpdatedAt,
+    midTurn: worker ? sessionWorkerIsWorking(worker) : false
+  })
   const where = workspace ?? props.origin
   const placement = useBotRowCardPlacement()
   return (
@@ -169,10 +162,18 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 props.detail
               ) : (
                 <span className="flex min-w-0 text-2xs whitespace-pre text-muted-foreground">
-                  {progressNote ? <span className="truncate">{progressNote}</span> : null}
-                  {progressAge ? <span className="shrink-0">{` ${progressAge}`}</span> : null}
+                  {/* Space goes to the age first: the workspace gives way, then the note down to a few
+                      characters, and only then does the age itself truncate. */}
+                  {progressNote ? (
+                    <span className="min-w-[4ch] shrink-[100] truncate">{progressNote}</span>
+                  ) : null}
+                  {progressAge ? (
+                    <span className="min-w-0 truncate">{` ${progressAge}`}</span>
+                  ) : null}
                   {where ? (
-                    <span className="truncate">{progressNote ? ` · ${where}` : where}</span>
+                    <span className="min-w-0 shrink-[1000] truncate">
+                      {progressNote ? ` · ${where}` : where}
+                    </span>
                   ) : null}
                 </span>
               )

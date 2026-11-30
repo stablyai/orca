@@ -1,5 +1,7 @@
-import type { Translate } from '@/i18n/use-translate'
+import { useCallback } from 'react'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import {
   progressNoteAge,
   progressNoteClock,
@@ -25,4 +27,24 @@ export function localizedProgressNoteAge(
     // Never in the future: a remote host's clock can run ahead, and a just-enabled clock can lag.
     ago: formatUiRelativeTime(Math.min(0, at - params.now), intlLocale)
   })
+}
+
+/** The shown note's age suffix, kept current on the dock's existing 30 s label clock. The label is
+ *  selected before React is told, so a tick that leaves it unchanged renders nothing. */
+export function useProgressNoteAge(
+  shown: boolean,
+  params: Omit<ProgressNoteAgeParams, 'now'>
+): string | null {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const { updatedAt, midTurn, turnStartedAt } = params
+  const select = useCallback(
+    (now: number) =>
+      shown
+        ? localizedProgressNoteAge(t, intlLocale, { updatedAt, midTurn, turnStartedAt, now })
+        : null,
+    [shown, t, intlLocale, updatedAt, midTurn, turnStartedAt]
+  )
+  // A note with no time never changes its label, so it takes no tick.
+  return useNowSnapshot(30_000, select, shown && updatedAt !== undefined && updatedAt !== null)
 }

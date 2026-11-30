@@ -9,9 +9,9 @@ import { cn } from '@/lib/class-names'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
-import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatShortTimeAgo } from '../../../../../../../shared/time-format/short-time-ago'
-import { localizedProgressNoteAge } from '@/lib/orchestration-progress-note-label'
+import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import {
   NativeChatEventIcon,
   type NativeChatEventBadge
@@ -104,30 +104,21 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           'Stop or clear this from the computer it runs on'
         )
       : ''
-  const intlLocale = useIntlLocale()
-  const now = useNow(
-    60_000,
-    visible && Boolean(row?.progressNote) && row?.progressUpdatedAt !== undefined
-  )
-  const progress =
+  const progressNote =
     row &&
     !row.retired &&
     row.state !== 'failed' &&
     row.state !== 'unexpected' &&
     row.state !== 'stopping' &&
     row.progressNote
-      ? [
-          row.progressNote,
-          localizedProgressNoteAge(t, intlLocale, {
-            updatedAt: row.progressUpdatedAt,
-            midTurn: row.state === 'running',
-            turnStartedAt: row.turnStartedAt,
-            now
-          })
-        ]
-          .filter(Boolean)
-          .join(' ')
+      ? row.progressNote
       : ''
+  const progressAge = useProgressNoteAge(visible && Boolean(progressNote), {
+    updatedAt: row?.progressUpdatedAt,
+    midTurn: row?.state === 'running',
+    turnStartedAt: row?.turnStartedAt
+  })
+  const progress = progressNote ? [progressNote, progressAge].filter(Boolean).join(' ') : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
