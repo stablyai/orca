@@ -23227,6 +23227,26 @@
       "explicitChatWslRunAsHost": "{{distro}} dağıtımını ana bilgisayar olarak çalıştır",
       "signIn": {
         "title": "Sohbete başlamak için {{agent}} oturumunuzu açın"
+      },
+      "agentPresence": {
+        "exited": "{{agent}} artık bu terminalde çalışmıyor. Kabuğa hiçbir şey yazılmaması için gönderme duraklatıldı.",
+        "exitedWithCode": "{{agent}} çıktı (çıkış {{code}}). Kabuğa hiçbir şey yazılmaması için gönderme duraklatıldı.",
+        "stoppedBySignal": "{{agent}}, {{signal}} ile durduruldu (çıkış {{code}}). Kabuğa hiçbir şey yazılmaması için gönderme duraklatıldı.",
+        "killed": "{{agent}} sonlandırıldı (çıkış {{code}}, çoğunlukla bellek yetersizliği). Kabuğa hiçbir şey yazılmaması için gönderme duraklatıldı.",
+        "restartedNewSession": "{{agent}} yeni bir oturumda yeniden başladı. Önceki mesajlar bağlamının parçası değil.",
+        "runningAgain": "{{agent}} yeniden çalışıyor.",
+        "resumeSession": "Oturumu sürdür",
+        "startNewSession": "Yeni oturum başlat",
+        "resumePreviousSession": "Önceki oturumu sürdür",
+        "resuming": "{{agent}} sürdürülüyor…",
+        "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",
+        "failed": {
+          "noResume": "Orca'nın bu terminalde sürdürebileceği bir {{agent}} oturumu yok. Bunun yerine yeni bir oturum başlatın.",
+          "heldElsewhere": "Başka bir terminal bu {{agent}} oturumunu zaten çalıştırıyor.",
+          "paneUnavailable": "Bu terminal bir Orca penceresinde açık değil, bu yüzden {{agent}} burada yeniden başlatılamaz.",
+          "noLaunchCommand": "Orca, {{agent}} uygulamasını burada başlatacak bir komut oluşturamadı.",
+          "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip tekrar deneyin."
+        }
       }
     },
     "tab": {

@@ -22179,6 +22179,26 @@
           "session": "セッション"
         },
         "stillFailing": "再接続後も失敗しています。"
+      },
+      "agentPresence": {
+        "exited": "{{agent}} はこのターミナルで実行されていません。シェルに何も入力されないよう、送信を一時停止しています。",
+        "exitedWithCode": "{{agent}} が終了しました (終了コード {{code}})。シェルに何も入力されないよう、送信を一時停止しています。",
+        "stoppedBySignal": "{{agent}} は {{signal}} で停止しました (終了コード {{code}})。シェルに何も入力されないよう、送信を一時停止しています。",
+        "killed": "{{agent}} が強制終了されました (終了コード {{code}}、多くはメモリ不足)。シェルに何も入力されないよう、送信を一時停止しています。",
+        "restartedNewSession": "{{agent}} は新しいセッションで再起動しました。以前のメッセージはそのコンテキストに含まれません。",
+        "runningAgain": "{{agent}} が再び実行中です。",
+        "resumeSession": "セッションを再開",
+        "startNewSession": "新しいセッションを開始",
+        "resumePreviousSession": "前のセッションを再開",
+        "resuming": "{{agent}} を再開しています…",
+        "starting": "新しい {{agent}} セッションを開始しています…",
+        "failed": {
+          "noResume": "このターミナルで再開できる {{agent}} セッションがありません。代わりに新しいセッションを開始してください。",
+          "heldElsewhere": "別のターミナルがすでにこの {{agent}} セッションを実行しています。",
+          "paneUnavailable": "このターミナルは Orca ウィンドウで開かれていないため、{{agent}} を再起動できません。",
+          "noLaunchCommand": "ここで {{agent}} を起動するコマンドを作成できませんでした。",
+          "didNotStart": "{{agent}} は起動しませんでした。ターミナルを確認してから、もう一度お試しください。"
+        }
       }
     },
     "tab": {
