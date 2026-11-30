@@ -56,6 +56,7 @@ const noopSpan: ActiveSpan = {
 }
 
 let activeSink: TracerSink | null = null
+let activeDrainSink: TracerSink | null = null
 const contextStorage = new AsyncLocalStorage<SpanContext>()
 
 function genTraceId(): string {
@@ -72,6 +73,9 @@ function nowUnixNano(): bigint {
 
 export function setActiveSink(sink: TracerSink | null): void {
   activeSink = sink
+  if (activeDrainSink !== sink) {
+    activeDrainSink = null
+  }
 }
 
 export function hasActiveTraceSink(): boolean {
@@ -89,10 +93,24 @@ export function flushActiveSink(): void {
 
 /** Start an async drain on the current tick so low-rate periodic spans do not add a deferred timer wakeup. */
 export function drainActiveSinkAsync(): void {
+  const sink = activeSink
+  if (!sink?.flushAsync || activeDrainSink === sink) {
+    return
+  }
+  activeDrainSink = sink
   try {
-    void activeSink?.flushAsync?.().catch(() => {})
+    void sink
+      .flushAsync()
+      .catch(() => {})
+      .finally(() => {
+        if (activeDrainSink === sink) {
+          activeDrainSink = null
+        }
+      })
   } catch {
-    // Optional diagnostics must not disrupt callers.
+    if (activeDrainSink === sink) {
+      activeDrainSink = null
+    }
   }
 }
 

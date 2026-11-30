@@ -115,7 +115,7 @@ it('captures retained growth across an overnight gap once and does not re-fire o
     rssMB: expect.any(Number),
     v8UsedHeapMB: expect.any(Number)
   })
-  expect(flushAsync).toHaveBeenCalledTimes(heartbeats.length)
+  expect(flushAsync).toHaveBeenCalledTimes(1)
 })
 
 it('does not re-capture an unchanged plateau after a short-window spike or miss a later spike', async () => {
@@ -145,4 +145,34 @@ it('does not re-capture an unchanged plateau after a short-window spike or miss 
     mainFootprintMB: 1200,
     baselineFootprintMB: 800
   })
+})
+
+it('coalesces heartbeat async drains while disk I/O is stalled', async () => {
+  const MINUTE = 60_000
+  let resolveDrain: (() => void) | null = null
+  const stalledFlushAsync = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        resolveDrain = resolve
+      })
+  )
+  setActiveSink({
+    push: (record: SpanRecord) => records.push(record),
+    flush() {},
+    flushAsync: stalledFlushAsync,
+    close() {}
+  })
+
+  // Launch ramp + 24 hours of heartbeats while the first drain never settles
+  observeMainMemorySample(400, 0)
+  for (let m = 2; m <= 24 * 60; m += 10) {
+    observeMainMemorySample(400, m * MINUTE)
+  }
+  expect(stalledFlushAsync).toHaveBeenCalledTimes(1)
+
+  // Once disk I/O recovers, the next heartbeat drains normally
+  resolveDrain?.()
+  await new Promise((resolve) => setImmediate(resolve))
+  observeMainMemorySample(400, 24 * 60 * MINUTE + 10 * MINUTE)
+  expect(stalledFlushAsync).toHaveBeenCalledTimes(2)
 })
