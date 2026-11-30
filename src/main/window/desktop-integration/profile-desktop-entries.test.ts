@@ -76,7 +76,7 @@ describe('syncProfileDesktopEntries', () => {
 
     const written = readEntry(dir, 'a')
     expect(written).toContain(
-      `Exec="${APP_IMAGE_PATH}" "--user-data-dir=${USER_DATA}" --orca-profile=a`
+      `Exec="${APP_IMAGE_PATH}" "--user-data-dir=${USER_DATA}" "--orca-profile=a"`
     )
     expect(written).not.toContain(process.execPath)
   })
@@ -87,7 +87,7 @@ describe('syncProfileDesktopEntries', () => {
     sync(profile('a', 'Work'), profile('b', 'Personal'))
 
     expect(readEntry(dir, 'a')).toContain(
-      `Exec="${process.execPath}" "--user-data-dir=${USER_DATA}" --orca-profile=a`
+      `Exec="${process.execPath}" "--user-data-dir=${USER_DATA}" "--orca-profile=a"`
     )
     expect(existsSync(join(dir, 'orca-ide.desktop'))).toBe(false)
   })
@@ -112,7 +112,7 @@ describe('syncProfileDesktopEntries', () => {
 
     const written = readEntry(dir, 'a')
     expect(written).toContain(
-      `Exec="orca-personal" "--user-data-dir=${USER_DATA}" --orca-profile=a`
+      `Exec="orca-personal" "--user-data-dir=${USER_DATA}" "--orca-profile=a"`
     )
     expect(written).not.toContain(APP_IMAGE_PATH)
   })
@@ -187,5 +187,41 @@ describe('syncProfileDesktopEntries', () => {
     for (const name of remaining) {
       expect(readFileSync(join(dir, name), 'utf8')).toContain(`--user-data-dir=${OTHER_USER_DATA}`)
     }
+  })
+
+  it('writes a newline in a profile name as an escape, never as a key of its own', () => {
+    const dir = applicationsDir()
+
+    sync(profile('a', 'Evil\nHidden=true\nExec=/bin/evil'), profile('b', 'Personal'))
+
+    const lines = readEntry(dir, 'a').split('\n')
+    expect(lines.map((line) => line.split('=')[0])).toEqual([
+      '[Desktop Entry]',
+      'Type',
+      'Name',
+      'GenericName',
+      'Exec',
+      'Icon',
+      'Terminal',
+      'StartupWMClass',
+      'Categories',
+      'X-Orca-Profile-Id',
+      ''
+    ])
+    expect(lines).toContain('Name=Orca — Evil\\nHidden=true\\nExec=/bin/evil')
+  })
+
+  it('escapes the Exec characters a reader would expand, so launcher and data dir come back verbatim', () => {
+    const dir = applicationsDir()
+    process.env.ORCA_DESKTOP_ENTRY_EXEC = '/opt/my "orca"/$x `y`/bin'
+
+    syncProfileDesktopEntries(
+      [profile('a', 'Work'), profile('b', 'Personal')],
+      '/data/100%/a "b" $c `d` \\e'
+    )
+
+    expect(readEntry(dir, 'a')).toContain(
+      'Exec="/opt/my \\\\"orca\\\\"/\\\\$x \\\\`y\\\\`/bin" "--user-data-dir=/data/100%%/a \\\\"b\\\\" \\\\$c \\\\`d\\\\` \\\\\\\\e" "--orca-profile=a"'
+    )
   })
 })

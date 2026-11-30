@@ -15,9 +15,30 @@ function storeEntryPrefix(userDataPath: string): string {
   return `orca-profile-${createHash('sha1').update(userDataPath).digest('hex').slice(0, 8)}-`
 }
 
-/** Always double-quoted, as an Exec= argument must be when it can hold spaces; embedded quotes are escaped. */
-function quotedExecArg(value: string): string {
-  return `"${value.replace(/"/g, '\\"')}"`
+/**
+ * A Desktop Entry string value (the spec's string/localestring type). A reader splits a file on newlines,
+ * so an unescaped newline in a profile name would write new keys (`Hidden=true` hides the launcher).
+ * Backslash, newline, CR and tab are escaped; leading and trailing spaces, which a reader strips, become `\s`.
+ */
+function desktopEntryString(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/\t/g, '\\t')
+    .replace(/^ +/, (spaces) => '\\s'.repeat(spaces.length))
+    .replace(/ +$/, (spaces) => '\\s'.repeat(spaces.length))
+}
+
+/**
+ * The Exec= value for an argv. Each argument is double-quoted, since it may hold spaces; inside double quotes
+ * a reader still expands `"`, `` ` ``, `$` and `\`, so those are backslash-escaped, and `%` starts a field
+ * code, so it is doubled. The whole value is then escaped as a Desktop Entry string, which doubles those
+ * backslashes again.
+ */
+function execValue(args: readonly string[]): string {
+  const quoted = args.map((arg) => `"${arg.replace(/["`$\\]/g, '\\$&').replace(/%/g, '%%')}"`)
+  return desktopEntryString(quoted.join(' '))
 }
 
 function desktopEntryContents(
@@ -28,18 +49,18 @@ function desktopEntryContents(
   return [
     '[Desktop Entry]',
     'Type=Application',
-    `Name=Orca — ${profile.name}`,
+    `Name=${desktopEntryString(`Orca — ${profile.name}`)}`,
     'GenericName=IDE',
     // The data dir is spelled out so the launcher opens the store this profile lives in, not whichever
     // one the bare command defaults to (a wrapper may have pointed this run elsewhere).
-    `Exec=${quotedExecArg(launcher)} ${quotedExecArg(`--user-data-dir=${userDataPath}`)} --orca-profile=${profile.id}`,
+    `Exec=${execValue([launcher, `--user-data-dir=${userDataPath}`, `--orca-profile=${profile.id}`])}`,
     // Matches electron-builder's Linux executableName so the installed icon resolves by name.
     'Icon=orca-ide',
     'Terminal=false',
     // Matches the main app's window class so docks group these launches with it, not as a stray window.
     'StartupWMClass=orca',
     'Categories=Development;IDE;',
-    `X-Orca-Profile-Id=${profile.id}`,
+    `X-Orca-Profile-Id=${desktopEntryString(profile.id)}`,
     ''
   ].join('\n')
 }
@@ -50,7 +71,7 @@ function baseDesktopEntryContents(launcher: string): string {
     'Type=Application',
     'Name=Orca',
     'GenericName=IDE',
-    `Exec=${quotedExecArg(launcher)}`,
+    `Exec=${execValue([launcher])}`,
     'Icon=orca-ide',
     'Terminal=false',
     'StartupWMClass=orca',
