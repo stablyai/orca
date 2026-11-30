@@ -30,7 +30,7 @@ import {
   readCodexStdioToolNames
 } from './bot-tools-codex'
 import {
-  botOwnTools,
+  listedBotOwnTools,
   readBotToolServers,
   changeBotToolServers,
   type BotToolNewCredential
@@ -42,7 +42,8 @@ import { redactBotToolProblems } from './bot-tool-redaction'
 import { cliWithLaunchTools, withRelayProblems } from './bot-launch-tools'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import type { BotAgent } from '../../shared/bot-types'
-import { botToolCredentialsReader } from './bot-tool-credentials'
+import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
+import { lostBotToolLoginProblems, lostBotToolLogins } from './tool-oauth/bot-tool-lost-login'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 export type BotToolsFolder = {
@@ -161,7 +162,7 @@ export async function listBotTools(cli: BotToolsHome): Promise<BotTools> {
   ])
   return {
     agent: cli.agent,
-    own: botOwnTools(servers, cli.folder),
+    own: await listedBotOwnTools(servers, cli.folder),
     inherited
   }
 }
@@ -224,9 +225,14 @@ export async function botToolProblems(
   const scoped = own.filter((server) => !remote || 'url' in server)
   // Codex runs the owner's stdio server of a taken name instead, even for a tool Orca signs in to.
   const ownerStdioNames = cli.agent === 'codex' ? await codexStdioToolNames(cli) : new Set<string>()
-  const taken = codexTakenToolProblems(scoped, ownerStdioNames)
-  const { oauth, unreadable } = botToolCredentialsReader(cli.folder)
-  const skipCred = (id: string | undefined) => Boolean(id && (oauth(id) || unreadable(id)))
+  // A tool Orca signs in to has its state from Orca's own store; checking it would start it. One
+  // whose saved login is lost is known without a check, which would only meet the relay's refusal.
+  signal?.throwIfAborted()
+  const reader = await readBotToolCredentialsReader(cli.folder, scoped)
+  const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped))
+  const taken = { ...lost, ...codexTakenToolProblems(scoped, ownerStdioNames) }
+  const skipCred = (id: string | undefined) =>
+    Boolean(id && (reader.oauth(id) || reader.unreadable(id)))
   const servers = scoped.filter(
     (s) => !Object.hasOwn(taken, s.name) && !('url' in s && skipCred(s.credential))
   )
@@ -238,11 +244,8 @@ export async function botToolProblems(
   const names = servers.map((server) => server.name)
   const launch = await cliWithLaunchTools(cli, servers)
   if (cli.agent === 'claude') {
-    return withRelayProblems(
-      cli,
-      servers,
-      redactBotToolProblems(await claudeBotToolProblems(launch.cli, launch.tools, signal), servers)
-    )
+    const checked = await claudeBotToolProblems(launch.cli, launch.tools, signal)
+    return { ...withRelayProblems(cli, servers, redactBotToolProblems(checked, servers)), ...taken }
   }
   return codexSession(
     launch.cli,

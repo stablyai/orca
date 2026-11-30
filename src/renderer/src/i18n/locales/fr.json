@@ -28598,7 +28598,9 @@
       "updateHost": "Mettez à jour Orca sur {{host}} pour vous connecter aux apps",
       "updateServer": "Mettez à jour Orca sur le serveur pour vous connecter aux apps",
       "updateHostShort": "Mettre à jour Orca sur {{host}}",
-      "updateServerShort": "Mettre à jour Orca sur le serveur"
+      "updateServerShort": "Mettre à jour Orca sur le serveur",
+      "keyMissing": "La clé enregistrée est manquante",
+      "enterKey": "Saisir la clé"
     },
     "handToBot": {
       "cantMove": "{{name}} ne peut pas être placé sous {{bot}} d’ici.",
