@@ -128,6 +128,53 @@ it('classifies an interrupted response body as a network failure', async () => {
   })
 })
 
+function responseWithTrackedBody(status: number, onCancel: () => void): Response {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{}'))
+      },
+      cancel: onCancel
+    }),
+    { status, headers: { 'Content-Type': 'application/json' } }
+  )
+}
+
+it('cancels the response body when key verification fails', async () => {
+  vi.stubEnv('KIMCHI_API_KEY', '')
+  vi.stubEnv('KIMCHI_REGION', '')
+  writeConfig({ apiKey: 'expired-key', region: 'us' })
+  const cancelled = vi.fn()
+  httpFetch.mockResolvedValue(responseWithTrackedBody(401, cancelled))
+
+  expect(await fetchKimchiRateLimits({ home })).toMatchObject({
+    status: 'error',
+    usageMetadata: { failureKind: 'stale-token' }
+  })
+  expect(cancelled).toHaveBeenCalledTimes(1)
+})
+
+it('cancels the response body when the budget request fails', async () => {
+  vi.stubEnv('KIMCHI_API_KEY', '')
+  vi.stubEnv('KIMCHI_REGION', '')
+  writeConfig({ apiKey: 'saved-key', region: 'us' })
+  const cancelled = vi.fn()
+  httpFetch.mockImplementation(async (url: string) =>
+    url.includes('api-keys:verify')
+      ? new Response(JSON.stringify({ organizationId: 'test-org' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      : responseWithTrackedBody(429, cancelled)
+  )
+
+  expect(await fetchKimchiRateLimits({ home })).toMatchObject({
+    status: 'error',
+    usageMetadata: { failureKind: 'rate-limited' }
+  })
+  expect(cancelled).toHaveBeenCalledTimes(1)
+})
+
 it('rejects self-hosted credentials without sending a request', async () => {
   vi.stubEnv('KIMCHI_API_KEY', '')
   vi.stubEnv('KIMCHI_REGION', '')

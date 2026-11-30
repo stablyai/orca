@@ -1,6 +1,7 @@
 import { getMainHttpClient } from '../../../network/http-client'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind,
@@ -120,6 +121,7 @@ export async function fetchKimchiRateLimits(
     )
     const verifyFailure = authFailure(auth, verifyResponse)
     if (verifyFailure) {
+      await cancelUnreadResponseBody(verifyResponse)
       return verifyFailure
     }
     const identity = await responseJson(verifyResponse)
@@ -143,6 +145,7 @@ export async function fetchKimchiRateLimits(
     )
     const budgetFailure = authFailure(auth, budgetResponse)
     if (budgetFailure) {
+      await cancelUnreadResponseBody(budgetResponse)
       return budgetFailure
     }
     const mapped = mapKimchiUserBudget(await responseJson(budgetResponse))
