@@ -87,15 +87,19 @@ export function handleTerminalWorkspaceEditorShortcut({
     }
   }
   // Why: keyboard path for the editor's Reveal in Finder/File Explorer menu item.
-  if (!event.repeat && matchShortcut('editor.revealInFileManager')) {
+  if (matchShortcut('editor.revealInFileManager')) {
     const state = useAppStore.getState()
     const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
     const file = fileId ? state.openFiles.find((candidate) => candidate.id === fileId) : undefined
     // Why: virtual editor tabs use synthetic ids instead of on-disk paths.
     if (file && !isVirtualEditorFile(file)) {
+      // Why: Monaco ignores defaultPrevented, so a held chord would also run its own command.
       event.preventDefault()
-      notifyTerminalCapture('editor.revealInFileManager')
-      void revealInFileManager(file.filePath, getOpenFileRevealOwner(state, file))
+      event.stopPropagation()
+      if (!event.repeat) {
+        notifyTerminalCapture('editor.revealInFileManager')
+        void revealInFileManager(file.filePath, getOpenFileRevealOwner(state, file))
+      }
       return true
     }
   }
