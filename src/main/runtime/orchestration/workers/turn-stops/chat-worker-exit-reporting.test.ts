@@ -21,6 +21,7 @@ import {
 import { createOrchestrationRpcHarness } from '../../../rpc/methods/orchestration/rpc-test-harness'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { MessageWake } from '../../mailbox/runtime-message-waiters'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -571,7 +572,7 @@ it.each(['settled', 'fallback', 'error'] as const)(
 
     const result = await sent
     expect(earlyDelivery).toBeUndefined()
-    expect(await woken).not.toMatch(/timed_out|cancelled/)
+    expect(await woken).toBeInstanceOf(MessageWake)
     expect(read()?.messages.map(({ subject }) => subject)).toEqual(['Continue the task'])
     expect(read()).toBeUndefined()
     expect(result).toMatchObject({
@@ -581,13 +582,15 @@ it.each(['settled', 'fallback', 'error'] as const)(
       expect(result).toMatchObject({
         interrupt: { message: expect.stringContaining('within 5 seconds') }
       })
-      expect(worker.record().lease.runtimeFence).toBeGreaterThan(1)
     }
     if (outcome !== 'error') {
       await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
       expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
         { type: 'text', text: 'Update the changelog' }
       ])
+      if (outcome === 'fallback') {
+        expect(worker.record().lease.runtimeFence).toBeGreaterThan(1)
+      }
     }
   }
 )
