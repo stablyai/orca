@@ -577,6 +577,36 @@ describe('Claude prompt event arriving after its turn', () => {
       }
     })
 
+    it('keeps the released end when Claude repeats that Stop after a child’s answered prompt', () => {
+      vi.useFakeTimers()
+      try {
+        startWatching()
+        seedLegacyAgentStatusForTests(state, {
+          paneKey: PANE_KEY,
+          connectionId: null,
+          payload: { state: 'working', prompt: '', agentType: 'claude' }
+        })
+        const published: AgentHookEventPayload[] = []
+        const timers = new ClaudeOwedNotificationExpiryTimers(state)
+        timers.arm(PANE_KEY, (row) => published.push(row))
+        vi.advanceTimersByTime(5_000)
+        const released = published.at(-1)?.payload.turnCompletedAt
+        expect(typeof released).toBe('number')
+
+        const ask = { agent_id: 'child-1', tool_name: 'Bash', tool_use_id: 'c1', prompt_id: SECOND }
+        claude({ hook_event_name: 'PermissionRequest', ...ask })
+        claude({ hook_event_name: 'PostToolUse', ...ask })
+        claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [SHELL] })
+        timers.arm(PANE_KEY, (row) => published.push(row))
+        vi.advanceTimersByTime(10_000)
+        expect(
+          new Set(published.map((row) => row.payload.turnCompletedAt).filter(Boolean))
+        ).toEqual(new Set([released]))
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('marks the release stamp-only only while it changes nothing but the stamp', () => {
       vi.useFakeTimers()
       try {

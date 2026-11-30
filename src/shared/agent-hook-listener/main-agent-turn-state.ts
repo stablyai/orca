@@ -38,6 +38,7 @@ export type ClaudeLeadTurnState = {
     | 'stateStartedAt'
     | 'turnCompletedAt'
     | 'unclassifiedTurnCompletedAt'
+    | 'endedTurnId'
     | 'taskWakeupTurn'
     | 'turnOrigin'
   >
