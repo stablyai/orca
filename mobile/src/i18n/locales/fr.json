@@ -5985,7 +5985,9 @@
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
-      "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution."
+      "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
+      "agentModelUnavailable": "{{model}} n’est pas disponible. Modifiez-le dans « Édition ».",
+      "unknownModel": "Le modèle sélectionné"
     },
     "botTarget": {
       "fieldLabel": "Bot ou projet",

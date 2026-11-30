@@ -5810,7 +5810,9 @@
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botMissing": "このオートメーションを実行するボットはもう存在しません。",
       "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
-      "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。"
+      "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
+      "agentModelUnavailable": "{{model}} は利用できません。「編集」で変更してください。",
+      "unknownModel": "選択したモデル"
     },
     "botTarget": {
       "fieldLabel": "ボットまたはプロジェクト",

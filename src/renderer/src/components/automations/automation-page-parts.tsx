@@ -141,8 +141,9 @@ export function AutomationRunErrorNotice({
   action,
   className
 }: {
-  label: string
-  error: string
+  /** Omitted when the sentence says on its own that the run failed. */
+  label?: string
+  error: React.ReactNode
   /** The one step that fixes this failure, when there is one. */
   action?: React.ReactNode
   className?: string
@@ -156,7 +157,9 @@ export function AutomationRunErrorNotice({
       )}
     >
       <span className="min-w-0 flex-1">
-        <span className="font-medium">{label}</span> {error}
+        {label ? <span className="font-medium">{label}</span> : null}
+        {label ? ' ' : null}
+        {error}
       </span>
       {action}
     </div>

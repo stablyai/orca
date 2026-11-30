@@ -1,5 +1,6 @@
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  AUTOMATION_RUN_UNKNOWN_MODEL,
   type AutomationRunFailureCode
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -154,6 +155,15 @@ const COPY: Record<
     return typeof bot === 'string'
       ? t('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
+  },
+  agentModelUnavailable: (params, t) => {
+    const model = params?.model
+    return t('automations.runFailures.agentModelUnavailable', EN.agentModelUnavailable, {
+      model:
+        typeof model === 'string' && model
+          ? model
+          : t('automations.runFailures.unknownModel', AUTOMATION_RUN_UNKNOWN_MODEL)
+    })
   }
 }
 

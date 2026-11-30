@@ -27337,7 +27337,9 @@
         "approval": "Ajan bir işlemi onaylamanızı bekliyor.",
         "signIn": "Ajan oturum açmanızı bekliyor.",
         "prompt": "Ajan, yanıtınızı gerektiren bir soruda durdu."
-      }
+      },
+      "agentModelUnavailable": "{{model}} kullanılamıyor. Düzenle bölümünden değiştirin.",
+      "unknownModel": "Seçili model"
     },
     "extraAgentArgs": {
       "errors": {

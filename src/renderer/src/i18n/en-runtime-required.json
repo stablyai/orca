@@ -1512,6 +1512,7 @@
     },
     "runFailures": {
       "agentInterrupted": "The agent was interrupted before it finished this run.",
+      "agentModelUnavailable": "{{model}} isn't available. Change it in Edit.",
       "agentNeverStarted": "Automation agent never started after the prompt was submitted.",
       "agentNoCompletion": "Automation agent did not report completion.",
       "automationChanged": "The automation changed before this run could launch.",
@@ -1537,6 +1538,7 @@
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",
       "targetUnavailable": "Automation run target is no longer available.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
+      "unknownModel": "The selected model",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",

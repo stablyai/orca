@@ -41,8 +41,13 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botsOffByTeam: 'Bots are turned off by your team, so Orca skipped this run.',
   botMissing: 'The bot this automation runs as no longer exists.',
   botFolderMissing: "The bot's folder is no longer available.",
-  botPaused: '{{bot}} is paused, so Orca skipped this run.'
+  botPaused: '{{bot}} is paused, so Orca skipped this run.',
+  /** Renderers only: main keeps the agent's own sentence in `error` for clients without this code. */
+  agentModelUnavailable: "{{model}} isn't available. Change it in Edit."
 } as const
+
+/** Stands in for {{model}} when the run did not record which model was refused. */
+export const AUTOMATION_RUN_UNKNOWN_MODEL = 'The selected model'
 
 export type AutomationRunFailureCode = keyof typeof AUTOMATION_RUN_FAILURE_COPY
 
@@ -57,7 +62,11 @@ export type AutomationRunFailure = { error: string } & AutomationRunFailureCodeF
 export function automationRunFailure(
   errorCode: Exclude<
     AutomationRunFailureCode,
-    'projectSetupNotReady' | 'wslDistroStopped' | 'managedHostServer' | 'botPaused'
+    | 'projectSetupNotReady'
+    | 'wslDistroStopped'
+    | 'managedHostServer'
+    | 'botPaused'
+    | 'agentModelUnavailable'
   >
 ): AutomationRunFailure
 export function automationRunFailure(

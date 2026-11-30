@@ -32,6 +32,7 @@ import {
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
 import { chatThatTookIt } from './bot-automation-sessions'
+import { botRunModelFailure } from './bot-run-model-failure'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -167,7 +168,8 @@ export async function deliverBotRunResult(
     const why =
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
-    return { status: 'dispatch_failed', error: why ?? error }
+    // The agent's own sentence stays in `error` for clients that do not know the code.
+    return { status: 'dispatch_failed', error: why ?? error, ...botRunModelFailure(ended) }
   }
   const message = ended.message.trim()
   const completed: BotRunCompletion = {
