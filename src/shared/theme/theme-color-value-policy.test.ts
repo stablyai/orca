@@ -20,6 +20,8 @@ const strictTheme = (background: string): string =>
 
 // Bare words a manifest can carry; each resolves differently per color scheme or is unknown.
 const REJECTED_WORDS = ['CanvasText', 'canvas', ' Field ', 'WindowText', 'AccentColor', 'nocolor']
+// Shaped like colors but not one color; previews would paint them instead of the fallback.
+const MALFORMED_VALUES = ['rgb()', 'srgb', 'shorter', 'none', 'red blue', 'rgb(red)', 'color(srgb)']
 const REJECTED_VALUES = [
   ...REJECTED_WORDS,
   'currentColor',
@@ -38,7 +40,10 @@ const REJECTED_VALUES = [
   'calc(1px)',
   'rgb(1px 2 3)',
   'rgb(1 2 3))',
-  '#ff'
+  '#ff',
+  ...MALFORMED_VALUES,
+  'color-mix(in srgb)',
+  ', #fff'
 ]
 const ACCEPTED_MANIFEST_VALUES = [
   '#0A0A0A',
@@ -52,6 +57,8 @@ const ACCEPTED_VALUES = [
   'transparent',
   'rgb(1e2, 20, 30)',
   'color(display-p3 1 0.5 0)',
+  'rgb(none none none)',
+  'color-mix(in srgb, red, blue)',
   'color-mix(in oklab, #fff 8%, #000)',
   'color-mix(in oklch longer hue, color-mix(in srgb, red 50%, #00f) 50%, white)'
 ]
@@ -66,7 +73,7 @@ describe('theme color values that change with the color scheme', () => {
   })
 
   it('are refused by strict theme validation', () => {
-    for (const value of REJECTED_WORDS) {
+    for (const value of [...REJECTED_WORDS, ...MALFORMED_VALUES]) {
       expect(() => parsePluginAppThemeArtifact(strictTheme(value), 'strict'), value).toThrow()
     }
     for (const value of ACCEPTED_MANIFEST_VALUES) {

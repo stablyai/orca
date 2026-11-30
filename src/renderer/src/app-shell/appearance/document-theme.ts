@@ -183,10 +183,14 @@ let lastUnpaintableWarning = ''
 function warnUnpaintableTokens(tokens: Readonly<Record<string, string>>): void {
   const names = Object.keys(tokens).filter((token) => !isPaintableThemeColorValue(tokens[token]))
   const key = names.join(',')
-  if (names.length === 0 || key === lastUnpaintableWarning) {
+  if (key === lastUnpaintableWarning) {
     return
   }
+  // Why also for a clean theme: switching back to a flagged one must warn again.
   lastUnpaintableWarning = key
+  if (names.length === 0) {
+    return
+  }
   const shown = names.slice(0, MAX_WARNED_TOKENS).join(', ')
   const more = names.length > MAX_WARNED_TOKENS ? ` +${names.length - MAX_WARNED_TOKENS}` : ''
   console.warn(
@@ -239,6 +243,7 @@ export function applyPluginAppTheme(
 ): Record<string, string> {
   const storage = options.storage === undefined ? globalThis.localStorage : options.storage
   if (!theme) {
+    lastUnpaintableWarning = ''
     setPluginTokens(options.root ?? document.documentElement, {})
     writeCache(storage, null)
     return {}

@@ -5,27 +5,27 @@
 
 const MAX_VALUE_LENGTH = 256
 
-const COLOR_FUNCTIONS = new Set([
-  'rgb',
-  'rgba',
-  'hsl',
-  'hsla',
-  'hwb',
-  'lab',
-  'lch',
-  'oklab',
-  'oklch',
-  'color',
-  'color-mix'
+// What each color function's arguments may hold: channel numbers, a color() space and channel
+// numbers, or color-mix()'s method and colors.
+type ColorArguments = 'channels' | 'space' | 'mix'
+
+const COLOR_FUNCTIONS = new Map<string, ColorArguments>([
+  ['rgb', 'channels'],
+  ['rgba', 'channels'],
+  ['hsl', 'channels'],
+  ['hsla', 'channels'],
+  ['hwb', 'channels'],
+  ['lab', 'channels'],
+  ['lch', 'channels'],
+  ['oklab', 'channels'],
+  ['oklch', 'channels'],
+  ['color', 'space'],
+  ['color-mix', 'mix']
 ])
 
 const ANGLE_UNITS = new Set(['deg', 'grad', 'rad', 'turn'])
 
-const COLOR_WORDS = new Set([
-  'none',
-  'transparent',
-  // color-mix() and color() spaces and hue methods
-  'in',
+const PREDEFINED_SPACES = new Set([
   'srgb',
   'srgb-linear',
   'display-p3',
@@ -34,7 +34,12 @@ const COLOR_WORDS = new Set([
   'rec2020',
   'xyz',
   'xyz-d50',
-  'xyz-d65',
+  'xyz-d65'
+])
+
+const MIX_METHOD_WORDS = new Set([
+  ...PREDEFINED_SPACES,
+  'in',
   'hsl',
   'hwb',
   'lab',
@@ -45,8 +50,11 @@ const COLOR_WORDS = new Set([
   'longer',
   'increasing',
   'decreasing',
-  'hue',
-  // CSS named colors
+  'hue'
+])
+
+const NAMED_COLORS = new Set([
+  'transparent',
   ...'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen'.split(
     ' '
   )
@@ -54,54 +62,93 @@ const COLOR_WORDS = new Set([
 
 // Whitespace, punctuation, hex, a number with an optional % or unit, or a word with an optional (.
 const TOKEN =
-  /[ \t\n\r\f]+|[,/)]|#([0-9a-f]+)(?![0-9a-z-])|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(%|[a-z]+)?|(-?[a-z][a-z0-9-]*)(\()?/y
+  /[ \t\n\r\f]+|[,/)]|#([0-9a-f]+)(?![0-9a-z-])|([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%|[a-z]+)?|(-?[a-z][a-z0-9-]*)(\()?/y
 
 // Why ASCII only: CSS keywords are ASCII case-insensitive, and toLowerCase() would fold some
 // non-ASCII letters (the Kelvin sign) into ASCII ones the browser never matches.
 const PRINTABLE_ASCII = /^[\x20-\x7e\t\n\r\f]*$/
 
-/** True when the value is a color whose pixels can't depend on where or how it is painted. */
+type OpenCall = { args: ColorArguments; channels: number; colors: number; space: boolean }
+
+function isCompleteCall(call: OpenCall): boolean {
+  switch (call.args) {
+    case 'channels':
+      return call.channels > 0
+    case 'space':
+      return call.space && call.channels > 0
+    case 'mix':
+      return call.colors > 0
+  }
+}
+
+/** True when the value is one color whose pixels can't depend on where or how it is painted. */
 export function isPaintableThemeColorValue(value: string): boolean {
   if (value.length > MAX_VALUE_LENGTH || !PRINTABLE_ASCII.test(value)) {
     return false
   }
   const text = value.toLowerCase()
-  let depth = 0
-  let sawColor = false
+  const calls: OpenCall[] = []
+  let topLevelColors = 0
+  // Why per call: a color is either the whole value or a color-mix() argument, never a channel.
+  const takeColor = (): boolean => {
+    const parent = calls.at(-1)
+    if (!parent) {
+      topLevelColors += 1
+      return true
+    }
+    parent.colors += 1
+    return parent.args === 'mix'
+  }
   TOKEN.lastIndex = 0
   while (TOKEN.lastIndex < text.length) {
     const match = TOKEN.exec(text)
     if (!match) {
       return false
     }
-    const [token, hex, unit, word, call] = match
+    const [token, hex, number, unit, word, opensCall] = match
+    const call = calls.at(-1)
     if (hex !== undefined) {
-      if (![3, 4, 6, 8].includes(hex.length)) {
+      if (![3, 4, 6, 8].includes(hex.length) || !takeColor()) {
         return false
       }
-      sawColor = true
-    } else if (unit !== undefined) {
-      if (unit !== '%' && !ANGLE_UNITS.has(unit)) {
+    } else if (number !== undefined) {
+      const isPercent = unit === '%'
+      if (
+        !call ||
+        (unit !== undefined && !isPercent && !ANGLE_UNITS.has(unit)) ||
+        (call.args === 'mix' && !isPercent)
+      ) {
         return false
       }
+      call.channels += 1
+    } else if (word !== undefined && opensCall) {
+      const args = COLOR_FUNCTIONS.get(word)
+      if (!args || !takeColor()) {
+        return false
+      }
+      calls.push({ args, channels: 0, colors: 0, space: false })
     } else if (word !== undefined) {
-      if (call) {
-        if (!COLOR_FUNCTIONS.has(word)) {
+      if (NAMED_COLORS.has(word)) {
+        if (!takeColor()) {
           return false
         }
-        depth += 1
-      } else if (!COLOR_WORDS.has(word)) {
+      } else if (word === 'none' && call && call.args !== 'mix') {
+        call.channels += 1
+      } else if (call?.args === 'space' && PREDEFINED_SPACES.has(word) && !call.space) {
+        call.space = true
+      } else if (!(call?.args === 'mix' && MIX_METHOD_WORDS.has(word))) {
         return false
       }
-      sawColor = true
     } else if (token === ')') {
-      depth -= 1
-      if (depth < 0) {
+      const closed = calls.pop()
+      if (!closed || !isCompleteCall(closed)) {
         return false
       }
+    } else if ((token === ',' || token === '/') && !call) {
+      return false
     }
   }
-  return depth === 0 && sawColor
+  return calls.length === 0 && topLevelColors === 1
 }
 
 // Why: these characters never appear in a color this grammar accepts, and some (escapes,
