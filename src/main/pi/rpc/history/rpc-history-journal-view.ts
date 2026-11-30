@@ -20,6 +20,13 @@ import {
 /** Pi entries through entry are accounted for through this journal epoch/sequence; encoded in the Pi resume cursor. */
 export type PiHistoryClaim = { entry: string; epoch: string; sequence: number }
 
+/** Pi resume cursor: the last claimed Pi entry/journal position, plus the relayed process that
+ *  completed its initial history reconciliation (so reattachment skips catch-up only with proof). */
+export type PiHistoryResumeState = {
+  claim: PiHistoryClaim | null
+  reconciledProcess: string | null
+}
+
 const claimSchema = lazyZodSchema(() =>
   z.object({
     entry: z.string().min(1),
@@ -28,20 +35,37 @@ const claimSchema = lazyZodSchema(() =>
   })
 )
 
-export function encodePiHistoryClaim(claim: PiHistoryClaim): string {
-  return JSON.stringify(claim)
+const reconciledProcessSchema = lazyZodSchema(() =>
+  z.object({
+    process: z.string().min(1)
+  })
+)
+
+export function encodePiHistoryResumeState(state: PiHistoryResumeState): string | undefined {
+  if (!state.claim && !state.reconciledProcess) {
+    return undefined
+  }
+  return JSON.stringify({
+    ...state.claim,
+    ...(state.reconciledProcess ? { process: state.reconciledProcess } : {})
+  })
 }
 
-/** Unknown or unreadable cursors provide no history claim. */
-export function decodePiHistoryClaim(value: string | undefined): PiHistoryClaim | null {
+/** Unknown or unreadable cursors provide no history claim or process proof. */
+export function decodePiHistoryResumeState(value: string | undefined): PiHistoryResumeState {
   if (value === undefined) {
-    return null
+    return { claim: null, reconciledProcess: null }
   }
   try {
-    const parsed = claimSchema.safeParse(JSON.parse(value))
-    return parsed.success ? parsed.data : null
+    const raw: unknown = JSON.parse(value)
+    const claim = claimSchema.safeParse(raw)
+    const process = reconciledProcessSchema.safeParse(raw)
+    return {
+      claim: claim.success ? claim.data : null,
+      reconciledProcess: process.success ? process.data.process : null
+    }
   } catch {
-    return null
+    return { claim: null, reconciledProcess: null }
   }
 }
 

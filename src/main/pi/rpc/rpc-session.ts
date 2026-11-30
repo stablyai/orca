@@ -191,9 +191,8 @@ export class PiRpcSession {
 
   async open(signal: AbortSignal): Promise<StructuredAgentSessionProviderOpenResult> {
     this.startup.assertLive(signal)
-    const kept = this.relayed?.relayed.reattached === true
     const result = await withStructuredHistoryInvocation(this, signal, (current) =>
-      this.startup.run(this.resolvedLaunch, current, kept)
+      this.startup.run(this.resolvedLaunch, current, this.relayed ?? undefined)
     )
     this.startup.assertLive(signal)
     // Startup replies stay readable; journal pressure paces only later output.
