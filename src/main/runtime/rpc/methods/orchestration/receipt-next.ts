@@ -43,6 +43,63 @@ function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTermi
   return bounded
 }
 
+const ReadyWorkerStart = lazyZodSchema(() =>
+  z.looseObject({
+    state: z.literal('ready'),
+    workerOutcome: z.never().optional()
+  })
+)
+
+const TakenRunCheck = lazyZodSchema(() =>
+  z.looseObject({
+    runId: z.string(),
+    deliveryAcknowledged: z.literal(true)
+  })
+)
+
+const EmptyRunCheck = lazyZodSchema(() =>
+  z.looseObject({
+    runId: z.string(),
+    count: z.literal(0),
+    cancelled: z.literal(false).optional(),
+    waitInterrupted: z.never().optional()
+  })
+)
+
+export function withWorkerStartNext(
+  receipt: unknown,
+  /** Set when an older execution host will not report this worker's turn stops. */
+  silentHost?: { name: string; dispatchId: string; cli: string }
+): unknown {
+  const ready = ReadyWorkerStart.safeParse(receipt)
+  if (!ready.success) {
+    return receipt
+  }
+  const next = silentHost
+    ? `${AWAIT_WAKE} ${silentHost.name} cannot report a worker that stops without worker_done, so if no report arrives, run \`${silentHost.cli} orchestration worker-show --dispatch ${silentHost.dispatchId}\`.`
+    : AWAIT_WAKE
+  return { ...ready.data, next }
+}
+
+export async function withRunCheckNext(
+  runtime: OrcaRuntimeService,
+  result: unknown
+): Promise<unknown> {
+  // A batch is capped, so a take that leaves unread mail behind is the one case that needs another check.
+  const taken = TakenRunCheck.safeParse(result)
+  if (taken.success) {
+    return withTakenRunCheckNext(runtime.getOrchestrationDb(), result, taken.data.runId)
+  }
+  const empty = EmptyRunCheck.safeParse(result)
+  return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
+    ? { ...empty.data, next: AWAIT_WORKER_REPORTS }
+    : result
+}
+
+export function withTakenRunCheckNext<T>(db: OrchestrationDb, result: T, runId: string): T {
+  return db.getUnreadRunMailbox(runId, 1).length > 0 ? { ...result, next: MORE_MAIL } : result
+}
+
 /** A question arrives in a batch the caller has not finished handling. */
 export function withAnswerNext<T extends object>(receipt: T): T & { next: string } {
   return { ...receipt, next: FINISH_MAILBOX }
