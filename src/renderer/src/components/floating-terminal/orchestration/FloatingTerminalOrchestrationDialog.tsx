@@ -63,8 +63,8 @@ export function FloatingTerminalOrchestrationDialog({
       <DialogContent className="gap-4 sm:max-w-[620px]">
         <DialogHeader>
           {/* The panel hides its header, so the modal owns the title and status. */}
-          <div className="flex flex-wrap items-center gap-2 pr-6">
-            <DialogTitle>
+          <div className="flex flex-wrap items-center gap-2 pr-8">
+            <DialogTitle className="pr-0">
               {t(
                 'auto.components.floating.terminal.FloatingTerminalOrchestrationDialog.543f325a14',
                 'Enable orchestration'

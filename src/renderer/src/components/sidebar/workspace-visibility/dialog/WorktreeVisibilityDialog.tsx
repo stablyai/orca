@@ -345,8 +345,8 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
     <Dialog open onOpenChange={(open) => !open && closeModal()}>
       <DialogContent className="scrollbar-sleek max-h-[calc(100vh-6rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <div className="flex items-center gap-1.5">
-            <DialogTitle>
+          <div className="flex items-center gap-1.5 pr-8">
+            <DialogTitle className="pr-0">
               {t(
                 'auto.components.sidebar.WorktreeVisibilityDialog.83a5ba8dd1',
                 'Non-Orca worktrees'
