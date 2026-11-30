@@ -240,7 +240,11 @@ export async function reportWorkerStopsAcrossRestart(
     deps.armBackgroundWait?.(dispatchId)
     const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
-      visit(dispatchId, () => void reconsiderWorkerRest(db, dispatchId, deps.reportDeps))
+      visit(dispatchId, () => {
+        // An escalation that goes out only now promises a continue too.
+        reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
+        deps.armUsageLimitStall?.(dispatchId)
+      })
     }
   }
   await Promise.all(visits.values())

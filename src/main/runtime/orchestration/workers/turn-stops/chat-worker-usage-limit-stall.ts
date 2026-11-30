@@ -3,12 +3,12 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 import { parseDispatchUtcMs } from '../../db/messages/dispatch-read-mail'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { readChatWorkerUsageLimit, type ChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import {
-  presenceReportId,
-  sendWorkerReport,
-  stopReportId,
-  type WorkerTurnStopReportDeps
-} from './worker-turn-stop-report'
+  sendUsageLimitStall,
+  stallReportId,
+  type UsageLimitStall
+} from './chat-worker-usage-limit-stall-report'
 
 /** Past the continue its escalation promised, a still-held worker's coordinator hears once more. */
 export const USAGE_LIMIT_STALL_MARGIN_MS = 15 * 60_000
@@ -20,7 +20,7 @@ export const USAGE_LIMIT_STALL_STARTUP_GRACE_MS = 2 * 60_000
  *  sends a few per pass, so a fleet freed by one reset takes minutes. */
 export const USAGE_LIMIT_STALL_STARTUP_DEFER_MS = 10 * 60_000
 /** A reminder naming a later continue is the next promise. Orca chains at most 5 continues of one
- *  limit (USAGE_LIMIT_CONTINUE_CHAIN_LIMIT), so this only guards a malformed chain. */
+ *  limit (USAGE_LIMIT_CONTINUE_CHAIN_LIMIT); the reminder at this cap is worded as the last. */
 const MAX_PROMISES = 8
 /** How soon a startup deferral, or a reminder that could not be stored, is tried again. */
 const STARTUP_RECHECK_MS = 60_000
@@ -46,19 +46,6 @@ export type UsageLimitStallTimers = {
   dispose: () => void
 }
 
-type UsageLimitStall = {
-  dispatch: DispatchContextRow
-  from: string
-  /** The escalation that promised the continue: one stall report per escalation. */
-  report: string
-  since: number
-  promised?: number
-  due: number
-  error: string
-  /** The turn the worker is held on now, which a quiet repeat limit may have replaced. */
-  turn?: { sessionId: string; turnItemId: string }
-}
-
 const isoMs = (value: unknown): number | undefined => {
   const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
   return Number.isFinite(ms) ? ms : undefined
@@ -81,9 +68,6 @@ function heldTurn(fence: string): UsageLimitStall['turn'] {
   const match = /^request:(.+?):turn:(.+)$/.exec(fence)
   return match ? { sessionId: match[1], turnItemId: match[2] } : undefined
 }
-
-const stallReportId = (dispatchId: string, report: string) =>
-  stopReportId(dispatchId, `usage-limit-stall:${report}`)
 
 /** The worker is still at rest on a failed request, and the rest its coordinator last heard of is
  *  Orca's promise to continue it. Mail to it waits behind the limit (readFailedTurnHold), so only the
@@ -123,14 +107,15 @@ export function readUsageLimitStall(
       ? promised + USAGE_LIMIT_STALL_MARGIN_MS
       : since + USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
   // A reminder that set its own next reminder promised once more; one that did not was the last.
-  for (let link = 0; ; link += 1) {
+  let links = 0
+  for (; ; links += 1) {
     const reminder = db.getMessageById(stallReportId(dispatchId, promise))
     if (!reminder) {
       break
     }
     const next = parsePayload(reminder.payload)
     const remindAt = isoMs(next?.remindAt)
-    if (remindAt === undefined || link >= MAX_PROMISES) {
+    if (remindAt === undefined || links >= MAX_PROMISES) {
       return null
     }
     promise = reminder.id
@@ -146,60 +131,9 @@ export function readUsageLimitStall(
     ...(promised !== undefined ? { promised } : {}),
     due,
     error: typeof payload.error === 'string' ? payload.error : 'Usage limit reached',
+    links,
     ...(turn ? { turn } : {})
   }
-}
-
-/** What Orca's continue scheduler says now, as the reminder tells it. */
-export type StallOutlook = {
-  /** A later continue Orca scheduled meanwhile, so the coordinator can choose to wait for it. */
-  later: number | undefined
-  /** Orca still plans a continue: when the next reminder is due if it never comes. */
-  remindAt: number | undefined
-  /** A person cancelled the automatic continue. */
-  cancelled: true | undefined
-}
-
-/** The stall report for its promise; its stable id makes a resend, after a restart too, a no-op. */
-export function sendUsageLimitStall(
-  db: OrchestrationDb,
-  stall: UsageLimitStall,
-  { later, remindAt, cancelled }: StallOutlook,
-  deps: WorkerTurnStopReportDeps
-): boolean {
-  const { dispatch, error, since, promised } = stall
-  const iso = (ms: number) => new Date(ms).toISOString()
-  return sendWorkerReport(
-    db,
-    { kind: 'local', dispatch },
-    {
-      from: stall.from,
-      reason: 'errored',
-      lastOutput: undefined,
-      requestError: {
-        text: error,
-        kind: 'usageLimitReached',
-        usageLimit: {
-          stalledSince: since,
-          ...(promised !== undefined ? { promisedAt: promised } : {}),
-          ...(later !== undefined ? { continuesAt: later } : {}),
-          ...(remindAt !== undefined ? { remindAt } : {}),
-          ...(cancelled ? { cancelled } : {})
-        },
-        facts: {
-          // Keeps a repeat limit quiet: the coordinator now knows Orca could not continue it.
-          failureKind: 'usageLimitReached',
-          error,
-          stalledSince: iso(since),
-          ...(later !== undefined ? { continuesAt: iso(later) } : {}),
-          ...(remindAt !== undefined ? { remindAt: iso(remindAt) } : {}),
-          ...(cancelled ? { continueCancelled: true } : {})
-        }
-      }
-    },
-    stallReportId(dispatch.id, stall.report),
-    deps
-  )
 }
 
 /** One timer per held chat worker, to the deadline its usage-limit escalation set; what is true when
@@ -302,15 +236,16 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         this.schedule(dispatchId, report, now + STARTUP_RECHECK_MS)
         return
       }
-      // A continue Orca still plans at a time it can't read yet (an unloaded chat, an account
-      // awaiting room) is checked again later; one whose time passed has failed.
+      // A known later continue gets one more reminder, up to the cap; an unknown one is said as such.
       const remindAt =
-        later !== undefined
+        later !== undefined && stall.links < MAX_PROMISES - 1
           ? later + USAGE_LIMIT_STALL_MARGIN_MS
-          : current?.continues && current.continuesAt === undefined
-            ? now + USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
-            : undefined
-      const outlook = { later, remindAt, cancelled: current?.cancelled }
+          : undefined
+      const unconfirmed =
+        current === null || (current.continues && current.continuesAt === undefined)
+          ? (true as const)
+          : undefined
+      const outlook = { later, remindAt, cancelled: current?.cancelled, unconfirmed }
       if (!sendUsageLimitStall(db, stall, outlook, this.deps)) {
         // Not stored (a full disk, a busy database): the wake is still owed, so try again.
         this.schedule(dispatchId, report, now + STARTUP_RECHECK_MS)

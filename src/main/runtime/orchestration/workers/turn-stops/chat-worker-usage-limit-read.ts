@@ -18,6 +18,8 @@ export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
   promisedAt?: number
   /** When the next reminder is due if Orca's planned continue never comes. */
   remindAt?: number
+  /** Orca may still continue it but could not say when. */
+  unconfirmed?: true
 }
 
 /** Read for the failed turn: a later or other cut never continues it. Null when unreadable. */
