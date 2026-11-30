@@ -36,6 +36,8 @@ export const CONNECTOR_CANCEL_RECEIPT_RESERVE = 100
 const callerFingerprint = (source: ConnectorSource): string => `connector:${source}`
 const CONNECTOR_FINGERPRINTS = CONNECTOR_SOURCES.map(callerFingerprint)
 
+export type CarriedDelivery = { deliveryId: string; text: string }
+
 /** Deduplicate durable delivery IDs; interrupted writes remain unknown and refused deliveries leave no receipt. */
 export class DeliveryReceipts {
   private readonly inFlight = new Map<string, Promise<Delivery>>()
@@ -49,7 +51,8 @@ export class DeliveryReceipts {
     // connector.mute: a send a thread's mute held before the agent, which started no turn.
     method: 'connector.start' | 'connector.send' | 'connector.cancel' | 'connector.mute',
     payload: unknown,
-    execute: () => Promise<Delivery>
+    execute: () => Promise<Delivery>,
+    carried: readonly CarriedDelivery[] = []
   ): Promise<Delivery> {
     const identity = {
       callerFingerprint: callerFingerprint(key.source),
@@ -59,12 +62,18 @@ export class DeliveryReceipts {
     }
     const flightKey = JSON.stringify([identity.callerFingerprint, identity.requestId])
     const db = this.settledDb()
-    if (!this.admits(key, deliveryId, method)) {
+    if (!this.admits(key, deliveryId, method, carried.length + 1)) {
       return Promise.resolve(refused('delivery_backlog_full'))
     }
+    const followers = carried.map((message) => ({
+      callerFingerprint: identity.callerFingerprint,
+      requestId: JSON.stringify([key.externalId, message.deliveryId]),
+      method: 'connector.send' as const,
+      payloadHash: hashCanonical([message.text])
+    }))
     let begun: ReturnType<DeliveryReceiptDb['beginMutationReceipt']>
     try {
-      begun = db.beginMutationReceipt(identity)
+      begun = db.beginMutationReceipt(identity, { carried: followers })
     } catch (error) {
       if (error instanceof OrchestrationError && error.code === 'request_mismatch') {
         return Promise.resolve(refused('delivery_id_reused'))
@@ -78,23 +87,44 @@ export class DeliveryReceipts {
     if (begun.disposition === 'pending') {
       return this.inFlight.get(flightKey) ?? Promise.resolve(LOST)
     }
+    const settle = (receipt: typeof identity, result: Delivery): void => {
+      if (result.outcome === 'refused') {
+        db.discardPendingMutationReceipt(receipt.callerFingerprint, receipt.requestId)
+      } else {
+        db.completeMutationReceipt({ ...receipt, receipt: JSON.stringify(result) })
+      }
+    }
     const delivery = execute().then(
       (result) => {
-        if (result.outcome === 'refused') {
-          db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
-        } else {
-          db.completeMutationReceipt({ ...identity, receipt: JSON.stringify(result) })
+        const carriedResult =
+          result.outcome === 'accepted' ? { outcome: 'accepted' as const } : result
+        for (const follower of followers) {
+          settle(follower, carriedResult)
         }
+        settle(identity, result)
         return result
       },
       (error: unknown) => {
+        for (const follower of followers) {
+          db.discardPendingMutationReceipt(follower.callerFingerprint, follower.requestId)
+        }
         db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
         throw error
       }
     )
-    this.inFlight.set(flightKey, delivery)
+    const keys = [
+      flightKey,
+      ...followers.map((follower) =>
+        JSON.stringify([follower.callerFingerprint, follower.requestId])
+      )
+    ]
+    for (const key of keys) {
+      this.inFlight.set(key, delivery)
+    }
     const forget = (): void => {
-      this.inFlight.delete(flightKey)
+      for (const key of keys) {
+        this.inFlight.delete(key)
+      }
     }
     delivery.then(forget, forget)
     return delivery
@@ -105,7 +135,8 @@ export class DeliveryReceipts {
   admits(
     key: ConversationKey,
     deliveryId: string,
-    method: 'connector.start' | 'connector.send' | 'connector.cancel' | 'connector.mute'
+    method: 'connector.start' | 'connector.send' | 'connector.cancel' | 'connector.mute',
+    count = 1
   ): boolean {
     const db = this.settledDb()
     return (
@@ -115,7 +146,7 @@ export class DeliveryReceipts {
           JSON.stringify([key.externalId, deliveryId])
         )
       ) ||
-      db.countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) <
+      db.countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) + count <=
         CONNECTOR_PENDING_RECEIPT_LIMIT +
           (method === 'connector.cancel' ? CONNECTOR_CANCEL_RECEIPT_RESERVE : 0)
     )

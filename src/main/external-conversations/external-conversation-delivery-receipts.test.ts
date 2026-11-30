@@ -64,6 +64,7 @@ it('leaves no receipt when the polling connection retires during the earlier upl
       payload: ['<@UBOT>'],
       message: {
         text: '<@UBOT>',
+        later: [{ text: 'also check the logs', deliveryId: 'follow-up' }],
         imagePreparation: { read, signal, msLeft: () => 10_000 },
         asker: {
           userId: 'U1',
@@ -100,6 +101,7 @@ it('leaves no receipt when the polling connection retires during the earlier upl
     try {
       const recovered = new DeliveryReceipts(() => reopened)
       await expect(recovered.recorded(KEY, 'bare-mention')).resolves.toBeNull()
+      await expect(recovered.recorded(KEY, 'follow-up')).resolves.toBeNull()
       stopped.abort()
       await expect(before).resolves.toEqual({ outcome: 'refused', reason: 'connectors_disabled' })
       await expect(run(recovered, async () => null, new AbortController().signal)).resolves.toEqual(
@@ -108,6 +110,9 @@ it('leaves no receipt when the polling connection retires during the earlier upl
         }
       )
       await expect(recovered.recorded(KEY, 'bare-mention')).resolves.toEqual({
+        outcome: 'accepted'
+      })
+      await expect(recovered.recorded(KEY, 'follow-up')).resolves.toEqual({
         outcome: 'accepted'
       })
     } finally {
@@ -120,6 +125,44 @@ it('leaves no receipt when the polling connection retires during the earlier upl
 })
 
 describe('DeliveryReceipts ledger capacity', () => {
+  it('reserves the head and its follow-up before any work can reach the chat', async () => {
+    const { path, db } = fileDb()
+    const entered = Promise.withResolvers<void>()
+    const writing = Promise.withResolvers<Delivery>()
+    const pending = new DeliveryReceipts(() => db).run(
+      KEY,
+      'head',
+      'connector.start',
+      ['first request'],
+      () => {
+        entered.resolve()
+        return writing.promise
+      },
+      [{ deliveryId: 'follow-up', text: 'also check the logs' }]
+    )
+    await entered.promise
+    try {
+      const reopened = new OrchestrationDb(path)
+      try {
+        const restarted = new DeliveryReceipts(() => reopened)
+        const unknown = { outcome: 'unknown', reason: 'replayed_after_restart' }
+        await expect(restarted.recorded(KEY, 'head')).resolves.toEqual(unknown)
+        const repeatAction = async (): Promise<Delivery> => {
+          throw new Error('a carried follow-up must never reenter the agent')
+        }
+        await expect(
+          restarted.run(KEY, 'follow-up', 'connector.send', ['also check the logs'], repeatAction)
+        ).resolves.toEqual(unknown)
+      } finally {
+        reopened.close()
+      }
+    } finally {
+      writing.resolve({ outcome: 'unknown', reason: 'writer_failed' })
+      await pending
+      db.close()
+    }
+  })
+
   it('cannot fill orchestration’s ledger with a backlog that outlives the process', async () => {
     const { path, db } = fileDb()
     const receipts = new DeliveryReceipts(() => db)

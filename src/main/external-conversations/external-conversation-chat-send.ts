@@ -68,9 +68,7 @@ export async function deliverToChat(
     // A carried card that changed since it was read (a Retry, an edit) refuses the send: read again.
     for (let attempt = 1; ; attempt += 1) {
       if (delivery.signal.aborted || expired()) {
-        return refused(
-          delivery.signal.aborted ? refusalOf(delivery.signal) : 'conversation_cancelled'
-        )
+        return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'delivery_expired')
       }
       const prepared =
         attempt === 1 && delivery.preparedCarry?.sessionId === link.sessionId
@@ -97,9 +95,7 @@ export async function deliverToChat(
         ? attachedImages(link.agent, images, direct, carried, prepared?.space)
         : { images, positions: undefined }
       if (delivery.signal.aborted || expired()) {
-        return refused(
-          delivery.signal.aborted ? refusalOf(delivery.signal) : 'conversation_cancelled'
-        )
+        return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'delivery_expired')
       }
       const outcome = await sendConnectorTurn(chat, link, delivery, carried, attachments, admit)
       if (
@@ -114,7 +110,7 @@ export async function deliverToChat(
         continue
       }
       if (outcome.kind === 'refused') {
-        return refused('agent_not_reachable')
+        return refused(expired() ? 'delivery_expired' : 'agent_not_reachable')
       }
       const dispatched = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
       if (dispatched === 'rejected') {
@@ -133,7 +129,13 @@ export async function deliverToChat(
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
     }
-    return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
+    return refused(
+      delivery.signal.aborted
+        ? refusalOf(delivery.signal)
+        : expired()
+          ? 'delivery_expired'
+          : 'agent_not_reachable'
+    )
   }
 }
 
@@ -241,7 +243,7 @@ function sendConnectorTurn(
           throw new Error(refusalOf(signal))
         }
         if (delivery.imagePreparation && delivery.imagePreparation.msLeft() <= 0) {
-          throw new Error('conversation_cancelled')
+          throw new Error('delivery_expired')
         }
         admit()
       }

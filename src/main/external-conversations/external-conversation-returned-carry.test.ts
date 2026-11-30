@@ -230,9 +230,9 @@ it('reuses a returned screenshot by its new position and leaves over-budget olde
   failedStart('second', asked('second', returnedPrompt, THREAD, [image]), 'notSignedIn', NOW + 1)
   const next = sendNext('next', 'current follow-up')
   const signal = new AbortController().signal
-  const space = await reservedCarriedImages(next.carried.blocks, signal)
+  const space = reservedCarriedImages(next.carried.blocks, signal)
   expect(space.positions).toEqual(new Map([['FRETURNED', 2]]))
-  expect(space.bytes).toBe(64 * 1024 * 1024)
+  expect(space.bytes).toBeUndefined()
   const prompt = connectorAskerPrompt('slack', asker, undefined, {}, space.positions)
   expect(prompt).toContain('file FRETURNED: image.png, image/png; attached to this turn as image 2')
   expect(prompt).toContain('--download FOTHER')
@@ -257,10 +257,11 @@ it('reuses a returned screenshot by its new position and leaves over-budget olde
       asker,
       signal,
       agent: 'claude',
-      earlierSpace: async () => space
+      earlierSpace: () => space
     })
   ).resolves.toEqual([])
   expect(reads).toEqual([])
+  expect(space.bytes).toBe(64 * 1024 * 1024)
 })
 
 it('carries the failed root with its image ahead of the next message, once', () => {

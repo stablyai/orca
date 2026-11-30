@@ -46,11 +46,23 @@ export function runConnectorRequest({
 }): Promise<Delivery> {
   const id = conversationId(key)
   const preparation = message.imagePreparation
+  const carried = preparation
+    ? (message.later ?? []).flatMap(({ deliveryId, text }) =>
+        deliveryId ? [{ deliveryId, text }] : []
+      )
+    : []
   if (!preparation || !askerImages || receipts.known(key, deliveryId)) {
-    return receipts.run(key, deliveryId, method, payload, () => {
-      queued?.()
-      return chain.enqueue(id, deliver)
-    })
+    return receipts.run(
+      key,
+      deliveryId,
+      method,
+      payload,
+      () => {
+        queued?.()
+        return chain.enqueue(id, deliver)
+      },
+      carried
+    )
   }
 
   // Hold the conversation's sequence while preparing, before recording a receipt or creating a chat.
@@ -60,9 +72,9 @@ export function runConnectorRequest({
     const signal = AbortSignal.any([lane, preparation.signal])
     const remaining = Math.floor(preparation.msLeft())
     if (signal.aborted || remaining < 1) {
-      return refused(signal.aborted ? refusalOf(signal) : 'conversation_cancelled')
+      return refused(signal.aborted ? refusalOf(signal) : 'delivery_expired')
     }
-    if (!receipts.admits(key, deliveryId, method)) {
+    if (!receipts.admits(key, deliveryId, method, carried.length + 1)) {
       return refused('delivery_backlog_full')
     }
     const target = receipts.known(key, deliveryId) ? undefined : destination()
@@ -70,9 +82,11 @@ export function runConnectorRequest({
     // The journal read has the delivery's lease. Only sizing and downloads share the media budget.
     const lease = AbortSignal.any([signal, AbortSignal.timeout(remaining)])
     const returned =
-      sessionId && host.chat
+      target && host.chat
         ? await waitForPromiseWithSignal(
-            host.chat.ensure().then((chat) => (chat ? readReturnedCards(chat, sessionId) : [])),
+            host.chat
+              .ensure()
+              .then((chat) => (sessionId && chat ? readReturnedCards(chat, sessionId) : null)),
             lease
           ).catch((error: unknown) => {
             if (!lease.aborted) {
@@ -82,7 +96,7 @@ export function runConnectorRequest({
           })
         : null
     if (lease.aborted) {
-      return refused(signal.aborted ? refusalOf(signal) : 'conversation_cancelled')
+      return refused(signal.aborted ? refusalOf(signal) : 'delivery_expired')
     }
     let carry: PreparedConnectorCarry | undefined
     const selectCarry = (count: number) =>
@@ -92,9 +106,9 @@ export function runConnectorRequest({
     const images = target
       ? await fetchAskerImages(askerImages, target, key, message, signal, {
           preparation,
-          earlierSpace: async (direct, bounded) => {
+          earlierSpace: (direct, bounded) => {
             const messages = selectCarry(direct.length)
-            const space = await reservedCarriedImages(messages?.blocks ?? [], bounded)
+            const space = reservedCarriedImages(messages?.blocks ?? [], bounded)
             if (sessionId && messages && !bounded.aborted) {
               carry = { sessionId, messages, space }
             }
@@ -103,7 +117,7 @@ export function runConnectorRequest({
         })
       : undefined
     if (signal.aborted || preparation.msLeft() <= 0) {
-      return refused(signal.aborted ? refusalOf(signal) : 'conversation_cancelled')
+      return refused(signal.aborted ? refusalOf(signal) : 'delivery_expired')
     }
     if (sessionId && !carry) {
       const messages = selectCarry(images?.filter((image) => !image.earlier).length ?? 0)
@@ -112,6 +126,6 @@ export function runConnectorRequest({
       }
     }
     const prepared = images ? { images, carry } : undefined
-    return receipts.run(key, deliveryId, method, payload, () => deliver(signal, prepared))
+    return receipts.run(key, deliveryId, method, payload, () => deliver(signal, prepared), carried)
   })
 }

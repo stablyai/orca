@@ -74,6 +74,7 @@ export const CONNECTOR_REFUSALS = [
   'unsupported_agent',
   'delivery_id_reused',
   'delivery_backlog_full',
+  'delivery_expired',
   // An answer's: the prompt was answered or moved on, only Orca can answer it, or no such option.
   'prompt_not_pending',
   'prompt_unsupported',
@@ -125,6 +126,7 @@ export type ConnectorMessage = {
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */
 export type ConnectorLaterText = {
   text: string
+  deliveryId?: string
   asker?: ConnectorAsker
   sent?: ConnectorMessageTiming
 }

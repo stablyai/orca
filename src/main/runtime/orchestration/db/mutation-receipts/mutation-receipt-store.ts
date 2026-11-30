@@ -34,16 +34,21 @@ export function getOrCreateLocalMutationCallerFingerprint(this: OrchestrationDb)
   return this.localMutationCallerFingerprint
 }
 
+type MutationReceiptIdentity = {
+  callerFingerprint: string
+  requestId: string
+  method: string
+  payloadHash: string
+}
+
 export function beginMutationReceipt(
   this: OrchestrationDb,
-  params: {
-    callerFingerprint: string
-    requestId: string
-    method: string
-    payloadHash: string
-  },
+  params: MutationReceiptIdentity,
   /** The caller may already have committed this key; never admit it as new work. */
-  { requireExisting = false }: { requireExisting?: boolean } = {}
+  {
+    requireExisting = false,
+    carried = []
+  }: { requireExisting?: boolean; carried?: readonly MutationReceiptIdentity[] } = {}
 ):
   | { disposition: 'started'; row: MutationReceiptRow }
   | { disposition: 'pending'; row: MutationReceiptRow }
@@ -64,14 +69,28 @@ export function beginMutationReceipt(
     if (requireExisting) {
       throw retryNotReplayable(params.requestId, 'receipt_absent')
     }
+    const insert = this.db.prepare(
+      `INSERT INTO mutation_receipts (
+         caller_fingerprint, request_id, method, payload_hash, state
+       ) VALUES (?, ?, ?, ?, 'pending')`
+    )
     ensureMutationReceiptCapacity(this.db)
-    this.db
-      .prepare(
-        `INSERT INTO mutation_receipts (
-           caller_fingerprint, request_id, method, payload_hash, state
-         ) VALUES (?, ?, ?, ?, 'pending')`
+    insert.run(params.callerFingerprint, params.requestId, params.method, params.payloadHash)
+    for (const identity of carried) {
+      if (this.getMutationReceipt(identity.callerFingerprint, identity.requestId)) {
+        throw new OrchestrationError(
+          'request_mismatch',
+          `Carried mutation request ${identity.requestId} already has a receipt.`
+        )
+      }
+      ensureMutationReceiptCapacity(this.db)
+      insert.run(
+        identity.callerFingerprint,
+        identity.requestId,
+        identity.method,
+        identity.payloadHash
       )
-      .run(params.callerFingerprint, params.requestId, params.method, params.payloadHash)
+    }
     const row = this.getMutationReceipt(params.callerFingerprint, params.requestId)
     this.db.exec('COMMIT')
     return { disposition: 'started', row: row as MutationReceiptRow }

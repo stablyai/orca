@@ -39,8 +39,9 @@ export type ConnectorImagePreparation = ConnectorDeliveryImageReader & { msLeft:
 
 export type EarlierImageSpace = {
   count: number
-  bytes: number
   positions: ReadonlyMap<string, number>
+  measureBytes: () => Promise<number>
+  bytes?: number
 }
 
 export type AskerImages = (request: {
@@ -54,10 +55,7 @@ export type AskerImages = (request: {
   signal: AbortSignal
   preparation?: ConnectorImagePreparation
   directOnly?: boolean
-  earlierSpace?: (
-    direct: readonly ConnectorImage[],
-    signal: AbortSignal
-  ) => Promise<EarlierImageSpace>
+  earlierSpace?: (direct: readonly ConnectorImage[], signal: AbortSignal) => EarlierImageSpace
 }) => Promise<ConnectorImage[]>
 
 export const MAX_ASKER_IMAGES = 4
@@ -267,18 +265,21 @@ export function connectorAskerImages(deps: {
       }
       seen.add(fileId)
       if (earlier && earlierSpace && !reserved) {
-        try {
-          reserved = await within(earlierSpace(images, bounded), bounded)
-        } catch {
-          break
-        }
-        remainingTotalBytes -= reserved.bytes
+        reserved = earlierSpace(images, bounded)
       }
       if (earlier && reserved?.positions.has(fileId)) {
         continue
       }
       if (earlier && reserved && images.length >= reserved.count) {
         break
+      }
+      if (earlier && reserved && reserved.bytes === undefined && remainingTotalBytes > 0) {
+        try {
+          reserved.bytes = await within(reserved.measureBytes(), bounded)
+          remainingTotalBytes -= reserved.bytes
+        } catch {
+          break
+        }
       }
       const limit = Math.min(maxImageBytes, remainingTotalBytes)
       if (limit <= 0) {

@@ -89,6 +89,7 @@ export function dispatchDelivery(
   const delivery = parsed.data
   const laterTexts = later.map((next) => ({
     text: next.text,
+    deliveryId: next.deliveryId,
     ...(next.asker ? { asker: next.asker } : {}),
     ...sentTiming(next, msLeft)
   }))
@@ -290,7 +291,13 @@ export function dispatchDelivery(
   return {
     deliveryId,
     received: true,
-    done,
+    done: imagePreparation
+      ? done.then((result) =>
+          result.outcome === 'refused' && result.reason === 'delivery_expired'
+            ? { outcome: 'expired' as const }
+            : result
+        )
+      : done,
     ...(imagePreparation ? { preparingImages: true as const } : {}),
     ...(waitForAdmission ? { waitForAdmission: true as const } : {})
   }
