@@ -65,7 +65,8 @@ export class SessionMcpTools {
       provider === 'codex' ? this.env : { ...this.env, ...extra },
       provider === 'codex' ? { ...this.commandEnv, ...extra } : this.commandEnv,
       this.relayed,
-      this.hostNames
+      this.hostNames,
+      this.front
     )
   }
 
@@ -154,14 +155,20 @@ export class SessionMcpTools {
    * no token.
    */
   get appBound(): boolean {
-    return this.front === null && this.usesRelay
+    // Commander validates its launch grant in the desktop process, even on a daemon's relay.
+    return (
+      COMMANDER_HOME_CAPABILITY_ENV in this.env ||
+      COMMANDER_HOME_CAPABILITY_ENV in this.commandEnv ||
+      (this.front === null && this.usesRelay)
+    )
   }
 
   /** Something the agent gets reaches the relay (a token, or a server addressed through it). */
   get usesRelay(): boolean {
     return (
-      Object.keys(this.env).length > 0 ||
-      Object.keys(this.commandEnv).length > 0 ||
+      [this.env, this.commandEnv].some(
+        (env) => BOT_TOOLS_TOKEN_ENV in env || MCP_TOKEN_ENV in env
+      ) ||
       this.servers.some((server) => 'url' in server && server.headers?.authorization !== undefined)
     )
   }

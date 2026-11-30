@@ -172,3 +172,24 @@ it('keeps the Codex token off its snapshot environment, while Claude receives it
   expect(claude.env).toHaveProperty(COMMANDER_HOME_CAPABILITY_ENV, 'cap')
   expect(SessionMcpTools.none.env).not.toHaveProperty(COMMANDER_HOME_CAPABILITY_ENV)
 })
+
+it('keeps the relay on its daemon and the Commander grant bound to the issuing desktop', async () => {
+  const relay = {
+    grant: async () => ({ origin: 'http://localhost:1', token: 'relay', front: 'daemon-a' })
+  }
+  const tools = await SessionMcpTools.for(
+    relay,
+    { bot: { botId: 'commander', folder: '/commander' }, agent: 'codex' },
+    {}
+  )
+  expect(tools.appBound).toBe(false)
+  const commander = tools.withCommanderCapability('codex', 'cap')
+  expect(commander.front).toBe('daemon-a')
+  expect(commander.usesRelay).toBe(true)
+  expect(commander.appBound).toBe(true)
+  for (const provider of ['codex', 'claude']) {
+    const local = SessionMcpTools.none.withCommanderCapability(provider, 'cap')
+    expect(local.usesRelay).toBe(false)
+    expect(local.appBound).toBe(true)
+  }
+})
