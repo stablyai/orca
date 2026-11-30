@@ -22079,7 +22079,8 @@
           "heldElsewhere": "另一个终端已在运行此 {{agent}} 会话。",
           "paneUnavailable": "此终端未在 Orca 窗口中打开，因此无法在其中重启 {{agent}}。",
           "noLaunchCommand": "Orca 无法在此处生成启动 {{agent}} 的命令。",
-          "didNotStart": "{{agent}} 未启动。请检查终端，然后重试。"
+          "didNotStart": "{{agent}} 未启动。请检查终端，然后重试。",
+          "suspended": "{{agent}} 在此终端中已挂起。请用 fg 将其恢复，而不是再次恢复会话。"
         }
       }
     },

@@ -20,6 +20,12 @@ export function mobileNativeChatAgentRestartFailureText(
         'Another terminal is already running this {{agent}} session.',
         { agent }
       )
+    case 'suspended':
+      return t(
+        'chat.agentPresence.failed.suspended',
+        '{{agent}} is suspended in this terminal. Bring it back with fg instead of resuming it again.',
+        { agent }
+      )
     case 'pane_unavailable':
       return t(
         'chat.agentPresence.failed.paneUnavailable',

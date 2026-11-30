@@ -1406,7 +1406,8 @@
         "heldElsewhere": "Otro terminal ya está ejecutando esta sesión de {{agent}}.",
         "paneUnavailable": "Este terminal no está abierto en una ventana de Orca en tu ordenador, así que {{agent}} no se puede reiniciar en él.",
         "noLaunchCommand": "Orca no pudo crear un comando para iniciar {{agent}} aquí.",
-        "didNotStart": "{{agent}} no se inició. Revisa el terminal y vuelve a intentarlo."
+        "didNotStart": "{{agent}} no se inició. Revisa el terminal y vuelve a intentarlo.",
+        "suspended": "{{agent}} está suspendido en este terminal. Recupéralo con fg en lugar de reanudarlo otra vez."
       }
     }
   },
