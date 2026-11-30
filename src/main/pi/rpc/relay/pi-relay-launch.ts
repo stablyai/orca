@@ -9,6 +9,9 @@ import type { ProviderProcessLaunch } from '../../../provider-process/provider-p
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { isJsonlRpcReplyInScope, jsonlRpcIdScope } from '../../../jsonl-rpc/peer-request-ids'
 import { PI_RELAY_WORK_MARKERS, piRelayKeep } from './pi-relay-markers'
+import type { PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
+import { buildPiRpcLaunch } from '../launch/rpc-launch'
+import { piRelayBackgroundWork } from './pi-relay-background-folder'
 
 /** A Pi agent running under the terminal daemon, as this app reached it. */
 export type PiRelayedRun = {
@@ -41,15 +44,21 @@ function readNote(note: string | undefined): PiRelayNote | null {
 /**
  * Starts a chat's Pi under the terminal daemon, or reattaches the one it kept running, so it
  * outlives a restart. Null: relaying isn't available here, and the caller spawns Pi as today.
- * `appBound`: the launch's tools end with this app, so only a kept agent is reattached.
+ * Tools that end with this app (`appBoundGrants`) only ever reattach a kept agent.
  */
-export async function launchRelayedPi(input: {
-  chatKey: string
-  launch: ProviderProcessLaunch
+async function launchRelayedPi(
+  chatKey: string,
+  resolved: Pick<PiRpcResolvedLaunch, 'backgroundWork' | 'appBoundGrants'>,
+  launch: ProviderProcessLaunch,
   generation: string
-  backgroundDirectory: string | null
-  appBound: boolean
-}): Promise<PiRelayedRun | null> {
+): Promise<PiRelayedRun | null> {
+  const input = {
+    chatKey,
+    launch,
+    generation,
+    backgroundDirectory: resolved.backgroundWork?.directory ?? null,
+    appBound: resolved.appBoundGrants === true
+  }
   const route = providerRelayRoute()
   if (!route) {
     return null
@@ -71,9 +80,11 @@ export async function launchRelayedPi(input: {
     passWhileHeld: (line) => holding && isJsonlRpcReplyInScope(idScope, line),
     ...(spawns ? {} : { only: 'reattach' as const })
   }
-  const relayed = await launchRelayedProviderProcess(input.launch, relay).catch((error: unknown) => {
-    throw new AgentSessionPreSpawnError(error)
-  })
+  const relayed = await launchRelayedProviderProcess(input.launch, relay).catch(
+    (error: unknown) => {
+      throw new AgentSessionPreSpawnError(error)
+    }
+  )
   if (!relayed) {
     return null
   }
@@ -83,9 +94,7 @@ export async function launchRelayedPi(input: {
     relayed,
     processGeneration: kept?.g ?? input.generation,
     backgroundDirectory:
-      folder && input.backgroundDirectory
-        ? join(dirname(input.backgroundDirectory), folder)
-        : null,
+      folder && input.backgroundDirectory ? join(dirname(input.backgroundDirectory), folder) : null,
     idScope,
     releaseOutput: () => {
       // From here the agent's own order holds: an answer to a later request follows the replay.
@@ -93,4 +102,31 @@ export async function launchRelayedPi(input: {
       relayed.child.releaseOutput()
     }
   }
+}
+
+/**
+ * The child's launch, started under the terminal daemon where it can be kept (a kept agent's
+ * bridge folder is named apart, so no app run's exit reclaims it); `relayed` null spawns it here.
+ * `relays` false: a test's own connection runs it.
+ */
+export async function preparePiLaunch(
+  chatKey: string,
+  resolved: PiRpcResolvedLaunch,
+  generation: string,
+  signal: AbortSignal,
+  { relays }: { relays: boolean }
+): Promise<{
+  launch: PiRpcResolvedLaunch
+  spec: ProviderProcessLaunch
+  relayed: PiRelayedRun | null
+}> {
+  const launch = relays ? piRelayBackgroundWork(resolved) : resolved
+  const spec = buildPiRpcLaunch(launch)
+  const relayed = relays ? await launchRelayedPi(chatKey, launch, spec, generation) : null
+  if (signal.aborted) {
+    // The chat closed meanwhile: its agent ends here (during quit, a kept one goes back instead).
+    void relayed?.relayed.managed.close().catch(() => undefined)
+    throw new AgentSessionPreSpawnError(new Error('Pi closed while starting'))
+  }
+  return { launch, spec, relayed }
 }

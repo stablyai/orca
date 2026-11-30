@@ -44,6 +44,20 @@ function readDialogs(value: unknown): ProviderRelayDialogSpec | undefined {
     : undefined
 }
 
+/** An agent line asking in the dialog envelope, under an id; not its notices or any other line. */
+export function isProviderRelayDialogAsk(
+  dialogs: ProviderRelayDialogSpec,
+  message: Record<string, unknown>
+): boolean {
+  const { type, method, id } = message
+  return (
+    type === dialogs.request &&
+    typeof method === 'string' &&
+    dialogs.methods.includes(method) &&
+    (typeof id === 'string' || typeof id === 'number')
+  )
+}
+
 /** Untrusted wire input; a malformed spec keeps nothing rather than refusing the launch. */
 export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec | null {
   if (typeof value !== 'object' || value === null) {

@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { isJsonlRpcIdInScope, jsonlRpcSendId } from '../../../jsonl-rpc/peer-request-ids'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import { piRpcPromptReplySchema } from '../rpc-protocol'
 import { PI_RPC_PEER_OPTIONS } from './rpc-prompt'
@@ -28,8 +29,8 @@ type DeliveryDeps = {
   failed: (error: Error) => void
   beforeWrite?: () => void
   refused?: () => void
-  /** A kept agent's: whether a reply's id is this app's; another app's replies may replay. */
-  ownsReply?: (id: unknown) => boolean
+  /** A kept agent's: this app's prompt id scope, since another app's replies may replay. */
+  replyScope?: string
 }
 
 const MISSING_KEY_PREFIX = 'No API key found for '
@@ -94,6 +95,7 @@ export class PiRpcPromptDelivery {
   private ended = false
   /** Pi echoed one of this app's ids: an idless reply is then never one of ours. */
   private echoes = false
+  private sent = 0
   constructor(private readonly deps: DeliveryDeps) {}
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
@@ -132,7 +134,7 @@ export class PiRpcPromptDelivery {
       this.deps.beforeWrite?.()
       this.acknowledgements.push(submission)
       this.waiting.push(submission)
-      await this.deps.send(frame)
+      await this.deps.send(this.identified(frame))
       return { state: 'admitted' }
     } catch {
       this.remove(submission)
@@ -152,15 +154,22 @@ export class PiRpcPromptDelivery {
 
   /** An earlier app's acknowledgement, replayed by the agent the daemon kept for this chat. */
   private foreign(frame: JsonlRpcRecord): boolean {
-    const owns = this.deps.ownsReply
-    if (!owns) {
+    const scope = this.deps.replyScope
+    if (scope === undefined) {
       return false
     }
     if (frame.id !== undefined) {
-      this.echoes ||= owns(frame.id)
-      return !owns(frame.id)
+      const owned = isJsonlRpcIdInScope(scope, frame.id)
+      this.echoes ||= owned
+      return !owned
     }
     return this.echoes || this.acknowledgements.length === 0
+  }
+
+  /** A kept agent's prompts carry this app's ids, so its replies are told from another app's. */
+  private identified(frame: JsonlRpcRecord): JsonlRpcRecord {
+    const scope = this.deps.replyScope
+    return scope === undefined ? frame : { ...frame, id: jsonlRpcSendId(scope, ++this.sent) }
   }
 
   reply(frame: JsonlRpcRecord): void {
@@ -196,7 +205,7 @@ export class PiRpcPromptDelivery {
           this.acknowledgements.push(submission)
           this.waiting.push(submission)
           void this.deps
-            .send(frame)
+            .send(this.identified(frame))
             .catch((error: unknown) =>
               this.deps.failed(error instanceof Error ? error : new Error(String(error)))
             )

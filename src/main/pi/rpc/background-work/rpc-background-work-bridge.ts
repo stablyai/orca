@@ -43,7 +43,10 @@ async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
   await Promise.all(
     names.map(async (name) => {
       if (name.startsWith(PI_KEPT_PROBE_FOLDER_PREFIX)) {
-        const modified = await stat(join(probes, name)).then((info) => info.mtimeMs, () => null)
+        const modified = await stat(join(probes, name)).then(
+          (info) => info.mtimeMs,
+          () => null
+        )
         if (modified !== null && Date.now() - modified > KEPT_PROBE_FOLDER_MAX_AGE_MS) {
           await rm(join(probes, name), { recursive: true, force: true }).catch(() => {})
         }

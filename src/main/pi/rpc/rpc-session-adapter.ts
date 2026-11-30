@@ -12,7 +12,6 @@ import type {
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
 import { piStartExitError } from './rpc-exit-classification'
 import { compactPiRpcSession } from './rpc-compaction'
-import { buildPiRpcLaunch } from './launch/rpc-launch'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { PiRpcSession, type PiRpcSessionDeps, type PiRpcConnection } from './rpc-session'
 import { dispatchPiRpcMessage } from './rpc-message-dispatch'
@@ -21,9 +20,8 @@ import { openPiStart, watchPiStartExit, capturePiProcessIdentity } from './rpc-s
 import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
-import { launchRelayedPi, type PiRelayedRun } from './relay/pi-relay-launch'
-import { piRelayBackgroundWork } from './relay/pi-relay-background-folder'
-import { piRelayOpenWork } from './relay/pi-relay-markers'
+import { preparePiLaunch } from './relay/pi-relay-launch'
+import { piSessionRelayOpenWork } from './relay/pi-relay-markers'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   resolveLaunch: (input: {
@@ -83,15 +81,11 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
       }
       const generation = randomUUID()
-      // A kept agent's bridge folder is named apart, so no app run's exit reclaims it.
-      launch = piRelayBackgroundWork(launch)
-      const spec = buildPiRpcLaunch(launch)
-      const relayed = await this.launchRelayed(input, launch, spec, generation)
-      if (attempt.signal.aborted) {
-        // The chat closed meanwhile: its agent ends here (during quit, a kept one goes back instead).
-        void relayed?.relayed.managed.close().catch(() => undefined)
-        throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
-      }
+      const prepared = await preparePiLaunch(id, launch, generation, attempt.signal, {
+        relays: !this.deps.openConnection
+      })
+      launch = prepared.launch
+      const { spec, relayed } = prepared
       const fresh = !launch.sessionFile && !launch.forkFile
       session = new PiRpcSession(input, generation, spec, this.deps, launch, fresh, relayed)
       this.sessions.set(id, session)
@@ -127,38 +121,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     }
   }
 
-  /** Under the terminal daemon where it can keep Pi running; null launches Pi here, as before. */
-  private async launchRelayed(
-    input: StructuredAgentSessionAcquireInput,
-    launch: PiRpcResolvedLaunch,
-    spec: ReturnType<typeof buildPiRpcLaunch>,
-    generation: string
-  ): Promise<PiRelayedRun | null> {
-    if (this.deps.openConnection) {
-      return null
-    }
-    return launchRelayedPi({
-      chatKey: input.identity.sessionId,
-      launch: spec,
-      generation,
-      backgroundDirectory: launch.backgroundWork?.directory ?? null,
-      appBound: launch.appBoundGrants === true
-    })
-  }
-
-  /** What a chat handed to the daemon at quit still has running, for its detached idle stop. */
-  relayOpenWork: NonNullable<StructuredAgentSessionAdapter['relayOpenWork']> = (id, turn) => {
-    const session = this.sessions.get(id)
-    return session?.relayed
-      ? piRelayOpenWork({
-          turn,
-          compaction: session.turns.compaction.running,
-          subagents: session.dialogs.liveSubagents(),
-          background: session.dialogs.backgroundWork.heldWork
-        })
-      : null
-  }
-
+  relayOpenWork: NonNullable<StructuredAgentSessionAdapter['relayOpenWork']> = (id, turn) =>
+    piSessionRelayOpenWork(this.sessions.get(id), turn)
   open: NonNullable<StructuredAgentSessionAdapter['open']> = (input) =>
     openPiStart(this.sessions, this.endings, input)
 

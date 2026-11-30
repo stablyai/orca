@@ -15,8 +15,7 @@ export const jsonlRpcOptionalRequestId = (scope: string, serial: number): string
   `orca-optional-${scope}-${serial}`
 
 /** A dialect's own idless-by-transport sends (Pi's prompts), apart from the peer's request ids. */
-export const jsonlRpcSendId = (scope: string, serial: number): string =>
-  `orca-${scope}-s${serial}`
+export const jsonlRpcSendId = (scope: string, serial: number): string => `orca-${scope}-s${serial}`
 
 export function isJsonlRpcIdInScope(scope: string, id: unknown): boolean {
   return (
@@ -27,5 +26,7 @@ export function isJsonlRpcIdInScope(scope: string, id: unknown): boolean {
 
 /** A reply line to one of this scope's requests; Pi writes a reply's id before anything else. */
 export function isJsonlRpcReplyInScope(scope: string, line: string): boolean {
-  return line.startsWith(`{"id":"orca-${scope}-`) || line.startsWith(`{"id":"orca-optional-${scope}-`)
+  return (
+    line.startsWith(`{"id":"orca-${scope}-`) || line.startsWith(`{"id":"orca-optional-${scope}-`)
+  )
 }

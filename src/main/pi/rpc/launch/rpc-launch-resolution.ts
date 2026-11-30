@@ -1,10 +1,10 @@
 import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
+import { piConversationFiles } from './pi-conversation-files'
 export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionProviderHandleChainHead,
-  type AgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -216,7 +216,11 @@ export function piRpcLaunchPart(
       : undefined
     const tools = piToolLimit(basis.readOnly, launchVersion)
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
-    const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd, relays: true })
+    const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', {
+      env,
+      cwd,
+      relays: true
+    })
     const botServers = piBotToolsConfig(botTools)
     // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
     if (deps.managedExtensionsEnabled?.()) {
@@ -269,21 +273,6 @@ export function piRpcLaunchPart(
       ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
     }
   }
-}
-
-/** Follow resumes and directory forks to the original session; forks preserve entry IDs. */
-function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
-  const files: string[] = []
-  for (const link of chain.toReversed()) {
-    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
-      break
-    }
-    files.push(link.handle.nativeId)
-    if (link.origin !== 'resumed' && link.origin !== 'forked') {
-      break
-    }
-  }
-  return files
 }
 
 export function piRpcProviderLink(

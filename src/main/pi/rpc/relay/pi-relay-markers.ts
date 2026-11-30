@@ -7,16 +7,18 @@ import {
   type ProviderRelayWorkMarkers
 } from '../../../provider-relay/app-provider-relays'
 import { PiRelayAckFloor } from './pi-relay-ack-floor'
+import type { PiRpcSession } from '../rpc-session'
 
 /** Recorded with each Pi relay; this build reattaches it. */
 export const PI_RELAY_AGENT = 'pi-rpc'
 registerReattachableProviderRelayAgent(PI_RELAY_AGENT, { provider: 'pi' })
 
-const marker = (
-  group: string,
-  name: string,
-  effect: 'start' | 'end'
-): ProviderRelayWorkMarker => ({ group, name, effect, key: [] })
+const marker = (group: string, name: string, effect: 'start' | 'end'): ProviderRelayWorkMarker => ({
+  group,
+  name,
+  effect,
+  key: []
+})
 
 /**
  * What the open app's idle stop counts for Pi, as the daemon reads Pi's lines: a run from its
@@ -55,18 +57,19 @@ export function piRelayKeep(note: string): ProviderRelayKeepSpec {
   }
 }
 
-/** Opens a chat's agent holds at a quit's hand-off, keyed as the markers key them. */
-export function piRelayOpenWork(open: {
+/** What a relayed chat's agent holds open at a quit's hand-off, keyed as the markers key them. */
+export function piSessionRelayOpenWork(
+  session: Pick<PiRpcSession, 'relayed' | 'turns' | 'dialogs'> | undefined,
   turn: boolean
-  compaction: boolean
-  subagents: readonly string[]
-  background: boolean
-}): Record<string, string[][]> {
+): Record<string, string[][]> | null {
+  if (!session?.relayed) {
+    return null
+  }
   return {
-    turn: open.turn ? [[]] : [],
-    compaction: open.compaction ? [[]] : [],
+    turn: turn ? [[]] : [],
+    compaction: session.turns.compaction.running ? [[]] : [],
     // No Pi line ends these, so a chat handed off with one is kept until the daemon's detached cap.
-    subagent: open.subagents.map((id) => [id]),
-    background: open.background ? [['bridge']] : []
+    subagent: session.dialogs.liveSubagents().map((id) => [id]),
+    background: session.dialogs.backgroundWork.heldWork ? [['bridge']] : []
   }
 }

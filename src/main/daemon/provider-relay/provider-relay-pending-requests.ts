@@ -5,6 +5,7 @@ import {
 } from '../../../shared/json-stream/json-rpc-record-prefix'
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayKeptState } from './provider-relay-kept-state'
+import { isProviderRelayDialogAsk } from './provider-relay-keep-spec'
 import {
   isObject,
   parseObject,
@@ -170,13 +171,8 @@ export class ProviderRelayPendingRequests {
       return
     }
     const { method, type } = message
-    const dialogs = this.kept.dialogs
-    if (dialogs) {
-      // Only the named asks are held; the envelope's notices answer nothing.
-      const key = type === dialogs.request ? rpcId(message.id) : null
-      if (key && typeof method === 'string' && dialogs.methods.includes(method)) {
-        this.hold(key, record)
-      }
+    // In a dialog envelope only the named asks are held, as requests; its notices answer nothing.
+    if (this.kept.dialogs && !isProviderRelayDialogAsk(this.kept.dialogs, message)) {
       return
     }
     if (method === RESOLVED_METHOD) {
@@ -222,6 +218,10 @@ export class ProviderRelayPendingRequests {
 
   /** False for a line the envelope alone shows is none of those, which is nearly every line. */
   private mayClassify(line: string): boolean {
+    // Only a line naming the agent's dialog envelope can be one of its asks.
+    if (this.kept.dialogs) {
+      return line.includes(`"${this.kept.dialogs.request}"`) || mayHideKey(line)
+    }
     const start = line.search(NON_SPACE)
     if (start === -1 || line[start] !== '{') {
       return false
@@ -245,10 +245,6 @@ export class ProviderRelayPendingRequests {
       properties.find((property) => property.key === key)
     const method = field('method')?.value
     const type = field('type')?.value
-    const dialogs = this.kept.dialogs
-    if (dialogs) {
-      return type === dialogs.request
-    }
     if (typeof method === 'string') {
       return method === RESOLVED_METHOD || field('id') !== undefined
     }
@@ -263,10 +259,6 @@ export class ProviderRelayPendingRequests {
   }
 
   private mayClassifyBySubstring(line: string): boolean {
-    const dialogs = this.kept.dialogs
-    if (dialogs) {
-      return line.includes(JSON.stringify(dialogs.request)) || mayHideKey(line)
-    }
     const maybeRequest =
       line.includes('"method"') &&
       (line.includes('"id"') ||
@@ -353,9 +345,8 @@ export class ProviderRelayPendingRequests {
     if (!message) {
       return null
     }
-    const dialogs = this.kept.dialogs
-    if (dialogs) {
-      return message.type === dialogs.answer ? rpcId(message.id) : null
+    if (this.kept.dialogs) {
+      return message.type === this.kept.dialogs.answer ? rpcId(message.id) : null
     }
     if (typeof message.method === 'string') {
       if (typeof message.id === 'number' && Number.isSafeInteger(message.id)) {

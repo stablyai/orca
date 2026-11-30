@@ -15,11 +15,7 @@ import {
 import { settleOversizedJsonlRecord, type JsonlRpcRequestOptions } from './peer-oversized-record'
 import { settleJsonlRpcReply, type JsonlRpcPendingRequest } from './peer-reply'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import {
-  jsonlRpcIdScope,
-  jsonlRpcOptionalRequestId,
-  jsonlRpcRequestId
-} from './peer-request-ids'
+import { jsonlRpcIdScope, jsonlRpcOptionalRequestId, jsonlRpcRequestId } from './peer-request-ids'
 import {
   countedRelayRecords,
   type ProviderRelayRecordTaking

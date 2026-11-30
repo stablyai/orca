@@ -418,7 +418,11 @@ describe('provider relay kept lines', () => {
       answers: [],
       lines: [],
       outstanding: [],
-      dialogs: { request: 'extension_ui_request', answer: 'extension_ui_response', methods: ['confirm'] }
+      dialogs: {
+        request: 'extension_ui_request',
+        answer: 'extension_ui_response',
+        methods: ['confirm']
+      }
     })
     const ask = (seq: number, id: string, method: string, spelled?: string): void =>
       pending.observeAgentLine({
