@@ -1,4 +1,5 @@
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
 import {
   openTranscriptReadStream,
   readTranscriptSlice,
@@ -33,6 +34,7 @@ import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-di
 import { rovoSessionCwd } from '../scanners/session-scanner-rovo-metadata'
 import { grokSessionCwd } from '../scanners/grok/session-scanner-grok-parser'
 import { listedKiroMetadata } from '../scanners/kiro/session-scanner-kiro-parser'
+import { kiroV3ManifestCwd } from '../scanners/kiro/session-scanner-kiro-v3-parser'
 import { openCodeSessionCwd } from '../scanners/opencode/session-scanner-opencode-parser'
 
 type HeadRecord = Record<string, unknown>
@@ -82,6 +84,7 @@ async function readDocumentCwd(
   if (content === null) {
     return null
   }
+  noteAiVaultScanContentRead(signal, Buffer.byteLength(content))
   try {
     return { cwd: cwdOf(content) }
   } catch {
@@ -133,9 +136,10 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
     return metadata ? rovoSessionCwd(metadata) : null
   }),
   cline: document(clineManifestCwd),
+  // V2 records `cwd`; V3 manifests record `workspacePaths`.
   kiro: document((content) => {
     const metadata = listedKiroMetadata(content)
-    return metadata ? extractString(metadata.cwd) : null
+    return metadata ? (extractString(metadata.cwd) ?? kiroV3ManifestCwd(metadata)) : null
   }),
   cursor: CURSOR,
   // Legacy session files; database rows (`<db>#<id>`) are already filtered by directory in SQL.
@@ -209,6 +213,7 @@ export async function readTranscriptHeadCwd(
       }
       return null
     }
+    noteAiVaultScanContentRead(signal, head.length)
     const lines = head.toString('utf8').split(/\r?\n/)
     // A slice shorter than asked ended at EOF, so its last line is complete too.
     const complete = head.length < length ? lines : lines.slice(0, -1)

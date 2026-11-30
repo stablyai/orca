@@ -1,6 +1,7 @@
 import type Database from '../../sqlite/sync-database'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
 import { isSqliteDriverError } from '../../sqlite/sqlite-read-failure'
+import { settleJournalLazyOutputs } from './journal-stored-output'
 
 export type JournalSqlBatchOutcome<Value> =
   | { committed: true; value: Value }
@@ -88,6 +89,8 @@ export class JournalSqlBatch {
         this.db.exec('SAVEPOINT journal_command')
         try {
           const value = await apply(command)
+          // Restored from this command's state: a later write in the batch may bump its revision.
+          settleJournalLazyOutputs(value)
           this.db.exec('RELEASE journal_command')
           outcomes.push({ committed: true, value })
         } catch (error) {

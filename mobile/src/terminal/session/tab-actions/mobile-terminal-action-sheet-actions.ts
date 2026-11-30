@@ -17,6 +17,8 @@ export function getMobileTerminalActionSheetActions<
   nativeChatTranscriptIsLocalReadable: boolean
   onDismiss: () => void
   onToggleChat: (tabId: string) => void
+  /** Continue in chat, for a terminal whose conversation a chat can take over. */
+  chatContinuationActions: ActionSheetAction[]
   isPhoneMode: (handle: string) => boolean
   onToggleDisplayMode: (handle: string) => void
   onRename: (target: Target) => void
@@ -47,6 +49,7 @@ export function getMobileTerminalActionSheetActions<
       onToggle: args.onToggleChat,
       t
     }),
+    ...args.chatContinuationActions,
     {
       id: 'toggleDisplayMode',
       label: phoneMode
