@@ -15,7 +15,6 @@ import {
   useOsFileDropOwner
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { agentInlineImageMimeType } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   makeNativeChatPaneFileDropHandlers,
@@ -96,9 +95,9 @@ export function NativeChatPaneFileDropSurface({
     acceptsBrowserFiles: true,
     keepFileByPath: (destination, file, path) => {
       if (
-        !destination?.preparesImages ||
+        !destination?.imagePreparationMaxBytes ||
         file.size === 0 ||
-        file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        file.size > destination.imagePreparationMaxBytes
       ) {
         return false
       }

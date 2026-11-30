@@ -12,7 +12,8 @@ import { readRasterImageDimensions } from '../../../../../../shared/file-preview
 
 /** Fit only images that need it, retaining alpha for formats that can have it. */
 export async function fitNativeChatAgentImage(
-  source: Uint8Array<ArrayBuffer>
+  source: Uint8Array<ArrayBuffer>,
+  ensureCurrent: () => void
 ): Promise<Blob | null> {
   const signature = detectImageFileSignature(source)
   const dimensions = readRasterImageDimensions(source)
@@ -34,10 +35,14 @@ export async function fitNativeChatAgentImage(
     } catch {
       return null
     }
+    ensureCurrent()
     const mime = signature.extension === 'jpg' ? 'image/jpeg' : 'image/png'
     return await encodeAgentImageWithinLimit(
       { width: image.naturalWidth, height: image.naturalHeight },
-      (size) => encodeCanvasImageBlob(image, size, mime, 0.85),
+      (size) => {
+        ensureCurrent()
+        return encodeCanvasImageBlob(image, size, mime, 0.85)
+      },
       (blob) => blob.size
     )
   } finally {

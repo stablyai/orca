@@ -1,4 +1,4 @@
-import { preserveAnimatedImage } from '../../file-content/image-file-signature'
+import { pngAnimation, preserveAnimatedImage } from '../../file-content/image-file-signature'
 
 /**
  * Reads an image's format and size from its header only. Why never decode: plugin images come
@@ -51,7 +51,7 @@ function readPng(bytes: Uint8Array): PluginImageInfo | string {
   if (ascii(bytes, 12, 4) !== 'IHDR') {
     return 'PNG has no header chunk'
   }
-  if (preserveAnimatedImage(bytes, 'png')) {
+  if (pngAnimation(bytes) === true) {
     return 'animated images are not allowed'
   }
   return { format: 'png', width: uint32be(bytes, 16), height: uint32be(bytes, 20) }

@@ -134,6 +134,15 @@ it('sends an old returned image card through fitting without editing its stored 
     await eventually(async () =>
       expect(await rig.drafts()).toContainEqual({ messageId: id, state: 'returned' })
     )
+    const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    await expect(
+      journal.prepareHandover({
+        clientMessageId: refused!.clientMessageId,
+        fence: 1,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+        body
+      })
+    ).rejects.toThrow('no longer pending')
     fitting.enabled = true
     const startedPreparation = Promise.withResolvers<void>()
     fitting.beforeDecode = () => {
@@ -172,7 +181,6 @@ it('sends an old returned image card through fitting without editing its stored 
         { type: 'image-ref', path: fittedPath }
       ])
     })
-    const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
     expect((await journal.queuedMessages.get(id))?.body).toEqual(body)
     expect(fittedPath).not.toBe(source)
     expect(fittedPath).toMatch(/agent-session-attachments/)

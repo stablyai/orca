@@ -21,7 +21,7 @@ export type CapturedNativeChatDrop = ((
   filesByPath?: ReadonlyMap<string, File>
 ) => Promise<void>) & {
   preparationConsumer?: DroppedPathConsumer
-  preparesImages?: boolean
+  imagePreparationMaxBytes?: number
 }
 
 export type NativeChatPaneDropClaim = {

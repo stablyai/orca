@@ -31,12 +31,13 @@ vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
     } else {
       await reader.consumed(path, limit, options.onBytesRead)
     }
-    const buffer = Buffer.alloc(24)
+    const buffer = Buffer.alloc(41)
     buffer.set([137, 80, 78, 71, 13, 10, 26, 10])
     buffer.writeUInt32BE(13, 8)
     buffer.write('IHDR', 12)
     buffer.writeUInt32BE(2, 16)
     buffer.writeUInt32BE(2, 20)
+    buffer.write('IDAT', 37)
     options.onBytesRead?.(buffer.length)
     return { buffer }
   }
@@ -193,8 +194,8 @@ it.each([10, 100])(
       throw new Error('read failed after a partial result')
     })
     reader.probe.mockClear()
-    const budget = { remaining: 64 + 24 + 24 }
-    reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 24 })
+    const budget = { remaining: 64 + 41 + 41 }
+    reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 41 })
     const prepared = { path: '/missing.png', sha256: '' }
     await expect(fitAgentImagePath('/partial.png', undefined, prepared, budget)).resolves.toBe(
       '/partial.png'
@@ -202,7 +203,7 @@ it.each([10, 100])(
     await expect(fitAgentImagePath('/small.png', undefined, undefined, budget)).resolves.toBe(
       '/small.png'
     )
-    reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 24 })
+    reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 41 })
     await expect(fitAgentImagePath('/small.png', undefined, undefined, budget)).resolves.toBe(
       '/small.png'
     )
@@ -210,12 +211,38 @@ it.each([10, 100])(
       await fitAgentImagePath(`/candidate-${index}.png`, undefined, undefined, budget)
     }
     expect(reader.consumed.mock.calls.map((call) => call.slice(0, 2))).toEqual([
-      ['/partial.png', 111]
+      ['/partial.png', 145]
     ])
     expect(reader.probe.mock.calls).toEqual([['/small.png'], ['/small.png']])
     expect(budget.remaining).toBe(1)
   }
 )
+
+it('lets the original proceed when optional fitting times out during a blocked read', async () => {
+  const started = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  reader.consumed.mockImplementationOnce(async () => {
+    started.resolve()
+    await resume.promise
+  })
+  const deadline = new AbortController()
+  const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'image-ref', path: '/held-timeout.png' }]
+  }
+  const fitting = fitAgentMessageImages(body, { sessionId: 'timeout-chat' })
+  try {
+    await started.promise
+    deadline.abort()
+    await expect(fitting).resolves.toBe(body)
+    await expect(fitAgentMessageImages(body, { sessionId: 'timeout-chat' })).resolves.toBe(body)
+  } finally {
+    resume.resolve()
+    timer.mockRestore()
+  }
+})
 
 it('stops spawning and reading after repeated synchronous worker failures', async () => {
   const started = Promise.withResolvers<void>()

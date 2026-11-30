@@ -73,7 +73,7 @@ export async function beginSubmissionHandover(
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
   let imageHolds: (() => void)[] | undefined
   const fitImages: PrepareAgentMessageImages = async (body, signal, limits) => {
-    if (!agentMessageHasLocalImages(body)) {
+    if (body.from || !agentMessageHasLocalImages(body)) {
       return body
     }
     return fitAgentMessageImages(body, {
@@ -104,7 +104,9 @@ export async function beginSubmissionHandover(
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
   const deferHandover =
-    ctx.adapter.imagePreparation?.(ctx.sessionId) !== undefined && agentMessageHasLocalImages(body)
+    !body.from &&
+    ctx.adapter.imagePreparation?.(ctx.sessionId) !== undefined &&
+    agentMessageHasLocalImages(body)
   const recordHandover = async (scope: typeof turnScope) => {
     carried = await ctx.journal.prepareHandover({
       clientMessageId,

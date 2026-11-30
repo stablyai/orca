@@ -56,11 +56,16 @@ export function preserveAnimatedImage(
   if (extension !== 'png') {
     return false
   }
+  return pngAnimation(bytes, maxPngChunks) ?? true
+}
+
+/** A prefix without image data or an animation declaration is still inconclusive. */
+export function pngAnimation(bytes: Uint8Array, maxChunks = Infinity): boolean | null {
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   // Valid APNG declares animation before its first image data chunk.
   for (let offset = 8, chunks = 0; offset + 8 <= bytes.length; chunks++) {
-    if (chunks === maxPngChunks) {
-      return true
+    if (chunks === maxChunks) {
+      return null
     }
     const type = data.getUint32(offset + 4)
     if (type === 0x6163544c) {
@@ -73,7 +78,7 @@ export function preserveAnimatedImage(
     }
     offset += 12 + data.getUint32(offset)
   }
-  return false
+  return null
 }
 
 export type ImageFileExtension =

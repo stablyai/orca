@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ACP_INLINE_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import {
   agentSessionFailureFact,
   type AgentSessionAttachmentProblem,
@@ -34,7 +35,6 @@ const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
 // Budget raw images for base64's 4:3 expansion and leave room for text.
 const ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES = Math.floor((ACP_PROMPT_LINE_BUDGET * 3) / 4) - 1024 * 1024
 // OpenCode 2 fails the turn for any image or linked file over 20 MiB.
-const ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
 const MAX_IMAGE_COUNT = 20
 const READ_TIMEOUT_MS = 15_000
 
@@ -77,8 +77,8 @@ async function imageBlock(
     if (bytes === 0) {
       throw attachmentProblem({ reason: 'empty' })
     }
-    if (bytes > ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES) {
-      throw attachmentProblem({ reason: 'tooLarge', limit: ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES })
+    if (bytes > ACP_INLINE_ATTACHMENT_MAX_BYTES) {
+      throw attachmentProblem({ reason: 'tooLarge', limit: ACP_INLINE_ATTACHMENT_MAX_BYTES })
     }
     if (bytes > remainingBytes) {
       throw attachmentProblem({ reason: 'totalTooLarge', limit: ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES })
@@ -94,7 +94,7 @@ async function imageBlock(
     block: { type: 'text' as const, text: formatNativeChatFileReference(originalPath ?? path) },
     bytes: 0
   }
-  const maxBytes = Math.min(remainingBytes, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES)
+  const maxBytes = Math.min(remainingBytes, ACP_INLINE_ATTACHMENT_MAX_BYTES)
   if (!mimeType || maxBytes <= 0) {
     return fallback
   }
@@ -142,17 +142,11 @@ export async function acpPromptBlocks(
     const texts = originalBody.blocks.flatMap((block) =>
       block.type === 'text' ? [block.text] : []
     )
-    blocks.push(
-      ...(await acpFileMentionLinks(texts, mentionRoot, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES))
-    )
+    blocks.push(...(await acpFileMentionLinks(texts, mentionRoot, ACP_INLINE_ATTACHMENT_MAX_BYTES)))
   }
   const blockBytes = (block: ContentBlock): number => Buffer.byteLength(JSON.stringify(block))
   let encodedBytes =
     2 + Math.max(0, blocks.length - 1) + blocks.reduce((n, b) => n + blockBytes(b), 0)
-  const readDeadline = AbortSignal.timeout(READ_TIMEOUT_MS)
-  const signal = preparationSignal
-    ? AbortSignal.any([preparationSignal, readDeadline])
-    : readDeadline
   let body = originalBody
   if (acceptsImages && prepareImages) {
     const images = originalBody.blocks.filter((block) => block.type === 'image-ref')
@@ -169,20 +163,15 @@ export async function acpPromptBlocks(
         return !block.path || (path !== null && agentInlineImageMimeType(path) !== null)
       })
     ) {
-      try {
-        body = await prepareImages(originalBody, signal, {
-          maxCount: MAX_IMAGE_COUNT,
-          maxTotalBytes,
-          maxBytesPerFile: ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES
-        })
-      } catch (error) {
-        preparationSignal?.throwIfAborted()
-        if (!readDeadline.aborted || error !== readDeadline.reason) {
-          throw error
-        }
-      }
+      body = await prepareImages(originalBody, preparationSignal, {
+        maxCount: MAX_IMAGE_COUNT,
+        maxTotalBytes,
+        maxBytesPerFile: ACP_INLINE_ATTACHMENT_MAX_BYTES
+      })
     }
   }
+  const deadline = AbortSignal.timeout(READ_TIMEOUT_MS)
+  const signal = preparationSignal ? AbortSignal.any([preparationSignal, deadline]) : deadline
   let imageCount = 0
   let imageBytes = 0
   for (const [index, block] of body.blocks.entries()) {

@@ -34,10 +34,6 @@ const NOT_FOUND = 'Attachment upload was not found'
 const NOT_AN_IMAGE = 'Not an attachment image'
 const PREVIEW_TOO_LARGE = 'file_too_large'
 
-function isTooLarge(error: unknown): boolean {
-  return error instanceof Error && error.message === PREVIEW_TOO_LARGE
-}
-
 type InFlightUpload = {
   callerKey: string
   uploadDir: string
@@ -55,6 +51,7 @@ export type AgentSessionAttachmentStoreOptions = {
 export class AgentSessionAttachmentStore {
   private readonly uploads = new ChunkedUploadRegistry<InFlightUpload>({
     maxConcurrent: UPLOAD_MAX_CONCURRENT,
+    maxOptional: 2,
     ttlMs: UPLOAD_IDLE_TTL_MS,
     tooManyMessage: 'Too many attachment uploads are in progress',
     notFoundMessage: NOT_FOUND,
@@ -104,15 +101,18 @@ export class AgentSessionAttachmentStore {
     preparedFor?: InFlightUpload['preparedFor']
   }): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
-    const uploadId = this.uploads.create((id) => ({
-      callerKey: args.callerKey,
-      uploadDir: join(this.rootDir, args.preparedFor ? fittedAttachmentUploadId(id) : id),
-      name,
-      expectedLength: args.byteLength,
-      receivedLength: 0,
-      writing: false,
-      preparedFor: args.preparedFor
-    }))
+    const uploadId = this.uploads.create(
+      (id) => ({
+        callerKey: args.callerKey,
+        uploadDir: join(this.rootDir, args.preparedFor ? fittedAttachmentUploadId(id) : id),
+        name,
+        expectedLength: args.byteLength,
+        receivedLength: 0,
+        writing: false,
+        preparedFor: args.preparedFor
+      }),
+      args.preparedFor !== undefined
+    )
     const { uploadDir } = this.uploads.require(uploadId)
     try {
       await mkdir(uploadDir, { recursive: true })
@@ -289,7 +289,8 @@ export class AgentSessionAttachmentStore {
       })
     } catch (error) {
       // Uniform failures reveal nothing about unrelated server files.
-      throw new Error(isTooLarge(error) ? PREVIEW_TOO_LARGE : NOT_AN_IMAGE)
+      const tooLarge = error instanceof Error && error.message === PREVIEW_TOO_LARGE
+      throw new Error(tooLarge ? PREVIEW_TOO_LARGE : NOT_AN_IMAGE)
     }
     if (!read.isBinary || !read.mimeType?.startsWith('image/')) {
       throw new Error(NOT_AN_IMAGE)
@@ -300,9 +301,7 @@ export class AgentSessionAttachmentStore {
     )
   }
 
-  clearInFlightForTests(): void {
-    this.uploads.clear()
-  }
+  clearInFlightForTests = (): void => this.uploads.clear()
 
   private requireOwned(uploadId: string, callerKey: string): InFlightUpload {
     const upload = this.uploads.require(uploadId)

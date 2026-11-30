@@ -207,6 +207,7 @@ it.each([10, 100])(
     )
     const gif = join(root, 'motion.gif')
     const webp = join(root, 'motion.webp')
+    const apng = join(root, 'motion.png')
     await writeFile(gif, 'GIF89a')
     await truncate(gif, 4 * 1024 * 1024)
     const header = Buffer.from(
@@ -215,13 +216,26 @@ it.each([10, 100])(
     )
     await writeFile(webp, header)
     await truncate(webp, 4 * 1024 * 1024)
+    const animation = Buffer.alloc(96 * 1024 + 64)
+    const png = PNG.sync.write(new PNG({ width: 4, height: 4 }))
+    png.copy(animation, 0, 0, 33)
+    animation.writeUInt32BE(96 * 1024, 33)
+    animation.write('tEXt', 37)
+    animation.writeUInt32BE(8, 96 * 1024 + 45)
+    animation.write('acTL', 96 * 1024 + 49)
+    await writeFile(apng, animation)
+    await truncate(apng, 4 * 1024 * 1024)
     const read = vi.spyOn(boundedRead, 'readNodeFileWithinLimit')
     for (let index = 0; index < count; index++) {
       await expect(fitAgentImagePath(gif)).resolves.toBe(gif)
       await expect(fitAgentImagePath(webp)).resolves.toBe(webp)
+      await expect(fitAgentImagePath(apng)).resolves.toBe(apng)
     }
     expect(read.mock.calls.map(([path, maxBytes]) => [path, maxBytes])).toEqual(
-      Array.from({ length: count }, () => [webp, 65536])
+      Array.from({ length: count }, () => [
+        [webp, 65536],
+        [apng, 65536]
+      ]).flat()
     )
     expect(worker.decode).not.toHaveBeenCalled()
   }

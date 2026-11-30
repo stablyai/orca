@@ -129,7 +129,7 @@ export function useNativeChatExternalAttachments({
       ? {
           kind: 'local',
           structuredSessionId: structuredSession.sessionId,
-          preparesImages: structuredSession.preparesImages
+          imagePreparationMaxBytes: structuredSession.imagePreparationMaxBytes
         }
       : owner
   }, [])
@@ -142,6 +142,7 @@ export function useNativeChatExternalAttachments({
         : undefined
       const abandoned = (): boolean => (destination ? !destination.active : disabledRef.current)
       const owner = resolveAttachmentOwner()
+      const maxFitBytes = owner.kind === 'local' ? owner.imagePreparationMaxBytes : undefined
       const chips = pendingChipsRef.current
       const capturedWorkspace = workspaceRef.current
       const currentWorktreeId = (): string | null =>
@@ -206,11 +207,12 @@ export function useNativeChatExternalAttachments({
           options,
           claimedPaths,
           filesByPath,
-          isAttachmentCurrent: draftScopeKey
-            ? (chipId, path) =>
-                workspaceRef.current.structuredSession?.preparesImages === true &&
-                nativeChatDroppedImageCurrent(draftScopeKey, chipId, path)
-            : undefined,
+          isAttachmentCurrent:
+            draftScopeKey && maxFitBytes
+              ? (chipId, path) =>
+                  workspaceRef.current.structuredSession?.imagePreparationMaxBytes ===
+                    maxFitBytes && nativeChatDroppedImageCurrent(draftScopeKey, chipId, path)
+              : undefined,
           isAbandoned: abandoned,
           ownerStillCurrent,
           attachResolvedPaths,
@@ -226,8 +228,7 @@ export function useNativeChatExternalAttachments({
         // Staged files live on the agent's host, so a remote terminal may take them.
         serverOwned: owner.kind === 'remote',
         claimedPaths,
-        preparesImages:
-          owner.kind === 'local' && !owner.stagingScope && owner.preparesImages === true,
+        imagePreparationMaxBytes: maxFitBytes,
         preparationConsumer:
           owner.kind === 'local' && owner.structuredSessionId
             ? ('local-chat' as const)
@@ -267,7 +268,7 @@ export function useNativeChatExternalAttachments({
         }
       }
       deliver.preparationConsumer = intake.preparationConsumer
-      deliver.preparesImages = intake.preparesImages
+      deliver.imagePreparationMaxBytes = intake.imagePreparationMaxBytes
       return deliver
     },
     [captureIntake, mountedRef, setNotice]

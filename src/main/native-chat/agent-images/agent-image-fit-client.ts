@@ -54,10 +54,7 @@ export type PrepareAgentMessageImages = (
 const bufferedImages = new PrioritySemaphore(2)
 const fittingDrafts = new Set<string>()
 const publishing = new Map<string, Promise<void>>()
-
-export function readableAgentImagePath(path: string): string {
-  return windowsFsPath(process.platform === 'win32' ? (toWindowsWslDrivePath(path) ?? path) : path)
-}
+const IMAGE_PREPARATION_TIMEOUT_MS = 5_000
 
 async function holdReadyFittedImage(
   images: AgentSessionFittedImageUploads,
@@ -105,7 +102,8 @@ export async function fitAgentImagePath(
     if (!store) {
       return path
     }
-    const readablePath = readableAgentImagePath(path)
+    const drivePath = process.platform === 'win32' ? toWindowsWslDrivePath(path) : null
+    const readablePath = windowsFsPath(drivePath ?? path)
     if (wslDistroForPath(readablePath)) {
       await assertWslUncPathRunning(readablePath)
       signal?.throwIfAborted()
@@ -252,6 +250,8 @@ export async function fitAgentMessageImages(
     return body
   }
   const batch = new AbortController()
+  const deadline = AbortSignal.timeout(IMAGE_PREPARATION_TIMEOUT_MS)
+  const preparation = signal ? AbortSignal.any([signal, deadline]) : deadline
   const fitted = new Map<string, string>()
   const budget = {
     remaining: Math.min(
@@ -259,7 +259,7 @@ export async function fitAgentMessageImages(
       limits?.maxTotalBytes ?? Infinity
     )
   }
-  const attachmentSignal = signal ? AbortSignal.any([signal, batch.signal]) : batch.signal
+  const attachmentSignal = AbortSignal.any([preparation, batch.signal])
   if (sessionId) {
     fittingDrafts.add(sessionId)
   }
@@ -294,8 +294,14 @@ export async function fitAgentMessageImages(
     }
   })
   try {
-    const blocks = await waitForPromiseWithSignal(reading, signal)
+    const blocks = await waitForPromiseWithSignal(reading, preparation)
     return blocks.some((block, index) => block !== body.blocks[index]) ? { ...body, blocks } : body
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (deadline.aborted && error === deadline.reason) {
+      return body
+    }
+    throw error
   } finally {
     batch.abort()
   }

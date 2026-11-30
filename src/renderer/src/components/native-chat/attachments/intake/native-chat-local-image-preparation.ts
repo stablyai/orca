@@ -8,7 +8,10 @@ import {
 } from '../../../../../../shared/clipboard/clipboard-image'
 import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
-import { fitNativeChatAgentImage } from './native-chat-agent-image-fit'
+import {
+  detectImageFileSignature,
+  preserveAnimatedImage
+} from '../../../../../../shared/file-content/image-file-signature'
 
 const HEADER_BYTES = 64 * 1024
 const sourceBuffers = new PrioritySemaphore(2)
@@ -40,8 +43,12 @@ export async function prepareNativeChatLocalImage(
     if (size === 0 || size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
       return
     }
+    const header = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer())
+    const signature = detectImageFileSignature(header)
+    if (!signature || preserveAnimatedImage(header, signature.extension, 4096)) {
+      return
+    }
     if (size <= AGENT_IMAGE_MAX_BYTES) {
-      const header = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer())
       const dimensions = readRasterImageDimensions(header)
       if (dimensions && !agentImageNeedsFitting(size, dimensions)) {
         return
@@ -50,7 +57,9 @@ export async function prepareNativeChatLocalImage(
     ensureCurrent()
     const bytes = new Uint8Array(await file.arrayBuffer())
     ensureCurrent()
-    const copy = await fitNativeChatAgentImage(bytes)
+    const { fitNativeChatAgentImage } = await import('./native-chat-agent-image-fit')
+    ensureCurrent()
+    const copy = await fitNativeChatAgentImage(bytes, ensureCurrent)
     if (!copy) {
       return
     }

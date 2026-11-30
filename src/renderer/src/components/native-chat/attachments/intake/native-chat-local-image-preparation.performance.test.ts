@@ -8,17 +8,27 @@ vi.mock('./native-chat-agent-image-fit', () => ({ fitNativeChatAgentImage: vi.fn
 
 afterEach(() => vi.unstubAllGlobals())
 
+function screenshotFile(name: string): File {
+  const bytes = new Uint8Array(4 * 1024 * 1024)
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10])
+  bytes.set([0, 0, 0, 13, 73, 72, 68, 82], 8)
+  bytes.set([73, 68, 65, 84], 37)
+  return new File([bytes], name)
+}
+
 it.each([100, 1000])('does not queue %i attachments behind stalled drafts', async (count) => {
   const read = Promise.withResolvers<ArrayBuffer>()
-  const file = new File([new Uint8Array(4 * 1024 * 1024)], 'shot.png')
+  const file = screenshotFile('shot.png')
   const readFile = vi.spyOn(file, 'arrayBuffer').mockReturnValue(read.promise)
   const live = () => true
   const first = prepareNativeChatLocalImage('/stall-a.png', 'draft-a', live, file)
   try {
+    await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(1))
     await prepareNativeChatLocalImage('/sibling.png', 'draft-a', live, file)
     expect(readFile).toHaveBeenCalledTimes(1)
     const second = prepareNativeChatLocalImage('/stall-b.png', 'draft-b', live, file)
     try {
+      await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(2))
       await Promise.all(
         Array.from({ length: count }, (_, index) =>
           prepareNativeChatLocalImage(`/ready-${index}.png`, `draft-${index}`, live, file)
@@ -49,7 +59,11 @@ it.each([10, 100])('issues one metadata read at a time for a drop of %i files', 
   const attachResolvedPaths = vi.fn()
   const attaching = attachNativeChatLocalAttachmentPaths({
     reserved,
-    owner: { kind: 'local', structuredSessionId: 'draft-id', preparesImages: true },
+    owner: {
+      kind: 'local',
+      structuredSessionId: 'draft-id',
+      imagePreparationMaxBytes: 50 * 1024 * 1024
+    },
     chips: {
       begin: () => null,
       resolve: () => true,
@@ -87,13 +101,21 @@ it.each([10, 100])(
     const digest = vi.fn()
     vi.stubGlobal('crypto', { subtle: { digest } })
     vi.stubGlobal('api', { fs: { stat: async () => ({ size: 4 * 1024 * 1024 }) } })
-    const file = new File([new Uint8Array(4 * 1024 * 1024)], 'retina.png')
+    const file = screenshotFile('retina.png')
+    const overLimitPath = '/oversized.png'
+    const overLimit = screenshotFile('oversized.png')
+    Object.defineProperty(overLimit, 'size', { value: 21 * 1024 * 1024 })
+    const readOverLimit = vi.spyOn(overLimit, 'arrayBuffer')
     const read = vi.spyOn(file, 'arrayBuffer')
     const attached = new Map<string, string>()
     const drop = (paths: string[]) =>
       attachNativeChatLocalAttachmentPaths({
         reserved: paths.map((path) => ({ path, chipId: path })),
-        owner: { kind: 'local', structuredSessionId: 'draft-drop', preparesImages: true },
+        owner: {
+          kind: 'local',
+          structuredSessionId: 'draft-drop',
+          imagePreparationMaxBytes: 20 * 1024 * 1024
+        },
         chips: {
           begin: () => null,
           resolve: (id, path) => {
@@ -103,7 +125,9 @@ it.each([10, 100])(
           drop: () => true,
           attachReferences: () => true
         },
-        filesByPath: new Map(paths.map((path) => [path, file])),
+        filesByPath: new Map(
+          paths.map((path) => [path, path === overLimitPath ? overLimit : file])
+        ),
         isAttachmentCurrent: (id, path) => attached.get(id) === path,
         claimedPaths: new Set(),
         isAbandoned: () => false,
@@ -113,8 +137,8 @@ it.each([10, 100])(
       })
     const paths = Array.from({ length: count }, (_, index) => `/shot-${index}.png`)
     try {
-      await drop(paths)
-      expect([...attached.values()]).toEqual(paths)
+      await drop([overLimitPath, ...paths])
+      expect([...attached.values()]).toEqual([overLimitPath, ...paths])
       await started.promise
       await drop(['/second-drop.png'])
       await vi.dynamicImportSettled()
@@ -125,6 +149,7 @@ it.each([10, 100])(
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
     }
     expect(read).toHaveBeenCalledTimes(1)
+    expect(readOverLimit).not.toHaveBeenCalled()
     expect(digest).not.toHaveBeenCalled()
   }
 )

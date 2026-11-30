@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { formatNativeChatFileReference } from '../../../shared/native-chat/input/composer/agent-image-paste'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { acpDispatchPrompt, acpPromptBlocks } from './acp-prompt-content'
@@ -41,24 +42,30 @@ it('keeps the original path when the fitted file cannot be inlined', async () =>
   ])
 })
 
-it('includes fitting in the existing prompt deadline and falls back to the original', async () => {
-  const deadline = new AbortController()
-  const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+it('gives the original image its full read window after fitting falls back', async () => {
+  const folder = await mkdtemp(join(cwd, 'orca-acp-original-read-'))
+  const image = join(folder, 'retry.png')
+  await writeFile(image, Buffer.from([1, 2]))
+  const body: AgentJournalMessageItem = {
+    ...original,
+    blocks: [{ type: 'image-ref', path: image }]
+  }
+  const timer = vi.spyOn(AbortSignal, 'timeout')
+  const prepared = Promise.withResolvers<AgentJournalMessageItem>()
   const started = Promise.withResolvers<void>()
-  const fitting = acpPromptBlocks(original, true, undefined, (_body, signal) => {
+  const fitting = acpPromptBlocks(body, true, undefined, () => {
     started.resolve()
-    return new Promise((_, reject) =>
-      signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
-    )
+    return prepared.promise
   })
   try {
     await started.promise
-    deadline.abort()
-    await expect(fitting).resolves.toEqual([
-      { type: 'text', text: formatNativeChatFileReference(source) }
-    ])
+    expect(timer).not.toHaveBeenCalled()
+    prepared.resolve(body)
+    await expect(fitting).resolves.toEqual([{ type: 'image', mimeType: 'image/png', data: 'AQI=' }])
   } finally {
+    prepared.resolve(body)
     timer.mockRestore()
+    await rm(folder, { recursive: true, force: true })
   }
 })
 
