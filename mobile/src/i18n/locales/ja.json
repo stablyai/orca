@@ -1818,6 +1818,8 @@
       "runArchiveTitle": "{{repoName}} のアーカイブスクリプトを実行しますか？",
       "archiveScriptChangedTitle": "{{repoName}} のアーカイブスクリプトが変更されました",
       "archiveDescription": "このリポジトリの orca.yaml は、ワークスペースの削除前に実行されます。このリポジトリを信頼できる場合にのみ実行してください。",
+      "archiveSharedFolderDescription": "このプロジェクトのすべてのワークスペースはフォルダー {{folder}} を共有しています。このプロジェクトの orca.yaml のアーカイブスクリプトは、ワークスペースの削除前にそこで実行されます。このプロジェクトを信頼できる場合にのみ実行してください。",
+      "archiveSharedFolderUnnamedDescription": "このプロジェクトのすべてのワークスペースは 1 つのフォルダーを共有しています。このプロジェクトの orca.yaml のアーカイブスクリプトは、ワークスペースの削除前にそこで実行されます。このプロジェクトを信頼できる場合にのみ実行してください。",
       "archiveScriptLabel": "アーカイブスクリプト",
       "newArchiveScriptLabel": "新規アーカイブスクリプト",
       "runOnce": "今回だけ実行",
@@ -7157,6 +7159,7 @@
       "signInMissing": "{{agent}} はサインインしていません",
       "signInHeld": "{{agent}} が管理",
       "wontStart": "起動しません",
+      "keyMissing": "保存されたキーがありません",
       "unconfirmed": "未確認",
       "checkAgain": "再確認",
       "uses": "使用",
@@ -7861,6 +7864,7 @@
         "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
         "slackUnavailable": "Slack から応答がありませんでした。もう一度お試しください。",
         "slackRefused": "Slack がアプリのセットアップを拒否しました。",
+        "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
@@ -8364,7 +8368,6 @@
     "fromPlugins": "プラグインから",
     "inYourAgents": "Agent の設定内",
     "needsSignIn": "サインインが必要",
-    "wontStart": "起動しません",
     "signIn": "サインイン",
     "projectsOnly": "{{projects}} のみ",
     "moreFor": "{{name}} のその他の操作",
@@ -8414,8 +8417,7 @@
     "workspacesCount": "{{count}} 件のワークスペース",
     "workspacesAllButCount": "{{count}} 件以外すべて",
     "headerMissing": "このサーバーを追加するには、{{header}} を入力してください。",
-    "servers": "サーバー",
-    "unreadable": "保存されたサインインまたはキーを開けません。もう一度サインインしてください。"
+    "servers": "サーバー"
   },
   "hostFolders": {
     "chooseFolderTitle": "フォルダーを選択",

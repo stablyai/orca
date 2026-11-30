@@ -85,6 +85,7 @@ export class SessionMcpTools {
       terminal?: boolean
       /** A chat's launch the terminal daemon runs, whose agent may outlive the app on its front. */
       keepFor?: ToolRelayKeep
+      hostRevocationGeneration?: number
     },
     sources: { own?: readonly BotToolServer[]; host?: SessionHostMcpServers | undefined }
   ): Promise<SessionMcpTools> {
@@ -112,7 +113,12 @@ export class SessionMcpTools {
     const { origin, token, front } = await relay.grant(
       launch.bot?.botId ?? MCP_HOST_LIST_RELAY_OWNER,
       folders,
-      launch.keepFor === undefined ? {} : { keepFor: launch.keepFor }
+      {
+        ...(launch.keepFor === undefined ? {} : { keepFor: launch.keepFor }),
+        ...(launch.hostRevocationGeneration === undefined
+          ? {}
+          : { hostRevocationGeneration: launch.hostRevocationGeneration })
+      }
     )
     const tokenName = launch.bot ? BOT_TOOLS_TOKEN_ENV : MCP_TOKEN_ENV
     // Claude and Pi expand `${VAR}` in a server's headers, so their config names only the variable.
@@ -168,8 +174,7 @@ export class SessionMcpTools {
     return (
       [this.env, this.commandEnv].some(
         (env) => BOT_TOOLS_TOKEN_ENV in env || MCP_TOKEN_ENV in env
-      ) ||
-      this.servers.some((server) => 'url' in server && server.headers?.authorization !== undefined)
+      ) || this.servers.some(isRelayedServer)
     )
   }
 
@@ -183,12 +188,23 @@ export class SessionMcpTools {
     if (skipped.size === 0) {
       return { tools: this, skipped: [] }
     }
+    const nextServers = this.servers.filter((server) => !skipped.has(server.name))
+    const nextRelayed = nextServers.some(isRelayedServer)
+    const stripMcpToken = (
+      record: Readonly<Record<string, string>>
+    ): Readonly<Record<string, string>> => {
+      if (nextRelayed || !(MCP_TOKEN_ENV in record)) {
+        return record
+      }
+      const { [MCP_TOKEN_ENV]: _dropped, ...rest } = record
+      return rest
+    }
     return {
       tools: new SessionMcpTools(
-        this.servers.filter((server) => !skipped.has(server.name)),
-        this.env,
-        this.commandEnv,
-        this.relayed,
+        nextServers,
+        stripMcpToken(this.env),
+        stripMcpToken(this.commandEnv),
+        nextRelayed,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
         this.front
       ),
@@ -196,6 +212,9 @@ export class SessionMcpTools {
     }
   }
 }
+
+const isRelayedServer = (server: BotToolServer): boolean =>
+  'url' in server && server.headers?.authorization !== undefined
 
 const hasHeaders = (server: BotToolServer): boolean =>
   'url' in server && Object.keys(server.headers ?? {}).length > 0

@@ -1,4 +1,6 @@
+import { basename } from 'node:path'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isOpenCodeV2DatabaseName } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
@@ -145,7 +147,7 @@ export async function listOpenCodeSqliteSessions(args: {
   return dedupeAndSortSqliteCandidates(candidates, agent)
 }
 
-/** The given IDs either session table holds, however far past the list limit they sit. */
+/** The given IDs the listings' session tables hold, however far past the list limit they sit. */
 export function readStoredOpenCodeSessionIds(
   dbPath: string,
   sessionIds: readonly string[]
@@ -153,10 +155,11 @@ export function readStoredOpenCodeSessionIds(
   return readOpenCodeDatabase({
     dbPath,
     read: (db) => {
-      // Only tables the listings can read. Unlike the listings, this skips the parent_id and
-      // time_archived filters, so legacy JSON for archived or child sessions is hidden too, as OpenCode hides them.
+      // Unlike the listings, this skips the parent_id and time_archived filters, so legacy JSON
+      // for archived or child sessions is hidden too, as OpenCode hides them.
+      const v2Only = isOpenCodeV2DatabaseName(basename(dbPath))
       const tables = [
-        ...(canReadOpenCodeSessions(db) ? ['session'] : []),
+        ...(!v2Only && canReadOpenCodeSessions(db) ? ['session'] : []),
         ...(canReadOpenCode2Sessions(db) ? ['session_v2'] : [])
       ]
       const stored: string[] = []

@@ -2,6 +2,7 @@ import { basename, extname, join } from 'node:path'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { discoverFiles } from '../../../discovery/session-scanner-discovery'
 import { splitOpenCodeSqliteCandidate } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isOpenCodeV2DatabaseName } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import {
   listOpenCodeSqliteSessionsViaWorker,
   readStoredOpenCodeSessionIdsViaWorker
@@ -59,9 +60,11 @@ export async function discoverOpenCodeSessions(args: {
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
   const walksScope = scopeWalksAgentFiles('opencode', args.scopePaths)
+  // Beta databases hold only v2 sessions, so v1 listings skip them.
+  const v1DbPaths = args.dbPaths.filter((path) => !isOpenCodeV2DatabaseName(basename(path)))
   const listSqlite = (scopePaths?: readonly string[]) =>
     listOpenCodeSqliteSessionsViaWorker({
-      dbPaths: args.dbPaths,
+      dbPaths: v1DbPaths,
       limit: args.limitPerAgent,
       issues: args.issues,
       scopePaths,

@@ -1818,6 +1818,8 @@
       "runArchiveTitle": "运行 {{repoName}} 的归档脚本？",
       "archiveScriptChangedTitle": "{{repoName}} 的归档脚本已更改",
       "archiveDescription": "此仓库的 orca.yaml 会在删除工作区之前运行，请仅在信任此仓库时运行",
+      "archiveSharedFolderDescription": "此项目的所有工作区共享文件夹 {{folder}}。此项目 orca.yaml 中的归档脚本会在删除工作区之前在该文件夹中运行，请仅在信任此项目时运行",
+      "archiveSharedFolderUnnamedDescription": "此项目的所有工作区共享一个文件夹。此项目 orca.yaml 中的归档脚本会在删除工作区之前在该文件夹中运行，请仅在信任此项目时运行",
       "archiveScriptLabel": "归档脚本",
       "newArchiveScriptLabel": "新归档脚本",
       "runOnce": "运行一次",
@@ -7602,6 +7604,7 @@
       "signInMissing": "{{agent}} 未登录",
       "signInHeld": "由 {{agent}} 保管",
       "wontStart": "无法启动",
+      "keyMissing": "找不到已保存的密钥",
       "unconfirmed": "未确认",
       "checkAgain": "重新检查",
       "uses": "用途",
@@ -7769,6 +7772,7 @@
         "rateLimited": "尝试次数过多。请等待一分钟，然后重试",
         "slackUnavailable": "Slack 未响应。请重试",
         "slackRefused": "Slack 拒绝设置该应用",
+        "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
         "notInstalled": "请先将此 bot 添加到 Slack",
@@ -8807,7 +8811,6 @@
     "fromPlugins": "来自插件",
     "inYourAgents": "来自你的智能体",
     "needsSignIn": "需要登录",
-    "wontStart": "无法启动",
     "signIn": "登录",
     "projectsOnly": "仅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8857,8 +8860,7 @@
     "workspacesCount": "{{count}} 个工作区",
     "workspacesAllButCount": "除 {{count}} 个外的全部",
     "headerMissing": "填写 {{header}} 后才能添加此服务器",
-    "servers": "服务器",
-    "unreadable": "无法打开已保存的登录或密钥。请重新登录。"
+    "servers": "服务器"
   },
   "chats": {
     "delete": {

@@ -1,5 +1,6 @@
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
+import { visibleWithOverflow } from '../list-overflow'
 import {
   CHAT_TREE_CAPS,
   chatFoldCounts,
@@ -12,8 +13,7 @@ import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,
   groupBotWorkspacesByChat,
-  pageChatLines,
-  rankBotWorkspacesByLive,
+  chatLinesLimit,
   type BotSidebarLineNote
 } from './bot-sidebar-chat-groups'
 
@@ -52,8 +52,8 @@ export type BotSidebarChatView<T> = {
 
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
-  /** Workspaces no listed chat has (an automation run's, a closed chat's), shown after the chats while
-   *  a worker in one runs or waits, so they don't vanish once another row is open; the open one too. */
+  /** The open workspace when no listed chat has it, so the sidebar still shows where you are. A worker
+   *  lists only under a listed chat; the rest stay in the Chats tab. */
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
@@ -84,21 +84,23 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
-    const page = pageChatLines(workspaces, liveIds, steps)
+    const page = visibleWithOverflow(
+      workspaces,
+      chatLinesLimit(workspaces, liveIds, steps),
+      (line) => line.id === input.activeLineId
+    )
     return {
       chat,
       foldable,
       open,
       trailing: chatTrailing(chat, foldable && !open),
-      lines: workspaces.filter(
-        (line, index) => index < page.shown || line.id === input.activeLineId
-      ),
+      lines: page.visible,
       paging:
-        page.remaining === 0
+        page.hiddenCount === 0
           ? null
           : {
-              remaining: page.remaining,
-              label: page.remaining > CHAT_TREE_CAPS.step ? 'step' : 'count'
+              remaining: page.hiddenCount,
+              label: page.hiddenCount > CHAT_TREE_CAPS.step ? 'step' : 'count'
             },
       steps
     }
@@ -106,8 +108,8 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
   return {
     chats,
-    stray: rankBotWorkspacesByLive(input.chats, input.workspaces).filter(
-      (line) => !listed.has(line.id) && (liveIds.has(line.id) || line.id === input.activeLineId)
+    stray: input.workspaces.filter(
+      (line) => line.id === input.activeLineId && !listed.has(line.id)
     ),
     notes: botSidebarLineNotes(input.chats)
   }
