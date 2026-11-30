@@ -28,6 +28,7 @@ export type DocumentCodeBlockRenderer = (props: {
   language?: string
   /** Whole-document fence line stays stable while streaming only escapes within lines or appends text. */
   sourceLine?: number
+  fenceClosed?: boolean
 }) => React.JSX.Element
 
 function handleMarkdownAnchorClick(
@@ -294,7 +295,10 @@ export function createDocumentCommentMarkdownComponents(
     pre: ({ node, children }) => (
       <CommentMarkdownDocumentPre
         renderCodeBlock={renderCodeBlock}
-        blockLine={node?.position?.start.line}
+        renderDefaultCarouselImage={(image) => (
+          <DocumentMarkdownImage alt={image.alt} src={image.src} onLinkClick={onLinkClick} />
+        )}
+        node={node}
       >
         {children}
       </CommentMarkdownDocumentPre>

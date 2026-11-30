@@ -1,15 +1,20 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
-import type {
-  WorktreeCatalogOutcome,
-  WorktreeCatalogObservation,
-  WorktreeCatalogFlightPlan,
-  WorktreeCatalogRequirement,
-  WorktreeCatalogRead
+import {
+  onWorktreeCatalogHeadsPatched,
+  patchMatchingCatalogEntries,
+  type WorktreeCatalogOutcome,
+  type WorktreeCatalogObservation,
+  type WorktreeCatalogFlightPlan,
+  type WorktreeCatalogRequirement,
+  type WorktreeCatalogRead,
+  type WorktreeAdminProbeResult
 } from './repo-worktree-catalog-observation'
+export { onWorktreeCatalogHeadsPatched }
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
@@ -119,18 +124,16 @@ function startFlight(
   repo: Repo,
   requirement: WorktreeCatalogRequirement,
   plan: WorktreeCatalogFlightPlan,
-  pendingProbe: Promise<string | null> | null
+  pendingProbe: Promise<WorktreeAdminProbeResult> | null
 ): Flight {
   // Capture before Git can yield so a concurrent mutation is never stamped as observed.
   const revision = entry.revision
   const generation = getLocalWorktreeScanGeneration(entry.repoId)
   const startedAt = Date.now()
   const probe = pendingProbe ?? requirement.verifier?.probe() ?? null
-  const adminFingerprint = probe && probe !== 'in-flight' ? probe : null
   const witness = plan.captureWitness?.()
-  const flight: Flight = {
-    revision,
-    promise: plan
+  const run = (adminFingerprint: string | null): Promise<WorktreeCatalogObservation> =>
+    plan
       .scan()
       .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
       .then((outcome) => {
@@ -161,6 +164,12 @@ function startFlight(
         publish(entry, observation, plan)
         return observation
       })
+  const flight: Flight = {
+    revision,
+    // The fingerprint must settle before Git reads, or it could vouch for a mutation the scan missed.
+    promise: probe
+      ? probe.then((result) => run(result === 'timeout' ? null : result.fingerprint))
+      : run(null)
   }
   entry.flight = flight
   return flight
@@ -203,8 +212,13 @@ function acceptable(
   if (requirement.needsHygieneClaim?.() && !observation.witness?.hygieneDue) {
     return false
   }
-  // Verifier confirmations are a runtime admission; other readers need a full observation that young.
-  const basis = requirement.verifier ? observation.confirmedAt : observation.completedAt
+  // Runtime verifier readers trust rows from their confirmation; desktop keeps its completion-timed
+  // window, which a verifier answer can only extend.
+  const basis = !requirement.verifier
+    ? observation.completedAt
+    : requirement.kind === 'runtime'
+      ? observation.confirmedAt
+      : Math.max(observation.completedAt, observation.confirmedAt)
   // A completion-timed reuse must not outlive the verifier's full-list ceiling, which runs from scan start.
   const withinCeiling =
     !requirement.verifier || now - observation.startedAt < requirement.verifier.ceilingMs
@@ -238,7 +252,7 @@ export async function readWorktreeCatalog(
       return { observation: failure, superseded: false }
     }
     const success = entry.success
-    let pendingProbe: Promise<string | null> | null = null
+    let pendingProbe: Promise<WorktreeAdminProbeResult> | null = null
     if (success && isCurrent(entry, success)) {
       if (acceptable(success, requirement, now)) {
         return { observation: success, superseded: false }
@@ -295,6 +309,17 @@ export function invalidateWorktreeCatalogForRepo(repoId: string): void {
       entry.revision += 1
     }
   }
+}
+
+export function patchWorktreeCatalogHeads(
+  repoId: string,
+  changed: readonly WorktreeHeadIdentity[],
+  fresh: readonly WorktreeHeadIdentity[] = []
+): boolean {
+  const heads = { changed, fresh }
+  return patchMatchingCatalogEntries(entries.values(), repoId, heads, isLive, isCurrent, (e, p) =>
+    entryByObservation.set(p, e)
+  )
 }
 
 /** Git-layer mutations know only the path; every namespace listing it is stale. */

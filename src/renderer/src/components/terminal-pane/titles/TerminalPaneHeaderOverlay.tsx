@@ -2,7 +2,7 @@ import { TerminalPaneRecentImages } from './TerminalRecentImages'
 import { useAppStore } from '@/store'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useRef, type CSSProperties, type RefObject } from 'react'
+import type { CSSProperties, RefObject } from 'react'
 import { MessageSquarePlus, SquareSplitVertical, SquareTerminal, X } from 'lucide-react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -19,7 +19,8 @@ import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHe
 import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChatButton'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
-import { usePaneTitleTopRowHover } from './use-pane-title-top-row-hover'
+import { HeldPaneRemoteViewportChip } from '../mobile-driver/RemoteViewportHeldChip'
+import type { HeldPaneViewport } from '../mobile-driver/held-pane-viewport'
 
 type TerminalPaneHeaderOverlayProps = {
   tabId: string
@@ -43,6 +44,7 @@ type TerminalPaneHeaderOverlayProps = {
   hiddenStartupStyle: CSSProperties
   managerRef: RefObject<PaneManager | null>
   paneTransportsRef: RefObject<Map<number, PtyTransport>>
+  getHeldViewport: (pane: ManagedPane) => HeldPaneViewport | null
   /** True for native chat’s return-to-terminal control; entering chat uses the conversation action. */
   canShowTerminal?: boolean
   /** Flip the active pane from the native chat view back to the terminal. */
@@ -85,6 +87,7 @@ export default function TerminalPaneHeaderOverlay({
   hiddenStartupStyle,
   managerRef,
   paneTransportsRef,
+  getHeldViewport,
   canShowTerminal,
   onShowTerminal,
   canResumeInNewNativeChat,
@@ -103,8 +106,6 @@ export default function TerminalPaneHeaderOverlay({
   onRenameBlur
 }: TerminalPaneHeaderOverlayProps): React.JSX.Element {
   const t = useTranslate()
-  const layerRef = useRef<HTMLDivElement>(null)
-  usePaneTitleTopRowHover(layerRef)
   const recentImagesEnabled = useAppStore(
     (state) => state.settings?.terminalDroppedImagesPreview !== false
   )
@@ -115,14 +116,16 @@ export default function TerminalPaneHeaderOverlay({
 
   const renderPaneHeader = (
     pane: ManagedPane,
-    chips: React.JSX.Element | null
+    chips: React.JSX.Element | null,
+    heldChip: React.JSX.Element | null
   ): React.JSX.Element | null => {
     const title = paneTitles[pane.id]
     const isEditing = renamingPaneId === pane.id
     const overlayRect = paneTitleOverlayRects[pane.id]
     const isActivePane = activePaneId === pane.id
-    const isChromeless = showAlwaysOnHeaders && !title && !isEditing
-    const showHeader = overlayRect && (showAlwaysOnHeaders || Boolean(title) || isEditing)
+    const isChromeless = showAlwaysOnHeaders && !title && !isEditing && !heldChip
+    const showHeader =
+      overlayRect && (showAlwaysOnHeaders || Boolean(title) || isEditing || Boolean(heldChip))
     const closeLabel = terminalPaneCloseLabel(paneCount, t)
     // Titled split panes use X to clear titles; titled single panes still need a close control.
     const showCloseButton =
@@ -142,8 +145,9 @@ export default function TerminalPaneHeaderOverlay({
         {...(isActivePane ? { 'data-active-pane': '' } : {})}
         {...(isChromeless ? { 'data-chromeless': '' } : {})}
         {...(isEditing ? { 'data-editing': '' } : {})}
+        {...(heldChip ? { 'data-has-held-viewport': '' } : {})}
         onPointerDownCapture={
-          title || isEditing
+          title || isEditing || heldChip
             ? (event) => {
                 if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
                   onActivatePaneTitleInteraction(pane.id)
@@ -209,6 +213,7 @@ export default function TerminalPaneHeaderOverlay({
                 />
               )}
               {showAlwaysOnHeaders && !(isActivePane && canShowTerminal) && chips}
+              {heldChip}
             </div>
             <div className="pane-title-actions flex shrink-0 items-center">
               {canContinueAgentSessionInNewSession && isActivePane ? (
@@ -345,7 +350,6 @@ export default function TerminalPaneHeaderOverlay({
 
   return (
     <div
-      ref={layerRef}
       className="pane-title-overlay-layer"
       data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
       style={{
@@ -354,17 +358,31 @@ export default function TerminalPaneHeaderOverlay({
         ...hiddenStartupStyle
       }}
     >
-      {panes.map((pane) => (
-        <TerminalPaneRecentImages
-          key={makePaneKey(tabId, pane.leafId)}
-          pane={pane}
-          worktreeId={worktreeId}
-          worktreePath={cwd}
-          sourceTabId={tabId}
-          enabled={recentImagesEnabled && terminalContentVisible}
-          renderHeader={(chips) => renderPaneHeader(pane, chips)}
-        />
-      ))}
+      {panes.map((pane) => {
+        const held = getHeldViewport(pane)
+        return (
+          <TerminalPaneRecentImages
+            key={makePaneKey(tabId, pane.leafId)}
+            pane={pane}
+            worktreeId={worktreeId}
+            worktreePath={cwd}
+            sourceTabId={tabId}
+            enabled={recentImagesEnabled && terminalContentVisible}
+            renderHeader={(chips) =>
+              held ? (
+                <HeldPaneRemoteViewportChip
+                  pane={pane}
+                  ownerGrid={held.ownerGrid}
+                  onFitHere={held.onFitHere}
+                  renderHeader={(heldChip) => renderPaneHeader(pane, chips, heldChip)}
+                />
+              ) : (
+                renderPaneHeader(pane, chips, null)
+              )
+            }
+          />
+        )
+      })}
     </div>
   )
 }

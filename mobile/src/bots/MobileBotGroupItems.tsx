@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
@@ -19,8 +20,7 @@ import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botHomeWorktreeId, hostBotsKey } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
@@ -69,7 +69,7 @@ export function MobileBotGroupItems({
   /** Opens one of the group's rooms: the original's (undefined) or a thread's. */
   onOpenRoom: (threadId: string | undefined) => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const pager = useOptionPager<Page>()
@@ -98,6 +98,7 @@ export function MobileBotGroupItems({
   const read = useMobileBotGroupItems({
     visible,
     client,
+    hostKey: hostBotsKey(hostId),
     groupId,
     bots,
     reads,
@@ -132,8 +133,10 @@ export function MobileBotGroupItems({
     onOpenRoom,
     showToast
   })
-  const openChat = (item: BotItem) =>
-    open.chat(ownerOf.get(item.uid), item.chat.id, item.chat.kind === 'home')
+  const openChat = (item: BotItem, chatId?: string) => {
+    const target = itemChatTarget(item, chatId)
+    open.chat(ownerOf.get(item.uid), target.chatId, target.home)
+  }
   const askBots = new Map(asks.map(({ ask, bot }) => [ask.key, bot]))
 
   let body: ReactNode
@@ -366,7 +369,7 @@ export function MobileBotGroupItems({
     </>
   )
 }
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
   scrollContent: { paddingBottom: spacing.lg }
 }))

@@ -8,17 +8,24 @@ import {
   type AiVaultSessionDeleteRemoval,
   type AiVaultSessionDeleteValidationResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import {
-  AI_VAULT_AGENT_SOURCES,
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../../shared/file-access/cross-platform-path'
+import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import {
+  sessionDeleteAgentSource,
   sessionRowRootDirs
 } from '../discovery/session-scanner-agent-sources'
 import { isDiscoverableSessionFile } from '../discovery/session-file-discovery'
+import { antigravityConversationIdFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { subagentTranscriptsDirFor } from '../scanners/claude/session-scanner-subagent-transcripts'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 
@@ -28,6 +35,17 @@ const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultDeletableAgent>([
   'grok',
   'cline'
 ])
+
+const ANTIGRAVITY_COMPANIONS: readonly [string, string][] = [
+  ['conversations', '.db'],
+  ['conversations', '.db-wal'],
+  ['conversations', '.db-shm'],
+  ['conversations', '.db-journal'],
+  ['conversations', '.pb'],
+  ['conversations', '.meta'],
+  ['annotations', '.pbtxt'],
+  ['presence', '.lock']
+]
 
 export type ValidateAiVaultSessionDeleteTargetArgs = {
   agent: AiVaultAgent
@@ -60,8 +78,18 @@ export function validateAiVaultSessionDeleteTarget(
 
   // Collapse traversal before textual containment checks.
   const resolvedPath = resolve(filePath)
-  const source = AI_VAULT_AGENT_SOURCES[agent]
-  const roots = sessionRowRootDirs(agent, args.rootOptions ?? {}, args.wslHomeDirs ?? [])
+  const source = sessionDeleteAgentSource(agent)
+  const rootOptions: AiVaultScanOptions =
+    agent === 'antigravity'
+      ? {
+          includeAntigravityIdeSessions: true,
+          ...(args.rootOptions === undefined && hasAppEnvironment()
+            ? { antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()) }
+            : {}),
+          ...args.rootOptions
+        }
+      : (args.rootOptions ?? {})
+  const roots = sessionRowRootDirs(agent, rootOptions, args.wslHomeDirs ?? [])
     // An empty root resolves to cwd and would silently allowlist it.
     .filter((rootDir) => rootDir.trim().length > 0)
     .map((rootDir) => resolve(rootDir))
@@ -92,6 +120,10 @@ function sessionDeleteRemovals(args: {
 }): readonly AiVaultSessionDeleteRemoval[] | null {
   const { agent, resolvedPath, matchedRoot, roots } = args
 
+  if (agent === 'antigravity') {
+    return antigravityDeleteRemovals(resolvedPath, matchedRoot)
+  }
+
   if (AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent)) {
     const sessionDir = dirname(resolvedPath)
     if (sessionDir === matchedRoot || !isPathInsideOrEqual(matchedRoot, sessionDir)) {
@@ -118,6 +150,40 @@ function sessionDeleteRemovals(args: {
   }
 
   return [{ path: resolvedPath, kind: 'file', roots }]
+}
+
+// Delete per-conversation db/annotation/lock companions before brain/<id> so failures leave the row visible to retry.
+function antigravityDeleteRemovals(
+  resolvedPath: string,
+  matchedRoot: string
+): readonly AiVaultSessionDeleteRemoval[] | null {
+  const conversationId = antigravityConversationIdFromTranscriptPath(resolvedPath)
+  if (
+    !conversationId ||
+    conversationId === '.' ||
+    conversationId === '..' ||
+    /[\\/\0]/.test(conversationId)
+  ) {
+    return null
+  }
+  const conversationDir = dirname(dirname(dirname(resolvedPath)))
+  if (
+    normalizeRuntimePathForComparison(dirname(conversationDir)) !==
+      normalizeRuntimePathForComparison(matchedRoot) ||
+    basename(conversationDir) !== conversationId
+  ) {
+    return null
+  }
+  const agyHome = dirname(matchedRoot)
+  const companions: AiVaultSessionDeleteRemoval[] =
+    agyHome !== dirname(agyHome) && basename(matchedRoot).toLowerCase() === 'brain'
+      ? ANTIGRAVITY_COMPANIONS.map(([dir, suffix]) => ({
+          path: join(agyHome, dir, `${conversationId}${suffix}`),
+          kind: 'file',
+          roots: [agyHome]
+        }))
+      : []
+  return [...companions, { path: conversationDir, kind: 'directory', roots: [matchedRoot] }]
 }
 
 function rejected(

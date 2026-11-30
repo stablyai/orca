@@ -38,10 +38,10 @@ export type DaemonClientOptions = {
 }
 
 export class DaemonClient {
-  private socketPath: string
-  private tokenPath: string
-  private protocolVersion: number
-  private clientId = randomUUID()
+  readonly socketPath: string
+  readonly tokenPath: string
+  readonly protocolVersion: number
+  readonly clientId = randomUUID()
 
   private controlSocket: Socket | null = null
   private streamSocket: Socket | null = null
@@ -60,6 +60,8 @@ export class DaemonClient {
   private pendingRequests = new DaemonPendingRequests()
   private eventListeners = new DaemonClientListeners<(event: unknown) => void>()
   private disconnectedListeners = new DaemonClientListeners<() => void>()
+  /** Run after each completed hello; `getDaemonIdentity()` then names the daemon start it reached. */
+  readonly connectedListeners = new DaemonClientListeners<() => void>()
   private requestCounter = 0
   private cleanupSocketListeners: (() => void) | null = null
 
@@ -195,6 +197,7 @@ export class DaemonClient {
       )
       controlBootstrap.stop()
       this.cleanupSocketListeners = cleanupPendingListeners
+      this.connectedListeners.eachIsolated((listener) => listener())
     } catch (error) {
       cleanupPendingListeners()
       this.controlSocket?.destroy()

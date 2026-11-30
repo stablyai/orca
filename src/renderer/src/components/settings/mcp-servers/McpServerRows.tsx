@@ -12,7 +12,10 @@ import {
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
-import type { DiscoveredMcpServer } from '../../../../../shared/mcp-servers/mcp-servers'
+import {
+  mcpMoveRemovesFrom,
+  type DiscoveredMcpServer
+} from '../../../../../shared/mcp-servers/mcp-servers'
 import type { McpRowStatus } from './mcp-server-words'
 import { mcpAgentLabel, mcpServerTitle } from './mcp-server-words'
 
@@ -38,19 +41,25 @@ export function McpStatusLine({
   const shownLine = status?.replacesLine ? null : line
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
-      {shownLine ? <span className="min-w-0 truncate">{shownLine}</span> : null}
+      {shownLine ? (
+        <span className="min-w-0 truncate" title={shownLine}>
+          {shownLine}
+        </span>
+      ) : null}
       {shownLine && status ? <span aria-hidden>·</span> : null}
       {status ? (
         <span className="flex min-w-0 shrink-0 items-center gap-1.5">
           {dot ? <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dot)} /> : null}
-          <span className="truncate">{status.label}</span>
+          <span className="truncate" title={status.label}>
+            {status.label}
+          </span>
         </span>
       ) : null}
     </span>
   )
 }
 
-/** A server on the list: a click opens its page; one that needs a sign-in offers it instead. */
+/** A server on the list: a click opens its page; one that needs a sign-in also offers Sign in. */
 export function McpServerListRow({
   name,
   detail,
@@ -75,7 +84,9 @@ export function McpServerListRow({
       <button type="button" onClick={onOpen} className={cn(ROW, 'min-w-0 flex-1')}>
         <BotToolLogo name={name} detail={detail} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-5 font-medium">{title}</span>
+          <span className="block truncate text-sm leading-5 font-medium" title={title}>
+            {title}
+          </span>
           <McpStatusLine line={line} status={status} />
         </span>
         {onSignIn ? null : (
@@ -88,9 +99,19 @@ export function McpServerListRow({
         )}
       </button>
       {onSignIn ? (
-        <Button variant="secondary" size="pill" className="shrink-0" onClick={onSignIn}>
-          {t('settings.mcpServers.signIn', 'Sign in')}
-        </Button>
+        <span className="flex shrink-0 items-center gap-2">
+          <Button variant="secondary" size="pill" className="shrink-0" onClick={onSignIn}>
+            {t('settings.mcpServers.signIn', 'Sign in')}
+          </Button>
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={t('settings.mcpServers.openServer', 'Open {{name}}', { name: title })}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <ChevronRight className="size-4 shrink-0" />
+          </button>
+        </span>
       ) : null}
     </div>
   )
@@ -98,17 +119,20 @@ export function McpServerListRow({
 
 export function McpAddServerRow({
   label,
+  disabled = false,
   onOpen
 }: {
   label: string
+  disabled?: boolean
   onOpen: () => void
 }): React.JSX.Element {
   return (
     <button
       type="button"
       data-settings-row=""
+      disabled={disabled}
       onClick={onOpen}
-      className="block w-full text-left outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="block w-full text-left outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
     >
       <span className={ROW_BODY}>
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 text-muted-foreground">
@@ -128,7 +152,10 @@ function shortPath(path: string): string {
   return path.replace(HOME_PREFIX, '~')
 }
 
-/** A server set up in the host's agents: Move to Orca, or from ⋯, copy it or open its files. */
+/**
+ * A server set up in the host's agents: Move to Orca, or from ⋯, copy it or open its files. When
+ * Orca's list reaches none of its agents, Move would take nothing out, so the row offers Copy.
+ */
 export function McpDiscoveredRow({
   server,
   busy,
@@ -145,6 +172,7 @@ export function McpDiscoveredRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const title = mcpServerTitle(server.name)
+  const moves = mcpMoveRemovesFrom(server).length > 0
   // A row lists them ("Claude Code, Codex"); the group's summary says them as a sentence.
   const agents = server.agents.map(mcpAgentLabel).join(', ')
   const line =
@@ -159,15 +187,21 @@ export function McpDiscoveredRow({
       <div className={ROW_BODY}>
         <BotToolLogo name={server.name} detail={server.detail} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-5 font-medium">{title}</span>
-          <span className="block truncate text-xs leading-4 text-muted-foreground">{line}</span>
+          <span className="block truncate text-sm leading-5 font-medium" title={title}>
+            {title}
+          </span>
+          <span className="block truncate text-xs leading-4 text-muted-foreground" title={line}>
+            {line}
+          </span>
         </span>
         {server.movable ? (
-          <Button variant="outline" size="sm" disabled={busy} onClick={onMove}>
-            {t('settings.mcpServers.found.move', 'Move to Orca')}
+          <Button variant="outline" size="sm" disabled={busy} onClick={moves ? onMove : onCopy}>
+            {moves
+              ? t('settings.mcpServers.found.move', 'Move to Orca')
+              : t('settings.mcpServers.found.copy', 'Copy to Orca')}
           </Button>
         ) : null}
-        {server.movable || (onOpenFile && server.files.length > 0) ? (
+        {(server.movable && moves) || (onOpenFile && server.files.length > 0) ? (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -182,7 +216,7 @@ export function McpDiscoveredRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {server.movable ? (
+              {server.movable && moves ? (
                 <>
                   <DropdownMenuItem onSelect={onCopy}>
                     <Copy />
@@ -194,7 +228,7 @@ export function McpDiscoveredRow({
               {(onOpenFile ? server.files : []).map((file) => (
                 <DropdownMenuItem key={file} onSelect={() => onOpenFile?.(file)}>
                   <FileText />
-                  <span className="min-w-0 truncate">
+                  <span className="min-w-0 truncate" title={file}>
                     {t('settings.mcpServers.found.open', 'Open')}{' '}
                     <span className="font-mono">{shortPath(file)}</span>
                   </span>

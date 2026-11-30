@@ -4,10 +4,12 @@
 
 import { isAbsolute } from 'node:path'
 import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { AntigravityChatAuthConfigSchema } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
 import { checkAntigravityHostAcp, checkAntigravityHostAcpCompatible } from './antigravity-host-acp'
 import { agyCredentialPresence } from './agy-credential-presence'
+import { envValue } from './antigravity-chat-credential'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 
 export type AntigravityAgySignIn = 'signedIn' | 'signedOut' | 'unknown' | 'notInstalled'
@@ -30,10 +32,23 @@ function savedChatAuthMethod(value: unknown): string | null {
 export const savedChatAuthIsPersonal = (value: unknown): boolean =>
   savedChatAuthMethod(value) === 'oauth-personal'
 
+export const savedChatAuthUsesGeminiApiKey = (value: unknown): boolean =>
+  savedChatAuthMethod(value) === 'gemini-api-key'
+
 /** Google sign-in, personal or Enterprise: chats use agy's own login, wherever they run. */
 export function savedChatAuthUsesAgyLogin(value: unknown): boolean {
   const method = savedChatAuthMethod(value)
   return method === 'oauth-personal' || method === 'oauth-business'
+}
+
+/** Non-Google methods agy can apply in-memory via ACP `authenticate` on an existing `~/.gemini` chat. */
+export function savedChatAuthOverridesAgyHost(
+  value: unknown
+): value is
+  | { method: 'gemini-api-key' }
+  | { method: 'agent-platform'; gcpProject?: string; gcpLocation?: string } {
+  const method = savedChatAuthMethod(value)
+  return method === 'gemini-api-key' || method === 'agent-platform'
 }
 
 let lastAgySignIn: AntigravityAgySignIn | null = null
@@ -61,6 +76,7 @@ export function antigravityChatRunsOnAgyHome(savedAuth: unknown): boolean {
 }
 let agyOrcaHomeRevision = 0
 const agyOrcaHomeListeners = new Set<() => void>()
+const chatAuthChangeListeners = new Set<() => void>()
 
 /** Changes whenever a saved key changes, which decides whether key chats and their listings run. */
 export function antigravityAgyOrcaHomeRevision(): number {
@@ -70,6 +86,16 @@ export function antigravityAgyOrcaHomeRevision(): number {
 export function onAntigravityAgyOrcaHomeChanged(listener: () => void): () => void {
   agyOrcaHomeListeners.add(listener)
   return () => agyOrcaHomeListeners.delete(listener)
+}
+
+/** Fires when `antigravityChatAuth` is saved to a different method. */
+export function onAntigravityChatAuthChanged(listener: () => void): () => void {
+  chatAuthChangeListeners.add(listener)
+  return () => chatAuthChangeListeners.delete(listener)
+}
+
+export function notifyAntigravityChatAuthChanged(): void {
+  chatAuthChangeListeners.forEach((listener) => listener())
 }
 
 /** A saved Gemini API key was added or removed. */
@@ -86,7 +112,8 @@ export function lastAntigravityAgySignedOut(): boolean | null {
 
 /** agy's own sign-in for Google-account chats. Without a login to find, only whether agy can serve
  *  chats is asked, once per binary: on a locked-keyring host a session request raises the keyring
- *  prompt, which agy itself asks for when a chat starts. */
+ *  prompt, which agy itself asks for when a chat starts. A gateway serves agy's own home without a
+ *  login, so there a session request answers. */
 export async function antigravityAgySignIn(
   input: AcpHostBackendInput
 ): Promise<AntigravityAgySignIn> {
@@ -112,7 +139,7 @@ async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgy
     return 'notInstalled'
   }
   const presence = await agyCredentialPresence(homePath)
-  if (presence !== 'present') {
+  if (presence === 'locked' || (presence === 'absent' && !agyHomeUsesGateway(input))) {
     const compatible = await checkAntigravityHostAcpCompatible(command, env, envToDelete, {
       start: input.startsProgram
     })
@@ -120,4 +147,14 @@ async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgy
   }
   const answer = await checkAntigravityHostAcp(command, env, envToDelete)
   return answer === 'ready' ? 'signedIn' : answer === 'signedOut' ? 'signedOut' : 'unknown'
+}
+
+/** Whether chats on agy's own home reach models through an LLM gateway, which needs no Google
+ *  login. Orca's home drops agy's gateway variables. */
+function agyHomeUsesGateway(input: AcpHostBackendInput): boolean {
+  if (!savedChatAuthIsPersonal(input.settings.antigravityChatAuth)) {
+    return false
+  }
+  const env = resolveProviderChildEnv(input, process.env)
+  return Boolean(envValue(env, 'AGY_LLM_GATEWAY_URL')?.trim())
 }

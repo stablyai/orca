@@ -6,6 +6,7 @@ import {
   sessionWorkerRestsOnAsk,
   type OrchestrationSessionWorker
 } from '../orchestration-session-workers'
+import { shownRowCount } from '../list-overflow'
 import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
 import { clipActivityTitle } from './bot-activity-recorded-workers'
 import {
@@ -42,6 +43,12 @@ export type BotChatTreeDispatch = {
   worktreeId: string | null
   /** Its Task's title, for search; absent when the host read none. */
   title?: string
+  /** The paired server that runs it as its own; this host keeps no worker record for it. */
+  serverEnvironmentId?: string
+  /** The agent that server named for it. */
+  agent?: string
+  /** The chat session its worker runs in, when one does. */
+  workerSessionId?: string
 }
 
 /** A row that is not a Dispatch of the bot's: a handed-over agent or a terminal-only automation run. */
@@ -170,13 +177,15 @@ function refsByChat(
 
 function finishedSlice(finished: readonly FinishedRef[], page?: BotChatTreePage): FinishedRef[] {
   if (!page) {
-    return finished.slice(0, CHAT_TREE_CAPS.finishedShown)
+    return finished.slice(0, shownRowCount(finished.length, CHAT_TREE_CAPS.finishedShown))
   }
   const { after } = page
   const start = after
     ? finished.findIndex((ref) => finishedOrder(ref, { key: after.key, at: after.at }) > 0)
     : 0
-  return start < 0 ? [] : finished.slice(start, start + CHAT_TREE_CAPS.step)
+  return start < 0
+    ? []
+    : finished.slice(start, start + shownRowCount(finished.length - start, CHAT_TREE_CAPS.step))
 }
 
 /** The Dispatches whose worker records a read needs: the running ones, and the finished rows it shows. */
@@ -233,9 +242,20 @@ export function botChatTreeDispatchWorker(
       startedAt: dispatch.at,
       ...(dispatch.settled ? { settledAt: dispatch.at } : {}),
       ...(dispatch.settled && dispatch.undated ? { settledUndated: true as const } : {}),
-      ...(dispatch.worktreeId ? { placedWorktreeId: dispatch.worktreeId } : {}),
+      ...(dispatch.worktreeId && !dispatch.serverEnvironmentId
+        ? { placedWorktreeId: dispatch.worktreeId }
+        : {}),
       ...(note ? { note } : {}),
-      dispatchId: dispatch.id
+      dispatchId: dispatch.id,
+      // A paired server's own worker: its record there names its host and workspace.
+      ...(dispatch.serverEnvironmentId
+        ? {
+            hostId: toRuntimeExecutionHostId(dispatch.serverEnvironmentId),
+            host: 'remote' as const,
+            ...(dispatch.worktreeId ? { worktreeId: dispatch.worktreeId } : {})
+          }
+        : {}),
+      ...(dispatch.agent ? { agent: dispatch.agent } : {})
     }
   }
   const state = workerState(worker)
@@ -277,6 +297,8 @@ export function buildBotChatTree(input: {
   placed: readonly BotChatTreePlaced[]
   /** The worker records read for `botChatTreeDispatchIds`. */
   workers: ReadonlyMap<string, OrchestrationSessionWorker>
+  /** Every Dispatch, `placed`'s hidden ones too, for which chat each workspace sits under. */
+  workspacePlaced?: readonly BotChatTreePlaced[]
   extras?: readonly BotChatTreeExtra[]
   /** Workspaces under the bot that no Dispatch places, such as ones moved in by hand. */
   homeWorkspaceIds?: readonly string[]
@@ -324,6 +346,11 @@ export function buildBotChatTree(input: {
     })
   return {
     chats,
-    workspaceChats: botWorkspaceChats(input.placed, extras, home, input.homeWorkspaceIds)
+    workspaceChats: botWorkspaceChats(
+      input.workspacePlaced ?? input.placed,
+      extras,
+      home,
+      input.homeWorkspaceIds
+    )
   }
 }
