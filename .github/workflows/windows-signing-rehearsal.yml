@@ -113,6 +113,7 @@ jobs:
       - name: Package Windows app and export the NSIS uninstaller
         shell: pwsh
         env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # Keep capture under runner.temp; all-negation files would include checkout leftovers in app.asar.
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
         run: |

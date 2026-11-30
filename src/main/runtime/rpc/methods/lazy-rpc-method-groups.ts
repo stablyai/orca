@@ -1,13 +1,16 @@
 import { ORCAD_TERMINAL_CENSUS_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { ACCOUNT_STREAMING_METHOD_NAMES } from './accounts/account-streaming-method-names'
 import { AUTO_NAME_RPC_METHODS } from '../../../../shared/worktree/branch-auto-rename-attempt'
 import { AGENT_SESSION_AGENTS_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
 import { AGENT_SESSION_AVAILABILITY_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 import { LAZY_BROWSER_RPC_METHOD_GROUPS } from './lazy-browser-rpc-method-groups'
+import { LAZY_HOST_RPC_METHOD_GROUPS } from './lazy-host-rpc-method-groups'
 import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from './lazy-integration-rpc-method-groups'
 
 export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ...LAZY_INTEGRATION_RPC_METHOD_GROUPS,
+  ...LAZY_HOST_RPC_METHOD_GROUPS,
   prefixRpcMethodGroup(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   prefixRpcMethodGroup(['plugins.'], async () => {
     const [
@@ -118,7 +121,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
         ])
       return [...ACCOUNT_METHODS, ...ANTIGRAVITY_ACCOUNT_METHODS, ...USAGE_CREDENTIAL_METHODS]
     },
-    { streamingNames: ['accounts.subscribe', 'accounts.antigravityChatSignInSubscribe'] }
+    { streamingNames: ACCOUNT_STREAMING_METHOD_NAMES }
   ),
   prefixRpcMethodGroup(
     ['orcaAccount.'],
@@ -145,12 +148,6 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(
     ['reference.'],
     async () => (await import('./reference/reference')).REFERENCE_METHODS
-  ),
-  prefixRpcMethodGroup(
-    ['workspaceCleanup.'],
-    async () =>
-      (await import('./workspaces/workspace-cleanup-runner-methods'))
-        .WORKSPACE_CLEANUP_RUNNER_METHODS
   ),
   prefixRpcMethodGroup(
     [],
@@ -220,6 +217,26 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     { exactNames: Object.values(AUTO_NAME_RPC_METHODS) }
   ),
   prefixRpcMethodGroup(
+    ['worktree.'],
+    async () => (await import('./workspaces/worktree')).WORKTREE_METHODS,
+    { exactNames: ['workspaceCleanup.scan'] }
+  ),
+  prefixRpcMethodGroup(
+    ['workspaceCleanup.'],
+    async () =>
+      (await import('./workspaces/workspace-cleanup-runner-methods'))
+        .WORKSPACE_CLEANUP_RUNNER_METHODS
+  ),
+  prefixRpcMethodGroup(
+    ['repo.', 'project.', 'projectGroup.', 'projectHostSetup.', 'folderWorkspace.'],
+    async () => (await import('./projects/repo')).REPO_METHODS
+  ),
+  prefixRpcMethodGroup(
+    ['session.tabs.', 'markdown.'],
+    async () => (await import('./session-tabs/session-tabs')).SESSION_TAB_METHODS,
+    { streamingNames: ['session.tabs.subscribe', 'session.tabs.subscribeAll'] }
+  ),
+  prefixRpcMethodGroup(
     [],
     async () => (await import('./terminal/terminal-orphan')).TERMINAL_ORPHAN_METHODS,
     { exactNames: ['terminal.adoptOrphans'] }
@@ -228,6 +245,17 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     [],
     async () => (await import('./terminal/agent-session')).AGENT_SESSION_METHODS,
     { exactNames: ['terminal.ensureAgentSession', 'terminal.createAgentSession'] }
+  ),
+  prefixRpcMethodGroup(
+    ['terminal.', 'agentTeams.'],
+    async () => (await import('./terminal/terminal')).TERMINAL_METHODS,
+    {
+      streamingNames: [
+        'terminal.subscribe',
+        'terminal.multiplex',
+        'terminal.subscribeClaudeAgentViews'
+      ]
+    }
   ),
   prefixRpcMethodGroup(
     ['agentSessionAttachment.'],

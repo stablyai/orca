@@ -271,7 +271,7 @@ export function ProviderSegment({
   if (!p || p.status === 'idle' || (p.status === 'fetching' && !tightest)) {
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground">
-        <ProviderIcon provider={provider} />
+        <ProviderIcon provider={provider} size={12} />
         <span>···</span>
       </span>
     )
@@ -280,7 +280,7 @@ export function ProviderSegment({
   if (p.status === 'unavailable') {
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground/50">
-        <ProviderIcon provider={provider} /> --
+        <ProviderIcon provider={provider} size={12} /> --
       </span>
     )
   }
@@ -291,7 +291,7 @@ export function ProviderSegment({
     if (isUsageStatusNotice(p)) {
       return (
         <span className="inline-flex items-center gap-1 text-muted-foreground">
-          <ProviderIcon provider={provider} />
+          <ProviderIcon provider={provider} size={12} />
           --
         </span>
       )
@@ -299,7 +299,7 @@ export function ProviderSegment({
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground">
         <UsageErrorAlert label={description} />
-        <ProviderIcon provider={provider} />
+        <ProviderIcon provider={provider} size={12} />
       </span>
     )
   }
@@ -308,7 +308,7 @@ export function ProviderSegment({
   if (p.status === 'error' && !tightest) {
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground">
-        <ProviderIcon provider={provider} />
+        <ProviderIcon provider={provider} size={12} />
         {!compact && <span className="text-[11px] font-medium">{statusLabel}</span>}
       </span>
     )
@@ -335,7 +335,7 @@ export function ProviderSegment({
       }
       title={compactTitle}
     >
-      <ProviderIcon provider={provider} />
+      <ProviderIcon provider={provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
       ) : null}

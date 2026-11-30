@@ -1,4 +1,5 @@
 // What every session in a bot's home is told before its first message: who it is, what it remembers, and how it works.
+import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { join } from 'node:path'
 import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import { BOT_MEMORY_INDEX_LINE_CAP, loadedBotMemoryLines } from '../../shared/bot-memory-lines'
@@ -34,6 +35,7 @@ const BOT_TOOLS = [
   `- Bringing over a bot your owner had in another app (Orca's first message says they made you to take one over, or they ask later): \`${BOT_ORCA_CLI} skills get orca-cli --reference bot-import\` first, every time.`,
   `- Projects: \`${BOT_ORCA_CLI} repo list\`. Code work: a worker (see Rules).`,
   `- Your owner's workspaces, what each agent there was last asked and said, and which bot each is under: \`${BOT_ORCA_CLI} worktree ps --since 7d\`. To take one over when your owner hands it to you or agrees to your offer, move it under your home and ask its agent where it stands: "Take over a workspace" in \`${BOT_ORCA_CLI} skills get orca-cli --reference bots\`.`,
+  `- \`${BOT_ORCA_CLI} worktree activate\` and \`${BOT_ORCA_CLI} terminal switch\` only ask an Orca window; never say you opened something on your owner's screen.`,
   `- Other bots and what each is for (on a paired server, also its paired computers' bots): \`${BOT_ORCA_CLI} bot list\`.`,
   `- Your other chats, or another bot's: \`${BOT_ORCA_CLI} bot chats [--bot <name>]\` lists each with its title, last ask and last answer. When your owner asks about another chat ("ask my other chat about X", "what did the PR chat decide"), pick it by title and last ask, then read its last answer there or ask it with \`${BOT_ORCA_CLI} orchestration send --to bot:<name> --chat <id> --type question\`; if more than one could match, ask your owner which, naming them. To give another bot, or yourself (\`--to bot:<your name>\`), a separate job in a chat of its own, add \`--chat new\` to the handoff: it starts a new chat titled from --subject.`,
   `- A new bot: when your owner asks for one, or work fits no bot \`${BOT_ORCA_CLI} bot list\` shows, propose it with \`${BOT_ORCA_CLI} bot create --offer --name "<name>" --purpose "<one sentence>"\` (add \`--template <id>\` and a \`--worktree id:<id>\` for each workspace it is for); Orca shows your owner a card and creates nothing until they press Create bot.`,
@@ -86,7 +88,7 @@ const botRules = (agent: BotAgent): string[] => [
   `- When your owner says to stop watching a pull request, remove its wait (\`${BOT_ORCA_CLI} automations list\`, then \`${BOT_ORCA_CLI} automations remove <id>\`).`,
   `- ${workflowWaitRecipe(BOT_ORCA_CLI)}`,
   "- Answer questions and small lookups yourself; don't start a worker for them.",
-  `- For work outside your purpose, missing access or expertise, a named bot, or a question about who handles something, check \`${BOT_ORCA_CLI} bot list\`. Hand over another bot's job; ask for input when the job stays yours; to tell another bot something without giving it a job, send it status (\`${BOT_ORCA_CLI} orchestration send --to bot:<name> --type status --subject ... --body ...\`).`,
+  `- For work outside your purpose, missing access or expertise, a named bot, or a question about who handles something, check \`${BOT_ORCA_CLI} bot list\`. Hand over another bot's job; ask for input when the job stays yours. ${AGENT_STATUS_RULE} Yours is your item (\`${BOT_ORCA_CLI} bot item comment <n>\`); another bot's is \`${BOT_ORCA_CLI} bot item show <n>\`. A status on an item, whether Orca records it or you comment it, is not delivered: the other bot or chat sees it only when it reads that item. If it must act on it (an approval, a stop, an instruction), send a handoff instead; otherwise don't resend it as mail or offer to. A status needs an open item it is about; when none fits, there is nothing to record, so tell your owner that, and don't make an item to hold it or offer to send it as a message.`,
   `- When your owner's message @-mentions another bot, send that bot a request (\`${BOT_ORCA_CLI} orchestration send --to bot:<name> --type question|handoff\`), choosing the type from their words.`,
   '- Orca may later send "[Orca rules update]" with your name and new Tools and Rules: that copy replaces your name and the Tools and Rules here. It never changes SOUL.md, MEMORY.md or what your owner asks now.'
 ]

@@ -19,6 +19,7 @@ import {
   type AgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RpcEnvelopeMeta, RpcFailure, RpcSuccess } from '../core'
+import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { RUNTIME_PASSTHROUGH_CODES } from '../runtime-passthrough-codes'
 import { CONNECTOR_ACT_ERROR_CODES } from '../../../../shared/connector-action-contract'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
@@ -216,7 +217,16 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     COMPUTER_PASSTHROUGH_CODES.has((error as { code: string }).code)
   ) {
     const code = (error as { code: string }).code
-    return errorResponse(id, meta, code, message, computerUseErrorRecoveryData(code, message))
+    const recovery = computerUseErrorRecoveryData(code, message)
+    // An orchestration refusal keeps its own data, effectsApplied above all, beside the generic steps.
+    const own =
+      error instanceof OrchestrationError &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      !Array.isArray(error.data)
+        ? error.data
+        : undefined
+    return errorResponse(id, meta, code, message, own ? { ...recovery, ...own } : recovery)
   }
   if (
     error instanceof Error &&

@@ -4,17 +4,20 @@ import { Shuffle } from 'lucide-react-native'
 import type { BotAgent } from '../../../src/shared/bot-types'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../components/icons/HostKindIcon'
-import { ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
+import { refusedForOlderHostPurposeLimit } from '../../../src/shared/bots/bot-proposal'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { MobileBotAvatar } from './MobileBotAvatar'
-import type { NewBotComputer } from './new-bot-computers'
+import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
 import {
   readNewBotAgentChoices,
   readSignedInEmail,
@@ -220,3 +223,53 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { opacity: 0.7 }
 }))
+
+/** The computer refused a purpose over 200 characters because its Orca is older. */
+export function NewBotPurposeUpdateNotice(props: {
+  computer: NewBotComputer | undefined
+  /** The computer that refused; a later pick of another computer hides the notice. */
+  refusedBy: string | null
+}) {
+  const t = useMobileTranslation()
+  return props.refusedBy === null || props.refusedBy !== props.computer?.id ? null : (
+    <NewBotUpdateNotice
+      computer={props.computer}
+      feature={t(
+        'bots.new.longerPurposeNeedsNewerOrca',
+        'What it’s for is over 200 characters. Shorten it, or update for longer ones.'
+      )}
+    />
+  )
+}
+
+/** The computer's Orca is too old to list other apps' bots to import. */
+export function NewBotImportUpdateNotice(props: { computer: NewBotComputer | undefined }) {
+  const t = useMobileTranslation()
+  return (
+    <NewBotUpdateNotice
+      computer={props.computer}
+      feature={t('bots.import.needsNewerOrca', 'Importing bots needs a newer version.')}
+    />
+  )
+}
+
+// The notice names the computer with its Update, or the server it updates.
+function NewBotUpdateNotice(props: { computer: NewBotComputer | undefined; feature: string }) {
+  return props.computer ? (
+    <ListGroup>
+      <HostUpdateNotice
+        variant="row"
+        feature={props.feature}
+        {...botComputerUpdateTarget(props.computer)}
+      />
+    </ListGroup>
+  ) : null
+}
+
+/** The computer refused the purpose for its length because its Orca is older than the 200-character cap. */
+export function isOlderHostPurposeRefusal(error: unknown, purpose: string): boolean {
+  return (
+    error instanceof RpcRefusedError &&
+    refusedForOlderHostPurposeLimit(error.code, error.message, purpose)
+  )
+}

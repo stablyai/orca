@@ -115,7 +115,7 @@ function CommandDialog({
             ref={focusScopeRef}
             // Match DialogContent’s surface/border/shadow recipe so the palette remains distinct in dark mode.
             className={cn(
-              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-black/14 bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:border-white/14 dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
               surface === 'palette' &&
                 'rounded-xl border-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)]',
               contentClassName
@@ -156,7 +156,7 @@ const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
     variant: {
       default: 'border-b border-border',
       framed: 'rounded-md border border-input',
-      menu: 'h-8 border-b border-black/7 bg-transparent px-2.5 py-0 dark:border-white/10'
+      menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0'
     }
   },
   defaultVariants: { variant: 'default' }
