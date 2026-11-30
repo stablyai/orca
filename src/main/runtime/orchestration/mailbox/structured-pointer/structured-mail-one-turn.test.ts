@@ -6,6 +6,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import type { MessageType } from '../../db/orchestration-records'
+import { pendingMailAnswer } from '../../../../native-chat/agent-session-journal/journal-domain-mail-observation'
 import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -523,6 +524,12 @@ describe('structured mail: one turn per wake', () => {
     expect(chat.handed()).toEqual([ids])
     await drain(ORCHESTRATION_READINESS_TIMEOUT_MS / 2)
     expect(chat.handed()).toEqual([ids, ids])
+  })
+
+  it('only a pending dispatch whose handover was recorded counts as handing over', () => {
+    // Held (admitted, never handed over): the card waits its turn, and the guard never looks at it.
+    expect(pendingMailAnswer({})).toEqual({ kind: 'waiting' })
+    expect(pendingMailAnswer({ handedOverAt: 1 })).toEqual({ kind: 'waiting', handingOver: true })
   })
 
   it('a newer attempt for the same message is timed on its own', () => {

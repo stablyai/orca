@@ -2,7 +2,8 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 
 export type StructuredSendAnswer =
   /** Still the chat's to hand over: a card waiting, paused or returned, or a handoff not yet answered.
-   *  `handingOver`: it is that handoff, handed to the agent with no answer yet. */
+   *  `handingOver`: a dispatch still pending after its handover was recorded, with no provider
+   *  answer; not proof the agent received it. */
   | { kind: 'waiting'; handingOver?: true }
   /** Its card was deleted before handover. */
   | { kind: 'withdrawn' }
