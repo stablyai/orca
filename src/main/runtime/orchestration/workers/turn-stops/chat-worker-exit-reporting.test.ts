@@ -483,6 +483,26 @@ it('re-arms a stall deadline the restart found still pending, and wakes once whe
   expect(await worker.readReports()).toHaveLength(2)
 })
 
+it('keeps owing the reminder when storing it fails, and sends it once storage recovers', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  const insert = worker.database.insertMessage.bind(worker.database)
+  let failures = 1
+  worker.database.insertMessage = (message) => {
+    if (failures > 0) {
+      failures -= 1
+      throw new Error('database or disk is full')
+    }
+    return insert(message)
+  }
+  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
+  await worker.advanceTo(due)
+  expect(await worker.readReports()).toHaveLength(1)
+  await worker.advanceTo(due + 60_000)
+  expect(await worker.readReports()).toHaveLength(2)
+})
+
 it('holds a deadline that passed while Orca was down until its continue sweep had its chance', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
