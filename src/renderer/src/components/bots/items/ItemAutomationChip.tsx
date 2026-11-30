@@ -96,6 +96,7 @@ export function ItemAutomationChip({
         </HoverCardContent>
       </HoverCard>
       <PopoverContent
+        aria-label={label}
         side="bottom"
         align="start"
         className="w-64"

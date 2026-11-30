@@ -57,6 +57,7 @@ describe('ItemAutomationChip popover trigger and focus return', () => {
 
     expect(chip.getAttribute('aria-expanded')).toBe('true')
     expect(chip.getAttribute('aria-controls')).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Watching PR #41230' })).toBeTruthy()
     const cancel = screen.getByRole('button', { name: 'Cancel waiting for Watching PR #41230' })
     expect(cancel.tabIndex).toBeGreaterThanOrEqual(0)
 
