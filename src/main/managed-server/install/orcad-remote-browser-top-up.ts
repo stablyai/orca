@@ -59,8 +59,9 @@ export async function topUpOrcadBrowserDriver(
       continue
     }
     const staging = joinRemotePath(host, remoteDir, `.browser-driver-${randomUUID()}`)
-    const local = await mkdtemp(join(tmpdir(), 'orcad-browser-driver-'))
+    let local: string | null = null
     try {
+      local = await mkdtemp(join(tmpdir(), 'orcad-browser-driver-'))
       await copyFile(join(options.localOrcadDir, name), join(local, name))
       await uploadRemoteInstallDirectory(conn, local, staging, host, { signal })
       const staged = joinRemotePath(host, staging, name)
@@ -78,7 +79,9 @@ export async function topUpOrcadBrowserDriver(
     } finally {
       // Unsignalled: an aborted top-up still clears its staging.
       await execHostCommand(conn, host, removeRemoteTreeCommand(host, staging)).catch(() => {})
-      await rm(local, { recursive: true, force: true })
+      if (local) {
+        await rm(local, { recursive: true, force: true }).catch(() => {})
+      }
     }
   }
 }

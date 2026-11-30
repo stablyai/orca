@@ -144,12 +144,16 @@ export async function stopOrcadStructuredAgentSessions(): Promise<void> {
     await import('../../runtime/agent-session/installation/structured-agent-session-runtime')
   const { setStructuredAgentSessionTeardownTrigger } =
     await import('../../runtime/agent-session/installation/structured-agent-session-runtime-teardown')
-  const { beginProviderRelayQuit } = await import('../../provider-relay/app-provider-relays')
+  const { beginProviderRelayQuit, providerRelayDetachesSettled } =
+    await import('../../provider-relay/app-provider-relays')
   setStructuredAgentSessionTeardownTrigger('quit')
   // From here a dropped daemon stream means quit: teardown detaches relays instead of closing them.
   beginProviderRelayQuit()
-  // Cleanups run one at a time with the daemon disconnect last, so every detach lands before it.
-  await stopStructuredAgentSessionRuntime({ trigger: 'quit' })
+  // Cleanups run one at a time with the daemon disconnect last, so every detach (a shared server's
+  // hand-off too, which settles after the runtime stops) lands before it.
+  const shutdown = stopStructuredAgentSessionRuntime({ trigger: 'quit' })
+  await shutdown
+  await providerRelayDetachesSettled(shutdown)
 }
 
 export async function startOrcadWithLifecycle<T extends object>(
