@@ -118,7 +118,8 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
       return []
     }
     chatFolder(join(root, name), logger).remove()
-    return [removingChat.get(join(root, name))]
+    const removal = removingChat.get(join(root, name))
+    return removal ? [removal] : []
   })
   await Promise.allSettled(removals)
   // An earlier run's agent still running may never be reattached here, so its exit leaves its

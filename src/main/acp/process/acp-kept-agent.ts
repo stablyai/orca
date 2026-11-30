@@ -295,11 +295,12 @@ export async function launchRelayedAcpAgent(
         : {}),
       ...(auth === undefined ? {} : { auth })
     })
+  const keep = acpRelayKeep(spec.dialect)
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
     markers: { ...acpRelayWorkMarkers(spec.agent), ackFloor, continuation },
     keep: {
-      ...acpRelayKeep(spec.dialect),
+      ...keep,
       // An agent whose saved accounts share one login says which it launched on, so a later app
       // waits for it to exit before trusting that login again.
       note: noteFor(launch.preparedAccount)
@@ -310,7 +311,7 @@ export async function launchRelayedAcpAgent(
           // The account is prepared again right before the spawn, so the note names the login
           // the agent actually starts on.
           beforeSpawn: async () => {
-            relay.keep = { ...relay.keep, note: noteFor(await beforeSpawn()) }
+            relay.keep = { ...keep, note: noteFor(await beforeSpawn()) }
           }
         }
       : {}),
