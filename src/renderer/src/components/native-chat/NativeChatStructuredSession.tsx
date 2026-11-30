@@ -313,6 +313,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   railOutline={controller.railOutline}
                                   isVisible={props.isVisible}
                                   isWorking={controller.isWorking}
+                                  runningTurnId={controller.turnId}
                                   expandSignal={false}
                                   workingStartedAt={controller.workingStartedAt}
                                   settledTurns={controller.settledTurns}

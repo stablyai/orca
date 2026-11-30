@@ -1,4 +1,5 @@
 import { ORCAD_TERMINAL_CENSUS_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { ACCOUNT_STREAMING_METHOD_NAMES } from './accounts/account-streaming-method-names'
 import { AUTO_NAME_RPC_METHODS } from '../../../../shared/worktree/branch-auto-rename-attempt'
 import { AGENT_SESSION_AGENTS_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
 import { AGENT_SESSION_AVAILABILITY_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
@@ -120,7 +121,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
         ])
       return [...ACCOUNT_METHODS, ...ANTIGRAVITY_ACCOUNT_METHODS, ...USAGE_CREDENTIAL_METHODS]
     },
-    { streamingNames: ['accounts.subscribe', 'accounts.antigravityChatSignInSubscribe'] }
+    { streamingNames: ACCOUNT_STREAMING_METHOD_NAMES }
   ),
   prefixRpcMethodGroup(
     ['orcaAccount.'],
@@ -217,8 +218,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ),
   prefixRpcMethodGroup(
     ['worktree.'],
-    async () => (await import('./workspaces/worktree')).WORKTREE_METHODS,
-    { exactNames: ['workspaceCleanup.scan'] }
+    async () => (await import('./workspaces/worktree')).WORKTREE_METHODS
   ),
   prefixRpcMethodGroup(
     ['workspaceCleanup.'],

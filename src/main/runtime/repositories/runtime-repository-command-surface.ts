@@ -95,7 +95,10 @@ type RuntimeRepositoryCommandOwners = {
 
 export function installRuntimeRepositoryCommandSurface(
   target: RuntimeRepositoryCommandSurface & {
-    readonly repositoryForkBackfill: RuntimeRepositoryForkBackfill
+    readonly repositoryForkBackfill: Pick<
+      RuntimeRepositoryForkBackfill,
+      keyof RuntimeRepositoryForkBackfill
+    >
   },
   owners: RuntimeRepositoryCommandOwners
 ): void {

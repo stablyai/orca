@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
+import type { EventEmitter } from 'node:events'
 import { endAbandonedWorkerGroup } from './abandoned-worker-group-termination'
 import { admitSelfInitiatedTreeKill } from '../../../pty/process-retirement/own-chromium-tree-kill-guard'
 import {
@@ -11,6 +12,8 @@ import { batchTaskkill, runTaskkill } from './windows-taskkill-launch'
 export { runWindowsTaskkill, type TaskkillRoot } from './windows-taskkill-launch'
 
 const WORKER_PID_WAIT_MS = 5_000
+type StoppedChild = Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill'> &
+  Pick<EventEmitter, 'once' | 'off'>
 // One tree kill per worker child: a second could walk a reused PID after the first ended the tree. True once taskkill proved the tree ended.
 const workerTreeKills = new WeakMap<WorkerThreadChildProcess, Promise<boolean>>()
 
@@ -104,9 +107,7 @@ export function endAbandonedWorkerChild(
 }
 
 /** Resolves once the stop is done; a stopped child's own close still reports its termination. */
-export function killSpawnedCommandTree(
-  child: Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill'>
-): Promise<void> {
+export function killSpawnedCommandTree(child: StoppedChild): Promise<void> {
   if (!(child instanceof WorkerThreadChildProcess)) {
     return startTreeKill(child).then(() => {})
   }
@@ -121,9 +122,7 @@ export function killSpawnedCommandTree(
 }
 
 /** True when taskkill proved the tree ended, or the child closed before its PID arrived. */
-function startTreeKill(
-  child: Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill'>
-): Promise<boolean> {
+function startTreeKill(child: StoppedChild): Promise<boolean> {
   const pid = child.pid
   if (!pid && process.platform === 'win32' && child instanceof WorkerThreadChildProcess) {
     return killOnceWorkerReportsPid(child)
@@ -145,12 +144,7 @@ function startTreeKill(
     return Promise.resolve(false)
   }
   // Await Windows tree cleanup so shim/WSL descendants cannot outlive their probe.
-  return runTaskkill([pid]).then((ended) => {
-    if (!ended) {
-      child.kill()
-    }
-    return ended
-  })
+  return runTaskkill([pid], canSpawnOnWorkerThread(), undefined, undefined, child)
 }
 
 /** The worker created the process but its PID is still in flight; a root-only kill would leave hooks and filters running. */

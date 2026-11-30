@@ -11,7 +11,7 @@ import type { RuntimeClientSettingsController } from '../client/settings/runtime
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import { RuntimeArtifactController } from '../artifacts/runtime-artifact-controller'
 import type { OrchestrationEnvironmentTransport } from '../orchestration/federation/environment-transport'
-import type { RuntimeOrchestrationFederation } from '../orchestration/federation/runtime-orchestration-federation'
+import type { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
 import type {
   RuntimeGraphStatus,
   RuntimeMobileSessionCreateTerminalResult,
@@ -30,6 +30,7 @@ import { ClientHostedPageReconciliationWindow } from '../browser/client-pages/cl
 import { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
 import { WorktreeTerminalMutationLock } from '../workspaces/lifecycle/worktree-terminal-mutation-lock'
 import { RemoteRuntimeTerminalCreateIdempotency } from '../terminal/identity/remote-runtime-terminal-create-idempotency'
+import { WorktreeCreateIdempotencyLedger } from '../workspaces/creation/worktree-create-idempotency'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
 import type { KeyedTrailingEdgeCoalescer } from '../client/events/keyed-trailing-edge-coalescer'
@@ -91,7 +92,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected readonly orchestrationEnvironmentTransport!: OrchestrationEnvironmentTransport | null
 
-  protected readonly orchestrationFederation!: RuntimeOrchestrationFederation
+  protected readonly orchestrationFederation!: LazyRuntimeOrchestrationFederation
 
   protected abstract readonly terminalIdentity: TerminalIdentitySource
   protected abstract readonly rendererGraphEpoch: number
@@ -212,8 +213,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected terminalPaneRecoveryByIdentity = new Map<string, Promise<RuntimeTerminalResolvePane>>()
 
-  // Mobile connection migration retries reuse the same mutation's worktree create.
-  protected worktreeCreateByMutationId = new Map<string, Promise<unknown>>()
+  // Mobile connection migration and CLI timeout retries reuse the same mutation's worktree create.
+  protected readonly worktreeCreateIdempotency = new WorktreeCreateIdempotencyLedger()
 
   // #7587: hidden renderer graph-sync can time out after a live PTY spawns.
   // In-flight mobile creates let the spawn publish main-side; ordinary renderer spawns must not.
@@ -276,6 +277,11 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     const agent = this.getPaneTerminalAgent(ptyId)
     return isTuiAgent(agent) ? agent : null
   }
+
+  protected abstract hasUnexpectedLaunchComposerText(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean
 
   protected deliveryRecheckTimersByPtyId = new Map<string, ReturnType<typeof setTimeout>>()
 
@@ -341,6 +347,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     isSettledForDelivery: (ptyId) => this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>
       this.readCaughtUpComposerTypedText(ptyId) === '' && !this.isPtyAwaitingUserInput(ptyId),
+    hasUnexpectedLaunchComposerText: (ptyId, readScreen) =>
+      this.hasUnexpectedLaunchComposerText(ptyId, readScreen),
     readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId)
   }
 

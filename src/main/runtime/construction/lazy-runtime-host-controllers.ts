@@ -3,6 +3,7 @@ import type { RuntimeServerEnvironmentCommands } from '../files/server-browse/ru
 import type { RuntimeNestedRepoImport } from '../repositories/runtime-nested-repo-import'
 import type { RuntimeRepositoryCloneController } from '../repositories/runtime-repository-clone-controller'
 import type { RuntimeRepositoryRefQueries } from '../repositories/runtime-repository-ref-queries'
+import type { RuntimeRepositoryForkBackfill } from '../repositories/runtime-repository-fork-backfill'
 import type { RuntimeRepositoryRegistrationController } from '../repositories/runtime-repository-registration-controller'
 import type { RuntimeRepositorySettingsController } from '../repositories/runtime-repository-settings-controller'
 import type { RuntimeRepositorySparsePresets } from '../repositories/runtime-repository-sparse-presets'
@@ -200,5 +201,52 @@ export class LazyRuntimeRepositorySettingsController {
     this.deps.invalidateResolvedWorktrees()
     this.deps.notifyReposChanged()
     return { status: 'applied' }
+  }
+}
+
+export class LazyRuntimeRepositoryForkBackfill {
+  private readonly load: () => Promise<RuntimeRepositoryForkBackfill>
+  private started = false
+
+  constructor(
+    private readonly getStore: ConstructorParameters<typeof RuntimeRepositoryForkBackfill>[0],
+    notifyChanged: ConstructorParameters<typeof RuntimeRepositoryForkBackfill>[1]
+  ) {
+    this.load = createLazyController(async () => {
+      const { RuntimeRepositoryForkBackfill: Ctor } =
+        await import('../repositories/runtime-repository-fork-backfill')
+      return new Ctor(getStore, notifyChanged)
+    })
+  }
+
+  start(): void {
+    if (this.started) {
+      return
+    }
+    this.started = true
+    void this.run().catch(() => undefined)
+  }
+
+  async run(): Promise<void> {
+    const missing = (this.getStore()?.getRepos() ?? []).filter(
+      (repo) => repo.upstream === undefined
+    )
+    if (missing.length === 0) {
+      return
+    }
+    await (await this.load()).enqueue(missing)
+  }
+
+  async enqueue(repos: Parameters<RuntimeRepositoryForkBackfill['enqueue']>[0]): Promise<void> {
+    if (repos.length === 0) {
+      return
+    }
+    await (await this.load()).enqueue(repos)
+  }
+
+  async resolve(
+    ...args: Parameters<RuntimeRepositoryForkBackfill['resolve']>
+  ): ReturnType<RuntimeRepositoryForkBackfill['resolve']> {
+    return (await this.load()).resolve(...args)
   }
 }

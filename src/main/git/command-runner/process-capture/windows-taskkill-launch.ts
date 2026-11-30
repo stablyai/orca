@@ -2,6 +2,10 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import {
+  WINDOWS_TASKKILL_AFTER_ROOT_EXIT_MS,
+  WINDOWS_TASKKILL_DEADLINE_MS
+} from '@orca/process-host/windows-tree-kill'
+import {
   canSpawnOnWorkerThread,
   isAbandonedWorkerChildError,
   spawnProcessOnWorkerThread,
@@ -68,18 +72,33 @@ export function runWindowsTaskkill(
   return runTaskkill(pids, root !== undefined && canSpawnOnWorkerThread(), waitMs, root)
 }
 
-/** True when taskkill reported every tree ended within its wait. Never started once `root` has exited. */
+/** The Git child whose tree a taskkill walks; it is killed only once that walk fails. */
+type WalkRoot = Pick<ChildProcess, 'kill'> & {
+  once(event: 'exit', listener: () => void): unknown
+  off(event: 'exit', listener: () => void): unknown
+}
+
+/** True when taskkill reported every tree ended within its wait. Never started once `root` has exited.
+ * A walk with a `walkRoot` may outlive that wait; the walk root is killed only once the walk fails, since
+ * killing it mid-walk strands the descendants not yet reached. */
 export function runTaskkill(
   pids: number[],
   onWorker = canSpawnOnWorkerThread(),
   waitMs = WINDOWS_TREE_KILL_WAIT_MS,
-  root?: TaskkillRoot
+  root?: TaskkillRoot,
+  walkRoot?: WalkRoot
 ): Promise<boolean> {
   return new Promise((resolve) => {
+    const prove = (ended: boolean): void => {
+      resolve(ended)
+      if (!ended) {
+        walkRoot?.kill()
+      }
+    }
     // Only the worker holding this root's handle can tell its pid still names it.
     const workerRoot = root instanceof WorkerThreadChildProcess ? root : undefined
     if ((root && childProcessHasExited(root)) || (workerRoot && !onWorker)) {
-      resolve(false)
+      prove(false)
       return
     }
     const taskkill = windowsSystem32Binary('taskkill.exe')
@@ -99,18 +118,18 @@ export function runTaskkill(
       } else {
         const native = spawn(taskkill, args, { stdio: 'ignore', windowsHide: true })
         if (!native || typeof native.unref !== 'function') {
-          resolve(false)
+          prove(false)
           return
         }
         native.unref()
         killer = native
       }
     } catch {
-      resolve(false)
+      prove(false)
       return
     }
-    let settled = false
-    let timer: NodeJS.Timeout | null = null
+    let walking = true
+    const timers: NodeJS.Timeout[] = []
     // A queued taskkill whose root exits is withdrawn: by its turn, the root's pid may name another process.
     const withdraw = (): void => {
       if (withdrawWhenSet) {
@@ -120,54 +139,64 @@ export function runTaskkill(
         killer.cancelPendingSpawn()
       }
     }
-    const detach = (): void => {
-      if (timer) {
-        clearTimeout(timer)
-      }
+    // Once the walk root exits Windows may reuse its pid, so a walk still running is ended shortly after.
+    const onWalkRootExit = (): void => after(WINDOWS_TASKKILL_AFTER_ROOT_EXIT_MS, abandonWalk)
+    const stopWalking = (): void => {
+      walking = false
+      timers.forEach(clearTimeout)
       root?.off('exit', withdraw)
+      walkRoot?.off('exit', onWalkRootExit)
       killer.removeAllListeners()
     }
     const finish = (ended: boolean): void => {
-      if (!settled) {
-        settled = true
-        detach()
-        resolve(ended)
+      if (walking) {
+        stopWalking()
+        prove(ended)
       }
+    }
+    const abandonWalk = (): void => {
+      killer.kill()
+      finish(false)
+    }
+    const after = (ms: number, expire: () => void): void => {
+      const timer = setTimeout(expire, ms)
+      timer.unref?.()
+      timers.push(timer)
     }
     if (onWorker) {
       root?.once('exit', withdraw)
     }
     killer.once('error', (error) => {
       // Only a taskkill the worker never created restarts here; one that ran may have freed the PID for reuse.
-      if (onWorker && isAbandonedWorkerChildError(error) && !killer.pid && !settled) {
+      if (onWorker && isAbandonedWorkerChildError(error) && !killer.pid && walking) {
         // A lost worker took the root's handle with it, so its pid no longer proves the root.
         if ((root && childProcessHasExited(root)) || workerRoot) {
           finish(false)
           return
         }
-        settled = true
-        detach()
-        resolve(batchTaskkill(pids, false, waitMs, root))
+        stopWalking()
+        void batchTaskkill(pids, false, waitMs, root).then(prove)
         return
       }
       finish(false)
     })
     killer.once('close', (code) => finish(code === 0))
-    const waitFor = (ms: number): void => {
-      if (timer) {
-        clearTimeout(timer)
+    // Without a walk root's exit to bound it, a walk cannot outlive the wait: its pids may be reused.
+    const startWait = (): void => {
+      if (walkRoot) {
+        after(waitMs, () => resolve(false))
+        after(WINDOWS_TASKKILL_DEADLINE_MS, abandonWalk)
+      } else {
+        after(waitMs, abandonWalk)
       }
-      timer = setTimeout(() => {
-        killer.kill()
-        finish(false)
-      }, ms)
     }
     if (onWorker) {
-      // As with a native launch, the wait starts once taskkill exists. A queued taskkill is never given up
-      // for a root-only kill: the live worker reaches it, and a dead one reruns it from main.
-      killer.once('spawn', () => waitFor(waitMs))
+      // As with a native launch, the wait starts once taskkill exists. A queued taskkill is withdrawn once its
+      // root exits, and given up shortly after its walk root exits; otherwise the live worker reaches it, and a dead one reruns it from main.
+      killer.once('spawn', startWait)
     } else {
-      waitFor(waitMs)
+      startWait()
     }
+    walkRoot?.once('exit', onWalkRootExit)
   })
 }
