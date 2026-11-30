@@ -17,7 +17,7 @@ import { BotLineAgentMore } from '../worktree/row-presentation/BotLineAgentMore'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import Animated from 'react-native-reanimated'
+import { MotionView } from '../components/motion/css-transition'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
@@ -98,7 +98,7 @@ function ChatRowComponent({
       accessibilityState={foldable ? { expanded: open } : undefined}
     >
       {({ pressed }) => (
-        <Animated.View
+        <MotionView
           style={[
             styles.chatRow,
             pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
@@ -142,7 +142,7 @@ function ChatRowComponent({
               </Pressable>
             </View>
           ) : null}
-        </Animated.View>
+        </MotionView>
       )}
     </Pressable>
   )
@@ -239,7 +239,7 @@ function WorkerLineComponent({
       delayLongPress={400}
     >
       {({ pressed }) => (
-        <Animated.View
+        <MotionView
           style={[
             styles.line,
             { paddingLeft: LINE_INDENT + (facts.depth - 1) * DEPTH_STEP },
@@ -277,7 +277,7 @@ function WorkerLineComponent({
               />
             </View>
           ) : null}
-        </Animated.View>
+        </MotionView>
       )}
     </Pressable>
   )

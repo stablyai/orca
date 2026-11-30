@@ -92,7 +92,7 @@ export function MobileBotUpNextCount({ count }: { count: number }) {
   )
 }
 
-// One digit sits in a circle; more grow the pill.
+// One digit sits in a circle; more digits widen the pill and large text makes it taller.
 const BADGE_SIZE = 18
 
 const stylesSheet = themedStyleSheet((colors) => ({
@@ -108,8 +108,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   upNext: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
   badge: {
     minWidth: BADGE_SIZE,
-    height: BADGE_SIZE,
+    minHeight: BADGE_SIZE,
     paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xxs,
     borderRadius: radii.pill,
     backgroundColor: colors.agentQuestion,
     alignItems: 'center',
