@@ -4,14 +4,15 @@ import {
   assignPathId,
   boundEscaped,
   canonicalPathIdentity,
+  clipPolicyWhyWithCount,
   clipWholeRefs,
   clipWithRefs,
   escapedLength,
   findStandaloneRefSpans,
   formatPathRef,
   formatPolicyWhyWithRefs,
+  isRawPathId,
   logText,
-  MAX_FULL_PATH_CHARS,
   MAX_INLINE_PATH_CHARS,
   MAX_LOG_LINE_CHARS,
   pathNotice,
@@ -19,40 +20,21 @@ import {
   stageIds,
   takeEscapedHead,
   truncate,
+  unwrapTruncated,
+  visibleRawBytes,
   visibleText
 } from './main-push-path-refs.mjs'
 
-export {
-  assignPathId,
-  chunkFullPathForLog,
-  clipWholeRefs,
-  clipWithRefs,
-  escapedLength,
-  formatBoundedPathList,
-  formatCandidateListWithRefs,
-  formatPathRef,
-  formatPolicyWhy,
-  formatPolicyWhyWithRefs,
-  logText,
-  MAX_FULL_PATH_CHARS,
-  MAX_INLINE_PATH_CHARS,
-  MAX_LOG_LINE_CHARS,
-  pathId,
-  pathNotice,
-  pathNoticeWithRefs,
-  seedRunIds,
-  stageIds,
-  truncate,
-  visibleText
-} from './main-push-path-refs.mjs'
+export * from './main-push-path-refs.mjs'
 
 const FAILURE_TABLE_BYTES = 384 * 1024
 const ATTRIBUTION_TABLE_BYTES = 192 * 1024
 const LONG_PATHS_TABLE_BYTES = 64 * 1024
+const LONG_PATHS_TABLE_HEADER_BYTES = Buffer.byteLength('| ID | Full path |\n| --- | --- |\n')
 const MAX_CELL_CHARS = 500
 const MAX_NOTICE_CELL_CHARS = MAX_CELL_CHARS - MAX_INLINE_PATH_CHARS - 1
 const MAX_EXCERPT_CHARS = 2_000
-const MAX_RULE_LOG_CHARS = 120
+const MIN_LOG_MESSAGE_CHARS = 80
 const MAX_INCOMPLETE_SHOWN = 5
 const MAX_PATHS_SHOWN = 10
 const MAX_LISTED = 10
@@ -61,21 +43,28 @@ const MAX_WHY_CHARS = 120
 const MAX_POLICY_INPUT_CHARS = 60
 const MAX_COMPACT_ATTRIBUTION_CHARS = 70
 
+const escapeHtmlPunct = (text) =>
+  text.replace(/[!-,:-@[-`{-~]/g, (char) => `&#${char.charCodeAt(0)};`)
+
 // ASCII punctuation becomes numeric entities, so no character can open Markdown, HTML or a table cell.
-export function markdownText(value, maxChars = MAX_CELL_CHARS) {
-  return boundEscaped(visibleText(value), maxChars).replace(
-    /[!-,:-@[-`{-~]/g,
-    (char) => `&#${char.charCodeAt(0)};`
-  )
+export function markdownText(value, maxChars = MAX_CELL_CHARS, extraOmitted = 0) {
+  return escapeHtmlPunct(boundEscaped(visibleText(value), maxChars, extraOmitted))
 }
 
 export function markdownCode(value, maxChars = MAX_CELL_CHARS) {
   return `<code>${markdownText(value, maxChars)}</code>`
 }
 
+function markdownRawCode(value) {
+  return `raw bytes: <code>${escapeHtmlPunct(visibleRawBytes(value))}</code>`
+}
+
 // Inside <pre> Markdown is off; escaping <, > and & keeps tool output from closing the block.
-function preformatted(value) {
-  const text = truncate(value.trim(), MAX_EXCERPT_CHARS)
+function preformatted(value, extraOmitted = 0) {
+  const unwrapped = unwrapTruncated(value, extraOmitted)
+  const trimmed = unwrapped.text.trimStart()
+  const body = unwrapped.omitted > 0 ? trimmed : trimmed.trimEnd()
+  const text = truncate(body, MAX_EXCERPT_CHARS, unwrapped.omitted)
   return `<pre>\n${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}\n</pre>`
 }
 
@@ -92,15 +81,19 @@ export function describeLocation(diagnostic, registry, assignedIds) {
 
 export function logLine(diagnostic, maxChars = MAX_LOG_LINE_CHARS, registry, assignedIds) {
   const location = describeLocation(diagnostic, registry, assignedIds)
-  const full = `${location} ${diagnostic.rule} ${diagnostic.message}`
-  if (escapedLength(full) <= maxChars) {
-    return logText(full, maxChars)
+  const unwrapped = unwrapTruncated(diagnostic.message, diagnostic.messageOmitted)
+  const suffixLen = unwrapped.omitted > 0 ? `… (${unwrapped.omitted} more characters)`.length : 0
+  const full = `${location} ${diagnostic.rule} ${unwrapped.text}`
+  if (escapedLength(full) + suffixLen <= maxChars) {
+    return logText(full, maxChars, unwrapped.omitted)
   }
+  const reserve = Math.min(MIN_LOG_MESSAGE_CHARS, Math.floor(maxChars / 4))
+  const ruleBudget = Math.max(1, maxChars - escapedLength(`${location} `) - reserve)
   const rule =
-    escapedLength(diagnostic.rule) > MAX_RULE_LOG_CHARS
-      ? `${takeEscapedHead(diagnostic.rule, MAX_RULE_LOG_CHARS - 1)}…`
+    escapedLength(diagnostic.rule) > ruleBudget
+      ? `${takeEscapedHead(diagnostic.rule, ruleBudget - 1)}…`
       : diagnostic.rule
-  return logText(`${location} ${rule} ${diagnostic.message}`, maxChars)
+  return logText(`${location} ${rule} ${unwrapped.text}`, maxChars, unwrapped.omitted)
 }
 
 // Escape a value for the data part of a workflow command (`::error ...::<data>`).
@@ -116,22 +109,29 @@ function resolveRowId(file, assignedIds) {
   return assignPathId(file, undefined, { assignedIds })
 }
 
-// Render rows only until the byte budget is spent, committing a row's long paths only when the row is kept.
-function boundedRows(items, renderRow, maxBytes, longPaths) {
+function mergeMap(target, source) {
+  if (!target || !source) {
+    return
+  }
+  for (const [key, val] of source) {
+    target.set(key, val)
+  }
+}
+
+// Render rows only until the byte budget is spent, committing a row's paths and IDs only when kept.
+function boundedRows(items, renderRow, maxBytes, longPaths, assignedIds) {
   const shown = []
   let bytes = 0
   for (const item of items) {
     const rowPaths = longPaths ? new Map() : undefined
-    const row = renderRow(item, rowPaths)
+    const { staged, view } = stageIds(assignedIds)
+    const row = renderRow(item, rowPaths, view)
     bytes += Buffer.byteLength(row) + 1
     if (bytes > maxBytes) {
       break
     }
-    if (rowPaths) {
-      for (const [id, fullPath] of rowPaths) {
-        longPaths.set(id, fullPath)
-      }
-    }
+    mergeMap(assignedIds, staged)
+    mergeMap(longPaths, rowPaths)
     shown.push(row)
   }
   return { shown, omitted: items.length - shown.length }
@@ -283,7 +283,7 @@ export function planExplanation(
     if (whyBudget > 0) {
       const { staged: whyIds, view: whyView } = stageIds(headView)
       const builtWhy = formatPolicyWhyWithRefs(policy, MAX_POLICY_INPUT_CHARS, whyView, longPaths)
-      const clippedWhy = clipWithRefs(builtWhy.text, whyBudget, builtWhy.refs)
+      const clippedWhy = clipPolicyWhyWithCount(policy, builtWhy, whyBudget, first ? [first] : [])
       why = clippedWhy.text
       const whyOffset = head.length + 1
       for (const [id, fullPath, start, end] of clippedWhy.refs) {
@@ -380,7 +380,7 @@ function policyLine(policies, incomplete, longPaths, assignedIds) {
       policy.unreadable?.length > 0 ? `[${policy.unreadable.length} unreadable input(s)] ` : ''
     const { staged, view } = stageIds(assignedIds)
     const built = formatPolicyWhyWithRefs(policy, 60, view)
-    const clipped = clipWithRefs(built.text, MAX_CELL_CHARS - prefix.length, built.refs)
+    const clipped = clipPolicyWhyWithCount(policy, built, MAX_CELL_CHARS - prefix.length)
     for (const [id, fullPath] of clipped.refs) {
       if (staged.has(id)) {
         assignedIds?.set(id, staged.get(id))
@@ -392,24 +392,20 @@ function policyLine(policies, incomplete, longPaths, assignedIds) {
   return `${lead}${countNote}: ${items.join('; ')}.`
 }
 
-function fullPathOmissionNote(omittedEntries, loggedLongPathIds) {
+function fullPathOmissionNote(omittedEntries, loggedLongPathIds, shownCount) {
+  const more = shownCount > 0 ? ' more' : ''
   if (!loggedLongPathIds) {
-    return `${omittedEntries.length} more full path(s) are omitted from this table.`
+    return `${omittedEntries.length}${more} full path(s) are omitted from this table.`
   }
-  const inLog = omittedEntries.filter(([id]) => loggedLongPathIds.has(id))
-  const missing = omittedEntries.length - inLog.length
-  const truncated = inLog.filter(
-    ([, fullPath]) =>
-      visibleText(fullPath).replaceAll('##[', '##\\u005b').length > MAX_FULL_PATH_CHARS
-  ).length
-  const truncNote = truncated > 0 ? ` (${truncated} truncated to ${MAX_FULL_PATH_CHARS} chars)` : ''
+  const inLog = omittedEntries.filter(([id]) => loggedLongPathIds.has(id)).length
+  const missing = omittedEntries.length - inLog
   if (missing === 0) {
-    return `${omittedEntries.length} more full path(s) are omitted from this table; the step log lists ${truncated > 0 ? `them${truncNote}` : 'every remaining full path'}.`
+    return `${omittedEntries.length}${more} full path(s) are omitted from this table; the step log lists every remaining full path.`
   }
-  if (inLog.length === 0) {
-    return `${omittedEntries.length} more full path(s) are omitted from this table; none of them are in the step log due to the full-path log budget.`
+  if (inLog === 0) {
+    return `${omittedEntries.length}${more} full path(s) are omitted from this table; none of them are in the step log due to the full-path log budget.`
   }
-  return `${omittedEntries.length} more full path(s) are omitted from this table; the step log lists ${inLog.length} of them${truncNote}, and ${missing} are not in the step log due to the full-path log budget.`
+  return `${omittedEntries.length}${more} full path(s) are omitted from this table; the step log lists ${inLog} of them, and ${missing} ${missing === 1 ? 'is' : 'are'} not in the step log due to the full-path log budget.`
 }
 
 export function renderLongPathsSummary(longPaths, { seenLongPaths, loggedLongPathIds } = {}) {
@@ -424,27 +420,37 @@ export function renderLongPathsSummary(longPaths, { seenLongPaths, loggedLongPat
         ...unseen.filter(([id]) => loggedLongPathIds.has(id))
       ]
     : unseen
-  const { shown, omitted } = boundedRows(
-    entries,
-    ([id, fullPath]) => `| ${markdownCode(id)} | ${markdownCode(fullPath, MAX_FULL_PATH_CHARS)} |`,
-    LONG_PATHS_TABLE_BYTES
-  )
-  if (seenLongPaths) {
-    for (const [id] of entries.slice(0, shown.length)) {
-      seenLongPaths.add(id)
+  const shown = []
+  const omittedEntries = []
+  let bytes = LONG_PATHS_TABLE_HEADER_BYTES
+  for (const entry of entries) {
+    const [id, fullPath] = entry
+    if (bytes + Buffer.byteLength(fullPath) > LONG_PATHS_TABLE_BYTES) {
+      omittedEntries.push(entry)
+      continue
     }
+    const cell = isRawPathId(id, fullPath)
+      ? markdownRawCode(fullPath)
+      : markdownCode(fullPath, Number.POSITIVE_INFINITY)
+    const row = `| ${markdownCode(id)} | ${cell} |`
+    const rowBytes = Buffer.byteLength(row) + 1
+    if (bytes + rowBytes > LONG_PATHS_TABLE_BYTES) {
+      omittedEntries.push(entry)
+      continue
+    }
+    bytes += rowBytes
+    shown.push(row)
+    seenLongPaths?.add(id)
   }
-  return [
-    '#### Full paths',
-    '',
-    '| ID | Full path |',
-    '| --- | --- |',
-    ...shown,
-    '',
-    ...(omitted > 0
-      ? [fullPathOmissionNote(entries.slice(shown.length), loggedLongPathIds), '']
-      : [])
-  ].join('\n')
+  const note =
+    omittedEntries.length > 0
+      ? [fullPathOmissionNote(omittedEntries, loggedLongPathIds, shown.length), '']
+      : []
+  return shown.length === 0
+    ? ['#### Full paths', '', ...note].join('\n')
+    : ['#### Full paths', '', '| ID | Full path |', '| --- | --- |', ...shown, '', ...note].join(
+        '\n'
+      )
 }
 
 export function renderLintSummary({
@@ -490,13 +496,15 @@ export function renderLintSummary({
   if (errorCount > 0) {
     const { shown, omitted } = boundedRows(
       diagnostics,
-      (diagnostic, rowPaths) => {
-        const location = describeLocation(diagnostic, rowPaths, runIds)
-        const id = diagnostic.file ? resolveRowId(diagnostic.file, runIds) : '(no file)'
-        return `| ${markdownCode(id)} | ${markdownCode(location)} | ${markdownCode(diagnostic.rule)} | ${markdownText(diagnostic.message)} |`
+      (diagnostic, rowPaths, rowIds) => {
+        const location = describeLocation(diagnostic, rowPaths, rowIds)
+        const id = diagnostic.file ? resolveRowId(diagnostic.file, rowIds) : '(no file)'
+        const unwrapped = unwrapTruncated(diagnostic.message, diagnostic.messageOmitted)
+        return `| ${markdownCode(id)} | ${markdownCode(location)} | ${markdownCode(diagnostic.rule)} | ${markdownText(unwrapped.text, MAX_CELL_CHARS, unwrapped.omitted)} |`
       },
       FAILURE_TABLE_BYTES,
-      longPaths
+      longPaths,
+      runIds
     )
     lines.push(
       `${errorCount} oxlint error(s). PR checks lint against an older main, so a merge can cross a limit there; fix it on main.`,
@@ -534,7 +542,7 @@ export function renderLintSummary({
       '',
       `${pathHeading}: ${paths}`,
       '',
-      preformatted(batch.output || '(no output)'),
+      preformatted(batch.output || '(no output)', batch.output ? batch.outputOmitted : 0),
       ''
     )
   }
@@ -584,8 +592,8 @@ export function renderAttributionSummary(
     ]
     return { file: row.file, boundedNotice: noticeClip.text, boundedDesc: descClip.text, cited }
   })
-  // Validate canonical identities and reserve cited IDs before assigning file IDs, so standalone callers
-  // never let an earlier file ID hijack a later row's ref or silently alias two paths under one ID.
+  // Validate canonical identities and keep preliminary collision reservations local so omitted rows
+  // never pollute the caller's `assignedIds`, while visible rows commit their IDs only after admission.
   const reserved = new Map(runIds)
   for (const { cited } of prepared) {
     for (const [id, fullPath] of cited) {
@@ -598,24 +606,24 @@ export function renderAttributionSummary(
       reserved.set(id, identity)
     }
   }
-  for (const [id, identity] of reserved) {
-    if (!runIds.has(id)) {
-      runIds.set(id, identity)
-    }
-  }
   const { shown, omitted } = boundedRows(
     prepared,
-    ({ file, boundedNotice, boundedDesc, cited }, rowPaths) => {
+    ({ file, boundedNotice, boundedDesc, cited }, rowPaths, rowIds) => {
       for (const [id, fullPath] of cited) {
+        rowIds.set(id, canonicalPathIdentity(id, fullPath))
         rowPaths.set(id, fullPath)
       }
-      const ref = formatPathRef(file, MAX_INLINE_PATH_CHARS, rowPaths, { assignedIds: runIds })
+      const ref = formatPathRef(file, MAX_INLINE_PATH_CHARS, rowPaths, {
+        existing: reserved,
+        assignedIds: rowIds
+      })
       const label = boundedNotice ? `${boundedNotice} ${ref}` : ref
-      const id = resolveRowId(file, runIds)
+      const id = assignPathId(file, undefined, { existing: reserved, assignedIds: rowIds })
       return `| ${markdownCode(id)} | ${markdownCode(label)} | ${markdownText(boundedDesc)} |`
     },
     ATTRIBUTION_TABLE_BYTES,
-    longPaths
+    longPaths,
+    runIds
   )
   onLongPaths?.(longPaths)
   const fullPaths = renderLongPathsSummary(longPaths, { seenLongPaths, loggedLongPathIds })

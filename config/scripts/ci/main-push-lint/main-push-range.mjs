@@ -117,6 +117,16 @@ export function decodeStrict(bytes) {
   }
 }
 
+// Show non-UTF-8 bytes as written, with literal backslashes doubled and each non-ASCII byte as \xNN,
+// so distinct byte sequences never map to the same display string or row id.
+export function formatRawBytes(bytes) {
+  return [...bytes]
+    .map((byte) =>
+      byte === 0x5c ? '\\\\' : byte < 0x80 ? String.fromCharCode(byte) : `\\x${byte.toString(16)}`
+    )
+    .join('')
+}
+
 export async function changedPaths(base, head, cwd) {
   const fields = splitNul(
     await gitBuffer(['diff', '--name-status', '-z', '--no-renames', base, head], cwd)
@@ -128,20 +138,7 @@ export async function changedPaths(base, head, cwd) {
     try {
       changes.push({ status, path: STRICT_UTF8.decode(fields[index + 1]) })
     } catch {
-      // Show the bytes as written, with literal backslashes doubled and each non-ASCII byte as \xNN,
-      // so distinct byte sequences never map to the same display string or row id.
-      unrepresentable.push({
-        status,
-        path: [...fields[index + 1]]
-          .map((byte) =>
-            byte === 0x5c
-              ? '\\\\'
-              : byte < 0x80
-                ? String.fromCharCode(byte)
-                : `\\x${byte.toString(16)}`
-          )
-          .join('')
-      })
+      unrepresentable.push({ status, path: formatRawBytes(fields[index + 1]) })
     }
   }
   return { changes, unrepresentable }

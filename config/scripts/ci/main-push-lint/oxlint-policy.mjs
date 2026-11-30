@@ -4,7 +4,7 @@
 // config that does not parse, a link out of the repository) counts as changed on every push, so it is linted.
 import path from 'node:path'
 import { decodeStrict, EMPTY_TREE_SHA, git, gitBuffer, splitNul } from './main-push-range.mjs'
-import { clipWholeRefs, escapedLength, formatPathRef } from './main-push-path-refs.mjs'
+import { clipWholeRefs, escapedLength, formatPathRef, stageIds } from './main-push-path-refs.mjs'
 
 // The names oxlint 1.94 discovers. The script forms run JavaScript, so their inputs cannot be read here.
 export const CONFIG_NAMES = [
@@ -41,10 +41,11 @@ function unreadableParts({ file, detail, shortLabel }, refPart) {
 }
 
 // Assemble a policy `why` string and record exact `[start, end]` spans of planner-generated `[p-...]` refs
-// so downstream remapping never touches literal filenames that happen to match `[p-...]`.
-function buildWhy(parts) {
+// (and, when requested, each displayed input's exact span) so downstream remapping/clipping never guesses.
+function buildWhy(parts, { trackInputs = false } = {}) {
   let text = ''
   const refs = []
+  const inputs = []
   for (const part of parts) {
     if (typeof part === 'string') {
       text += part
@@ -55,11 +56,21 @@ function buildWhy(parts) {
     if (part.id) {
       refs.push([part.id, part.file, start, start + part.id.length + 2])
     }
+    if (part.input) {
+      inputs.push([part.file, start, part.id ? start + part.id.length + 2 : text.length])
+    }
   }
   const why = bounded(text)
   const keptLimit = why === text ? text.length : why.length - 1
   const longPaths = refs.filter(([, , , end]) => end <= keptLimit)
-  return { why, longPaths }
+  if (!trackInputs) {
+    return { why, longPaths }
+  }
+  return {
+    why,
+    longPaths,
+    inputSpans: inputs.filter(([, , end]) => end <= keptLimit)
+  }
 }
 
 // The first few items, then a count of the rest.
@@ -437,31 +448,50 @@ export async function policyChanges(changes, { base, head, cwd, unrepresentable 
       const extended = graph.edges.get(config) ?? []
       const how = roots.every((root) => extended.includes(root)) ? 'extends' : 'depends on'
       const naturalWhy = `${config} ${how} ${someOf(roots)}, which changed${alsoUnreadable}`
-      const shownRoots = roots.slice(0, MAX_NAMED)
+      const maxShown = Math.min(roots.length, MAX_NAMED)
       const useCompact =
         isLongPolicyPath(config) ||
-        shownRoots.some(isLongPolicyPath) ||
+        roots.slice(0, maxShown).some(isLongPolicyPath) ||
         escapedLength(naturalWhy) > MAX_COMPACT_WHY_CHARS
-      const rootParts = shownRoots.flatMap((root, index) =>
-        index === 0 ? [refPart(root)] : [', ', refPart(root)]
-      )
-      if (roots.length > shownRoots.length) {
-        rootParts.push(` and ${roots.length - shownRoots.length} more`)
+      let built
+      if (useCompact) {
+        const configPart = refPart(config)
+        let chosen = null
+        // Fit the largest shown-root slice inside MAX_WHY_CHARS with the shown/omitted count ahead of excerpts.
+        for (let count = maxShown; count >= 0; count -= 1) {
+          const { staged, view } = stageIds(planIds)
+          const stagedRef = (file) => {
+            const single = new Map()
+            const text = formatPathRef(file, MAX_POLICY_PATH_CHARS, single, { assignedIds: view })
+            const [id] = single.keys()
+            return { text, id: id ?? null, file, input: true }
+          }
+          const rootParts = roots
+            .slice(0, count)
+            .flatMap((root, index) => (index === 0 ? [stagedRef(root)] : [', ', stagedRef(root)]))
+          const countNote = ` (${count} shown; ${roots.length - count} more)`
+          const lead = `${how} ${roots.length} changed input(s)${countNote}${alsoUnreadable}: `
+          const parts = count > 0 ? [lead, configPart, ' -> ', ...rootParts] : [lead, configPart]
+          const candidateText = parts
+            .map((part) => (typeof part === 'string' ? part : part.text))
+            .join('')
+          if (count === 0 || escapedLength(candidateText) <= MAX_WHY_CHARS) {
+            chosen = { parts, staged }
+            break
+          }
+        }
+        for (const [id, key] of chosen.staged) {
+          planIds.set(id, key)
+        }
+        built = buildWhy(chosen.parts, { trackInputs: true })
+      } else {
+        built = buildWhy([naturalWhy])
       }
       policies.push({
         dir: configDir(config),
         paths: roots,
         unreadable,
-        ...buildWhy(
-          useCompact
-            ? [
-                `${how} ${roots.length} changed input(s)${alsoUnreadable}: `,
-                refPart(config),
-                ' -> ',
-                ...rootParts
-              ]
-            : [naturalWhy]
-        )
+        ...built
       })
     } else if (unreadable.length > 0 && !direct.has(config)) {
       const firstParts = unreadableParts(graph.unknown.get(opaque[0]), refPart)

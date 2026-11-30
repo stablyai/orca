@@ -1,5 +1,6 @@
 // Name the commits in a push that changed each failing file, and the merged PR behind each commit.
 // Attribution is optional: one bounded pass that stops at the first API failure.
+import { safeUtf16Cut } from './main-push-path-refs.mjs'
 import { EMPTY_TREE_SHA } from './main-push-range.mjs'
 
 export const ATTRIBUTION_LIMITS = {
@@ -189,7 +190,7 @@ const PR_NOTE = {
 export function compactAttribution(entry) {
   if (!entry || entry.status === 'unavailable') {
     const reason = entry?.reason ?? 'not looked up'
-    return `lookup unavailable: ${reason.length > 50 ? `${reason.slice(0, 49)}…` : reason}`
+    return `lookup unavailable: ${reason.length > 50 ? `${reason.slice(0, safeUtf16Cut(reason, 49))}…` : reason}`
   }
   if (entry.commits.length === 0) {
     return 'no commit in this push changed it'

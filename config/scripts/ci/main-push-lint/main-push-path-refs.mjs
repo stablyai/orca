@@ -4,15 +4,42 @@ import { createHash } from 'node:crypto'
 
 export const MAX_LOG_LINE_CHARS = 1_000
 export const MAX_INLINE_PATH_CHARS = 120
-export const MAX_FULL_PATH_CHARS = 2_000
 const MAX_CANDIDATES_SHOWN = 3
 const MAX_CANDIDATE_PATH_CHARS = 70
 const PATH_REF_ID = /\[p-[0-9a-f]{16}(?:-\d+)?\]/g
 
-export function truncate(value, maxChars) {
-  return value.length > maxChars
-    ? `${value.slice(0, maxChars)}… (${value.length - maxChars} more characters)`
-    : value
+export function safeUtf16Cut(value, maxChars) {
+  const text = String(value)
+  let cut = Math.max(0, Math.min(text.length, maxChars))
+  const hi = cut > 0 ? text.charCodeAt(cut - 1) : 0
+  const lo = cut < text.length ? text.charCodeAt(cut) : 0
+  if (hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff) {
+    cut -= 1
+  }
+  return cut
+}
+
+export function truncate(value, maxChars, extraOmitted = 0) {
+  const text = String(value)
+  const extra = Math.max(0, extraOmitted)
+  if (text.length <= maxChars && extra === 0) {
+    return text
+  }
+  const cut = text.length > maxChars ? safeUtf16Cut(text, maxChars) : text.length
+  const omitted = text.length - cut + extra
+  return omitted > 0 ? `${text.slice(0, cut)}… (${omitted} more characters)` : text
+}
+
+// Recover the pre-note prefix and omitted character count from a value previously bounded by `truncate()`.
+export function unwrapTruncated(value, omitted = 0) {
+  const text = String(value ?? '')
+  if (omitted > 0) {
+    const suffix = `… (${omitted} more characters)`
+    if (text.endsWith(suffix)) {
+      return { text: text.slice(0, -suffix.length), omitted }
+    }
+  }
+  return { text, omitted: 0 }
 }
 
 function pathIdentityKey(text, rawBytes) {
@@ -30,18 +57,11 @@ function slotTaken(key, text, identityKey, existing, registry, assignedIds) {
   if (assignedIds?.has(key) && assignedIds.get(key) !== identityKey) {
     return true
   }
-  if (Array.isArray(existing)) {
-    for (const map of existing) {
-      if (map?.has(key) && map.get(key) !== identityKey && map.get(key) !== text) {
-        return true
-      }
+  const existingMaps = Array.isArray(existing) ? existing : existing ? [existing] : []
+  for (const map of existingMaps) {
+    if (map?.has(key) && map.get(key) !== identityKey && map.get(key) !== text) {
+      return true
     }
-  } else if (
-    existing?.has(key) &&
-    existing.get(key) !== identityKey &&
-    existing.get(key) !== text
-  ) {
-    return true
   }
   return Boolean(registry?.has(key) && registry.get(key) !== text)
 }
@@ -79,6 +99,18 @@ export function visibleText(value) {
   )
 }
 
+// Display a non-UTF-8 raw-byte string (`\\` for literal backslash, `\xNN` for bytes >= 0x80),
+// escaping remaining control characters as `\xNN` without double-escaping existing byte escapes.
+export function visibleRawBytes(value) {
+  // oxlint-disable-next-line no-control-regex -- control characters are escaped as exact byte sequences.
+  return String(value).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (char) => {
+    const code = char.charCodeAt(0)
+    return code <= 0xff
+      ? `\\x${code.toString(16).padStart(2, '0')}`
+      : `\\u${code.toString(16).padStart(4, '0')}`
+  })
+}
+
 // Single-line log escaping before truncation: neutralizes leading `:` after any Unicode whitespace
 // (matching GitHub Actions runner TrimStart()) and every `##[` workflow-command marker.
 function escapeLogText(value) {
@@ -87,37 +119,60 @@ function escapeLogText(value) {
     .replaceAll('##[', '##\\u005b')
 }
 
-// Largest prefix length <= `limit` that does not split a `\\`, `\uXXXX` escape, or surrogate pair.
-function safeEscapedCut(escaped, limit) {
+// Walk `escaped` on whole `\\`, `\uXXXX`, or surrogate units, returning the prefix length <= `limit`,
+// the raw UTF-16 units in that prefix, and the total raw UTF-16 units in `escaped`.
+function scanEscaped(escaped, limit) {
   let index = 0
+  let cut = 0
+  let cutRaw = 0
+  let totalRaw = 0
+  let cutting = true
   while (index < escaped.length) {
     let step = 1
+    let raw = 1
     if (escaped[index] === '\\') {
-      step = escaped[index + 1] === '\\' ? 2 : escaped[index + 1] === 'u' ? 6 : 1
+      const next = escaped[index + 1]
+      step = next === '\\' ? 2 : next === 'u' ? 6 : next === 'x' ? 4 : 1
     } else if (escaped.codePointAt(index) > 0xffff) {
       step = 2
+      raw = 2
     }
-    if (index + step > limit) {
-      break
+    if (cutting && index + step <= limit) {
+      cut = index + step
+      cutRaw = totalRaw + raw
+    } else {
+      cutting = false
     }
     index += step
+    totalRaw += raw
   }
-  return index
+  return { cut, cutRaw, totalRaw }
 }
 
-// Fit an already-escaped display string and its omission note strictly within `maxChars`.
-export function boundEscaped(escaped, maxChars) {
-  if (escaped.length <= maxChars) {
+const safeEscapedCut = (escaped, limit) => scanEscaped(escaped, limit).cut
+
+// Fit an already-escaped display string strictly within `maxChars`, counting omitted raw UTF-16 units.
+export function boundEscaped(escaped, maxChars, extraOmitted = 0) {
+  const extra = Math.max(0, extraOmitted)
+  if (extra === 0 && escaped.length <= maxChars) {
     return escaped
   }
-  const maxSuffix = `… (${escaped.length} more characters)`
-  if (maxChars <= maxSuffix.length) {
-    return maxChars > 1
-      ? `${escaped.slice(0, safeEscapedCut(escaped, maxChars - 1))}…`
-      : escaped.slice(0, maxChars)
+  if (extra > 0) {
+    const exactSuffix = `… (${extra} more characters)`
+    if (escaped.length + exactSuffix.length <= maxChars) {
+      return `${escaped}${exactSuffix}`
+    }
   }
-  const kept = safeEscapedCut(escaped, maxChars - maxSuffix.length)
-  return `${escaped.slice(0, kept)}… (${escaped.length - kept} more characters)`
+  if (maxChars <= 1) {
+    return maxChars === 1 ? '…' : ''
+  }
+  const { totalRaw } = scanEscaped(escaped, 0)
+  const maxSuffix = `… (${totalRaw + extra} more characters)`
+  if (maxChars <= maxSuffix.length) {
+    return `${escaped.slice(0, safeEscapedCut(escaped, maxChars - 1))}…`
+  }
+  const { cut, cutRaw } = scanEscaped(escaped, maxChars - maxSuffix.length)
+  return `${escaped.slice(0, cut)}… (${totalRaw - cutRaw + extra} more characters)`
 }
 
 export function escapedLength(value) {
@@ -166,36 +221,46 @@ function takeEscapedTail(text, maxEscaped) {
 
 // Always stays within `maxChars` escaped display characters. Short paths stay verbatim; longer paths
 // get their stable short id plus a head…tail excerpt and are recorded in `registry` for the full-path index.
-export function formatPathRef(
-  value,
-  maxChars = MAX_INLINE_PATH_CHARS,
-  registry,
-  { rawBytes = false, existing, assignedIds } = {}
-) {
+export function formatPathRef(value, maxChars = MAX_INLINE_PATH_CHARS, registry, opts = {}) {
+  const { rawBytes = false, existing, assignedIds } = opts
   const text = String(value)
   if (escapedLength(text) <= maxChars) {
     return text
   }
   const id = resolvePathId(text, rawBytes, existing, registry, assignedIds)
+  const commit = (shown) => {
+    assignedIds?.set(id, pathIdentityKey(text, rawBytes))
+    registry?.set(id, text)
+    return shown
+  }
+  const tinyFallback = () => {
+    if (maxChars <= 1) {
+      return maxChars === 1 ? '…' : ''
+    }
+    if (!rawBytes) {
+      return `${takeEscapedHead(text, maxChars - 1, { leading: true })}…`
+    }
+    const rawSafe = visibleRawBytes(text)
+    let cut = safeEscapedCut(rawSafe, maxChars - 1)
+    while (cut > 0 && escapedLength(`${rawSafe.slice(0, cut)}…`) > maxChars) {
+      cut = safeEscapedCut(rawSafe, cut - 1)
+    }
+    return `${rawSafe.slice(0, cut)}…`
+  }
+  if (rawBytes) {
+    const labeled = `[${id}] (raw bytes)`
+    const chosen = [labeled, `[${id}]`, id].find((candidate) => maxChars >= candidate.length)
+    return chosen ? commit(chosen) : tinyFallback()
+  }
   const prefix = `[${id}] `
   const remaining = maxChars - prefix.length
   if (remaining < 1) {
-    if (maxChars >= id.length) {
-      assignedIds?.set(id, pathIdentityKey(text, rawBytes))
-      registry?.set(id, text)
-      return id
-    }
-    return maxChars > 1
-      ? `${takeEscapedHead(text, maxChars - 1, { leading: true })}…`
-      : maxChars === 1
-        ? '…'
-        : ''
+    return maxChars >= id.length ? commit(id) : tinyFallback()
   }
-  assignedIds?.set(id, pathIdentityKey(text, rawBytes))
-  registry?.set(id, text)
   const head = Math.floor((remaining - 1) / 2)
-  const tail = remaining - 1 - head
-  return `${prefix}${takeEscapedHead(text, head)}…${takeEscapedTail(text, tail)}`
+  return commit(
+    `${prefix}${takeEscapedHead(text, head)}…${takeEscapedTail(text, remaining - 1 - head)}`
+  )
 }
 
 // Create a staged read/write view over `base` so rejected candidates leave `base` untouched.
@@ -211,22 +276,20 @@ export function stageIds(base) {
   }
 }
 
-export function canonicalPathIdentity(id, fullPath) {
+export function isRawPathId(id, fullPath) {
   const rawBase = pathId(fullPath, { rawBytes: true })
-  return id === rawBase || id.startsWith(`${rawBase}-`) ? `\0raw\0${fullPath}` : fullPath
+  return id === rawBase || id.startsWith(`${rawBase}-`)
+}
+
+export function canonicalPathIdentity(id, fullPath) {
+  return isRawPathId(id, fullPath) ? `\0raw\0${fullPath}` : fullPath
 }
 
 export function seedRunIds(assignedIds, registry) {
-  if (assignedIds) {
-    return assignedIds
-  }
-  const seeded = new Map()
-  if (registry) {
-    for (const [id, fullPath] of registry) {
-      seeded.set(id, canonicalPathIdentity(id, fullPath))
-    }
-  }
-  return seeded
+  return (
+    assignedIds ??
+    new Map([...(registry ?? [])].map(([id, p]) => [id, canonicalPathIdentity(id, p)]))
+  )
 }
 
 export function findStandaloneRefSpans(text, longPaths) {
@@ -303,20 +366,35 @@ export function clipWholeRefs(value, maxChars) {
   return clipWithRefs(value, maxChars).text
 }
 
-// Bound and escape a full path for step-log output, then split on escape boundaries into <= `maxChunkChars` slices.
+// Escape a full path for step-log output (optionally bounded when `maxTotalChars` is finite),
+// then split on escape/surrogate boundaries into <= `maxChunkChars` slices.
 export function chunkFullPathForLog(
   fullPath,
-  maxTotalChars = MAX_FULL_PATH_CHARS,
-  maxChunkChars = 880
+  maxTotalChars = Number.POSITIVE_INFINITY,
+  maxChunkChars = 880,
+  { rawBytes = false } = {}
 ) {
-  const escaped = boundEscaped(visibleText(fullPath).replaceAll('##[', '##\\u005b'), maxTotalChars)
-  const step = Math.max(1, maxChunkChars)
+  const rawEscaped = rawBytes
+    ? visibleRawBytes(fullPath).replaceAll('##[', '##\\x5b')
+    : visibleText(fullPath).replaceAll('##[', '##\\u005b')
+  const step = Number.isNaN(maxChunkChars) ? 0 : Math.floor(maxChunkChars)
+  if (step < 1) {
+    throw new RangeError(`chunkFullPathForLog maxChunkChars (${maxChunkChars}) must be at least 1`)
+  }
+  const escaped = Number.isFinite(maxTotalChars)
+    ? boundEscaped(rawEscaped, maxTotalChars)
+    : rawEscaped
   const parts = []
   let offset = 0
   while (offset < escaped.length) {
-    const rest = escaped.slice(offset)
-    const size = safeEscapedCut(rest, step) || Math.min(rest.length, step)
-    parts.push(rest.slice(0, size))
+    const window = escaped.slice(offset, offset + step + 6)
+    const size = safeEscapedCut(window, step)
+    if (size === 0) {
+      throw new RangeError(
+        `chunkFullPathForLog maxChunkChars (${maxChunkChars}) cannot fit a complete escape or Unicode code point`
+      )
+    }
+    parts.push(window.slice(0, size))
     offset += size
   }
   return parts.length > 0 ? parts : ['']
@@ -359,24 +437,17 @@ export function formatBoundedPathList(
     for (const [id, key] of stagedIds) {
       listIds.set(id, key)
     }
-    if (staged) {
-      for (const [id, fullPath] of staged) {
-        registry.set(id, fullPath)
-      }
-    }
+    staged?.forEach((fullPath, id) => registry.set(id, fullPath))
     shown.push(ref)
     joined = candidate
   }
-  return {
-    text: joined,
-    shown: shown.length,
-    omitted: files.length - shown.length
-  }
+  return { text: joined, shown: shown.length, omitted: files.length - shown.length }
 }
 
 // Format ambiguous tracked-file candidates with count, stable short ids, and exact ref spans.
 export function formatCandidateListWithRefs(candidates, assignedIds, existing) {
-  if (candidates.length <= MAX_CANDIDATES_SHOWN) {
+  const isRaw = (c) => Boolean(typeof c === 'object' && c?.rawBytes)
+  if (candidates.length <= MAX_CANDIDATES_SHOWN && !candidates.some(isRaw)) {
     const plain = candidates.join(' or ')
     if (escapedLength(plain) <= 160) {
       return { text: plain, refs: [] }
@@ -389,10 +460,12 @@ export function formatCandidateListWithRefs(candidates, assignedIds, existing) {
   let offset = lead.length
   for (const candidate of candidates.slice(0, MAX_CANDIDATES_SHOWN)) {
     const staged = new Map()
-    const ref = formatPathRef(candidate, MAX_CANDIDATE_PATH_CHARS, staged, {
-      existing,
-      assignedIds: listIds
-    })
+    const ref = isRaw(candidate)
+      ? `[${assignPathId(candidate.path, staged, { rawBytes: true, existing, assignedIds: listIds })}] (raw bytes)`
+      : formatPathRef(candidate, MAX_CANDIDATE_PATH_CHARS, staged, {
+          existing,
+          assignedIds: listIds
+        })
     if (staged.size > 0) {
       const [[id, fullPath]] = [...staged]
       const tokenLen = ref.startsWith(`[${id}]`) ? id.length + 2 : id.length
@@ -401,11 +474,11 @@ export function formatCandidateListWithRefs(candidates, assignedIds, existing) {
     shown.push(ref)
     offset += ref.length + 4
   }
-  const more =
-    candidates.length > MAX_CANDIDATES_SHOWN
-      ? `; and ${candidates.length - MAX_CANDIDATES_SHOWN} more`
-      : ''
-  return { text: `${lead}${shown.join(' or ')}${more}`, refs }
+  const extra = candidates.length - MAX_CANDIDATES_SHOWN
+  return {
+    text: `${lead}${shown.join(' or ')}${extra > 0 ? `; and ${extra} more` : ''}`,
+    refs
+  }
 }
 
 // Why a printed path may not name the tracked file: oxlint printed a name that more than one tracked file could
@@ -427,17 +500,13 @@ export function pathNoticeWithRefs(diagnostic, assignedIds, existing) {
 
 export function pathNotice(diagnostic, registry, assignedIds) {
   const { text, refs } = pathNoticeWithRefs(diagnostic, seedRunIds(assignedIds, registry), registry)
-  if (registry) {
-    for (const [id, fullPath] of refs) {
-      registry.set(id, fullPath)
-    }
-  }
+  refs.forEach(([id, fullPath]) => registry?.set(id, fullPath))
   return text
 }
 
 // Escaped single-line log text strictly bounded to `maxChars` after escaping and truncation marker.
-export function logText(value, maxChars = Number.POSITIVE_INFINITY) {
-  return boundEscaped(escapeLogText(value), maxChars)
+export function logText(value, maxChars = Number.POSITIVE_INFINITY, extraOmitted = 0) {
+  return boundEscaped(escapeLogText(value), maxChars, extraOmitted)
 }
 
 // Resolve pre-shortened `[planId, fullPath, start, end]` policy refs at their exact recorded spans
@@ -447,21 +516,30 @@ export function formatPolicyWhyWithRefs(policy, maxPathChars = 60, assignedIds, 
   let text = String(policy.why ?? '')
   const runIds = assignedIds ?? new Map()
   if (Array.isArray(policy.longPaths)) {
-    const spans = policy.longPaths
-      .filter(
-        (entry) =>
-          Array.isArray(entry) &&
-          typeof entry[2] === 'number' &&
-          typeof entry[3] === 'number' &&
-          text.slice(entry[2], entry[3]) === `[${entry[0]}]`
-      )
-      .toSorted((a, b) => a[2] - b[2])
+    const isInputSpan = (e) =>
+      Array.isArray(e) &&
+      typeof e[0] === 'string' &&
+      typeof e[1] === 'number' &&
+      typeof e[2] === 'number' &&
+      e[1] >= 0 &&
+      e[2] >= e[1] &&
+      e[2] <= text.length
+    const isRefSpan = (e) =>
+      Array.isArray(e) &&
+      typeof e[2] === 'number' &&
+      typeof e[3] === 'number' &&
+      text.slice(e[2], e[3]) === `[${e[0]}]`
+    const rawInputSpans = Array.isArray(policy.inputSpans)
+      ? policy.inputSpans.filter(isInputSpan)
+      : null
+    const spans = policy.longPaths.filter(isRefSpan).toSorted((a, b) => a[2] - b[2])
     if (spans.length === 0) {
-      return { text, refs: [] }
+      return { text, refs: [], inputSpans: rawInputSpans }
     }
     let rebuilt = ''
     let cursor = 0
     const refs = []
+    const shifts = []
     for (const [, fullPath, start, end] of spans) {
       if (start < cursor) {
         continue
@@ -471,9 +549,16 @@ export function formatPolicyWhyWithRefs(policy, maxPathChars = 60, assignedIds, 
       const refStart = rebuilt.length
       rebuilt += `[${assigned}]`
       refs.push([assigned, fullPath, refStart, rebuilt.length])
+      const delta = rebuilt.length - refStart - (end - start)
+      if (delta !== 0) {
+        shifts.push([end, delta])
+      }
       cursor = end
     }
-    return { text: `${rebuilt}${text.slice(cursor)}`, refs }
+    const shiftPos = (pos) => shifts.reduce((acc, [at, d]) => (at <= pos ? acc + d : acc), pos)
+    const inputSpans =
+      rawInputSpans?.map(([file, s, e]) => [file, shiftPos(s), shiftPos(e)]) ?? null
+    return { text: `${rebuilt}${text.slice(cursor)}`, refs, inputSpans }
   }
   const refs = []
   const rawCandidates = [...new Set([...(policy.paths ?? []), policy.dir].filter(Boolean))]
@@ -526,7 +611,52 @@ export function formatPolicyWhyWithRefs(policy, maxPathChars = 60, assignedIds, 
       text = `${rebuilt}${text.slice(cursor)}`
     }
   }
-  return { text, refs }
+  return { text, refs, inputSpans: null }
+}
+
+const COMPACT_POLICY_INPUT_COUNT =
+  /^(extends|depends on) (\d+) changed input\(s\) \(\d+ shown; \d+ more\)/
+
+function retainedPolicyInputs(policy, fullText, clipped, inputSpans, preShown) {
+  const pathSet = new Set(policy.paths ?? [])
+  const retained = new Set(preShown.filter((file) => pathSet.has(file)))
+  const keptLen = clipped.text === fullText ? fullText.length : clipped.text.length - 1
+  for (const [file, , end] of inputSpans) {
+    if (end <= keptLen && pathSet.has(file)) {
+      retained.add(file)
+    }
+  }
+  return retained.size
+}
+
+// Clip formatted policy `why` text while keeping any compact `(shown; more)` count exact for the retained inputs.
+export function clipPolicyWhyWithCount(policy, built, maxChars, preShown = []) {
+  let text = built.text
+  let refs = built.refs
+  let inputSpans = built.inputSpans
+  let clipped = clipWithRefs(text, maxChars, refs)
+  const total = policy.paths?.length ?? 0
+  if (total === 0 || !Array.isArray(inputSpans)) {
+    return clipped
+  }
+  for (let pass = 0; pass < 3; pass += 1) {
+    const match = COMPACT_POLICY_INPUT_COUNT.exec(text)
+    if (!match) {
+      break
+    }
+    const shown = retainedPolicyInputs(policy, text, clipped, inputSpans, preShown)
+    const replacement = `${match[1]} ${total} changed input(s) (${shown} shown; ${Math.max(0, total - shown)} more)`
+    if (replacement === match[0]) {
+      break
+    }
+    const delta = replacement.length - match[0].length
+    const shiftAt = (pos) => (pos >= match[0].length ? pos + delta : pos)
+    text = `${replacement}${text.slice(match[0].length)}`
+    refs = refs.map(([id, fullPath, s, e]) => [id, fullPath, shiftAt(s), shiftAt(e)])
+    inputSpans = inputSpans.map(([file, s, e]) => [file, shiftAt(s), shiftAt(e)])
+    clipped = clipWithRefs(text, maxChars, refs)
+  }
+  return clipped
 }
 
 export function formatPolicyWhy(policy, registry, maxPathChars = 60, assignedIds) {
@@ -536,10 +666,6 @@ export function formatPolicyWhy(policy, registry, maxPathChars = 60, assignedIds
     seedRunIds(assignedIds, registry),
     registry
   )
-  if (registry) {
-    for (const [id, fullPath] of refs) {
-      registry.set(id, fullPath)
-    }
-  }
+  refs.forEach(([id, fullPath]) => registry?.set(id, fullPath))
   return text
 }

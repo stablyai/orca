@@ -6,10 +6,11 @@ import process from 'node:process'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 import { governingPolicies } from './main-push-plan.mjs'
-import { git } from './main-push-range.mjs'
+import { decodeStrict, formatRawBytes, gitBuffer, splitNul } from './main-push-range.mjs'
 import {
+  canonicalPathIdentity,
   chunkFullPathForLog,
-  clipWithRefs,
+  clipPolicyWhyWithCount,
   countCaveat,
   escapeAnnotationData,
   escapeAnnotationProperty,
@@ -20,6 +21,7 @@ import {
   formatPathRef,
   formatPolicyWhyWithRefs,
   incompleteHeading,
+  isRawPathId,
   logLine,
   logText,
   MAX_INLINE_PATH_CHARS,
@@ -29,10 +31,12 @@ import {
   planExplanation,
   renderAttributionSummary,
   renderLintSummary,
+  safeUtf16Cut,
   seedRunIds,
   stageIds,
   truncate,
   unreadableStatus,
+  unwrapTruncated,
   visibleText
 } from './main-push-report.mjs'
 import { createBatchCollector, runOxlint } from './oxlint-batches.mjs'
@@ -70,8 +74,8 @@ export function createReporter(env) {
   const write = (line) => process.stdout.write(`${line}\n`)
   return {
     // Escapes and truncates the line; returns whether it fit in the log budget.
-    log(text) {
-      const line = logText(text, MAX_LOG_LINE_CHARS)
+    log(text, extraOmitted = 0) {
+      const line = logText(text, MAX_LOG_LINE_CHARS, extraOmitted)
       logBytes += Buffer.byteLength(line) + 1
       if (logBytes > LOG_BUDGET_BYTES) {
         omittedLines += 1
@@ -82,13 +86,13 @@ export function createReporter(env) {
     },
     // A line already escaped for the log, outside the shared budget (diagnostics have their own count cap).
     writeEscaped: write,
-    error(title, message, location = '') {
+    error(title, message, location = '', extraOmitted = 0) {
       annotations += 1
       if (annotations > MAX_ANNOTATIONS + MAX_INCOMPLETE_LOGGED + 1) {
         omittedAnnotations += 1
         return
       }
-      const text = truncate(String(message), MAX_ANNOTATION_CHARS)
+      const text = truncate(String(message), MAX_ANNOTATION_CHARS, extraOmitted)
       write(
         `::error ${location}title=${escapeAnnotationProperty(truncate(title, 200))}::${escapeAnnotationData(text)}`
       )
@@ -111,14 +115,7 @@ export function createReporter(env) {
   }
 }
 
-function mergePaths(target, staged) {
-  if (!target || !staged) {
-    return
-  }
-  for (const [id, fullPath] of staged) {
-    target.set(id, fullPath)
-  }
-}
+const mergePaths = (target, staged) => staged?.forEach((val, key) => target?.set(key, val))
 
 export function reportDiagnostics(diagnostics, errorCount, reporter, longPaths, assignedIds) {
   const runIds = seedRunIds(assignedIds, longPaths)
@@ -154,7 +151,8 @@ export function reportDiagnostics(diagnostics, errorCount, reporter, longPaths, 
           : notice
             ? `${visibleText(notice)}: `
             : ''
-    reporter.error(diagnostic.rule, `${printed}${diagnostic.message}`, location)
+    const unwrapped = unwrapTruncated(diagnostic.message, diagnostic.messageOmitted)
+    reporter.error(diagnostic.rule, `${printed}${unwrapped.text}`, location, unwrapped.omitted)
   }
   return Math.min(diagnostics.length, MAX_LOG_DIAGNOSTICS)
 }
@@ -164,20 +162,26 @@ export function reportIncomplete(incomplete, reporter, longPaths, assignedIds) {
   let logged = 0
   const runIds = seedRunIds(assignedIds, longPaths)
   for (const batch of incomplete.slice(0, MAX_INCOMPLETE_LOGGED)) {
-    const output = batch.output.trim().slice(0, 4_000)
+    const unwrapped = unwrapTruncated(batch.output, batch.outputOmitted)
+    const trimmed = unwrapped.text.trimStart()
+    const output = unwrapped.omitted > 0 ? trimmed : trimmed.trimEnd()
+    const hasOutput = output.length > 0 || unwrapped.omitted > 0
     reporter.error(
       'Main-push lint',
-      `${incompleteHeading(batch)} (${batch.reason})${output ? `:\n${output}` : '.'}`
+      `${incompleteHeading(batch)} (${batch.reason})${hasOutput ? `:\n${output}` : '.'}`,
+      '',
+      hasOutput ? unwrapped.omitted : 0
     )
     // A run that started may have linted some of its paths before it stopped, whatever it printed.
     const label = batch.ran !== false ? 'Not fully linted' : 'Not linted'
     const batchPaths = longPaths ? new Map() : undefined
+    const { staged: batchIds, view: batchView } = stageIds(runIds)
     const list = formatBoundedPathList(batch.files, {
       maxChars: MAX_LOG_LINE_CHARS - 80,
       maxCount: MAX_LOGGED_PATHS,
       registry: batchPaths,
       existing: longPaths,
-      assignedIds: runIds,
+      assignedIds: batchView,
       rawBytes: Boolean(batch.unpassable)
     })
     const countPrefix =
@@ -186,6 +190,7 @@ export function reportIncomplete(incomplete, reporter, longPaths, assignedIds) {
         : ''
     if (reporter.log(`${label}${countPrefix}: ${list.text}`)) {
       logged += 1
+      mergePaths(runIds, batchIds)
       mergePaths(longPaths, batchPaths)
     }
   }
@@ -197,8 +202,8 @@ export function reportIncomplete(incomplete, reporter, longPaths, assignedIds) {
   return logged
 }
 
-// Emit bounded full paths for every shortened path id in the log; never shares a line with qualifiers,
-// and accounts for all chunks of an entry atomically against its dedicated byte budget.
+// Emit complete escaped full paths split across <= MAX_LOG_LINE_CHARS lines for every shortened path id;
+// never shares a line with qualifiers, and accounts for all chunks of an entry atomically against its byte budget.
 export function reportLongPaths(
   longPaths,
   reported,
@@ -211,13 +216,27 @@ export function reportLongPaths(
       continue
     }
     reported.add(id)
-    const parts = chunkFullPathForLog(fullPath)
+    // Escaping never shrinks byte length, so entries already over the remaining budget can be omitted immediately.
+    if (budget.used + Buffer.byteLength(fullPath) > budget.limit) {
+      budget.omitted += 1
+      continue
+    }
+    const rawBytes = isRawPathId(id, fullPath)
+    const meta = rawBytes ? 'raw bytes' : `${fullPath.length} chars`
+    const maxHeaderLen = `Full path ${id} (999999/999999, ${meta}): `.length
+    const maxChunkChars = Math.min(880, MAX_LOG_LINE_CHARS - maxHeaderLen)
+    if (maxChunkChars < 6) {
+      budget.omitted += 1
+      continue
+    }
+    const parts = chunkFullPathForLog(fullPath, Number.POSITIVE_INFINITY, maxChunkChars, {
+      rawBytes
+    })
     const lines =
       parts.length <= 1
-        ? [`Full path ${id} (${fullPath.length} chars): ${parts[0]}`]
+        ? [`Full path ${id} (${meta}): ${parts[0]}`]
         : parts.map(
-            (part, index) =>
-              `Full path ${id} (${index + 1}/${parts.length}, ${fullPath.length} chars): ${part}`
+            (part, index) => `Full path ${id} (${index + 1}/${parts.length}, ${meta}): ${part}`
           )
     const entryBytes = lines.reduce((total, line) => total + Buffer.byteLength(line) + 1, 0)
     if (budget.used + entryBytes > budget.limit) {
@@ -232,32 +251,47 @@ export function reportLongPaths(
   }
 }
 
-// oxlint 1.94 prints a literal backslash in a reported path as a slash. For each printed name that a tracked
-// file with a backslash can produce, every tracked file it may stand for (the slash form first, if tracked).
-export async function backslashIndex(root) {
-  const tracked = (await git(['ls-files', '-z'], root)).split('\0').filter(Boolean)
-  const byPrinted = new Map()
-  for (const file of tracked.filter((name) => name.includes('\\'))) {
-    const printed = file.replaceAll('\\', '/')
-    byPrinted.set(printed, [...(byPrinted.get(printed) ?? []), file])
-  }
-  if (byPrinted.size > 0) {
-    const trackedSet = new Set(tracked)
-    for (const [printed, files] of byPrinted) {
-      if (trackedSet.has(printed)) {
-        files.unshift(printed)
+// Index NUL-delimited Git path buffers so printed `/` names map to every tracked file they could stand for,
+// keeping raw-byte identity for non-UTF-8 paths so lossy UTF-8 decoding never collapses distinct entries.
+export function indexTrackedPaths(rawEntries) {
+  const entries = rawEntries
+    .filter((raw) => raw.length > 0)
+    .map((raw) => {
+      const decoded = decodeStrict(raw)
+      return {
+        needsIndex: raw.includes(0x5c) || decoded === null,
+        printed: (decoded ?? raw.toString('utf8')).replaceAll('\\', '/'),
+        candidate: decoded ?? { path: formatRawBytes(raw), rawBytes: true }
       }
+    })
+  const byPrinted = new Map()
+  for (const { needsIndex, printed, candidate } of entries) {
+    if (needsIndex) {
+      const group = byPrinted.get(printed) ?? []
+      if (group.length === 0) {
+        byPrinted.set(printed, group)
+      }
+      group.push(candidate)
+    }
+  }
+  for (const { needsIndex, printed, candidate } of entries) {
+    if (!needsIndex && byPrinted.has(printed)) {
+      byPrinted.get(printed).unshift(candidate)
     }
   }
   return byPrinted
 }
 
-// Map each printed name back to the one tracked file it stands for; when it could be several, keep it, mark it
-// ambiguous, and leave the location and attribution out.
+export async function backslashIndex(root) {
+  return indexTrackedPaths(splitNul(await gitBuffer(['ls-files', '-z'], root)))
+}
+
+// Map each printed name back to the one tracked file it stands for; when it could be several (or non-UTF-8),
+// keep it, mark it ambiguous, and leave the location and attribution out.
 export function resolveReportedPaths(diagnostics, index) {
   for (const diagnostic of diagnostics) {
     const candidates = index.get(diagnostic.file)
-    if (candidates?.length === 1) {
+    if (candidates?.length === 1 && typeof candidates[0] === 'string') {
       diagnostic.file = candidates[0]
     } else if (candidates) {
       diagnostic.ambiguous = candidates
@@ -265,7 +299,7 @@ export function resolveReportedPaths(diagnostics, index) {
   }
 }
 
-async function reportAttribution({
+export async function reportAttribution({
   diagnostics,
   plan,
   env,
@@ -280,23 +314,14 @@ async function reportAttribution({
 }) {
   const failing = [
     ...new Set(
-      diagnostics
-        .filter((diagnostic) => !diagnostic.ambiguous && !diagnostic.unverified)
-        .map((diagnostic) => diagnostic.file)
-        .filter(Boolean)
+      diagnostics.filter((d) => !d.ambiguous && !d.unverified && d.file).map((d) => d.file)
     )
   ]
   const ambiguous = new Map(
-    diagnostics
-      .filter((diagnostic) => diagnostic.ambiguous)
-      .map((diagnostic) => [diagnostic.file, diagnostic.ambiguous])
+    diagnostics.filter((d) => d.ambiguous).map((d) => [d.file, d.ambiguous])
   )
   // Without the tracked-path index, a printed path may not be the tracked file: no lookup is made for it.
-  const unverified = [
-    ...new Set(
-      diagnostics.filter((diagnostic) => diagnostic.unverified).map((diagnostic) => diagnostic.file)
-    )
-  ]
+  const unverified = [...new Set(diagnostics.filter((d) => d.unverified).map((d) => d.file))]
   if (failing.length === 0 && ambiguous.size === 0 && unverified.length === 0) {
     return
   }
@@ -331,7 +356,9 @@ async function reportAttribution({
     : new Map()
   const describe = (file) => describeAttribution(attributions.get(file), ref)
   const compact = (file) => compactAttribution(attributions.get(file))
-  // The summary cell and the log line each get an explanation sized for them, with exact ref spans.
+  // Prepare references against a local copy of `assignedIds` so rows rejected by both the log and summary
+  // budgets never reserve IDs in the caller's live map.
+  const prepIds = new Map(assignedIds)
   const shiftRefs = (refs, offset) => refs.map(([id, p, s, e]) => [id, p, offset + s, offset + e])
   const becauseOf = (file, budget, registry) => {
     const lead = `not changed in ${noun}; linted because `
@@ -341,10 +368,13 @@ async function reportAttribution({
       noun,
       budget,
       registry,
-      assignedIds
+      prepIds
     )
     return { text: `${lead}${explained.text}`, refs: shiftRefs(explained.refs, lead.length) }
   }
+  const unverifiedNotice = pathNotice({ unverified: true })
+  const unverifiedDesc =
+    'not attributed: tracked files could not be read, so this printed path is unverified'
   const rows = [
     ...failing.map((file) => {
       if (touched.has(file)) {
@@ -363,14 +393,14 @@ async function reportAttribution({
     }),
     ...[...ambiguous].map(([file, candidates]) => {
       const rowLogPaths = new Map()
-      const noticeBuilt = pathNoticeWithRefs({ ambiguous: candidates }, assignedIds)
+      const noticeBuilt = pathNoticeWithRefs({ ambiguous: candidates }, prepIds)
       const descLead = 'not attributed: oxlint reported a path matching '
-      const descBuilt = formatCandidateListWithRefs(candidates, assignedIds)
+      const descBuilt = formatCandidateListWithRefs(candidates, prepIds)
       return {
         file,
         notice: noticeBuilt.text,
         noticeRefs: noticeBuilt.refs,
-        logNotice: pathNotice({ ambiguous: candidates }, rowLogPaths, assignedIds),
+        logNotice: pathNotice({ ambiguous: candidates }, rowLogPaths, prepIds),
         description: `${descLead}${descBuilt.text}`,
         descriptionRefs: shiftRefs(descBuilt.refs, descLead.length),
         logDescription: `not attributed: oxlint reported a path matching ${candidates.length} tracked file(s)`,
@@ -380,12 +410,10 @@ async function reportAttribution({
     }),
     ...unverified.map((file) => ({
       file,
-      notice: pathNotice({ unverified: true }),
-      logNotice: pathNotice({ unverified: true }),
-      description:
-        'not attributed: tracked files could not be read, so this printed path is unverified',
-      logDescription:
-        'not attributed: tracked files could not be read, so this printed path is unverified',
+      notice: unverifiedNotice,
+      logNotice: unverifiedNotice,
+      description: unverifiedDesc,
+      logDescription: unverifiedDesc,
       unclear: true
     }))
   ]
@@ -393,13 +421,18 @@ async function reportAttribution({
   for (const { file, logDescription, unclear, logNotice, logPaths: rowLogPaths } of rows) {
     // A path notice leads; every row uses a bounded path ref with its short id, so qualifiers stay intact.
     const linePaths = new Map(rowLogPaths ?? [])
-    const name = `${logNotice ? `${logNotice} ` : ''}${formatPathRef(file, MAX_INLINE_PATH_CHARS, linePaths, { assignedIds })}`
+    const { staged: lineIds, view: lineView } = stageIds(assignedIds)
+    for (const [id, fullPath] of linePaths) {
+      lineView.set(id, canonicalPathIdentity(id, fullPath))
+    }
+    const name = `${logNotice ? `${logNotice} ` : ''}${formatPathRef(file, MAX_INLINE_PATH_CHARS, linePaths, { existing: prepIds, assignedIds: lineView })}`
     const line =
       touched.has(file) && !unclear
         ? `${name}: changed in ${noun} by ${logDescription}`
         : `${name}: ${logDescription}`
     if (reporter.log(line)) {
       logged += 1
+      mergePaths(assignedIds, lineIds)
       mergePaths(logLongPaths, linePaths)
     }
   }
@@ -418,12 +451,10 @@ async function reportAttribution({
   )
 }
 
-function readPlan(env, root) {
-  if (env.MAIN_PUSH_LINT_PLAN) {
-    return JSON.parse(readFileSync(env.MAIN_PUSH_LINT_PLAN, 'utf8'))
-  }
-  return computePlan({ env, root })
-}
+const readPlan = (env, root) =>
+  env.MAIN_PUSH_LINT_PLAN
+    ? JSON.parse(readFileSync(env.MAIN_PUSH_LINT_PLAN, 'utf8'))
+    : computePlan({ env, root })
 
 export async function main({
   env = process.env,
@@ -449,6 +480,7 @@ export async function main({
   const seenLongPaths = new Set()
   // Every rendered line puts its fixed facts and qualifiers before any bounded path ref, so cutting never drops them.
   const walkedPaths = new Map()
+  const { staged: walkedIds, view: walkedView } = stageIds(assignedIds)
   const walkedList =
     plan.dirs.length > 0
       ? formatBoundedPathList(plan.dirs, {
@@ -456,7 +488,7 @@ export async function main({
           maxCount: 10,
           separator: ', ',
           registry: walkedPaths,
-          assignedIds
+          assignedIds: walkedView
         })
       : null
   const walked = walkedList
@@ -467,6 +499,7 @@ export async function main({
       `Linting ${range} (${plan.scope}): ${plan.touched.length} changed candidate file(s), ${plan.files.length} named explicitly${walked}.`
     )
   ) {
+    mergePaths(assignedIds, walkedIds)
     mergePaths(logLongPaths, walkedPaths)
   }
   for (const policy of plan.policies) {
@@ -475,15 +508,13 @@ export async function main({
     const head = `Lint policy changed${unreadableStatus(policy)}: linting everything under ${formatPathRef(policy.dir, MAX_INLINE_PATH_CHARS, policyPaths, { assignedIds: headView })}, because `
     const { staged: whyIds, view: whyView } = stageIds(headView)
     const builtWhy = formatPolicyWhyWithRefs(policy, 60, whyView)
-    const clippedWhy = clipWithRefs(
-      builtWhy.text,
-      MAX_LOG_LINE_CHARS - escapedLength(head),
-      builtWhy.refs
+    const clippedWhy = clipPolicyWhyWithCount(
+      policy,
+      builtWhy,
+      MAX_LOG_LINE_CHARS - escapedLength(head)
     )
     if (reporter.log(`${head}${clippedWhy.text}`)) {
-      for (const [id, key] of headIds) {
-        assignedIds.set(id, key)
-      }
+      mergePaths(assignedIds, headIds)
       mergePaths(logLongPaths, policyPaths)
       for (const [id, fullPath] of clippedWhy.refs) {
         if (whyIds.has(id)) {
@@ -543,8 +574,11 @@ export async function main({
     for (const diagnostic of diagnostics) {
       diagnostic.unverified = Boolean(diagnostic.file)
     }
+    const errText = String(indexError.message)
+    const errCut = safeUtf16Cut(errText, 300)
     reporter.log(
-      `Could not map reported paths to tracked files, so paths are shown as oxlint printed them: ${truncate(String(indexError.message), 300)}`
+      `Could not map reported paths to tracked files, so paths are shown as oxlint printed them: ${errText.slice(0, errCut)}`,
+      errText.length - errCut
     )
   } else {
     resolveReportedPaths(diagnostics, index)
@@ -599,8 +633,9 @@ export async function main({
     assignedIds
   })
   if (longPathLogBudget.omitted > 0) {
+    const more = loggedLongPathIds.size > 0 ? ' more' : ''
     reporter.writeEscaped(
-      `${longPathLogBudget.omitted} more full path(s) were omitted after the ${longPathLogBudget.limit / 1024} KiB full-path log budget.`
+      `${longPathLogBudget.omitted}${more} full path(s) were omitted after the ${longPathLogBudget.limit / 1024} KiB full-path log budget.`
     )
   }
   reporter.finish()

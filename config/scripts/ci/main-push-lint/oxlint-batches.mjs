@@ -1,6 +1,7 @@
 // Run oxlint over explicit paths in bounded batches and tell lint errors apart from runs that did not finish.
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
+import { safeUtf16Cut } from './main-push-path-refs.mjs'
 
 const MAX_BUFFER_BYTES = 64 * 1024 * 1024
 // Windows caps a whole command line at 32,767 characters; leave room for node, the bin path and options.
@@ -165,9 +166,15 @@ export const RETAIN_LIMITS = {
 }
 
 function cut(text, maxChars) {
-  return text.length > maxChars
-    ? `${text.slice(0, maxChars)}… (${text.length - maxChars} more characters)`
-    : text
+  if (text.length <= maxChars) {
+    return { text, omitted: 0 }
+  }
+  const end = safeUtf16Cut(text, maxChars)
+  const omitted = text.length - end
+  return {
+    text: `${text.slice(0, end)}… (${omitted} more characters)`,
+    omitted
+  }
 }
 
 // A batch counts only if oxlint finished it and exited cleanly, or exited 1 with a parsed lint error.
@@ -218,7 +225,12 @@ export function createBatchCollector(
         }
         errorCount += 1
         if (diagnostics.length < limits.maxDiagnostics) {
-          diagnostics.push({ ...error, message: cut(error.message, limits.maxMessageChars) })
+          const boundedMessage = cut(error.message, limits.maxMessageChars)
+          diagnostics.push({
+            ...error,
+            message: boundedMessage.text,
+            ...(boundedMessage.omitted > 0 ? { messageOmitted: boundedMessage.omitted } : {})
+          })
         }
       }
       const finished = FINISHED_LINE.exec(batch.output)
@@ -238,6 +250,10 @@ export function createBatchCollector(
       if (!finished && !batch.failed) {
         reasons.push('no Finished line')
       }
+      const excerpt =
+        incomplete.length < limits.maxIncompleteDetails
+          ? cut(batch.output, limits.maxExcerptChars)
+          : { text: '', omitted: 0 }
       incomplete.push({
         files: batch.files,
         // A batch the deadline kept from starting, or one oxlint could not be started for, never reached it.
@@ -245,10 +261,8 @@ export function createBatchCollector(
         // Errors it did report before stopping, so the paths are not described as wholly unlinted.
         partial: errors.length > 0,
         reason: reasons.join('; '),
-        output:
-          incomplete.length < limits.maxIncompleteDetails
-            ? cut(batch.output, limits.maxExcerptChars)
-            : ''
+        output: excerpt.text,
+        ...(excerpt.omitted > 0 ? { outputOmitted: excerpt.omitted } : {})
       })
     },
     result() {

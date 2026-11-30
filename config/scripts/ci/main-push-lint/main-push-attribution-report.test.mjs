@@ -17,7 +17,6 @@ import {
 import {
   formatPathRef,
   markdownText,
-  MAX_FULL_PATH_CHARS,
   pathId,
   renderAttributionSummary
 } from './main-push-report.mjs'
@@ -283,7 +282,7 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
     expect(summary).toContain(`| <code>${pathId(LONG_FILE)}</code> | <code>${markdownText(notice)}`)
     expect(summary).toContain('#### Full paths')
     expect(summary).toContain(
-      `| <code>${pathId(LONG_FILE)}</code> | <code>${markdownText(LONG_FILE, MAX_FULL_PATH_CHARS)}</code> |`
+      `| <code>${pathId(LONG_FILE)}</code> | <code>${markdownText(LONG_FILE, Number.POSITIVE_INFINITY)}</code> |`
     )
     expect(text).toContain(
       ': not attributed: tracked files could not be read, so this printed path is unverified'

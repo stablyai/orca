@@ -22,7 +22,6 @@ import {
   logLine,
   logText,
   markdownText,
-  MAX_FULL_PATH_CHARS,
   MAX_LOG_LINE_CHARS,
   pathId,
   pathNotice,
@@ -180,10 +179,10 @@ describe('main-push long-path rendering and unstarted-batch wording', () => {
     expect(failureRowA).toContain(markdownText(':10:2'))
     expect(failureRowB).toContain(markdownText(':20:3'))
     expect(lintSummary).toContain(
-      `| <code>${pathId(fileA)}</code> | <code>${markdownText(fileA, MAX_FULL_PATH_CHARS)}</code> |`
+      `| <code>${pathId(fileA)}</code> | <code>${markdownText(fileA, Number.POSITIVE_INFINITY)}</code> |`
     )
     expect(lintSummary).toContain(
-      `| <code>${pathId(fileB)}</code> | <code>${markdownText(fileB, MAX_FULL_PATH_CHARS)}</code> |`
+      `| <code>${pathId(fileB)}</code> | <code>${markdownText(fileB, Number.POSITIVE_INFINITY)}</code> |`
     )
 
     // Attribution summary reuses the exact same distinct IDs and does not duplicate already-printed Full paths.
@@ -315,7 +314,7 @@ describe('main-push long-path rendering and unstarted-batch wording', () => {
       const extendsPolicy = editedPolicies.find((policy) => policy.dir === longJsonDir)
       expect(scriptPolicy.why).toContain('config was added; 1 of its inputs cannot be read:')
       expect(scriptPolicy.why).toContain(pathId(longScriptCfg))
-      expect(extendsPolicy.why).toContain('extends 4 changed input(s):')
+      expect(extendsPolicy.why).toContain('extends 4 changed input(s) (3 shown; 1 more):')
       expect(extendsPolicy.why).toContain(pathId(longJsonCfg))
 
       // Four long changed inputs and tab-heavy lookup errors stay within 440/500 budgets with zero mid-ID cuts.
@@ -616,7 +615,7 @@ describe('main-push long-path rendering and unstarted-batch wording', () => {
       }).shown,
       rejectedIds.size
     ]).toEqual(['a#', 'abc…', 0, 1, 1])
-    expect(chunkFullPathForLog('\t\t', 20, 2).join('')).toBe('\\u0009\\u0009')
+    expect(chunkFullPathForLog('\t\t', 20, 6)).toEqual(['\\u0009', '\\u0009'])
     for (const rule of [`plugin(${'r'.repeat(120)}-a)`, `plugin(${'r'.repeat(120)}-b)`]) {
       expect(logLine(diag(collidingFile, 1, 1, 'm', { rule }))).toContain(rule)
     }
@@ -654,10 +653,9 @@ describe('main-push long-path rendering and unstarted-batch wording', () => {
       ])
     }
     expect(table).toContain(
-      'more full path(s) are omitted from this table; the step log lists them ('
+      'more full path(s) are omitted from this table; the step log lists every remaining full path.'
     )
-    expect(table).toContain(`truncated to ${MAX_FULL_PATH_CHARS} chars).`)
-    expect([table.includes('lists every'), seen.size < 60]).toEqual([false, true])
+    expect(seen.size < 60).toBe(true)
     const partialTable = renderLongPathsSummary(overLimit, {
       seenLongPaths: new Set(),
       loggedLongPathIds: new Set(allIds.slice(0, 3))
