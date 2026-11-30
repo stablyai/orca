@@ -25,6 +25,7 @@ import {
 } from '../hosts/capabilities/local-runtime-capabilities'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
+import { settleViewedTeammateEdits } from './teammate-view-close'
 
 export type TeammateViewEntry = 'people-row' | 'row-menu'
 export type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
@@ -74,47 +75,75 @@ export function viewTeammateWorkspace(
   if (state.activeWorktreeId === view) {
     return
   }
-  // Switching teammate A -> teammate B preserves the owner's original workspace as the return target.
-  const returnTarget =
-    state.activeWorktreeId && !isPersonWorkspaceKey(state.activeWorktreeId)
-      ? {
-          worktreeId: state.activeWorktreeId,
-          workspaceKey: state.activeWorkspaceKey,
-          executionHostId: state.activeWorkspaceExecutionHostId,
-          activeRepoId: state.activeRepoId
-        }
-      : state.teammateViewReturnTarget
-  state.setTeammateViewReturnTarget(returnTarget)
-  state.setActiveWorktree(view, LOCAL_EXECUTION_HOST_ID)
-  noteTeammateWorkspaceShown(view)
+  const show = (): void => {
+    const current = useAppStore.getState()
+    // Switching teammate A -> teammate B preserves the owner's original workspace as the return target.
+    const returnTarget =
+      current.activeWorktreeId && !isPersonWorkspaceKey(current.activeWorktreeId)
+        ? {
+            worktreeId: current.activeWorktreeId,
+            workspaceKey: current.activeWorkspaceKey,
+            executionHostId: current.activeWorkspaceExecutionHostId,
+            activeRepoId: current.activeRepoId
+          }
+        : current.teammateViewReturnTarget
+    current.setTeammateViewReturnTarget(returnTarget)
+    current.setActiveWorktree(view, LOCAL_EXECUTION_HOST_ID)
+    noteTeammateWorkspaceShown(view)
+  }
+  if (state.activeWorktreeId && isPersonWorkspaceKey(state.activeWorktreeId)) {
+    settleViewedTeammateEdits(state.activeWorktreeId, show)
+  } else {
+    show()
+  }
 }
 
 /** Restores the owner's previous workspace (or the viewed teammate's Home fallback). */
-export function endTeammateView(homeOrView: string, _exit: TeammateViewExit): void {
+export function endTeammateView(
+  homeOrView: string,
+  exit: TeammateViewExit,
+  onLeft?: () => void
+): void {
   const state = useAppStore.getState()
   const active = state.activeWorktreeId
   if (!active || !isPersonWorkspaceKey(active)) {
     return
   }
-  if (active !== homeOrView && homeOfPersonWorkspace(active) !== homeOrView) {
+  const activeHome = homeOfPersonWorkspace(active)
+  if (active !== homeOrView && activeHome !== homeOrView) {
     return
   }
-  const target = state.teammateViewReturnTarget
-  const worktreeId = target?.worktreeId ?? homeOfPersonWorkspace(active)
-  const executionHostId = target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-  state.setTeammateViewReturnTarget(null)
-  if (!worktreeId) {
-    return
+  const leave = (): void => {
+    const current = useAppStore.getState()
+    const target = current.teammateViewReturnTarget
+    const useHome = (exit === 'agent-row' || exit === 'pick-self') && activeHome !== null
+    const worktreeId = useHome ? activeHome : (target?.worktreeId ?? activeHome)
+    const executionHostId =
+      useHome && target?.worktreeId !== activeHome
+        ? LOCAL_EXECUTION_HOST_ID
+        : (target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
+    const matchedTarget = target && target.worktreeId === worktreeId ? target : null
+    current.setTeammateViewReturnTarget(null)
+    if (!worktreeId) {
+      return
+    }
+    current.setActiveWorktree(worktreeId, executionHostId, {
+      skipActivationSpawn: true,
+      ...(matchedTarget
+        ? {
+            stateTransition: () => ({
+              activate: true,
+              patch: { activeRepoId: matchedTarget.activeRepoId }
+            })
+          }
+        : {})
+    })
+    onLeft?.()
   }
-  state.setActiveWorktree(worktreeId, executionHostId, {
-    skipActivationSpawn: true,
-    ...(target
-      ? {
-          stateTransition: () => ({
-            activate: true,
-            patch: { activeRepoId: target.activeRepoId }
-          })
-        }
-      : {})
-  })
+  // A list that is gone takes their open files with it; there is nothing left to save them to.
+  if (exit === 'list-gone') {
+    leave()
+  } else {
+    settleViewedTeammateEdits(active, leave)
+  }
 }

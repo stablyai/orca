@@ -13,6 +13,11 @@ import {
 } from '@/lib/shared-bot-pending-open'
 import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { useAppStore } from '@/store'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
@@ -219,6 +224,13 @@ export function BotRow({
 /** Opens the bot's home as clicking its sidebar row does; false when its home can't open yet. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   endSharedBotPendingOpen()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const active = useAppStore.getState().activeWorktreeId
+  // Clicking the agent's row while viewing a teammate's workspace leaves the view (settling unsaved edits first).
+  if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
+    endTeammateView(home, 'agent-row', onOpened)
+    return true
+  }
   // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
   if (
     !openBotHome(bot) &&
@@ -226,8 +238,6 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   ) {
     return false
   }
-  // The agent's row opens its Home as yours, over any teammate's workspace it showed.
-  endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'agent-row')
   onOpened()
   return true
 }

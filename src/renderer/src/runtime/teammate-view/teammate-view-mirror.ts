@@ -17,19 +17,14 @@ import { applyClientHostedBrowserRows } from '../browser/client-hosting/client-h
 import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 import { toViewedFrame } from './teammate-view-frame'
 import { endTeammateView } from './teammate-view-owner'
+import { setViewedPageTabIds } from './teammate-view-page-tabs'
 import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 
 type StreamEvent =
   | (RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' })
   | { type: 'end' }
 
-const pageTabIdsByView = new Map<PersonWorkspaceKey, Map<string, string>>()
 const terminalHandlesByView = new Map<PersonWorkspaceKey, Map<string, string>>()
-
-/** The tab in their list a page row stands for. */
-export function viewedPageTabId(key: PersonWorkspaceKey, browserPageId: string): string | null {
-  return pageTabIdsByView.get(key)?.get(browserPageId) ?? null
-}
 
 /** The host terminal handle for a ready PTY in a viewed teammate workspace. */
 export function viewedTerminalHandle(key: PersonWorkspaceKey, ptyId: string): string | null {
@@ -38,7 +33,7 @@ export function viewedTerminalHandle(key: PersonWorkspaceKey, ptyId: string): st
 
 function drawViewFrame(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTabsResult): void {
   const { frame, pageRows, pageTabIds, terminalHandlesByPtyId } = toViewedFrame(snapshot, key)
-  pageTabIdsByView.set(key, pageTabIds)
+  setViewedPageTabIds(key, pageTabIds)
   terminalHandlesByView.set(key, terminalHandlesByPtyId)
   const settle = applyWebSessionTabsStorePatch(
     (state, changedAgentPaneKeys) =>
@@ -63,7 +58,7 @@ function drawViewFrame(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTa
 /** Closes the view's tabs through the projection with an empty frame. What the projection keeps
  *  per workspace stays in memory under the view's key, which no save routes to this window. */
 function erase(key: PersonWorkspaceKey, last: RuntimeMobileSessionTabsResult | null): void {
-  pageTabIdsByView.delete(key)
+  setViewedPageTabIds(key, null)
   terminalHandlesByView.delete(key)
   applyClientHostedBrowserRows({ worktreeId: key, rows: [] })
   if (last) {

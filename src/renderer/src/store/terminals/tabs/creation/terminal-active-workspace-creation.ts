@@ -1,5 +1,6 @@
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -28,6 +29,12 @@ export async function openNewTerminalTabInWorkspace(
   groupId?: string,
   split?: TabSplitTarget
 ): Promise<void> {
+  if (isPersonWorkspaceKey(worktreeId)) {
+    const { createViewedTeammateTerminal } =
+      await import('@/runtime/teammate-view/teammate-view-mutations')
+    await createViewedTeammateTerminal(worktreeId, { targetGroupId: groupId, split })
+    return
+  }
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =

@@ -4,6 +4,7 @@ import { findTabAndWorktree } from './tab-group-state'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { locateTerminalTab } from '../../terminals/ownership/terminal-tab-location'
 import { replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
+import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 /** Mirror host-tracked fields onto terminal rows: reconciliation derives unified fields there and recovery reads row ownership, so unified-only writes revert or remount hidden chat. */
 export function patchTerminalTabRow(
@@ -27,7 +28,8 @@ export function mirrorTabPinnedToHost(state: AppState, tabId: string, isPinned: 
   if (
     !found ||
     found.tab.contentType !== 'terminal' ||
-    !runtimeEnvironmentIdOrLocalUnlessTwin(state, found.worktreeId)
+    (!isPersonWorkspaceKey(found.worktreeId) &&
+      !runtimeEnvironmentIdOrLocalUnlessTwin(state, found.worktreeId))
   ) {
     return
   }
@@ -48,7 +50,8 @@ export function mirrorTabViewModeToHost(
   if (
     !found ||
     found.tab.contentType !== 'terminal' ||
-    !runtimeEnvironmentIdOrLocalUnlessTwin(state, found.worktreeId)
+    (!isPersonWorkspaceKey(found.worktreeId) &&
+      !runtimeEnvironmentIdOrLocalUnlessTwin(state, found.worktreeId))
   ) {
     return
   }

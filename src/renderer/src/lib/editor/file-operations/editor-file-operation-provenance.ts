@@ -2,6 +2,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { findFolderWorkspaceOwner } from '../../workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 import { captureDirectSshMutationExpectation } from '../../../runtime/hosts/ssh/ssh-mutation-expectation'
@@ -65,11 +66,18 @@ export function captureEditorFileOperationProvenance(
   ownerHintProvided: boolean,
   executionHostId?: ExecutionHostId
 ): EditorFileOperationProvenance {
+  // A teammate's workspace edits its Home's files on the Home's host; its files' runtime id names
+  // the view's projection, not a host.
+  const workspaceId = physicalWorkspaceOf(worktreeId)
+  if (workspaceId !== worktreeId) {
+    ownerHint = null
+    ownerHintProvided = false
+  }
   const owner = resolveEditorOwnerRoute(
     state,
-    worktreeId,
+    workspaceId,
     executionHostId ??
-      (state.activeWorktreeId === worktreeId ? state.activeWorkspaceExecutionHostId : null)
+      (state.activeWorktreeId === workspaceId ? state.activeWorkspaceExecutionHostId : null)
   )
   const ownershipProjection = owner.ownershipProjection
   const hintedRuntimeEnvironmentId = ownerHint?.trim() || null
@@ -78,7 +86,7 @@ export function captureEditorFileOperationProvenance(
       ? null
       : ownershipProjection === 'legacy' &&
           ownerHintProvided &&
-          isWorktreePublished(state, worktreeId)
+          isWorktreePublished(state, workspaceId)
         ? {
             executionHostId: hintedRuntimeEnvironmentId
               ? (`runtime:${encodeURIComponent(hintedRuntimeEnvironmentId)}` as const)
@@ -91,7 +99,7 @@ export function captureEditorFileOperationProvenance(
   if (!route || (ownerHintProvided && (ownerHint?.trim() || null) !== route.runtimeEnvironmentId)) {
     throw new Error(OWNER_CHANGED_MESSAGE)
   }
-  const authority = resolveEditorOperationAuthority(state, worktreeId, route)
+  const authority = resolveEditorOperationAuthority(state, workspaceId, route)
   const expectedSshConnectionGeneration = getExpectedSshConnectionGeneration(
     state,
     route,
@@ -220,9 +228,10 @@ export function focusFreeRouteStateOf(
 
 export function assertEditorFileOperationCurrent(
   state: EditorOwnerState,
-  worktreeId: string,
+  fileWorktreeId: string,
   provenance: EditorFileOperationProvenance
 ): WorktreeOperationRoute {
+  const worktreeId = physicalWorkspaceOf(fileWorktreeId)
   const route = assertWorktreeOperationGenerationSnapshotCurrent(
     () => state,
     worktreeId,

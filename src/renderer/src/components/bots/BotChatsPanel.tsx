@@ -37,6 +37,11 @@ import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { botChatPeople, type BotChatPersonPick } from '../../../../shared/bots/bot-chat-people'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey,
+  parsePersonWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
@@ -86,7 +91,25 @@ export function BotChatsTab({
   const offline = useBotHostOffline(bot.hostId)
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
   const people = useMemo(() => botChatPeople(bot), [bot])
-  const [pickState, setPick] = useState<BotChatPersonPick>(EVERYONE)
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  // While a teammate's workspace is active for this agent, their chats show too.
+  const viewedAccountId = useAppStore((state) => {
+    const active = state.activeWorktreeId
+    return active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home
+      ? (parsePersonWorkspaceKey(active)?.accountId ?? null)
+      : null
+  })
+  const viewedPick = useMemo<BotChatPersonPick>(() => {
+    const person = people.find((entry) => entry.accountId === viewedAccountId)
+    return person ? { kind: 'person', person } : EVERYONE
+  }, [people, viewedAccountId])
+  const [pickState, setPick] = useState<BotChatPersonPick>(viewedPick)
+  // Follow the viewed person, not the pick object: a refreshed agent keeps a hand-picked filter.
+  const [followedAccountId, setFollowedAccountId] = useState(viewedAccountId)
+  if (followedAccountId !== viewedAccountId) {
+    setFollowedAccountId(viewedAccountId)
+    setPick(viewedPick)
+  }
   // A teammate no longer shared with drops the pick back to everyone.
   const pick =
     pickState.kind === 'person' &&
