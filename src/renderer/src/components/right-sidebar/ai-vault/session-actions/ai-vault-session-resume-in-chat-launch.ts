@@ -85,9 +85,11 @@ export async function resumeAiVaultSessionInNewChat(
     })
     const selection = useAppStore.getState()
     const waitForCreate = workspaceHasSleepingAgentSessions(selection, worktreeId)
+    const findTab = find ? Promise.withResolvers<string | null>() : undefined
     const launch = beginStructuredAgentSessionProvisionalLaunch({
       plan,
       hooks: {},
+      ...(findTab ? { onTabOpenSettled: findTab.resolve } : {}),
       ...(replacing
         ? { afterTabId: replacing.afterTabId, focusIntent: replacing.focusIntent }
         : {}),
@@ -125,8 +127,12 @@ export async function resumeAiVaultSessionInNewChat(
         activateAiVaultResumeWorkspace(worktreeId, executionHostId)
       }
       const handled = replacing?.onSettled(settlement) === true
-      if (settlement.kind === 'structured' && find && launch.tab) {
-        openNativeChatFindAtMessage({ tabId: launch.tab.id, worktreeId }, find)
+      if (settlement.kind === 'structured' && find && findTab) {
+        void findTab.promise.then((tabId) => {
+          if (tabId) {
+            openNativeChatFindAtMessage({ tabId, worktreeId }, find)
+          }
+        })
       }
       if (settlement.kind === 'failed' && !settlement.notified && !handled) {
         notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)

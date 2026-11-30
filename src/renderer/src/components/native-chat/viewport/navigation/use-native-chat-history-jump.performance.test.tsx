@@ -60,17 +60,19 @@ function wireTerminalReader(
   })
 }
 
-function mountTerminal(initial: number, paired: boolean) {
+function mountTerminal(initial: number, paired: boolean, trimmed = false) {
   const transport = getNativeChatSessionTransport(paired ? 'paired-host' : null)
   const published = vi.fn()
   const hook = renderHook(() => {
-    const [read, setRead] = useState<ReadState>({
-      phase: 'ready',
-      messages: Array.from({ length: 300 }, (_, index) => terminalMessage(initial + index))
-    })
+    const [tail] = useState(() =>
+      Array.from({ length: 300 }, (_, index) => terminalMessage(initial + index))
+    )
+    const [read, setRead] = useState<ReadState>({ phase: 'ready', messages: trimmed ? [] : tail })
     const [hasMore, setHasMore] = useState(true)
     const [, setLoadingEarlier] = useState(false)
-    const liveTailRef = useRef<{ list: readonly NativeChatMessage[] }>({ list: [] })
+    const liveTailRef = useRef<{ list: readonly NativeChatMessage[] }>({
+      list: trimmed ? tail : []
+    })
     const [, transcriptLifecycleControl] = useNativeChatTranscriptLifecycle()
     const load = useNativeChatOlderHistory({
       agent: 'claude',
@@ -114,7 +116,10 @@ it.each([false, true])(
         expect(limit).toBe(400)
         reads++
         // A live append arriving mid-jump is owned by the live tail, outside the historical publication.
-        hook.result.current.liveTailRef.current.list = [terminalMessage(depth + 300)]
+        hook.result.current.liveTailRef.current.list = [
+          terminalMessage(depth + 299),
+          terminalMessage(depth + 300)
+        ]
         const next = Math.max(0, cursor - limit)
         const messages = Array.from({ length: cursor - next }, (_, index) =>
           terminalMessage(next + index)
@@ -141,7 +146,7 @@ it.each([false, true])(
       expect(read.messages.map((row) => row.transcriptOrder)).toEqual(
         Array.from({ length: depth + 300 }, (_, index) => index)
       )
-      expect(liveTailRef.current.list.map((row) => row.transcriptOrder)).toEqual([depth + 300])
+      expect(liveTailRef.current.list.at(-1)?.transcriptOrder).toBe(depth + 300)
       hook.unmount()
     }
   }
@@ -236,6 +241,31 @@ it('structured Find pages through N and 10N rows with one publication and preser
       Array.from({ length: depth + 301 }, (_, index) => index + 1)
     )
   }
+})
+
+it('terminal Find reaches older history when returning to the tail has evicted its base', async () => {
+  const { hook, published } = mountTerminal(400, false, true)
+  wireTerminalReader(async (cursor) => {
+    expect(cursor).toBe(400)
+    return {
+      messages: Array.from({ length: 400 }, (_, index) => terminalMessage(index)),
+      hasMore: false,
+      beforeOffset: 0
+    }
+  })
+  await act(async () => {
+    expect(
+      await hook.result.current.load({
+        entryId: 'message-0',
+        signal: new AbortController().signal
+      })
+    ).toBe('applied')
+  })
+  expect(published).toHaveBeenCalledTimes(1)
+  expect(hook.result.current.read).toMatchObject({
+    messages: expect.arrayContaining([expect.objectContaining({ id: 'message-0' })])
+  })
+  expect(hook.result.current.liveTailRef.current.list[0]?.id).toBe('message-400')
 })
 
 it.each([false, true])(

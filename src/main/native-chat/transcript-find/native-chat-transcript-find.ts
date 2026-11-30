@@ -14,7 +14,6 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
-import { resolveSessionFilePath } from '../session-file-resolver'
 import { nativeChatLineDecoderForAgent } from '../transcript-decoding/native-chat-line-decoder'
 import { openTranscriptReadStream } from '../transcript-filesystem/wsl-transcript-fs-access'
 import {
@@ -25,6 +24,7 @@ import {
 } from '../transcript-watching/transcript-file-version'
 import { wslTranscriptFsRefusal } from '../transcript-filesystem/wsl-transcript-fs-error'
 import { withNativeChatFindAdmission } from './native-chat-find-admission'
+import { resolveNativeChatFindTranscript } from './native-chat-find-transcript-source'
 import type {
   NativeChatTranscriptFindCommand,
   NativeChatTranscriptFindResponse
@@ -58,9 +58,10 @@ export class NativeChatTranscriptFind {
   private nextId = 0
   private readonly calls = new Map<number, Call>()
   private readonly host: LazyWorkerThreadHost<NativeChatTranscriptFindResponse>
-  private checkpoint:
-    | { source: string; file: TranscriptFileVersion; version: string; boundary: string }
-    | undefined
+  private readonly checkpoints = new Map<
+    string,
+    { file: TranscriptFileVersion; version: string; boundary: string }
+  >()
 
   constructor(factory: WorkerThreadFactory = nativeChatFindWorkerFactory) {
     this.host = new LazyWorkerThreadHost({
@@ -91,30 +92,30 @@ export class NativeChatTranscriptFind {
     if (!nativeChatLineDecoderForAgent(agent)) {
       return { unsupported: true }
     }
-    let filePath: string | null
+    let transcript: Awaited<ReturnType<typeof resolveNativeChatFindTranscript>>
     try {
-      filePath = await resolveSessionFilePath(
+      transcript = await resolveNativeChatFindTranscript(
         agent,
         sessionId,
-        { transcriptPath: args.transcriptPath },
+        args.transcriptPath,
         signal
       )
     } catch (error) {
       signal?.throwIfAborted()
       return { error: wslTranscriptFsRefusal(error).message }
     }
-    if (!filePath) {
+    if (!transcript) {
       return { error: 'Transcript unavailable' }
     }
-    const file = await readTranscriptFileVersion(filePath, signal)
+    const { path: filePath, version: file } = transcript
     if (file.size === 0) {
       return { totalMatches: 0, activeIndex: -1, navigation: [], match: null }
     }
     const source = `${agent}\0${filePath}`
     const version = `${source}\0${file.identity}\0${file.size}\0${file.mtimeMs}\0${file.ctimeMs}`
-    const previous = this.host.current ? this.checkpoint : undefined
+    const previous = this.host.current ? this.checkpoints.get(source) : undefined
     const resume =
-      previous?.source === source &&
+      previous &&
       previous.file.identity === file.identity &&
       file.size > previous.file.size &&
       (await boundaryFingerprint(filePath, previous.file.size, signal)) === previous.boundary
@@ -122,7 +123,11 @@ export class NativeChatTranscriptFind {
         : undefined
     signal?.throwIfAborted()
     const reply = await this.scan(agent, filePath, version, file, input, resume, signal)
-    this.checkpoint = { source, file, version, boundary: reply.boundary }
+    this.checkpoints.delete(source)
+    this.checkpoints.set(source, { file, version, boundary: reply.boundary })
+    if (this.checkpoints.size > 2) {
+      this.checkpoints.delete(this.checkpoints.keys().next().value!)
+    }
     return reply.result
   }
 
@@ -131,7 +136,7 @@ export class NativeChatTranscriptFind {
   }
 
   private retire(error: Error): void {
-    this.checkpoint = undefined
+    this.checkpoints.clear()
     this.host.destroy()
     this.fail(error)
   }

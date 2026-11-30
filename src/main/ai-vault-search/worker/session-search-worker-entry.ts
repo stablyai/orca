@@ -210,7 +210,9 @@ async function execute({
       store.setRetentionCutoffMs(c.cutoff)
       const before = [...files.keys()]
       await withSpan('aiVault.search.retentionPurge', () => store!.purgeOlderThan(c.cutoff))
-      const remaining = new Map(rows().map((row) => [row.path, row]))
+      const remaining = new Set(
+        sessionSearchWorkerFileRows(store.connection).map((row) => row.path)
+      )
       const deltas = before.filter((p) => !remaining.has(p)).map(delta)
       return {
         id,

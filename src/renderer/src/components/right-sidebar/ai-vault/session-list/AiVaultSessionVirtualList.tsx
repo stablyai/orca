@@ -240,6 +240,14 @@ export function AiVaultSessionVirtualList({
     onResume,
     onResumeInNewChat
   })
+  const resumeAtResult = useLatestHandler((session: AiVaultSession, worktreeId: string) => {
+    const hit = !stale && !resumeHere ? searchHits?.get(session.id) : undefined
+    onResumeInNewChat(
+      session,
+      worktreeId,
+      hit ? (aiVaultSearchFindRequest(hit, query) ?? undefined) : undefined
+    )
+  })
 
   // Enter resumes the row in the chat; a row that can't shows its details instead.
   const activateSession = (session: AiVaultSession, index: number): void => {
@@ -356,15 +364,7 @@ export function AiVaultSessionVirtualList({
                   onJumpToWorktree={onJumpToWorktree}
                   onResume={onResume}
                   onContinueInNewSession={onContinueInNewSession}
-                  onResumeInNewChat={(session, worktreeId) =>
-                    onResumeInNewChat(
-                      session,
-                      worktreeId,
-                      !stale && !resumeHere && hit
-                        ? (aiVaultSearchFindRequest(hit, query) ?? undefined)
-                        : undefined
-                    )
-                  }
+                  onResumeInNewChat={resumeAtResult}
                   onResumeInNewCli={onResumeInNewCli}
                   onCopyResume={onCopyResume}
                   onCopyId={onCopyId}

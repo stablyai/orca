@@ -204,7 +204,7 @@ export class SessionSearchIndexWriter {
             }
             const backfilled =
               outcome && decoded && needsAnchors && session !== null
-                ? backfillSessionSearchMessageAnchors(db, session, buffer.rows())
+                ? backfillSessionSearchMessageAnchors(db, session, () => buffer.rows())
                 : null
             // A sessionless cursor never indexed its prefix (a rejected text task run may grow into a chat).
             const unindexedPrefix = append && opened?.session_row_id === null && decoded !== null

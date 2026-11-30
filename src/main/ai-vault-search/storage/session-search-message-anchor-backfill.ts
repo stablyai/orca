@@ -6,27 +6,19 @@ import { insertSearchMessage } from './session-search-message-rows'
 export function backfillSessionSearchMessageAnchors(
   db: SyncDatabase,
   sessionRowId: number,
-  source: Iterable<TranscriptMessage>
+  source: () => Iterable<TranscriptMessage>
 ): number | null {
   const entries = db
-    .prepare(`SELECT m.id, m.role, m.ts, m.text_truncated, m.message_anchor,
+    .prepare(`SELECT m.role, m.ts, m.text_truncated,
     CASE m.role WHEN 'user' THEN f.user_text WHEN 'tool' THEN f.tool_text ELSE f.assistant_text END AS text
     FROM messages m CROSS JOIN messages_fts f ON f.rowid=m.id
     WHERE m.session_row_id=? ORDER BY m.id`)
     .iterate(sessionRowId)
-  const update = db.prepare('UPDATE messages SET message_anchor=? WHERE id=?')
-  db.exec('SAVEPOINT fill_message_anchors')
-  let matched = false
-  let added = 0
-  let atEnd = false
   try {
-    for (const message of source) {
-      const row = atEnd ? undefined : entries.next().value
+    for (const message of source()) {
+      const row = entries.next().value
       if (!row) {
-        atEnd = true
-        insertSearchMessage(db, sessionRowId, message)
-        added++
-        continue
+        break
       }
       if (
         row.role !== message.role ||
@@ -36,18 +28,35 @@ export function backfillSessionSearchMessageAnchors(
       ) {
         return null
       }
-      const anchor = message.messageAnchor ?? null
-      if (row.message_anchor !== anchor) {
-        update.run(anchor, row.id)
-      }
     }
-    matched = atEnd || entries.next().done === true
-    return matched ? added : null
+    if (!entries.next().done) {
+      return null
+    }
   } finally {
     entries.return?.(undefined)
-    if (!matched) {
-      db.exec('ROLLBACK TO fill_message_anchors')
-    }
-    db.exec('RELEASE fill_message_anchors')
   }
+  const ids = db
+    .prepare('SELECT id, message_anchor FROM messages WHERE session_row_id=? ORDER BY id')
+    .iterate(sessionRowId)
+  const update = db.prepare('UPDATE messages SET message_anchor=? WHERE id=?')
+  let added = 0
+  let end = false
+  try {
+    for (const message of source()) {
+      const row = end ? undefined : ids.next().value
+      if (row) {
+        const anchor = message.messageAnchor ?? null
+        if (row.message_anchor !== anchor) {
+          update.run(anchor, row.id)
+        }
+      } else {
+        end = true
+        insertSearchMessage(db, sessionRowId, message)
+        added++
+      }
+    }
+  } finally {
+    ids.return?.(undefined)
+  }
+  return added
 }

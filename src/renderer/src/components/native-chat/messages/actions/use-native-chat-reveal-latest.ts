@@ -116,7 +116,9 @@ export function useNativeChatMessageListHandle(
     revealFindMatch,
     slots
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
-    navigation: { beginNavigation: () => void; revealFindEntry: (entryId: string) => void }
+    navigation: Pick<NativeChatMessageListHandle, 'revealFindEntry'> & {
+      beginNavigation: () => void
+    }
     scrollToBottom: (reason: 'send') => void
     /** The reader answered, whether or not the view moves. */
     onSent: () => void

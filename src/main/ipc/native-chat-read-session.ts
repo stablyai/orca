@@ -1,6 +1,6 @@
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import { DESKTOP_READ_WINDOW } from '../native-chat/transcript-watching/transcript-watch-contract'
-import { readNativeChatTranscriptTail } from '../native-chat/transcript-tail-reader'
+import { readNativeChatTranscriptTail } from '../native-chat/read-native-chat-transcript-tail'
 import { openNativeChatTranscript } from '../native-chat/transcript-discovery/native-chat-open-wake'
 
 export type NativeChatReadSessionArgs = {
@@ -32,7 +32,8 @@ export async function readNativeChatSession(args: NativeChatReadSessionArgs) {
     transcriptPath,
     limit,
     beforeOffset: isTranscriptCursor(args.beforeOffset) ? args.beforeOffset : undefined,
-    sourceOrder: true
+    sourceOrder: true,
+    findPaging: args.findPaging === true
   })
   if (args.findPaging !== true || !isTranscriptCursor(args.beforeOffset) || 'error' in result) {
     return result

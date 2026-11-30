@@ -6,7 +6,7 @@ import type {
 } from '../../../../../shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import { subscribeNativeChatTranscript } from '../../../../native-chat/transcript-watch'
-import { readNativeChatTranscriptTail } from '../../../../native-chat/transcript-tail-reader'
+import { readNativeChatTranscriptTail } from '../../../../native-chat/read-native-chat-transcript-tail'
 import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
@@ -122,7 +122,8 @@ export const NATIVE_CHAT_METHODS = [
           ),
           limit,
           beforeOffset: params.beforeOffset,
-          sourceOrder: params.capabilities?.transcriptSourceOrder === 1
+          sourceOrder: params.capabilities?.transcriptSourceOrder === 1,
+          findPaging
         },
         signal
       )

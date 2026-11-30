@@ -25,10 +25,8 @@ export function sessionSearchWorkerFileRows(
       state: row.state === 'due' ? 'due' : row.state === 'failed' ? 'failed' : 'current',
       failCount: Number(row.fail_count),
       failedMtimeMs: row.failed_mtime_ms === null ? null : Number(row.failed_mtime_ms),
-      byteOffset:
-        row.needs_anchors || row.byte_offset === PARTIAL_FILE_CURSOR
-          ? null
-          : Number(row.byte_offset),
+      byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : Number(row.byte_offset),
+      ...(row.needs_anchors ? { needsAnchors: true as const } : {}),
       prefixHash: typeof row.prefix_hash === 'string' ? row.prefix_hash : null,
       agent: typeof row.agent === 'string' ? row.agent : null,
       contentHash: {

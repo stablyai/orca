@@ -177,16 +177,35 @@ export function useNativeChatOlderHistory({
         if (!readFindPage || heldAtRequest.phase !== 'ready') {
           return 'failed'
         }
-        const head = heldAtRequest.messages[0]
+        const live = liveTailRef.current.list
+        const openCode = resolveNativeChatTranscriptAgent(agent) === 'opencode'
+        const overlapsLive = (base: readonly NativeChatMessage[]) => {
+          const latest = base.at(-1)?.transcriptOrder
+          const earliest = liveTailRef.current.list[0]?.transcriptOrder
+          return (
+            liveTailRef.current.list.length === 0 ||
+            (latest !== undefined && earliest !== undefined && earliest <= latest)
+          )
+        }
+        // Return-to-end can evict the base entirely while keeping a complete suffix in the live tail.
+        const base = overlapsLive(heldAtRequest.messages) ? heldAtRequest.messages : []
+        const liveHead = live[0]
+        const head = base[0] ?? liveHead
         const findCursor = head?.transcriptOffset ?? nativeChatHistoryCursor(agent, head)
         if (findCursor === undefined) {
           return 'failed'
         }
-        const superseded = () => !isCurrent() || heldRef.current !== heldAtRequest
+        const superseded = () =>
+          !isCurrent() ||
+          heldRef.current !== heldAtRequest ||
+          (base.length > 0
+            ? !overlapsLive(base)
+            : liveHead !== undefined &&
+              liveTailRef.current.list[0]?.transcriptOrder !== liveHead.transcriptOrder)
         const { pages, result } = await readTerminalNativeChatFindHistory({
           find: request,
           initial: findCursor,
-          opaqueCursor: resolveNativeChatTranscriptAgent(agent) === 'opencode',
+          opaqueCursor: openCode,
           read: (before) =>
             readFindPage(
               agent,
@@ -205,7 +224,7 @@ export function useNativeChatOlderHistory({
           const more = pages.at(-1)?.hasMore === true
           const messages = [
             ...pages.toReversed().flatMap((page) => page.messages),
-            ...heldAtRequest.messages
+            ...(base.length > 0 ? base : live)
           ]
           heldRef.current = { phase: 'ready', messages }
           setRead(heldRef.current)

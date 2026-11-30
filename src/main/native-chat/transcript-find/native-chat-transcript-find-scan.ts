@@ -11,6 +11,7 @@ import { transcriptFallbackId } from '../transcript-streaming/transcript-fallbac
 import { MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES } from '../transcript-decoding/transcript-record-limit'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { NativeChatFindDocumentBudget } from './native-chat-find-document-budget'
+import { NativeChatFindIndex, type OrderedFindDocument } from './native-chat-find-index'
 
 /** A message find can match: its id and the words it draws, in chat order. */
 export type NativeChatFindSource = { entryId: string; recordOffset: number; text: string }
@@ -24,11 +25,12 @@ export class NativeChatTranscriptFindScan {
   private carryBytes = 0
   private lineStart = 0
   private readonly byId = new Map<string, number>()
-  private readonly documents: NativeChatFindDocument[] = []
+  private readonly documents: OrderedFindDocument[] = []
   private readonly foldedQuery: string
   private readonly budget = new NativeChatFindDocumentBudget()
   private sources: NativeChatFindSource[] | null = []
   private textLength = 0
+  private rankIndex: NativeChatFindIndex | undefined
 
   constructor(
     private readonly filePath: string,
@@ -57,19 +59,22 @@ export class NativeChatTranscriptFindScan {
   }
 
   /** A valid final record can draw before the newline that seals it arrives. */
-  snapshot(): { documents: NativeChatFindDocument[]; sources: NativeChatFindSource[] | null } {
+  snapshot(): {
+    documents: NativeChatFindDocument[]
+    sources: NativeChatFindSource[] | null
+    index?: NativeChatFindIndex
+  } {
     if (this.carryBytes === 0) {
-      return { documents: this.documents, sources: this.sources }
+      this.rankIndex ??= new NativeChatFindIndex(this.documents, 64 * 1024 * 1024)
+      return { documents: this.documents, sources: this.sources, index: this.rankIndex }
     }
     const source = this.lineSource()
     if (!source) {
       return { documents: this.documents, sources: null }
     }
     const documents = this.documents.slice()
-    documents[this.byId.get(source.entryId) ?? documents.length] = countSource(
-      source,
-      this.foldedQuery
-    )
+    const sequence = this.byId.get(source.entryId) ?? documents.length
+    documents[sequence] = { ...countSource(source, this.foldedQuery), sequence, sequenceIndex: 0 }
     return { documents, sources: null }
   }
 
@@ -124,7 +129,9 @@ export class NativeChatTranscriptFindScan {
     }
     source.entryId = ownRetainedString(source.entryId)
     this.byId.set(source.entryId, index)
-    this.documents[index] = countSource(source, this.foldedQuery)
+    const document = { ...countSource(source, this.foldedQuery), sequence: index, sequenceIndex: 0 }
+    this.documents[index] = document
+    this.rankIndex?.apply(new Set([source.entryId]), new Map([[source.entryId, document]]))
     if (this.sources) {
       this.textLength += source.text.length - (this.sources[index]?.text.length ?? 0)
       if (index >= KEPT_SOURCES_MAX || this.textLength > KEPT_TEXT_MAX) {

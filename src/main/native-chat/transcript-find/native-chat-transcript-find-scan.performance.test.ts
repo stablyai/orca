@@ -2,7 +2,6 @@ import { expect, it, vi } from 'vitest'
 import * as findText from '../../../shared/native-chat/find/native-chat-find-text'
 import { decodeClaudeChatTranscriptLine } from '../transcript-decoding/transcript-line-decoders-claude'
 import { NativeChatTranscriptFindScan } from './native-chat-transcript-find-scan'
-import { selectNativeChatFindMatch } from '../../../shared/native-chat/find/native-chat-session-find'
 
 // Perf contract (STA-15961): whole-chat find decodes each transcript record once and parses
 // markdown only for the messages that can hold the query, so a search grows with the chat's
@@ -65,7 +64,7 @@ it('decodes only the appended records and returns a bounded match window at N an
     const decode = vi.fn(decodeClaudeChatTranscriptLine)
     const scan = new NativeChatTranscriptFindScan('/chats/session.jsonl', decode, 'queue')
     scan.push(transcript(turns))
-    const first = selectNativeChatFindMatch(scan.snapshot().documents, { index: 0 })
+    const first = scan.snapshot().index!.select({ query: 'queue', index: 0 })
     expect(first.totalMatches).toBe(turns)
     expect(first.navigation).toHaveLength(17)
     expect(first.navigation.map((entry) => entry.startIndex)).toEqual([
@@ -81,7 +80,8 @@ it('decodes only the appended records and returns a bounded match window at N an
       })}\n`
     )
     scan.push(appended)
-    const result = selectNativeChatFindMatch(scan.snapshot().documents, {
+    const result = scan.snapshot().index!.select({
+      query: 'queue',
       messageAnchor: 'new-message'
     })
     expect(decode).toHaveBeenCalledTimes(1)

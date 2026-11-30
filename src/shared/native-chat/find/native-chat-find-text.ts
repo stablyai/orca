@@ -1,13 +1,27 @@
 import type { Nodes } from 'mdast'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
+import remarkRehype from 'remark-rehype'
+import rehypeRaw from 'rehype-raw'
+import rehypeSanitize from 'rehype-sanitize'
+import type { Nodes as HtmlNodes } from 'hast'
 import { unified } from 'unified'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
+import {
+  commentMarkdownAllowedTagNames,
+  commentMarkdownSanitizeSchema
+} from '../../comment-markdown-sanitize-schema'
+import { remarkUnknownHtmlAsText } from '../../comment-markdown-unknown-html-as-text'
 
-const markdownParser = unified().use(remarkParse).use(remarkGfm)
+const markdownParser = unified().use(remarkParse).use(remarkGfm, { singleTilde: false })
+const htmlParser = markdownParser()
+  .use(remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames))
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(rehypeRaw)
+  .use(rehypeSanitize, commentMarkdownSanitizeSchema)
 
 /** Find reads people's and the agent's words; tools, reasoning and notices stay out, as in the bar. */
 export function nativeChatFindSourceText(message: NativeChatMessage): string | null {
@@ -23,8 +37,8 @@ export function nativeChatFindSourceText(message: NativeChatMessage): string | n
   return text.trim() ? text : null
 }
 
-function collectSegments(node: Nodes, segments: string[]): void {
-  if (node.type === 'html') {
+function collectSegments(node: Nodes | HtmlNodes, segments: string[]): void {
+  if (node.type === 'html' || node.type === 'comment' || node.type === 'raw') {
     return
   }
   if ('value' in node && typeof node.value === 'string') {
@@ -41,7 +55,8 @@ function collectSegments(node: Nodes, segments: string[]): void {
 /** The text runs a message draws, as find can match them: one per rendered text node. */
 export function nativeChatFindSegments(source: string): string[] {
   const segments: string[] = []
-  collectSegments(markdownParser.parse(source), segments)
+  const tree = markdownParser.parse(source)
+  collectSegments(source.includes('<') ? htmlParser.runSync(tree) : tree, segments)
   return segments
 }
 

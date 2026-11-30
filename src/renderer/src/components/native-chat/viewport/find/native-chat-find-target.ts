@@ -20,8 +20,7 @@ export function nativeChatFindStartOnScreen(
   return undefined
 }
 
-/** The drawn range of a host match: its message row's nth match, or its last when the row draws
- *  fewer; undefined while the row is not drawn. */
+/** The message's exact occurrence, if that text is currently mounted. */
 export function nativeChatFindTargetRange(
   column: Element | null,
   matches: readonly Range[],
@@ -29,5 +28,20 @@ export function nativeChatFindTargetRange(
 ): Range | undefined {
   const row = column?.querySelector(`[${FIND_ENTRY_ATTRIBUTE}="${CSS.escape(target.entryId)}"]`)
   const inRow = row ? matches.filter((match) => row.contains(match.startContainer)) : []
-  return inRow[Math.min(target.occurrence, inRow.length - 1)]
+  return inRow[target.occurrence]
+}
+
+export function openNativeChatFindFold(column: Element | null, range: Range): boolean {
+  const node = range.startContainer
+  const clip = (node instanceof Element ? node : node.parentElement)?.closest(
+    '[data-native-chat-user-message-folded]'
+  )
+  if (!clip?.id) {
+    return false
+  }
+  const button = column?.querySelector<HTMLButtonElement>(
+    `button[aria-controls="${CSS.escape(clip.id)}"][aria-expanded="false"]`
+  )
+  button?.click()
+  return !!button
 }

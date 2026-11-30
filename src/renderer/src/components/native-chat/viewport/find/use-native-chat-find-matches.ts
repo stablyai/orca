@@ -102,6 +102,7 @@ export function useNativeChatFindMatches({
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
   const matchesRef = useRef<readonly Range[]>([])
+  const foundRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
   const searchedQueryRef = useRef<string | null>(restoredQuery)
@@ -139,7 +140,8 @@ export function useNativeChatFindMatches({
     if (isVisible && target !== undefined && searchedQueryRef.current === query) {
       showTarget(
         rootRef.current?.querySelector(TRANSCRIPT_COLUMN_SELECTOR) ?? null,
-        matchesRef.current
+        matchesRef.current,
+        foundRef.current
       )
     }
   }, [isVisible, query, rootRef, showTarget, target])
@@ -153,6 +155,7 @@ export function useNativeChatFindMatches({
       : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
+    foundRef.current = found
     const newQuery = searchedQueryRef.current !== query
     searchedQueryRef.current = query
     matchesRef.current = matches
@@ -162,7 +165,7 @@ export function useNativeChatFindMatches({
     chatFindHighlights.setMatches(instance, matches)
     setMatchCount(matches.length)
     if (hostSelection.current.target !== undefined) {
-      hostSelection.current.showTarget(column ?? null, matches)
+      hostSelection.current.showTarget(column ?? null, matches, found)
       return
     }
     const kept = keptRef.current
@@ -252,7 +255,7 @@ export function useNativeChatFindMatches({
       characterData: true,
       attributes: true,
       // Disclosures; row positioning writes `style` on every scroll and is not a content change.
-      attributeFilter: ['hidden', 'open', 'data-state']
+      attributeFilter: ['hidden', 'open', 'data-state', 'data-native-chat-user-message-folded']
     })
     return () => {
       observer.disconnect()
