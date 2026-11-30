@@ -84,6 +84,16 @@ describe('chatLiveCounts', () => {
     ])
   })
 
+  it('gives a workspace two chats list running workers in to the first in list order', () => {
+    const first = chat('first', { running: [worker('a', 'running', 'w-same')], runningTotal: 1 })
+    const second = chat('second', { running: [worker('b', 'running', 'w-same')], runningTotal: 1 })
+    const stops = chatTreeStops(
+      { chats: [first, second], workspaceChats: { 'w-same': 'second' } },
+      new Set(['w-same'])
+    )
+    expect([...stops.byChat]).toEqual([['first', ['w-same']]])
+  })
+
   it('never counts running below zero', () => {
     const running = [worker('a', 'running', 'w-a'), worker('b', 'running', 'w-b')]
     // A stale total smaller than its listed page.
@@ -133,6 +143,35 @@ describe('buildBotSidebarTree stops', () => {
     expect(tree.chats.map((view) => [view.chat.chatId, view.trailing])).toEqual([
       ['home', { kind: 'summary', counts: { waiting: 0, stopped: 1, running: 0 } }],
       ['old', { kind: 'time', at: 3 }]
+    ])
+  })
+
+  it('keeps a row with no workspace of its own on its time while it holds no stop', () => {
+    const waiting = chat('waiting', {
+      tab: true,
+      lastActiveAt: 7,
+      running: [worker('ask', 'needs-you', 'w-ask'), worker('run', 'running', 'w-run')],
+      runningTotal: 2
+    })
+    const replying = chat('replying', {
+      tab: true,
+      live: 'replying',
+      lastActiveAt: 9,
+      running: [worker('busy', 'running', 'w-busy')],
+      runningTotal: 1
+    })
+    const tree = buildBotSidebarTree({
+      chats: [waiting, replying],
+      workspaces: [],
+      workspaceChats: {},
+      foldOf: () => undefined,
+      stepsOf: () => 0,
+      activeLineId: null,
+      stoppedWorkspaces: new Set(['w-elsewhere'])
+    })
+    expect(tree.chats.map((view) => [view.chat.chatId, view.trailing])).toEqual([
+      ['waiting', { kind: 'time', at: 7 }],
+      ['replying', null]
     ])
   })
 
