@@ -51,9 +51,10 @@ async function scanNow(
       return await scanWindows(folders, names)
     }
     // Another user's process can only run a release it can reach.
-    const foreign = (await reachableByOtherUsers(folders)) ? names : new Set<string>()
+    const othersMayReach = await reachableByOtherUsers(folders)
+    const foreign = othersMayReach ? names : new Set<string>()
     if (process.platform === 'linux') {
-      return await scanLinux(folders, names, foreign)
+      return await scanLinux(folders, names, foreign, othersMayReach)
     }
     return await scanMac(folders, foreign)
   } catch {
@@ -114,10 +115,11 @@ function usedFolders(texts: readonly string[], folders: readonly string[], used:
 async function scanLinux(
   folders: readonly string[],
   names: ReadonlySet<string>,
-  foreign: ReadonlySet<string>
+  foreign: ReadonlySet<string>,
+  othersMayReach: boolean
 ) {
-  // hidepid hides other users' processes entirely, so an empty listing proves nothing.
-  const mounts = await readFile('/proc/self/mountinfo', 'utf8')
+  // hidepid hides other users' processes, which matters only if they could reach the releases.
+  const mounts = othersMayReach ? await readFile('/proc/self/mountinfo', 'utf8') : ''
   if (/(^|[ ,])hidepid=[^0, \n]/m.test(mounts)) {
     return null
   }
