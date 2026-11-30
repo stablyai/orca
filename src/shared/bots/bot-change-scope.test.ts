@@ -4,6 +4,7 @@ import {
   botChangeConcerns,
   botChangeNotice,
   botGroupChangedPosts,
+  botGroupRoomNoticeKey,
   botGroupRoomConcerned,
   pendingBotChanges,
   readBotChangeScope,
@@ -65,6 +66,37 @@ it('keeps a saved-post notice local to transcript readers unless the room catalo
   expect(botChangeConcerns(transcript, { kinds: ['groups'], roomPosts: true })).toBe(true)
   expect(botChangeConcerns(transcript, { kinds: ['groups'] })).toBe(false)
   expect(botChangeConcerns(notice(saved, { kinds: ['groups'] }), { kinds: ['groups'] })).toBe(true)
+})
+
+it('keeps a saved post in its JSON room and thread identity', () => {
+  const key = botGroupRoomNoticeKey('room-a', 'thread-a')
+  const changed = notice({
+    kinds: ['groups'],
+    groupIds: ['room-a'],
+    groupPosts: { [key]: ['post-id'] },
+    scopedRoomPosts: true,
+    roomPostsOnly: true
+  })
+  expect(botGroupChangedPosts(changed, 'room-a', 'thread-a')).toEqual({
+    ids: ['post-id'],
+    recover: false
+  })
+  expect(botGroupChangedPosts(changed, 'room-a', 'thread-b')).toBeNull()
+})
+
+it('bounds changed post IDs and recovers only the overflowed thread', () => {
+  const key = botGroupRoomNoticeKey('room-a', 'thread-a')
+  const posts = Array.from({ length: 41 }, (_, index) => `post-${index}`)
+  const changed = notice({
+    kinds: ['groups'],
+    groupIds: ['room-a'],
+    groupPosts: { [key]: posts },
+    scopedRoomPosts: true,
+    roomPostsOnly: true
+  })
+  expect(changed?.groupPosts?.[key]).toHaveLength(40)
+  expect(botGroupChangedPosts(changed, 'room-a', 'thread-a')).toMatchObject({ recover: true })
+  expect(botGroupChangedPosts(changed, 'room-a', 'thread-b')).toBeNull()
 })
 
 it('does not mark a coalesced bot edit as room-post-only', () => {

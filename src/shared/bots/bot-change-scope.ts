@@ -53,7 +53,10 @@ export type BotChangeScope = {
   /** `groupIds` as a peer's notice carried it, unread: only an open room reads it (botGroupRoomConcerned),
    *  so a reader that wants no room never walks the list. */
   receivedGroupIds?: readonly unknown[]
+  /** Changed post IDs by JSON room and thread identity. */
   groupPosts?: Readonly<Record<string, readonly string[]>>
+  /** Room keys that exceeded the bounded changed-post list and must recover their page. */
+  overflowRoomPosts?: readonly string[]
   scopedRoomPosts?: true
   roomPostsOnly?: true
 }
@@ -157,8 +160,11 @@ export type PendingBotChanges = {
   /** The rooms a `groups` change named; null once one named none (every room), absent before any. */
   groupIds?: Set<string> | null
   groupPosts?: Map<string, Set<string>>
-  roomPostsOnly?: boolean
-  scopedRoomPosts?: boolean
+  overflowRoomPosts?: Set<string>
+  /** A merged general room notice makes every transcript recover its visible page. */
+  unscopedRoomPosts?: true
+  /** A non-post room change means the catalog may need a refresh too. */
+  groupCatalogChanged?: true
 }
 
 export function pendingBotChanges(): PendingBotChanges {
@@ -172,6 +178,29 @@ export function addBotChange(pending: PendingBotChanges, scope: BotChangeScope):
   const kinds: readonly (BotChangeKind | typeof ANY_KIND)[] =
     scope.kinds && scope.kinds.length > 0 ? scope.kinds : [ANY_KIND]
   if (kinds.includes('groups') || kinds.includes(ANY_KIND)) {
+    if (!scope.roomPostsOnly) {
+      pending.groupCatalogChanged = true
+    }
+    if (!scope.scopedRoomPosts) {
+      pending.unscopedRoomPosts = true
+    }
+    for (const [room, postIds] of Object.entries(scope.groupPosts ?? {})) {
+      pending.groupPosts ??= new Map()
+      const posts = pending.groupPosts.get(room) ?? new Set<string>()
+      for (const id of postIds) {
+        if (posts.size < 40 || posts.has(id)) {
+          posts.add(id)
+        } else {
+          pending.overflowRoomPosts ??= new Set()
+          pending.overflowRoomPosts.add(room)
+        }
+      }
+      pending.groupPosts.set(room, posts)
+    }
+    for (const room of scope.overflowRoomPosts ?? []) {
+      pending.overflowRoomPosts ??= new Set()
+      pending.overflowRoomPosts.add(room)
+    }
     // A change naming no room (no list, or an empty one) reaches every room.
     if (!scope.groupIds?.length || pending.groupIds === null) {
       pending.groupIds = null
@@ -179,25 +208,6 @@ export function addBotChange(pending: PendingBotChanges, scope: BotChangeScope):
       pending.groupIds ??= new Set()
       scope.groupIds.forEach((id) => pending.groupIds?.add(id))
     }
-    if (scope.groupPosts) {
-      pending.groupPosts ??= new Map()
-      for (const [groupId, postIds] of Object.entries(scope.groupPosts)) {
-        const posts = pending.groupPosts.get(groupId) ?? new Set<string>()
-        postIds.forEach((id) => posts.add(id))
-        pending.groupPosts.set(groupId, posts)
-      }
-    }
-    pending.roomPostsOnly =
-      pending.roomPostsOnly === undefined
-        ? scope.roomPostsOnly === true
-        : pending.roomPostsOnly && scope.roomPostsOnly === true
-    pending.scopedRoomPosts =
-      pending.scopedRoomPosts === undefined
-        ? scope.scopedRoomPosts === true
-        : pending.scopedRoomPosts && scope.scopedRoomPosts === true
-  }
-  if (kinds.some((kind) => kind !== 'groups')) {
-    pending.roomPostsOnly = false
   }
   for (const kind of kinds) {
     const bots = pending.kinds.get(kind)
@@ -236,9 +246,6 @@ export function botChangeNotice(pending: PendingBotChanges): BotChangeScope {
     return botIds ? { botIds } : {}
   }
   const groupIds = pending.kinds.has('groups') && pending.groupIds ? [...pending.groupIds] : null
-  const groupPosts =
-    pending.groupPosts &&
-    Object.fromEntries([...pending.groupPosts].map(([id, posts]) => [id, [...posts]]))
   const kinds = entries.map(([kind]) => kind).filter((kind) => kind !== ANY_KIND)
   const scoped = entries.flatMap(([kind, bots]) =>
     kind !== ANY_KIND && bots ? [[kind, [...bots]] as const] : []
@@ -258,10 +265,27 @@ export function botChangeNotice(pending: PendingBotChanges): BotChangeScope {
     ...(named.length > 0 ? { itemUids: Object.fromEntries(named) } : {}),
     ...(pending.kinds.has('workers') ? { namesItems: true as const } : {}),
     ...(groupIds ? { groupIds } : {}),
-    ...(groupPosts ? { groupPosts } : {}),
-    ...(pending.scopedRoomPosts ? { scopedRoomPosts: true as const } : {}),
-    ...(pending.roomPostsOnly ? { roomPostsOnly: true as const } : {})
+    ...(pending.groupPosts?.size
+      ? {
+          groupPosts: Object.fromEntries(
+            [...pending.groupPosts].map(([room, posts]) => [room, [...posts]])
+          )
+        }
+      : {}),
+    ...(pending.groupPosts?.size && !pending.unscopedRoomPosts
+      ? { scopedRoomPosts: true as const }
+      : {}),
+    ...(pending.overflowRoomPosts?.size
+      ? { overflowRoomPosts: [...pending.overflowRoomPosts] }
+      : {}),
+    ...(pending.kinds.size === 1 && pending.kinds.has('groups') && !pending.groupCatalogChanged
+      ? { roomPostsOnly: true as const }
+      : {})
   }
+}
+
+export function botGroupRoomNoticeKey(groupId: string, threadId?: string): string {
+  return JSON.stringify([groupId, threadId])
 }
 
 /** Whether an open room of `groupId` re-reads for this notice: a `groups` change (or one of any or an
@@ -285,12 +309,14 @@ export function botGroupRoomConcerned(scope: BotChangeScope | undefined, groupId
 /** The changed room posts for one open transcript; an unscoped notice also refreshes its page. */
 export function botGroupChangedPosts(
   scope: BotChangeScope | undefined,
-  groupId: string
-): { ids: string[]; recover: boolean } {
-  return {
-    ids: [...(scope?.groupPosts?.[groupId] ?? [])],
-    recover: scope?.scopedRoomPosts !== true
-  }
+  groupId: string,
+  threadId?: string
+): { ids: readonly string[]; recover: boolean } | null {
+  const key = botGroupRoomNoticeKey(groupId, threadId)
+  const posts = scope?.groupPosts?.[key] ?? scope?.groupPosts?.[groupId]
+  const recover =
+    !scope || (scope.overflowRoomPosts?.includes(key) ?? false) || !scope.scopedRoomPosts
+  return scope?.scopedRoomPosts && !posts && !recover ? null : { ids: posts ?? [], recover }
 }
 
 // Each notice's rooms as a set, built once however many open rooms ask.

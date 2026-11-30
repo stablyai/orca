@@ -126,6 +126,13 @@ it('persists an ended group turn before the provider close control', async () =>
       expect(store.message('post-1')!.turns[0]).toMatchObject({ end: 'finished', reply: null })
       expect(live.notices).toHaveLength(1)
     })
+    expect(live.notices[0]).toMatchObject({
+      kinds: ['groups'],
+      groupIds: ['group-1'],
+      groupPosts: { '["group-1",null]': ['post-1'] },
+      scopedRoomPosts: true,
+      roomPostsOnly: true
+    })
     expect(rig.closeSession).not.toHaveBeenCalled()
     const close = {
       sessionId,
