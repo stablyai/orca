@@ -194,6 +194,11 @@ export function createStartingWorkerDispatch(
     const inherited = [params.retryOf, params.followUpOf].map((earlier) =>
       earlier ? this.getDispatchContextById(earlier) : undefined
     )
+    const resolvedBotId = resolveInheritedBotId(this, params.botConcurrency?.botId, [
+      creatorDispatchId,
+      params.retryOf,
+      params.followUpOf
+    ])
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,
@@ -209,13 +214,31 @@ export function createStartingWorkerDispatch(
       forMessageId:
         params.forMessageId ?? inherited.find((row) => row?.for_message_id)?.for_message_id ?? null,
       chatLineage: params.chatLineage === true || inherited.some((row) => row?.chat_lineage === 1),
-      botId: resolveInheritedBotId(this, params.botConcurrency?.botId, [
-        creatorDispatchId,
-        params.retryOf,
-        params.followUpOf
-      ]),
+      botId: resolvedBotId,
       ...recordedCreatorIdentity(params.creator)
     })
+    if (replacesForInsert && resolvedBotId && params.botConcurrency?.resolveLegacyBotId) {
+      const replacedOwner = this.getDispatchContextById(replacesForInsert)
+      if (
+        replacedOwner &&
+        replacedOwner.bot_id === null &&
+        params.botConcurrency.resolveLegacyBotId({
+          runId: replacedOwner.run_id,
+          creatorDispatchId: replacedOwner.creator_dispatch_id,
+          creatorHandle: replacedOwner.creator_handle,
+          creatorOrcaSessionId: replacedOwner.creator_orca_session_id,
+          followUpOfDispatchId: replacedOwner.follow_up_of_dispatch_id,
+          retryOfDispatchId: replacedOwner.retry_of_dispatch_id
+        }) === resolvedBotId
+      ) {
+        // Tag a legacy untagged replaced owner only when verified to belong to the same Bot so
+        // SQL suppression and legacy attribution never double-count it or misattribute another
+        // Bot's or human's terminal.
+        this.db
+          .prepare(`UPDATE dispatch_contexts SET bot_id = ? WHERE id = ? AND bot_id IS NULL`)
+          .run(resolvedBotId, replacesForInsert)
+      }
+    }
     if (params.takesMailOf) {
       takeFollowUpMail(this, params.takesMailOf, id)
     }

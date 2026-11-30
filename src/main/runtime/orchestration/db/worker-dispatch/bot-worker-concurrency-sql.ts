@@ -21,7 +21,10 @@ const LOCAL_OCCUPYING_CTE_SQL = `
     WHERE r.ownership_state = 'owned'
       AND (
         (r.release_state = 'retained' AND r.retained_reason IN ('user_kept', 'user_requested'))
-        OR (r.user_retained_slot = 1 AND r.release_state IN ('requested', 'releasing', 'unknown'))
+        OR (
+          r.user_retained_slot = 1
+          AND r.release_state IN ('not_requested', 'requested', 'releasing', 'unknown')
+        )
       )
       AND NOT EXISTS (
         SELECT 1 FROM worker_dispatches rw
@@ -69,7 +72,9 @@ export const LOCAL_OCCUPYING_ALL_TAGGED_SQL = `
 
 // Matches REMOTE_LIVE (task_settled_here <> ABANDONED_HERE = 2): unanswered stops and kept-open
 // remote terminals keep occupying their slot until the paired server confirms release or the
-// attempt is abandoned here.
+// attempt is abandoned here. Keep the top-level OR predicate syntactically aligned with
+// idx_remote_dispatches_bot_id so SQLite uses the partial index, and suppress a settled kept-open
+// remote terminal while a durable reserved same-Bot follow-up hold is already accounting for it.
 const REMOTE_ACTIVE_PREDICATE_SQL = `
   rd.task_settled_here <> 2
   AND (
@@ -78,6 +83,23 @@ const REMOTE_ACTIVE_PREDICATE_SQL = `
     OR (
       rd.worker_state IS NOT NULL
       AND rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned')
+    )
+  )
+  AND NOT (
+    rd.terminal_retained = 1
+    AND NOT (
+      (rd.worker_state IS NULL AND rd.status IN ('pending', 'dispatched'))
+      OR (
+        rd.worker_state IS NOT NULL
+        AND rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned')
+      )
+    )
+    AND EXISTS (
+      SELECT 1 FROM remote_follow_up_holds h
+      WHERE h.conversation_id = rd.conversation_id
+        AND h.target_dispatch_id = rd.dispatch_id
+        AND h.state = 'reserved'
+        AND h.bot_id = rd.bot_id
     )
   )
 `
@@ -97,7 +119,10 @@ const remoteFollowUpHoldSql = (select: string, predicate: string): string => `
   JOIN remote_run_links l ON l.conversation_id = h.conversation_id AND l.state = 'open'
   WHERE ${predicate} AND h.state = 'reserved'`
 
-export const REMOTE_RESERVED_COUNT_BY_BOT_SQL = remoteReservedSql('COUNT(*) AS count', 'p.bot_id = ?')
+export const REMOTE_RESERVED_COUNT_BY_BOT_SQL = remoteReservedSql(
+  'COUNT(*) AS count',
+  'p.bot_id = ?'
+)
 export const REMOTE_RESERVED_COUNT_OUTSIDE_ENV_SQL = remoteReservedSql(
   'COUNT(*) AS count',
   'p.bot_id = ? AND p.environment_id <> ?'
@@ -111,6 +136,14 @@ export const REMOTE_ACTIVE_COUNT_BY_BOT_SQL = remoteActiveSql('COUNT(*) AS count
 export const REMOTE_ACTIVE_COUNT_OUTSIDE_ENV_SQL = remoteActiveSql(
   'COUNT(*) AS count',
   'rd.bot_id = ? AND rd.environment_id <> ?'
+)
+export const REMOTE_ACTIVE_BY_DISPATCH_AND_BOT_SQL = remoteActiveSql(
+  '1 AS matched',
+  'rd.dispatch_id = ? AND rd.bot_id = ?'
+)
+export const REMOTE_ACTIVE_BY_DISPATCH_OUTSIDE_ENV_SQL = remoteActiveSql(
+  '1 AS matched',
+  'rd.dispatch_id = ? AND rd.bot_id = ? AND rd.environment_id <> ?'
 )
 export const REMOTE_ACTIVE_ALL_TAGGED_SQL = remoteActiveSql('rd.bot_id', 'rd.bot_id IS NOT NULL')
 export const REMOTE_ACTIVE_LEGACY_SQL = remoteActiveSql(

@@ -14,6 +14,7 @@ import {
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
 import type { BotWorkerConcurrencyPolicy } from '../../db/worker-dispatch/bot-worker-concurrency'
+import { failedBeforeSending } from './remote-owned-answers'
 import {
   beginRemoteBotAllowanceSend,
   effectivePeerBotConcurrency,
@@ -134,7 +135,8 @@ export async function callRemoteOwnedServer(
         db,
         link.environment_id,
         botConcurrency.botId,
-        botConcurrency.limit ?? null
+        botConcurrency.limit ?? null,
+        botConcurrency.revision ?? 0
       )
     : undefined
   try {
@@ -163,7 +165,7 @@ export async function callRemoteOwnedServer(
         link.environment_id,
         botConcurrency.botId,
         allowanceToken,
-        true,
+        'confirmed',
         botConcurrency.revision
       )
     }
@@ -175,7 +177,7 @@ export async function callRemoteOwnedServer(
         link.environment_id,
         botConcurrency.botId,
         allowanceToken,
-        false,
+        failedBeforeSending(error) ? 'rejected' : 'ambiguous',
         botConcurrency.revision
       )
     }

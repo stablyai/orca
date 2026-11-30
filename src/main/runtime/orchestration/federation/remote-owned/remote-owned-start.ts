@@ -177,17 +177,21 @@ export async function startRemoteOwnedWorker(
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
-  const attribution = resolveStartBotAttribution(runtime, db, {
-    from: params.from,
-    callerSession: ctx.orchestrationCaller,
-    coordinator,
-    creatorDispatchId: helperCreator?.id,
-    retryOf: params.retryOf,
-    runId: run.id
-  })
-  if (attribution.botConcurrency?.limit !== undefined) {
-    await reconcileUnknownRemoteFollowUpHolds(runtime, attribution.botConcurrency.botId)
+  const resolveAttribution = () =>
+    resolveStartBotAttribution(runtime, db, {
+      from: params.from,
+      callerSession: ctx.orchestrationCaller,
+      coordinator,
+      creatorDispatchId: helperCreator?.id,
+      retryOf: params.retryOf,
+      runId: run.id
+    })
+  const initialAttribution = resolveAttribution()
+  if (initialAttribution.botConcurrency?.limit !== undefined) {
+    await reconcileUnknownRemoteFollowUpHolds(runtime, initialAttribution.botConcurrency.botId)
   }
+  // Re-read after the reconcile await so a concurrent Bot limit change is enforced at reservation.
+  const attribution = resolveAttribution()
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
     taskId,
@@ -210,13 +214,26 @@ export async function startRemoteOwnedWorker(
   const excludeEnv = { excludeEnvironmentId: server.environmentId }
   if (nothingSent && attribution.botConcurrency?.limit !== undefined) {
     try {
-      await shrinkOtherPeerAllowancesBeforeStart(runtime, attribution.botConcurrency.botId, excludeEnv)
+      await shrinkOtherPeerAllowancesBeforeStart(
+        runtime,
+        attribution.botConcurrency.botId,
+        excludeEnv
+      )
     } catch (shrinkError) {
-      releaseRemotePlacement(db, link.conversation_id, taskId, { createdByStart: !existingTask })
+      releaseRemotePlacement(db, taskId, forward.key, { createdByStart: !existingTask })
+      void syncRemoteBotConcurrencyAllowances(
+        runtime,
+        attribution.botConcurrency.botId,
+        excludeEnv
+      ).catch(() => undefined)
       throw shrinkError
     }
   }
-  void syncRemoteBotConcurrencyAllowances(runtime, attribution.botConcurrency?.botId, excludeEnv)
+  void syncRemoteBotConcurrencyAllowances(
+    runtime,
+    attribution.botConcurrency?.botId,
+    excludeEnv
+  ).catch(() => undefined)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
@@ -263,9 +280,20 @@ export async function startRemoteOwnedWorker(
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
     settleUnansweredStart(
-      runtime, link.conversation_id, taskId, forward.key, error, !existingTask, nothingSent, sendAttempt
+      runtime,
+      link.conversation_id,
+      taskId,
+      forward.key,
+      error,
+      !existingTask,
+      nothingSent,
+      sendAttempt
     )
-    void syncRemoteBotConcurrencyAllowances(runtime, attribution.botConcurrency?.botId, excludeEnv)
+    void syncRemoteBotConcurrencyAllowances(
+      runtime,
+      attribution.botConcurrency?.botId,
+      excludeEnv
+    ).catch(() => undefined)
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
   const started = StartedOnServer.safeParse(receipt)

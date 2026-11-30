@@ -14,6 +14,7 @@ import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placeme
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { resolveBotWorkerConcurrencyPolicy } from '../../../../../../bots/bot-worker-limit'
 import { resolveReuseExcludedDispatchId } from '../../../../../orchestration/db/worker-dispatch/bot-worker-reuse-slot'
+import { acquirePendingLocalBotSlot } from '../../../../../orchestration/federation/remote-owned/remote-bot-concurrency'
 import {
   shrinkOtherPeerAllowancesBeforeStart,
   syncRemoteBotConcurrencyAllowances
@@ -21,8 +22,41 @@ import {
 import { reconcileUnknownRemoteFollowUpHolds } from '../../../../../orchestration/federation/remote-owned/remote-bot-follow-up-admission'
 import type { WorkerEffect } from './placement/worker-placement-topology'
 
+function isOwnedBySameBot(
+  db: Parameters<typeof resolveBotWorkerConcurrencyPolicy>[1],
+  dispatchId: string | undefined,
+  policy: NonNullable<ReturnType<typeof resolveBotWorkerConcurrencyPolicy>>
+): boolean {
+  if (!dispatchId) {
+    return false
+  }
+  const owner = db.getDispatchContextById(dispatchId)
+  if (!owner) {
+    return false
+  }
+  if (owner.bot_id !== null) {
+    return owner.bot_id === policy.botId
+  }
+  return (
+    policy.resolveLegacyBotId?.({
+      runId: owner.run_id,
+      creatorDispatchId: owner.creator_dispatch_id,
+      creatorHandle: owner.creator_handle,
+      creatorOrcaSessionId: owner.creator_orca_session_id,
+      followUpOfDispatchId: owner.follow_up_of_dispatch_id,
+      retryOfDispatchId: owner.retry_of_dispatch_id
+    }) === policy.botId
+  )
+}
+
+export type PreparedLocalBotSlot = {
+  botId: string
+  releasePendingSlot: () => void
+}
+
 /**
- * Reconciles any unresolved remote follow-up holds and synchronously shrinks paired servers'
+ * Reconciles any unresolved remote follow-up holds, reserves an in-process pending local slot so
+ * concurrent starts/syncs do not widen peer allowances, and synchronously shrinks paired servers'
  * shared-quota allowances before admitting a local Bot worker.
  */
 export async function prepareLocalBotConcurrencyBeforeStart(
@@ -36,28 +70,50 @@ export async function prepareLocalBotConcurrencyBeforeStart(
     followUp
   }: Parameters<typeof startLocalWorker>[0],
   params: WorkerStartInput
-): Promise<void> {
+): Promise<PreparedLocalBotSlot | undefined> {
   const creator = resolveDispatchCreator(runtime, params.from, callerSession)
-  const policy = resolveBotWorkerConcurrencyPolicy(runtime, db, {
-    creator,
-    callerSession,
-    coordinator,
-    creatorDispatchId: helperCreator?.id,
-    followUpOf: followUp?.of,
-    retryOf: params.retryOf,
-    runId: existingTask?.run_id,
-    reuseTerminalHandle: followUp?.retainedChat ? undefined : params.terminal
-  })
-  if (!policy || policy.limit === undefined) {
-    return
+  const candidateRunId =
+    existingTask?.run_id ??
+    params.run ??
+    helperCreator?.run_id ??
+    (coordinator ? db.getCurrentRunForCoordinator(coordinator)?.id : undefined)
+  const resolvePolicy = () =>
+    resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      creator,
+      callerSession,
+      coordinator,
+      creatorDispatchId: helperCreator?.id,
+      followUpOf: followUp?.of,
+      retryOf: params.retryOf,
+      runId: candidateRunId,
+      reuseTerminalHandle: followUp?.retainedChat ? undefined : params.terminal
+    })
+  const initialPolicy = resolvePolicy()
+  if (!initialPolicy || initialPolicy.limit === undefined) {
+    return undefined
   }
-  await reconcileUnknownRemoteFollowUpHolds(runtime, policy.botId)
-  const reusesSlot =
-    Boolean(followUp?.retainedChat) ||
-    Boolean(policy.reuseTerminal && resolveReuseExcludedDispatchId(db, policy.reuseTerminal))
-  await shrinkOtherPeerAllowancesBeforeStart(runtime, policy.botId, {
-    pendingAdditionalSlots: reusesSlot ? 0 : 1
-  })
+  await reconcileUnknownRemoteFollowUpHolds(runtime, initialPolicy.botId)
+  const policy = resolvePolicy()
+  if (!policy || policy.limit === undefined) {
+    return undefined
+  }
+  const reusedDispatchId = followUp?.retainedChat
+    ? followUp.of
+    : policy.reuseTerminal
+      ? resolveReuseExcludedDispatchId(db, policy.reuseTerminal)
+      : undefined
+  if (isOwnedBySameBot(db, reusedDispatchId, policy)) {
+    return undefined
+  }
+  const releasePendingSlot = acquirePendingLocalBotSlot(db, policy.botId)
+  try {
+    await shrinkOtherPeerAllowancesBeforeStart(runtime, policy.botId)
+  } catch (error) {
+    releasePendingSlot()
+    void syncRemoteBotConcurrencyAllowances(runtime, policy.botId).catch(() => undefined)
+    throw error
+  }
+  return { botId: policy.botId, releasePendingSlot }
 }
 
 export function createLocalWorkerStartDispatch(
@@ -214,6 +270,5 @@ export function createLocalWorkerStartDispatch(
     ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
     ...(chatLineage ? { chatLineage } : {})
   })
-  void syncRemoteBotConcurrencyAllowances(runtime, started.dispatch.bot_id)
   return { run, started, retained, effects }
 }

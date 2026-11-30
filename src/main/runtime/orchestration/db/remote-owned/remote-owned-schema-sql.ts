@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS remote_follow_up_holds (
   request_key          TEXT,
   state                TEXT NOT NULL CHECK(state IN ('reserved', 'confirmed')),
   resolved_dispatch_id TEXT,
+  attempt_generation   INTEGER NOT NULL DEFAULT 0,
   created_at           TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at           TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -141,4 +142,9 @@ CREATE INDEX IF NOT EXISTS idx_remote_follow_up_holds_conversation
 CREATE INDEX IF NOT EXISTS idx_remote_follow_up_holds_target
   ON remote_follow_up_holds(conversation_id, target_dispatch_id)
   WHERE state = 'reserved';
+
+CREATE TABLE IF NOT EXISTS remote_bot_allowance_revisions (
+  bot_id        TEXT PRIMARY KEY,
+  last_revision INTEGER NOT NULL
+);
 `

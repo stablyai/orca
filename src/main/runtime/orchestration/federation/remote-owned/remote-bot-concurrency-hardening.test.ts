@@ -8,7 +8,11 @@ import { RemoteOwnedWorkerState } from '../../../../../shared/orchestration/remo
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext, RpcMethod, RpcRequest } from '../../../rpc/core'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { recordRemoteDispatchState } from '../../db/remote-owned/remote-dispatch-records'
+import {
+  getRemoteDispatch,
+  recordRemoteDispatchState
+} from '../../db/remote-owned/remote-dispatch-records'
+import { listReconcilableRemoteFollowUpHolds } from '../../db/remote-owned/remote-follow-up-holds'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
 import { openRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
@@ -16,8 +20,11 @@ import {
   BOT_WORKER_LIMIT_REACHED_CODE,
   countOccupiedBotWorkerSlots
 } from '../../db/worker-dispatch/bot-worker-concurrency'
+import { OrchestrationError } from '../../orchestration-error'
 import {
+  acquirePendingLocalBotSlot,
   effectivePeerBotConcurrency,
+  nextRemoteBotAllowanceRevision,
   resolveBotConcurrencyPolicyById
 } from './remote-bot-concurrency'
 import {
@@ -205,7 +212,12 @@ describe('remote Bot concurrency hardening', () => {
       }
       return Promise.resolve({ workers: [] })
     })
-    const runtime = makeRuntime(db, [makeBot({ maxConcurrentWorkers: 1 })], { 'env-b': serverB }, callServer)
+    const runtime = makeRuntime(
+      db,
+      [makeBot({ maxConcurrentWorkers: 1 })],
+      { 'env-b': serverB },
+      callServer
+    )
     const params = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_b1', message: 'follow up' }
 
     // First send succeeds and fills the Bot's only slot (1/1).
@@ -258,7 +270,12 @@ describe('remote Bot concurrency hardening', () => {
       }
       return Promise.reject(new Error('Request timed out'))
     })
-    const runtime1 = makeRuntime(db, [makeBot({ maxConcurrentWorkers: 1 })], { 'env-b': serverB }, timeoutCall)
+    const runtime1 = makeRuntime(
+      db,
+      [makeBot({ maxConcurrentWorkers: 1 })],
+      { 'env-b': serverB },
+      timeoutCall
+    )
     const params = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_b1', message: 'follow up' }
     await expect(routeSend(runtime1, 'rpc-timeout', params, 'lost-key-1')).rejects.toThrow()
     expect(firstForwardKey).not.toBe('')
@@ -355,6 +372,11 @@ describe('remote Bot concurrency hardening', () => {
       },
       { name: serverB.name, notify: () => {} }
     )
+    expect(listReconcilableRemoteFollowUpHolds(reopened, 'bot-alpha')).toHaveLength(0)
+    expect(getRemoteDispatch(reopened, 'ctx_b3')).toMatchObject({
+      dispatch_id: 'ctx_b3',
+      bot_id: 'bot-alpha'
+    })
     expect(countOccupiedBotWorkerSlots(reopened, { botId: 'bot-alpha' })).toBe(1)
   })
 
@@ -477,5 +499,370 @@ describe('remote Bot concurrency hardening', () => {
     const resource = db.getWorkerTerminalResourceByOwner(started.dispatch.id)!
     db.settleWorkerTerminalRelease(resource.id, started.dispatch.id)
     expect(readLatestState()?.terminalRetained).toBe(false)
+  })
+
+  it('transfers a kept-open remote worker slot to its follow-up at limit 1 while blocking concurrent second follow-ups', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'kept-open remote follow-up',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({ id: 'bot-alpha', maxConcurrentWorkers: 1 })
+
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_keep_1',
+      requestKey: 'req_keep_1',
+      dispatchId: 'ctx_keep_1',
+      botId: 'bot-alpha',
+      settled: true
+    })
+    recordRemoteDispatchState(db, 'ctx_keep_1', {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: 'codex',
+      terminal_retained: 1
+    })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+
+    let releaseFirstSend!: (value: unknown) => void
+    let markFirstSent!: () => void
+    const firstSent = new Promise<void>((resolve) => {
+      markFirstSent = resolve
+    })
+    let calls = 0
+    let observedAllowance: number | null | undefined
+    const callServer = vi
+      .fn<CallServerFn>()
+      .mockImplementation(async (_envId, method, _p, _t, meta) => {
+        if (method === 'orchestration.requestShow') {
+          return { state: 'absent' }
+        }
+        calls += 1
+        observedAllowance = meta?.orchestrationPeerRun?.botConcurrency?.limit
+        markFirstSent()
+        return await new Promise((resolve) => {
+          releaseFirstSend = resolve
+        })
+      })
+    const runtime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+
+    const firstFollowUp = routeSend(
+      runtime,
+      'req-keep-1',
+      { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_keep_1', message: 'follow up 1' },
+      'follow-up-keep-1'
+    )
+    await firstSent
+
+    // Follow-up #1 was admitted at limit=1, handed limit=1 to Server B, and keeps total occupied at 1.
+    expect(calls).toBe(1)
+    expect(observedAllowance).toBe(1)
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+
+    // A concurrent follow-up targeting the same kept-open worker cannot claim the transfer a second time.
+    await expect(
+      routeSend(
+        runtime,
+        'req-keep-2',
+        { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_keep_1', message: 'follow up 2' },
+        'follow-up-keep-2'
+      )
+    ).rejects.toMatchObject({
+      code: BOT_WORKER_LIMIT_REACHED_CODE
+    })
+    expect(calls).toBe(1)
+
+    releaseFirstSend({ dispatchId: 'ctx_keep_2', taskId: 'task_keep_2' })
+    await expect(firstFollowUp).resolves.toEqual({
+      handled: true,
+      result: { dispatchId: 'ctx_keep_2', taskId: 'task_keep_2' }
+    })
+
+    // Confirmed handoff clears the old retained flag and keeps total occupied at 1.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selected column matches projected shape.
+    const oldRow = db.db
+      .prepare('SELECT terminal_retained FROM remote_dispatches WHERE dispatch_id = ?')
+      .get('ctx_keep_1') as { terminal_retained: number }
+    expect(oldRow.terminal_retained).toBe(0)
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+  })
+
+  it('blocks local starts after restart when an open peer has an unknown allowance and is unreachable even at higher limits', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'post-restart unknown peer allowance',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({ id: 'bot-alpha', maxConcurrentWorkers: 5 })
+
+    // Seed a settled (released) remote dispatch so Server B has an open link attributed to bot-alpha
+    // with 0 occupied workers on Server B, and a fresh DB instance has no known granted allowance.
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_done_b',
+      requestKey: 'req_done_b',
+      dispatchId: 'ctx_done_b',
+      botId: 'bot-alpha',
+      settled: true
+    })
+
+    // Unreachable Server B with unknown prior allowance must block local start even when limit = 5,
+    // and report persisted occupiedSlots (0) rather than occupied + pending.
+    const offlineCall = vi
+      .fn<CallServerFn>()
+      .mockRejectedValue(new OrchestrationError('peer_unreachable', 'offline'))
+    const offlineRuntime = makeRuntime(db, [bot], { 'env-b': serverB }, offlineCall)
+    await expect(
+      shrinkOtherPeerAllowancesBeforeStart(offlineRuntime, 'bot-alpha', {
+        pendingAdditionalSlots: 1
+      })
+    ).rejects.toMatchObject({
+      code: BOT_WORKER_LIMIT_REACHED_CODE,
+      data: expect.objectContaining({ occupiedSlots: 0 })
+    })
+
+    // Once Server B is reachable and confirms its shrunk allowance, the local start proceeds.
+    const onlineLimits: (number | null | undefined)[] = []
+    const onlineCall = vi
+      .fn<CallServerFn>()
+      .mockImplementation(async (_envId, _m, _p, _t, meta) => {
+        onlineLimits.push(meta?.orchestrationPeerRun?.botConcurrency?.limit)
+        return { workers: [] }
+      })
+    const onlineRuntime = makeRuntime(db, [bot], { 'env-b': serverB }, onlineCall)
+    await expect(
+      shrinkOtherPeerAllowancesBeforeStart(onlineRuntime, 'bot-alpha', {
+        pendingAdditionalSlots: 1
+      })
+    ).resolves.toBeUndefined()
+    expect(onlineLimits).toEqual([4])
+  })
+
+  it('persists monotonic Bot allowance revisions across restarts and backward clock jumps', () => {
+    const { db, path } = openDb()
+    const nowSpy = vi.spyOn(Date, 'now')
+    try {
+      nowSpy.mockReturnValue(2_000_000_000_000)
+      const rev1 = nextRemoteBotAllowanceRevision(db, 'bot-alpha')
+      expect(rev1).toBe(2_000_000_000_000)
+      db.close()
+
+      // Simulate restart with wall clock jumping backward.
+      nowSpy.mockReturnValue(1_000_000_000_000)
+      const { db: reopened } = openDb(path)
+      const rev2 = nextRemoteBotAllowanceRevision(reopened, 'bot-alpha')
+      const rev3 = nextRemoteBotAllowanceRevision(reopened, 'bot-alpha')
+      expect(rev2).toBe(rev1 + 1)
+      expect(rev3).toBe(rev2 + 1)
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
+  it('keeps an ambiguous timed-out allowance expansion conservatively granted until a higher revision confirms', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'ambiguous allowance expansion',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({ id: 'bot-alpha', maxConcurrentWorkers: 1 })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_amb_b',
+      requestKey: 'req_amb_b',
+      dispatchId: 'ctx_amb_b',
+      botId: 'bot-alpha',
+      settled: true
+    })
+
+    // Step 1: Confirm allowance 0 on Server B (with 1 pending local slot).
+    const confirmZero = vi.fn<CallServerFn>().mockResolvedValue({ workers: [] })
+    const runtimeConfirm = makeRuntime(db, [bot], { 'env-b': serverB }, confirmZero)
+    await shrinkOtherPeerAllowancesBeforeStart(runtimeConfirm, 'bot-alpha', {
+      pendingAdditionalSlots: 1
+    })
+    expect(confirmZero).toHaveBeenCalledTimes(1)
+
+    // Step 2: Sync attempts to expand Server B back to 1, but the RPC times out (ambiguous).
+    const timeoutCall = vi
+      .fn<CallServerFn>()
+      .mockRejectedValue(new OrchestrationError('remote_timeout', 'timed out after send'))
+    const runtimeTimeout = makeRuntime(db, [bot], { 'env-b': serverB }, timeoutCall)
+    await syncRemoteBotConcurrencyAllowances(runtimeTimeout, 'bot-alpha')
+    expect(timeoutCall).toHaveBeenCalledTimes(1)
+
+    // Step 3: Next local start must NOT treat Server B as safely at 0; unreachable shrink fails closed.
+    const offlineCall = vi
+      .fn<CallServerFn>()
+      .mockRejectedValue(new OrchestrationError('peer_unreachable', 'offline'))
+    const runtimeOffline = makeRuntime(db, [bot], { 'env-b': serverB }, offlineCall)
+    await expect(
+      shrinkOtherPeerAllowancesBeforeStart(runtimeOffline, 'bot-alpha', {
+        pendingAdditionalSlots: 1
+      })
+    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+  })
+
+  it('keeps peer allowance shrunk across concurrent syncs while a pending local slot is held', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'pending local slot vs concurrent sync',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({ id: 'bot-alpha', maxConcurrentWorkers: 1 })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_pend_b',
+      requestKey: 'req_pend_b',
+      dispatchId: 'ctx_pend_b',
+      botId: 'bot-alpha',
+      settled: true
+    })
+
+    const sentLimits: (number | null | undefined)[] = []
+    let releaseFirstRpc!: () => void
+    let markFirstRpc!: () => void
+    const firstRpcStarted = new Promise<void>((resolve) => {
+      markFirstRpc = resolve
+    })
+    const callServer = vi
+      .fn<CallServerFn>()
+      .mockImplementation(async (_envId, _m, _p, _t, meta) => {
+        sentLimits.push(meta?.orchestrationPeerRun?.botConcurrency?.limit)
+        if (sentLimits.length === 1) {
+          markFirstRpc()
+          await new Promise<void>((resolve) => {
+            releaseFirstRpc = resolve
+          })
+        }
+        return { workers: [] }
+      })
+    const runtime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+
+    const releaseLocalSlot = acquirePendingLocalBotSlot(db, 'bot-alpha')
+    const shrinkPromise = shrinkOtherPeerAllowancesBeforeStart(runtime, 'bot-alpha')
+    await firstRpcStarted
+    // Concurrent background sync joins the active sync slot while local start is still pending.
+    const backgroundSync = syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha', { force: true })
+    releaseFirstRpc()
+    await Promise.all([shrinkPromise, backgroundSync])
+    // Every RPC sent while the local slot is pending must keep Server B at allowance 0.
+    expect(sentLimits.every((limit) => limit === 0)).toBe(true)
+    releaseLocalSlot()
+  })
+
+  it('prevents a shared-key retry failure or stale reconciliation probe from deleting an active hold', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'shared request key hold races',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({ id: 'bot-alpha', maxConcurrentWorkers: 1 })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_race_1',
+      requestKey: 'req_race_1',
+      dispatchId: 'ctx_race_1',
+      botId: 'bot-alpha',
+      settled: true
+    })
+
+    let releaseCallA!: () => void
+    let markCallASent!: () => void
+    const callASent = new Promise<void>((resolve) => {
+      markCallASent = resolve
+    })
+    let callNum = 0
+    const callServer = vi.fn<CallServerFn>().mockImplementation(async () => {
+      callNum += 1
+      if (callNum === 1) {
+        markCallASent()
+        await new Promise<void>((resolve) => {
+          releaseCallA = resolve
+        })
+        throw new Error('answer lost')
+      }
+      // Concurrent Call B gets a definite-no-effect rejection from the server.
+      throw new OrchestrationError('not_sent', 'never sent', { effectsApplied: false })
+    })
+    const runtime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+
+    const callA = routeSend(
+      runtime,
+      'req-a',
+      { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_race_1', message: 'follow up' },
+      'shared-key-1'
+    )
+    await callASent
+    await expect(
+      routeSend(
+        runtime,
+        'req-b',
+        { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_race_1', message: 'follow up' },
+        'shared-key-1'
+      )
+    ).rejects.toThrow('never sent')
+    // Call B's definite-no-effect failure must NOT delete the shared hold while Call A is in flight.
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+
+    releaseCallA()
+    await expect(callA).rejects.toThrow('answer lost')
+    // Call A ended ambiguously, so the hold stays persisted.
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+
+    // Now simulate reconciliation probing 'absent' while a same-key retry reuses the hold mid-probe.
+    let releaseProbe!: (value: unknown) => void
+    let markProbeStarted!: () => void
+    const probeStarted = new Promise<void>((resolve) => {
+      markProbeStarted = resolve
+    })
+    const reconcileCall = vi.fn<CallServerFn>().mockImplementation(async (_envId, method) => {
+      if (method === 'orchestration.requestShow') {
+        markProbeStarted()
+        return await new Promise((resolve) => {
+          releaseProbe = resolve
+        })
+      }
+      throw new Error('retry also timed out')
+    })
+    const reconcileRuntime = makeRuntime(db, [bot], { 'env-b': serverB }, reconcileCall)
+
+    const reconcilePromise = reconcileUnknownRemoteFollowUpHolds(reconcileRuntime, 'bot-alpha')
+    await probeStarted
+    // Same-key retry reuses the hold and bumps attempt_generation before probe returns 'absent'.
+    await expect(
+      routeSend(
+        reconcileRuntime,
+        'req-c',
+        { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_race_1', message: 'follow up' },
+        'shared-key-1'
+      )
+    ).rejects.toThrow('retry also timed out')
+    releaseProbe({ state: 'absent' })
+    await expect(reconcilePromise).resolves.toBe(0)
+    // Stale 'absent' probe did NOT delete the hold reused by the newer retry!
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
   })
 })

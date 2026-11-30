@@ -77,7 +77,16 @@ export function admitPeerRun(
       existing?.bot_worker_limit_revision ?? 0,
       latestForBot?.bot_worker_limit_revision ?? 0
     )
-    const staleRevision = incomingRevision !== undefined && incomingRevision < highestRevision
+    const hasExplicitLimit = botConcurrency !== undefined && botConcurrency.limit !== undefined
+    const hasExistingLimit =
+      (existing?.bot_worker_limit !== null && existing?.bot_worker_limit !== undefined) ||
+      (latestForBot?.bot_worker_limit !== null && latestForBot?.bot_worker_limit !== undefined)
+    // Require a revision whenever updating an existing/versioned Bot allowance limit so an
+    // unversioned or replayed frame can never overwrite a newer allowance.
+    const staleRevision =
+      incomingRevision !== undefined
+        ? incomingRevision < highestRevision
+        : hasExplicitLimit && (highestRevision > 0 || hasExistingLimit)
     const nextRevision = staleRevision
       ? highestRevision
       : Math.max(incomingRevision ?? 0, highestRevision)

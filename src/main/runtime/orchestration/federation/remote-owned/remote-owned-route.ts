@@ -319,7 +319,11 @@ function seedNamedDispatches(
   runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
     const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
     if (open) {
-      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
+      adoptRemoteAttempt(db, open, {
+        ...seen,
+        earlierDispatchId: subject.dispatchId,
+        replacesEarlierDispatch: true
+      })
     }
     confirmFollowUpInTx?.(db, answer)
   })

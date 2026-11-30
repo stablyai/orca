@@ -299,7 +299,9 @@ export class PeerMailRelay {
         notify: (handle, type) => this.runtime.notifyMessageArrived(handle, type),
         deletedChat: deletedCoordinatorChat,
         onWorkerStateImported: (botId) => {
-          void syncRemoteBotConcurrencyAllowances(this.runtime, botId)
+          void syncRemoteBotConcurrencyAllowances(this.runtime, botId).catch((error: unknown) => {
+            console.warn(`[orchestration] Bot allowance sync for ${botId} failed:`, error)
+          })
         }
       })
     }

@@ -59,7 +59,10 @@ SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS pee
         AND tr.ownership_state = 'owned'
         AND (
           (tr.release_state = 'retained' AND tr.retained_reason IN ('user_kept', 'user_requested'))
-          OR (tr.user_retained_slot = 1 AND tr.release_state IN ('requested', 'releasing', 'unknown'))
+          OR (
+            tr.user_retained_slot = 1
+            AND tr.release_state IN ('not_requested', 'requested', 'releasing', 'unknown')
+          )
         )
     ) THEN json('true') ELSE json('false') END
   ) AS dispatch_json,

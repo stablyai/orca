@@ -245,10 +245,29 @@ export function recordRemoteStart(
 export function adoptRemoteAttempt(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  attempt: RemoteDispatchIdentity
+  attempt: RemoteDispatchIdentity & { replacesEarlierDispatch?: boolean }
 ): RemoteDispatchRow {
   const known = getRemoteDispatch(db, attempt.dispatchId)
   const record = ensureRemoteDispatchRecord(db, link, attempt)
+  if (
+    attempt.replacesEarlierDispatch &&
+    attempt.earlierDispatchId &&
+    attempt.earlierDispatchId !== record.dispatch_id
+  ) {
+    // A follow-up confirmed for a settled kept-open worker either reused or closed its terminal on
+    // the server, so clear the old row's retained flag immediately to avoid double-counting before
+    // the next peer-state pull arrives.
+    db.db
+      .prepare(
+        `UPDATE remote_dispatches
+         SET terminal_retained = 0
+         WHERE conversation_id = ?
+           AND dispatch_id = ?
+           AND terminal_retained = 1
+           AND worker_state IN ('succeeded', 'failed', 'stopped', 'abandoned')`
+      )
+      .run(link.conversation_id, attempt.earlierDispatchId)
+  }
   const placement = getRemotePlacement(db, attempt.taskId)
   if (
     placement?.conversation_id !== link.conversation_id ||

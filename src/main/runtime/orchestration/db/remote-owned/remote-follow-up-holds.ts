@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import { getRemoteDispatch, isRemoteDispatchActive } from './remote-dispatch-records'
 
 export type RemoteFollowUpHoldRow = {
   hold_id: string
@@ -12,23 +13,59 @@ export type RemoteFollowUpHoldRow = {
   request_key: string | null
   state: 'reserved' | 'confirmed'
   resolved_dispatch_id: string | null
+  attempt_generation: number
   created_at: string
   updated_at: string
 }
 
 export type ReserveRemoteFollowUpHoldResult =
-  | { kind: 'reserved'; hold: RemoteFollowUpHoldRow }
-  | { kind: 'reused'; hold: RemoteFollowUpHoldRow }
-  | { kind: 'replay'; hold: RemoteFollowUpHoldRow }
+  | { kind: 'reserved'; hold: RemoteFollowUpHoldRow; reusesRetainedSlot: boolean }
+  | { kind: 'reused'; hold: RemoteFollowUpHoldRow; reusesRetainedSlot: false }
+  | { kind: 'replay'; hold: RemoteFollowUpHoldRow; reusesRetainedSlot: false }
 
-const inFlightHoldIds = new Set<string>()
-
-export function markRemoteFollowUpHoldInFlight(holdId: string): void {
-  inFlightHoldIds.add(holdId)
+type InFlightHoldTracker = {
+  activeAttempts: number
+  hasAmbiguousAttempt: boolean
 }
 
-export function unmarkRemoteFollowUpHoldInFlight(holdId: string): void {
-  inFlightHoldIds.delete(holdId)
+const inFlightHolds = new Map<string, InFlightHoldTracker>()
+
+export function beginRemoteFollowUpHoldAttempt(holdId: string): void {
+  const existing = inFlightHolds.get(holdId)
+  if (existing) {
+    existing.activeAttempts += 1
+    return
+  }
+  inFlightHolds.set(holdId, { activeAttempts: 1, hasAmbiguousAttempt: false })
+}
+
+export function finishRemoteFollowUpHoldAttempt(
+  db: OrchestrationDb,
+  holdId: string,
+  outcome: 'confirmed' | 'definite_no_effect' | 'ambiguous'
+): void {
+  if (outcome === 'confirmed') {
+    inFlightHolds.delete(holdId)
+    return
+  }
+  const tracker = inFlightHolds.get(holdId)
+  if (!tracker) {
+    if (outcome === 'definite_no_effect') {
+      deleteReservedRemoteFollowUpHold(db, holdId)
+    }
+    return
+  }
+  if (outcome === 'ambiguous') {
+    tracker.hasAmbiguousAttempt = true
+  }
+  tracker.activeAttempts = Math.max(0, tracker.activeAttempts - 1)
+  if (tracker.activeAttempts === 0) {
+    const canDelete = outcome === 'definite_no_effect' && !tracker.hasAmbiguousAttempt
+    inFlightHolds.delete(holdId)
+    if (canDelete) {
+      deleteReservedRemoteFollowUpHold(db, holdId)
+    }
+  }
 }
 
 export function getRemoteFollowUpHoldByRequest(
@@ -45,9 +82,37 @@ export function getRemoteFollowUpHoldByRequest(
     .get(conversationId, requestKey) as RemoteFollowUpHoldRow | undefined
 }
 
+function isTransferableRetainedRemoteDispatch(
+  db: OrchestrationDb,
+  params: { conversationId: string; targetDispatchId: string; botId: string }
+): boolean {
+  const record = getRemoteDispatch(db, params.targetDispatchId)
+  if (
+    !record ||
+    record.conversation_id !== params.conversationId ||
+    record.task_settled_here === 2 ||
+    isRemoteDispatchActive(record) ||
+    record.terminal_retained !== 1 ||
+    record.bot_id !== params.botId
+  ) {
+    return false
+  }
+  const existingHold = db.db
+    .prepare(
+      `SELECT 1 FROM remote_follow_up_holds
+       WHERE conversation_id = ? AND target_dispatch_id = ? AND state = 'reserved'
+       LIMIT 1`
+    )
+    .get(params.conversationId, params.targetDispatchId)
+  return existingHold === undefined
+}
+
 /**
  * Atomically checks for an existing hold/tombstone for `requestKey`, or enforces Bot capacity and
  * inserts a durable `'reserved'` hold so lost-answer follow-ups survive timeouts and restarts.
+ * When targeting a settled kept-open remote worker (`terminal_retained = 1`) for the same Bot with
+ * no other reserved follow-up hold in flight, verifies and accounts for transferring that slot
+ * instead of demanding an extra slot.
  */
 export function reserveRemoteFollowUpHold(
   db: OrchestrationDb,
@@ -58,19 +123,40 @@ export function reserveRemoteFollowUpHold(
     targetDispatchId: string
     botId: string
     requestKey: string | null
-    assertCapacity: () => void
+    assertCapacity: (options: { excludeRemoteDispatchId?: string }) => void
   }
 ): ReserveRemoteFollowUpHoldResult {
   return runLifecycleWriteTransaction(db.db, 'reserve_remote_follow_up_hold', () => {
     if (params.requestKey !== null) {
       const existing = getRemoteFollowUpHoldByRequest(db, params.conversationId, params.requestKey)
       if (existing) {
-        return existing.state === 'confirmed'
-          ? { kind: 'replay', hold: existing }
-          : { kind: 'reused', hold: existing }
+        if (existing.state === 'confirmed') {
+          return { kind: 'replay', hold: existing, reusesRetainedSlot: false }
+        }
+        // Bump attempt_generation so any concurrent reconciliation probe that observed the prior
+        // generation cannot delete this hold after a same-key retry reuses it.
+        db.db
+          .prepare(
+            `UPDATE remote_follow_up_holds
+             SET attempt_generation = attempt_generation + 1, updated_at = datetime('now')
+             WHERE hold_id = ? AND state = 'reserved'`
+          )
+          .run(existing.hold_id)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: row exists by hold_id.
+        const refreshed = db.db
+          .prepare('SELECT * FROM remote_follow_up_holds WHERE hold_id = ?')
+          .get(existing.hold_id) as RemoteFollowUpHoldRow
+        return { kind: 'reused', hold: refreshed, reusesRetainedSlot: false }
       }
     }
-    params.assertCapacity()
+    const reusesRetainedSlot = isTransferableRetainedRemoteDispatch(db, {
+      conversationId: params.conversationId,
+      targetDispatchId: params.targetDispatchId,
+      botId: params.botId
+    })
+    params.assertCapacity({
+      excludeRemoteDispatchId: reusesRetainedSlot ? params.targetDispatchId : undefined
+    })
     const holdId = `rfuh_${randomUUID()}`
     db.db
       .prepare(
@@ -92,7 +178,7 @@ export function reserveRemoteFollowUpHold(
     const inserted = db.db
       .prepare('SELECT * FROM remote_follow_up_holds WHERE hold_id = ?')
       .get(holdId) as RemoteFollowUpHoldRow
-    return { kind: 'reserved', hold: inserted }
+    return { kind: 'reserved', hold: inserted, reusesRetainedSlot }
   })
 }
 
@@ -120,6 +206,23 @@ export function deleteReservedRemoteFollowUpHold(db: OrchestrationDb, holdId: st
   db.db
     .prepare(`DELETE FROM remote_follow_up_holds WHERE hold_id = ? AND state = 'reserved'`)
     .run(holdId)
+}
+
+export function deleteReservedRemoteFollowUpHoldIfUnchanged(
+  db: OrchestrationDb,
+  holdId: string,
+  expectedGeneration: number
+): boolean {
+  if (inFlightHolds.has(holdId)) {
+    return false
+  }
+  const result = db.db
+    .prepare(
+      `DELETE FROM remote_follow_up_holds
+       WHERE hold_id = ? AND state = 'reserved' AND attempt_generation = ?`
+    )
+    .run(holdId, expectedGeneration)
+  return Number(result.changes) > 0
 }
 
 /**
@@ -171,5 +274,5 @@ export function listReconcilableRemoteFollowUpHolds(
        ORDER BY h.created_at ASC, h.rowid ASC`
     )
     .all(botId) as RemoteFollowUpHoldRow[]
-  return rows.filter((row) => !inFlightHoldIds.has(row.hold_id))
+  return rows.filter((row) => !inFlightHolds.has(row.hold_id))
 }

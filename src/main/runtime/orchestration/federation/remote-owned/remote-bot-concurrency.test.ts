@@ -208,7 +208,12 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
     })
 
     const callServer = vi.fn<CallServerFn>()
-    const runtime = makeRuntime(db, [makeBot({ maxConcurrentWorkers: 1 })], { 'env-b': serverB }, callServer)
+    const runtime = makeRuntime(
+      db,
+      [makeBot({ maxConcurrentWorkers: 1 })],
+      { 'env-b': serverB },
+      callServer
+    )
     const params = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_r1', message: 'follow up' }
 
     await expect(routeSend(runtime, 'rpc-1', params)).rejects.toMatchObject({
@@ -232,7 +237,12 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
     })
 
     const callServer = vi.fn<CallServerFn>().mockResolvedValue({ delivered: true })
-    const runtime = makeRuntime(db, [makeBot({ maxConcurrentWorkers: 1 })], { 'env-b': serverB }, callServer)
+    const runtime = makeRuntime(
+      db,
+      [makeBot({ maxConcurrentWorkers: 1 })],
+      { 'env-b': serverB },
+      callServer
+    )
     const params = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_r1', message: 'status check' }
 
     const routed = await routeSend(runtime, 'rpc-2', params)
@@ -289,7 +299,14 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
     const firstPromise = routeSend(runtime, 'rpc-b', firstParams)
 
     // Wait until Server B's orchestration.send is in flight with its durable hold active.
-    await firstSent
+    await Promise.race([
+      firstSent,
+      firstPromise.then((res) => {
+        throw new Error(
+          `Expected first follow-up to stay in flight, settled with ${JSON.stringify(res)}`
+        )
+      })
+    ])
 
     const secondParams = { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_rc', message: 'follow up C' }
     await expect(routeSend(runtime, 'rpc-c', secondParams)).rejects.toMatchObject({
@@ -352,6 +369,9 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
     // Sync sends limit: 0 (with a monotonic revision) to both Server B and Server C.
     await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha')
     expect(callServer).toHaveBeenCalledTimes(2)
+    const firstCallB = callServer.mock.calls.find(([envId]) => envId === 'env-b')
+    const firstRevisionB = firstCallB?.[4]?.orchestrationPeerRun?.botConcurrency?.revision
+    expect(typeof firstRevisionB).toBe('number')
     expect(callServer).toHaveBeenCalledWith(
       'env-b',
       'orchestration.workerList',
@@ -363,7 +383,7 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
             botId: 'bot-alpha',
             botLabel: 'Alpha Bot',
             limit: 0,
-            revision: expect.any(Number)
+            revision: firstRevisionB
           })
         })
       }),
@@ -375,7 +395,7 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
     await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha')
     expect(callServer).not.toHaveBeenCalled()
 
-    // Settling local1 raises each server's remaining allowance from 0 -> 1 and triggers a sync.
+    // Settling local1 raises each server's allowance from 0 -> 1 (1 active on B + 1 active on C = 2).
     db.markWorkerDispatchReady(local1.dispatch.id)
     db.settleWorkerReport({
       taskId: local1.task.id,
@@ -383,24 +403,30 @@ describe('remote Bot concurrency enforcement and cross-host allowance propagatio
       outcome: 'succeeded',
       result: 'done'
     })
-    await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha', { excludeEnvironmentId: 'env-c' })
-    expect(callServer).toHaveBeenCalledTimes(1)
-    expect(callServer).toHaveBeenCalledWith(
-      'env-b',
-      'orchestration.workerList',
-      { limit: 1 },
-      5_000,
-      expect.objectContaining({
-        orchestrationPeerRun: expect.objectContaining({
-          botConcurrency: expect.objectContaining({
-            botId: 'bot-alpha',
-            botLabel: 'Alpha Bot',
-            limit: 1,
-            revision: expect.any(Number)
+    await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha')
+    expect(callServer).toHaveBeenCalledTimes(2)
+    const secondCallB = callServer.mock.calls.find(([envId]) => envId === 'env-b')
+    const secondRevisionB = secondCallB?.[4]?.orchestrationPeerRun?.botConcurrency?.revision
+    expect(typeof secondRevisionB).toBe('number')
+    expect(secondRevisionB).toBeGreaterThan(firstRevisionB!)
+    for (const envId of ['env-b', 'env-c'] as const) {
+      expect(callServer).toHaveBeenCalledWith(
+        envId,
+        'orchestration.workerList',
+        { limit: 1 },
+        5_000,
+        expect.objectContaining({
+          orchestrationPeerRun: expect.objectContaining({
+            botConcurrency: expect.objectContaining({
+              botId: 'bot-alpha',
+              botLabel: 'Alpha Bot',
+              limit: 1,
+              revision: expect.any(Number)
+            })
           })
-        })
-      }),
-      expect.any(Object)
-    )
+        }),
+        expect.any(Object)
+      )
+    }
   })
 })

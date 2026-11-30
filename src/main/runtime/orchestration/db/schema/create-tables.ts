@@ -55,7 +55,8 @@ export function createTables(this: OrchestrationDb): void {
     ['peer_runs', 'bot_id', 'TEXT'],
     ['peer_runs', 'bot_label', 'TEXT'],
     ['peer_runs', 'bot_worker_limit', 'INTEGER'],
-    ['peer_runs', 'bot_worker_limit_revision', 'INTEGER NOT NULL DEFAULT 0']
+    ['peer_runs', 'bot_worker_limit_revision', 'INTEGER NOT NULL DEFAULT 0'],
+    ['remote_follow_up_holds', 'attempt_generation', 'INTEGER NOT NULL DEFAULT 0']
   ] as const) {
     if (!this.hasColumn(table, column)) {
       this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)

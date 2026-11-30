@@ -5,6 +5,8 @@ import {
   LOCAL_OCCUPYING_BY_BOT_SQL,
   LOCAL_OCCUPYING_LEGACY_SQL,
   REMOTE_ACTIVE_ALL_TAGGED_SQL,
+  REMOTE_ACTIVE_BY_DISPATCH_AND_BOT_SQL,
+  REMOTE_ACTIVE_BY_DISPATCH_OUTSIDE_ENV_SQL,
   REMOTE_ACTIVE_COUNT_BY_BOT_SQL,
   REMOTE_ACTIVE_COUNT_OUTSIDE_ENV_SQL,
   REMOTE_ACTIVE_LEGACY_SQL,
@@ -214,6 +216,7 @@ export function countOccupiedBotWorkerSlots(
   args: {
     botId: string
     excludeDispatchId?: string
+    excludeRemoteDispatchId?: string
     excludeEnvironmentId?: string
     resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
   }
@@ -242,6 +245,18 @@ export function countOccupiedBotWorkerSlots(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) always returns one { count } row.
     const row = db.db.prepare(sql).get(...params) as { count: number }
     count += row.count
+  }
+  if (args.excludeRemoteDispatchId) {
+    const excluded = args.excludeEnvironmentId
+      ? db.db
+          .prepare(REMOTE_ACTIVE_BY_DISPATCH_OUTSIDE_ENV_SQL)
+          .get(args.excludeRemoteDispatchId, args.botId, args.excludeEnvironmentId)
+      : db.db
+          .prepare(REMOTE_ACTIVE_BY_DISPATCH_AND_BOT_SQL)
+          .get(args.excludeRemoteDispatchId, args.botId)
+    if (excluded !== undefined) {
+      count = Math.max(0, count - 1)
+    }
   }
   if (args.resolveLegacyBotId) {
     forEachLegacyOccupyingBot(
@@ -297,7 +312,7 @@ function resolveEffectivePolicyLimit(
 export function assertBotWorkerConcurrencyLimit(
   db: OrchestrationDb,
   policy: BotWorkerConcurrencyPolicy | undefined,
-  options?: { excludeDispatchId?: string }
+  options?: { excludeDispatchId?: string; excludeRemoteDispatchId?: string }
 ): void {
   if (!policy) {
     return
@@ -309,6 +324,7 @@ export function assertBotWorkerConcurrencyLimit(
   const occupiedSlots = countOccupiedBotWorkerSlots(db, {
     botId: policy.botId,
     excludeDispatchId: resolveExcludedDispatchId(db, policy, options?.excludeDispatchId),
+    excludeRemoteDispatchId: options?.excludeRemoteDispatchId,
     resolveLegacyBotId: policy.resolveLegacyBotId
   })
   if (occupiedSlots < limit) {

@@ -9,137 +9,29 @@ import {
   countOccupiedBotWorkerSlots,
   type BotWorkerConcurrencyPolicy
 } from '../../db/worker-dispatch/bot-worker-concurrency'
+import {
+  acquirePendingLocalBotSlot,
+  beginRemoteBotAllowanceSend,
+  effectiveGrantedRemoteBotAllowance,
+  finishRemoteBotAllowanceSend,
+  getPendingLocalBotSlots,
+  nextRemoteBotAllowanceRevision,
+  shouldSyncRemoteBotAllowance
+} from './remote-bot-allowance-state'
+
+export {
+  acquirePendingLocalBotSlot,
+  beginRemoteBotAllowanceSend,
+  effectiveGrantedRemoteBotAllowance,
+  finishRemoteBotAllowanceSend,
+  getPendingLocalBotSlots,
+  nextRemoteBotAllowanceRevision,
+  shouldSyncRemoteBotAllowance
+}
 
 type BotPolicyRuntime = {
   bots?: OrcaRuntimeService['bots']
   getOrchestrationDispatchAuthority?: OrcaRuntimeService['getOrchestrationDispatchAuthority']
-}
-
-type PeerAllowanceState = {
-  hasConfirmed: boolean
-  confirmedLimit: number | null
-  confirmedRevision: number
-  inFlightLimits: Set<{ limit: number | null }>
-}
-
-const allowanceStateByDb = new WeakMap<OrchestrationDb, Map<string, PeerAllowanceState>>()
-const revisionByDb = new WeakMap<OrchestrationDb, Map<string, number>>()
-
-function allowanceKey(environmentId: string, botId: string): string {
-  return `${environmentId}\n${botId}`
-}
-
-function getOrCreateAllowanceState(
-  db: OrchestrationDb,
-  environmentId: string,
-  botId: string
-): PeerAllowanceState {
-  let byKey = allowanceStateByDb.get(db)
-  if (!byKey) {
-    byKey = new Map()
-    allowanceStateByDb.set(db, byKey)
-  }
-  const key = allowanceKey(environmentId, botId)
-  let state = byKey.get(key)
-  if (!state) {
-    state = {
-      hasConfirmed: false,
-      confirmedLimit: null,
-      confirmedRevision: 0,
-      inFlightLimits: new Set()
-    }
-    byKey.set(key, state)
-  }
-  return state
-}
-
-/** Monotonic per-Bot allowance revision so out-of-order RPCs never overwrite a newer peer limit. */
-export function nextRemoteBotAllowanceRevision(db: OrchestrationDb, botId: string): number {
-  let map = revisionByDb.get(db)
-  if (!map) {
-    map = new Map()
-    revisionByDb.set(db, map)
-  }
-  const next = Math.max(Date.now(), (map.get(botId) ?? 0) + 1)
-  map.set(botId, next)
-  return next
-}
-
-/** Marks an allowance header send in flight so concurrent syncs never skip on stale cache state. */
-export function beginRemoteBotAllowanceSend(
-  db: OrchestrationDb,
-  environmentId: string,
-  botId: string,
-  limit: number | null
-): { limit: number | null } {
-  const token = { limit }
-  getOrCreateAllowanceState(db, environmentId, botId).inFlightLimits.add(token)
-  return token
-}
-
-/** Finishes an in-flight allowance send; updates confirmed state only on non-stale acceptance. */
-export function finishRemoteBotAllowanceSend(
-  db: OrchestrationDb,
-  environmentId: string,
-  botId: string,
-  token: { limit: number | null },
-  accepted: boolean,
-  revision?: number
-): void {
-  const state = getOrCreateAllowanceState(db, environmentId, botId)
-  state.inFlightLimits.delete(token)
-  if (!accepted) {
-    return
-  }
-  if (revision !== undefined && revision < state.confirmedRevision) {
-    return
-  }
-  state.hasConfirmed = true
-  state.confirmedLimit = token.limit
-  if (revision !== undefined) {
-    state.confirmedRevision = Math.max(state.confirmedRevision, revision)
-  }
-}
-
-/** Highest allowance currently confirmed or in flight for `(environmentId, botId)`. */
-export function effectiveGrantedRemoteBotAllowance(
-  db: OrchestrationDb,
-  environmentId: string,
-  botId: string
-): { known: boolean; limit: number | null } {
-  const state = allowanceStateByDb.get(db)?.get(allowanceKey(environmentId, botId))
-  if (!state || (!state.hasConfirmed && state.inFlightLimits.size === 0)) {
-    return { known: false, limit: null }
-  }
-  let maxLimit: number | null = state.hasConfirmed ? state.confirmedLimit : 0
-  if (state.hasConfirmed && state.confirmedLimit === null) {
-    return { known: true, limit: null }
-  }
-  for (const entry of state.inFlightLimits) {
-    if (entry.limit === null) {
-      return { known: true, limit: null }
-    }
-    maxLimit = maxLimit === null ? null : Math.max(maxLimit, entry.limit)
-  }
-  return { known: true, limit: maxLimit }
-}
-
-/** Returns true when `environmentId` has not yet confirmed `nextLimit` or has sends in flight. */
-export function shouldSyncRemoteBotAllowance(
-  db: OrchestrationDb,
-  environmentId: string,
-  botId: string,
-  nextLimit: number | null,
-  force = false
-): boolean {
-  if (force) {
-    return true
-  }
-  const state = allowanceStateByDb.get(db)?.get(allowanceKey(environmentId, botId))
-  if (!state || !state.hasConfirmed || state.inFlightLimits.size > 0) {
-    return true
-  }
-  return state.confirmedLimit !== nextLimit
 }
 
 /** Resolves the coordinating Bot's concurrency policy for a known Bot ID. */
@@ -257,15 +149,18 @@ export function effectivePeerBotConcurrency(
       ...(revision !== undefined ? { revision } : {})
     }
   }
-  const totalOccupied = countOccupiedBotWorkerSlots(db, {
-    botId: policy.botId,
-    resolveLegacyBotId: policy.resolveLegacyBotId
-  })
-  const occupiedOutside = countOccupiedBotWorkerSlots(db, {
-    botId: policy.botId,
-    excludeEnvironmentId: environmentId,
-    resolveLegacyBotId: policy.resolveLegacyBotId
-  })
+  const pendingLocal = getPendingLocalBotSlots(db, policy.botId)
+  const totalOccupied =
+    countOccupiedBotWorkerSlots(db, {
+      botId: policy.botId,
+      resolveLegacyBotId: policy.resolveLegacyBotId
+    }) + pendingLocal
+  const occupiedOutside =
+    countOccupiedBotWorkerSlots(db, {
+      botId: policy.botId,
+      excludeEnvironmentId: environmentId,
+      resolveLegacyBotId: policy.resolveLegacyBotId
+    }) + pendingLocal
   const occupiedHere = Math.max(0, totalOccupied - occupiedOutside)
   const remaining = Math.max(0, policy.limit - totalOccupied)
   const openEnvIds = listOpenPeerEnvironmentIdsForBot(db, policy.botId, environmentId)

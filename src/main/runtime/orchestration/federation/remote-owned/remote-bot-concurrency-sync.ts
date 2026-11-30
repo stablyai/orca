@@ -7,8 +7,10 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import { callRemoteOwnedServer, type RemoteOwnedRuntime } from './remote-owned-calls'
 import {
+  acquirePendingLocalBotSlot,
   effectiveGrantedRemoteBotAllowance,
   effectivePeerBotConcurrency,
+  getPendingLocalBotSlots,
   listOpenRemoteRunLinksByEnvironmentForBot,
   resolveBotConcurrencyPolicyById,
   shouldSyncRemoteBotAllowance
@@ -20,7 +22,6 @@ type SyncSlot = {
   running: Promise<void>
   dirty: boolean
   force: boolean
-  pendingAdditionalSlots: number
   lastError: unknown
 }
 
@@ -30,31 +31,12 @@ function syncSlotKey(environmentId: string, botId: string): string {
   return `${environmentId}\n${botId}`
 }
 
-function desiredAllowanceForPeer(
-  db: OrchestrationDb,
-  environmentId: string,
-  policy: NonNullable<ReturnType<typeof resolveBotConcurrencyPolicyById>>,
-  pendingAdditionalSlots: number
-) {
-  const effective = effectivePeerBotConcurrency(db, environmentId, policy, { withRevision: true })
-  if (!effective || effective.limit === null || effective.limit === undefined) {
-    return effective
-  }
-  if (pendingAdditionalSlots <= 0) {
-    return effective
-  }
-  return {
-    ...effective,
-    limit: Math.max(0, effective.limit - pendingAdditionalSlots)
-  }
-}
-
 async function syncOnePeerAllowance(
   runtime: RemoteOwnedRuntime,
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
   botId: string,
-  options: { force: boolean; pendingAdditionalSlots: number }
+  options: { force: boolean }
 ): Promise<{ ok: boolean; error?: unknown }> {
   let slots = syncSlotsByDb.get(db)
   if (!slots) {
@@ -66,10 +48,6 @@ async function syncOnePeerAllowance(
   if (existing) {
     existing.dirty = true
     existing.force = existing.force || options.force
-    existing.pendingAdditionalSlots = Math.max(
-      existing.pendingAdditionalSlots,
-      options.pendingAdditionalSlots
-    )
     await existing.running
     return existing.lastError ? { ok: false, error: existing.lastError } : { ok: true }
   }
@@ -77,32 +55,38 @@ async function syncOnePeerAllowance(
     running: Promise.resolve(),
     dirty: true,
     force: options.force,
-    pendingAdditionalSlots: options.pendingAdditionalSlots,
     lastError: undefined
   }
   slot.running = (async () => {
     while (slot.dirty) {
       slot.dirty = false
       const currentForce = slot.force
-      const currentPending = slot.pendingAdditionalSlots
       slot.force = false
-      slot.pendingAdditionalSlots = 0
       slot.lastError = undefined
       const policy = resolveBotConcurrencyPolicyById(runtime, db, botId)
       if (!policy) {
         return
       }
-      const effective = desiredAllowanceForPeer(db, link.environment_id, policy, currentPending)
+      // Compute without allocating a revision first so no-op checks avoid extra SQLite writes.
+      const preview = effectivePeerBotConcurrency(db, link.environment_id, policy, {
+        withRevision: false
+      })
       if (
-        !effective ||
+        !preview ||
         !shouldSyncRemoteBotAllowance(
           db,
           link.environment_id,
           botId,
-          effective.limit ?? null,
+          preview.limit ?? null,
           currentForce
         )
       ) {
+        continue
+      }
+      const effective = effectivePeerBotConcurrency(db, link.environment_id, policy, {
+        withRevision: true
+      })
+      if (!effective) {
         continue
       }
       try {
@@ -153,11 +137,12 @@ export async function syncRemoteBotConcurrencyAllowances(
   const shrinkFirst: RemoteRunLinkRow[] = []
   const rest: RemoteRunLinkRow[] = []
   for (const link of links) {
-    const desired = desiredAllowanceForPeer(db, link.environment_id, policy, 0)?.limit ?? null
+    const desired =
+      effectivePeerBotConcurrency(db, link.environment_id, policy, { withRevision: false })
+        ?.limit ?? null
     const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
     const isShrink =
-      desired !== null &&
-      (!granted.known || granted.limit === null || granted.limit > desired)
+      desired !== null && (!granted.known || granted.limit === null || granted.limit > desired)
     if (isShrink) {
       shrinkFirst.push(link)
     } else {
@@ -166,17 +151,13 @@ export async function syncRemoteBotConcurrencyAllowances(
   }
   // Shrink peers before expanding any other peer so the sum of peer allowances never exceeds limit.
   const shrinkResults = await Promise.all(
-    shrinkFirst.map((link) =>
-      syncOnePeerAllowance(runtime, db, link, botId, { force, pendingAdditionalSlots: 0 })
-    )
+    shrinkFirst.map((link) => syncOnePeerAllowance(runtime, db, link, botId, { force }))
   )
   if (shrinkResults.some((result) => !result.ok)) {
     return
   }
   await Promise.allSettled(
-    rest.map((link) =>
-      syncOnePeerAllowance(runtime, db, link, botId, { force, pendingAdditionalSlots: 0 })
-    )
+    rest.map((link) => syncOnePeerAllowance(runtime, db, link, botId, { force }))
   )
 }
 
@@ -199,81 +180,94 @@ export async function shrinkOtherPeerAllowancesBeforeStart(
     return
   }
   const pendingAdditionalSlots = options?.pendingAdditionalSlots ?? 0
-  const links = listOpenRemoteRunLinksByEnvironmentForBot(db, botId, options?.excludeEnvironmentId)
-  if (links.length === 0) {
-    return
-  }
-  const toShrink: RemoteRunLinkRow[] = []
-  for (const link of links) {
-    const desired = desiredAllowanceForPeer(db, link.environment_id, policy, pendingAdditionalSlots)
-    const desiredLimit = desired?.limit ?? null
-    if (desiredLimit === null) {
-      continue
+  const releaseExtraPending = acquirePendingLocalBotSlot(db, botId, pendingAdditionalSlots)
+  try {
+    const links = listOpenRemoteRunLinksByEnvironmentForBot(
+      db,
+      botId,
+      options?.excludeEnvironmentId
+    )
+    if (links.length === 0) {
+      return
     }
-    const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
-    if (!granted.known || granted.limit === null || granted.limit > desiredLimit) {
-      toShrink.push(link)
-    }
-  }
-  if (toShrink.length === 0) {
-    return
-  }
-  const results = await Promise.all(
-    toShrink.map(async (link) => ({
-      link,
-      outcome: await syncOnePeerAllowance(runtime, db, link, botId, {
-        force: false,
-        pendingAdditionalSlots
+    const toShrink: RemoteRunLinkRow[] = []
+    for (const link of links) {
+      const desired = effectivePeerBotConcurrency(db, link.environment_id, policy, {
+        withRevision: false
       })
-    }))
-  )
-  const freshPolicy = resolveBotConcurrencyPolicyById(runtime, db, botId)
-  if (!freshPolicy || freshPolicy.limit === undefined) {
-    return
-  }
-  const totalOccupied =
-    countOccupiedBotWorkerSlots(db, {
-      botId: freshPolicy.botId,
-      resolveLegacyBotId: freshPolicy.resolveLegacyBotId
-    }) + pendingAdditionalSlots
-  let unrevokedExtra = 0
-  for (const { link, outcome } of results) {
-    if (outcome.ok) {
-      continue
+      const desiredLimit = desired?.limit ?? null
+      if (desiredLimit === null) {
+        continue
+      }
+      const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
+      if (!granted.known || granted.limit === null || granted.limit > desiredLimit) {
+        toShrink.push(link)
+      }
     }
-    const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
-    const occupiedOutside = countOccupiedBotWorkerSlots(db, {
+    if (toShrink.length === 0) {
+      return
+    }
+    const results = await Promise.all(
+      toShrink.map(async (link) => ({
+        link,
+        outcome: await syncOnePeerAllowance(runtime, db, link, botId, { force: false })
+      }))
+    )
+    const freshPolicy = resolveBotConcurrencyPolicyById(runtime, db, botId)
+    if (!freshPolicy || freshPolicy.limit === undefined) {
+      return
+    }
+    const persistedOccupied = countOccupiedBotWorkerSlots(db, {
       botId: freshPolicy.botId,
-      excludeEnvironmentId: link.environment_id,
       resolveLegacyBotId: freshPolicy.resolveLegacyBotId
     })
-    const occupiedOnPeer = Math.max(0, totalOccupied - pendingAdditionalSlots - occupiedOutside)
-    if (granted.known && granted.limit === null) {
-      unrevokedExtra = freshPolicy.limit
-      break
-    }
-    if (granted.known && granted.limit !== null) {
-      unrevokedExtra += Math.max(0, granted.limit - occupiedOnPeer)
-    } else if (!granted.known) {
-      // Peer has an open link whose prior allowance is unknown (e.g. post-restart) and did not
-      // confirm the shrink: fail closed if the Bot has any finite limit.
-      unrevokedExtra += 1
-    }
-  }
-  if (unrevokedExtra > 0 && totalOccupied + unrevokedExtra > freshPolicy.limit) {
-    const label = freshPolicy.botLabel ? `"${freshPolicy.botLabel}"` : freshPolicy.botId
-    throw new OrchestrationError(
-      BOT_WORKER_LIMIT_REACHED_CODE,
-      `Bot ${label} cannot admit another worker while another paired server still holds unrevoked worker allowance (${totalOccupied}/${freshPolicy.limit} occupied, ${unrevokedExtra} unrevoked). Wait for the paired server to sync or release workers. No effects were applied.`,
-      {
-        effectsApplied: false,
-        botId: freshPolicy.botId,
-        limit: freshPolicy.limit,
-        occupiedSlots: totalOccupied,
-        nextSteps: [
-          'Wait for the unreachable paired server to reconnect or close its run before starting another worker.'
-        ]
+    const effectiveOccupied = persistedOccupied + getPendingLocalBotSlots(db, freshPolicy.botId)
+    let unrevokedExtra = 0
+    let hasUnknownAllowance = false
+    for (const { link, outcome } of results) {
+      if (outcome.ok) {
+        continue
       }
-    )
+      const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
+      const occupiedOutside = countOccupiedBotWorkerSlots(db, {
+        botId: freshPolicy.botId,
+        excludeEnvironmentId: link.environment_id,
+        resolveLegacyBotId: freshPolicy.resolveLegacyBotId
+      })
+      const occupiedOnPeer = Math.max(0, persistedOccupied - occupiedOutside)
+      if (!granted.known || granted.limit === null) {
+        // Peer has an open link whose prior allowance is unlimited or unknown (e.g. post-restart)
+        // and did not confirm the shrink: assume it may hold up to the Bot's full limit and fail
+        // closed until confirmed.
+        hasUnknownAllowance = !granted.known
+        unrevokedExtra = freshPolicy.limit
+        break
+      }
+      unrevokedExtra += Math.max(0, granted.limit - occupiedOnPeer)
+    }
+    if (
+      hasUnknownAllowance ||
+      (unrevokedExtra > 0 && effectiveOccupied + unrevokedExtra > freshPolicy.limit)
+    ) {
+      const label = freshPolicy.botLabel ? `"${freshPolicy.botLabel}"` : freshPolicy.botId
+      const detail = hasUnknownAllowance
+        ? 'an unconfirmed allowance after restart'
+        : `${unrevokedExtra} unrevoked`
+      throw new OrchestrationError(
+        BOT_WORKER_LIMIT_REACHED_CODE,
+        `Bot ${label} cannot admit another worker while another paired server still holds unrevoked worker allowance (${persistedOccupied}/${freshPolicy.limit} occupied, ${detail}). Wait for the paired server to sync or release workers. No effects were applied.`,
+        {
+          effectsApplied: false,
+          botId: freshPolicy.botId,
+          limit: freshPolicy.limit,
+          occupiedSlots: persistedOccupied,
+          nextSteps: [
+            'Wait for the unreachable paired server to reconnect or close its run before starting another worker.'
+          ]
+        }
+      )
+    }
+  } finally {
+    releaseExtraPending()
   }
 }

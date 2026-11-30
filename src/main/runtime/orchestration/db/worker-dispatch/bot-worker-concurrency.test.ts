@@ -17,7 +17,8 @@ import {
   BOT_WORKER_LIMIT_REACHED_CODE,
   countOccupiedBotWorkerSlots,
   countOccupiedBotWorkerSlotsByBot,
-  type BotWorkerConcurrencyPolicy
+  type BotWorkerConcurrencyPolicy,
+  type LegacyBotDispatchCandidate
 } from './bot-worker-concurrency'
 import {
   LOCAL_OCCUPYING_BY_BOT_SQL,
@@ -669,7 +670,11 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
     settleRemoteAttemptHere(db, 'ctx_remote_stop_1', 'stopped')
     expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
     expect(() =>
-      startWorker(db, { runId: run.id, spec: 'blocked during unanswered stop', botConcurrency: policy })
+      startWorker(db, {
+        runId: run.id,
+        spec: 'blocked during unanswered stop',
+        botConcurrency: policy
+      })
     ).toThrow(OrchestrationError)
 
     // Once the server confirms the worker stopped, the slot is freed.
@@ -752,7 +757,8 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
     ]) {
       const unindexedTableScan = planDetails.filter(
         (detail) =>
-          /\bSCAN (d|w|r|p|rd|l|rw|h|od)\b/.test(detail) && !/\bUSING (COVERING )?INDEX\b/.test(detail)
+          /\bSCAN (d|w|r|p|rd|l|rw|h|od)\b/.test(detail) &&
+          !/\bUSING (COVERING )?INDEX\b/.test(detail)
       )
       expect(unindexedTableScan).toEqual([])
     }
@@ -767,9 +773,17 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
   it('keeps a kept-open worker slot occupied across releasing states until confirmed release', () => {
     const { db } = openDb()
     const run = createTestRun(db, 'run-releasing-slot')
-    const policy: BotWorkerConcurrencyPolicy = { botId: 'bot-release', botLabel: 'Release', limit: 1 }
+    const policy: BotWorkerConcurrencyPolicy = {
+      botId: 'bot-release',
+      botLabel: 'Release',
+      limit: 1
+    }
 
-    const first = startWorker(db, { runId: run.id, spec: 'keep-open worker', botConcurrency: policy })
+    const first = startWorker(db, {
+      runId: run.id,
+      spec: 'keep-open worker',
+      botConcurrency: policy
+    })
     attachAndSettleWorker(db, first.dispatch.id, first.task.id, {
       handle: 'term_rel_1',
       paneKey: 'pane_rel_1',
@@ -802,8 +816,8 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
     db.settleWorkerTerminalRelease(resource.id, first.dispatch.id)
     expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-release' })).toBe(0)
     expect(
-      startWorker(db, { runId: run.id, spec: 'allowed after release', botConcurrency: policy }).dispatch
-        .id
+      startWorker(db, { runId: run.id, spec: 'allowed after release', botConcurrency: policy })
+        .dispatch.id
     ).toBeTruthy()
   })
 
@@ -893,5 +907,75 @@ describe('Per-Bot concurrent worker limit enforcement', () => {
       terminal_retained: 0
     })
     expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-remote-keep' })).toBe(0)
+  })
+
+  it('keeps a kept-open worker counted through auto-close release after allowWorkerTerminalAutoClose', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-allow-auto-close')
+    const policy: BotWorkerConcurrencyPolicy = { botId: 'bot-auto', botLabel: 'Auto', limit: 1 }
+
+    const first = startWorker(db, {
+      runId: run.id,
+      spec: 'keep-open worker',
+      botConcurrency: policy
+    })
+    attachAndSettleWorker(db, first.dispatch.id, first.task.id, {
+      handle: 'term_auto_1',
+      paneKey: 'pane_auto_1',
+      processIncarnation: 'epoch-1:11111111-1111-4111-8111-111111111109',
+      releaseState: 'grace'
+    })
+    expect(db.keepWorkerTerminalOpen('pane_auto_1')).toBe(1)
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-auto' })).toBe(1)
+
+    const resource = db.getWorkerTerminalResourceByOwner(first.dispatch.id)!
+    const changed = db.allowWorkerTerminalAutoClose('pane_auto_1', () => Date.now())
+    expect(changed).toBe(1)
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-auto' })).toBe(1)
+
+    // Once auto-release starts ('requested' / 'releasing' / 'unknown'), the slot stays occupied
+    // until release settles.
+    const releaseRequest = db.requestWorkerTerminalRelease(first.dispatch.id)
+    expect(releaseRequest.disposition).toBe('requested')
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-auto' })).toBe(1)
+
+    db.settleWorkerTerminalRelease(resource.id, first.dispatch.id)
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-auto' })).toBe(0)
+  })
+
+  it('does not double-count a legacy untagged retained worker while a same-Bot replacement starts', () => {
+    const { db } = openDb()
+    const run = createTestRun(db, 'run-legacy-replace')
+    const resolveLegacyBotId = (candidate: LegacyBotDispatchCandidate): string | null =>
+      candidate.runId === run.id ? 'bot-legacy' : null
+
+    const legacy = startWorker(db, { runId: run.id, spec: 'legacy untagged keep-open' })
+    attachAndSettleWorker(db, legacy.dispatch.id, legacy.task.id, {
+      handle: 'term_leg_1',
+      paneKey: 'pane_leg_1',
+      processIncarnation: 'epoch-1:11111111-1111-4111-8111-111111111110',
+      releaseState: 'retained'
+    })
+    expect(legacy.dispatch.bot_id).toBeNull()
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-legacy', resolveLegacyBotId })).toBe(1)
+
+    const replacement = startWorker(db, {
+      runId: run.id,
+      spec: 'replacement on legacy terminal',
+      botConcurrency: {
+        botId: 'bot-legacy',
+        botLabel: 'Legacy Bot',
+        limit: 1,
+        resolveLegacyBotId,
+        reuseTerminal: {
+          terminalHandle: 'term_leg_1',
+          paneKey: 'pane_leg_1',
+          processIncarnation: 'epoch-1:11111111-1111-4111-8111-111111111110',
+          hostScope: TEST_HOST_SCOPE
+        }
+      }
+    })
+    expect(replacement.dispatch.bot_id).toBe('bot-legacy')
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-legacy', resolveLegacyBotId })).toBe(1)
   })
 })
