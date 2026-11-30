@@ -52,7 +52,9 @@ async function runVmEnvironmentCheck(
       environmentId && gitAccess !== 'write'
         ? await runtimeEnvironmentCapabilityProof(
             environmentId,
-            ENVIRONMENT_DOCTOR_GIT_ACCESS_RUNTIME_CAPABILITY
+            ENVIRONMENT_DOCTOR_GIT_ACCESS_RUNTIME_CAPABILITY,
+            undefined,
+            signal
           )
         : null
     if (!environmentId || (proof && !proof.supported)) {

@@ -55,14 +55,17 @@ export type RuntimeCapabilityProof = {
 export async function runtimeEnvironmentCapabilityProof(
   environmentId: string,
   capability: RuntimeCapability,
-  timeoutMs?: number
+  timeoutMs?: number,
+  admissionSignal?: AbortSignal
 ): Promise<RuntimeCapabilityProof> {
   const trimmed = environmentId.trim()
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(trimmed)
   const { supported, status } = await resolveRuntimeEnvironmentCapabilities(
     trimmed,
     [capability],
-    timeoutMs
+    timeoutMs,
+    undefined,
+    admissionSignal
   )
   // A re-pair while the status was in flight voids its answer, negative included.
   if (
