@@ -117,5 +117,13 @@ describe('TerminalIdentitySource', () => {
     expect(source.revision).toBe(rev0 + 2)
     expect(pty.launchToken).toBeNull()
     expect(pty.launchIncarnationId).toBeNull()
+
+    // Unowned PTY records still receive launchToken/launchIncarnationId writes without bumping revision.
+    const unowned: RuntimePtyWorktreeRecord = { ...pty, ptyId: 'pty-unowned' }
+    const revBeforeUnowned = source.revision
+    source.setPtyLaunchIdentity(unowned, 'tok-ext', 'inc-ext')
+    expect(unowned.launchToken).toBe('tok-ext')
+    expect(unowned.launchIncarnationId).toBe('inc-ext')
+    expect(source.revision).toBe(revBeforeUnowned)
   })
 })

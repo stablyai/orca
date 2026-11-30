@@ -106,13 +106,13 @@ export class TerminalIdentitySource {
     launchIncarnationId: string | null
   ): void {
     const owned = this.ownedPtys.get(record)
-    if (!owned) {
-      return
-    }
-    if (owned.launchToken !== launchToken || owned.launchIncarnationId !== launchIncarnationId) {
-      owned.launchToken = launchToken
-      owned.launchIncarnationId = launchIncarnationId
-      this.changed()
+    const target = owned ?? record
+    if (target.launchToken !== launchToken || target.launchIncarnationId !== launchIncarnationId) {
+      target.launchToken = launchToken
+      target.launchIncarnationId = launchIncarnationId
+      if (owned) {
+        this.changed()
+      }
     }
   }
 

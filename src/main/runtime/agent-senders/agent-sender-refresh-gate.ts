@@ -1,7 +1,8 @@
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { Dependencies } from './runtime-agent-sender-dependencies'
 import {
-  readAgentSenderGeneration,
+  readAgentSenderDataVersion,
+  readAgentSenderGenerationSnapshot,
   readAgentSenderTriggerRevisions,
   type AgentSenderGeneration
 } from './runtime-agent-sender-history-triggers'
@@ -19,13 +20,15 @@ type ChatFastKey = {
   revision: number | null
 }
 
-/** Tracks O(1) trigger and identity revisions so unchanged sender refreshes skip SQLite and pane walks. */
+/** Tracks trigger, external data_version, and identity revisions so unchanged refreshes skip pane walks and generation rebuilds. */
 export class AgentSenderRefreshGate {
   private lastGeneration: AgentSenderGeneration | null = null
   private lastHistoryTriggerBump = -1
   private lastPrincipalsTriggerBump = -1
+  private lastExternalVersion = -1
   private principalsPreparedForDb: OrchestrationDb | null = null
   private principalsPreparedTriggerBump = -1
+  private principalsPreparedExternalVersion = -1
   private terminalFastKey: TerminalFastKey | null = null
   private chatFastKey: ChatFastKey | null = null
 
@@ -33,8 +36,10 @@ export class AgentSenderRefreshGate {
     this.lastGeneration = null
     this.lastHistoryTriggerBump = -1
     this.lastPrincipalsTriggerBump = -1
+    this.lastExternalVersion = -1
     this.principalsPreparedForDb = null
     this.principalsPreparedTriggerBump = -1
+    this.principalsPreparedExternalVersion = -1
     this.terminalFastKey = null
   }
 
@@ -46,6 +51,7 @@ export class AgentSenderRefreshGate {
     this.terminalFastKey = null
     this.principalsPreparedForDb = null
     this.principalsPreparedTriggerBump = -1
+    this.principalsPreparedExternalVersion = -1
   }
 
   canReusePrincipals(
@@ -67,7 +73,11 @@ export class AgentSenderRefreshGate {
       return false
     }
     const triggers = readAgentSenderTriggerRevisions(db)
-    return triggers !== null && triggers.principals === this.principalsPreparedTriggerBump
+    return (
+      triggers !== null &&
+      triggers.principals === this.principalsPreparedTriggerBump &&
+      readAgentSenderDataVersion(db) === this.principalsPreparedExternalVersion
+    )
   }
 
   check(deps: Dependencies, db: OrchestrationDb | null, install: boolean, hasFailure: boolean) {
@@ -85,7 +95,8 @@ export class AgentSenderRefreshGate {
         (this.lastGeneration !== null &&
           triggers !== null &&
           triggers.history === this.lastHistoryTriggerBump &&
-          triggers.principals === this.lastPrincipalsTriggerBump))
+          triggers.principals === this.lastPrincipalsTriggerBump &&
+          readAgentSenderDataVersion(db) === this.lastExternalVersion))
     const terminalFastHit =
       dbTriggersUnchanged &&
       this.terminalFastKey !== null &&
@@ -139,26 +150,29 @@ export class AgentSenderRefreshGate {
       return this.lastGeneration
     }
     onSqlRead()
-    const generation = readAgentSenderGeneration(db, install)
+    const snapshot = readAgentSenderGenerationSnapshot(db, install)
     if (!inTransaction) {
       const after = readAgentSenderTriggerRevisions(db)
-      this.lastGeneration = generation
+      this.lastGeneration = snapshot.generation
       this.lastHistoryTriggerBump = after?.history ?? -1
       this.lastPrincipalsTriggerBump = after?.principals ?? -1
+      this.lastExternalVersion = snapshot.external
     }
-    return generation
+    return snapshot.generation
   }
 
   notePrincipalsCommitted(db: OrchestrationDb): void {
     if (!db.db.isTransaction) {
       this.principalsPreparedForDb = db
       this.principalsPreparedTriggerBump = this.lastPrincipalsTriggerBump
+      this.principalsPreparedExternalVersion = this.lastExternalVersion
     }
   }
 
   notePrincipalsUnchanged(db: OrchestrationDb): void {
     if (!db.db.isTransaction && this.principalsPreparedForDb === db) {
       this.principalsPreparedTriggerBump = this.lastPrincipalsTriggerBump
+      this.principalsPreparedExternalVersion = this.lastExternalVersion
     }
   }
 

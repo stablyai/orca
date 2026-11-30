@@ -242,6 +242,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       if (mobileWebBundle) {
         capabilities.push(MOBILE_WEB_BUNDLE_CAPABILITY)
       }
+      Object.freeze(capabilities)
       this.cachedCapabilitiesMask = capabilitiesMask
       this.cachedCapabilities = capabilities
     }

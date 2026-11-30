@@ -46,6 +46,7 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     const first = runtime.getStatus().capabilities
     const second = runtime.getStatus().capabilities
     expect(second).toBe(first)
+    expect(Object.isFrozen(first)).toBe(true)
     assertMatchesFresh()
 
     process.env.ORCA_MCP_SERVERS = '1'

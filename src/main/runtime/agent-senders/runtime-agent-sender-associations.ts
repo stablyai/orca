@@ -38,6 +38,7 @@ import {
  *  separately, only when the facts they read change; status ticks and leases rebuild nothing. */
 export class RuntimeAgentSenderAssociations {
   private database: OrchestrationDb | null = null
+  /** Kept per database connection, whose triggers mark what each write can change. */
   private workerHistory = new AgentSenderWorkerHistory()
   private principalsRead = ''
   private pairing = -1
@@ -60,6 +61,7 @@ export class RuntimeAgentSenderAssociations {
       ...this.work
     }
   }
+  /** The process each handle was first seen running; a respawn that kept the handle is not it. */
   private readonly handleIncarnations = new AgentSenderHandleIncarnations()
   private readonly gate = new AgentSenderRefreshGate()
   private terminalKey: unknown[] = []
@@ -140,6 +142,7 @@ export class RuntimeAgentSenderAssociations {
       }
       const current = this.publisher.current()
       if (current.associations.some((row) => row.dispatchActor === true)) {
+        // Unread custody cannot prove any worker, including historical aliases; a relevant change retries.
         this.publisher.publish({
           ...current,
           associations: stripDispatchActorRows(current.associations),
@@ -151,12 +154,15 @@ export class RuntimeAgentSenderAssociations {
     return worktreeId ? this.publisher.scope(worktreeId) : this.publisher.current()
   }
 
+  /** A window graph reply carries the rows only when the window's applied base is stale. */
   buildForGraph(base: AgentSenderRevision | undefined) {
     this.build()
     return this.publisher.forGraph(base)
   }
+  /** The scope a client frame carries; remembered so a refresh republishes only changed worktrees. */
   buildForFrame = (worktreeId: string): AgentSenderPublication =>
     this.buildForFramePass()(worktreeId)
+  /** One refresh for a synchronous pass that frames many worktrees: each reads that one result. */
   buildForFramePass(): (worktreeId: string) => AgentSenderPublication {
     this.build()
     return (worktreeId) => this.publisher.frame(worktreeId)
@@ -177,6 +183,7 @@ export class RuntimeAgentSenderAssociations {
     }
   }
   scopeCountsForTest = () => this.publisher.scopeCountsForTest()
+  /** Worktrees whose scope differs from the one their last frame carried; an unframed one has no stale client. */
   changedScopes(worktreeIds: Iterable<string>): string[] {
     this.build()
     return this.publisher.changedScopes(worktreeIds)
@@ -197,6 +204,8 @@ export class RuntimeAgentSenderAssociations {
     })
   }
 
+  /** A handle names the execution it was issued to; restart reattach keeps both, but a respawn
+   *  that kept the handle runs a fresh shell, so its old cards no longer name what runs there. */
   private refresh(): void {
     const db = this.deps.getDb()
     const install = db !== this.database
@@ -270,6 +279,8 @@ export class RuntimeAgentSenderAssociations {
         mainSurfacesRevision: checked.mainSurfacesRevision
       })
     } finally {
+      // A failed terminal read still publishes the chats read with it, beside the last good
+      // terminal rows; publishing unchanged rows moves no revision.
       if (terminalChanged || chatsChanged) {
         this.publishCurrent(db, peerFingerprint)
       }
@@ -287,6 +298,7 @@ export class RuntimeAgentSenderAssociations {
       if (db) {
         this.historyReads++
         read = this.workerHistory.read(db, [...panes.values()], this.work)
+        // Federated Dispatches and pairings name principals; worker writes never reread them.
         const pairing = this.deps.pairingGeneration()
         if (principalsGeneration !== this.principalsRead || pairing !== this.pairing) {
           const prepared = this.preparedPrincipals
@@ -305,6 +317,7 @@ export class RuntimeAgentSenderAssociations {
         }
       }
     } catch (error) {
+      // The next identity change retries.
       this.failedKey = key
       this.gate.invalidateAfterTerminalFailure()
       throw error

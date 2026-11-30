@@ -53,6 +53,7 @@ export function buildTerminalSenderScope(
   }
 }
 
+// Primitives compared in place: a status-only build allocates no key string.
 export function buildTerminalSenderKey(
   history: string | undefined,
   principals: string | undefined,
@@ -75,6 +76,7 @@ export function buildTerminalSenderKey(
   return key
 }
 
+// A store says when what chats read changed; a reader without it is listed.
 export function buildChatSenderKey(
   listRecords: unknown,
   chatIdentityRevision: number | null | undefined,

@@ -18,8 +18,6 @@ import type { AgentSenderRevision } from '../../../../shared/orchestration/mailb
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 
 export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab {
-  private sharedMobileSessionTabsDelivery?: ReturnType<typeof createMobileSessionTabsDelivery>
-
   protected scheduleMobileSessionTabsChanged(worktreeId: string): void {
     this.pendingMobileSessionTabsChangeSequenceByWorktree.set(
       worktreeId,
@@ -51,17 +49,14 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       return
     }
     // Browser events are workspace-scoped; navigation/churn must not broadcast every workspace.
-    const deliver = (this.sharedMobileSessionTabsDelivery ??=
-      this.createMobileSessionTabsDelivery())
-    deliver(this.toMobileSessionTabsResult(snapshot), changeSequence)
+    this.createMobileSessionTabsDelivery()(this.toMobileSessionTabsResult(snapshot), changeSequence)
   }
 
   protected notifyMobileSessionTabSnapshots(): void {
     if (this.mobileSessionTabListeners.size === 0) {
       return
     }
-    const deliver = (this.sharedMobileSessionTabsDelivery ??=
-      this.createMobileSessionTabsDelivery())
+    const deliver = this.createMobileSessionTabsDelivery()
     for (const snapshot of this.mobileSessionTabsByWorktree.values()) {
       deliver(this.toMobileSessionTabsResult(snapshot), ++this.mobileSessionTabsChangeSequence)
     }

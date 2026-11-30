@@ -153,6 +153,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         notify: false
       })
     }
+    // Scan each persisted host partition once per graph sync, not once per workspace.
     const worktreeSessionsToHydrate = new Map<string, WorkspaceSessionState | null>(
       this.getWorkspaceSessionHydrationTargets(Boolean(this.offscreenBrowserBackend))
     )
@@ -163,6 +164,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         }
       }
     }
+    // Empty renderer frames after HUB restart must retain SSH panes saved in this host partition.
     for (const [worktreeId, workspaceSession] of worktreeSessionsToHydrate) {
       tracker.recordBefore(worktreeId)
       this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
@@ -178,12 +180,14 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     for (const worktreeId of blockedRecreatedWorktreeIds) {
       tracker.markNext(worktreeId, this.mobileSessionTabsByWorktree.has(worktreeId))
     }
+    // Renderers omit unchanged snapshots; keep them live unless accepted state is missing or preserved runtime rows went stale, then request republish.
     for (const worktreeId of unchangedWorktreeIds ?? []) {
       const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
       const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
       if (existing) {
         tracker.markNext(worktreeId, true)
       }
+      // Do not request republish for fenced frames; every sync would request another equally fenced frame.
       if (!existing && this.removedMobileSessionWorktreeIds.get(worktreeId)?.rejectedPublication) {
         tracker.markNext(worktreeId, false)
         continue
@@ -205,17 +209,20 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       if (!incomingWorktreeIds?.has(worktreeId)) {
         resyncWorktreeIds.add(worktreeId)
       }
+      // Clear accepted pairs before republish or the still-retained accept gate rejects its frame.
       this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
     }
     for (const frame of acceptedSnapshots) {
       const existing = this.mobileSessionTabsByWorktree.get(frame.worktree)
       const hadExisting = existing !== undefined
       tracker.markNext(frame.worktree, hadExisting)
+      // Order renderer frames by their own accepted pair; main-local version bumps must not reject newer renderer revisions.
       const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(frame.worktree)
       if (
         accepted &&
         accepted.publicationEpoch === frame.publicationEpoch &&
         frame.snapshotVersion <= accepted.rendererVersion &&
+        // Re-merge the exact accepted revision to prune stale host-only preservation; skip strictly older frames until a current resend.
         !(
           existing &&
           frame.snapshotVersion === accepted.rendererVersion &&
@@ -226,6 +233,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       }
       const snapshot = withAcceptedBrowserPageInventory(frame, accepted)
       if (!snapshot) {
+        // Keep the stored snapshot (and its inventory) until the full resend; the dropped pair lets that resend through.
         resyncWorktreeIds.add(frame.worktree)
         this.acceptedRendererMobileSnapshotByWorktree.delete(frame.worktree)
         continue
@@ -235,6 +243,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       const fencedSnapshot = this.applyMobileSessionRetirementFences(launchDraftFencedSnapshot)
       this.releaseRuntimeSessionOwnershipForRendererRetiredTabs(fencedSnapshot, existing)
       const nextSnapshot = this.mergePreservedHeadlessMobileSessionTabs(fencedSnapshot, existing)
+      // Keep stored versions strictly increasing past main-local bumps or clients discard accepted renderer content as stale.
       const storedVersion = existing
         ? Math.max(nextSnapshot.snapshotVersion, existing.snapshotVersion + 1)
         : nextSnapshot.snapshotVersion
@@ -268,6 +277,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
               titlePublisher: {
                 windowId: this.authoritativeWindowId,
                 rendererGeneration,
+                // Main's merge can add rows the window never published or resolved.
                 surfaceIds: new Set(
                   publishedSnapshots
                     ?.find((published) => published.worktree === snapshot.worktree)
@@ -285,6 +295,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         if (!tracker.nextWorktrees.has(worktreeId)) {
           const preserved = this.buildPreservedHeadlessMobileSessionSnapshot(existing)
           if (preserved) {
+            // Equal publisher epoch and identical retained tab objects mean no content change; keep the entry to avoid no-op fanout.
             const preservedIsNoOp =
               preserved.publicationEpoch === existing.publicationEpoch &&
               preserved.tabs.length === existing.tabs.length &&
@@ -294,12 +305,14 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
               tracker.recordBefore(worktreeId)
               this.storeMobileSessionSnapshot(worktreeId, preserved)
             }
+            // Preserved entries are no longer renderer publications; the next renderer frame must re-merge even with a reused pair.
             this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
             tracker.nextWorktrees.add(worktreeId)
           } else {
             this.mobileSessionTabsByWorktree.delete(worktreeId)
             this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
             this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
+            // Cancel pending notices so an old snapshot cannot follow the removal frame.
             this.cancelScheduledMobileSessionTabsChanged(worktreeId)
             this.notifyMobileSessionTabsRemoved(worktreeId)
           }

@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { AgentSenderPublication } from '../../../shared/orchestration/mailbox/agent-sender-associations'
@@ -33,16 +36,20 @@ const LAUNCH_TOKEN_HASH_A = createHash('sha256').update(LAUNCH_TOKEN_A).digest('
 const HOST_SCOPE_LOCAL = JSON.stringify({ kind: 'local', hostId: 'local' })
 
 const openDbs: OrchestrationDb[] = []
+const tempDirs: string[] = []
 
 afterEach(() => {
   for (const db of openDbs.splice(0)) {
     db.close()
   }
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
   vi.restoreAllMocks()
 })
 
-function openDb(): OrchestrationDb {
-  const db = new OrchestrationDb(':memory:')
+function openDb(dbPath = ':memory:'): OrchestrationDb {
+  const db = new OrchestrationDb(dbPath)
   openDbs.push(db)
   return db
 }
@@ -651,5 +658,88 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
       worktreeId: WORKTREE_A,
       sessionId: 'chat-live'
     })
+  })
+
+  it('notices commits from a second SQLite connection while on the fast path', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-sender-ext-'))
+    tempDirs.push(dir)
+    const dbPath = join(dir, 'orchestration.db')
+    const db1 = openDb(dbPath)
+    const db2 = openDb(dbPath)
+
+    const h = createHarness()
+    h.setDb(db1)
+    const pty = h.identity.createPty(createPtyRecord(PTY_ID_A, WORKTREE_A, INCARNATION_ID_A))
+    const leaf = createLeafRecord(TAB_A, LEAF_A, WORKTREE_A, PTY_ID_A)
+    h.identity.replaceLeaves(new Map([[`${TAB_A}\0${LEAF_A}`, leaf]]))
+    h.identity.setHandle(HANDLE_A, {
+      handle: HANDLE_A,
+      runtimeId: 'runtime-test',
+      rendererGraphEpoch: 0,
+      worktreeId: WORKTREE_A,
+      tabId: TAB_A,
+      leafId: LEAF_A,
+      ptyId: PTY_ID_A,
+      ptyGeneration: 0
+    })
+    h.identity.bindLeaf(`${TAB_A}\0${LEAF_A}`, HANDLE_A)
+    h.identity.setPtyLaunchIdentity(pty, LAUNCH_TOKEN_A, INCARNATION_ID_A)
+
+    // Warm the fast path on connection 1 before any external writes.
+    const initial = await h.readCached([WORKTREE_A])
+    expect(initial).toEqual(await h.recomputeFresh([WORKTREE_A]))
+    expect(initial.current.principals).toEqual([])
+    expect(await h.readCached([WORKTREE_A])).toEqual(initial)
+
+    // Second connection commits a worker dispatch + terminal resource; cache must notice.
+    const run = db2.createRun({
+      objective: 'external-writer',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const { dispatch } = db2.createStartingWorkerDispatch({
+      taskSpec: 'worker-ext',
+      taskRunId: run.id,
+      creator: { kind: 'system' },
+      maxDepth: 2,
+      startOptions: { agent: 'claude' }
+    })
+    db2.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: HANDLE_A,
+      paneKey: PANE_KEY_A,
+      processIncarnation: PROCESS_INCARNATION_A,
+      hostScope: HOST_SCOPE_LOCAL,
+      launchTokenHash: LAUNCH_TOKEN_HASH_A,
+      worktreeId: WORKTREE_A,
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'created'
+    })
+
+    const afterWorkerWrite = await h.readCached([WORKTREE_A])
+    expect(afterWorkerWrite).toEqual(await h.recomputeFresh([WORKTREE_A]))
+    expect(afterWorkerWrite.byWorktree[WORKTREE_A].associations).toContainEqual({
+      identity: `dispatch:${dispatch.id}`,
+      paneKey: PANE_KEY_A,
+      worktreeId: WORKTREE_A,
+      dispatchActor: true
+    })
+
+    // Settle fast path again, then second connection inserts a federated_dispatches row.
+    expect(await h.readCached([WORKTREE_A])).toEqual(afterWorkerWrite)
+    db2.db
+      .prepare(
+        `INSERT INTO federated_dispatches (
+           dispatch_id, environment_id, environment_name, peer_fingerprint, protocol_version
+         ) VALUES (?, ?, ?, ?, 1)`
+      )
+      .run(dispatch.id, 'env-remote-1', 'Remote 1', 'env-peer-1')
+
+    const afterPrincipalWrite = await h.readCached([WORKTREE_A])
+    expect(afterPrincipalWrite).toEqual(await h.recomputeFresh([WORKTREE_A]))
+    expect(afterPrincipalWrite.current.principals).toEqual([
+      { peerFingerprint: 'env-peer-1', homePeerFingerprint: 'home-peer-1' }
+    ])
   })
 })

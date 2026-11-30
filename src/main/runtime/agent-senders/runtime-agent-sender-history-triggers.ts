@@ -144,12 +144,33 @@ function parseGenerationRow(row: unknown): {
   throw new Error('Unexpected agent_sender_generation row')
 }
 
+const DATA_VERSION_SQL = 'SELECT data_version FROM pragma_data_version'
+
+/** Cached statement that moves only when another SQLite connection commits. */
+export function readAgentSenderDataVersion(db: OrchestrationDb): number {
+  const row = db.db.prepare(DATA_VERSION_SQL).get()
+  if (
+    typeof row === 'object' &&
+    row !== null &&
+    'data_version' in row &&
+    typeof row.data_version === 'number'
+  ) {
+    return row.data_version
+  }
+  throw new Error('Unexpected pragma_data_version row')
+}
+
+export type AgentSenderGenerationSnapshot = {
+  generation: AgentSenderGeneration
+  external: number
+}
+
 /** Install the triggers once per connection, then read the generations they keep. data_version
  *  moves only for other connections' commits, which the triggers can't see. */
-export function readAgentSenderGeneration(
+export function readAgentSenderGenerationSnapshot(
   db: OrchestrationDb,
   install: boolean
-): AgentSenderGeneration {
+): AgentSenderGenerationSnapshot {
   if (install || !triggerStates.has(db)) {
     ensureAgentSenderTriggersInstalled(db)
   }
@@ -162,9 +183,21 @@ export function readAgentSenderGeneration(
       .get()
   )
   return {
-    history: `${row.history}:${row.external}`,
-    principals: `${row.principals}:${row.external}`
+    generation: {
+      history: `${row.history}:${row.external}`,
+      principals: `${row.principals}:${row.external}`
+    },
+    external: row.external
   }
+}
+
+/** Install the triggers once per connection, then read the generations they keep. data_version
+ *  moves only for other connections' commits, which the triggers can't see. */
+export function readAgentSenderGeneration(
+  db: OrchestrationDb,
+  install: boolean
+): AgentSenderGeneration {
+  return readAgentSenderGenerationSnapshot(db, install).generation
 }
 
 /** The panes (`p:`) and Dispatch ids (`d:`) writes on this connection marked since the last clear. */
