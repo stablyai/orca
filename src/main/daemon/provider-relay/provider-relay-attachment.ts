@@ -162,31 +162,33 @@ export class ProviderRelayAttachment {
       if (this.stream.socket.writableNeedDrain === true) {
         this.onDrain = () => {
           this.onDrain = null
-          const seq = askedSeq()
-          if (seq !== null) {
-            this.askForAck(seq)
+          if (this.ask(askedSeq)) {
+            this.whilePaused(true, askedSeq, RELAY_ACK_NUDGE_MAX_MS)
           }
-          this.whilePaused(true, askedSeq, RELAY_ACK_NUDGE_MAX_MS)
         }
         this.stream.socket.once('drain', this.onDrain)
         return
       }
-      const seq = askedSeq()
-      if (seq !== null && this.askedUnchangedTooOften(seq)) {
-        return
+      if (this.ask(askedSeq)) {
+        this.whilePaused(true, askedSeq, next)
       }
-      if (seq !== null) {
-        this.askForAck(seq)
-      }
-      this.whilePaused(true, askedSeq, next)
     }, delayMs)
     this.nudge.unref?.()
   }
 
-  private askedUnchangedTooOften(seq: number): boolean {
+  /** Asks for the current seq; false once one unchanged seq was asked too often: asking stops. */
+  private ask(askedSeq: () => number | null): boolean {
+    const seq = askedSeq()
+    if (seq === null) {
+      return true
+    }
     const count = this.unchangedAsk?.seq === seq ? this.unchangedAsk.count + 1 : 1
     this.unchangedAsk = { seq, count }
-    return count > RELAY_ACK_UNCHANGED_ASKS
+    if (count > RELAY_ACK_UNCHANGED_ASKS) {
+      return false
+    }
+    this.askForAck(seq)
+    return true
   }
 
   askForAck(seq: number): void {

@@ -80,4 +80,54 @@ describe('paused relay ack nudges', () => {
       attachment.release()
     }
   })
+
+  it('keep that bound when the stream keeps backing up and draining', () => {
+    vi.useFakeTimers()
+    let backedUp = false
+    let writes = 0
+    const drains = new Set<() => void>()
+    const socket: ProviderRelayStream['socket'] = {
+      write: () => {
+        writes += 1
+        return true
+      },
+      once: (event, listener) => {
+        if (event === 'drain') {
+          drains.add(listener)
+        }
+        return socket
+      },
+      off: (_event, listener) => {
+        drains.delete(listener)
+        return socket
+      },
+      destroyed: false,
+      get writableNeedDrain() {
+        return backedUp
+      }
+    }
+    const attachments = Array.from(
+      { length: 100 },
+      (_, i) => new ProviderRelayAttachment('app', { socket }, `r-${i}`, () => {})
+    )
+    for (const attachment of attachments) {
+      attachment.whilePaused(true, () => 7)
+    }
+    for (let cycle = 0; cycle < 200; cycle += 1) {
+      backedUp = true
+      vi.advanceTimersByTime(30_000)
+      backedUp = false
+      const waiting = [...drains]
+      drains.clear()
+      for (const drain of waiting) {
+        drain()
+      }
+    }
+    expect(writes).toBe(600)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(drains.size).toBe(0)
+    for (const attachment of attachments) {
+      attachment.release()
+    }
+  })
 })
