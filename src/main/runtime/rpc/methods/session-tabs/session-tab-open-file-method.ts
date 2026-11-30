@@ -1,6 +1,6 @@
 import { defineMethod } from '../../core'
-import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import { OpenFileTab } from '../../../../../shared/rpc-contract/session-tabs/session-tab-open-file-params'
+import { resolveSessionTabTarget } from './session-tab-target'
 
 /** A teammate's file tab in their agent's Home (teammate-rules.ts, rule 4): their own workspace holds
  *  it; nothing opens in the host's window. Everyone else opens files there with `files.open`. */
@@ -9,8 +9,9 @@ export const SESSION_TAB_OPEN_FILE_METHOD = defineMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: OpenFileTab,
-  handler: async (params, { runtime, pairedDeviceId, callerScope }) =>
-    runtime.openTabListFile(
+  handler: async (params, context) => {
+    const tabTarget = await resolveSessionTabTarget(params, context)
+    return context.runtime.openTabListFile(
       params.worktree,
       {
         relativePath: params.relativePath,
@@ -18,9 +19,12 @@ export const SESSION_TAB_OPEN_FILE_METHOD = defineMethod({
         ...(params.oldPath ? { oldPath: params.oldPath } : {})
       },
       {
-        person: callerTabPerson(callerScope),
-        ...(pairedDeviceId ? { clientNavigationId: pairedDeviceId } : {}),
+        person: tabTarget.person,
+        ...(tabTarget.clientNavigationId
+          ? { clientNavigationId: tabTarget.clientNavigationId }
+          : {}),
         ...(params.activate === false ? { activate: false } : {})
       }
     )
+  }
 })

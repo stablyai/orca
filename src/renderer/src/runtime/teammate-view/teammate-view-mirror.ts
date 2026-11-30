@@ -7,6 +7,7 @@ import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/r
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   homeOfPersonWorkspace,
+  isPersonWorkspaceKey,
   parsePersonWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -23,15 +24,22 @@ type StreamEvent =
   | { type: 'end' }
 
 const pageTabIdsByView = new Map<PersonWorkspaceKey, Map<string, string>>()
+const terminalHandlesByView = new Map<PersonWorkspaceKey, Map<string, string>>()
 
 /** The tab in their list a page row stands for. */
 export function viewedPageTabId(key: PersonWorkspaceKey, browserPageId: string): string | null {
   return pageTabIdsByView.get(key)?.get(browserPageId) ?? null
 }
 
+/** The host terminal handle for a ready PTY in a viewed teammate workspace. */
+export function viewedTerminalHandle(key: PersonWorkspaceKey, ptyId: string): string | null {
+  return terminalHandlesByView.get(key)?.get(ptyId) ?? null
+}
+
 function drawViewFrame(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTabsResult): void {
-  const { frame, pageRows, pageTabIds } = toViewedFrame(snapshot, key)
+  const { frame, pageRows, pageTabIds, terminalHandlesByPtyId } = toViewedFrame(snapshot, key)
   pageTabIdsByView.set(key, pageTabIds)
+  terminalHandlesByView.set(key, terminalHandlesByPtyId)
   const settle = applyWebSessionTabsStorePatch(
     (state, changedAgentPaneKeys) =>
       applyWebSessionTabsSnapshot(
@@ -56,6 +64,7 @@ function drawViewFrame(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTa
  *  the sweep drops what the projection keeps per workspace. */
 function erase(key: PersonWorkspaceKey, last: RuntimeMobileSessionTabsResult | null): void {
   pageTabIdsByView.delete(key)
+  terminalHandlesByView.delete(key)
   applyClientHostedBrowserRows({ worktreeId: key, rows: [] })
   const state = useAppStore.getState()
   const viewKeys = new Set<string>([
@@ -121,9 +130,9 @@ function startMirror(key: PersonWorkspaceKey): () => void {
     if (stopped) {
       return
     }
-    // Refused (no list for them here) or ended: the Home shows its own tabs again.
+    // Refused (no list for them here) or ended: restore the owner's workspace.
     if (!response.ok || response.result.type === 'end') {
-      endTeammateView(home, 'list-gone')
+      endTeammateView(key, 'list-gone')
       return
     }
     const { type: _type, ...snapshot } = response.result
@@ -147,7 +156,7 @@ function startMirror(key: PersonWorkspaceKey): () => void {
           handle = next
         }
       },
-      () => endTeammateView(home, 'list-gone')
+      () => endTeammateView(key, 'list-gone')
     )
   return () => {
     stopped = true
@@ -158,23 +167,26 @@ function startMirror(key: PersonWorkspaceKey): () => void {
 
 const running = new Map<PersonWorkspaceKey, () => void>()
 
-/** One watched stream per viewed workspace, for as long as a Home shows it. */
+/** One watched stream for the active teammate workspace, for as long as it stays active. */
 export function useTeammateViewMirror(): void {
-  const views = useAppStore((state) => state.teammateViewByHome)
+  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
   useEffect(() => {
-    const wanted = new Set(Object.values(views))
+    const wanted =
+      activeWorktreeId && isPersonWorkspaceKey(activeWorktreeId) ? activeWorktreeId : null
     for (const [key, stop] of running) {
-      if (!wanted.has(key)) {
+      if (key !== wanted) {
         running.delete(key)
         stop()
       }
     }
-    for (const key of wanted) {
-      if (!running.has(key)) {
-        running.set(key, startMirror(key))
+    if (wanted) {
+      if (!running.has(wanted)) {
+        running.set(wanted, startMirror(wanted))
       }
+    } else if (useAppStore.getState().teammateViewReturnTarget !== null) {
+      useAppStore.getState().setTeammateViewReturnTarget(null)
     }
-  }, [views])
+  }, [activeWorktreeId])
   useEffect(
     () => () => {
       for (const stop of running.values()) {

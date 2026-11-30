@@ -1,22 +1,22 @@
-// The one place that decides whose workspace a shared agent's Home shows in this window. Every way
-// in or out comes through here, by name:
+// The one place that enters and leaves a teammate's workspace as this window's active workspace.
+// Every way in or out comes through here, by name:
 //   in:  'people-row'  a teammate's row in the People panel
 //        'row-menu'    View tabs in that row's context menu
 //   out: 'pick-self'   your own row in the People panel
 //        'back'        the viewing row's Back button
-//        'escape'      Esc while a teammate's workspace shows
+//        'escape'      Esc while a teammate's workspace is active
 //        'agent-row'   the agent's row in the left sidebar
 //        'list-gone'   the host refused or ended their list (access removed, an older host)
-// Restart: none. The view lives in memory only (`teammateViewByHome`), so a restart always opens
-// the owner's own tabs, exactly as they were saved.
+// Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
+// session serialization rewrites active selection back to the owner's workspace.
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey,
+  personWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   readLocalRuntimeCapabilities,
@@ -56,7 +56,7 @@ export function useCanViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'> | n
   )
 }
 
-/** Shows `accountId`'s workspace in place of the agent's Home. */
+/** Makes `accountId`'s workspace the active workspace, remembering the owner's workspace to return to. */
 export function viewTeammateWorkspace(
   bot: Pick<Bot, 'id' | 'hostId' | 'folderWorkspaceId' | 'shareViewer'>,
   accountId: string,
@@ -70,14 +70,51 @@ export function viewTeammateWorkspace(
     botId: bot.id,
     accountId
   })
-  useAppStore.getState().setTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), view)
+  const state = useAppStore.getState()
+  if (state.activeWorktreeId === view) {
+    return
+  }
+  // Switching teammate A -> teammate B preserves the owner's original workspace as the return target.
+  const returnTarget =
+    state.activeWorktreeId && !isPersonWorkspaceKey(state.activeWorktreeId)
+      ? {
+          worktreeId: state.activeWorktreeId,
+          workspaceKey: state.activeWorkspaceKey,
+          executionHostId: state.activeWorkspaceExecutionHostId,
+          activeRepoId: state.activeRepoId
+        }
+      : state.teammateViewReturnTarget
+  state.setTeammateViewReturnTarget(returnTarget)
+  state.setActiveWorktree(view, LOCAL_EXECUTION_HOST_ID)
   noteTeammateWorkspaceShown(view)
 }
 
-/** The Home shows the owner's own tabs again, exactly as they were left. */
-export function endTeammateView(home: string, _exit: TeammateViewExit): void {
-  if (parseWorkspaceKey(home)?.type !== 'folder') {
+/** Restores the owner's previous workspace (or the viewed teammate's Home fallback). */
+export function endTeammateView(homeOrView: string, _exit: TeammateViewExit): void {
+  const state = useAppStore.getState()
+  const active = state.activeWorktreeId
+  if (!active || !isPersonWorkspaceKey(active)) {
     return
   }
-  useAppStore.getState().setTeammateView(home, null)
+  if (active !== homeOrView && homeOfPersonWorkspace(active) !== homeOrView) {
+    return
+  }
+  const target = state.teammateViewReturnTarget
+  const worktreeId = target?.worktreeId ?? homeOfPersonWorkspace(active)
+  const executionHostId = target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  state.setTeammateViewReturnTarget(null)
+  if (!worktreeId) {
+    return
+  }
+  state.setActiveWorktree(worktreeId, executionHostId, {
+    skipActivationSpawn: true,
+    ...(target
+      ? {
+          stateTransition: () => ({
+            activate: true,
+            patch: { activeRepoId: target.activeRepoId }
+          })
+        }
+      : {})
+  })
 }

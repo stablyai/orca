@@ -1,6 +1,12 @@
 // A viewed teammate's workspace lives in this window's store only while it is on screen. Nothing of
 // it is saved or relayed as this window's own: every session snapshot passes through here first.
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../../shared/workspace/identity/person-workspace-key'
+import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { TeammateViewReturnTarget } from '@/store/slices/teammate-view/teammate-view-slice'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
 import { isTeammateViewOwner } from '@/runtime/teammate-view/teammate-view-owner-name'
 
@@ -8,10 +14,10 @@ import { isTeammateViewOwner } from '@/runtime/teammate-view/teammate-view-owner
  *  classified here: `by-workspace` and `by-terminal-tab` records drop the view's keys, `own` fields
  *  never hold a view, and `filtered` fields are handled one by one below. */
 const FIELD_ROLES = {
-  activeRepoId: 'own',
-  activeWorkspaceKey: 'own',
-  activeWorkspaceExecutionHostId: 'own',
-  activeWorktreeId: 'own',
+  activeRepoId: 'filtered',
+  activeWorkspaceKey: 'filtered',
+  activeWorkspaceExecutionHostId: 'filtered',
+  activeWorktreeId: 'filtered',
   activeTabId: 'filtered',
   tabsByWorktree: 'by-workspace',
   ptyIdsByTabId: 'by-terminal-tab',
@@ -89,17 +95,30 @@ function isViewedDoc(entry: { docLocation: { worktreeId: string } }): boolean {
   return isPersonWorkspaceKey(entry.docLocation.worktreeId)
 }
 
-/** The snapshot with every viewed teammate workspace taken out; the same object when none is open. */
-export function withoutTeammateViews<T extends WorkspaceSessionSnapshot>(snapshot: T): T {
+type SnapshotWithReturnTarget = WorkspaceSessionSnapshot & {
+  teammateViewReturnTarget?: TeammateViewReturnTarget | null
+}
+
+/** The snapshot with every viewed teammate workspace taken out and active selection restored to the
+ *  owner's workspace; returns the same object when no teammate view is active or present. */
+export function withoutTeammateViews<T extends SnapshotWithReturnTarget>(
+  snapshot: T
+): Omit<T, 'activeWorkspaceKey'> & { activeWorkspaceKey: WorkspaceKey | null } {
+  const activeIsPerson = Boolean(
+    (snapshot.activeWorktreeId && isPersonWorkspaceKey(snapshot.activeWorktreeId)) ||
+    (snapshot.activeWorkspaceKey && isPersonWorkspaceKey(snapshot.activeWorkspaceKey))
+  )
   const views = Object.keys(snapshot.unifiedTabsByWorktree)
     .concat(Object.keys(snapshot.tabsByWorktree))
     .filter((key) => isPersonWorkspaceKey(key))
   if (
+    !activeIsPerson &&
     views.length === 0 &&
     !snapshot.openFiles.some((file) => isPersonWorkspaceKey(file.worktreeId)) &&
     !snapshot.workspaceDocHistory?.some(isViewedDoc)
   ) {
-    return snapshot
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `activeIsPerson` is false, so `activeWorkspaceKey` is already `WorkspaceKey | null`.
+    return snapshot as Omit<T, 'activeWorkspaceKey'> & { activeWorkspaceKey: WorkspaceKey | null }
   }
   const terminalTabIds = new Set(
     views.flatMap((view) => (snapshot.tabsByWorktree[view] ?? []).map((tab) => tab.id))
@@ -122,10 +141,32 @@ export function withoutTeammateViews<T extends WorkspaceSessionSnapshot>(snapsho
     ...views.flatMap((view) => (snapshot.unifiedTabsByWorktree[view] ?? []).map((tab) => tab.id))
   ])
   const next: Record<string, unknown> = { ...snapshot }
-  // A tab picked in a view is no tab of this window's: its own Home's pick stands.
-  if (snapshot.activeTabId && viewTabIds.has(snapshot.activeTabId)) {
-    next.activeTabId = snapshot.activeWorktreeId
-      ? (snapshot.activeTabIdByWorktree[snapshot.activeWorktreeId] ?? null)
+  let effectiveActiveWorktreeId = snapshot.activeWorktreeId
+  if (activeIsPerson) {
+    const returnTarget = snapshot.teammateViewReturnTarget ?? null
+    const personKey =
+      (snapshot.activeWorktreeId && isPersonWorkspaceKey(snapshot.activeWorktreeId)
+        ? snapshot.activeWorktreeId
+        : null) ??
+      (snapshot.activeWorkspaceKey && isPersonWorkspaceKey(snapshot.activeWorkspaceKey)
+        ? snapshot.activeWorkspaceKey
+        : null)
+    const fallbackHome = personKey ? homeOfPersonWorkspace(personKey) : null
+    effectiveActiveWorktreeId = returnTarget?.worktreeId ?? fallbackHome
+    next.activeWorktreeId = effectiveActiveWorktreeId
+    next.activeWorkspaceKey = returnTarget?.workspaceKey ?? fallbackHome
+    next.activeWorkspaceExecutionHostId =
+      returnTarget !== null
+        ? returnTarget.executionHostId
+        : fallbackHome
+          ? LOCAL_EXECUTION_HOST_ID
+          : null
+    next.activeRepoId = returnTarget?.activeRepoId ?? null
+  }
+  if (activeIsPerson || (snapshot.activeTabId && viewTabIds.has(snapshot.activeTabId))) {
+    // A tab picked in a view is no tab of this window's: its own Home's pick stands.
+    next.activeTabId = effectiveActiveWorktreeId
+      ? (snapshot.activeTabIdByWorktree[effectiveActiveWorktreeId] ?? null)
       : null
   }
   for (const field of BY_WORKSPACE) {
@@ -157,6 +198,6 @@ export function withoutTeammateViews<T extends WorkspaceSessionSnapshot>(snapsho
     snapshot.pairedTerminalTabCloseIntentsByEnvironment,
     isTeammateViewOwner
   )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `next` is the snapshot with only its listed records narrowed to subsets of themselves.
-  return next as T
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `next` is the snapshot with person keys stripped and activeWorkspaceKey normalized to WorkspaceKey | null.
+  return next as Omit<T, 'activeWorkspaceKey'> & { activeWorkspaceKey: WorkspaceKey | null }
 }

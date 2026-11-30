@@ -6,6 +6,10 @@ import {
   isWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../../shared/workspace/identity/person-workspace-key'
 import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import {
@@ -83,9 +87,16 @@ export function createWorkspaceTerminalHydrationActions(
                 tabsByWorktree
               })?.id ?? null)
             : null
+        const normalizedSessionActiveWorktreeId =
+          session.activeWorktreeId && isPersonWorkspaceKey(session.activeWorktreeId)
+            ? homeOfPersonWorkspace(session.activeWorktreeId)
+            : session.activeWorktreeId
         const activeWorktreeId = (() => {
-          if (session.activeWorktreeId && validWorktreeIds.has(session.activeWorktreeId)) {
-            return session.activeWorktreeId
+          if (
+            normalizedSessionActiveWorktreeId &&
+            validWorktreeIds.has(normalizedSessionActiveWorktreeId)
+          ) {
+            return normalizedSessionActiveWorktreeId
           }
           // An empty workspace is valid; fall back from active repo to avoid a blank landing screen.
           return fallbackActiveWorktreeId
@@ -104,8 +115,16 @@ export function createWorkspaceTerminalHydrationActions(
         const restoredActiveTabId = session.activeTabId
           ? (canonicalTabIdBySubsumedTabId.get(session.activeTabId) ?? session.activeTabId)
           : null
+        const normalizedFallbackTabId =
+          normalizedSessionActiveWorktreeId !== session.activeWorktreeId && activeWorktreeId
+            ? (session.activeTabIdByWorktree?.[activeWorktreeId] ?? null)
+            : null
         const activeTabId =
-          restoredActiveTabId && validTabIds.has(restoredActiveTabId) ? restoredActiveTabId : null
+          restoredActiveTabId && validTabIds.has(restoredActiveTabId)
+            ? restoredActiveTabId
+            : normalizedFallbackTabId && validTabIds.has(normalizedFallbackTabId)
+              ? normalizedFallbackTabId
+              : null
         const activeRepoId =
           session.activeRepoId &&
           runtimeSessionPlaceholders.repos.some((repo) => repo.id === session.activeRepoId)

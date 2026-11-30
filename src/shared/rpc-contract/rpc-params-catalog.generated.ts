@@ -845,13 +845,13 @@ import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
 import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
 import { SessionTabsUnsubscribeAllParams } from './session-tabs/session-tabs-params'
 import {
-  ActivateTab,
   BotLinkActivateTab,
   CloseLifecycleTab,
   CloseTab,
   CreateTerminalTab,
   MovePaneToNewTab,
   MoveTab,
+  ReadMarkdownTab,
   SaveMarkdownTab,
   SessionTabListRead,
   SessionTabsUnsubscribe,
@@ -1938,7 +1938,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedServer.status': ManagedServerSelector,
   'managedServer.stop': ManagedServerSelector,
   'managedServer.update': ManagedServerUpdate,
-  'markdown.readTab': ActivateTab,
+  'markdown.readTab': ReadMarkdownTab,
   'markdown.saveTab': SaveMarkdownTab,
   'mcpServers.add': McpServerAdd,
   'mcpServers.agentFiles.allow': McpServerAgentFilesAllow,

@@ -11,6 +11,10 @@ import {
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../../shared/workspace/identity/person-workspace-key'
+import {
   adoptStrandedHostPartitionSession,
   partitionRowsTheWriteWontReturn,
   workspaceIdsNamedByPartition
@@ -223,6 +227,24 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     for (const workspaceId of adoption.adoptedWorkspaceIds) {
       // Read-source ownership overrides local-residue merge results; return adopted SSH rows to their actual partition even without hydrated catalog proof (#12723).
       primaryHostBySessionKey[workspaceId] = hostId
+    }
+  }
+  if (
+    (session.activeWorktreeId && isPersonWorkspaceKey(session.activeWorktreeId)) ||
+    (session.activeWorkspaceKey && isPersonWorkspaceKey(session.activeWorkspaceKey))
+  ) {
+    const normalizedWorktreeId =
+      session.activeWorktreeId && isPersonWorkspaceKey(session.activeWorktreeId)
+        ? homeOfPersonWorkspace(session.activeWorktreeId)
+        : session.activeWorktreeId
+    const normalizedWorkspaceKey =
+      session.activeWorkspaceKey && isPersonWorkspaceKey(session.activeWorkspaceKey)
+        ? homeOfPersonWorkspace(session.activeWorkspaceKey)
+        : session.activeWorkspaceKey
+    session = {
+      ...session,
+      activeWorktreeId: normalizedWorktreeId,
+      activeWorkspaceKey: normalizedWorkspaceKey
     }
   }
   return {

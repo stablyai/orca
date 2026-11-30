@@ -22,4 +22,19 @@ describe('a window save naming a teammate workspace', () => {
     const own = { tabsByWorktree: { 'folder:home-1': [] } }
     expect(windowSaveWithoutPersonWorkspaces(own)).toBe(own)
   })
+
+  it('normalizes scalar activeWorktreeId and activeWorkspaceKey when a person key arrives', () => {
+    const save = {
+      activeWorktreeId: VIEW,
+      activeWorkspaceKey: VIEW,
+      activeTabId: 'teammate-tab-1',
+      activeTabIdByWorktree: { 'folder:home-1': 'owner-tab-1', [VIEW]: 'teammate-tab-1' }
+    }
+    expect(windowSaveWithoutPersonWorkspaces(save)).toEqual({
+      activeWorktreeId: 'folder:home-1',
+      activeWorkspaceKey: 'folder:home-1',
+      activeTabId: 'owner-tab-1',
+      activeTabIdByWorktree: { 'folder:home-1': 'owner-tab-1' }
+    })
+  })
 })

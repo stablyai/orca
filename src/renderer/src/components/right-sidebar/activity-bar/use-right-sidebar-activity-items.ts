@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
 import {
   builtInTabNames,
@@ -60,12 +61,13 @@ export function useRightSidebarActivityItems({
     activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
   )
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
-  const activeWorkspaceScope = parseWorkspaceKey(activeWorktreeId ?? '')
+  const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
+  const activeWorkspaceScope = parseWorkspaceKey(physicalActiveWorktreeId ?? '')
   const isFolderWorkspace = activeWorkspaceScope?.type === 'folder'
   const isFolder = isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) : false)
-  const bot = useBotForWorkspace(isFolderWorkspace ? activeWorktreeId : null)
+  const bot = useBotForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isBot = bot !== null
-  const group = useBotGroupForWorkspace(isFolderWorkspace ? activeWorktreeId : null)
+  const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
   const now = useBotNow(bot)
@@ -172,7 +174,7 @@ export function useRightSidebarActivityItems({
     ]
   )
 
-  const activeFolderWorkspaceKey = isFolderWorkspace ? (activeWorktreeId ?? null) : null
+  const activeFolderWorkspaceKey = isFolderWorkspace ? physicalActiveWorktreeId : null
 
   return {
     visibleItems,

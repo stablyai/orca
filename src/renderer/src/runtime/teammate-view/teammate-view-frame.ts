@@ -11,6 +11,8 @@ export type ViewedFrame = {
   pageRows: ClientHostedBrowserRow[]
   /** Each row's page by its tab in their list, which a close names. */
   pageTabIds: Map<string, string>
+  /** Each ready terminal's host handle by its local PTY id, for host RPCs like terminal.split. */
+  terminalHandlesByPtyId: Map<string, string>
 }
 
 export function toViewedFrame(
@@ -20,6 +22,12 @@ export function toViewedFrame(
   const pages = frame.tabs.filter(
     (tab): tab is RuntimeMobileSessionBrowserTab => tab.type === 'browser'
   )
+  const terminalHandlesByPtyId = new Map<string, string>()
+  for (const tab of frame.tabs) {
+    if (tab.type === 'terminal' && tab.status === 'ready' && tab.ptyId && tab.terminal) {
+      terminalHandlesByPtyId.set(tab.ptyId, tab.terminal)
+    }
+  }
   // This window reaches their terminals on this host by PTY, not by a client's handle.
   const keyed = {
     ...frame,
@@ -36,6 +44,7 @@ export function toViewedFrame(
     pageTabIds: new Map(
       pages.flatMap((page) => (page.browserPageId ? [[page.browserPageId, page.id] as const] : []))
     ),
+    terminalHandlesByPtyId,
     pageRows: pages.flatMap((page) =>
       page.browserPageId
         ? [

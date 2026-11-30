@@ -8,6 +8,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { isBotHomeTab } from '../../../../shared/bots/bot-home-tab'
@@ -45,7 +46,8 @@ export function findBotByWorkspace(
   if (!workspaceId || bots.length === 0) {
     return null
   }
-  return homeIndex(bots).get(hostId ? `${hostId}\0${workspaceId}` : workspaceId) ?? null
+  const physical = physicalWorkspaceOf(workspaceId)
+  return homeIndex(bots).get(hostId ? `${hostId}\0${physical}` : physical) ?? null
 }
 
 /** With bots off a home is a plain folder. */
@@ -59,17 +61,17 @@ export function useBotForWorkspace(
   hostId?: ExecutionHostId
 ): Bot | null {
   const botsEnabled = useBotsEnabled()
-  const bots = useBots(botsEnabled && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder')
-  return findBotByWorkspace(bots, workspaceId, hostId)
+  const physical = workspaceId ? physicalWorkspaceOf(workspaceId) : null
+  const bots = useBots(botsEnabled && parseWorkspaceKey(physical ?? '')?.type === 'folder')
+  return findBotByWorkspace(bots, physical, hostId)
 }
 
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */
 export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | null {
   const botsEnabled = useBotsEnabled()
-  const groups = useBotGroups(
-    botsEnabled && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder'
-  )
-  return botOfHomeWorkspace(groups, workspaceId)
+  const physical = workspaceId ? physicalWorkspaceOf(workspaceId) : null
+  const groups = useBotGroups(botsEnabled && parseWorkspaceKey(physical ?? '')?.type === 'folder')
+  return botOfHomeWorkspace(groups, physical)
 }
 
 /** The bot's Chat, shown as its Home tab, which stays open for the life of the bot. */

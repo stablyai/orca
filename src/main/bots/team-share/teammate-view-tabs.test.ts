@@ -1,6 +1,8 @@
 // Anyone on a shared agent watches anyone's tab list in its Home, live. Watching writes nothing to any
 // list, any device's focus or the owner's read marks; closing a tab in a watched list is its one write.
 // Through the real dispatcher, runtime, chat host and record store.
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { BOT_HOME_NAME, ownerHomeName } from '../../../shared/bots/bot-home-of'
@@ -28,6 +30,7 @@ import {
   TEAMMATE,
   type Tabs
 } from './teammate-tabs.test-support'
+import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
 
 afterEach(settleTeammateRig)
 
@@ -441,5 +444,191 @@ describe('another person’s chats in a watched list', () => {
       )
     ).toBe(false)
     expect(await r.ownerView()).toBe(owner)
+  })
+
+  it('lets the local owner create, open files, reorder, rename, pin and close in a teammate workspace, live to the teammate', async () => {
+    const r = await rig()
+    startTerminalsOnTheHost(r)
+    await r.reveal('owner-desk', O)
+    const homeDir = r.profile.getFolderWorkspace(r.folderId)!.folderPath
+    await writeFile(join(homeDir, 'notes.md'), '# hello\n')
+    const owner = await r.ownerView()
+    const matesStream = await r.subscribe('mate-desk')
+
+    const dispatcher = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    const desktopSend = (method: string, params: unknown) =>
+      dispatcher.dispatch(
+        { id: `${method}-desktop`, authToken: 'desktop-ipc', method, params },
+        {
+          clientId: 'desktop-renderer',
+          caller: DESKTOP_RPC_CALLER,
+          clientKind: 'runtime',
+          connectionId: 'desktop-renderer',
+          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+        }
+      )
+
+    const worktree = `id:${r.workspace}`
+    const CreatedTerminal = z.object({
+      tab: z.looseObject({ id: z.string(), parentTabId: z.string(), ptyId: z.string() })
+    })
+    const t1Res = await desktopSend('session.tabs.createTerminal', { worktree, person: MATE })
+    expect(t1Res, JSON.stringify(t1Res)).toMatchObject({ ok: true })
+    const t1 = CreatedTerminal.parse(t1Res.ok ? t1Res.result : null).tab
+
+    const t2Res = await desktopSend('session.tabs.createTerminal', { worktree, person: MATE })
+    expect(t2Res, JSON.stringify(t2Res)).toMatchObject({ ok: true })
+    const t2 = CreatedTerminal.parse(t2Res.ok ? t2Res.result : null).tab
+
+    const fileRes = await desktopSend('session.tabs.openFile', {
+      worktree,
+      person: MATE,
+      relativePath: 'notes.md'
+    })
+    expect(fileRes, JSON.stringify(fileRes)).toMatchObject({ ok: true })
+
+    await vi.waitFor(() => {
+      const latest = matesStream.at(-1)!
+      expect(latest.tabs.some((tab) => tab.id === t1.id)).toBe(true)
+      expect(latest.tabs.some((tab) => tab.id === t2.id)).toBe(true)
+      expect(latest.tabs.some((tab) => tab.type === 'file' || tab.type === 'markdown')).toBe(true)
+    })
+
+    // Rename & color t1, and reorder [t2, t1] in Mate's group.
+    const setPropsRes = await desktopSend('session.tabs.setTabProps', {
+      worktree,
+      person: MATE,
+      tabId: t1.parentTabId,
+      customTitle: 'Owner Renamed',
+      color: 'blue',
+      isPinned: true
+    })
+    expect(setPropsRes, JSON.stringify(setPropsRes)).toMatchObject({ ok: true })
+
+    const mateList = await r.list('mate-desk', worktree)
+    const group = z
+      .array(z.object({ id: z.string(), tabOrder: z.array(z.string()) }))
+      .parse(mateList.tabGroups)[0]!
+    const reordered = group.tabOrder.toReversed()
+    const moveRes = await desktopSend('session.tabs.move', {
+      worktree,
+      person: MATE,
+      kind: 'reorder',
+      tabId: t2.parentTabId,
+      targetGroupId: group.id,
+      tabOrder: reordered
+    })
+    expect(moveRes, JSON.stringify(moveRes)).toMatchObject({ ok: true })
+
+    await vi.waitFor(() => {
+      const latest = matesStream.at(-1)!
+      const latestTab1 = latest.tabs.find((tab) => tab.id === t1.id)
+      expect(latestTab1).toMatchObject({
+        customTitle: 'Owner Renamed',
+        color: 'blue',
+        isPinned: true
+      })
+      const latestGroup = z
+        .array(z.object({ id: z.string(), tabOrder: z.array(z.string()) }))
+        .parse(latest.tabGroups)[0]!
+      expect(latestGroup.tabOrder).toEqual(reordered)
+    })
+
+    // Close t2 in Mate's workspace.
+    const closeRes = await desktopSend('session.tabs.close', {
+      worktree,
+      person: MATE,
+      tabId: t2.parentTabId,
+      reason: 'user'
+    })
+    expect(closeRes, JSON.stringify(closeRes)).toMatchObject({ ok: true, result: { closed: true } })
+    await vi.waitFor(() => {
+      expect(matesStream.at(-1)!.tabs.some((tab) => tab.id === t2.id)).toBe(false)
+    })
+
+    // Owner's own Home stayed untouched throughout.
+    expect(await r.ownerView()).toBe(owner)
+  })
+
+  it('keeps teammates scoped to their own workspace and refuses targeting another teammate or the owner', async () => {
+    const r = await rig()
+    startTerminalsOnTheHost(r)
+    await r.reveal('owner-desk', O)
+    await r.reveal('other-desk', C)
+    const homeDir = r.profile.getFolderWorkspace(r.folderId)!.folderPath
+    await writeFile(join(homeDir, 'notes.md'), '# hello\n')
+    const ownerBefore = await r.ownerView()
+    const otherBefore = sessions(await r.list('other-desk'))
+    const worktree = `id:${r.workspace}`
+    const otherKey = personWorkspaceKey({ folderWorkspaceId: r.folderId, ...OTHER })
+
+    for (const target of [{ accountId: OTHER.accountId }, 'owner' as const]) {
+      expect(
+        await r.send('mate-desk', 'session.tabs.createTerminal', { worktree, person: target })
+      ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+      expect(
+        await r.send('mate-desk', 'session.tabs.openFile', {
+          worktree,
+          person: target,
+          relativePath: 'notes.md'
+        })
+      ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+      expect(
+        await r.send('mate-desk', 'session.tabs.setTabProps', {
+          worktree,
+          person: target,
+          tabId: `agent-session:${C}`,
+          customTitle: 'Hijacked'
+        })
+      ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+      expect(
+        await r.send('mate-desk', 'session.tabs.move', {
+          worktree,
+          person: target,
+          kind: 'reorder',
+          tabId: `agent-session:${C}`,
+          targetGroupId: 'g-1',
+          tabOrder: [`agent-session:${C}`]
+        })
+      ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+      expect(
+        await r.send('mate-desk', 'session.tabs.activate', {
+          worktree,
+          person: target,
+          tabId: `agent-session:${C}`,
+          navigation: 'caller'
+        })
+      ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+      expect(
+        await r.send('mate-desk', 'session.tabs.updatePaneLayout', {
+          worktree,
+          person: target,
+          tabId: `agent-session:${C}`,
+          root: null
+        })
+      ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+      expect(
+        await r.send('mate-desk', 'session.tabs.movePaneToNewTab', {
+          worktree,
+          person: target,
+          sourceTabId: 'tab-1',
+          targetTabId: 'tab-2',
+          leafId: 'leaf-1'
+        })
+      ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+    }
+
+    // Also refuse raw `id:person:...` smuggling without `params.person`.
+    expect(
+      await r.send('mate-desk', 'session.tabs.setTabProps', {
+        worktree: `id:${otherKey}`,
+        tabId: `agent-session:${C}`,
+        customTitle: 'Smuggled'
+      })
+    ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+
+    await chatTabCommandsSettled()
+    expect(await r.ownerView()).toBe(ownerBefore)
+    expect(sessions(await r.list('other-desk'))).toEqual(otherBefore)
   })
 })

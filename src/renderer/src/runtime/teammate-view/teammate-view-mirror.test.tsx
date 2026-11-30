@@ -9,7 +9,11 @@ import {
 } from '@/lib/workspace/persistence/workspace-session'
 import { buildWorkspaceSessionPatch } from '@/lib/workspace/persistence/workspace-session-patch'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useTeammateViewMirror } from './teammate-view-mirror'
+import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
+import { setLocalRuntimeCapabilitiesForTests } from '../hosts/capabilities/local-runtime-capabilities'
+import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { TEAMMATE_VIEW_SESSION_FIELDS } from '@/lib/workspace/persistence/workspace-session-teammate-views'
 import { snapshotKillAllTerminalSurfaceIds } from '@/components/shared/kill-all-terminal-surfaces'
 import { collectTerminalProviderSnapshotPtyIds } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
@@ -143,9 +147,16 @@ const frame = {
   ]
 }
 
+const BOT = {
+  id: 'bot-1',
+  hostId: LOCAL_EXECUTION_HOST_ID,
+  folderWorkspaceId: 'home-1',
+  shareViewer: undefined
+} as const
+
 function ownerWithATab(): void {
   useAppStore.setState(useAppStore.getInitialState(), true)
-  useAppStore.setState({ activeWorktreeId: HOME })
+  useAppStore.getState().setActiveWorktree(HOME, LOCAL_EXECUTION_HOST_ID)
   useAppStore.getState().createTab(HOME)
 }
 
@@ -165,6 +176,7 @@ function recordsNaming(keys: ReadonlySet<string>): string[] {
 async function openView(): Promise<{ leave: () => void; unsubscribe: Mock }> {
   let push: ((response: unknown) => void) | null = null
   const unsubscribe = vi.fn()
+  setLocalRuntimeCapabilitiesForTests([SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY])
   vi.stubGlobal('api', {
     ...window.api,
     runtime: {
@@ -176,15 +188,17 @@ async function openView(): Promise<{ leave: () => void; unsubscribe: Mock }> {
     }
   })
   const { unmount } = renderHook(() => useTeammateViewMirror())
-  act(() => useAppStore.getState().setTeammateView(HOME, VIEW))
+  act(() => viewTeammateWorkspace(BOT, 'acct-p', 'people-row'))
   await vi.waitFor(() => expect(push).not.toBeNull())
   act(() => push?.({ ok: true, result: { type: 'snapshot', ...frame } }))
-  // Precondition: the view really drew into this window's store.
+  // Precondition: the view is the real active workspace and drew into this window's store.
+  expect(useAppStore.getState().activeWorktreeId).toBe(VIEW)
+  expect(useAppStore.getState().activeWorkspaceKey).toBe(VIEW)
   expect(useAppStore.getState().tabsByWorktree[VIEW]?.map((tab) => tab.ptyId)).toEqual([PTY])
   return {
     unsubscribe,
     leave: () => {
-      act(() => useAppStore.getState().setTeammateView(HOME, null))
+      act(() => endTeammateView(HOME, 'back'))
       unmount()
     }
   }
@@ -201,6 +215,7 @@ function viewIds(): Set<string> {
 }
 
 afterEach(() => {
+  setLocalRuntimeCapabilitiesForTests(null)
   vi.unstubAllGlobals()
 })
 
@@ -296,5 +311,123 @@ describe('viewing a teammate workspace', () => {
       .unifiedTabsByWorktree[VIEW]?.find((tab) => tab.contentType === 'agent-session')
     expect(chat?.executionHostId).toBe('local')
     leave()
+  })
+
+  it('restores the owner workspace and tab on Back, including after switching from teammate A to teammate B', async () => {
+    ownerWithATab()
+    const ownerTabId = useAppStore.getState().activeTabId
+    const VIEW_B = personWorkspaceKey({
+      folderWorkspaceId: 'home-1',
+      botId: 'bot-1',
+      accountId: 'acct-q'
+    })
+    const { leave } = await openView()
+
+    // Switch directly from teammate A to teammate B: return target must remain HOME, not VIEW.
+    act(() => viewTeammateWorkspace(BOT, 'acct-q', 'people-row'))
+    expect(useAppStore.getState().activeWorktreeId).toBe(VIEW_B)
+    expect(useAppStore.getState().teammateViewReturnTarget?.worktreeId).toBe(HOME)
+
+    // Back from B lands on the owner's exact original workspace and tab.
+    act(() => endTeammateView(VIEW_B, 'back'))
+    expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
+    expect(useAppStore.getState().activeWorkspaceKey).toBe(HOME)
+    expect(useAppStore.getState().activeTabId).toBe(ownerTabId)
+    expect(useAppStore.getState().teammateViewReturnTarget).toBeNull()
+    leave()
+  })
+
+  it('never records a viewed teammate workspace in visit recency or navigation history', async () => {
+    ownerWithATab()
+    useAppStore.getState().markWorktreeVisited(HOME, 1000, LOCAL_EXECUTION_HOST_ID)
+    useAppStore.getState().recordWorktreeVisit(HOME)
+    const beforeRecency = { ...useAppStore.getState().lastVisitedAtByWorktreeId }
+    const beforeHistory = [...useAppStore.getState().worktreeNavHistory]
+    const { leave } = await openView()
+
+    useAppStore.getState().markWorktreeVisited(VIEW, 2000, LOCAL_EXECUTION_HOST_ID)
+    useAppStore.getState().seedActiveWorktreeLastVisitedIfMissing()
+    useAppStore.getState().recordWorktreeVisit(VIEW)
+
+    expect(useAppStore.getState().lastVisitedAtByWorktreeId).toEqual(beforeRecency)
+    expect(useAppStore.getState().worktreeNavHistory).toEqual(beforeHistory)
+    leave()
+  })
+
+  it('normalizes a persisted person: active workspace to its Home on hydration and loads old saved sessions cleanly', () => {
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    useAppStore.setState({
+      folderWorkspaces: [
+        {
+          id: 'home-1',
+          projectGroupId: 'group-1',
+          name: 'Home',
+          folderPath: '/tmp/home-1',
+          createdAt: 1,
+          updatedAt: 1,
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 1
+        }
+      ]
+    })
+
+    // Persisted person: activeWorktreeId normalizes to Home and restores Home's active tab.
+    useAppStore.getState().hydrateWorkspaceSession({
+      activeRepoId: null,
+      activeWorktreeId: VIEW,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates a persisted session on disk whose activeWorkspaceKey is a person: key.
+      activeWorkspaceKey: VIEW as never,
+      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+      activeTabId: 'teammate-tab-1',
+      tabsByWorktree: {
+        [HOME]: [
+          {
+            id: 'owner-tab-1',
+            ptyId: null,
+            worktreeId: HOME,
+            title: 'Owner',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      activeTabIdByWorktree: { [HOME]: 'owner-tab-1' },
+      terminalLayoutsByTabId: {}
+    })
+    expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
+    expect(useAppStore.getState().activeWorkspaceKey).toBe(HOME)
+    expect(useAppStore.getState().activeTabId).toBe('owner-tab-1')
+
+    // Old saved session data (minimal legacy shape) still hydrates cleanly.
+    useAppStore.getState().hydrateWorkspaceSession({
+      activeRepoId: null,
+      activeWorktreeId: HOME,
+      activeTabId: 'owner-tab-1',
+      tabsByWorktree: {
+        [HOME]: [
+          {
+            id: 'owner-tab-1',
+            ptyId: null,
+            worktreeId: HOME,
+            title: 'Owner',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {}
+    })
+    expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
+    expect(useAppStore.getState().activeTabId).toBe('owner-tab-1')
   })
 })

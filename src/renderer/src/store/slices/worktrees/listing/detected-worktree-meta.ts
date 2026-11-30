@@ -11,6 +11,10 @@ import {
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   floatingWorkspaceToWorktree,
@@ -34,6 +38,7 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 // Why a one-slot cache: the floating workspace is a singleton; retained selectors only need the
 // row's identity to hold while the resolved directory is unchanged.
 let floatingWorkspaceWorktreeCache: { path: string; worktree: Worktree } | null = null
+const personWorkspaceWorktreeCache = new Map<string, { home: Worktree; worktree: Worktree }>()
 
 import { worktreeRowMatchesMetaHost } from './worktree-meta-host-match'
 import { branchName } from '@/lib/source-control/branches/branch-name'
@@ -97,6 +102,23 @@ export function findKnownWorktreeById(
       floatingWorkspaceWorktreeCache = { path, worktree: floatingWorkspaceToWorktree(path) }
     }
     return floatingWorkspaceWorktreeCache.worktree
+  }
+  if (isPersonWorkspaceKey(worktreeId)) {
+    const homeKey = homeOfPersonWorkspace(worktreeId)
+    if (!homeKey || (executionHostId && executionHostId !== LOCAL_EXECUTION_HOST_ID)) {
+      return undefined
+    }
+    const homeWorktree = findKnownWorktreeById(state, homeKey, LOCAL_EXECUTION_HOST_ID)
+    if (!homeWorktree) {
+      return undefined
+    }
+    const cached = personWorkspaceWorktreeCache.get(worktreeId)
+    if (cached?.home === homeWorktree) {
+      return cached.worktree
+    }
+    const worktree: Worktree = { ...homeWorktree, id: worktreeId }
+    personWorkspaceWorktreeCache.set(worktreeId, { home: homeWorktree, worktree })
+    return worktree
   }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {

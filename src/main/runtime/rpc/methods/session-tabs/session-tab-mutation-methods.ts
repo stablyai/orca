@@ -1,5 +1,4 @@
 import { assertBotLinkOpenAuthority } from '../../../../bots/bot-link-open-authority'
-import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
@@ -11,6 +10,7 @@ import {
   translateProjectedSessionTabMove
 } from './session-tab-browser-placement-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
+import { resolveSessionTabTarget, type SessionTabTarget } from './session-tab-target'
 import {
   BotLinkActivateTab,
   MovePaneToNewTab,
@@ -25,30 +25,32 @@ export const SESSION_TAB_MUTATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: BotLinkActivateTab,
-    handler: async (
-      params,
-      { runtime, clientKind, pairedDeviceId, clientCapabilities, callerScope }
-    ) => {
+    handler: async (params, context) => {
+      const { runtime, clientKind, clientCapabilities } = context
+      const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
-      const inventory = await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-        includeAgentSenders: false
-      })
+      const inventory = await tabTarget.list()
       const tabId = resolveChatTabActivation(inventory.tabs, params.tabId)
       if (clientKind) {
         const visible = projectSessionTabsForClient(
           inventory,
           clientKind,
           clientCapabilities,
-          runtime
+          runtime,
+          tabTarget.watched
         )
         assertProjectedSessionTabVisible(visible, tabId)
       }
       const result = await runtime.activateMobileSessionTab(params.worktree, tabId, params.leafId, {
-        person: callerTabPerson(callerScope),
+        person: tabTarget.person,
         ...(botLinkTarget
           ? {
               beforeActivate: (target: { sessionId?: string; worktreeId: string }) => {
-                if (params.navigation !== 'caller' || !pairedDeviceId || !target.sessionId) {
+                if (
+                  params.navigation !== 'caller' ||
+                  !tabTarget.clientNavigationId ||
+                  !target.sessionId
+                ) {
                   throw new Error('forbidden')
                 }
                 assertBotLinkOpenAuthority(runtime, botLinkTarget, {
@@ -60,7 +62,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
           : {}),
         includeAgentSenders: clientKind !== 'mobile',
         notifyClients: params.notifyClients !== false,
-        clientNavigationId: pairedDeviceId,
+        clientNavigationId: tabTarget.clientNavigationId,
         ...(params.intent ? { intent: params.intent } : {}),
         navigation: resolveRuntimeNavigationTarget({
           navigation: params.navigation,
@@ -72,7 +74,8 @@ export const SESSION_TAB_MUTATION_METHODS = [
         result,
         clientKind,
         clientCapabilities,
-        runtime
+        runtime,
+        tabTarget.watched
       )
       // One reply's answer, outside the projection: the fallback is never part of the tab snapshot.
       return result.startupCwdFallback
@@ -85,35 +88,37 @@ export const SESSION_TAB_MUTATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: MoveTab,
-    handler: async (
-      params,
-      { runtime, pairedDeviceId, clientCapabilities, clientKind, callerScope }
-    ) => {
-      const list = await runtime.tabListSelectorOf(params.worktree, callerScope)
+    handler: async (params, context) => {
+      const { runtime, clientCapabilities, clientKind } = context
+      const tabTarget = await resolveSessionTabTarget(params, context)
       let translated: Parameters<typeof translateProjectedSessionTabMove>[2] = params
       if (clientKind) {
-        const raw = await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-          includeAgentSenders: false
-        })
-        const projected = projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime)
+        const raw = await tabTarget.list()
+        const projected = projectSessionTabsForClient(
+          raw,
+          clientKind,
+          clientCapabilities,
+          runtime,
+          tabTarget.watched
+        )
         translated = translateProjectedSessionTabMove(raw, projected, params)
       }
       const base = { tabId: translated.tabId, targetGroupId: translated.targetGroupId }
       if (translated.kind === 'reorder') {
-        return runtime.moveMobileSessionTab(list, {
+        return runtime.moveMobileSessionTab(tabTarget.selector, {
           ...base,
           kind: 'reorder',
           tabOrder: translated.tabOrder
         })
       }
       if (translated.kind === 'split') {
-        return runtime.moveMobileSessionTab(list, {
+        return runtime.moveMobileSessionTab(tabTarget.selector, {
           ...base,
           kind: 'split',
           splitDirection: translated.splitDirection
         })
       }
-      return runtime.moveMobileSessionTab(list, {
+      return runtime.moveMobileSessionTab(tabTarget.selector, {
         ...base,
         kind: 'move-to-group',
         index: translated.index
@@ -125,20 +130,17 @@ export const SESSION_TAB_MUTATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: UpdatePaneLayout,
-    handler: async (
-      params,
-      { runtime, pairedDeviceId, clientCapabilities, clientKind, callerScope }
-    ) => {
-      const list = () => runtime.tabListSelectorOf(params.worktree, callerScope)
+    handler: async (params, context) => {
+      const { runtime, clientCapabilities, clientKind } = context
+      const tabTarget = await resolveSessionTabTarget(params, context)
       await assertVisibleMutationTab(
         runtime,
-        params.worktree,
+        tabTarget,
         params.tabId,
-        pairedDeviceId,
         clientKind,
         clientCapabilities
       )
-      return runtime.updateMobileSessionPaneLayout(await list(), {
+      return runtime.updateMobileSessionPaneLayout(tabTarget.selector, {
         tabId: params.tabId,
         root: params.root,
         expandedLeafId: params.expandedLeafId ?? null,
@@ -153,34 +155,25 @@ export const SESSION_TAB_MUTATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: MovePaneToNewTab,
-    handler: async (
-      params,
-      { runtime, pairedDeviceId, clientCapabilities, clientKind, callerScope }
-    ) => {
-      const list = () => runtime.tabListSelectorOf(params.worktree, callerScope)
+    handler: async (params, context) => {
+      const { runtime, clientCapabilities, clientKind } = context
+      const tabTarget = await resolveSessionTabTarget(params, context)
       await assertVisibleMutationTab(
         runtime,
-        params.worktree,
+        tabTarget,
         params.sourceTabId,
-        pairedDeviceId,
         clientKind,
         clientCapabilities
       )
       return runtime.moveMobileSessionLeafToNewTab(
-        await list(),
+        tabTarget.selector,
         {
           sourceTabId: params.sourceTabId,
           targetTabId: params.targetTabId,
           leafId: params.leafId
         },
         (move) => commitLeafMoveAndRekey({ store: runtime.requireStore(), runtime }, move),
-        await resolveMovedPanePlacement(
-          runtime,
-          params,
-          pairedDeviceId,
-          clientKind,
-          clientCapabilities
-        )
+        await resolveMovedPanePlacement(runtime, tabTarget, params, clientKind, clientCapabilities)
       )
     }
   }),
@@ -189,20 +182,17 @@ export const SESSION_TAB_MUTATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SetTabProps,
-    handler: async (
-      params,
-      { runtime, pairedDeviceId, clientCapabilities, clientKind, callerScope }
-    ) => {
-      const list = () => runtime.tabListSelectorOf(params.worktree, callerScope)
+    handler: async (params, context) => {
+      const { runtime, clientCapabilities, clientKind } = context
+      const tabTarget = await resolveSessionTabTarget(params, context)
       await assertVisibleMutationTab(
         runtime,
-        params.worktree,
+        tabTarget,
         params.tabId,
-        pairedDeviceId,
         clientKind,
         clientCapabilities
       )
-      return runtime.setMobileSessionTabProps(await list(), {
+      return runtime.setMobileSessionTabProps(tabTarget.selector, {
         tabId: params.tabId,
         ...(params.color !== undefined ? { color: params.color } : {}),
         ...(params.isPinned !== undefined ? { isPinned: params.isPinned } : {}),
@@ -219,8 +209,8 @@ export const SESSION_TAB_MUTATION_METHODS = [
  */
 async function resolveMovedPanePlacement(
   runtime: OrcaRuntimeService,
+  tabTarget: SessionTabTarget,
   params: { worktree: string; sourceTabId: string; targetGroupId?: string; index?: number },
-  pairedDeviceId: string | undefined,
   clientKind: 'mobile' | 'runtime' | undefined,
   clientCapabilities: Parameters<typeof projectSessionTabsForClient>[2]
 ): Promise<MovedPanePlacement | undefined> {
@@ -231,14 +221,12 @@ async function resolveMovedPanePlacement(
   if (!clientKind || index === undefined) {
     return { targetGroupId, ...(index !== undefined ? { index } : {}) }
   }
-  const raw = await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-    includeAgentSenders: false
-  })
+  const raw = await tabTarget.list()
   try {
     // The new tab does not exist yet, so its source tab stands in for it; only the index is read.
     const translated = translateProjectedSessionTabMove(
       raw,
-      projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime),
+      projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime, tabTarget.watched),
       { kind: 'move-to-group', tabId: params.sourceTabId, targetGroupId, index }
     )
     return translated.kind === 'move-to-group' && translated.index !== undefined
@@ -259,9 +247,8 @@ const projectSessionTabsForMutationClient = projectSessionTabsForClient
 
 async function assertVisibleMutationTab(
   runtime: OrcaRuntimeService,
-  worktree: string,
+  tabTarget: SessionTabTarget,
   tabId: string,
-  pairedDeviceId: string | undefined,
   clientKind: 'mobile' | 'runtime' | undefined,
   clientCapabilities: Parameters<typeof projectSessionTabsForClient>[2]
 ): Promise<void> {
@@ -269,10 +256,11 @@ async function assertVisibleMutationTab(
     return
   }
   const visible = projectSessionTabsForClient(
-    await runtime.listMobileSessionTabs(worktree, pairedDeviceId, { includeAgentSenders: false }),
+    await tabTarget.list(),
     clientKind,
     clientCapabilities,
-    runtime
+    runtime,
+    tabTarget.watched
   )
   assertProjectedSessionTabVisible(visible, tabId)
 }

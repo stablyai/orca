@@ -27,7 +27,7 @@ function publish(): void {
 }
 
 function isViewed(key: PersonWorkspaceKey): boolean {
-  return Object.values(useAppStore.getState().teammateViewByHome).includes(key)
+  return useAppStore.getState().activeWorktreeId === key
 }
 
 function observe(key: PersonWorkspaceKey, tabIds: ReadonlySet<string>): void {
