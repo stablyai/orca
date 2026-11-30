@@ -49,6 +49,7 @@ it('reclaims only releases no live process recorded itself in', async () => {
   ])
 })
 
+// Each reclaim scans every running process, which takes seconds on a loaded host.
 it('keeps a release a process runs from without having recorded itself', async () => {
   data = await mkdtemp(join(tmpdir(), 'orca-release-users-'))
   const root = join(data, 'agent-runtimes', 'claude')
