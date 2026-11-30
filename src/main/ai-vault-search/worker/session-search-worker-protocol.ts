@@ -15,6 +15,7 @@ import type {
   SessionSearchStateCounts
 } from '../storage/session-search-store-types'
 import type { SessionContentHash } from '../storage/session-search-content-hash'
+import type { SessionSearchPrivacyLists } from '../storage/session-search-privacy'
 
 export type SessionSearchSnapshotRow = SessionSearchFileRow & {
   byteOffset: number | null
@@ -23,7 +24,14 @@ export type SessionSearchSnapshotRow = SessionSearchFileRow & {
   contentHash: SessionContentHash
 }
 export type SearchWorkerCommand =
-  | { op: 'open'; path: string; reader: boolean; cutoff: number | null }
+  | {
+      op: 'open'
+      path: string
+      reader: boolean
+      cutoff: number | null
+      /** The writer's exclusions and listed hashes; readers serve only what it stored. */
+      privacy?: SessionSearchPrivacyLists
+    }
   | {
       op: 'begin'
       handle: number

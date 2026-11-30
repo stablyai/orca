@@ -27,6 +27,12 @@ import {
   searchMessageRows
 } from './session-search-message-rows'
 import { recordSessionSearchDeletedRows } from './session-search-index-compaction'
+import {
+  isSessionSearchExcluded,
+  NO_SESSION_SEARCH_PRIVACY,
+  redactSessionSearchText,
+  type SessionSearchPrivacy
+} from './session-search-privacy'
 
 /** Chunk named reads at this decoded-text threshold; anonymous reads spill before atomic publication. */
 export const SESSION_SEARCH_COMMIT_CHARS = 32 * 1024 * 1024
@@ -56,9 +62,10 @@ export class SessionSearchIndexWriter {
     private readonly commitChars: number = SESSION_SEARCH_COMMIT_CHARS,
     /** Schedule bounded orphan reclamation after commit; synchronous cleanup would enlarge the transaction. */
     private readonly onOrphanedRows: (sessionRowId: number) => void = () => undefined,
-    private readonly onMessagesChanged: (delta: number) => void = () => undefined
+    private readonly onMessagesChanged: (delta: number) => void = () => undefined,
+    private readonly privacy: SessionSearchPrivacy = NO_SESSION_SEARCH_PRIVACY
   ) {
-    this.records = new SessionSearchFileRecords(db)
+    this.records = new SessionSearchFileRecords(db, privacy)
   }
 
   /** Return null for unknown/replaced files; retain partial files with null byteOffset to force a whole read. */
@@ -160,6 +167,8 @@ export class SessionSearchIndexWriter {
     let orphaned: number | null = null
     // Stop buffering after a fence failure rather than opening a doomed transaction per message.
     let fenced = false
+    // Redacted before buffering, so neither the spill file nor the index ever holds the original.
+    let redactions = 0
 
     // A missing cursor cannot distinguish a first read from its removed source.
     const current = (): boolean => {
@@ -188,17 +197,23 @@ export class SessionSearchIndexWriter {
               db.exec('ROLLBACK')
               return false
             }
+            // An excluded session keeps its cursor with no rows: its text is read, never stored.
+            const excluded = isSessionSearchExcluded(
+              this.privacy,
+              decoded?.sessionId ?? named?.sessionId
+            )
             // A sessionless cursor never indexed its prefix (a rejected text task run may grow into a chat).
             const unindexedPrefix = append && opened?.session_row_id === null && decoded !== null
-            if (outcome && (!decoded || unindexedPrefix)) {
+            if (excluded || (outcome && (!decoded || unindexedPrefix))) {
               delta -= this.dropSession(session)
               session = null
-              if (unindexedPrefix) {
+              if (unindexedPrefix && !excluded) {
                 // A partial cursor forces the whole read that indexes the prefix.
                 this.records.upsertFile(candidate, PARTIAL_FILE_CURSOR, null)
               } else {
                 // Advance the cursor even without a decoded session to avoid rereading the same empty content.
-                this.records.upsertFile(candidate, outcome.byteOffset, null, outcome.prefixHash)
+                const offset = outcome ? outcome.byteOffset : PARTIAL_FILE_CURSOR
+                this.records.upsertFile(candidate, offset, null, outcome?.prefixHash)
               }
             } else {
               if (replaced) {
@@ -216,6 +231,7 @@ export class SessionSearchIndexWriter {
                 insertSearchMessage(db, session, row)
                 delta++
               }
+              this.records.addRedactions(session, redactions)
               if (decoded) {
                 this.records.updateSession(decoded, session, hash)
               } else if (named) {
@@ -246,6 +262,7 @@ export class SessionSearchIndexWriter {
             byte_offset: outcome ? outcome.byteOffset : PARTIAL_FILE_CURSOR
           }
           buffer.clear()
+          redactions = 0
           return true
         },
         { append: append ? 1 : 0, replace: append ? 0 : 1, rescueRejections: 0 }
@@ -257,6 +274,9 @@ export class SessionSearchIndexWriter {
         return
       }
       for (const row of rows) {
+        const redacted = redactSessionSearchText(row.text, this.privacy)
+        row.text = redacted.text
+        redactions += redacted.redactions
         buffer.add(row)
         if (!buffer.ready) {
           continue

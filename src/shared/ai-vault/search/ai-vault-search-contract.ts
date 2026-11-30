@@ -190,6 +190,9 @@ export const AiVaultSearchStatusSchema = lazyZodSchema(() =>
     lastSweepCompletedAt: z.number().nullable(),
     // Older hosts omit breakdowns; missing means no breakdown, never zero counts.
     sessionsByAgent: z.record(z.string(), z.number().int().nonnegative()).optional(),
+    // Counts only, never content; older hosts omit them.
+    sessionsExcluded: z.number().int().nonnegative().optional(),
+    itemsRedacted: z.number().int().nonnegative().optional(),
     generation: z.number().int().nonnegative()
   })
 )

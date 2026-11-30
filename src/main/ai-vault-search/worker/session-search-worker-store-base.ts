@@ -13,6 +13,7 @@ import type {
   SessionSearchStateCounts
 } from '../storage/session-search-store-types'
 import type { SearchWorkerCommand, SearchWorkerResponse } from './session-search-worker-protocol'
+import type { SessionSearchPrivacyLists } from '../storage/session-search-privacy'
 
 /** Scanner-side cursor facts only; SQLite and durable staging belong to the writer thread. */
 export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
@@ -39,7 +40,11 @@ export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
   constructor(
     protected readonly path: string,
     protected readonly onError: (error: unknown) => void,
-    private readonly onInvalidated: () => void = () => undefined
+    private readonly onInvalidated: () => void = () => undefined,
+    private readonly privacy: SessionSearchPrivacyLists = {
+      excludedSessionIds: [],
+      neverIndexSha256: []
+    }
   ) {
     super()
     this.client = new SessionSearchWorkerClient(
@@ -68,7 +73,13 @@ export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
     this.initialization ??= (async () => {
       await this.client.retired()
       const epoch = this.client.epoch
-      await this.client.request({ op: 'open', path: this.path, reader: false, cutoff: this.cutoff })
+      await this.client.request({
+        op: 'open',
+        path: this.path,
+        reader: false,
+        cutoff: this.cutoff,
+        privacy: this.privacy
+      })
       this.initializedEpoch = epoch
     })()
       .catch((error) => {

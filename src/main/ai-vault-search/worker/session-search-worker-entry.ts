@@ -136,7 +136,7 @@ async function execute({
       return { id }
     }
     const onMessagesChanged = (n: number): void => {
-      counts.messages += n
+      Object.assign(counts, { messages: counts.messages + n, redactions: store!.redactionCount() })
       parentPort?.postMessage({
         id: 0,
         counts,
@@ -146,7 +146,7 @@ async function execute({
     const onError = (error: unknown): never => {
       throw error
     }
-    store = new SessionSearchStore(c.path, onError, onMessagesChanged)
+    store = new SessionSearchStore(c.path, onError, onMessagesChanged, c.privacy)
     // Why: worker retirement closes the connection and its maintenance together.
     toolPurge = new SessionSearchToolPurge(
       store.connection,

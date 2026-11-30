@@ -9,10 +9,10 @@ import { quoteFtsTerm } from '../query/session-search-query-planner'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
 
-// Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
+// Cache transcript content with credentials and the owner's listed words redacted before storage.
 
-// Bump to discard and rebuild this transcript-derived cache.
-export const SESSION_SEARCH_SCHEMA_VERSION = 8
+// Bump to discard and rebuild this transcript-derived cache. 9: redaction before storage.
+export const SESSION_SEARCH_SCHEMA_VERSION = 9
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`
@@ -37,9 +37,14 @@ CREATE TABLE IF NOT EXISTS sessions(
   resume_command TEXT NOT NULL,
   -- Chained digest of the first N messages; forks of one conversation share it.
   content_hash TEXT,
-  content_hash_count INTEGER NOT NULL DEFAULT 0
+  content_hash_count INTEGER NOT NULL DEFAULT 0,
+  -- Counts only: what was replaced in this session's messages and in its title.
+  redactions INTEGER NOT NULL DEFAULT 0,
+  title_redactions INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sessions_agent ON sessions(agent);
+CREATE INDEX IF NOT EXISTS sessions_redacted ON sessions(id)
+  WHERE redactions > 0 OR title_redactions > 0;
 CREATE INDEX IF NOT EXISTS sessions_updated_at ON sessions(updated_at);
 CREATE INDEX IF NOT EXISTS sessions_cwd_key ON sessions(cwd_key);
 CREATE TABLE IF NOT EXISTS files(
