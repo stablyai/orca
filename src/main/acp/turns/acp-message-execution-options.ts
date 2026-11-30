@@ -84,9 +84,8 @@ export async function applyAcpMessageOptions(
         }
         await modelCommand(value)
       } else if (write && writeSatisfied(session, key, write)) {
-        // The agent already reports this value; a resend only risks a harmful re-application.
-        // A skipped write still retires the dependent inputs a sent one would have.
-        session.options.invalidateInput(key)
+        // Resending risks a harmful re-application; the skip still retires dependent inputs, observed values stay.
+        session.options.invalidateInput(key, true)
         session.options.notePick(key)
         session.options.adoptOwnWrite(key, value)
       } else {

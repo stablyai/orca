@@ -119,6 +119,34 @@ it('writes the effort a satisfied model pick retired', async () => {
   expect(writes).toEqual(['effort=high'])
 })
 
+it('skips the effort a satisfied model pick leaves observed', async () => {
+  // No write ran, so the reported MIMO/high still counts; sending effort again would be redundant.
+  const spec = acpLaunchSpecFor('antigravity')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession({ configOptions: configFor(MIMO, 'high') }, 'new')
+  const writes: string[] = []
+  const connection = {
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      return { configOptions: configFor(MIMO, 'high') }
+    },
+    setModel: async () => {
+      throw new Error('agy lists a model option')
+    }
+  }
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    const bound = { agent: spec.agent, timeoutMs: 1000, key, value }
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, bound)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  await expect(
+    applyAcpMessageOptions(session, { model: MIMO, effort: 'high' }, setOption, () => true)
+  ).resolves.toBe(true)
+  expect(writes).toEqual([])
+})
+
 it('resends a fastMode value a withdrawn write left unobserved', async () => {
   const spec = acpLaunchSpecFor('cursor')!
   const options = new AcpStructuredOptions(spec.dialect)

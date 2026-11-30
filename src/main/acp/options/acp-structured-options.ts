@@ -91,17 +91,18 @@ export class AcpStructuredOptions {
     }
   }
 
-  invalidateInput(key: string): void {
-    this.appliedInput.delete(key)
-    this.unobservedCurrent.add(key)
-    // Each model has its own effort, thinking and Fast defaults; an effort change can swap the model.
+  /** Each model has its own effort, thinking and Fast defaults; an effort change can swap the model. */
+  invalidateInput(key: string, keepObservation = false): void {
+    // A skipped write changed nothing, so the reported values stay observed.
     const dependents = key === 'model' ? ['effort', 'fastMode', 'thinking'] : []
     if (key === 'effort' && this.dialect.effortChangesModel) {
       dependents.push('model')
     }
-    for (const dependent of dependents) {
-      this.appliedInput.delete(dependent)
-      this.unobservedCurrent.add(dependent)
+    for (const retired of [key, ...dependents]) {
+      this.appliedInput.delete(retired)
+      if (!keepObservation) {
+        this.unobservedCurrent.add(retired)
+      }
     }
   }
 
