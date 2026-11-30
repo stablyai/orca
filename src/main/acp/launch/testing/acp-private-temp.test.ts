@@ -6,7 +6,7 @@ import { nativeChatScratchFolderName } from '../../../native-chat/conversation-f
 
 vi.mock('../../../runtime/agent-session/records/agent-session-record-store-slot', () => ({
   peekOpenedAgentSessionRecordStore: () => ({
-    listRecords: () => [{ sessionId: 'kept-chat' }, { sessionId: 'new-chat' }]
+    listHeldSessionIds: () => ['kept-chat', 'new-chat']
   })
 }))
 

@@ -94,7 +94,9 @@ async function sweepEarlierRuns(root: string, logger?: StructuredAgentSessionLog
   const store = listed.some((name) => CHAT_FOLDER.test(name))
     ? peekOpenedAgentSessionRecordStore()
     : null
-  const chats = store && new Set(store.listRecords().map((r) => chatFolderName(r.sessionId)))
+  // Held: also a chat whose row this build can't read, which still exists (its agent may run).
+  const ids = store?.listHeldSessionIds()
+  const chats = ids ? new Set(ids.map(chatFolderName)) : null
   const gone = listed.filter(
     (name) =>
       !madeThisRun.get(root)?.has(name) &&
