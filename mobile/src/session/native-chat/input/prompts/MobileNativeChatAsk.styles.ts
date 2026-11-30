@@ -146,6 +146,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     ...type.button,
     color: colors.textSecondary
   },
+  // Ends the agent's turn, so it reads as the destructive action it is.
+  stopText: { color: colors.statusRed },
   progress: {
     ...type.meta,
     color: colors.textSecondary
@@ -161,8 +163,16 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   confirm: {
     marginLeft: 'auto'
   },
+  // 44 tall to the touch, centred in the 36 pt bar.
+  sendTarget: {
+    minHeight: MIN_TOUCH_TARGET,
+    marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,
+    justifyContent: 'center'
+  },
+  // Grows with large text rather than clipping it.
   next: {
-    height: FOOTER_HEIGHT,
+    minHeight: FOOTER_HEIGHT,
+    paddingVertical: spacing.xsm,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     borderRadius: radii.pill,

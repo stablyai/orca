@@ -166,8 +166,8 @@ export function MobileNativeChatView({
 
   // Lock only terminal-backed Send: it can answer an agent prompt, while drafting is harmless and structured sends queue.
   const promptShown = !collapsedPrompt && (ask ?? permission ?? question) != null
-  // The card shows a question (an approval comes first), so the question's pending line can step aside.
-  const asksNow = promptShown && (ask != null || permission == null)
+  // The card shows the question (an approval comes first; OMP's card can't), so its pending line steps aside.
+  const asksNow = promptShown && (ask != null ? !askRequiresTerminal : permission == null)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,

@@ -37,7 +37,7 @@ import {
   MobileNativeChatPromptCardTitle
 } from './MobileNativeChatPromptCardTitle'
 
-// Option sends are keyed by their payload; Not now's cancel by a key no payload can take.
+// Option sends are keyed by their payload; the footer's cancel by a key no payload can take.
 const CANCEL = '\0cancel'
 
 /** Every approval on the phone (the agent's own, a worker's, a paired server's): the ask card's
@@ -169,9 +169,10 @@ function MobileNativeChatPermissionImpl({
       {onCollapse || cancel || notice ? (
         <View style={[askStyles.footer, styles.footer]}>
           <MobileNativeChatPromptCardNotNow
-            // Folding writes nothing; a card that can't fold backs out through its cancel.
+            // Folding writes nothing; a card that can't fold offers its cancel, which stops the turn.
             onFold={onCollapse}
             onCancel={cancel}
+            cancelStops
             pending={pending === CANCEL}
             disabled={submitting}
           />

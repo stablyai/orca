@@ -3525,7 +3525,8 @@
       "answerInTerminal": "Answer in terminal",
       "asks": "{{name}} asks",
       "queue": "{{position}} of {{total}}",
-      "queueLabel": "{{position}} of {{total}} waiting"
+      "queueLabel": "{{position}} of {{total}} waiting",
+      "stop": "Stop"
     },
     "promptStrip": {
       "expand": "Expand"
