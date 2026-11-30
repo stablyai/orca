@@ -268,7 +268,7 @@ it.each<Scenario>([
       runtimeKind: 'native',
       location: { ...record.location, workspaceId: WORKSPACE },
       accountHome: record.accountHome,
-      options: runtime.structuredAgentSessionLaunchSeedOptions(provider)
+      options: await runtime.structuredAgentSessionLaunchSeedOptions(provider)
     })
   )
   const host = {
