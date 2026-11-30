@@ -7,7 +7,7 @@ import { buildFontFamily } from '../../../../../shared/styles/monospace-font-fam
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { FOOTER_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { DEFAULT_TERMINAL_FONT_WEIGHT } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { WINDOWS_TERMINAL_FONT_WEIGHT } from '../../../../../shared/terminal/appearance/terminal-platform-defaults'
 

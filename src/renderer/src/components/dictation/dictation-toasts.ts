@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -57,7 +58,11 @@ export function showDictationNoModelToast(): void {
       'No speech model selected. Download one in Settings > Voice.'
     ),
     // Held keys and repeated presses replace this toast instead of stacking it.
-    { id: 'dictation-no-model', action: openVoiceSettingsAction() }
+    {
+      id: 'dictation-no-model',
+      classNames: FOOTER_ACTION_CLASS_NAMES,
+      action: openVoiceSettingsAction()
+    }
   )
 }
 
@@ -67,7 +72,7 @@ export function showDictationDisabledToast(): void {
       'auto.components.dictation.DictationController.disabled',
       'Voice dictation is disabled. Enable it in Settings > Voice.'
     ),
-    { action: openVoiceSettingsAction() }
+    { classNames: FOOTER_ACTION_CLASS_NAMES, action: openVoiceSettingsAction() }
   )
 }
 
@@ -144,7 +149,7 @@ export function showDictationStartErrorToast(message: string): void {
         'auto.components.dictation.DictationController.modelNeedsUpdate',
         'Your speech model needs an update to keep working. Update it to the faster version in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction() }
+      { classNames: FOOTER_ACTION_CLASS_NAMES, action: openVoiceSettingsAction() }
     )
   } else if (kind === 'model-not-ready') {
     toast(
@@ -152,7 +157,7 @@ export function showDictationStartErrorToast(message: string): void {
         'auto.components.dictation.DictationController.notReady',
         'Speech model not ready. Download it in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction() }
+      { classNames: FOOTER_ACTION_CLASS_NAMES, action: openVoiceSettingsAction() }
     )
   } else if (kind === 'unknown-model') {
     toast(
@@ -160,7 +165,7 @@ export function showDictationStartErrorToast(message: string): void {
         'auto.components.dictation.DictationController.unknownModel',
         'Selected model is no longer available. Please choose another in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction() }
+      { classNames: FOOTER_ACTION_CLASS_NAMES, action: openVoiceSettingsAction() }
     )
   } else {
     toast.error(

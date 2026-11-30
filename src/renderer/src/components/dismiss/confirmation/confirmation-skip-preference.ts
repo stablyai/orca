@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavTarget } from '@/components/settings/navigation/settings-navigation-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -29,6 +30,7 @@ export function persistConfirmationSkipPreference({
           "We'll skip this confirmation next time."
         ),
         {
+          classNames: FOOTER_ACTION_CLASS_NAMES,
           description: translate(
             'auto.components.confirmation.skip.savedDescription',
             'You can change this in Settings.'

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
@@ -34,6 +35,7 @@ export function showSourceControlAgentStartedIn(
   toast.success(
     translate('sourceControl.sectionAgentStarted', 'Started in {{value0}}', { value0: name }),
     {
+      classNames: FOOTER_ACTION_CLASS_NAMES,
       action: workspaceNavigationToastAction({ workspaceId: worktreeId, executionHostId })
     }
   )

@@ -22,11 +22,6 @@ export const TRAILING_ACTIONS_CLASS_NAMES = {
   cancelButton: '!ml-auto'
 }
 
-export const FOOTER_ACTION_CLASS_NAMES = {
-  toast: 'toast-footer-action',
-  actionButton: '!ml-auto'
-}
-
 // Why: scope to real modals; Radix menus/selects also set body pointer-events:none.
 function isModalOverlayOpen(element: Element): boolean {
   return element.ownerDocument.body.querySelector(MODAL_OVERLAY_CHILD_SELECTOR) !== null

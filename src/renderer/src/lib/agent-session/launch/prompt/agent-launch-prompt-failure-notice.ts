@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '../structured-agent-session-launch-label'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -14,6 +15,7 @@ export function notifyAgentLaunchPromptNotSent(agent: TuiAgent, content?: string
     return
   }
   toast.error(message, {
+    classNames: FOOTER_ACTION_CLASS_NAMES,
     action: {
       label: translate('components.agentSessionContinuation.copyPrompt', 'Copy prompt'),
       onClick: () => {

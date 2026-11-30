@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
 import {
   normalizeHostedReviewBaseRef as stripBaseRef,
@@ -218,6 +219,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
                   { value0: hostedReviewCreateCopy.titleLabel }
                 ),
             {
+              classNames: FOOTER_ACTION_CLASS_NAMES,
               action: {
                 label: translate(
                   'auto.components.right.sidebar.ChecksPanel.192e686e57',

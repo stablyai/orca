@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeStatusSlice } from './runtime-status-types'
 
@@ -38,6 +39,7 @@ export function showRuntimeDisconnectedToast(
   let retrying = false
   const showToast = (duration = RUNTIME_DISCONNECTED_TOAST_DURATION_MS): void => {
     toast.warning(title, {
+      classNames: environment?.name ? FOOTER_ACTION_CLASS_NAMES : undefined,
       id: toastId,
       description: translate(
         'auto.store.slices.runtime.status.runtimeHostDisconnectedDescription',

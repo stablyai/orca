@@ -2,6 +2,7 @@ import { useSourceControlState, useSourceControlScope } from '../panel/worktree-
 import { useCallback, useEffect } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import {
   resolveWorktreeGitCopyNow,
   worktreeGitCopyHostId,
@@ -123,6 +124,7 @@ export function useSourceControlStatusRefresh({
             { value0: folderName }
           ),
           {
+            classNames: FOOTER_ACTION_CLASS_NAMES,
             action: {
               label: translate(
                 'auto.components.right.sidebar.SourceControl.hugeRepoIgnoreAction',

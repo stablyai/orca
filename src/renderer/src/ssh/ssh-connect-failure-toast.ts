@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { useAppStore } from '@/store'
 import {
   canOfferMoveAnywayToast,
@@ -27,6 +28,7 @@ export function toastSshConnectFailure(
     return
   }
   toast.error(text, {
+    classNames: FOOTER_ACTION_CLASS_NAMES,
     action: {
       label: nodeMirrorRecoveryLabel(recovery),
       onClick: () => runNodeMirrorRecovery(targetId)

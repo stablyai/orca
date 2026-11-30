@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import {
   isPluginUiLanguage,
   normalizeUiLanguage,
@@ -58,6 +59,7 @@ export async function restorePreviousUiLanguage(canCommit?: () => boolean): Prom
 
 export function showLanguageChanged(name: string): void {
   toast.success(translate('languages.nowUsing', 'Now using {{language}}', { language: name }), {
+    classNames: FOOTER_ACTION_CLASS_NAMES,
     id: 'language-changed',
     duration: 12000,
     action: {

@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { resolveSourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import {
   normalizeHostedReviewHeadRef,
@@ -192,6 +193,7 @@ export function useSourceControlHostedReviewCreation({
                   { value0: hostedReviewCreateCopy.titleLabel }
                 ),
             {
+              classNames: FOOTER_ACTION_CLASS_NAMES,
               action: {
                 label: translate(
                   'auto.components.right.sidebar.SourceControl.812cb992ee',

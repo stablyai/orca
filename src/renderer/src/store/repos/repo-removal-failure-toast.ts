@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { ERROR_TOAST_DURATION } from './repo-state'
@@ -26,6 +27,7 @@ export function toastProjectRemovalFailure(
       duration: ERROR_TOAST_DURATION,
       ...(options.hostUnreachable
         ? {
+            classNames: FOOTER_ACTION_CLASS_NAMES,
             action: {
               label: translate(
                 'auto.store.slices.repos.removeProjectLocallyNow',

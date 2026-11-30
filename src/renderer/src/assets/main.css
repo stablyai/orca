@@ -931,7 +931,7 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   color: var(--accent-foreground);
 }
 
-/* Two-way choices and notices with interactive bodies keep their buttons in a footer. */
+/* Two-way choices and notices with a footer reserve the first row for their copy. */
 [data-sonner-toaster]
   [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action)
   > [data-content] {
@@ -948,12 +948,17 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
 /* The close button stays on the title row; the buttons below keep the card's own right edge.
    Why the smaller basis: flex lines wrap on the unshrunk size, margin included. */
 [data-sonner-toaster]
-  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action):has(
-    > [data-close-button]
-  )
+  [data-sonner-toast][data-styled='true']:has(> [data-cancel]):has(> [data-close-button])
   > [data-content] {
   flex-basis: calc(100% - 50px);
   margin-right: 26px;
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true'].toast-footer-action:has(> [data-close-button])
+  > [data-content]
+  > [data-title] {
+  padding-right: 26px;
 }
 
 [data-sonner-toaster][data-sonner-theme]

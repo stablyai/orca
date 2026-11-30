@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -36,6 +37,7 @@ function showCodexTerminalServerIsolationNotice(): void {
     ),
     {
       // Why a stable id: a late sync that resets the flag can't stack a second toast.
+      classNames: FOOTER_ACTION_CLASS_NAMES,
       id: NOTICE_TOAST_ID,
       description: translate(
         'terminal.codexTerminalServerIsolationNotice.description',

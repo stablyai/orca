@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import type { SshManagedServerStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -22,6 +23,7 @@ export function toastSshHostMoveRefused(
   }
   // A warning like the card line, kept until acted on or dismissed: it carries the way out.
   toast.warning(leaveBehindLine(status.detail, REFUSAL_INLINE_CHARS).text, {
+    classNames: FOOTER_ACTION_CLASS_NAMES,
     duration: Number.POSITIVE_INFINITY,
     // The rejected connect toasts too; one id keeps a single toast that still offers Move anyway.
     id: sshHostMoveRefusedToastId(targetId),

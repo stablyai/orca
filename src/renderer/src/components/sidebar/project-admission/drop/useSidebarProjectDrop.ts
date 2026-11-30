@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
 import {
   createOsFileDropSequence,
@@ -59,6 +60,7 @@ function refuseSidebarProjectDrop(route: SidebarProjectDropRoute): boolean {
         { value0: route.distro }
       ),
       {
+        classNames: FOOTER_ACTION_CLASS_NAMES,
         action: {
           label: addOnThisComputerLabel(),
           // No modal is open during a sidebar drop, so this toast can take the click.
