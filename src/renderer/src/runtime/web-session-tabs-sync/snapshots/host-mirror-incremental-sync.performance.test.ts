@@ -1,3 +1,4 @@
+// Guards #52360: every host-mirror frame was marked full-resync, so projections walked every workspace per frame.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'

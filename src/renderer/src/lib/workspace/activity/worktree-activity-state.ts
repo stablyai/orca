@@ -21,7 +21,7 @@ type BrowserTabsByWorktree = Record<string, readonly BrowserLikeTab[]>
 
 const EMPTY_WORKTREE_IDS: ReadonlySet<string> = new Set()
 
-function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+export function sameWorktreeIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a === b) {
     return true
   }
@@ -55,7 +55,7 @@ export const createLiveAgentWorktreeIdsSelector = () => {
       now: number
     ) => {
       const next = getWorktreeIdsWithLiveAgent(state.agentStatusByPaneKey, tabsByWorktree, now)
-      if (previous && sameStringSet(previous, next)) {
+      if (previous && sameWorktreeIdSet(previous, next)) {
         return previous
       }
       previous = next

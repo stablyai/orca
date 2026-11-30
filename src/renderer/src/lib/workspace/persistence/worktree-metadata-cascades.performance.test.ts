@@ -1,3 +1,4 @@
+// Guards #52360: metadata-only worktreesByRepo/agent-status ticks re-sorted the sidebar and reserialized every workspace session.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
