@@ -236,27 +236,22 @@ export class HistoryManager {
     snapshot: TerminalSnapshot,
     opts?: { pendingOutputSeq?: number }
   ): Promise<HistoryCheckpointResult> {
-    return this.mutations.track(sessionId, this.checkpointUntracked(sessionId, snapshot, opts))
-  }
-
-  private checkpointUntracked(
-    sessionId: string,
-    snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
-  ): Promise<HistoryCheckpointResult> {
     const writer = !this.disabledSessions.has(sessionId) ? this.writers.get(sessionId) : null
     if (!writer) {
-      return Promise.resolve('unavailable')
+      return this.mutations.track(sessionId, Promise.resolve<HistoryCheckpointResult>('unavailable'))
     }
-    return runTerminalHistoryCheckpoint({
+    return this.mutations.track(
       sessionId,
-      writer,
-      snapshot,
-      opts,
-      resizeModel: this.hostingResizeModel(),
-      onRetryableError: this.onWriteError,
-      onWriteError: (id, err) => this.handleWriteError(id, err)
-    })
+      runTerminalHistoryCheckpoint({
+        sessionId,
+        writer,
+        snapshot,
+        opts,
+        resizeModel: this.hostingResizeModel(),
+        onRetryableError: this.onWriteError,
+        onWriteError: (id, err) => this.handleWriteError(id, err)
+      })
+    )
   }
 
   async closeSession(sessionId: string, exitCode: number): Promise<void> {
@@ -307,9 +302,8 @@ export class HistoryManager {
     this.onWriteError?.(sessionId, err as Error)
   }
 
-  private sessionDir(sessionId: string): string {
-    return join(this.basePath, getHistorySessionDirName(sessionId))
-  }
+  private sessionDir = (sessionId: string): string =>
+    join(this.basePath, getHistorySessionDirName(sessionId))
 
   private requireRecoveryFreeze(
     sessionId: string,
