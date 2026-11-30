@@ -23,6 +23,7 @@ import {
 } from './bot-item-owner-mail-lookup'
 import {
   applyQueuedItemOwners,
+  coalesceQueueProjection,
   knownItemMailOwnerBotId,
   readOwnerByUid,
   readProjectedQueueMemo,
@@ -234,33 +235,43 @@ export async function projectBotItemOwnerQueuePublication(
     writeProjectedQueueMemo(publication, currentBots, publication)
     return publication
   }
-  const prepared = await prepareLegacyCards(
-    publication.queuedMessages,
-    deps.getOrchestrationDb(),
-    sessionId,
+  return coalesceQueueProjection(
+    publication,
+    currentBots,
+    async (sharedSignal) => {
+      const prepared = await prepareLegacyCards(
+        publication.queuedMessages,
+        deps.getOrchestrationDb(),
+        sessionId,
+        sharedSignal
+      )
+      if (sharedSignal.aborted) {
+        return publication
+      }
+      const ownerByUid =
+        prepared.neededUids.size > 0
+          ? await readOwnerByUid(deps.existingStore, [...prepared.neededUids], sharedSignal)
+          : null
+      if (sharedSignal.aborted) {
+        return publication
+      }
+      const cardBotIds = finalizeCardOwnerBotIds(publication.queuedMessages, prepared, ownerByUid)
+      const nextCards = applyQueuedItemOwners(
+        publication.queuedMessages,
+        cardBotIds,
+        resolveCatalogOwners(deps.bots, cardBotIds.values())
+      )
+      const result = nextCards ? { ...publication, queuedMessages: nextCards } : publication
+      const allResolved = publication.queuedMessages.every(
+        (card) => legacyQueuedMailIds(card.body.from) === null || cardBotIds.has(card.messageId)
+      )
+      if (allResolved) {
+        writeProjectedQueueMemo(publication, deps.bots(), result)
+      }
+      return result
+    },
     signal
   )
-  if (signal?.aborted) {
-    return publication
-  }
-  const ownerByUid =
-    prepared.neededUids.size > 0
-      ? await readOwnerByUid(deps.existingStore, [...prepared.neededUids], signal)
-      : null
-  if (signal?.aborted) {
-    return publication
-  }
-  const cardBotIds = finalizeCardOwnerBotIds(publication.queuedMessages, prepared, ownerByUid)
-  const nextCards = applyQueuedItemOwners(
-    publication.queuedMessages,
-    cardBotIds,
-    resolveCatalogOwners(deps.bots, cardBotIds.values())
-  )
-  const result = nextCards ? { ...publication, queuedMessages: nextCards } : publication
-  if (prepared.neededUids.size === 0 || ownerByUid !== null) {
-    writeProjectedQueueMemo(publication, deps.bots(), result)
-  }
-  return result
 }
 
 /** Enrich legacy passive item notes on subscribe snapshots, resets, and batches without mutating cached rows. */

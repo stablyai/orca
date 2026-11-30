@@ -186,22 +186,30 @@ export function applyJournalSqlSendAdmission(
       operation.fromPerson
     )
     if (refusal) {
-      // Recount without optional display-only itemOwner metadata so attribution never causes queueTooLarge.
+      // Subtract optional display-only itemOwner bytes only on cards that actually carry them.
       const rows = db
-        .prepare(`SELECT json_extract(payload_json,'$.body') AS body
-      FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
-        AND message_id NOT IN (SELECT value FROM json_each(?))`)
+        .prepare(`SELECT json_extract(payload_json,'$.body') AS body,
+            length(CAST(json_extract(payload_json,'$.body') AS BLOB)) AS raw_bytes
+          FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
+            AND message_id NOT IN (SELECT value FROM json_each(?))
+            AND (json_extract(payload_json,'$.body.itemOwner') IS NOT NULL
+              OR json_extract(payload_json,'$.body.from.orchestration.itemOwner') IS NOT NULL)`)
         .all(...scope.prefix, JSON.stringify(carriedIds))
-      let exactQueuedBytes = 0
+      let ownerBytes = 0
       for (const row of rows) {
         if (typeof row.body === 'string') {
-          exactQueuedBytes += publishedQueuedBodyBytes(JSON.parse(row.body))
+          ownerBytes += Math.max(
+            0,
+            Number(row.raw_bytes) - publishedQueuedBodyBytes(JSON.parse(row.body))
+          )
         }
       }
-      refusal = queuedMessagePublishedBytesRefusal(
-        exactQueuedBytes + incomingBytes,
-        operation.fromPerson
-      )
+      if (ownerBytes > 0) {
+        refusal = queuedMessagePublishedBytesRefusal(
+          Math.max(0, queuedBytes - ownerBytes) + incomingBytes,
+          operation.fromPerson
+        )
+      }
     }
     if (refusal) {
       return empty({ kind: 'refused', refusal })

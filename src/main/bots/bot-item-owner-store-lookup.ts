@@ -32,6 +32,16 @@ const projectedQueueByPublication = new WeakMap<
   { botsList: readonly Pick<Bot, 'id' | 'name'>[]; projected: QueuePublication }
 >()
 
+const inFlightQueueProjection = new WeakMap<
+  QueuePublication,
+  {
+    botsList: readonly Pick<Bot, 'id' | 'name'>[]
+    promise: Promise<QueuePublication>
+    abort: AbortController
+    waiters: number
+  }
+>()
+
 export function readProjectedQueueMemo(
   publication: QueuePublication,
   botsList: readonly Pick<Bot, 'id' | 'name'>[]
@@ -46,6 +56,42 @@ export function writeProjectedQueueMemo(
   projected: QueuePublication
 ): void {
   projectedQueueByPublication.set(publication, { botsList, projected })
+}
+
+/** Coalesce concurrent cold subscribers projecting the exact same canonical QueuePublication. */
+export async function coalesceQueueProjection(
+  publication: QueuePublication,
+  botsList: readonly Pick<Bot, 'id' | 'name'>[],
+  compute: (signal: AbortSignal) => Promise<QueuePublication>,
+  signal?: AbortSignal
+): Promise<QueuePublication> {
+  let entry = inFlightQueueProjection.get(publication)
+  if (!entry || entry.botsList !== botsList) {
+    const abort = new AbortController()
+    const created = {
+      botsList,
+      abort,
+      waiters: 0,
+      promise: Promise.resolve(publication)
+    }
+    created.promise = compute(abort.signal).finally(() => {
+      if (inFlightQueueProjection.get(publication) === created) {
+        inFlightQueueProjection.delete(publication)
+      }
+    })
+    inFlightQueueProjection.set(publication, created)
+    entry = created
+  }
+  entry.waiters++
+  try {
+    const settled = signal ? await awaitWithAbort(entry.promise, signal) : await entry.promise
+    return settled ?? publication
+  } finally {
+    entry.waiters = Math.max(0, entry.waiters - 1)
+    if (entry.waiters === 0) {
+      entry.abort.abort()
+    }
+  }
 }
 
 export function applyQueuedItemOwners(
