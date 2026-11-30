@@ -152,6 +152,7 @@ type BoundedSideLists = {
 
 /** Batches whose rows were each sized as they were formed and sum within the budget. */
 const fittingBatches = new WeakSet<object>()
+const measuredBatchBytes = new WeakMap<object, number>()
 
 /** Marks a batch built from rows already sized to fit together, so it is not measured again. */
 export function markBoundedBatchFits<T extends object>(batch: T): T {
@@ -226,6 +227,7 @@ export function boundProjectedSubscribeEvent(
       markBoundedBatchFits(original.batch)
       return original
     }
+    measuredBatchBytes.set(candidate.batch, originalBytes + addedBytes)
     return candidate
   }
   if (
@@ -252,7 +254,7 @@ export function boundedFrames(
     return [event]
   }
   if (event.type === 'batch' && !fittingBatches.has(event.batch)) {
-    const batchBytes = jsonBytes(event.batch)
+    const batchBytes = measuredBatchBytes.get(event.batch) ?? jsonBytes(event.batch)
     if (batchBytes > BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
       let activeBatch = event.batch
       if (!ownerStripped) {
