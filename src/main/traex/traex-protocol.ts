@@ -3,32 +3,39 @@ import {
   providerDiagnostic,
   type ProviderDiagnostic
 } from '../../shared/agent-session/failures/agent-session-failure'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
-export const traexRecordSchema = z.record(z.string(), z.unknown())
-export const traexItemSchema = z.looseObject({ id: z.string(), type: z.string() })
+export const traexRecordSchema = lazyZodSchema(() => z.record(z.string(), z.unknown()))
+export const traexItemSchema = lazyZodSchema(() =>
+  z.looseObject({ id: z.string(), type: z.string() })
+)
 export type TraexItem = z.infer<typeof traexItemSchema>
 
-export const traexTurnSchema = z.looseObject({
-  id: z.string(),
-  status: z.string(),
-  items: z.array(traexItemSchema).optional(),
-  startedAt: z.number().nullish(),
-  completedAt: z.number().nullish(),
-  durationMs: z.number().nullish()
-})
+export const traexTurnSchema = lazyZodSchema(() =>
+  z.looseObject({
+    id: z.string(),
+    status: z.string(),
+    items: z.array(traexItemSchema).optional(),
+    startedAt: z.number().nullish(),
+    completedAt: z.number().nullish(),
+    durationMs: z.number().nullish()
+  })
+)
 export type TraexTurn = z.infer<typeof traexTurnSchema>
 
-export const traexThreadResponseSchema = z.looseObject({
-  thread: z.looseObject({
-    id: z.string(),
-    path: z.string().nullish(),
-    historyMode: z.string().optional(),
-    turns: z.array(traexTurnSchema).optional()
-  }),
-  model: z.string().optional(),
-  modelBackendVariant: z.string().nullish(),
-  reasoningEffort: z.string().nullish()
-})
+export const traexThreadResponseSchema = lazyZodSchema(() =>
+  z.looseObject({
+    thread: z.looseObject({
+      id: z.string(),
+      path: z.string().nullish(),
+      historyMode: z.string().optional(),
+      turns: z.array(traexTurnSchema).optional()
+    }),
+    model: z.string().optional(),
+    modelBackendVariant: z.string().nullish(),
+    reasoningEffort: z.string().nullish()
+  })
+)
 
 export function traexRecord(value: unknown): Record<string, unknown> {
   return traexRecordSchema.safeParse(value).data ?? {}

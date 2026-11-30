@@ -55,6 +55,7 @@ describe('Antigravity chat naming consent', () => {
 })
 
 it('honors a custom Trae naming template when native naming is available', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only the adapter's title generation methods
   vi.mocked(getStructuredAgentSessionHost).mockReturnValue({
     deps: {
       adapter: {

@@ -9,17 +9,20 @@ import {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { spelledProviderTimelineItemKey } from '../../shared/agent-session/journal/provider-timeline-item-key'
 import { journalPayload } from '../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { traexRecord } from './traex-protocol'
 
-const goalSchema = z.looseObject({
-  objective: z.string(),
-  status: z.enum(AGENT_JOURNAL_THREAD_GOAL_STATUSES),
-  tokenBudget: z.number().nullable().optional(),
-  tokensUsed: z.number(),
-  timeUsedSeconds: z.number(),
-  createdAt: z.number(),
-  updatedAt: z.number()
-})
+const goalSchema = lazyZodSchema(() =>
+  z.looseObject({
+    objective: z.string(),
+    status: z.enum(AGENT_JOURNAL_THREAD_GOAL_STATUSES),
+    tokenBudget: z.number().nullable().optional(),
+    tokensUsed: z.number(),
+    timeUsedSeconds: z.number(),
+    createdAt: z.number(),
+    updatedAt: z.number()
+  })
+)
 const prefixes = {
   active: 'Goal set',
   paused: 'Goal paused',

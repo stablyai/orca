@@ -7,22 +7,25 @@ import {
 import type { ProviderTimelineRequestBody } from '../native-chat/agent-session-timeline/provider-timeline-event'
 import { AgentSessionPromptAnswerRejectedError } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { boundJournalPromptText } from '../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { traexRecord, traexText } from './traex-protocol'
 
-const questionsSchema = z
-  .array(
-    z.object({
-      id: z.string(),
-      question: z.string(),
-      header: z.string().optional(),
-      multiSelect: z.boolean().optional(),
-      options: z
-        .array(z.object({ label: z.string(), description: z.string().optional() }))
-        .nullish()
-    })
-  )
-  .min(1)
-  .max(8)
+const questionsSchema = lazyZodSchema(() =>
+  z
+    .array(
+      z.object({
+        id: z.string(),
+        question: z.string(),
+        header: z.string().optional(),
+        multiSelect: z.boolean().optional(),
+        options: z
+          .array(z.object({ label: z.string(), description: z.string().optional() }))
+          .nullish()
+      })
+    )
+    .min(1)
+    .max(8)
+)
 
 export const pendingTraexPromptResolution = {
   state: 'pending',

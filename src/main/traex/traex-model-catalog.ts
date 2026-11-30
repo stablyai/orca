@@ -1,37 +1,42 @@
 import { z } from 'zod'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { traexRecord } from './traex-protocol'
 
-const quotaSchema = z.looseObject({
-  usage_percent: z.number().optional(),
-  usagePercent: z.number().optional(),
-  reset_time: z.number().nullish(),
-  resetTime: z.number().nullish()
-})
+const quotaSchema = lazyZodSchema(() =>
+  z.looseObject({
+    usage_percent: z.number().optional(),
+    usagePercent: z.number().optional(),
+    reset_time: z.number().nullish(),
+    resetTime: z.number().nullish()
+  })
+)
 
-const modelSchema = z.looseObject({
-  id: z.string(),
-  model: z.string(),
-  displayName: z.string(),
-  modelProviderId: z.string().nullish(),
-  inputModalities: z.array(z.string()).optional(),
-  isDefault: z.boolean(),
-  hidden: z.boolean(),
-  defaultReasoningEffort: z.string().optional(),
-  supportedReasoningEfforts: z.array(
-    z.object({ reasoningEffort: z.string(), description: z.string() })
-  ),
-  businessMetadata: z
-    .looseObject({
-      load: z.looseObject({ load_percent: z.number() }).nullish(),
-      is_internal_usage_limit: z.boolean().optional(),
-      internal_usage: quotaSchema.nullish(),
-      internal_daily_quota_key: z.string().nullish(),
-      internal_daily_usage: quotaSchema.nullish(),
-      variants: z.looseObject({ max_key: z.string().nullish() }).optional()
-    })
-    .optional()
-})
+const modelSchema = lazyZodSchema(() =>
+  z.looseObject({
+    id: z.string(),
+    model: z.string(),
+    displayName: z.string(),
+    modelProviderId: z.string().nullish(),
+    inputModalities: z.array(z.string()).optional(),
+    isDefault: z.boolean(),
+    hidden: z.boolean(),
+    defaultReasoningEffort: z.string().optional(),
+    supportedReasoningEfforts: z.array(
+      z.object({ reasoningEffort: z.string(), description: z.string() })
+    ),
+    businessMetadata: z
+      .looseObject({
+        load: z.looseObject({ load_percent: z.number() }).nullish(),
+        is_internal_usage_limit: z.boolean().optional(),
+        internal_usage: quotaSchema.nullish(),
+        internal_daily_quota_key: z.string().nullish(),
+        internal_daily_usage: quotaSchema.nullish(),
+        variants: z.looseObject({ max_key: z.string().nullish() }).optional()
+      })
+      .optional()
+  })
+)
 
 export type TraexModel = z.infer<typeof modelSchema>
 
