@@ -97,6 +97,22 @@ export async function readDarwinProcessFootprints(
   return inflight
 }
 
+/** The bundled helper only, for background reads: never `top`, which costs 0.3-0.6 s of CPU. Joins a sweep in flight. */
+export async function readDarwinHelperFootprints(): Promise<ReadonlyMap<number, number> | null> {
+  const source = supported ? await currentSource() : TOP_SOURCE
+  if (source === TOP_SOURCE) {
+    return null
+  }
+  if (inflight) {
+    return inflight
+  }
+  const footprints = await runSource(source)
+  if (footprints) {
+    cache = { sampledAt: Date.now(), footprints }
+  }
+  return footprints
+}
+
 async function sampleFootprints(
   source: FootprintSource
 ): Promise<ReadonlyMap<number, number> | null> {

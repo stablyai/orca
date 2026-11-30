@@ -19,7 +19,9 @@ export function renderResourceUsageStatusTrigger(
     commitToneClass,
     triggerSessionCount,
     orphanCount,
-    resourceManagerTooltipLines
+    resourceManagerTooltipLines,
+    orcaMemoryLabel,
+    onLookedAt
   }: {
     daemonUnreachable: boolean
     resourceManagerAriaLabel: string
@@ -28,11 +30,20 @@ export function renderResourceUsageStatusTrigger(
     triggerSessionCount: number | null
     orphanCount: number
     resourceManagerTooltipLines: { id: string; text: string; emphasized: boolean }[]
+    orcaMemoryLabel: string | null
+    /** Tooltip opened by hover or keyboard focus: a moment someone reads the value. */
+    onLookedAt: () => void
   },
   t: Translate = translate
 ): React.JSX.Element {
   return (
-    <Tooltip>
+    <Tooltip
+      onOpenChange={(tooltipOpen) => {
+        if (tooltipOpen) {
+          onLookedAt()
+        }
+      }}
+    >
       <TooltipTrigger asChild>
         <PopoverTrigger asChild>
           <button
@@ -57,7 +68,15 @@ export function renderResourceUsageStatusTrigger(
               />
             ) : null}
             <MemoryStick className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
-            <Terminal className="size-3 text-muted-foreground" />
+            {orcaMemoryLabel !== null && (
+              // Why: min width keeps neighbours still as the value moves between MB and GB.
+              <span className="min-w-[6ch] text-[11px] tabular-nums text-foreground">
+                {orcaMemoryLabel}
+              </span>
+            )}
+            <Terminal
+              className={cn('size-3 text-muted-foreground', orcaMemoryLabel !== null && 'ml-2.5')}
+            />
             <span className="text-[11px] tabular-nums text-muted-foreground">
               {triggerSessionCount}
               {orphanCount > 0 && (

@@ -6541,7 +6541,9 @@
                   "sessionsGroupedByWorkspace": "Terminal sessions are grouped by workspace.",
                   "noTerminalSessions": "No terminal sessions yet.",
                   "ariaLabel": "Resource Manager, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}"
+                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}",
+                  "orcaMemory": "Orca: {{memory}}",
+                  "orcaMemoryAndSessions": "Orca memory {{memory}}, {{sessions}}"
                 }
               }
             }
@@ -11629,7 +11631,11 @@
             "ba1f9d39a6": "Antigravity usage",
             "antigravityUsageDescription": "Show Antigravity usage in the status bar (off by default, optional).",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "statusBarMemory": {
+              "title": "Show memory in status bar",
+              "description": "Show Orca’s memory next to the Resource Manager icon. It matches Orca in Resources."
+            }
           }
         },
         "auto": {

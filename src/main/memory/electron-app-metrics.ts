@@ -91,11 +91,12 @@ const EMPTY_PIDS: ReadonlySet<number> = new Set()
 
 export function readElectronAppMetrics(
   env: Pick<AppEnvironment, 'getAppMetrics' | 'getBrowserRendererPids'>,
-  processIndex: ProcIndex
+  processIndex: ProcIndex,
+  daemonPid: number | null = getLocalDaemonPid()
 ): ElectronAppBuckets {
   const metrics = env.getAppMetrics()
   // Skip WebContents enumeration on Node hosts (orcad) where getAppMetrics() is empty.
   const browserPids =
     metrics.length > 0 ? (env.getBrowserRendererPids?.() ?? EMPTY_PIDS) : EMPTY_PIDS
-  return bucketElectronMetrics(metrics, processIndex, browserPids)
+  return bucketElectronMetrics(metrics, processIndex, browserPids, daemonPid)
 }

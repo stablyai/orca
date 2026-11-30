@@ -12,6 +12,17 @@ export function formatTerminalSessionCount(count: number | null, t: Translate = 
   )
 }
 
+/** Labelled "Orca", like the Resources panel row it always equals. */
+function orcaMemoryText(memory: string, t: Translate): string {
+  return t(
+    'auto.components.status.bar.resource.manager.terminal.copy.orcaMemory',
+    'Orca: {{memory}}',
+    {
+      memory
+    }
+  )
+}
+
 function spaceScanReadyLabel(t: Translate = translate): string {
   return t(
     'auto.components.status.bar.resource.manager.terminal.copy.spaceScanReady',
@@ -21,7 +32,7 @@ function spaceScanReadyLabel(t: Translate = translate): string {
 
 /** Use stable role IDs for React keys and emphasis flags instead of locale-dependent text matching. */
 export type ResourceManagerTooltipLine = {
-  id: 'summary' | 'space-scan' | 'sessions-hint'
+  id: 'summary' | 'orca-memory' | 'space-scan' | 'sessions-hint'
   text: string
   emphasized: boolean
 }
@@ -30,10 +41,11 @@ export function getResourceManagerTooltipLines(
   args: {
     sessionCount: number | null
     spaceScanReady: boolean
+    orcaMemoryLabel: string | null
   },
   t: Translate = translate
 ): ResourceManagerTooltipLine[] {
-  // Why: no memory values while closed; sampling is paused, so any figure here would be stale.
+  // Why: only Orca's own figure shows while closed; the per-owner sweep runs only while Resources is open.
   const lines: ResourceManagerTooltipLine[] = [
     {
       id: 'summary',
@@ -45,6 +57,14 @@ export function getResourceManagerTooltipLines(
       emphasized: false
     }
   ]
+
+  if (args.orcaMemoryLabel !== null) {
+    lines.push({
+      id: 'orca-memory',
+      text: orcaMemoryText(args.orcaMemoryLabel, t),
+      emphasized: false
+    })
+  }
 
   if (args.spaceScanReady) {
     lines.push({ id: 'space-scan', text: spaceScanReadyLabel(t), emphasized: true })
@@ -74,10 +94,19 @@ export function getResourceManagerAriaLabel(
   args: {
     sessionCount: number | null
     spaceScanReady: boolean
+    orcaMemoryLabel: string | null
   },
   t: Translate = translate
 ): string {
-  const sessions = formatTerminalSessionCount(args.sessionCount, t)
+  const sessionCount = formatTerminalSessionCount(args.sessionCount, t)
+  const sessions =
+    args.orcaMemoryLabel === null
+      ? sessionCount
+      : t(
+          'auto.components.status.bar.resource.manager.terminal.copy.orcaMemoryAndSessions',
+          'Orca memory {{memory}}, {{sessions}}',
+          { memory: args.orcaMemoryLabel, sessions: sessionCount }
+        )
 
   if (args.spaceScanReady) {
     return t(

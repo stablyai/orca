@@ -67,6 +67,8 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
     sessionsOnlyError,
     resourceManagerTooltipLines,
     resourceManagerAriaLabel,
+    orcaMemoryLabel,
+    onTriggerLookedAt,
     toggleRepo,
     toggleWorktree,
     navigateToWorktree,
@@ -101,7 +103,9 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
           commitToneClass,
           triggerSessionCount,
           orphanCount,
-          resourceManagerTooltipLines
+          resourceManagerTooltipLines,
+          orcaMemoryLabel,
+          onLookedAt: onTriggerLookedAt
         },
         t
       )}

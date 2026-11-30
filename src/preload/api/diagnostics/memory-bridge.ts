@@ -8,6 +8,7 @@ import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource
 export const memoryApi = {
   getSnapshot: (admission?: ResourceViewAdmission): Promise<MemorySnapshot> =>
     ipcRenderer.invoke('memory:getSnapshot', admission),
+  getOrcaAppMemory: (): Promise<number | null> => ipcRenderer.invoke('memory:getOrcaAppMemory'),
   readPerfNoticeSignals: (): Promise<PerfNoticeSignals> =>
     ipcRenderer.invoke('memory:readPerfNoticeSignals'),
   countHiddenBrowserPages: (hiddenForMs: number): Promise<number> =>

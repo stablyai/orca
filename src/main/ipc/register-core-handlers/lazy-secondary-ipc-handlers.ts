@@ -88,4 +88,15 @@ export function registerLazySecondaryIpcHandlers(
     const { registerMemoryHandlers } = await import('../memory')
     registerMemoryHandlers(store, ipc)
   })
+  // Why: the status bar reads this at startup; keep it from loading the memory sweep's modules.
+  registerLazyIpcHandleGroup(['memory:getOrcaAppMemory'], async (ipc) => {
+    const [{ BrowserWindow }, { getOrcaAppMemory }] = await Promise.all([
+      import('electron'),
+      import('../../memory/orca-app-memory')
+    ])
+    // Only a focused window may start a fresh read; others get the last value.
+    ipc.handle('memory:getOrcaAppMemory', (event) =>
+      getOrcaAppMemory(BrowserWindow.fromWebContents(event.sender)?.isFocused() === true)
+    )
+  })
 }

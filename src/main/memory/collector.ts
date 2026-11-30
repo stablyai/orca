@@ -9,6 +9,7 @@ import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id
 import { listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
+import { recordSweptOrcaAppMemory } from './orca-app-memory'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
@@ -101,6 +102,8 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     browser: browserProcesses,
     hasBrowserProcesses
   } = readElectronAppMetrics(getAppEnvironment(), processIndex)
+  // appBuckets.memory is readOrcaAppMemory's definition; the status bar shows this same reading.
+  recordSweptOrcaAppMemory(appBuckets.memory, processIndex, Date.now())
   const claimed = new Set<number>()
   const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
