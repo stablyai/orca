@@ -44,7 +44,8 @@ export type CodexAccountCopiesRequest =
       backAs: 'open' | 'busy'
     }
   /** Once per home after its batches: saves newly differing copies, removes emptied folders. */
-  | { op: 'prune'; accountHome: string; storeHome: string }
+  /** `folders`: home-relative folders this launch moved copies out of. */
+  | { op: 'prune'; accountHome: string; folders: string[] }
 
 export type CodexAccountCopiesResponse =
   | { ok: true; op: 'list'; candidates: CopyCandidate[]; tally: CopiesTally }

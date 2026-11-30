@@ -1,4 +1,4 @@
-import { type BigIntStats, type Dirent, readdirSync } from 'node:fs'
+import { type BigIntStats, type Dirent, readdirSync, rmdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
@@ -135,10 +135,21 @@ export function findOriginal(
   return null
 }
 
-/** Folders the cleanup emptied go, the trash's included; anything else in them stays. */
-export function removeEmptiedCopyFolders(accountHome: string, storeHome: string): void {
-  for (const root of listCopyRoots(accountHome, storeHome, () => {})) {
-    removeEmptyFolders(root.root)
+/**
+ * Each touched folder and its parents go while empty, up to (not including) the home, then the
+ * trash if empty; untouched folders are never listed.
+ */
+export function removeEmptiedCopyFolders(accountHome: string, folders: string[]): void {
+  for (const folder of folders) {
+    const parts = folder.split('/').filter((part) => part !== '' && part !== '..')
+    for (let depth = parts.length; depth > 0; depth -= 1) {
+      try {
+        rmdirSync(join(accountHome, ...parts.slice(0, depth)))
+      } catch {
+        // Not empty, or held: it and its parents stay.
+        break
+      }
+    }
   }
   if (realDirectory(join(accountHome, COPIES_TRASH_DIR))) {
     removeEmptyFolders(join(accountHome, COPIES_TRASH_DIR))

@@ -80,6 +80,17 @@ export function insideHomeCheck(root: string): (path: string) => boolean {
   }
 }
 
+/** Uncached: `path` sits where it says under `root`, and the file itself is on `root`'s device. */
+export function sameVolumeAs(root: string, path: string, stats: BigIntStats): boolean {
+  try {
+    return (
+      isInsideHome(root, path) && stats.dev === lstatSync(realpathSync(root), { bigint: true }).dev
+    )
+  } catch {
+    return false
+  }
+}
+
 const THREAD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 
 /**

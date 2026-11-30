@@ -16,12 +16,28 @@ import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type * as NodeFs from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'
 import { runCodexAccountCopiesRequest } from './codex-account-copies-requests'
+import { compareTrashedCopies } from './codex-account-copies-delete'
 import { originalHoldsCopy } from './codex-account-copy-content'
 import type { CodexAccountCopiesRequest } from './codex-account-copies-worker-protocol'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
+
+// Runs before each lstat, to change the disk at an exact moment.
+const lstatHook = vi.hoisted(() => {
+  const hook: { before?: (path: string) => void } = {}
+  return hook
+})
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFs>()
+  function lstatSync(...args: Parameters<typeof actual.lstatSync>) {
+    lstatHook.before?.(String(args[0]))
+    return actual.lstatSync(...args)
+  }
+  return { ...actual, lstatSync, default: { ...actual, lstatSync } }
+})
 
 const REL = '2026/11/20/rollout-2026-11-20T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
 const LINE_1 = '{"type":"session_meta"}\n'
@@ -60,6 +76,8 @@ function run(
     >
     /** This worker step never answers, as on a hung mount. */
     hang?: CodexAccountCopiesRequest['op']
+    /** This worker step answers with a failure, as a stop's answer does. */
+    fail?: CodexAccountCopiesRequest['op']
     events?: string[]
   } = {}
 ) {
@@ -99,6 +117,9 @@ function run(
         if (options.hang === request.op) {
           return new Promise<never>(() => {})
         }
+        if (options.fail === request.op) {
+          return { ok: false as const, message: 'Codex account copies cleanup stopped' }
+        }
         return runCodexAccountCopiesRequest(request, holdLocks).catch((error: unknown) => ({
           ok: false as const,
           message: String(error)
@@ -120,6 +141,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  lstatHook.before = undefined
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -295,29 +317,43 @@ describe('cleanUpCodexAccountCopies', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'kills the lock helper when a move holding the lock never answers',
+    'kills the lock helper when a move holding the lock never answers, or is answered by a stop',
     async () => {
-      put(storeFile(), LINE_1)
-      put(conflictCopy(), LINE_1)
-      const helper = spawn('sleep', ['60'])
-      const exited = new Promise((resolve) => helper.once('exit', resolve))
+      for (const way of ['hang', 'fail'] as const) {
+        put(storeFile(), LINE_1)
+        put(conflictCopy(), LINE_1)
+        const helper = spawn('sleep', ['60'])
+        const exited = new Promise((resolve) => helper.once('exit', resolve))
 
-      const result = await run({
-        before: {
-          trash: (request) => {
-            if (request.op === 'trash' && helper.pid) {
-              Atomics.store(request.helperPid, 0, helper.pid)
+        await run({
+          before: {
+            trash: (request) => {
+              if (request.op === 'trash' && helper.pid) {
+                Atomics.store(request.helperPid, 0, helper.pid)
+              }
             }
-          }
-        },
-        hang: 'trash'
-      })
+          },
+          [way]: 'trash'
+        })
 
-      expect(result).toBeNull()
-      await exited
-      expect(helper.signalCode).toBe('SIGTERM')
+        await exited
+        expect(helper.signalCode).toBe('SIGTERM')
+      }
     }
   )
+
+  it('prunes only the folders it moved copies out of', async () => {
+    put(storeFile(), LINE_1)
+    const copy = put(conflictCopy(), LINE_1)
+    const untouched = join(home, 'sessions.orca-profile-merge', '2025', '01', '01')
+    mkdirSync(untouched, { recursive: true })
+
+    await run()
+
+    expect(existsSync(copy)).toBe(false)
+    expect(existsSync(dirname(copy))).toBe(false)
+    expect(existsSync(untouched)).toBe(true)
+  })
 
   it('keeps a leftover whose old place is taken beside it, once, never over the newer file', async () => {
     put(storeFile(), LINE_1 + LINE_2)
@@ -406,6 +442,46 @@ describe('cleanUpCodexAccountCopies', () => {
       })
 
       expect(existsSync(join(moved, basename(copy)))).toBe(true)
+    }
+  )
+})
+
+describe('compareTrashedCopies', () => {
+  it.skipIf(process.platform === 'win32')(
+    'checks each original afresh, so a folder repointed mid-batch keeps the later copy',
+    () => {
+      const relB = otherThread(3)
+      put(storeFile(), LINE_1)
+      put(storeFile(relB), LINE_1)
+      const trashA = put(inTrash(conflictCopy()), LINE_1)
+      const trashB = put(inTrash(conflictCopy(relB)), LINE_1)
+      const folder = dirname(storeFile())
+      // The same bytes on another volume, as far as ~/.codex's checks know.
+      const elsewhere = join(root, 'other-volume')
+      put(join(elsewhere, basename(relB)), LINE_1)
+      let swapped = false
+      lstatHook.before = (path) => {
+        if (path === trashB && !swapped) {
+          swapped = true
+          renameSync(folder, `${folder}.real`)
+          symlinkSync(elsewhere, folder)
+        }
+      }
+      const copy = (trashed: string, rel: string) => ({
+        trashed,
+        from: `sessions.orca-profile-merge/${rel}`,
+        original: storeFile(rel)
+      })
+
+      const { passed } = compareTrashedCopies(
+        home,
+        store,
+        [copy(trashA, REL), copy(trashB, relB)],
+        Infinity
+      )
+
+      expect(passed.map((item) => item.trashed)).toEqual([trashA])
+      expect(readFileSync(conflictCopy(relB), 'utf8')).toBe(LINE_1)
     }
   )
 })

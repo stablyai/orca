@@ -56,7 +56,7 @@ export async function runCodexAccountCopiesRequest(
       }
     case 'prune':
       saveKeptCopies(request.accountHome)
-      removeEmptiedCopyFolders(request.accountHome, request.storeHome)
+      removeEmptiedCopyFolders(request.accountHome, request.folders)
       return { ok: true, op: 'prune' }
   }
 }

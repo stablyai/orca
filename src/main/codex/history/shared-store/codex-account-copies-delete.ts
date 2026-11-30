@@ -12,7 +12,7 @@ import { emptyTally, type CopiesTally, type KeptReason } from './codex-account-c
 import { busyOnWindows, linkBack } from './codex-account-copies-trash'
 import {
   fileKey,
-  insideHomeCheck,
+  sameVolumeAs,
   lstatOrNull,
   onlyOwnerWrites,
   safeToRemove,
@@ -59,7 +59,7 @@ export function saveKeptCopies(accountHome: string): void {
 
 function compareOne(
   accountHome: string,
-  insideStore: (path: string) => boolean,
+  storeHome: string,
   copy: TrashedCopy,
   read: { bytes: number }
 ): { reason: PutBackReason; key?: string } | ComparedCopy {
@@ -77,11 +77,12 @@ function compareOne(
   if (!safeToRemove(accountHome, copy.trashed, stats)) {
     return { reason: 'error' }
   }
-  // Behind a link or on another volume since the listing: not covered by ~/.codex's check.
-  if (!insideStore(copy.original)) {
+  const original = lstatOrNull(copy.original)
+  // Checked afresh for each original, right before its compare, never from a cache: behind a link
+  // or on another volume since the listing, it isn't covered by ~/.codex's volume check.
+  if (original && !sameVolumeAs(storeHome, copy.original, original)) {
     return { reason: 'stuckVolumeType' }
   }
-  const original = lstatOrNull(copy.original)
   if (!original?.isFile()) {
     // Codex compressed it meanwhile: a plain copy is never judged against a `.zst`.
     return {
@@ -125,14 +126,13 @@ export function compareTrashedCopies(
   const back: { copy: TrashedCopy; reason: PutBackReason }[] = []
   const differs: { copy: TrashedCopy; originalKey: string }[] = []
   const read = { bytes: 0 }
-  const insideStore = insideHomeCheck(storeHome)
   for (const copy of copies) {
     let outcome: ReturnType<typeof compareOne>
     try {
       outcome =
         Date.now() > deadline
           ? { reason: 'deferred' }
-          : compareOne(accountHome, insideStore, copy, read)
+          : compareOne(accountHome, storeHome, copy, read)
     } catch {
       outcome = { reason: 'error' }
     }

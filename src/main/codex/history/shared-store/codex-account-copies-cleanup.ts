@@ -176,6 +176,9 @@ export async function cleanUpCodexAccountCopies(args: {
       }
       const trashed = answer.value
       if (!trashed.ok || trashed.op !== 'trash') {
+        // Also a stop's answer, which can come while a rename is still blocked: the helper goes,
+        // so the lock never outlives a worker that can't let go of it.
+        killLockHelper(helperPid)
         warn(trashed, 'moved')
         return []
       }
@@ -312,7 +315,8 @@ export async function cleanUpCodexAccountCopies(args: {
     if (!folders) {
       return null
     }
-    let trashedHere = 0
+    // Home-relative folders this launch moved copies out of: the only ones pruned.
+    const touched = new Set<string>()
     for (let at = 0; at < listed.candidates.length; at += BATCH) {
       if (args.shouldStop()) {
         return null
@@ -330,18 +334,19 @@ export async function cleanUpCodexAccountCopies(args: {
         total.deferred += listed.candidates.length - at - batch.length
         break
       }
-      trashedHere += trashed.length
+      for (const copy of trashed) {
+        touched.add(copy.from.split('/').slice(0, -1).join('/'))
+      }
       const bytes = batch.reduce((sum, copy) => sum + 2 * copy.size, 0)
       if (trashed.length > 0 && !(await settleBatch(accountHome, trashed, bytes))) {
         return null
       }
     }
-    // Once per home and outside the locks: empty folders only (the trash's too, after leftovers
-    // went back), so Codex never waits on the walk.
+    // Once per home and outside the locks: the touched folders and the trash, if empty.
     if (
-      trashedHere + listed.tally.restored > 0 &&
+      touched.size + listed.tally.restored > 0 &&
       !args.shouldStop() &&
-      !(await settle(args.worker.call({ op: 'prune', accountHome, storeHome: args.storeHome })))
+      !(await settle(args.worker.call({ op: 'prune', accountHome, folders: [...touched] })))
     ) {
       return null
     }
