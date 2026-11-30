@@ -1,5 +1,5 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { memoizedHostSessionRouting } from './host-session-routing-memo'
+import { memoizedHostSessionRouting, type HostRoutingState } from './host-session-routing-memo'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -106,10 +106,7 @@ function getRestoredRuntimeHostId(
   return hostId && parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : null
 }
 
-function getFolderWorkspacePartitionHostId(
-  state: HostPersistenceState,
-  key: string
-): ExecutionHostId {
+function getFolderWorkspacePartitionHostId(state: HostRoutingState, key: string): ExecutionHostId {
   const scope = parseWorkspaceKey(key)
   if (scope?.type !== 'folder') {
     return LOCAL_EXECUTION_HOST_ID
@@ -168,7 +165,7 @@ export function buildHostSessionRouting(state: HostPersistenceState): HostSessio
 }
 
 /** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
-function buildHostSessionRoutingFresh(state: HostPersistenceState): HostSessionRouting {
+function buildHostSessionRoutingFresh(state: HostRoutingState): HostSessionRouting {
   const repoHostById = buildRepoHostById(state.repos)
   const claims = indexWorktreeHostClaims(state.worktreesByRepo, repoHostById)
   const restoredPrimaryByWorktreeId = new Map<string, ExecutionHostId>()

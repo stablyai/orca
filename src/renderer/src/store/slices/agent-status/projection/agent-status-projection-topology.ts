@@ -80,6 +80,9 @@ export function stageProjectionTopology(
           bindingTabs.add(tab.id)
         }
       }
+    }
+    // Insert after every removal: a tab moved between workspaces in one write keeps its row.
+    for (const owner of owners) {
       const nextOwnerTabs = state.tabsByWorktree[owner]
       if (nextOwnerTabs) {
         for (const tab of nextOwnerTabs) {

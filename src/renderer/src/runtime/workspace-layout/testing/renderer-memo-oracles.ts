@@ -4,10 +4,8 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import type {
-  HostPersistenceState,
-  HostSessionRouting
-} from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import type { HostSessionRouting } from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import type { HostRoutingState } from '@/lib/workspace/persistence/host-session-routing-memo'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   failRendererLayoutCacheOracle,
@@ -28,7 +26,7 @@ export function verifyMemoizedView(worktreeId: string, json: string, build: () =
   }
 }
 
-function routingOf(state: HostPersistenceState, routing: HostSessionRouting): string {
+function routingOf(state: HostRoutingState, routing: HostSessionRouting): string {
   const keys = [
     ...Object.values(selectWorktreesByRepo(state)).flatMap((worktrees) =>
       worktrees.map((w) => w.id)
@@ -45,9 +43,9 @@ function routingOf(state: HostPersistenceState, routing: HostSessionRouting): st
 
 /** The memoized host routing against a fresh build from the same state. */
 export function verifyMemoizedHostRouting(
-  state: HostPersistenceState,
+  state: HostRoutingState,
   memoized: HostSessionRouting,
-  build: (state: HostPersistenceState) => HostSessionRouting
+  build: (state: HostRoutingState) => HostSessionRouting
 ): void {
   if (!isRendererLayoutCacheOracleEnabled()) {
     return

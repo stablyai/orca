@@ -7,30 +7,51 @@ import {
 import { verifyMemoizedHostRouting } from '@/runtime/workspace-layout/testing/renderer-memo-oracles'
 import type { HostPersistenceState, HostSessionRouting } from './workspace-session-host-persistence'
 
-/** Everything routing reads. */
-const routingInputs = (state: HostPersistenceState): readonly unknown[] => [
-  state.repos,
-  selectWorktreesByRepo(state),
-  state.contestedPrimaryHostBySessionKey,
-  state.restoredRuntimeHostIdByWorkspaceSessionKey,
-  selectFolderWorkspaces(state),
-  state.projectGroups
-]
+/** Everything routing reads; the memo holds only these, never the whole store state. */
+export type HostRoutingState = Pick<
+  HostPersistenceState,
+  | 'repos'
+  | 'worktreesByRepo'
+  | 'contestedPrimaryHostBySessionKey'
+  | 'restoredRuntimeHostIdByWorkspaceSessionKey'
+  | 'folderWorkspaces'
+  | 'projectGroups'
+>
 
-let last: { inputs: readonly unknown[]; routing: HostSessionRouting } | null = null
+function routingStateOf(state: HostPersistenceState): HostRoutingState {
+  return {
+    repos: state.repos,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    contestedPrimaryHostBySessionKey: state.contestedPrimaryHostBySessionKey,
+    restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
+    folderWorkspaces: selectFolderWorkspaces(state),
+    projectGroups: state.projectGroups
+  }
+}
+
+const ROUTING_FIELDS = [
+  'repos',
+  'worktreesByRepo',
+  'contestedPrimaryHostBySessionKey',
+  'restoredRuntimeHostIdByWorkspaceSessionKey',
+  'folderWorkspaces',
+  'projectGroups'
+] as const satisfies readonly (keyof HostRoutingState)[]
+
+let last: { inputs: HostRoutingState; routing: HostSessionRouting } | null = null
 
 export function memoizedHostSessionRouting(
   state: HostPersistenceState,
-  build: (state: HostPersistenceState) => HostSessionRouting
+  build: (state: HostRoutingState) => HostSessionRouting
 ): HostSessionRouting {
-  const inputs = routingInputs(state)
-  if (last && inputs.every((input, at) => input === last?.inputs[at])) {
+  const inputs = routingStateOf(state)
+  if (last && ROUTING_FIELDS.every((field) => inputs[field] === last?.inputs[field])) {
     if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-      verifyMemoizedHostRouting(state, last.routing, build)
+      verifyMemoizedHostRouting(inputs, last.routing, build)
     }
     return last.routing
   }
-  const routing = build(state)
+  const routing = build(inputs)
   last = { inputs, routing }
   return routing
 }
