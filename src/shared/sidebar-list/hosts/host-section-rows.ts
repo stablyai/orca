@@ -157,47 +157,62 @@ export function addHostSectionRows(args: {
   const usedPendingRows = new Set<Row>()
   // Each host's last emitted header path, so a sibling group repeats only what differs.
   const emittedPathByHostId = new Map<ExecutionHostId, string[]>()
-  // Draws the pending header path in a host's section, repeating only what differs from its last one.
-  const emitPendingPath = (hostId: ExecutionHostId): Row[] => {
-    const hostRows = rowsByHostId.get(hostId) ?? []
-    const localizedPendingRows = localizePendingRowsForHost(pendingRows, hostId)
-    const path = localizedPendingRows.map(getPendingRowKey)
-    const emitted = emittedPathByHostId.get(hostId) ?? []
+  const flushUnusedPendingRows = (rows: readonly Extract<Row, { type: 'header' }>[]): void => {
+    const unused = rows.filter((row) => !usedPendingRows.has(row))
+    if (unused.length === 0) {
+      return
+    }
+    const hostScopedRow = unused.some((row) => row.hostWorktreeCounts)
+    if (!hostScopedRow) {
+      globalRows.push(...unused)
+      return
+    }
+    for (const row of unused) {
+      for (const [hostId, count] of row.hostWorktreeCounts ?? []) {
+        if (count <= 0) {
+          continue
+        }
+        const hostRows = rowsByHostId.get(hostId) ?? []
+        const hostIds = row.hostWorktreeIds?.get(hostId)
+        hostRows.push({
+          ...row,
+          count,
+          hostId,
+          worktreeIds: hostIds ?? row.worktreeIds
+        })
+        rowsByHostId.set(hostId, hostRows)
+      }
+    }
+  }
+
+  // Why: path keys join worktree ids, so build them once per pending path and host, not per row.
+  const pendingPathByHostId = new Map<
+    ExecutionHostId,
+    { pending: readonly Row[]; rows: Extract<Row, { type: 'header' }>[]; keys: string[] }
+  >()
+  const pushHostRow = (row: Row, rowHostId: ExecutionHostId): void => {
+    const hostRows = rowsByHostId.get(rowHostId) ?? []
+    let pendingPath = pendingPathByHostId.get(rowHostId)
+    if (pendingPath?.pending !== pendingRows) {
+      const rows = localizePendingRowsForHost(pendingRows, rowHostId)
+      pendingPath = { pending: pendingRows, rows, keys: rows.map(getPendingRowKey) }
+      pendingPathByHostId.set(rowHostId, pendingPath)
+    }
+    const { rows: localizedPendingRows, keys: path } = pendingPath
+    const emitted = emittedPathByHostId.get(rowHostId) ?? []
     let shared = 0
     while (shared < path.length && path[shared] === emitted[shared]) {
       shared += 1
     }
     if (shared < path.length || path.length !== emitted.length) {
       hostRows.push(...localizedPendingRows.slice(shared))
-      emittedPathByHostId.set(hostId, path)
+      emittedPathByHostId.set(rowHostId, path)
     }
     if (localizedPendingRows.length > 0) {
       pendingRows.forEach((pendingRow) => usedPendingRows.add(pendingRow))
     }
-    rowsByHostId.set(hostId, hostRows)
-    return hostRows
-  }
-
-  const pushHostRow = (row: Row, rowHostId: ExecutionHostId): void => {
-    emitPendingPath(rowHostId).push(row)
-  }
-
-  // A header no row followed (e.g. collapsed) still heads its path in each host section it counts.
-  const flushUnusedPendingRows = (rows: readonly Extract<Row, { type: 'header' }>[]): void => {
-    const pending = pendingRows
-    for (const row of rows) {
-      if (usedPendingRows.has(row) || !row.hostWorktreeCounts) {
-        continue
-      }
-      pendingRows = pending.slice(0, pending.indexOf(row) + 1)
-      for (const [hostId, count] of row.hostWorktreeCounts) {
-        if (count > 0) {
-          emitPendingPath(hostId)
-        }
-      }
-    }
-    pendingRows = pending
-    globalRows.push(...rows.filter((row) => !usedPendingRows.has(row)))
+    hostRows.push(row)
+    rowsByHostId.set(rowHostId, hostRows)
   }
 
   // Pending headers that do not enclose a header at `depth` end before it.
@@ -286,7 +301,7 @@ export function addHostSectionRows(args: {
       ...(host.vmState ? { vmState: host.vmState } : {}),
       connectionStatus: host.connectionStatus,
       collapsed,
-      count: countWorkspaceRows(hostRows, hostId)
+      count: countWorkspaceRows(hostRows)
     })
     if (!collapsed) {
       result.push(

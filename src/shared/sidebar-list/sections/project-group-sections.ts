@@ -4,7 +4,7 @@ import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { getDistinctProjectGroups } from '../../project/groups/project-groups'
 import { getProjectGroupHeaderKey } from './group-keys'
-import { appendOrderedGroups, getProjectGroupHostScope } from './group-sections'
+import { appendOrderedGroups } from './group-sections'
 import type { SectionAppendContext } from './group-sections'
 import type { OrderedGroupEntry } from './worktree-group-entry'
 import { appendWorktreeRows } from './row-builders'
@@ -24,16 +24,9 @@ export function appendProjectGroupSections(
   const { result, collapsedGroups } = ctx
   // Folder membership is already resolved above grouping; only count here (#15362).
   const folderCountByGroupId = new Map<string, number>()
-  const folderPairsByGroupId = new Map<string, RenderableFolderWorkspace[]>()
   for (const pair of args.folderWorkspaces) {
     const groupId = pair.folderWorkspace.projectGroupId
     folderCountByGroupId.set(groupId, (folderCountByGroupId.get(groupId) ?? 0) + 1)
-    const pairs = folderPairsByGroupId.get(groupId)
-    if (pairs) {
-      pairs.push(pair)
-    } else {
-      folderPairsByGroupId.set(groupId, [pair])
-    }
   }
   walkProjectGroupTree(
     {
@@ -44,7 +37,7 @@ export function appendProjectGroupSections(
       repoOrder: args.repoOrder
     },
     {
-      group: (projectGroup, depth, count, subtree) => {
+      group: (projectGroup, depth, count) => {
         const key = getProjectGroupHeaderKey(projectGroup.id)
         result.push({
           type: 'header',
@@ -53,12 +46,7 @@ export function appendProjectGroupSections(
           count,
           icon: { kind: 'project' },
           projectGroup,
-          projectGroupDepth: depth,
-          ...getProjectGroupHostScope(
-            ctx,
-            subtree.entries,
-            subtree.groupIds.flatMap((groupId) => folderPairsByGroupId.get(groupId) ?? [])
-          )
+          projectGroupDepth: depth
         })
         if (collapsedGroups.has(key)) {
           return false

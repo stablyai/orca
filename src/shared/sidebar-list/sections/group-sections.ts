@@ -1,11 +1,7 @@
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
-import {
-  getRepoExecutionHostIdOrDefault,
-  type ExecutionHostId
-} from '../../execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../hosts/folder-workspace-host-id'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
@@ -13,7 +9,7 @@ import {
   getHostWorktreeIds,
   getLaneHostWorktreeScope,
   getMixedHostContextLabels,
-  getProjectHeaderHostRepos as getSharedProjectHeaderHostRepos
+  getProjectHeaderHostRepos
 } from '../hosts/host-labels'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
@@ -56,13 +52,13 @@ export type SectionAppendContext = {
 
 const EMPTY_REPOS: readonly Repo[] = []
 
-function getProjectHeaderHostRepos(
+function getProjectHeaderHostScope(
   ctx: SectionAppendContext,
   group: WorktreeGroupEntry
-): Map<ExecutionHostId, Repo> | undefined {
+): Pick<GroupHeaderRow, 'hostRepos' | 'hostWorktreeCounts' | 'hostWorktreeIds'> | undefined {
   const hasNoticeRepos =
     ctx.importedWorktreesByRepo.size > 0 || ctx.newExternalWorktreesInboxByRepo.size > 0
-  return getSharedProjectHeaderHostRepos({
+  const hostRepos = getProjectHeaderHostRepos({
     group,
     repoMap: ctx.repoMap,
     repoOf: ctx.repoOf,
@@ -83,13 +79,6 @@ function getProjectHeaderHostRepos(
       ctx.pendingByRepo.size > 0 ? (repoId) => ctx.pendingByRepo.has(repoId) : () => false,
     defaultHostId: ctx.defaultHostId
   })
-}
-
-function getProjectHeaderHostScope(
-  ctx: SectionAppendContext,
-  group: WorktreeGroupEntry
-): Pick<GroupHeaderRow, 'hostRepos' | 'hostWorktreeCounts' | 'hostWorktreeIds'> | undefined {
-  const hostRepos = getProjectHeaderHostRepos(ctx, group)
   if (!hostRepos) {
     return undefined
   }
@@ -105,54 +94,6 @@ function getProjectHeaderHostScope(
     hostRepos,
     hostWorktreeCounts,
     hostWorktreeIds
-  }
-}
-
-/** A project group header's hosts: per host, the projects and folders it heads there (as its count
- * does), their worktree ids, and its workspaces. A collapsed group then stays in each host section. */
-export function getProjectGroupHostScope(
-  ctx: SectionAppendContext,
-  entries: readonly OrderedGroupEntry[],
-  folderWorkspaces: readonly RenderableFolderWorkspace[]
-): Pick<GroupHeaderRow, 'hostWorktreeCounts' | 'hostWorktreeIds' | 'hostWorkspaceCounts'> {
-  const entryCounts = new Map<ExecutionHostId, number>()
-  const addEntry = (hostId: ExecutionHostId): void => {
-    entryCounts.set(hostId, (entryCounts.get(hostId) ?? 0) + 1)
-  }
-  const worktrees: Worktree[] = []
-  for (const [, group] of entries) {
-    worktrees.push(...group.items)
-    // Each project counts on every host its own header lands on (see appendOrderedGroups).
-    const hostRepos = getProjectHeaderHostRepos(ctx, group)
-    if (hostRepos) {
-      hostRepos.forEach((_repo, hostId) => addEntry(hostId))
-    } else if (group.repo) {
-      addEntry(getRepoExecutionHostIdOrDefault(group.repo, ctx.defaultHostId))
-    }
-  }
-  for (const { folderWorkspace, projectGroup } of folderWorkspaces) {
-    addEntry(getFolderWorkspaceHostId(folderWorkspace, projectGroup, ctx.defaultHostId))
-  }
-  if (entryCounts.size === 0) {
-    return {}
-  }
-  const workspaces = getLaneHostWorktreeScope(
-    worktrees,
-    folderWorkspaces,
-    ctx.repoOf,
-    ctx.defaultHostId
-  )
-  // An explicit empty list keeps a host's copy from falling back to another host's ids.
-  const hostWorktreeIds = new Map(workspaces.hostWorktreeIds)
-  for (const hostId of entryCounts.keys()) {
-    if (!hostWorktreeIds.has(hostId)) {
-      hostWorktreeIds.set(hostId, [])
-    }
-  }
-  return {
-    hostWorktreeCounts: entryCounts,
-    hostWorktreeIds,
-    hostWorkspaceCounts: workspaces.hostWorktreeCounts ?? new Map()
   }
 }
 
