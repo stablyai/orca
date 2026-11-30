@@ -78,7 +78,9 @@ async function isRootReplaced(
   const root = await readCheckoutRootState(record.worktreePath, options)
   return (
     root.kind === 'other' ||
-    (root.kind === 'directory' && !!root.stats && !isRecordedCheckoutRoot(root.stats, record.root))
+    (root.kind === 'directory' &&
+      !!root.stats &&
+      !(await isRecordedCheckoutRoot(record.worktreePath, root.stats, record.root)))
   )
 }
 

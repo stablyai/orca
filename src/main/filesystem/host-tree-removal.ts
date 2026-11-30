@@ -14,6 +14,7 @@ import { removeTree } from '../../shared/file-write/windows-transient-lock-remov
 import { describeRemovalFailure } from './host-tree-removal-failure'
 import {
   assertHostRootIsRecorded,
+  isPinnedHostRoot,
   type HostRootStats,
   type RecordedCheckoutRoot
 } from './checkout-root-identity'
@@ -83,13 +84,7 @@ async function inspectHostDirectoryRoot(
   ) {
     throw new Error(`Refusing to delete unregistered worktree path: ${targetPath}`)
   }
-  const expectedKey =
-    typeof expected === 'string'
-      ? expected
-      : expected?.ino !== undefined
-        ? `${expected.dev}:${expected.ino}`
-        : undefined
-  if (expectedKey && entry.ino !== undefined && `${entry.dev}:${entry.ino}` !== expectedKey) {
+  if (!(await isPinnedHostRoot(root, entry, expected))) {
     throw differentCheckoutAtPathError(targetPath)
   }
   return entry
@@ -121,7 +116,7 @@ export async function removeHostCheckout(
               return
             }
             if (!initialRoot) {
-              assertHostRootIsRecorded(currentRoot, recordedRoot, targetPath)
+              await assertHostRootIsRecorded(targetPath, currentRoot, recordedRoot)
               initialRoot = currentRoot
             }
             const names = await namesExceptCheckoutMarker(root)
@@ -154,7 +149,11 @@ export async function removeHostCheckout(
           return
         }
         // A root first read with its marker already gone was never pinned.
-        assertHostRootIsRecorded(emptyRoot, initialRoot ? undefined : recordedRoot, targetPath)
+        await assertHostRootIsRecorded(
+          targetPath,
+          emptyRoot,
+          initialRoot ? undefined : recordedRoot
+        )
         await removeHostEmptyDirectory(root)
       }
     })
@@ -237,7 +236,7 @@ export async function removeUnregisteredHostCheckout(
   if (!initialRoot) {
     return
   }
-  assertHostRootIsRecorded(initialRoot, markerOptions.recordedRoot, targetPath)
+  await assertHostRootIsRecorded(targetPath, initialRoot, markerOptions.recordedRoot)
 
   const markerPath = join(root, '.git')
   const initial = await inspectHostCheckoutMarker(markerPath, targetPath)
