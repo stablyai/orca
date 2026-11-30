@@ -176,6 +176,11 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     super.dropStatusEntriesByTabPrefix(tabId)
   }
 
+  protected override clearPaneProcessState(paneKey: string): void {
+    this.endModelWait(paneKey)
+    super.clearPaneProcessState(paneKey)
+  }
+
   protected clearModelWaits(): void {
     this.modelWaits.forEach(clearWaitStall)
     this.modelWaits.clear()

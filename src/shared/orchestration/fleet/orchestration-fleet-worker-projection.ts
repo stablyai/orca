@@ -193,8 +193,12 @@ export function projectOrchestrationFleetWorker(
   const fresh = liveness.verdict === 'live' && Boolean(evidence)
   const activity = evidence?.activity
   const stageActivity = fresh && activity ? activity.state : 'unknown'
-  // Only a working turn can be waiting on its model; skip the lookup for any other state.
-  const modelWait = stageActivity === 'working' ? modelWaitFor?.(worker.dispatchId) : undefined
+  // Only a working turn can be waiting on its model; keep checking even if terminal hook freshness
+  // decayed to stale while the live watch still confirms the silence.
+  const modelWait =
+    liveness.verdict !== 'exited' && activity?.state === 'working'
+      ? modelWaitFor?.(worker.dispatchId)
+      : undefined
   const workspaceId =
     activity?.worktreeId ?? worker.worktreeId ?? worker.resource?.worktreeId ?? null
   const outcome = resolveFleetWorkerOutcome({

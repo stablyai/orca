@@ -230,19 +230,19 @@ function knownActivity(projection: WorkerProjection | null | undefined): string 
     const [command, ...more] = wait.commands
     return `waiting on its background task${command ? ` \`${command}\`` : ''}${more.length ? ` (and ${more.length} more)` : ''}${sinceIso(wait.since)}`
   }
-  if (projection?.liveness.verdict !== 'live' || projection.stage.activity === 'unknown') {
-    return undefined
-  }
   const stalled = modelWaitText(projection)
   if (stalled) {
     return `working, but ${stalled}`
   }
+  if (projection?.liveness.verdict !== 'live' || projection.stage.activity === 'unknown') {
+    return undefined
+  }
   return projection.stage.activity === 'done' ? 'idle' : projection.stage.activity
 }
 
-/** A live working worker whose model has sent nothing past the model-wait limit. */
+/** A non-exited working worker whose model has sent nothing past the model-wait limit. */
 export function modelWaitText(projection: WorkerProjection | null | undefined): string | undefined {
-  const wait = projection?.liveness.verdict === 'live' ? projection.stage.modelWait : undefined
+  const wait = projection?.liveness.verdict !== 'exited' ? projection?.stage.modelWait : undefined
   if (!wait) {
     return undefined
   }
