@@ -20,7 +20,11 @@ import {
 } from './agent-cli-own-install'
 import { latestAgentCliRelease } from './agent-cli-latest-release'
 import { readModelsNeedingCliUpdate } from './agent-cli-model-requirements'
-import { agentCliUpdateDefinition, type AgentCliUpdatePlan } from './agent-cli-update-agents'
+import {
+  agentCliUpdateDefinition,
+  planForNpmGlobalInstall,
+  type AgentCliUpdatePlan
+} from './agent-cli-update-agents'
 import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
@@ -92,7 +96,10 @@ async function installedVersion(
 }
 
 function updatePlan(agent: AgentCliUpdateAgent, cli: OwnAgentCli, version: string) {
-  return agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  return planForNpmGlobalInstall(
+    agentCliUpdateDefinition(agent).plan(version, cli.realPath),
+    cli.npmGlobal
+  )
 }
 
 function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {

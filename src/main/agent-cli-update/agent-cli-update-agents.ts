@@ -23,6 +23,9 @@ type AgentCliUpdateDefinition = {
 }
 
 const npm = (pkg: string): AgentCliReleaseSource => ({ kind: 'npm', package: pkg })
+// The one npm line for updating a global package; manual plans name it plain, a prefix the user cannot write needs sudo.
+const npmInstallCommand = (packageName: string, sudo: boolean): string =>
+  `${sudo ? 'sudo ' : ''}npm install -g ${packageName}@latest`
 const selfUpdate = (...args: string[]): (() => AgentCliUpdatePlan) => {
   const plan: AgentCliUpdatePlan = { runnable: true, args }
   return () => plan
@@ -59,7 +62,7 @@ function claudeUpdatePlan(_installed: string, realPath: string): AgentCliUpdateP
 function manualCodexUpdateCommand(realPath: string): string {
   const path = realPath.replaceAll('\\', '/')
   if (path.includes('/node_modules/@openai/codex/')) {
-    return 'npm install -g @openai/codex@latest'
+    return npmInstallCommand('@openai/codex', false)
   }
   return (
     homebrewUpgradeCommand('codex', path) ??
@@ -131,7 +134,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // `auggie upgrade` installs its prerelease channel, so the user installs npm's stable release.
   aug: {
     latest: () => npm('@augmentcode/auggie'),
-    plan: () => ({ runnable: false, command: 'npm install -g @augmentcode/auggie@latest' })
+    plan: () => ({ runnable: false, command: npmInstallCommand('@augmentcode/auggie', false) })
   },
   // Both upgrade the way they were installed, as OpenCode 1.x does.
   kilo: { latest: () => npm('@kilocode/cli'), plan: selfUpdate('upgrade') },
@@ -149,7 +152,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
             runnable: false,
             command:
               agentSessionInstallCommand('qwen-code', process.platform) ??
-              'npm install -g @qwen-code/qwen-code@latest'
+              npmInstallCommand('@qwen-code/qwen-code', false)
           })
   },
   // `devin update` needs a terminal: without one it exits 130 before checking.
@@ -161,6 +164,24 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: { latest: () => ({ kind: 'agy' }), plan: selfUpdate('update') }
+}
+
+// A prefix the user cannot write needs the owner's privileges to replace a package.
+export function planForNpmGlobalInstall(
+  plan: AgentCliUpdatePlan,
+  install: { packageName: string; writable: boolean } | undefined
+): AgentCliUpdatePlan {
+  if (!install || install.writable) {
+    return plan
+  }
+  const elevated = npmInstallCommand(install.packageName, true)
+  if (plan.runnable) {
+    return { runnable: false, command: elevated }
+  }
+  // An already-manual plain npm line for the same package is just as doomed here.
+  return plan.command === npmInstallCommand(install.packageName, false)
+    ? { runnable: false, command: elevated }
+    : plan
 }
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {
