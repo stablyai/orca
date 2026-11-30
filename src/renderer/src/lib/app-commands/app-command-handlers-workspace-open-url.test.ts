@@ -33,7 +33,7 @@ function shortcutState(): AppShortcutState {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open-url handler reads no shortcut actions.
     actions: {} as AppShortcutState['actions'],
     creationLayoutActive: false,
-    floatingTerminalEnabled: false,
+    floatingWorkspaceShortcutsActive: false,
     floatingTerminalOpen: false,
     floatingVisibleTabCount: 0,
     keybindings: {},
