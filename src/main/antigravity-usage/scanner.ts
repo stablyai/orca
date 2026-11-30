@@ -60,6 +60,13 @@ export const antigravityUsageAggregation = createUsageEventAggregation<
   })
 })
 
+function hasPersistedUsage(entry: {
+  sessions: readonly unknown[]
+  dailyAggregates: readonly unknown[]
+}): boolean {
+  return entry.sessions.length > 0 || entry.dailyAggregates.length > 0
+}
+
 function isSourceUnchanged(
   previous: AntigravityUsagePersistedFile | undefined,
   current: AntigravityUsageProcessedFile,
@@ -112,16 +119,22 @@ export async function scanAntigravityUsageFiles(
     }
   }
 
-  // Process SQLite databases first so DBs with richer token fields (thinking, retries, cache write)
-  // claim each conversation before falling back to plaintext transcript.jsonl.
+  // Selection rule per conversationId:
+  // 1. Roots are ordered by priority (live roots first, `antigravity-backup` last).
+  // 2. SQLite DBs run before plaintext transcripts so richer DB token fields win.
+  // 3. The first source with usage for a conversationId claims it; duplicate copies in
+  //    lower-priority roots (e.g. `antigravity-backup`) and transcript fallbacks are skipped.
   const dbSources = sources.filter((source) => source.kind === 'db')
   const transcriptSources = sources.filter((source) => source.kind === 'transcript')
 
   const processedByPath = new Map<string, AntigravityUsagePersistedFile>()
-  const conversationsWithDbUsage = new Set<string>()
+  const conversationsWithUsage = new Set<string>()
   let scannedCount = 0
 
   for (const source of dbSources) {
+    if (conversationsWithUsage.has(source.conversationId)) {
+      continue
+    }
     const attribution = workspaceIndex.resolve(source.conversationId)
     const previous = previousByPath.get(source.path)
     if (
@@ -129,8 +142,8 @@ export async function scanAntigravityUsageFiles(
       isSourceUnchanged(previous, source, attribution.cwd, attribution.rootSessionId)
     ) {
       processedByPath.set(source.path, previous)
-      if (previous.sessions.length > 0 || previous.dailyAggregates.length > 0) {
-        conversationsWithDbUsage.add(source.conversationId)
+      if (hasPersistedUsage(previous)) {
+        conversationsWithUsage.add(source.conversationId)
       }
       continue
     }
@@ -166,11 +179,18 @@ export async function scanAntigravityUsageFiles(
         learnedModels
       }
       processedByPath.set(source.path, persisted)
-      if (aggregated.sessions.length > 0 || aggregated.dailyAggregates.length > 0) {
-        conversationsWithDbUsage.add(source.conversationId)
+      if (hasPersistedUsage(aggregated)) {
+        conversationsWithUsage.add(source.conversationId)
       }
     } catch {
-      // Retry vanished or locked DB files on the next scan.
+      // Retain the previous projection (with its old fingerprint) on transient read failure so
+      // previously counted usage is not dropped and the next scan retries reading this DB.
+      if (previous) {
+        processedByPath.set(source.path, previous)
+        if (hasPersistedUsage(previous)) {
+          conversationsWithUsage.add(source.conversationId)
+        }
+      }
     }
 
     onFilesScanned?.(1)
@@ -181,7 +201,7 @@ export async function scanAntigravityUsageFiles(
   }
 
   for (const source of transcriptSources) {
-    if (conversationsWithDbUsage.has(source.conversationId)) {
+    if (conversationsWithUsage.has(source.conversationId)) {
       continue
     }
     const attribution = workspaceIndex.resolve(source.conversationId)
@@ -191,6 +211,9 @@ export async function scanAntigravityUsageFiles(
       isSourceUnchanged(previous, source, attribution.cwd, attribution.rootSessionId)
     ) {
       processedByPath.set(source.path, previous)
+      if (hasPersistedUsage(previous)) {
+        conversationsWithUsage.add(source.conversationId)
+      }
       continue
     }
 
@@ -207,15 +230,26 @@ export async function scanAntigravityUsageFiles(
           attributedEvents.push(attributed)
         }
       }
+      const aggregated = antigravityUsageAggregation.aggregate(attributedEvents)
       processedByPath.set(source.path, {
         ...source,
-        ...antigravityUsageAggregation.aggregate(attributedEvents),
+        ...aggregated,
         resolvedCwd: attribution.cwd,
         rootSessionId: attribution.rootSessionId,
         learnedModels: []
       })
+      if (hasPersistedUsage(aggregated)) {
+        conversationsWithUsage.add(source.conversationId)
+      }
     } catch {
-      // Retry vanished or unreadable transcript files on the next scan.
+      // Retain the previous projection (with its old fingerprint) on transient read failure so
+      // previously counted usage is not dropped and the next scan retries reading this file.
+      if (previous) {
+        processedByPath.set(source.path, previous)
+        if (hasPersistedUsage(previous)) {
+          conversationsWithUsage.add(source.conversationId)
+        }
+      }
     }
 
     onFilesScanned?.(1)

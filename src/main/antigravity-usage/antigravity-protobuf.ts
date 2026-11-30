@@ -111,11 +111,15 @@ export function protoTextAt(fields: ProtoFields, key: number): string {
   }
 }
 
+// Maximum finite millisecond timestamp representable by ECMAScript Date (±8.64e15 ms).
+const MAX_DATE_MS = 8_640_000_000_000_000
+
 export function protoTimestampMs(fields: ProtoFields): number | null {
   const seconds = protoNumberAt(fields, 1)
   if (seconds <= 0) {
     return null
   }
   const nanos = protoNumberAt(fields, 2)
-  return seconds * 1000 + Math.floor(nanos / 1_000_000)
+  const ms = seconds * 1000 + Math.floor(nanos / 1_000_000)
+  return Number.isFinite(ms) && ms > 0 && ms <= MAX_DATE_MS ? ms : null
 }

@@ -101,6 +101,12 @@ export const ANTIGRAVITY_MODEL_PRICING: Record<string, AntigravityModelPricing> 
     cacheWrite: 6.25,
     output: 25
   },
+  'claude-opus-5-5': {
+    input: 4,
+    cachedInput: 0.2,
+    cacheWrite: 5,
+    output: 20
+  },
   'claude-haiku-4-5': {
     input: 1,
     cachedInput: 0.1,
@@ -169,8 +175,9 @@ export const ANTIGRAVITY_FALLBACK_MODEL_IDS: Readonly<Record<number, string>> = 
   1669: 'gemini-4-hydrogen-orchestrator'
 }
 
-const EFFORT_SUFFIX_RE =
-  /-(?:extra-low|minimal|low|medium|high|xhigh|max|tiered|control|thinking|agent|orchestrator|preview)$/
+// Recognized effort, preview, and release-date suffixes (never strips model minor versions).
+const MODEL_VARIANT_SUFFIX_RE =
+  /-(?:extra-low|minimal|low|medium|high|xhigh|max|tiered|control|thinking|agent|orchestrator|preview|exp|latest|20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])|(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])|00\d)$/
 
 export function normalizeAntigravityModelName(raw: string | null | undefined): string {
   if (!raw) {
@@ -208,26 +215,17 @@ export function normalizeAntigravityModelForPricing(model: string | null): strin
   if (!current) {
     return null
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     if (Object.hasOwn(ANTIGRAVITY_MODEL_PRICING, current)) {
       return current
     }
-    const stripped = current.replace(EFFORT_SUFFIX_RE, '')
+    const stripped = current.replace(MODEL_VARIANT_SUFFIX_RE, '')
     if (stripped === current) {
       break
     }
     current = stripped
   }
-  if (Object.hasOwn(ANTIGRAVITY_MODEL_PRICING, current)) {
-    return current
-  }
-  // Match dated or preview suffixes for published models (e.g. gemini-2.5-pro-preview-06-05).
-  for (const key of Object.keys(ANTIGRAVITY_MODEL_PRICING)) {
-    if (current.startsWith(`${key}-`)) {
-      return key
-    }
-  }
-  return null
+  return Object.hasOwn(ANTIGRAVITY_MODEL_PRICING, current) ? current : null
 }
 
 export type AntigravityBillableTokens = {

@@ -1,14 +1,20 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from '../sqlite/sync-database'
 import {
+  discoverAntigravityDataRoots,
+  discoverAntigravityUsageSources
+} from './antigravity-data-discovery'
+import { buildDeduplicatedAntigravityCandidates } from './antigravity-db-dedupe'
+import {
   estimateAntigravityCostUsd,
   normalizeAntigravityModelForPricing,
   normalizeAntigravityModelName
 } from './antigravity-model-pricing'
+import { decodeProtoFields, protoTimestampMs } from './antigravity-protobuf'
 import { scanAntigravityUsageFiles } from './scanner'
 import {
   buildAntigravityUsageBreakdownRows,
@@ -131,6 +137,120 @@ describe('antigravity-model-pricing', () => {
         longContextOutputTokens: 0
       })
     ).toBeNull()
+  })
+
+  it('prices dated Claude IDs against their exact base model and includes Claude Opus 5.5 rates', () => {
+    expect(normalizeAntigravityModelForPricing('claude-opus-4-5-20251101')).toBe('claude-opus-4-5')
+    expect(normalizeAntigravityModelForPricing('claude-opus-4-5-20251101-high')).toBe(
+      'claude-opus-4-5'
+    )
+    expect(normalizeAntigravityModelForPricing('claude-opus-4-20250514')).toBe('claude-opus-4')
+    expect(normalizeAntigravityModelForPricing('claude-opus-4-9-20261201')).toBeNull()
+    expect(normalizeAntigravityModelForPricing('claude-opus-5-5')).toBe('claude-opus-5-5')
+    expect(normalizeAntigravityModelForPricing('gemini-2.5-pro-preview-06-05')).toBe(
+      'gemini-2.5-pro'
+    )
+    expect(normalizeAntigravityModelForPricing('gemini-2.5-flash-001')).toBe('gemini-2.5-flash')
+
+    const opus45Cost = estimateAntigravityCostUsd('claude-opus-4-5-20251101', {
+      inputTokens: 1_000_000,
+      cachedInputTokens: 0,
+      cacheWriteInputTokens: 0,
+      outputTokens: 0,
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextCacheWriteInputTokens: 0,
+      longContextOutputTokens: 0
+    })
+    // Claude Opus 4.5 uncached input is $5/1M, NOT Claude Opus 4's $15/1M.
+    expect(opus45Cost).toBeCloseTo(5, 6)
+
+    const opus55Cost = estimateAntigravityCostUsd('claude-opus-5-5', {
+      inputTokens: 1_000_000,
+      cachedInputTokens: 500_000,
+      cacheWriteInputTokens: 100_000,
+      outputTokens: 1_000_000,
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextCacheWriteInputTokens: 0,
+      longContextOutputTokens: 0
+    })
+    // 500k uncached * $4 + 400k cache read * $0.2 + 100k cache write * $5 + 1M output * $20 = $22.58
+    expect(opus55Cost).toBeCloseTo(22.58, 6)
+  })
+})
+
+describe('antigravity-protobuf and dedupe edge cases', () => {
+  it('returns null for protobuf timestamps outside the JS Date range', () => {
+    const outOfRangeFields = decodeProtoFields(encodeVarintField(1, 8_640_000_000_001))
+    expect(protoTimestampMs(outOfRangeFields)).toBeNull()
+
+    const maxValidFields = decodeProtoFields(encodeVarintField(1, 8_640_000_000_000))
+    expect(protoTimestampMs(maxValidFields)).toBe(8_640_000_000_000_000)
+  })
+
+  it('prefers a compatible generation concrete model over a step alias while keeping concrete step models', () => {
+    const usage = decodeProtoFields(
+      buildUsageBlob({
+        modelId: 0,
+        uncachedInput: 100,
+        cacheRead: 200,
+        output: 50,
+        requestId: 'req-alias-1'
+      })
+    )
+    const fallbackTs = Date.parse('2026-11-28T12:00:00Z')
+    const candidates = buildDeduplicatedAntigravityCandidates(
+      [
+        {
+          idx: 1,
+          entry: { model: 'gemini-3.1-pro', modelId: 0, timestampMs: fallbackTs, usages: [] }
+        },
+        {
+          idx: 2,
+          entry: { model: 'gemini-3.1-pro', modelId: 0, timestampMs: fallbackTs, usages: [] }
+        }
+      ],
+      [
+        {
+          idx: 1,
+          entry: {
+            model: 'gemini-3-flash-agent-a',
+            modelId: 0,
+            timestampMs: fallbackTs,
+            usages: [usage]
+          }
+        },
+        {
+          idx: 2,
+          entry: {
+            model: 'claude-opus-4-6',
+            modelId: 0,
+            timestampMs: fallbackTs,
+            usages: [
+              decodeProtoFields(
+                buildUsageBlob({
+                  modelId: 0,
+                  uncachedInput: 100,
+                  cacheRead: 0,
+                  output: 20,
+                  requestId: 'req-concrete-2'
+                })
+              )
+            ]
+          }
+        }
+      ],
+      fallbackTs,
+      fallbackTs,
+      new Map()
+    )
+
+    expect(candidates).toHaveLength(2)
+    expect(candidates[0].model).toBe('gemini-3.1-pro')
+    expect(candidates[0].modelQuality).toBe(4)
+    expect(candidates[1].model).toBe('claude-opus-4-6')
+    expect(candidates[1].modelQuality).toBe(4)
   })
 })
 
@@ -313,5 +433,181 @@ describe('scanAntigravityUsageFiles', () => {
       { overrideDataDirs: [root] }
     )
     expect(second.sessions[0].totalTokens).toBe(17_300)
+  })
+
+  it('counts each conversation once across live and backup roots and keeps live roots ahead of backup', async () => {
+    const base = makeTempDir()
+    const liveRoot = join(base, 'antigravity')
+    const backupRoot = join(base, 'antigravity-backup')
+    mkdirSync(join(liveRoot, 'conversations'), { recursive: true })
+    mkdirSync(join(backupRoot, 'conversations'), { recursive: true })
+
+    // Default discovery orders live roots ahead of antigravity-backup.
+    const discoveredRoots = await discoverAntigravityDataRoots({
+      environment: { GEMINI_HOME: base }
+    })
+    expect(discoveredRoots.map((entry) => entry.toLowerCase())).toEqual([
+      liveRoot.toLowerCase(),
+      backupRoot.toLowerCase()
+    ])
+
+    const epochSeconds = Math.floor(Date.parse('2026-11-28T14:00:00Z') / 1000)
+    const writeConvDb = (dbPath: string, uncachedInput: number, requestId: string): void => {
+      const usageBlob = buildUsageBlob({
+        modelId: 1036,
+        uncachedInput,
+        cacheRead: 0,
+        output: 500,
+        requestId
+      })
+      const genRow = encodeBytesField(
+        1,
+        concatBytes(
+          encodeVarintField(3, 1036),
+          encodeBytesField(4, usageBlob),
+          encodeBytesField(9, encodeBytesField(4, buildTimestampBlob(epochSeconds))),
+          encodeStringField(19, 'gemini-3.1-pro')
+        )
+      )
+      const db = new Database(dbPath)
+      db.exec('CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);')
+      db.prepare('INSERT INTO gen_metadata (idx, data) VALUES (?, ?)').run(0, genRow)
+      db.close()
+    }
+
+    // Shared DB exists in both live (3,500 total) and backup (1,500 total) -> live wins once.
+    writeConvDb(join(liveRoot, 'conversations', 'conv-shared.db'), 3_000, 'req-shared')
+    writeConvDb(join(backupRoot, 'conversations', 'conv-shared.db'), 1_000, 'req-shared-old')
+    // Backup-only DB (2,500 total) -> still counted.
+    writeConvDb(join(backupRoot, 'conversations', 'conv-backup-only.db'), 2_000, 'req-backup')
+
+    // Transcript-only conversation duplicated across live (900 total) and backup (400 total) -> live wins once.
+    for (const [rootDir, inputTokens] of [
+      [liveRoot, 800],
+      [backupRoot, 300]
+    ] as const) {
+      const logDir = join(rootDir, 'brain', 'conv-transcript-dup', '.system_generated', 'logs')
+      mkdirSync(logDir, { recursive: true })
+      writeFileSync(
+        join(logDir, 'transcript.jsonl'),
+        `${JSON.stringify({
+          step_index: 1,
+          source: 'MODEL',
+          type: 'PLANNER_RESPONSE',
+          created_at: '2026-11-28T14:05:00Z',
+          model: 'gemini-3.1-pro',
+          input_tokens: inputTokens,
+          cache_read_tokens: 0,
+          output_tokens: 100
+        })}\n`
+      )
+    }
+
+    const first = await scanAntigravityUsageFiles([], [], undefined, {
+      overrideDataDirs: [liveRoot, backupRoot]
+    })
+    const totalsBySession = new Map(first.sessions.map((s) => [s.sessionId, s.totalTokens]))
+    expect(totalsBySession.get('conv-shared')).toBe(3_500)
+    expect(totalsBySession.get('conv-backup-only')).toBe(2_500)
+    expect(totalsBySession.get('conv-transcript-dup')).toBe(900)
+    expect(first.sessions).toHaveLength(3)
+
+    // Incremental scan preserves exact single-counting across roots.
+    const second = await scanAntigravityUsageFiles([], first.processedFiles, undefined, {
+      overrideDataDirs: [liveRoot, backupRoot]
+    })
+    expect(second.sessions).toHaveLength(3)
+    expect(second.sessions.reduce((sum, s) => sum + s.totalTokens, 0)).toBe(6_900)
+  })
+
+  it('retains the previous DB projection on transient read failure without falling back to transcript or losing retries', async () => {
+    const root = makeTempDir()
+    const dbPath = join(root, 'conversations', 'conv-flaky.db')
+    mkdirSync(join(root, 'conversations'), { recursive: true })
+
+    const epochSeconds = Math.floor(Date.parse('2026-11-28T15:00:00Z') / 1000)
+    const writeDb = (uncachedInput: number): void => {
+      const usageBlob = buildUsageBlob({
+        modelId: 1036,
+        uncachedInput,
+        cacheRead: 1_000,
+        output: 200,
+        thinking: 100,
+        textOut: 100,
+        requestId: `req-flaky-${uncachedInput}`
+      })
+      const genRow = encodeBytesField(
+        1,
+        concatBytes(
+          encodeVarintField(3, 1036),
+          encodeBytesField(4, usageBlob),
+          encodeBytesField(9, encodeBytesField(4, buildTimestampBlob(epochSeconds))),
+          encodeStringField(19, 'gemini-3.1-pro')
+        )
+      )
+      const db = new Database(dbPath)
+      db.exec(
+        'DROP TABLE IF EXISTS gen_metadata; CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);'
+      )
+      db.prepare('INSERT INTO gen_metadata (idx, data) VALUES (?, ?)').run(0, genRow)
+      db.close()
+    }
+
+    writeDb(2_000)
+
+    // Transcript with different token count should remain suppressed while DB projection is retained.
+    const transcriptDir = join(root, 'brain', 'conv-flaky', '.system_generated', 'logs')
+    mkdirSync(transcriptDir, { recursive: true })
+    writeFileSync(
+      join(transcriptDir, 'transcript.jsonl'),
+      `${JSON.stringify({
+        step_index: 1,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-11-28T15:00:00Z',
+        model: 'gemini-3.1-pro',
+        input_tokens: 9_999,
+        cache_read_tokens: 0,
+        output_tokens: 1
+      })}\n`
+    )
+
+    const initial = await scanAntigravityUsageFiles([], [], undefined, { overrideDataDirs: [root] })
+    expect(initial.sessions).toHaveLength(1)
+    expect(initial.sessions[0].totalTokens).toBe(3_200)
+    expect(initial.sessions[0].totalReasoningOutputTokens).toBe(100)
+
+    // Corrupt DB temporarily so reading throws while file fingerprint changes.
+    writeFileSync(dbPath, 'not-a-valid-sqlite-file')
+    const duringFailure = await scanAntigravityUsageFiles([], initial.processedFiles, undefined, {
+      overrideDataDirs: [root]
+    })
+    expect(duringFailure.sessions).toHaveLength(1)
+    expect(duringFailure.sessions[0].totalTokens).toBe(3_200)
+    expect(duringFailure.sessions[0].totalReasoningOutputTokens).toBe(100)
+
+    // Restoring a readable DB with updated usage is retried and picked up on the next scan.
+    rmSync(dbPath, { force: true })
+    writeDb(4_000)
+    const recovered = await scanAntigravityUsageFiles([], duringFailure.processedFiles, undefined, {
+      overrideDataDirs: [root]
+    })
+    expect(recovered.sessions).toHaveLength(1)
+    expect(recovered.sessions[0].totalTokens).toBe(5_200)
+  })
+
+  it('ignores discovered files whose canonical path escapes the selected data root', async () => {
+    const base = makeTempDir()
+    const root = join(base, 'root')
+    const outside = join(base, 'outside')
+    mkdirSync(root, { recursive: true })
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'escaped.db'), 'dummy')
+
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    symlinkSync(outside, join(root, 'conversations'), linkType)
+
+    const sources = await discoverAntigravityUsageSources([root])
+    expect(sources).toEqual([])
   })
 })

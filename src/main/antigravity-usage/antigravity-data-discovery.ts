@@ -1,6 +1,6 @@
 import { readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   ANTIGRAVITY_ACP_HOME,
   ANTIGRAVITY_HISTORY_ROOTS
@@ -29,6 +29,11 @@ function pathDedupeKey(target: string): string {
   return process.platform === 'win32' ? target.toLowerCase() : target
 }
 
+function isPathInsideRoot(filePath: string, rootPath: string): boolean {
+  const rel = relative(pathDedupeKey(rootPath), pathDedupeKey(filePath))
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+}
+
 export async function discoverAntigravityDataRoots(options: {
   environment?: NodeJS.ProcessEnv
   additionalDataDirs?: readonly string[]
@@ -50,14 +55,12 @@ export async function discoverAntigravityDataRoots(options: {
       const geminiHome = env.GEMINI_HOME?.trim()
         ? resolve(expandHome(env.GEMINI_HOME.trim(), home))
         : join(home, '.gemini')
-      for (const rootName of [
-        ...ANTIGRAVITY_HISTORY_ROOTS,
-        'antigravity-backup',
-        ANTIGRAVITY_ACP_HOME
-      ]) {
+      for (const rootName of [...ANTIGRAVITY_HISTORY_ROOTS, ANTIGRAVITY_ACP_HOME]) {
         candidates.push(join(geminiHome, rootName))
       }
       candidates.push(join(home, '.config', 'antigravity'))
+      // Keep backup last so live roots always win per conversationId during deduplication.
+      candidates.push(join(geminiHome, 'antigravity-backup'))
     }
     for (const extra of options.additionalDataDirs ?? []) {
       if (extra.trim()) {
@@ -105,8 +108,9 @@ export async function discoverAntigravityUsageSources(
   const sources: AntigravityUsageProcessedFile[] = []
 
   for (const root of dataRoots) {
+    const canonicalRoot = await canonicalPath(root)
     // 1. Conversation SQLite databases under `<root>/conversations/*.db`.
-    const conversationsDir = join(root, 'conversations')
+    const conversationsDir = join(canonicalRoot, 'conversations')
     try {
       const entries = await readdir(conversationsDir, { withFileTypes: true })
       entries.sort((left, right) => left.name.localeCompare(right.name))
@@ -114,12 +118,15 @@ export async function discoverAntigravityUsageSources(
         if (!entry.isFile() || !entry.name.endsWith('.db')) {
           continue
         }
-        const filePath = await canonicalPath(join(conversationsDir, entry.name))
-        const fileKey = pathDedupeKey(filePath)
-        if (seenPaths.has(fileKey)) {
-          continue
-        }
         try {
+          const filePath = await realpath(join(conversationsDir, entry.name))
+          if (!isPathInsideRoot(filePath, canonicalRoot)) {
+            continue
+          }
+          const fileKey = pathDedupeKey(filePath)
+          if (seenPaths.has(fileKey)) {
+            continue
+          }
           const [fileStat, wal] = await Promise.all([stat(filePath), statWal(filePath)])
           if (!fileStat.isFile()) {
             continue
@@ -143,7 +150,7 @@ export async function discoverAntigravityUsageSources(
     }
 
     // 2. Plaintext transcripts under `<root>/brain/<conversationId>/.system_generated/logs/transcript.jsonl`.
-    const brainDir = join(root, 'brain')
+    const brainDir = join(canonicalRoot, 'brain')
     try {
       const brainEntries = await readdir(brainDir, { withFileTypes: true })
       brainEntries.sort((left, right) => left.name.localeCompare(right.name))
@@ -163,7 +170,10 @@ export async function discoverAntigravityUsageSources(
           if (!fileStat.isFile()) {
             continue
           }
-          const filePath = await canonicalPath(candidate)
+          const filePath = await realpath(candidate)
+          if (!isPathInsideRoot(filePath, canonicalRoot)) {
+            continue
+          }
           const fileKey = pathDedupeKey(filePath)
           if (seenPaths.has(fileKey)) {
             continue

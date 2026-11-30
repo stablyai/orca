@@ -102,7 +102,7 @@ export function AntigravityUsagePane(): React.JSX.Element {
   if (
     !failureMessage &&
     !summary &&
-    (scanState.isScanning || scanState.lastScanCompletedAt === null)
+    (scanState.isScanning || (scanState.lastScanCompletedAt === null && !scanState.lastScanError))
   ) {
     return (
       <ClaudeUsageLoadingState

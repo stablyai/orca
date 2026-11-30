@@ -47,9 +47,13 @@ export function buildDeduplicatedAntigravityCandidates(
         const matchingGen = source === 'step' ? generationByIdx.get(idx) : undefined
         const matches = (meta: DecodedAntigravityMetadata): boolean =>
           modelId === 0 || meta.modelId === 0 || meta.modelId === modelId
+        const entryModel = matches(entry) ? entry.model : ''
+        const genModel = matchingGen && matches(matchingGen) ? matchingGen.model : ''
         const inlineModel =
-          (matches(entry) && entry.model) ||
-          (matchingGen && matches(matchingGen) ? matchingGen.model : '')
+          (isConcreteAntigravityModel(entryModel) ? entryModel : '') ||
+          (isConcreteAntigravityModel(genModel) ? genModel : '') ||
+          entryModel ||
+          genModel
         const resolvedModel =
           (isConcreteAntigravityModel(inlineModel) ? inlineModel : '') ||
           learnedModels.get(modelId) ||
