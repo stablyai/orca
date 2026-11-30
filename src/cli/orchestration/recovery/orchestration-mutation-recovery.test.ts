@@ -5,6 +5,7 @@ import {
   renderCommand
 } from './orchestration-mutation-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { askView, settleInterimAskReceipt } from '../messages/ask-agent-view'
 
 describe('orchestration mutation recovery', () => {
   it.runIf(process.platform !== 'win32')(
@@ -140,5 +141,40 @@ describe('orchestration mutation recovery', () => {
     expect(rendered).toBe(
       'orca-dev orchestration send --on devB --subject "two words" "--note=100"^%" safe" --retry-request request_slow'
     )
+  })
+})
+
+describe('ask recovery after a lost connection', () => {
+  it('a question waits again by its id instead of being asked twice', () => {
+    const recovered = orchestrationMutationRecoveryError(
+      new RuntimeClientError('runtime_unavailable', 'Orca closed the connection.', {
+        orchestrationRequestId: 'req-ask',
+        originalCommand: ['orca', 'orchestration', 'ask', '--question', 'Ship it?', '--wait']
+      })
+    )
+    if (!(recovered instanceof RuntimeClientError)) {
+      throw new Error('expected a recovery error')
+    }
+    expect(recovered.message).toContain('--retry-request req-ask')
+    expect(recovered.message).toContain('orchestration ask --resume <message_id>')
+    expect(recovered.message).toContain('If request-show reports absent, do not run it')
+
+    const replayed = askView({ from: 'term_w', dispatchCapability: undefined, timeoutMs: 60_000 })
+    const value = {
+      answer: null,
+      messageId: 'msg_q1',
+      threadId: 'msg_q1',
+      timedOut: false,
+      cancelled: true,
+      connectionLost: true
+    }
+    const resumeMessage =
+      /^ask connection closed \(question msg_q1\)\. Resume waiting; do not ask again: .*orchestration ask --from term_w --resume msg_q1 --timeout-ms 60000$/
+    expect(replayed.failure?.(value)?.message).toMatch(resumeMessage)
+    // A restart mid-wait leaves only the receipt recorded when the wait began.
+    const interim = { ...value, cancelled: false, connectionLost: false, accepted: true }
+    expect(replayed.failure?.(settleInterimAskReceipt(interim))?.message).toMatch(resumeMessage)
+    const answered = { ...interim, answer: 'yes' }
+    expect(settleInterimAskReceipt(answered)).toBe(answered)
   })
 })

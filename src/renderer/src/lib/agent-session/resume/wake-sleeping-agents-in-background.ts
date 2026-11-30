@@ -1,8 +1,16 @@
 import { waitForAgentPaneSleep } from '@/store/terminals/agent-pane-sleep-in-flight'
-import { dispatchHibernatedAgentWake } from './hibernated-agent-wake-owners'
+import {
+  dispatchHibernatedAgentWake,
+  hasHibernatedAgentWakeOwner
+} from './hibernated-agent-wake-owners'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 import { useAppStore } from '@/store/index'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import {
+  isLocalAgentResumeNote,
+  isWorkspaceSleepRecord,
+  targetedWakeResumesRecord
+} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 import { getSleepingRecordTabId } from './sleeping-agent-wake-requests'
 import { resolveActivationPtyListScope } from '../../workspace/activation/worktree-activation-pty-inventory'
@@ -169,14 +177,14 @@ export function wakeSleepingAgentsForWorktreeInBackground(
   worktreeId: string,
   paneKey?: string
 ): void {
+  if (paneKey) {
+    wakeTargetedPane(worktreeId, paneKey)
+    return
+  }
   const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
-  const target = paneKey ? records[paneKey] : undefined
-  // A targeted wake reads its one record rather than the workspace's.
-  const sleptRecords = paneKey
-    ? target?.worktreeId === worktreeId
-      ? [target]
-      : []
-    : sleepingAgentRecordIndex.entries(records, worktreeId).map(([, record]) => record)
+  const sleptRecords = sleepingAgentRecordIndex
+    .entries(records, worktreeId)
+    .map(([, record]) => record)
   // No sleepers means no mounting: phone browsing must not accumulate desktop workspaces/PTYS.
   if (sleptRecords.length === 0) {
     return
@@ -184,18 +192,7 @@ export function wakeSleepingAgentsForWorktreeInBackground(
 
   // Why all records: a workspace sleep's still-mounted panes wake here too, through main's resume.
   const wokenClaimKeys = new Set<string>()
-  dispatchHibernatedAgentWake({ worktreeId, wokenClaimKeys, paneKey })
-  if (paneKey) {
-    // A mounted pane resumed itself on the event; mounting is only for a tab that isn't mounted yet.
-    if (wokenClaimKeys.size > 0) {
-      return
-    }
-    const tabId = sleptRecords[0] && getSleepingRecordTabId(sleptRecords[0])
-    if (tabId) {
-      dispatchBackgroundMount(worktreeId, [tabId], paneKey)
-    }
-    return
-  }
+  dispatchHibernatedAgentWake({ worktreeId, wokenClaimKeys })
   // Why: main resumes a workspace sleep's placed records; the steps below are the window's own hibernation and stranded sleeps.
   const state = useAppStore.getState()
   const worktreeRecords = sleptRecords.filter(
@@ -240,6 +237,26 @@ export function wakeSleepingAgentsForWorktreeInBackground(
   resumeSleepingAgentSessionsForWorktree(worktreeId, resumeOptions)
 }
 
+/** A wake aimed at one pane, which reads its one record rather than the workspace's. True when
+ *  something will resume it: its mounted pane did, or its unmounted tab will on mount. */
+function wakeTargetedPane(worktreeId: string, paneKey: string): boolean {
+  const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]
+  const tabId = record?.worktreeId === worktreeId ? getSleepingRecordTabId(record) : null
+  if (!record || !tabId) {
+    return false
+  }
+  const wokenClaimKeys = new Set<string>()
+  dispatchHibernatedAgentWake({ worktreeId, wokenClaimKeys, paneKey })
+  if (wokenClaimKeys.size > 0) {
+    return true
+  }
+  // A mounted tab that could not resume the pane gets no mount to confirm the wake, so the sender
+  // is told to open the tab rather than wait; the request still stands for its own connect.
+  const mounted = hasHibernatedAgentWakeOwner(tabId)
+  dispatchBackgroundMount(worktreeId, [tabId], paneKey)
+  return !mounted
+}
+
 async function wakeSleepingPaneInBackground(
   worktreeId: string,
   paneKey: string,
@@ -250,14 +267,19 @@ async function wakeSleepingPaneInBackground(
     return true
   }
   const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]
+  // The pane's own connect still reattaches instead when its host has the session.
+  if (!record || record.worktreeId !== worktreeId || !targetedWakeResumesRecord(record)) {
+    return false
+  }
+  // A lost agent's note waits like its tab would: for a slept workspace to wake, and for a host
+  // whose liveness is unknown to answer; the sender is told to open the tab instead.
+  const tabId = getSleepingRecordTabId(record)
   if (
-    !record ||
-    record.worktreeId !== worktreeId ||
-    record.origin !== 'worktree-sleep' ||
-    isWorkspaceSleepRecord(record)
+    isLocalAgentResumeNote(record) &&
+    (hasWorktreeSleepIntent(worktreeId) ||
+      (tabId !== null && useAppStore.getState().unverifiedPtyLossTabIds[tabId] === true))
   ) {
     return false
   }
-  wakeSleepingAgentsForWorktreeInBackground(worktreeId, paneKey)
-  return true
+  return wakeTargetedPane(worktreeId, paneKey)
 }

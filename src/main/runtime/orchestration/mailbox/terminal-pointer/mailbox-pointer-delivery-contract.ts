@@ -24,7 +24,12 @@ export type OrchestrationMailboxPointerMessage = {
 export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   mailboxOwner: OrchestrationMailboxOwner
   deliveryTarget: OrchestrationMailboxDeliveryTarget
-  wakeSleepingRecipient?: (mailbox: string, reservedTypes?: ReadonlySet<string>) => void
+  /** `ownerTerminalAbsent`: no live terminal answers for the mailbox, so its owner may be asleep. */
+  wakeSleepingRecipient?: (
+    mailbox: string,
+    reservedTypes?: ReadonlySet<string>,
+    ownerTerminalAbsent?: boolean
+  ) => void
   getDb: () => OrchestrationDb | null
   getTerminal: (ptyId: string) => OrchestrationMailboxTerminal | null
   /** Whether the terminal may take the pointer plus Enter now: at rest, or mid-turn (input queues). */

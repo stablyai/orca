@@ -5,6 +5,7 @@ import {
   getRepoRoutingConnectionId,
   isRemoteExecutionHostId,
   isUnresolvedOwnerHostId,
+  LOCAL_EXECUTION_HOST_ID,
   normalizeHostPart,
   parseExecutionHostId,
   toSshExecutionHostId
@@ -23,7 +24,9 @@ export class SleptPaneHost {
       hostOf(paneKey: string): string | null
       readonly records: ReadonlyMap<string, SleptMailRecord>
     },
-    private readonly repos: (repoId: string) => readonly RepoHost[] | undefined
+    private readonly repos: (repoId: string) => readonly RepoHost[] | undefined,
+    /** A pane known to run on this machine, outside the index (an agent the host lost). */
+    private readonly onThisMachine: (paneKey: string) => boolean = () => false
   ) {}
 
   /** The pane's own partition or saved SSH connection names its owner; only a pane neither names
@@ -39,7 +42,7 @@ export class SleptPaneHost {
     return (paneKey) => {
       const record = this.index.records.get(paneKey)
       if (!record) {
-        return true
+        return !this.onThisMachine(paneKey) || canonical === LOCAL_EXECUTION_HOST_ID
       }
       const partition = this.index.hostOf(paneKey)
       const savedTarget = normalizeHostPart(record.connectionId)

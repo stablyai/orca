@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { consumeRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { isWorkspaceSleepRecord } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getProviderSessionClaimKey } from '../../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -107,6 +108,15 @@ export function wakeHibernatedPaneIfArmed(
   const state = useAppStore.getState()
   const recordEntry = session.getSleepingRecordForPane(state)
   const currentPtyId = session.transport.getPtyId()
+  // A pane whose terminal host restarted under it takes its replacement as its reveal would.
+  if (paneKey === session.cacheKey && recordEntry && session.restartReplacementPtyId) {
+    const claimKey = getProviderSessionClaimKey(recordEntry.record)
+    if (claimedProviderSessions?.has(claimKey) || !consumeRestartReplacement(session)) {
+      return null
+    }
+    claimedProviderSessions?.add(claimKey)
+    return claimKey
+  }
   // A wake aimed at this mounted pane resumes it from its slept-agent record, whatever armed it:
   // a remount or an earlier wake leaves no exit-time target, and no mount will come.
   if (

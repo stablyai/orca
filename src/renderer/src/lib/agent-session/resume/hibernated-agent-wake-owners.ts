@@ -31,6 +31,11 @@ export function registerHibernatedAgentWakeOwner(owner: WakeOwner): () => void {
   }
 }
 
+/** Whether this tab is mounted, so a wake can reach it now rather than at its mount. */
+export function hasHibernatedAgentWakeOwner(tabId: string): boolean {
+  return ownersByTab.has(tabId)
+}
+
 /** A workspace wake reaches that workspace's mounted tabs; a pane wake reaches only the pane's own tab. */
 export function dispatchHibernatedAgentWake(detail: WakeHibernatedAgentsWorktreeDetail): void {
   const tabId = detail.paneKey ? parsePaneKey(detail.paneKey)?.tabId : undefined

@@ -3,6 +3,13 @@ import { retryOnHostConnect, SleepingMailCrewWatch } from './sleeping-mail-crew-
 import { MailWakeAttempts } from './mail-wake-attempts'
 import { SleepingMailRecordIndex } from './sleeping-mail-record-index'
 import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation'
+import { HostLostAgentPanes } from './host-lost-agent-panes'
+import {
+  SleepingMailPassScheduler,
+  type SleepingMailPass,
+  type SleepingMailScope
+} from './sleeping-mail-pass-scheduler'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { queueTerminalWorkspaceCommand } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { MailWakeInvocations } from './mail-wake-invocations'
 import { RuntimeMailWakeAdmission } from './runtime-mail-wake-admission'
@@ -113,12 +120,24 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     }
   }
 
+  private readonly hostLostPanes = new HostLostAgentPanes({
+    db: () => this._orchestrationDb,
+    note: (pane) => this.sleptRecordsOf(LOCAL_EXECUTION_HOST_ID)[pane],
+    runsProcess: (pane) => this.getPtyRecordForPaneKey(pane)?.connected === true,
+    store: () => this.store,
+    asleep: (worktreeId) => this.isWorktreeTerminalSleepHeld(worktreeId),
+    owned: (pane) => this.sleepingRecords.has(pane) || !!this.mailWakeAttempts.get(pane),
+    recheck: (panes) => this.publishSleepingMail({ panes })
+  })
+
   private readonly sleptRecordsOf = (host: string) =>
     this.store?.getWorkspaceSession?.(host)?.sleepingAgentSessionsByPaneKey ?? NO_RECORDS
   private readonly reindexSleptPane = (pane: string) => this.sleptMailboxWake.refreshPane(pane)
 
-  private readonly sleptPaneHost = new SleptPaneHost(this.sleepingRecordIndex, (repoId) =>
-    this.store?.getRepoRegistrations?.(repoId)
+  private readonly sleptPaneHost = new SleptPaneHost(
+    this.sleepingRecordIndex,
+    (repoId) => this.store?.getRepoRegistrations?.(repoId),
+    (pane) => this.hostLostPanes.has(pane)
   )
 
   private readonly sleepingMailCrewWatch = new SleepingMailCrewWatch(
@@ -146,6 +165,9 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
       const live = () => this.store?.getWorkspaceSessionHostIds?.() ?? ['local']
       const index = this.sleepingRecordIndex
       const written = index.sessionWritten(hostId, live, this.sleptRecordsOf, this.reindexSleptPane)
+      if (hostId === null || hostId === LOCAL_EXECUTION_HOST_ID) {
+        this.hostLostPanes.prune()
+      }
       for (const changed of written) {
         for (const pane of changed) {
           this.watchMailWakeInvocations(pane)
@@ -201,19 +223,30 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
       this._orchestrationDb,
       pane,
       this.sleepingMailRecord(pane),
-      this.sleepingRecordIndex.takeArrival(pane)
+      this.sleepingRecordIndex.takeArrival(pane) || this.hostLostPanes.takeArrival(pane)
     )
 
   protected sleepingMailRecord(paneKey: string): SleptMailRecord | null {
-    return this.mailWakeAttempts.get(paneKey) ?? this.sleepingRecords.get(paneKey) ?? null
+    return (
+      this.mailWakeAttempts.get(paneKey) ??
+      this.sleepingRecords.get(paneKey) ??
+      this.hostLostPanes.record(paneKey)
+    )
   }
 
   protected hasSleepingMailForPane(paneKey: string): boolean {
     return this.sleptMailboxWake.owesPane(paneKey)
   }
 
-  protected requestSleptMailboxWake(mailbox: string, reservedTypes?: ReadonlySet<string>): void {
+  protected requestSleptMailboxWake(
+    mailbox: string,
+    reservedTypes?: ReadonlySet<string>,
+    ownerTerminalAbsent = false
+  ): void {
     this.watchSleepingMail()
+    if (ownerTerminalAbsent) {
+      this.hostLostPanes.noteOwner(mailbox)
+    }
     if (this.owesAnySleepingMail()) {
       this.sleptMailboxWake.request(mailbox, reservedTypes)
       this.publishHeldWorktrees()
@@ -236,99 +269,64 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     this.publishSleepingMail(scope, true)
   }
 
-  private sleepingMailPublicationQueued = false
-  private readonly sleepingMailScope = {
-    full: true,
-    urgent: true,
-    mailboxes: new Set<string>(),
-    panes: new Set<string>()
-  }
+  private readonly sleepingMailPasses = new SleepingMailPassScheduler(
+    (pass) => this.runSleepingMailPass(pass),
+    () => {
+      this.publishHeldWorktrees()
+      this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
+    }
+  )
 
   private sleepingMailPanes(): Set<string> {
-    return new Set([...this.sleepingRecords.keys(), ...this.mailWakeAttempts.panes()])
+    return new Set([
+      ...this.sleepingRecords.keys(),
+      ...this.mailWakeAttempts.panes(),
+      ...this.hostLostPanes.panes()
+    ])
   }
 
   protected owesAnySleepingMail(): boolean {
     return (
       this.sleepingRecords.size > 0 ||
       this.mailWakeAttempts.size > 0 ||
+      this.hostLostPanes.size > 0 ||
       this.sleptMailboxWake.hasTrackedMail
     )
   }
 
   /** Coalesces what changed into one pass: named mailboxes and panes, or every sleeping pane. */
-  protected publishSleepingMail(
-    scope?: { mailboxes?: Iterable<string>; panes?: Iterable<string> },
-    urgent = false
-  ): void {
-    const pending = this.sleepingMailScope
-    if (!scope) {
-      pending.full = true
-    }
-    pending.urgent ||= urgent
-    for (const mailbox of scope?.mailboxes ?? []) {
-      pending.mailboxes.add(mailbox)
-    }
-    for (const pane of scope?.panes ?? []) {
-      pending.panes.add(pane)
-    }
-    if (this.sleepingMailPublicationQueued) {
-      return
-    }
-    this.sleepingMailPublicationQueued = true
-    // A full pass re-queries every sleeper, so unnamed changes share one pass per second.
-    const wait =
-      pending.full && !pending.urgent ? this.lastFullSleepingMailPass + 1_000 - Date.now() : 0
-    const run = () => {
-      const full = pending.full
-      pending.urgent = false
-      this.lastFullSleepingMailPass = full ? Date.now() : this.lastFullSleepingMailPass
-      const [mailboxes, panes] = [[...pending.mailboxes], [...pending.panes]]
-      pending.full = false
-      pending.mailboxes.clear()
-      pending.panes.clear()
-      try {
-        this.mailWakeAttempts.load()
-        if (!this._orchestrationDb || !this.owesAnySleepingMail()) {
-          return
-        }
-        const [wake, direct] = [this.sleptMailboxWake, this.sleptPaneInboxes]
-        wake.inPass(() => {
-          const affected = full
-            ? inboxes.reconcileSleepingMail(wake, this.sleepingMailPanes(), direct, mailboxes)
-            : inboxes.refreshSleepingMailScope(wake, mailboxes, panes, direct)
-          for (const pane of affected) {
-            const attempt = this.mailWakeAttempts.get(pane)
-            if (
-              attempt &&
-              !this.holdsSleptPaneWake(pane) &&
-              (!wake.owesPane(pane) || this.mailWakeLost(attempt))
-            ) {
-              this.settleMailWakeAttempt(attempt)
-            }
-            for (const mailbox of wake.mailboxesForPane(pane)) {
-              wake.request(mailbox)
-            }
-          }
-        })
-      } catch {
-        /* The runtime can close its database before a queued publication. */
-      } finally {
-        this.publishHeldWorktrees()
-        this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
-        this.sleepingMailPublicationQueued = false
-        if (pending.full || pending.mailboxes.size || pending.panes.size) {
-          this.publishSleepingMail({})
-        }
-      }
-    }
-    if (wait > 0) {
-      setTimeout(run, wait)
-    } else {
-      // A burst of availability edges (many hosts reconnecting) shares one full pass.
-      ;(pending.full ? setImmediate : queueMicrotask)(run)
-    }
+  protected publishSleepingMail(scope?: SleepingMailScope, urgent = false): void {
+    this.sleepingMailPasses.request(scope, urgent)
   }
 
-  private lastFullSleepingMailPass = 0
+  private runSleepingMailPass({ full, mailboxes, panes }: SleepingMailPass): void {
+    try {
+      this.mailWakeAttempts.load()
+      if (!this._orchestrationDb || !this.owesAnySleepingMail()) {
+        return
+      }
+      const [wake, direct] = [this.sleptMailboxWake, this.sleptPaneInboxes]
+      wake.inPass(() => {
+        const affected = full
+          ? inboxes.reconcileSleepingMail(wake, this.sleepingMailPanes(), direct, mailboxes)
+          : inboxes.refreshSleepingMailScope(wake, mailboxes, panes, direct)
+        for (const pane of affected) {
+          const attempt = this.mailWakeAttempts.get(pane)
+          if (
+            attempt &&
+            !this.holdsSleptPaneWake(pane) &&
+            (!wake.owesPane(pane) || this.mailWakeLost(attempt))
+          ) {
+            this.settleMailWakeAttempt(attempt)
+          }
+          for (const mailbox of wake.mailboxesForPane(pane)) {
+            wake.request(mailbox)
+          }
+        }
+      })
+      this.hostLostPanes.dropSettled((pane) => wake.owesPane(pane))
+    } catch {
+      /* The runtime can close its database before a queued publication. */
+    }
+  }
 }
