@@ -240,8 +240,14 @@ export class ChatWorkerModelWait {
       watch.paused.add(itemId)
     } else {
       watch.paused.delete(itemId)
-      // Rows whose revisions never change what they are: no read needed for them again.
-      if (body.kind === 'message' || body.kind === 'reasoning' || body.kind === 'status' || !root) {
+      // Rows whose revisions never change what they are need no read again; a root tool's,
+      // a prompt's and a turn's do.
+      const changes =
+        (root && (body.kind === 'tool-call' || body.kind === 'diff')) ||
+        body.kind === 'approval' ||
+        body.kind === 'question' ||
+        body.kind === 'turn'
+      if (!changes) {
         watch.plain.set(itemId, output)
       }
     }
@@ -302,7 +308,11 @@ export class ChatWorkerModelWait {
       ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {})
     }
     if (this.report(sessionId, notice)) {
-      watch.told = { activityAt, quiet: tool ? quiet : `${watch.turnKey}:${activityAt}`, labelled: !!tool }
+      watch.told = {
+        activityAt,
+        quiet: tool ? quiet : `${watch.turnKey}:${activityAt}`,
+        labelled: !!tool
+      }
     }
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
@@ -318,7 +328,8 @@ export class ChatWorkerModelWait {
     if (!tool || tool.seq <= lastOther || blindTurn === undefined || tool.turn === blindTurn) {
       return undefined
     }
-    return blindTurn !== BLIND_UNKNOWN || (tool.turn !== undefined && watch.turnsBegun.has(tool.turn))
+    return blindTurn !== BLIND_UNKNOWN ||
+      (tool.turn !== undefined && watch.turnsBegun.has(tool.turn))
       ? tool
       : undefined
   }
