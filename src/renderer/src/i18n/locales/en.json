@@ -28258,7 +28258,7 @@
         "reconnecting": "Waiting for {{host}} to reconnect…",
         "reconnectingNext": "Orca will check Slack again once {{host}} is back.",
         "offline": "Orca can’t reach {{host}}.",
-        "offlineNext": "Check that Orca is running on {{host}}, then reconnect to check Slack again.",
+        "offlineNext": "Check that Orca is running on {{host}}, then reconnect. Orca will check Slack again once {{host}} is back.",
         "otherUser": "A different Slack account approved the connection.",
         "otherUserNext": "Someone signed in to another Slack account approved the Slack link, so {{bot}} can’t act as you. Get a new link and approve it while signed in to your own Slack account.",
         "expired": "Slack sign-in didn’t finish.",

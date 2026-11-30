@@ -124,7 +124,7 @@ function problemWords(
         headline: t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName }),
         next: t(
           'bots.slack.problem.offlineNext',
-          'Check that Orca is running on {{host}}, then reconnect to check Slack again.',
+          'Check that Orca is running on {{host}}, then reconnect. Orca will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }

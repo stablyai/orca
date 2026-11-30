@@ -24,11 +24,11 @@ function removeFromT1({
       getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null })
     }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the connector client and bot catalog methods above are used.
-  return method.handler(
-    { botId: saved.id, teamId: 'T1' } as never,
-    context as unknown as RpcContext
-  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler is selected by name and receives valid removal parameters.
+  const params = { botId: saved.id, teamId: 'T1' } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removal only uses the connector client and bot catalog methods above.
+  const rpcContext = context as unknown as RpcContext
+  return method.handler(params, rpcContext)
 }
 
 type Edit = (bot: Bot) => BotHostUpdates | null
