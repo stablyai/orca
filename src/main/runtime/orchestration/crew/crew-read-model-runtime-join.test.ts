@@ -61,8 +61,8 @@ it.each([false, true])(
       maxDepth: 10
     })
     const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
-    const reads = (previous?: CrewReadDependencies) =>
-      readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous)
+    const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
+      readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous, deferNames)
     const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
     let wakes = 0
     onTestFinished(model.subscribe(() => wakes++, coordinator))

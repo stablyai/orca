@@ -182,8 +182,8 @@ it.each([100, 1_000])('copies none of %i hook statuses for clean runtime joins',
     }
   })
   const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
-  const reads = (previous?: CrewReadDependencies) =>
-    readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous)
+  const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
+    readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous, deferNames)
   const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
   const wake = vi.fn()
   onTestFinished(model.subscribe(wake, 'term_coord'))

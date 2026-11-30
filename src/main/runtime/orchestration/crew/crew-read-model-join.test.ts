@@ -183,6 +183,7 @@ it('removes a closed question from the coordinator’s first read after returnin
   expect(pending(crew.model.read('term_peer'))).toEqual(['Which branch should I use?'])
   stop()
   crew.model.read('term_coord')
+  woke = false
   expect(crew.db.closeQuestionsForDispatch(dispatch.id)).toEqual([question.message_id])
   expect(woke).toBe(false)
   crew.mount()
