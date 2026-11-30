@@ -25,6 +25,7 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   gmail: 'components.native-chat.automationRun.gmail',
   calendar: 'components.native-chat.automationRun.calendar',
   teams: 'components.native-chat.automationRun.teams',
+  feishu: 'components.native-chat.automationRun.feishu',
   instructions: 'components.native-chat.automationRun.instructions',
   event: 'components.native-chat.automationRun.event',
   startError: 'components.native-chat.automationRun.startError',
@@ -120,6 +121,9 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   'what.gmail.new_email': 'components.native-chat.automationRun.what.gmail.new_email',
   'what.calendar.starting_soon': 'components.native-chat.automationRun.what.calendar.starting_soon',
   'what.teams.mentioned': 'components.native-chat.automationRun.what.teams.mentioned',
+  'what.feishu.mentioned': 'components.native-chat.automationRun.what.feishu.mentioned',
+  'what.feishu.direct_message': 'components.native-chat.automationRun.what.feishu.directMessage',
+  'what.feishu.message': 'components.native-chat.automationRun.what.feishu.message',
   'what.other': 'components.native-chat.automationRun.what.other'
 }
 

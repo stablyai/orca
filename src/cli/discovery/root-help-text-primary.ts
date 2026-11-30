@@ -100,6 +100,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  teams status|connect      Connect Microsoft Teams with a device code; see who it acts as',
   '  teams find|read           Find and read Teams chats, channels and threads as you',
   '  teams post|react          Post, reply or react in Teams as you',
+  '  feishu bot                Turn Feishu and Lark automation triggers on or off for a bot',
   '  google status|connect     Connect Google on this computer; see which services work',
   '  gmail search|read         Find and read mail as the connected Google account',
   '  gmail draft|send          Draft mail (new, reply, forward); send a draft',

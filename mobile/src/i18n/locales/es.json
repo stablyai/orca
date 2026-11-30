@@ -4572,6 +4572,13 @@
     }
   },
   "bots": {
+    "events": {
+      "feishu": {
+        "mentioned": "Cuando te mencionan en Feishu o Lark",
+        "directMessage": "Al recibir un mensaje directo en Feishu o Lark",
+        "message": "Al publicarse un mensaje de grupo en Feishu o Lark"
+      }
+    },
     "section": {},
     "link": {
       "pairTitle": "Vincular un ordenador",

@@ -82,6 +82,14 @@ function triggerFacts(trigger: AutomationEventTrigger): BotAutomationTrigger {
       return { id: trigger.id, source: trigger.source, event: trigger.event }
     case 'teams':
       return { id: trigger.id, source: trigger.source, event: trigger.event }
+    case 'feishu':
+      return {
+        id: trigger.id,
+        source: trigger.source,
+        event: trigger.event,
+        ...(trigger.in ? { in: trigger.in } : {}),
+        ...(trigger.subject ? { subject: trigger.subject } : {})
+      }
   }
 }
 

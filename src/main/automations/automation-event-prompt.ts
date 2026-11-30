@@ -3,6 +3,7 @@ import type {
   AutomationRunWebhookCall
 } from '../../shared/automation-event-triggers'
 import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '../../shared/automation-event-triggers'
+import { FEISHU_MESSAGE_ID } from '../../shared/automation-feishu-triggers'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { botMembersFrom, type BotMember } from '../../shared/bot-types'
 
@@ -13,7 +14,8 @@ export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'],
   webhook: 'Webhook',
   gmail: 'Gmail',
   calendar: 'Google Calendar',
-  teams: 'Microsoft Teams'
+  teams: 'Microsoft Teams',
+  feishu: 'Feishu / Lark'
 }
 
 /** The Google account and Orca's ref for the mail or event, so the run reads it as the owner. */
@@ -41,6 +43,14 @@ function teamsLines(event: AutomationRunEvent): string[] {
   return [
     `Teams message ${ref}: \`orca teams read ${chat}\` reads the chat, and \`orca teams post ${chat} <text>\` answers there as your owner.`
   ]
+}
+
+function feishuLines(event: AutomationRunEvent): string[] {
+  if (event.source !== 'feishu') {
+    return []
+  }
+  const [, , id] = event.key.split(':')
+  return id && FEISHU_MESSAGE_ID.test(id) ? [`Feishu message ${id}.`] : []
 }
 
 // Orca's own facts about a webhook call; the call's body is quoted, never here.
@@ -129,6 +139,7 @@ export function automationRunPrompt(
     ...(event.webhook ? webhookLines(event.webhook) : []),
     ...googleLines(event),
     ...teamsLines(event),
+    ...feishuLines(event),
     ...(asker ? [ASKER_LINES[asker]] : [])
   ].join('\n')
   // Anyone in the place may start a run, so the text says whose it is.

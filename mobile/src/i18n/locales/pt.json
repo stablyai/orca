@@ -5146,6 +5146,13 @@
     }
   },
   "bots": {
+    "events": {
+      "feishu": {
+        "mentioned": "Quando mencionarem você no Feishu ou Lark",
+        "directMessage": "Ao receber uma mensagem direta no Feishu ou Lark",
+        "message": "Quando publicarem uma mensagem de grupo no Feishu ou Lark"
+      }
+    },
     "section": {},
     "link": {
       "pairTitle": "Emparelhar um computador",

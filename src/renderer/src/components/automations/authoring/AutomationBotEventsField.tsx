@@ -8,9 +8,11 @@ import {
   type AutomationEventTrigger
 } from '../../../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../../../shared/automation-google-triggers'
+import { isFeishuTrigger } from '../../../../../shared/automation-feishu-triggers'
 import { isTeamsTrigger } from '../../../../../shared/automation-teams-triggers'
 import { eventLabel } from '../../bots/bot-automation-when'
 import {
+  feishuTriggerPhrases,
   googleTriggerPhrases,
   peoplePhrase,
   placesPhrase,
@@ -23,7 +25,9 @@ export function eventTriggerLine(trigger: AutomationEventTrigger): string {
   const rule = isConnectorTrigger(trigger) ? trigger : null
   const webhook = isWebhookTrigger(trigger) ? trigger : null
   const teams = isTeamsTrigger(trigger) ? trigger : null
-  const contains = rule?.textContains ?? webhook?.textContains ?? teams?.textContains
+  const feishu = isFeishuTrigger(trigger) ? trigger : null
+  const contains =
+    rule?.textContains ?? webhook?.textContains ?? teams?.textContains ?? feishu?.textContains
   return [
     eventLabel(trigger),
     ...(rule
@@ -36,6 +40,7 @@ export function eventTriggerLine(trigger: AutomationEventTrigger): string {
           ]
         : []),
     ...(isGoogleTrigger(trigger) ? googleTriggerPhrases(trigger) : []),
+    ...(feishu ? feishuTriggerPhrases(feishu) : []),
     ...(rule?.onOwnerMessage
       ? [translate('automations.botEvents.onOwnerMessage', 'on your messages')]
       : []),

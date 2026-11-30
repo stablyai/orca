@@ -27,7 +27,8 @@ const SOURCE_MARKS = {
   calendar: 'google',
   webhook: 'webhook',
   // No Teams logo ships with Orca; the plain event mark stands in.
-  teams: 'event'
+  teams: 'event',
+  feishu: 'event'
 } as const satisfies Record<AutomationEventSource, AutomationRowMark>
 
 /** A saved automation's mark: the connector of its first event, else a wait's hourglass or a clock. */

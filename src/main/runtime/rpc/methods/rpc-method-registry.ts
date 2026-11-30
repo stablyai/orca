@@ -36,6 +36,7 @@ import { ANTIGRAVITY_ACCOUNT_METHODS } from './accounts/antigravity-accounts'
 import { ORCA_ACCOUNT_METHODS } from './orca-account'
 import { GOOGLE_METHODS } from './google'
 import { TEAMS_METHODS } from './teams'
+import { FEISHU_METHODS } from './feishu'
 import { GOOGLE_READ_METHODS } from './google-read'
 import { GOOGLE_FILES_METHODS } from './google-files'
 import { GOOGLE_WRITE_METHODS } from './google-write'
@@ -226,6 +227,7 @@ const SERVICE_RPC_METHODS = [
   ...GOOGLE_FILES_METHODS,
   ...GOOGLE_WRITE_METHODS,
   ...TEAMS_METHODS,
+  ...FEISHU_METHODS,
   ...USAGE_CREDENTIAL_METHODS,
   ...PREFLIGHT_METHODS,
   ...COMPUTER_METHODS,

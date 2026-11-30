@@ -1,4 +1,4 @@
-// Host-checked rules (Gmail, Calendar, Teams) ride the host's automation tick beside Look around, on
+// Host-checked rules ride the host's automation tick beside Look around, on
 // desktop and `orca serve` alike.
 import type { AutomationService } from './automation-service'
 

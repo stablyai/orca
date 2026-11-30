@@ -4466,6 +4466,13 @@
     }
   },
   "bots": {
+    "events": {
+      "feishu": {
+        "mentioned": "Wenn du in Feishu oder Lark erwähnt wirst",
+        "directMessage": "Bei einer Direktnachricht in Feishu oder Lark",
+        "message": "Bei einer Gruppennachricht in Feishu oder Lark"
+      }
+    },
     "section": {},
     "link": {
       "pairTitle": "Computer koppeln",

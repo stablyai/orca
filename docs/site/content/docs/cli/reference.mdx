@@ -472,6 +472,26 @@ orca automations create --bot Scout --name "Release pings" --on "teams.mentioned
 
 In a bot's chat, `orca bot connectors` shows whether Teams is connected for it, and `orca bot connectors --offer teams` shows its owner the commands to run when it isn't.
 
+## Feishu and Lark automation triggers
+
+Install `lark-cli` on the Orca host and sign in with a user profile that can search and read messages. The host uses that profile's user sign-in when it checks rules. The credentials stay in `lark-cli`.
+
+```bash
+orca feishu bot Scout --on
+orca automations trigger-options --source feishu
+orca automations create --bot Scout --name "Feishu mentions" --on feishu.mentioned --prompt "Summarize the request."
+orca automations create --bot Scout --name "Group updates" --on "feishu.message in=oc_testGroup" --prompt "Summarize the update."
+orca feishu bot Scout --off
+```
+
+- `feishu.mentioned` wakes the bot when another person mentions you in a group or thread. Use `in=` to limit it to particular chats.
+- `feishu.direct_message` wakes the bot when another person sends you a direct message.
+- `feishu.message` listens for new top-level messages in the groups named by `in=`. With `subject=`, it follows one thread by its `omt_…` thread ID or `om_…` root message ID.
+
+Use `from=` with sender open IDs or `contains=` with text to narrow any of the rules. `account=` selects a named `lark-cli` profile. Otherwise Orca uses the profile from `orca feishu bot Scout --on --profile <name>` or the CLI's active profile.
+
+Orca checks for messages about once a minute. A new rule starts listening when the host first checks it. The host looks back up to about an hour after downtime and rechecks a short window for search results that appeared late.
+
 ## Skills (local, no runtime required)
 
 List bundled guides, print a version-matched guide, or install/update hybrid skill packages without the desktop Settings UI:

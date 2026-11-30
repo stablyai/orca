@@ -30,8 +30,7 @@ function withoutNames(trigger: CloudRule): CloudRule {
 }
 
 /**
- * Enabled bot automations' rules; a paused one lists none, so nothing is queued for it. Google and
- * Teams rules are checked on this host and never sent. Its webhook
+ * Enabled bot automations' cloud rules; a paused one lists none, so nothing is queued for it. Its webhook
  * rule stays only until the cloud confirms the hook's own pause, so the pause, not the hello, stops it.
  */
 export function connectorTriggers(
@@ -96,7 +95,7 @@ export function triggerRunEvent(
     bot && automation?.bot?.botId === bot.id
       ? automation.on?.find((rule) => rule.id === delivery.triggerId)
       : undefined
-  // The cloud never has a Google or Teams rule, so it can't deliver one.
+  // The cloud can deliver only its own rules.
   if (!trigger || !bot || isHostCheckedTrigger(trigger)) {
     return null
   }

@@ -4460,6 +4460,13 @@
     }
   },
   "bots": {
+    "events": {
+      "feishu": {
+        "mentioned": "在飛書或 Lark 中被 @ 時",
+        "directMessage": "收到飛書或 Lark 私聊訊息時",
+        "message": "飛書或 Lark 群組中有新訊息時"
+      }
+    },
     "section": {},
     "link": {
       "pairTitle": "配對電腦",

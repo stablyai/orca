@@ -20501,6 +20501,7 @@
         "openMemory": "開啟記憶"
       },
       "automationRun": {
+        "feishu": "飛書 / Lark",
         "waitOver": "等待結束",
         "scheduled": "已排程",
         "runNow": "立即執行",
@@ -20553,6 +20554,11 @@
         "showAll": "顯示全部",
         "showLess": "收合",
         "what": {
+          "feishu": {
+            "mentioned": "提及",
+            "directMessage": "私聊訊息",
+            "message": "訊息"
+          },
           "github": {
             "issue_opened": "議題已建立",
             "pr_opened": "PR 已建立",
@@ -24238,6 +24244,11 @@
     }
   },
   "automations": {
+    "botEvents": {
+      "feishuThread": "在飛書或 Lark 話題中",
+      "feishuProfile": "使用設定檔 {{profile}}",
+      "feishuChats_other": "在 {{count}} 個群組中"
+    },
     "runFailures": {
       "noDispatchHost": "沒有可用來啟動自動化的 Orca 視窗。",
       "unevaluableSchedule": "Orca 無法評估此自動化，已略過此次執行。",
@@ -24947,6 +24958,11 @@
       "purposeTooLongForHost": "{{host}} 上的 Orca 最多接受 200 個字元的用途說明。請縮短內容，或更新 {{host}} 上的 Orca。"
     },
     "automations": {
+      "on": {
+        "feishuMentioned": "在飛書或 Lark 中被 @ 時",
+        "feishuDirectMessage": "收到飛書或 Lark 私聊訊息時",
+        "feishuMessage": "飛書或 Lark 群組中有新訊息時"
+      },
       "paused": "已暫停",
       "newDraft": "設定一個自動化，用來 ",
       "failed": "失敗",

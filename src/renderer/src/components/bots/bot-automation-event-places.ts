@@ -3,6 +3,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { AutomationConnectorEventTrigger } from '../../../../shared/automation-event-triggers'
 import type { AutomationGoogleTrigger } from '../../../../shared/automation-google-triggers'
+import type { AutomationFeishuTrigger } from '../../../../shared/automation-feishu-triggers'
 import { isRefOf } from '../../../../shared/connector-place-names'
 
 type Rule = Pick<
@@ -77,6 +78,45 @@ export function placesPhrase(rule: Rule): string | null {
   return translate('automations.botEvents.in', 'in {{places}}', {
     places: listed(names, unnamed, unnamedPlaces(rule.source, unnamed))
   })
+}
+
+export function feishuPlacePhrase(
+  rule: Pick<AutomationFeishuTrigger, 'in' | 'subject'>
+): string | null {
+  if (rule.subject) {
+    return translate('automations.botEvents.feishuThread', 'in a Feishu or Lark thread')
+  }
+  const count = rule.in?.length ?? 0
+  return count > 0
+    ? translate('automations.botEvents.feishuChats', 'in {{count}} groups', {
+        count,
+        defaultValue_one: 'in one group'
+      })
+    : null
+}
+
+export function feishuTriggerPhrases(rule: AutomationFeishuTrigger): string[] {
+  const place = feishuPlacePhrase(rule)
+  return [
+    ...(place ? [place] : []),
+    ...(rule.from?.length
+      ? [
+          translate('automations.botEvents.from', 'from {{people}}', {
+            people: translate('automations.botEvents.unnamed.people', '{{count}} people', {
+              count: rule.from.length,
+              defaultValue_one: '{{count}} person'
+            })
+          })
+        ]
+      : []),
+    ...(rule.account
+      ? [
+          translate('automations.botEvents.feishuProfile', 'on profile {{profile}}', {
+            profile: rule.account
+          })
+        ]
+      : [])
+  ]
 }
 
 /** "in a thread in #orca" for a Slack thread; "on ENG-42" or "on stablyai/orca#12" otherwise. */

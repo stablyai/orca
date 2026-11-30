@@ -21508,6 +21508,7 @@
         "openMemory": "Открыть память"
       },
       "automationRun": {
+        "feishu": "Feishu / Lark",
         "waitOver": "Ожидание закончилось",
         "scheduled": "По расписанию",
         "runNow": "Запустить сейчас",
@@ -21560,6 +21561,11 @@
         "showAll": "Показать все",
         "showLess": "Свернуть",
         "what": {
+          "feishu": {
+            "mentioned": "Упоминание",
+            "directMessage": "Личное сообщение",
+            "message": "Сообщение"
+          },
           "github": {
             "issue_opened": "Задача создана",
             "pr_opened": "Пул-реквест открыт",
@@ -25380,6 +25386,14 @@
     }
   },
   "automations": {
+    "botEvents": {
+      "feishuThread": "в ветке Feishu или Lark",
+      "feishuProfile": "с профилем {{profile}}",
+      "feishuChats_one": "в {{count}} группе",
+      "feishuChats_few": "в {{count}} группах",
+      "feishuChats_many": "в {{count}} группах",
+      "feishuChats_other": "в {{count}} группах"
+    },
     "runFailures": {
       "noDispatchHost": "Для запуска автоматизации не было доступного окна Orca.",
       "unevaluableSchedule": "Orca не удалось оценить эту автоматизацию, поэтому этот запуск был пропущен.",
@@ -26117,6 +26131,11 @@
       "thisServer": "этот сервер"
     },
     "automations": {
+      "on": {
+        "feishuMentioned": "Когда вас упоминают в Feishu или Lark",
+        "feishuDirectMessage": "При получении личного сообщения в Feishu или Lark",
+        "feishuMessage": "При публикации сообщения в группе Feishu или Lark"
+      },
       "failed": "Ошибка",
       "newDraft": "Настройте автоматизацию, которая ",
       "next": "Далее",

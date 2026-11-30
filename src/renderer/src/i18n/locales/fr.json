@@ -20855,6 +20855,7 @@
         "openMemory": "Ouvrir la mémoire"
       },
       "automationRun": {
+        "feishu": "Feishu / Lark",
         "waitOver": "Attente terminée",
         "scheduled": "Planifiée",
         "runNow": "Exécuter maintenant",
@@ -20907,6 +20908,11 @@
         "showAll": "Tout afficher",
         "showLess": "Afficher moins",
         "what": {
+          "feishu": {
+            "mentioned": "Mention",
+            "directMessage": "Message direct",
+            "message": "Message"
+          },
           "github": {
             "issue_opened": "Issue ouverte",
             "pr_opened": "Pull request ouverte",
@@ -25073,6 +25079,13 @@
     }
   },
   "automations": {
+    "botEvents": {
+      "feishuThread": "dans un fil Feishu ou Lark",
+      "feishuProfile": "avec le profil {{profile}}",
+      "feishuChats_one": "dans un groupe",
+      "feishuChats_many": "dans {{count}} groupes",
+      "feishuChats_other": "dans {{count}} groupes"
+    },
     "runFailures": {
       "noDispatchHost": "Aucune fenêtre Orca n’était disponible pour lancer l’automatisation.",
       "unevaluableSchedule": "Orca n’a pas pu évaluer cette automatisation et a ignoré cette occurrence.",
@@ -25888,6 +25901,11 @@
       "purposeTooLongForHost": "Orca sur {{host}} accepte jusqu’à 200 caractères pour l’objectif. Raccourcissez-le ou mettez Orca à jour sur {{host}}."
     },
     "automations": {
+      "on": {
+        "feishuMentioned": "Lorsque vous êtes mentionné dans Feishu ou Lark",
+        "feishuDirectMessage": "À la réception d’un message direct dans Feishu ou Lark",
+        "feishuMessage": "À la publication d’un message de groupe dans Feishu ou Lark"
+      },
       "paused": "En pause",
       "newDraft": "Configurer une automatisation qui ",
       "failed": "Échec",

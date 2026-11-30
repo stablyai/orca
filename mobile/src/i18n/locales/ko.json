@@ -4641,6 +4641,13 @@
     }
   },
   "bots": {
+    "events": {
+      "feishu": {
+        "mentioned": "Feishu 또는 Lark에서 멘션되었을 때",
+        "directMessage": "Feishu 또는 Lark에서 다이렉트 메시지를 받을 때",
+        "message": "Feishu 또는 Lark 그룹에 메시지가 게시될 때"
+      }
+    },
     "section": {},
     "link": {
       "pairTitle": "컴퓨터 페어링",

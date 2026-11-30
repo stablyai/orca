@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { FeishuBotSetting } from './automation-feishu-triggers'
 import { BotImportedFromSchema } from './bots/bot-import'
 import { BotSharedFromSchema } from './bots/bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from './agent-launch/permissions/agent-chat-permission-mode'
@@ -220,6 +221,7 @@ export const BotSchema = z.object({
   googleAccounts: z.array(z.string().min(1).max(320)).max(100).optional().catch([]),
   /** The bot may use the Microsoft Teams sign-in on its host, as its owner. Absent is off. */
   teams: z.boolean().optional().catch(undefined),
+  feishu: FeishuBotSetting,
   /** Its sessions also take the host's MCP server list (and so its sign-ins); absent is off. Only
    *  bots.tools.setHostMcpServers sets it, never the bot itself. Older hosts drop it. */
   hostMcpServers: z.boolean().optional().catch(undefined),

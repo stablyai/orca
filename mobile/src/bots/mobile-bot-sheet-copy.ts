@@ -59,6 +59,13 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, () => string>>
     issue_created: () =>
       translate('bots.events.linear.issueCreated', 'When a Linear issue is created'),
     issue_moved: () => translate('bots.events.linear.issueMoved', 'When a Linear issue moves')
+  },
+  feishu: {
+    mentioned: () =>
+      translate('bots.events.feishu.mentioned', 'When you’re mentioned in Feishu or Lark'),
+    direct_message: () =>
+      translate('bots.events.feishu.directMessage', 'On a Feishu or Lark direct message'),
+    message: () => translate('bots.events.feishu.message', 'On a Feishu or Lark group message')
   }
 }
 

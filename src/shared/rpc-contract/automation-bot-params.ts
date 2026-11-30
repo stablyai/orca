@@ -103,6 +103,18 @@ export const AutomationEventTriggers = z
           textContains: FilterText.optional()
         })
         .strict(),
+      z
+        .object({
+          id: FilterText,
+          source: z.literal('feishu'),
+          event: z.enum(AUTOMATION_EVENT_KINDS.feishu),
+          in: z.array(FilterText).optional(),
+          from: z.array(FilterText).optional(),
+          textContains: FilterText.optional(),
+          subject: FilterText.optional(),
+          account: FilterText.optional()
+        })
+        .strict(),
       // id '' and rev 0 ask the host to make the hook; the store checks paths and sizes.
       z
         .object({

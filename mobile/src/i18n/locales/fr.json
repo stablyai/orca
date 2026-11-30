@@ -4572,6 +4572,13 @@
     }
   },
   "bots": {
+    "events": {
+      "feishu": {
+        "mentioned": "Lorsque vous êtes mentionné dans Feishu ou Lark",
+        "directMessage": "À la réception d’un message direct dans Feishu ou Lark",
+        "message": "À la publication d’un message de groupe dans Feishu ou Lark"
+      }
+    },
     "section": {},
     "link": {
       "pairTitle": "Jumeler un ordinateur",

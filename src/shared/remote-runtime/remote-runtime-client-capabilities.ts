@@ -27,6 +27,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../sidebar-list/feed/sidebar-inputs
 import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../worktree/metadata/workspace-unread-raise-capability'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../google/google-connect-types'
 import { TEAMS_TRIGGERS_RUNTIME_CAPABILITY } from '../teams/teams-connect-types'
+import { FEISHU_TRIGGERS_RUNTIME_CAPABILITY } from '../automation-feishu-triggers'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../bot-runtime-capabilities'
 import {
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
@@ -45,6 +46,7 @@ export function remoteRuntimeClientCapabilities(
       GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
       // Reads Teams automation rules without crashing.
       TEAMS_TRIGGERS_RUNTIME_CAPABILITY,
+      FEISHU_TRIGGERS_RUNTIME_CAPABILITY,
       AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
       AGENT_SESSION_TURN_ITEM_CAPABILITY,
       SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,

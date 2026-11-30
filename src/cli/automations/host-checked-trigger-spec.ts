@@ -1,6 +1,7 @@
 // The --on rules this host checks itself (Gmail, Calendar, Teams): each one's parse, format, words
 // and options, by source.
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isFeishuTrigger } from '../../shared/automation-feishu-triggers'
 import type {
   AutomationHostCheckedTrigger,
   HostCheckedSource
@@ -17,6 +18,13 @@ import {
   parseTeamsTrigger,
   TEAMS_TRIGGER_OPTIONS
 } from '../teams/teams-event-trigger-spec'
+import {
+  describeFeishuTrigger,
+  FEISHU_TRIGGER_OPTIONS,
+  feishuEventOf,
+  formatFeishuTrigger,
+  parseFeishuTrigger
+} from '../feishu/feishu-event-trigger-spec'
 
 type Entry = readonly [key: string, value: string, ...written: string[]]
 
@@ -29,14 +37,24 @@ export function parseHostCheckedTrigger(
   if (event === 'gmail.new_email' || event === 'calendar.starting_soon') {
     return parseGoogleTrigger(spec, event, entries())
   }
+  const feishuEvent = feishuEventOf(event)
+  if (feishuEvent) {
+    return parseFeishuTrigger(feishuEvent, entries())
+  }
   return event === 'teams.mentioned' ? parseTeamsTrigger(spec, entries()) : null
 }
 
 export function formatHostCheckedTrigger(trigger: AutomationHostCheckedTrigger): string {
+  if (isFeishuTrigger(trigger)) {
+    return formatFeishuTrigger(trigger)
+  }
   return isGoogleTrigger(trigger) ? formatGoogleTrigger(trigger) : formatTeamsTrigger(trigger)
 }
 
 export function describeHostCheckedTrigger(trigger: AutomationHostCheckedTrigger): string {
+  if (isFeishuTrigger(trigger)) {
+    return describeFeishuTrigger(trigger)
+  }
   return isGoogleTrigger(trigger) ? describeGoogleTrigger(trigger) : describeTeamsTrigger(trigger)
 }
 
@@ -47,6 +65,11 @@ export function hostCheckedTriggerOptions(
   heard: readonly string[] | undefined
 ): string {
   const off = bot !== undefined && !heard?.includes(source)
+  if (source === 'feishu') {
+    return off
+      ? `feishu: its owner can turn it on for ${bot.name} with \`orca feishu bot "${bot.name}" --on\`.`
+      : FEISHU_TRIGGER_OPTIONS
+  }
   if (source === 'teams') {
     return off
       ? `teams: none of these start ${bot.name}: Teams is off for it. Its owner can turn it on with \`orca teams bot "${bot.name}" --on\`.`

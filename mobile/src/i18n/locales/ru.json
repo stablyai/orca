@@ -8101,6 +8101,11 @@
       "settings": "Настройки"
     },
     "events": {
+      "feishu": {
+        "mentioned": "Когда вас упоминают в Feishu или Lark",
+        "directMessage": "При получении личного сообщения в Feishu или Lark",
+        "message": "При публикации сообщения в группе Feishu или Lark"
+      },
       "slack": {
         "mentioned": "Когда вас упомянут в Slack",
         "message": "При сообщении в Slack",

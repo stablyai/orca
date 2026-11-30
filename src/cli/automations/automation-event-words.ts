@@ -56,7 +56,12 @@ export const EVENT_WORDS: EventWords = {
   webhook: { call: "the automation's webhook URL is called" },
   gmail: { new_email: 'a new email arrives' },
   calendar: { starting_soon: 'an event on your calendar starts soon' },
-  teams: { mentioned: 'your owner is @mentioned in a Teams chat' }
+  teams: { mentioned: 'your owner is @mentioned in a Teams chat' },
+  feishu: {
+    mentioned: 'someone @mentions your owner in a Feishu or Lark group or thread',
+    direct_message: 'someone sends your owner a Feishu or Lark direct message',
+    message: 'someone posts in a watched Feishu or Lark group'
+  }
 }
 
 // What a source never starts on, so the bot can say so when it confirms a trigger.
@@ -66,7 +71,9 @@ export const SOURCE_NOTES: Partial<Record<AutomationEventSource, string>> = {
   github:
     "Only repos where the Orca GitHub app is installed. Your own pushes, comments, reviews and labels start nothing (the bot works as you), except CI results, a pull request's merge, close or conflicts, deployments, security alerts and finished workflow runs, and a pull request you open when from= names me, your agents' workers' included. A comment that @-mentions the bot asks it directly instead. ci_passed, ci_finished and pr_conflicted follow one pull request, so they need subject=. ci_passed and ci_finished never fire on a repo with no CI checks. A conflict from a direct push to the base branch is noticed at the next merge or CI run on it.",
   linear:
-    'Only workspaces where the Orca Linear app is installed. Your own changes and comments start nothing (the bot can work as you); a comment that @-mentions Orca asks the bot directly instead.'
+    'Only workspaces where the Orca Linear app is installed. Your own changes and comments start nothing (the bot can work as you); a comment that @-mentions Orca asks the bot directly instead.',
+  feishu:
+    'The host polls about once a minute as the signed-in user. Feishu group rules count top-level posts and can follow replies in the thread named by subject=. Your own messages, bot messages and @all-only mentions do not count.'
 }
 
 /** How a bot waits on a GitHub Actions run it started, where its Orca Cloud sends workflow_finished. */

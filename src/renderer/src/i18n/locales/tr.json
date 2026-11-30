@@ -22490,6 +22490,7 @@
       "splitRight": "Sağa Böl",
       "splitDown": "Aşağı Böl",
       "automationRun": {
+        "feishu": "Feishu / Lark",
         "waitOver": "Bekleme sona erdi",
         "scheduled": "Zamanlanmış",
         "runNow": "Şimdi çalıştır",
@@ -22542,6 +22543,11 @@
         "showAll": "Tümünü göster",
         "showLess": "Daha az göster",
         "what": {
+          "feishu": {
+            "mentioned": "Bahsetme",
+            "directMessage": "Doğrudan mesaj",
+            "message": "Mesaj"
+          },
           "github": {
             "issue_opened": "Sorun açıldı",
             "pr_opened": "Pull request açıldı",
@@ -27004,6 +27010,10 @@
       "agentSameAsBot": "{{name}} ile aynı"
     },
     "botEvents": {
+      "feishuThread": "bir Feishu veya Lark ileti dizisinde",
+      "feishuProfile": "{{profile}} profiliyle",
+      "feishuChats_one": "bir grupta",
+      "feishuChats_other": "{{count}} grupta",
       "label": "Olay",
       "editInChat": "Sohbette düzenle",
       "in": "{{places}} içinde",
@@ -28620,6 +28630,9 @@
       "resume": "{{name}} öğesini sürdür",
       "new": "Yeni otomasyon",
       "on": {
+        "feishuMentioned": "Feishu veya Lark’ta sizden bahsedildiğinde",
+        "feishuDirectMessage": "Feishu veya Lark’ta doğrudan mesaj aldığınızda",
+        "feishuMessage": "Feishu veya Lark’ta bir gruba mesaj gönderildiğinde",
         "slackMentioned": "Slack’te sizden bahsedildiğinde",
         "slackMessage": "Bir Slack mesajı geldiğinde",
         "slackReaction": "Slack’te tepki eklendiğinde",

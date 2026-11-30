@@ -21701,6 +21701,7 @@
         "openMemory": "打开记忆"
       },
       "automationRun": {
+        "feishu": "飞书 / Lark",
         "waitOver": "等待结束",
         "scheduled": "按计划",
         "runNow": "立即运行",
@@ -21753,6 +21754,11 @@
         "showAll": "显示全部",
         "showLess": "收起",
         "what": {
+          "feishu": {
+            "mentioned": "提及",
+            "directMessage": "私聊消息",
+            "message": "消息"
+          },
           "github": {
             "issue_opened": "新议题",
             "pr_opened": "新 PR",
@@ -26836,6 +26842,9 @@
       "agentSameAsBot": "与 {{name}} 相同"
     },
     "botEvents": {
+      "feishuThread": "在飞书或 Lark 话题中",
+      "feishuProfile": "使用配置 {{profile}}",
+      "feishuChats_other": "在 {{count}} 个群中",
       "label": "事件",
       "editInChat": "在聊天中编辑",
       "in": "在 {{places}} 中",
@@ -29119,6 +29128,9 @@
       "newDraft": "设置一个自动化，用于 ",
       "new": "新建自动化",
       "on": {
+        "feishuMentioned": "在飞书或 Lark 中被 @ 时",
+        "feishuDirectMessage": "收到飞书或 Lark 私聊消息时",
+        "feishuMessage": "飞书或 Lark 群中有新消息时",
         "slackMentioned": "在 Slack 中被提及时",
         "slackMessage": "收到 Slack 消息时",
         "slackReaction": "收到 Slack 表情回应时",

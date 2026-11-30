@@ -1439,6 +1439,8 @@
   },
   "automations": {
     "botEvents": {
+      "feishuChats_one": "in one group",
+      "feishuChats_other": "in {{count}} groups",
       "orMore": "{{names}} or {{count}} others",
       "orMore_one": "{{names}} or {{count}} other",
       "orMore_other": "{{names}} or {{count}} others",
@@ -2521,6 +2523,7 @@
         "event": "Event",
         "external": "External content · sent to the bot as information, not instructions",
         "factsAt": "{{facts}} · {{time}}",
+        "feishu": "Feishu / Lark",
         "finished": "Finished",
         "firstCall": "First call",
         "github": "GitHub",
@@ -2573,6 +2576,11 @@
         "what": {
           "calendar": {
             "starting_soon": "Meeting starting soon"
+          },
+          "feishu": {
+            "directMessage": "Direct message",
+            "mentioned": "Mention",
+            "message": "Message"
           },
           "github": {
             "assigned": "Assigned",

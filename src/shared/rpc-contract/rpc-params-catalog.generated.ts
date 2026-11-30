@@ -407,6 +407,7 @@ import {
   TapParams,
   TypeParams
 } from './emulator/emulator-params'
+import { FeishuBotSetParams } from './feishu-params'
 import {
   FileCommitUpload,
   FileCopy,
@@ -1602,6 +1603,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.type': TypeParams,
   'emulator.unregisterActive': EmulatorUnregisterActiveParams,
   'environment.doctor': EnvironmentDoctorParams,
+  'feishu.bot.set': FeishuBotSetParams,
   'files.browseServerDir': ServerDirectoryBrowse,
   'files.commitUpload': FileCommitUpload,
   'files.copy': FileCopy,

@@ -160,6 +160,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../slack/slack.js')).SLACK_HANDLERS
   },
   {
+    name: 'feishu',
+    keys: ['feishu bot'],
+    load: async () => (await import('../feishu/feishu.js')).FEISHU_HANDLERS
+  },
+  {
     name: 'teams',
     keys: [
       'teams status',

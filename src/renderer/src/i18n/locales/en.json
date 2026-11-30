@@ -22781,6 +22781,7 @@
         "openMemory": "Open memory"
       },
       "automationRun": {
+        "feishu": "Feishu / Lark",
         "waitOver": "Wait over",
         "scheduled": "Scheduled",
         "runNow": "Run now",
@@ -22833,6 +22834,11 @@
         "showAll": "Show all",
         "showLess": "Show less",
         "what": {
+          "feishu": {
+            "mentioned": "Mention",
+            "directMessage": "Direct message",
+            "message": "Message"
+          },
           "github": {
             "issue_opened": "Issue opened",
             "pr_opened": "Pull request opened",
@@ -27281,6 +27287,10 @@
       "agentSameAsBot": "Same as {{name}}"
     },
     "botEvents": {
+      "feishuThread": "in a Feishu or Lark thread",
+      "feishuProfile": "on profile {{profile}}",
+      "feishuChats_one": "in one group",
+      "feishuChats_other": "in {{count}} groups",
       "label": "Events",
       "editInChat": "Edit in chat",
       "in": "in {{places}}",
@@ -28385,6 +28395,9 @@
       "newDraft": "Set up an automation that ",
       "new": "New automation",
       "on": {
+        "feishuMentioned": "When you’re mentioned in Feishu or Lark",
+        "feishuDirectMessage": "On a Feishu or Lark direct message",
+        "feishuMessage": "On a Feishu or Lark group message",
         "slackMentioned": "When you’re mentioned in Slack",
         "slackMessage": "On a Slack message",
         "slackReaction": "On a Slack reaction",

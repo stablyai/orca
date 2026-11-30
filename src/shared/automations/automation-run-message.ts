@@ -60,7 +60,8 @@ const EVENT_SOURCES: Record<AutomationRunEvent['source'], true> = {
   webhook: true,
   gmail: true,
   calendar: true,
-  teams: true
+  teams: true,
+  feishu: true
 }
 
 const EventSourceSchema = z.custom<AutomationRunEvent['source']>(

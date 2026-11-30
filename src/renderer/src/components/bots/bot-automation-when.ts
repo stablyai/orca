@@ -6,7 +6,7 @@ import {
   type AutomationEventTrigger
 } from '../../../../shared/automation-event-triggers'
 import { botAutomationWhenParts } from '../../../../shared/bots/bot-automation-when'
-import { placesPhrase, subjectPhrase } from './bot-automation-event-places'
+import { feishuPlacePhrase, placesPhrase, subjectPhrase } from './bot-automation-event-places'
 import type {
   BotAutomationFacts,
   BotAutomationTrigger
@@ -118,14 +118,32 @@ export function eventLabel(trigger: AutomationEventKind): string {
       return translate('bots.automations.on.calendarStartingSoon', 'Before a meeting starts')
     case 'teams':
       return translate('bots.automations.on.teamsMentioned', 'When you are @mentioned in Teams')
+    case 'feishu':
+      switch (trigger.event) {
+        case 'mentioned':
+          return translate(
+            'bots.automations.on.feishuMentioned',
+            'When you’re mentioned in Feishu or Lark'
+          )
+        case 'direct_message':
+          return translate(
+            'bots.automations.on.feishuDirectMessage',
+            'On a Feishu or Lark direct message'
+          )
+        case 'message':
+          return translate('bots.automations.on.feishuMessage', 'On a Feishu or Lark group message')
+      }
   }
 }
 
 /** "On a Slack message in a thread in #orca": an event and where, so two events read apart. */
 function eventWithPlace(trigger: BotAutomationTrigger): string {
-  const place = isConnectorTriggerFacts(trigger)
-    ? (subjectPhrase(trigger) ?? placesPhrase(trigger))
-    : null
+  const place =
+    trigger.source === 'feishu'
+      ? feishuPlacePhrase(trigger)
+      : isConnectorTriggerFacts(trigger)
+        ? (subjectPhrase(trigger) ?? placesPhrase(trigger))
+        : null
   return place ? `${eventLabel(trigger)} ${place}` : eventLabel(trigger)
 }
 

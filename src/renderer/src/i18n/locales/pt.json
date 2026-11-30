@@ -22290,6 +22290,7 @@
         "openMemory": "Abrir memória"
       },
       "automationRun": {
+        "feishu": "Feishu / Lark",
         "waitOver": "Espera encerrada",
         "scheduled": "Agendada",
         "runNow": "Executar agora",
@@ -22342,6 +22343,11 @@
         "showAll": "Mostrar tudo",
         "showLess": "Mostrar menos",
         "what": {
+          "feishu": {
+            "mentioned": "Menção",
+            "directMessage": "Mensagem direta",
+            "message": "Mensagem"
+          },
           "github": {
             "issue_opened": "Issue aberta",
             "pr_opened": "Pull request aberto",
@@ -25551,6 +25557,13 @@
     }
   },
   "automations": {
+    "botEvents": {
+      "feishuThread": "em uma conversa do Feishu ou Lark",
+      "feishuProfile": "com o perfil {{profile}}",
+      "feishuChats_one": "em um grupo",
+      "feishuChats_many": "em {{count}} grupos",
+      "feishuChats_other": "em {{count}} grupos"
+    },
     "runFailures": {
       "noDispatchHost": "Nenhuma janela do Orca estava disponível para iniciar a automação.",
       "unevaluableSchedule": "O Orca não conseguiu avaliar esta automação e ignorou esta execução.",
@@ -26382,6 +26395,11 @@
       "thisServer": "este servidor"
     },
     "automations": {
+      "on": {
+        "feishuMentioned": "Quando mencionarem você no Feishu ou Lark",
+        "feishuDirectMessage": "Ao receber uma mensagem direta no Feishu ou Lark",
+        "feishuMessage": "Quando publicarem uma mensagem de grupo no Feishu ou Lark"
+      },
       "failed": "Falhou",
       "newDraft": "Configure uma automação que ",
       "next": "Próximo",

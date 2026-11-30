@@ -5637,6 +5637,11 @@
       "settings": "Settings"
     },
     "events": {
+      "feishu": {
+        "mentioned": "When you’re mentioned in Feishu or Lark",
+        "directMessage": "On a Feishu or Lark direct message",
+        "message": "On a Feishu or Lark group message"
+      },
       "slack": {
         "mentioned": "When you’re mentioned in Slack",
         "message": "On a Slack message",

@@ -285,10 +285,9 @@ export const BotTakeOverParams = BotChat.extend({
 
 export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
-/** What the host itself may change: an update, the Google or Teams toggle, which only google.bot.set
- *  and teams.bot.set set, or the host MCP list, which only bots.tools.setHostMcpServers sets. */
+/** The integration toggles and host MCP list are set only by their dedicated methods. */
 export type BotHostUpdates = BotUpdateParams['updates'] &
-  Pick<Bot, 'google' | 'googleAccounts' | 'teams' | 'hostMcpServers'> &
+  Pick<Bot, 'google' | 'googleAccounts' | 'teams' | 'feishu' | 'hostMcpServers'> &
   Pick<Bot, 'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen'> & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

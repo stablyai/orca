@@ -8119,6 +8119,11 @@
       "settings": "设置"
     },
     "events": {
+      "feishu": {
+        "mentioned": "在飞书或 Lark 中被 @ 时",
+        "directMessage": "收到飞书或 Lark 私聊消息时",
+        "message": "飞书或 Lark 群中有新消息时"
+      },
       "slack": {
         "mentioned": "在 Slack 中被提及时",
         "message": "收到 Slack 消息时",

@@ -22,6 +22,7 @@ import {
 } from '../../terminal/quick-commands/terminal-quick-command-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
 import { TEAMS_TRIGGERS_RUNTIME_CAPABILITY } from '../../teams/teams-connect-types'
+import { FEISHU_TRIGGERS_RUNTIME_CAPABILITY } from '../../automation-feishu-triggers'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
 export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
@@ -44,5 +45,6 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
-  TEAMS_TRIGGERS_RUNTIME_CAPABILITY
+  TEAMS_TRIGGERS_RUNTIME_CAPABILITY,
+  FEISHU_TRIGGERS_RUNTIME_CAPABILITY
 ] as const

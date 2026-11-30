@@ -11,6 +11,7 @@ export const AUTOMATION_RUN_COPY = {
   gmail: 'Gmail',
   calendar: 'Calendar',
   teams: 'Teams',
+  feishu: 'Feishu / Lark',
   instructions: 'Instructions',
   event: 'Event',
   startError: 'Error',
@@ -105,6 +106,9 @@ export const AUTOMATION_RUN_COPY = {
   'what.gmail.new_email': 'New email',
   'what.calendar.starting_soon': 'Meeting starting soon',
   'what.teams.mentioned': 'Mention',
+  'what.feishu.mentioned': 'Mention',
+  'what.feishu.direct_message': 'Direct message',
+  'what.feishu.message': 'Message',
   'what.other': 'Event'
 } as const
 

@@ -8369,6 +8369,11 @@
       "settings": "Ayarlar"
     },
     "events": {
+      "feishu": {
+        "mentioned": "Feishu veya Lark’ta sizden bahsedildiğinde",
+        "directMessage": "Feishu veya Lark’ta doğrudan mesaj aldığınızda",
+        "message": "Feishu veya Lark’ta bir gruba mesaj gönderildiğinde"
+      },
       "slack": {
         "mentioned": "Slack’te sizden bahsedildiğinde",
         "message": "Bir Slack mesajı geldiğinde",

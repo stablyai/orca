@@ -8,6 +8,7 @@ import {
   type ConnectorEventSource
 } from './automation-event-triggers'
 import { isGoogleTrigger } from './automation-google-triggers'
+import { isFeishuTrigger } from './automation-feishu-triggers'
 import { isTeamsTrigger } from './automation-teams-triggers'
 import type { Automation } from './automations/automation-definition'
 import type { Bot } from './bot-types'
@@ -23,7 +24,7 @@ import {
 // cloudSignedOut: the bot's host isn't signed in to Orca Cloud (orcaCloudNeedsSignIn), so nothing
 // reaches it through Orca Cloud.
 export type BotConnectors = Pick<Bot, 'name'> &
-  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google' | 'teams'>> & {
+  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google' | 'teams' | 'feishu'>> & {
     webhooks?: boolean
     cloudSignedOut?: boolean
     /** Its host is a headless Orca server by this name, whose signed-out copy names it; null on a
@@ -52,7 +53,8 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     gmail: bot.google === true,
     calendar: bot.google === true,
     // Likewise Teams, once the owner turns it on for the bot (`orca teams bot --on`).
-    teams: bot.teams === true
+    teams: bot.teams === true,
+    feishu: Boolean(bot.feishu)
   }
   return Object.keys(connected)
     .filter(isEventSource)
@@ -76,6 +78,8 @@ const googleOff = (bot: BotConnectors) =>
   `Google is off for ${bot.name}; its owner can turn it on with \`orca google bot "${bot.name}" --on\``
 const teamsOff = (bot: BotConnectors) =>
   `Teams is off for ${bot.name}; its owner can turn it on with \`orca teams bot "${bot.name}" --on\``
+const feishuOff = (bot: BotConnectors) =>
+  `Feishu is off for ${bot.name}. Its owner can turn it on with \`orca feishu bot "${bot.name}" --on\``
 
 // "Slack", "Slack or GitHub", "Slack, GitHub or Linear".
 function connectorNames(
@@ -154,11 +158,13 @@ export function botEventTriggerRefusal(
   }
   const google = unheard.filter(({ source }) => isGoogleTrigger({ source }))
   const teams = unheard.filter(({ source }) => isTeamsTrigger({ source }))
-  if (google.length + teams.length === unheard.length) {
+  const feishu = unheard.filter(({ source }) => isFeishuTrigger({ source }))
+  if (google.length + teams.length + feishu.length === unheard.length) {
     const events = [...new Set(unheard.map(({ source, event }) => `${source}.${event}`))]
     const off = [
       ...(google.length > 0 ? [googleOff(bot)] : []),
-      ...(teams.length > 0 ? [teamsOff(bot)] : [])
+      ...(teams.length > 0 ? [teamsOff(bot)] : []),
+      ...(feishu.length > 0 ? [feishuOff(bot)] : [])
     ]
     return `${off.join('. ')}. Until then ${events.join(', ')} would never start it.`
   }
@@ -193,6 +199,7 @@ export function wontFireNote(bot: BotConnectors, triggers: readonly EventRule[])
   const connectors = unheard.filter(({ source }) => isConnectorSource(source))
   const google = unheard.filter(({ source }) => isGoogleTrigger({ source }))
   const teams = unheard.filter(({ source }) => isTeamsTrigger({ source }))
+  const feishu = unheard.filter(({ source }) => isFeishuTrigger({ source }))
   const reasons = [
     ...(connectors.length > 0
       ? [
@@ -208,6 +215,11 @@ export function wontFireNote(bot: BotConnectors, triggers: readonly EventRule[])
         ]
       : []),
     ...(teams.length > 0 ? [`Teams is off for ${bot.name} (teams.mentioned)`] : []),
+    ...(feishu.length > 0
+      ? [
+          `Feishu is off for ${bot.name} (${feishu.map(({ event }) => `feishu.${event}`).join(', ')})`
+        ]
+      : []),
     ...(unheard.some(({ source }) => source === 'webhook')
       ? [`${WEBHOOKS_OFF} (webhook.call)`]
       : [])

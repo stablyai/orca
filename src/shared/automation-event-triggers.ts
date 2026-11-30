@@ -3,6 +3,7 @@ import type { AutomationRun } from './automations/history/automation-run'
 import { hookIdOfRule, type WebhookFilters } from './connector-webhook-contract'
 import { assertAutomationOnce } from './automation-once'
 import { assertGitHubFilters, assertWorkflowWait } from './automation-github-triggers'
+import { FEISHU_EVENTS } from './automation-feishu-triggers'
 import {
   assertHostCheckedTrigger,
   hostCheckedThreadRefusal,
@@ -43,10 +44,11 @@ export const AUTOMATION_EVENT_KINDS = {
   linear: ['assigned', 'mentioned', 'issue_created', 'issue_moved'],
   // The automation's own URL; whoever holds its key or signature can call it.
   webhook: ['call'],
-  // Checked on the host that holds the Google or Teams sign-in; never sent to Orca Cloud.
+  // Checked on the host that holds the sign-in; never sent to Orca Cloud.
   gmail: ['new_email'],
   calendar: ['starting_soon'],
-  teams: ['mentioned']
+  teams: ['mentioned'],
+  feishu: FEISHU_EVENTS
 } as const
 
 /**

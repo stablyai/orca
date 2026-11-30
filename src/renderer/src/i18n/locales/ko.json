@@ -21558,6 +21558,7 @@
         "openMemory": "메모리 열기"
       },
       "automationRun": {
+        "feishu": "Feishu / Lark",
         "waitOver": "대기 종료",
         "scheduled": "예약됨",
         "runNow": "지금 실행",
@@ -21610,6 +21611,11 @@
         "showAll": "모두 표시",
         "showLess": "접기",
         "what": {
+          "feishu": {
+            "mentioned": "멘션",
+            "directMessage": "다이렉트 메시지",
+            "message": "메시지"
+          },
           "github": {
             "issue_opened": "이슈 열림",
             "pr_opened": "PR 열림",
@@ -26681,6 +26687,11 @@
     }
   },
   "automations": {
+    "botEvents": {
+      "feishuThread": "Feishu 또는 Lark의 스레드에서",
+      "feishuProfile": "프로필 {{profile}} 사용",
+      "feishuChats_other": "그룹 {{count}}개에서"
+    },
     "runFailures": {
       "noDispatchHost": "자동화를 시작할 수 있는 Orca 창이 없었습니다.",
       "unevaluableSchedule": "Orca가 이 자동화를 평가할 수 없어 이번 실행을 건너뛰었습니다.",
@@ -28067,6 +28078,9 @@
       "paused": "일시중지됨",
       "newDraft": "다음과 같은 자동화를 설정해 주세요: ",
       "on": {
+        "feishuMentioned": "Feishu 또는 Lark에서 멘션되었을 때",
+        "feishuDirectMessage": "Feishu 또는 Lark에서 다이렉트 메시지를 받을 때",
+        "feishuMessage": "Feishu 또는 Lark 그룹에 메시지가 게시될 때",
         "githubCiFinished": "CI가 끝날 때"
       },
       "failed": "실패",

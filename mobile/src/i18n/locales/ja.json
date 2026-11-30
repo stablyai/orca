@@ -4540,6 +4540,13 @@
     }
   },
   "bots": {
+    "events": {
+      "feishu": {
+        "mentioned": "Feishu または Lark でメンションされたとき",
+        "directMessage": "Feishu または Lark でダイレクトメッセージを受信したとき",
+        "message": "Feishu または Lark のグループにメッセージが投稿されたとき"
+      }
+    },
     "section": {},
     "link": {
       "pairTitle": "コンピュータをペアリング",

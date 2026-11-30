@@ -21009,6 +21009,7 @@
         "openMemory": "メモリを開く"
       },
       "automationRun": {
+        "feishu": "Feishu / Lark",
         "waitOver": "待機終了",
         "scheduled": "スケジュール実行",
         "runNow": "今すぐ実行",
@@ -21061,6 +21062,11 @@
         "showAll": "すべて表示",
         "showLess": "表示を減らす",
         "what": {
+          "feishu": {
+            "mentioned": "メンション",
+            "directMessage": "ダイレクトメッセージ",
+            "message": "メッセージ"
+          },
           "github": {
             "issue_opened": "Issue 作成",
             "pr_opened": "PR 作成",
@@ -25583,6 +25589,11 @@
     }
   },
   "automations": {
+    "botEvents": {
+      "feishuThread": "Feishu または Lark のスレッド内",
+      "feishuProfile": "プロファイル {{profile}} を使用",
+      "feishuChats_other": "{{count}} 件のグループ内"
+    },
     "runFailures": {
       "noDispatchHost": "オートメーションを起動できる Orca ウィンドウがありませんでした。",
       "unevaluableSchedule": "Orca はこのオートメーションを評価できず、今回の実行をスキップしました。",
@@ -26446,6 +26457,11 @@
       "purposeTooLongForHost": "{{host}} の Orca では、用途は 200 文字までです。短くするか、{{host}} の Orca を更新してください。"
     },
     "automations": {
+      "on": {
+        "feishuMentioned": "Feishu または Lark でメンションされたとき",
+        "feishuDirectMessage": "Feishu または Lark でダイレクトメッセージを受信したとき",
+        "feishuMessage": "Feishu または Lark のグループにメッセージが投稿されたとき"
+      },
       "paused": "一時停止中",
       "newDraft": "次の内容のオートメーションを設定してください： ",
       "failed": "失敗",
