@@ -117,7 +117,10 @@ export const permissionUpdate = defineFixture({
   width: 600,
   setup: () => {
     Reflect.set(window.api, 'botSlack', {
-      state: async () => ({ ok: true, value: { ...primaryTeam, teams: [primaryTeam, upgradeTeam] } }),
+      state: async () => ({
+        ok: true,
+        value: { ...primaryTeam, teams: [primaryTeam, upgradeTeam] }
+      }),
       setUpApp: async ({ botId, teamId }: { botId: string; teamId: string }) =>
         botId === updateBot.id && teamId === upgradeTeam.teamId
           ? { ok: true, value: { appId: upgradeTeam.appId, authorizeUrl: approvalUrl } }
