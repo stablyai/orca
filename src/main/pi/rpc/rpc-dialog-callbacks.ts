@@ -94,6 +94,13 @@ export class PiRpcDialogCallbacks {
         this.withdraw(oldest, held)
       }
     }
+    // Only answers being written are left, and they stay: this question is cancelled instead.
+    if (this.pending.size >= MAX_DIALOGS || this.pendingBytes + bytes > MAX_DIALOG_BYTES) {
+      void this.send({ type: 'extension_ui_response', id: presentation.id, cancelled: true }).catch(
+        (error: unknown) => this.onFailed(error instanceof Error ? error : new Error(String(error)))
+      )
+      return
+    }
     const callback: Callback = { presentation, claimed: false, bytes }
     this.pending.set(key, callback)
     this.pendingBytes += bytes
