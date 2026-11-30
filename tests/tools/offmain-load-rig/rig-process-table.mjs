@@ -25,6 +25,9 @@ export function listProcesses() {
       powershell(
         'Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ p=$_.ProcessId; pp=$_.ParentProcessId; ws=$_.WorkingSetSize; k=$_.KernelModeTime; u=$_.UserModeTime; n=$_.Name; c=$_.CommandLine; s=if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 } } } | ConvertTo-Json -Compress'
       )
+        .split('')
+        .map((ch) => (ch < ' ' ? ' ' : ch)) // Windows PowerShell leaves some control bytes in command lines unescaped
+        .join('')
     )
     return rows.map((row) => ({
       pid: row.p,
