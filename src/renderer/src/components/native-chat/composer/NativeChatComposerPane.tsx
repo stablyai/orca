@@ -33,6 +33,7 @@ import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-c
 import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-submit'
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
 import type * as C from './native-chat-composer-types'
+import { useNativeChatItemAnswerChip } from '../bot-items/NativeChatItemAnswerChip'
 
 type ComposerHandle = C.NativeChatComposerHandle
 
@@ -360,6 +361,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
+    const answer = useNativeChatItemAnswerChip(draftScopeKey, structuredTransport, editSession)
     const workspace = { terminalTabId, structuredTransport, isWorking }
     const workspaceFooter =
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
@@ -375,7 +377,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             disabled={disabled}
             hasPty={hasPty}
             canSend={canSend}
-            placeholderHint={unavailableHint}
+            placeholderHint={unavailableHint ?? answer.placeholder}
+            replyChip={answer.chip}
             idleHint={afterStop ? undefined : mentions.hint}
             autocomplete={autocomplete}
             mentionFiles={mentions.listed}

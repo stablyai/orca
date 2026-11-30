@@ -8,6 +8,7 @@ import {
 import { nativeChatEventPlan } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
+import { nativeChatBotChatShownRows } from './native-chat-bot-chat-folds'
 
 type QuietTurns = ReturnType<typeof quietTurns>
 
@@ -41,7 +42,8 @@ function nativeChatQuietTurns(
   return { quiet: split(false), leaving: split(true) }
 }
 
-/** The rows the transcript draws from: item notes folded, generated images answered, then back-to-back
+/** The rows the transcript draws from: item notes folded (in a bot's chat, those that ask nothing
+ *  left to the item page), generated images answered, then back-to-back
  *  status rows about one thing merged past what quiet turns hide. */
 export function nativeChatShownRows(
   input: NativeChatTranscriptSlotsInput,
@@ -49,8 +51,9 @@ export function nativeChatShownRows(
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: QuietTurns; messages: readonly NativeChatMessage[] } {
   const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
+  const notes = foldBotItemNotes(input.messages, turnKeys)
   const rows = nativeChatGeneratedImageAnswers(
-    foldBotItemNotes(input.messages, turnKeys),
+    input.botChat ? nativeChatBotChatShownRows(notes) : notes,
     turnKeys,
     settledTurnKeys,
     imageSources

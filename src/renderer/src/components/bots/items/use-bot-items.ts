@@ -262,7 +262,9 @@ export function commentOnBotItem(
   questionId?: string,
   plain = false,
   skills: readonly BotItemCommentSkill[] = [],
-  skipped: readonly number[] = []
+  skipped: readonly number[] = [],
+  /** Only to a host advertising BOTS_ITEM_ANSWER_OPEN_QUESTION_RUNTIME_CAPABILITY. */
+  answersOpenQuestion = false
 ): Promise<unknown> {
   return callBotRpc(bot, 'bots.items.owner.comment', {
     item: uid,
@@ -273,7 +275,8 @@ export function commentOnBotItem(
     ...(questionId ? { questionId } : {}),
     ...(plain ? { plain } : {}),
     ...(skills.length > 0 ? { skills } : {}),
-    ...(skipped.length > 0 ? { skipped } : {})
+    ...(skipped.length > 0 ? { skipped } : {}),
+    ...(answersOpenQuestion ? { answersOpenQuestion } : {})
   })
 }
 

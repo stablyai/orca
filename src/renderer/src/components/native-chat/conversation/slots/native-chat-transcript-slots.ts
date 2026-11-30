@@ -30,7 +30,7 @@ import {
   nativeChatRowSpeaksOrActs
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-trailing-run'
 import { nativeChatTranscriptWorkRuns } from '../../tools/runs/native-chat-transcript-work-runs'
-import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
+import { nativeChatGroupedSlots, type BotChatSlotFields } from './native-chat-bot-chat-folds'
 import {
   markNativeChatActivityJoins,
   markNativeChatTurnContinuations
@@ -114,7 +114,7 @@ export type NativeChatMessageSlot = {
   itemNotes?: readonly NativeChatMessage[]
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
   followsActivity?: boolean
-}
+} & BotChatSlotFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
 
@@ -275,10 +275,8 @@ export function buildNativeChatTranscript(
     }
   }
   pushHeadsBefore(undefined)
-  const drawn = nativeChatBotItemNoteClusters(
-    nativeChatTranscriptWorkRuns(slots, typography),
-    typography
-  )
+  // Item notes cluster; a bot's chat folds its background updates instead.
+  const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(slots, typography), input)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()

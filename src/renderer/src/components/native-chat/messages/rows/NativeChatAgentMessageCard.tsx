@@ -357,6 +357,31 @@ function MergedAgentMessage({
 
 const BOT_TILE = 'size-3.5 rounded-sm border-0 text-3xs'
 
+/** The mark an agent's message row draws for its sender, on its own: a bot fold row's newest sender. */
+export function NativeChatAgentMessageMark({
+  message,
+  from
+}: {
+  message: NativeChatMessage
+  from: AgentMessageSource
+}): React.JSX.Element {
+  const owner = useNativeChatVisualOwner()
+  const worktreeId = owner?.worktreeId ?? null
+  const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
+  const sender = agentMessagePrimarySender(from)
+  const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
+  const view = useAgentMessageSenderView(sender, worktreeId, owner?.target, dispatchId)
+  return (
+    <AgentMessageAvatar
+      sender={sender}
+      dispatchId={dispatchId}
+      agentType={worker?.agent ?? view.agentType}
+      worktreeId={worktreeId}
+      target={owner?.target}
+    />
+  )
+}
+
 function AgentMessageAvatar({
   dispatchId,
   sender,

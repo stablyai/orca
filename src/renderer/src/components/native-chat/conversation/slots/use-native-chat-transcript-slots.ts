@@ -15,7 +15,10 @@ import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-in
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
-import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
+import {
+  useNativeChatBotAnswers,
+  useNativeChatInBotChat
+} from '../../messages/rows/native-chat-bot-answer-context'
 import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
 import { antigravityNoticeOffersAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
@@ -127,6 +130,7 @@ export function useNativeChatTranscriptSlots({
   )
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()
+  const botChat = useNativeChatInBotChat()
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
     : nativeChatMarkdownImageSources
@@ -218,10 +222,12 @@ export function useNativeChatTranscriptSlots({
       workers,
       leavingTurnKeys,
       botAnswers,
+      botChat,
       usageLimitNoticeDraws
     }),
     [
       botAnswers,
+      botChat,
       leavingTurnKeys,
       usageLimitNoticeDraws,
       workers,

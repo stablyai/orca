@@ -32,6 +32,7 @@ import {
   type NativeChatComposerInput
 } from '../editor/native-chat-composer-input'
 
+import { useNativeChatItemAnswerSend } from '../../bot-items/native-chat-item-answer-send'
 import {
   admitNativeChatPastedText,
   resolveNativeChatPastedText
@@ -80,6 +81,14 @@ export function useNativeChatComposerSubmit(args: {
   // Goal entry is part of the draft: it survives the chat view being released.
   const [entered, setEntered] = useNativeChatViewState(`goal-entry:${draftScopeKey}`, false)
   const active = entered && structuredTransport !== undefined
+  // A Needs you card's Reply binds the draft to its question: sends go there, never to the agent.
+  const { target: answerTarget, send: sendAnswer } = useNativeChatItemAnswerSend({
+    draftScopeKey,
+    draft,
+    hasAttachments: imageAttachments.length > 0,
+    transport: structuredTransport,
+    setCaret
+  })
 
   const interceptPick = useCallback(
     <TItem extends NativeChatPickerItem>(pick: (item: TItem) => void) =>
@@ -226,6 +235,12 @@ export function useNativeChatComposerSubmit(args: {
       if (nativeChatImagesHoldSend(imageAttachments)) {
         return
       }
+      if (answerTarget && structuredTransport) {
+        if (!disabled) {
+          sendAnswer()
+        }
+        return
+      }
       if (threadGoal && structuredTransport && isBareStructuredAgentSessionGoalCommand(draft)) {
         // Bare /goal always enters goal mode; even there it must not become an objective.
         setDraft('')
@@ -249,6 +264,8 @@ export function useNativeChatComposerSubmit(args: {
     },
     [
       active,
+      answerTarget,
+      sendAnswer,
       submitEmpty,
       orcaCommands,
       disabled,

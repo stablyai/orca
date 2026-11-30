@@ -15,6 +15,11 @@ export function targetBotLinkItem(sessionId: string, itemId?: string): void {
   useBotLinkItemTarget.setState({ target, prompt: target })
 }
 
+/** Scroll once to a row of the chat, leaving any selected prompt as it is. */
+export function targetBotChatRow(sessionId: string, itemId: string): void {
+  useBotLinkItemTarget.setState({ target: { sessionId, itemId } })
+}
+
 /** Back to the chat's newest output, keeping any selected prompt. */
 export function targetBotChatLatest(sessionId: string): void {
   useBotLinkItemTarget.setState({ target: { sessionId } })

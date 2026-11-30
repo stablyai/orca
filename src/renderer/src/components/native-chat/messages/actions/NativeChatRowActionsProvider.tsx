@@ -18,16 +18,18 @@ import {
   NativeChatWaitingAgentMailRowsContext,
   type NativeChatWaitingAgentMail
 } from '@/components/native-chat/queue/NativeChatWaitingAgentMailActions'
+import { NativeChatItemAnswerScopeProvider } from '../../bot-items/native-chat-item-answer-scope'
 
 /** What the pane's transcript rows offer: rewind on prompts, fork on responses, the chat a
- *  "Forked from" divider opens, and Steer and Delete on other agents' waiting mail. */
+ *  "Forked from" divider opens, Steer and Delete on other agents' waiting mail, and the composer
+ *  a Needs you card's Reply answers in. */
 export function NativeChatRowActionsProvider({
   pane,
   chat,
   forks,
   children
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
+  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target' | 'sessionId'>
   chat: {
     rewind: { surface: NativeChatRewindSurface | undefined }
     waitingAgentMail: NativeChatWaitingAgentMail
@@ -67,7 +69,9 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
+                <NativeChatItemAnswerScopeProvider sessionId={pane.sessionId}>
+                  {children}
+                </NativeChatItemAnswerScopeProvider>
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>

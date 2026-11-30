@@ -23860,6 +23860,29 @@
         "switchTo": "Switch to {{agent}}",
         "pendingNextTurn": "Switches to {{agent}} for your next message",
         "failed": "Could not switch agent"
+      },
+      "needsYou": {
+        "youAnswered": "You: {{answer}}",
+        "tag": "Needs you",
+        "reply": "Reply"
+      },
+      "itemAnswer": {
+        "placeholder": "Reply…",
+        "chipLabel": "Replying to {{name}}: {{question}}",
+        "cancel": "Stop replying",
+        "changed": "That question was answered or changed. Your reply is still here.",
+        "attachments": "Remove attachments to reply to a question."
+      },
+      "botFold": {
+        "count": "{{count}} updates",
+        "earlier": "Show {{count}} earlier",
+        "memoryUpdated": "Memory updated",
+        "toolAdded": "Tool added",
+        "request": "Sent a request",
+        "ran": "Ran",
+        "automationCreated": "Automation created",
+        "automationUpdated": "Automation updated",
+        "waitOver": "Wait over"
       }
     },
     "tab": {

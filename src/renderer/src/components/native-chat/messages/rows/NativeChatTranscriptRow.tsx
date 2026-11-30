@@ -27,6 +27,8 @@ import { useNativeChatSlackMirrorPost } from '../../slack-mirror/NativeChatSlack
 import { slackMirrorPostLine } from '../../../../../../shared/connectors/slack-mirror-post-line'
 import { nativeChatRowEndsInOwnBubbleMeta } from './native-chat-own-bubble-meta'
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
+import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
+import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -79,6 +81,7 @@ function newRowsMarkerSpacing(
     slot.drawsMessage &&
     !slot.receipt &&
     !slot.itemNotes &&
+    !slot.updates &&
     deliveryNotice === undefined &&
     !slackPostLineDraws &&
     nativeChatRowEndsInOwnBubbleMeta(slot.message)
@@ -140,8 +143,20 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       />
     )
   }
-  const { message, turnKey, status, receipt, turnDiff, openedPullRequests, workRun, itemNotes } =
-    slot
+  const {
+    message,
+    turnKey,
+    status,
+    receipt,
+    turnDiff,
+    openedPullRequests,
+    workRun,
+    itemNotes,
+    updates,
+    needsYou
+  } = slot
+  // Rows drawn from the slot's own list: a note cluster's or a fold's members.
+  const members = itemNotes ?? updates ?? [message]
   const deliveryNotice = context.deliveryNotices?.get(message.id)
   const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
@@ -160,8 +175,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const compactionBelow =
     slot.barMeetsCompaction === true &&
     (slot.statusAbove === true ||
-      (!newRowsMarkerBelow &&
-        !(itemNotes ?? [message]).some((member) => context.timedRows?.get(member.id)?.length)))
+      (!newRowsMarkerBelow && !members.some((member) => context.timedRows?.get(member.id)?.length)))
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
@@ -203,7 +217,21 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {newRowsMarker?.place === 'above-row' ? marker : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
-      {!slot.drawsMessage ? null : itemNotes ? (
+      {!slot.drawsMessage ? null : updates ? (
+        <NativeChatBotUpdateFold
+          updates={updates}
+          renderUpdate={(update) => (
+            <MessageRow
+              message={update}
+              expandSignal={context.expandSignal}
+              onScrollMessageToTop={context.onScrollMessageToTop}
+              runtimeContext={context.runtimeContext}
+            />
+          )}
+        />
+      ) : needsYou ? (
+        <NativeChatBotNeedsYouCards items={needsYou} rowId={message.id} />
+      ) : itemNotes ? (
         <div className="flex flex-col gap-1.5">
           {itemNotes.map((note) => (
             <MessageRow
@@ -277,7 +305,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           timestamp={message.timestamp}
         />
       ) : null}
-      {(itemNotes ?? [message]).flatMap(
+      {members.flatMap(
         (member) =>
           context.timedRows?.get(member.id)?.map(({ key, node }) => <div key={key}>{node}</div>) ??
           []

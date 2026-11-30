@@ -40,8 +40,9 @@ function slotIndexById(slots: readonly NativeChatTranscriptSlot[]): Map<string, 
         continue
       }
       // A note cluster draws its members (its head included) from its own list, which a patch can't reach.
-      if ((slot.itemNotes?.length ?? 0) > 0) {
-        for (const member of [slot.message, ...slot.itemNotes!]) {
+      const drawnFromList = slot.itemNotes ?? slot.updates
+      if ((drawnFromList?.length ?? 0) > 0) {
+        for (const member of [slot.message, ...drawnFromList!]) {
           index.set(member.id, { at: -1, inRun: false })
         }
         continue
