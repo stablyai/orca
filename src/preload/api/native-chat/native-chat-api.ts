@@ -62,8 +62,6 @@ export type NativeChatReadSessionOptions = {
   wakeWslDistro?: boolean
   /** Provider row cursor: read only rows strictly older than it. */
   beforeOffset?: number
-  /** A Find jump reads a byte-bounded older history page. */
-  findPaging?: true
 }
 
 export type NativeChatApi = {

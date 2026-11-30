@@ -39,6 +39,7 @@ export type NativeChatHostFind =
       activeIndex: number
       target: NativeChatFindTarget | null
       step: (delta: 1 | -1) => void
+      selectIndex: (index: number) => void
     }
 
 const QUERY_DEBOUNCE_MS = 100
@@ -49,6 +50,7 @@ type Request = {
   restoreOnly?: boolean
   start?: NativeChatFindPosition
   offset: number
+  index?: number
   navigationId: number
 }
 type Shown = {
@@ -121,8 +123,14 @@ export function useNativeChatHostFind({
       return
     }
     const controller = new AbortController()
-    const { query: submitted, start, offset } = request
-    void run({ query: submitted, start, offset }, controller.signal).then(
+    const { query: submitted, start, offset, index } = request
+    void run(
+      {
+        query: submitted,
+        ...(index !== undefined ? { index } : { start, offset })
+      },
+      controller.signal
+    ).then(
       (outcome) => {
         if (controller.signal.aborted) {
           return
@@ -206,18 +214,60 @@ export function useNativeChatHostFind({
     })
   }, [])
 
+  const selectIndex = useCallback((index: number) => {
+    const current = shownRef.current
+    if (!current || current.result.totalMatches === 0) {
+      return
+    }
+    const total = current.result.totalMatches
+    const normalized = ((index % total) + total) % total
+    navigationRef.current += 1
+    const navigationId = navigationRef.current
+    const entry = current.result.navigation.find(
+      (candidate) =>
+        normalized >= candidate.startIndex && normalized < candidate.startIndex + candidate.count
+    )
+    if (entry) {
+      setShown({
+        ...current,
+        activeIndex: normalized,
+        match: {
+          entryId: entry.entryId,
+          occurrence: normalized - entry.startIndex,
+          ...(entry.sequence !== undefined ? { sequence: entry.sequence } : {})
+        },
+        navigationId,
+        restoreOnly: false
+      })
+      return
+    }
+    setRequest({
+      query: current.query,
+      offset: 0,
+      index: normalized,
+      navigationId
+    })
+  }, [])
+
   const showing = shown && shown.query === trimmed ? shown : null
   const entryId = showing?.match?.entryId
   const occurrence = showing?.match?.occurrence
+  const sequence = showing?.match?.sequence
   const navigationId = showing?.navigationId
   const restoreOnly = showing?.restoreOnly
   // Stable while the match is: the highlighter searches the page again when it changes.
   const target = useMemo(
     () =>
       entryId !== undefined && occurrence !== undefined && navigationId !== undefined
-        ? { entryId, occurrence, navigationId, restoreOnly }
+        ? {
+            entryId,
+            occurrence,
+            ...(sequence !== undefined ? { sequence } : {}),
+            navigationId,
+            restoreOnly
+          }
         : null,
-    [entryId, occurrence, navigationId, restoreOnly]
+    [entryId, occurrence, sequence, navigationId, restoreOnly]
   )
   if (!active || failedQuery === trimmed) {
     return { mode: 'dom' }
@@ -228,6 +278,7 @@ export function useNativeChatHostFind({
     totalMatches: showing?.result.totalMatches ?? 0,
     activeIndex: showing?.activeIndex ?? -1,
     target,
-    step
+    step,
+    selectIndex
   }
 }

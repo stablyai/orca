@@ -46,7 +46,6 @@ function applySchema(db: Database.Database): void {
       id TEXT PRIMARY KEY,
       message_id TEXT NOT NULL,
       session_id TEXT NOT NULL,
-      time_created INTEGER NOT NULL,
       time_updated INTEGER NOT NULL,
       data TEXT NOT NULL
     );
@@ -74,15 +73,8 @@ function insertPart(
   args: { id: string; messageId: string; sessionId?: string; time: number; data: unknown }
 ): void {
   db.prepare(
-    'INSERT INTO part (id, message_id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(
-    args.id,
-    args.messageId,
-    args.sessionId ?? 'ses-1',
-    args.time,
-    args.time,
-    JSON.stringify(args.data)
-  )
+    'INSERT INTO part (id, message_id, session_id, time_updated, data) VALUES (?, ?, ?, ?, ?)'
+  ).run(args.id, args.messageId, args.sessionId ?? 'ses-1', args.time, JSON.stringify(args.data))
 }
 
 function messageRowid(db: Database.Database, id: string): number {
@@ -91,47 +83,6 @@ function messageRowid(db: Database.Database, id: string): number {
 }
 
 describe('readOpenCodeTranscriptPage', () => {
-  it('pages ZCode Find in its saved sequence across hidden rows and non-monotonic row IDs', () => {
-    const { db, path } = createTempDb()
-    applySchema(db)
-    db.exec('ALTER TABLE message ADD COLUMN sequence INTEGER')
-    for (const index of [4, 3, 1, 2]) {
-      const id = `msg-${index}`
-      insertMessage(db, { id, time: index })
-      db.prepare('UPDATE message SET sequence=? WHERE id=?').run(index, id)
-      insertPart(db, {
-        id: `part-${index}`,
-        messageId: id,
-        time: index,
-        data: { type: 'text', text: id }
-      })
-    }
-    db.exec(
-      `UPDATE message SET data='{"role":"user","semantics":{"transcriptVisibility":"hidden"}}' WHERE id='msg-2'`
-    )
-    const args = {
-      dbPath: path,
-      sessionId: 'ses-1',
-      agent: 'zcode' as const,
-      limit: 2,
-      findPaging: true
-    }
-    const tail = readOpenCodeTranscriptPage(args)!
-    expect(tail.items.map(({ message }) => [message.id, message.transcriptOrder])).toEqual([
-      ['msg-3', 3],
-      ['msg-4', 4]
-    ])
-    expect(tail.hasMore).toBe(true)
-    const older = readOpenCodeTranscriptPage({
-      ...args,
-      beforeMessageRowId: tail.beforeMessageRowId!
-    })!
-    expect(older.items.map(({ message }) => [message.id, message.transcriptOrder])).toEqual([
-      ['msg-1', 1]
-    ])
-    expect(older.hasMore).toBe(false)
-  })
-
   it('preserves ordinary text beside an oversized UTF-8 attachment part', () => {
     const { db, path } = createTempDb()
     applySchema(db)

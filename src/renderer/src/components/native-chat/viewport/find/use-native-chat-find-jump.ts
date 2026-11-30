@@ -12,7 +12,7 @@ export function useNativeChatFindJump({
   target: NativeChatFindTarget | null | undefined
   isVisible: boolean
   activate: (matches: readonly Range[], index: number) => void
-  revealEntry?: (entryId: string) => (() => void) | null
+  revealEntry?: (entryId: string, sequence?: number) => (() => void) | null
   revealMatch: (match: Range) => void
 }): (column: Element | null, matches: readonly Range[], found: readonly Range[]) => void {
   // The host navigation already scrolled to, and the one whose row was asked to draw.
@@ -52,7 +52,7 @@ export function useNativeChatFindJump({
       activate(matches, -1)
       // Not drawn yet: draw its row (reading older history if needed); its mount searches again.
       if (!target.restoreOnly && revealed.drawn !== target.navigationId) {
-        const cancel = column && revealEntry?.(target.entryId)
+        const cancel = column && revealEntry?.(target.entryId, target.sequence)
         if (cancel) {
           revealed.drawn = target.navigationId
           stopJump.current = cancel

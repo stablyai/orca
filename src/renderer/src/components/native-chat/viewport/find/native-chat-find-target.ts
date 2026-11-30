@@ -1,7 +1,15 @@
 import type { NativeChatFindPosition } from '../../../../../../shared/native-chat/find/native-chat-session-find'
 
 const FIND_ENTRY_ATTRIBUTE = 'data-native-chat-find-entry'
+const FIND_TEXT_SELECTOR = '[data-native-chat-find-text]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
+
+/** Whether a DOM match sits inside host-searched message prose rather than an expanded tool or reasoning row. */
+export function isNativeChatFindMessageRange(range: Range): boolean {
+  const node = range.startContainer
+  const element = node instanceof Element ? node : node.parentElement
+  return element?.closest(FIND_TEXT_SELECTOR) !== null
+}
 
 /** The message the reader is looking at: the first find row reaching into the transcript's view. */
 export function nativeChatFindStartOnScreen(
@@ -27,7 +35,11 @@ export function nativeChatFindTargetRange(
   target: NativeChatFindPosition
 ): Range | undefined {
   const row = column?.querySelector(`[${FIND_ENTRY_ATTRIBUTE}="${CSS.escape(target.entryId)}"]`)
-  const inRow = row ? matches.filter((match) => row.contains(match.startContainer)) : []
+  const inRow = row
+    ? matches.filter(
+        (match) => row.contains(match.startContainer) && isNativeChatFindMessageRange(match)
+      )
+    : []
   return inRow[target.occurrence]
 }
 

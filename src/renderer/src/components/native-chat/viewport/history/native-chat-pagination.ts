@@ -13,7 +13,11 @@ export type NativeChatOlderPageResult =
   | 'failed'
   | 'superseded'
 
-export type NativeChatFindHistoryRequest = { entryId: string; signal: AbortSignal }
+export type NativeChatFindHistoryRequest = {
+  entryId: string
+  sequence?: number
+  signal: AbortSignal
+}
 export type LoadNativeChatOlderHistory = (
   find?: NativeChatFindHistoryRequest
 ) => Promise<NativeChatOlderPageResult>

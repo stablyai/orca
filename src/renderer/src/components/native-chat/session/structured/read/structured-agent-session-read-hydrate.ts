@@ -31,7 +31,8 @@ export function createStructuredAgentSessionReadHydrate({
   apply: (action: StructuredAgentSessionAction) => void
   setProviderSession: (providerSession: AgentProviderSessionMetadata | undefined) => void
 }) {
-  return async (shouldStop: () => boolean): Promise<void> => {
+  let returning = false
+  const hydrate = async (shouldStop: () => boolean): Promise<void> => {
     if (!target) {
       return
     }
@@ -109,4 +110,15 @@ export function createStructuredAgentSessionReadHydrate({
       restored = getState().items.filter(countsTowardInitialHistory).length
     }
   }
+  return Object.assign(hydrate, {
+    returnToLive(shouldStop: () => boolean): void {
+      if (returning) {
+        return
+      }
+      returning = true
+      void hydrate(shouldStop).finally(() => {
+        returning = false
+      })
+    }
+  })
 }

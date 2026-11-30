@@ -18,14 +18,6 @@ import { translate } from '@/i18n/i18n'
 export type NativeChatSessionTransport = Pick<NativeChatApi, 'readSession' | 'subscribe'> & {
   /** Older pages read by row cursor; other routes keep the full reread and its existing depth limits. */
   pagesByCursor?: true
-  readFindPage?: (
-    agent: Parameters<NativeChatApi['readSession']>[0],
-    sessionId: string,
-    limit: number,
-    transcriptPath: string | undefined,
-    beforeOffset: number,
-    signal: AbortSignal
-  ) => ReturnType<NativeChatApi['readSession']>
 }
 
 function runtimeTooOldMessage(): string {
@@ -57,34 +49,13 @@ const localNativeChatTransport: NativeChatSessionTransport = {
 
 const desktopNativeChatTransport: NativeChatSessionTransport = {
   ...localNativeChatTransport,
-  pagesByCursor: true,
-  readFindPage: (agent, sessionId, limit, transcriptPath, beforeOffset) =>
-    localNativeChatTransport.readSession(agent, sessionId, limit, transcriptPath, {
-      beforeOffset,
-      findPaging: true
-    })
+  pagesByCursor: true
 }
 
 function createRuntimeNativeChatTransport(environmentId: string): NativeChatSessionTransport {
   const target: RuntimeClientTarget = { kind: 'environment', environmentId }
 
   return {
-    readFindPage: async (agent, sessionId, limit, transcriptPath, beforeOffset, signal) => {
-      const result = await callRuntimeRpc<unknown>(
-        target,
-        'nativeChat.readSession',
-        {
-          agent,
-          sessionId,
-          limit,
-          transcriptPath,
-          beforeOffset,
-          capabilities: { transcriptSourceOrder: 1, findPaging: 1 }
-        },
-        { timeoutMs: 15_000, signal, background: true }
-      )
-      return parseRuntimeNativeChatReadSessionResult(result, true)
-    },
     readSession: async (agent, sessionId, limit, transcriptPath) => {
       try {
         const result = await callRuntimeRpc<unknown>(

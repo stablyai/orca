@@ -264,12 +264,16 @@ export function useNativeChatNavigation({
     scrollToBottom
   ])
   const revealFindEntry = useCallback(
-    (entryId: string) => {
+    (entryId: string, sequence?: number) => {
       if (!ready) {
         return null
       }
       readerLeavesEnd()
-      return startHistoryJump({ kind: 'find', id: entryId })
+      return startHistoryJump({
+        kind: 'find',
+        id: entryId,
+        ...(sequence !== undefined ? { sequence } : {})
+      })
     },
     [readerLeavesEnd, ready, startHistoryJump]
   )

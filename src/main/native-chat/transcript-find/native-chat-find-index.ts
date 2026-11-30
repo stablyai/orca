@@ -174,14 +174,19 @@ export class NativeChatFindIndex {
     const first = entries <= WINDOW ? 0 : wrap(before.entries - (WINDOW >> 1), entries)
     const navigation = Array.from({ length: Math.min(WINDOW, entries) }, (_, index) => {
       const rowIndex = this.ranks.rowAt(wrap(first + index, entries), 'entries')
-      const { entryId, count } = this.rows[rowIndex]!
-      return { entryId, count, startIndex: this.ranks.before(rowIndex).matches }
+      const { entryId, count, sequence } = this.rows[rowIndex]!
+      return { entryId, count, startIndex: this.ranks.before(rowIndex).matches, sequence }
     })
+    const active = this.rows[activeRow]!
     return {
       totalMatches,
       activeIndex,
       navigation,
-      match: { entryId: this.rows[activeRow]!.entryId, occurrence: activeIndex - before.matches }
+      match: {
+        entryId: active.entryId,
+        occurrence: activeIndex - before.matches,
+        sequence: active.sequence
+      }
     }
   }
 }

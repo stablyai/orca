@@ -1,15 +1,15 @@
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import type {
-  NativeChatFindArgs,
   NativeChatFindInput,
   NativeChatFindOutcome
 } from '../../../../../../shared/native-chat/find/native-chat-session-find'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 
-type FindRequest =
-  | { method: 'nativeChat.find'; params: NativeChatFindArgs }
-  | { method: 'agentSession.find'; params: { sessionId: string; input: NativeChatFindInput } }
+type FindRequest = {
+  method: 'agentSession.find'
+  params: { sessionId: string; input: NativeChatFindInput }
+}
 
 export async function runNativeChatFind(
   target: RuntimeClientTarget,

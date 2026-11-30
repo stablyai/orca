@@ -105,6 +105,9 @@ export function createReadOwner(
     if (disposed || historyReaders.size > 0) {
       return
     }
+    if (snapshot.state.hasNewer) {
+      return hydrate.returnToLive(captureActiveHistoryReadGuard())
+    }
     const state = reduceStructuredAgentSession(snapshot.state, { type: 'trim-history' })
     if (state === snapshot.state && !snapshot.loadingOlder) {
       return
@@ -120,10 +123,7 @@ export function createReadOwner(
     })
   }
   const trimHistory = (): void => {
-    if (disposed) {
-      return
-    }
-    if (snapshot.initialHistoryAutoLoad) {
+    if (!disposed && snapshot.initialHistoryAutoLoad) {
       setSnapshot({ ...snapshot, initialHistoryAutoLoad: false })
     }
     trimUnusedHistory()

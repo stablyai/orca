@@ -694,7 +694,6 @@ import {
   McpServersList
 } from './mcp-servers-params'
 import {
-  NativeChatFind,
   NativeChatSession,
   NativeChatUnsubscribe,
   StructuredNativeChatFind
@@ -1998,7 +1997,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'mobileWeb.bundle.localeCatalog': MobileWebBundleLocaleCatalogParamsSchema,
   'mobileWeb.bundle.manifest': null,
   'mobileWeb.bundle.range': MobileWebBundleChunkParamsSchema,
-  'nativeChat.find': NativeChatFind,
   'nativeChat.readSession': NativeChatSession,
   'nativeChat.subscribe': NativeChatSession,
   'nativeChat.unsubscribe': NativeChatUnsubscribe,

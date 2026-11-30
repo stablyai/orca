@@ -7,6 +7,7 @@ import type {
 } from '../../shared/native-chat/native-chat-types'
 
 import { subscribeNativeChatTranscript } from '../native-chat/transcript-watch'
+import { readNativeChatTranscriptTail } from '../native-chat/transcript-tail-reader'
 import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
@@ -15,7 +16,38 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { openNativeChatTranscript } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import { readNativeChatSession, type NativeChatReadSessionArgs } from './native-chat-read-session'
+
+export type NativeChatReadSessionArgs = {
+  agent: AgentType
+  sessionId: string
+  /** Recent-turn window; increase it to page backward. */
+  limit?: number
+  /** Hook-authoritative path when session IDs no longer identify transcript filenames. */
+  transcriptPath?: string
+  /** The user opened or paged this chat: may start its stopped WSL distro (E9). Absent never does. */
+  wakeWslDistro?: boolean
+  /** Provider row cursor for an older page; absent reads the newest window. */
+  beforeOffset?: number
+}
+
+const isTranscriptCursor = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+async function readSession(args: NativeChatReadSessionArgs) {
+  const { agent, sessionId } = args
+  const limit = args.limit && args.limit > 0 ? Math.floor(args.limit) : DESKTOP_READ_WINDOW
+  const wake = args.wakeWslDistro === true
+  const { transcriptPath, waking } = openNativeChatTranscript(sessionId, args.transcriptPath, wake)
+  await waking
+  return readNativeChatTranscriptTail({
+    agent,
+    sessionId,
+    transcriptPath,
+    limit,
+    beforeOffset: isTranscriptCursor(args.beforeOffset) ? args.beforeOffset : undefined,
+    sourceOrder: true
+  })
+}
 
 export type NativeChatSubscribeArgs = {
   /** Renderer ID unique within WebContents, echoed on updates to route each viewer. */
@@ -278,7 +310,7 @@ export function clearNativeChatSubscriptions(): void {
 
 export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle('nativeChat:readSession', (_event, args: NativeChatReadSessionArgs) =>
-    readNativeChatSession(args)
+    readSession(args)
   )
   // Failure output is local-only because paired hosts do not transmit agent output.
   ipc.handle('nativeChat:conversationNameFailureOutput', (_event, sessionId: unknown) => {

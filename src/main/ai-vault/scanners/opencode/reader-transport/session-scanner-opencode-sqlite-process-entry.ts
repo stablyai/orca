@@ -39,12 +39,6 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       typeof value.dbPath === 'string' &&
       'sessionId' in value &&
       typeof value.sessionId === 'string' &&
-      (!('find' in value) ||
-        (value.kind === 'native-page' &&
-          typeof value.find === 'object' &&
-          value.find !== null &&
-          'query' in value.find &&
-          typeof value.find.query === 'string')) &&
       (!('limit' in value) ||
         (typeof value.limit === 'number' &&
           Number.isSafeInteger(value.limit) &&

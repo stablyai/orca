@@ -41,7 +41,12 @@ export function createStructuredAgentSessionOlderPageLoader({
     if (shouldStop()) {
       return Promise.resolve('superseded')
     }
-    if (!oldestStructuredAgentSessionCursor(getSnapshot().state) || !getSnapshot().state.hasOlder) {
+    const currentState = getSnapshot().state
+    if (
+      find
+        ? !currentState.epoch || (!currentState.hasOlder && !currentState.hasNewer)
+        : !oldestStructuredAgentSessionCursor(currentState) || !currentState.hasOlder
+    ) {
       return Promise.resolve('exhausted')
     }
     setSnapshot({ ...getSnapshot(), loadingOlder: true })

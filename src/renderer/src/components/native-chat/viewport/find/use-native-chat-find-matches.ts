@@ -4,8 +4,7 @@ import { keptMatchIndex, keptMatchOf, type KeptMatch } from './native-chat-find-
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
-  type DomTextSearchInstance,
-  type DomTextSearchScope
+  type DomTextSearchInstance
 } from '@/lib/text-search/dom-text-search-highlights'
 import {
   anchorOf,
@@ -15,6 +14,12 @@ import {
 } from './native-chat-find-match-position'
 import type { NativeChatFindTarget } from './use-native-chat-host-find'
 import { useNativeChatFindJump } from './use-native-chat-find-jump'
+import { isNativeChatFindMessageRange } from './native-chat-find-target'
+import {
+  isNativeChatFindTextGrowth,
+  nativeChatFindVisibleTextScope,
+  nodeHoldsNativeChatFindMatch
+} from './native-chat-find-dom-scope'
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
 
 // Must match the ::highlight() selectors in native-chat-find.css.
@@ -25,52 +30,19 @@ const chatFindHighlights = createDomTextSearchHighlights({
 
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
-
-/** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
-const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
-/** A streamed reply's text node while its words fade in: each new word is its own element. */
-const WORD_GROUP_SELECTOR = '[data-word-group]'
 /** Streamed text with no match in it grows every frame; re-searching it this often is plenty. */
 const TEXT_GROWTH_SEARCH_DELAY_MS = 120
 
-function isTextGrowth(record: MutationRecord): boolean {
-  return (
-    record.type === 'characterData' ||
-    (record.type === 'childList' &&
-      record.target instanceof Element &&
-      record.target.matches(WORD_GROUP_SELECTOR))
-  )
-}
-
-function holdsMatch(node: Node, matchNodes: ReadonlySet<Node>): boolean {
-  return (
-    matchNodes.has(node) ||
-    Array.from(node.childNodes).some((child) => holdsMatch(child, matchNodes))
-  )
-}
-
-function visibleTextScope(reuse: Range[]): DomTextSearchScope {
-  const rejected = new Map<HTMLElement, boolean>()
-  return {
-    rejectElement: (element) => {
-      let reject = rejected.get(element)
-      if (reject === undefined) {
-        reject =
-          element.closest(SKIPPED_TEXT_SELECTOR) !== null ||
-          (typeof element.checkVisibility === 'function' &&
-            !element.checkVisibility({ visibilityProperty: true }))
-        rejected.set(element, reject)
-      }
-      return reject
-    },
-    // Highlighted code and fading reply words split text into spans; match across them.
-    joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}`,
-    reuse
-  }
+export type NativeChatFindExtraTarget = {
+  index: number
+  navigationId: number
+  restoreOnly?: boolean
 }
 
 export type NativeChatFindMatches = {
   matchCount: number
+  /** Visible DOM matches outside host-searched message prose (e.g. expanded tool or reasoning rows). */
+  extraMatchCount: number
   /** -1 when there is no match. */
   activeIndex: number
   step: (direction: 1 | -1) => void
@@ -84,6 +56,7 @@ export function useNativeChatFindMatches({
   revealMatch,
   restoredQuery = null,
   target,
+  extraTarget,
   revealEntry
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
@@ -96,13 +69,18 @@ export function useNativeChatFindMatches({
   /** Set when the host counts and selects matches: highlight its match, drawing its row first.
    *  Undefined when matches are what the page draws. */
   target?: NativeChatFindTarget | null
-  revealEntry?: (entryId: string) => (() => void) | null
+  /** Active visible extra match (expanded tool or reasoning row) when host Find is active. */
+  extraTarget?: NativeChatFindExtraTarget | null
+  revealEntry?: (entryId: string, sequence?: number) => (() => void) | null
 }): NativeChatFindMatches {
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
+  const [extraMatchCount, setExtraMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
   const matchesRef = useRef<readonly Range[]>([])
+  const extraMatchesRef = useRef<readonly Range[]>([])
   const foundRef = useRef<readonly Range[]>([])
+  const revealedExtraRef = useRef(-1)
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
   const searchedQueryRef = useRef<string | null>(restoredQuery)
@@ -126,46 +104,90 @@ export function useNativeChatFindMatches({
   )
 
   const showTarget = useNativeChatFindJump({
-    target,
+    target: extraTarget ? null : target,
     isVisible,
     activate,
     revealEntry,
     revealMatch
   })
-  const hostSelection = useRef({ target, showTarget })
+  const showHostOrExtra = useCallback(
+    (
+      column: Element | null,
+      matches: readonly Range[],
+      found: readonly Range[],
+      extras: readonly Range[],
+      activeExtra: NativeChatFindExtraTarget | null | undefined
+    ) => {
+      if (activeExtra && extras.length > 0) {
+        const range = extras[Math.min(activeExtra.index, extras.length - 1)]
+        const index = range ? matches.indexOf(range) : -1
+        activate(matches, index)
+        if (
+          range &&
+          !activeExtra.restoreOnly &&
+          revealedExtraRef.current !== activeExtra.navigationId
+        ) {
+          revealedExtraRef.current = activeExtra.navigationId
+          revealMatch(range)
+        }
+        return
+      }
+      showTarget(column, matches, found)
+    },
+    [activate, revealMatch, showTarget]
+  )
+  const hostSelection = useRef({ target, extraTarget, showHostOrExtra })
   useLayoutEffect(() => {
-    hostSelection.current = { target, showTarget }
-  }, [showTarget, target])
+    hostSelection.current = { target, extraTarget, showHostOrExtra }
+  }, [extraTarget, showHostOrExtra, target])
   useEffect(() => {
     if (isVisible && target !== undefined && searchedQueryRef.current === query) {
-      showTarget(
+      showHostOrExtra(
         rootRef.current?.querySelector(TRANSCRIPT_COLUMN_SELECTOR) ?? null,
         matchesRef.current,
-        foundRef.current
+        foundRef.current,
+        extraMatchesRef.current,
+        extraTarget
       )
     }
-  }, [isVisible, query, rootRef, showTarget, target])
+  }, [extraTarget, isVisible, query, rootRef, showHostOrExtra, target])
 
   const search = useCallback(() => {
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
     const scroller = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR) ?? null
     const found = column
-      ? findDomTextSearchRanges(column, query, visibleTextScope([...matchesRef.current]))
+      ? findDomTextSearchRanges(
+          column,
+          query,
+          nativeChatFindVisibleTextScope([...matchesRef.current])
+        )
       : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
+    const extraMatches =
+      hostSelection.current.target !== undefined
+        ? matches.filter((match) => !isNativeChatFindMessageRange(match))
+        : []
     foundRef.current = found
     const newQuery = searchedQueryRef.current !== query
     searchedQueryRef.current = query
     matchesRef.current = matches
+    extraMatchesRef.current = extraMatches
     matchNodesRef.current = new Set(
       matches.flatMap((match) => [match.startContainer, match.endContainer])
     )
     chatFindHighlights.setMatches(instance, matches)
     setMatchCount(matches.length)
+    setExtraMatchCount(extraMatches.length)
     if (hostSelection.current.target !== undefined) {
-      hostSelection.current.showTarget(column ?? null, matches, found)
+      hostSelection.current.showHostOrExtra(
+        column ?? null,
+        matches,
+        found,
+        extraMatches,
+        hostSelection.current.extraTarget
+      )
       return
     }
     const kept = keptRef.current
@@ -226,9 +248,11 @@ export function useNativeChatFindMatches({
         replaced ||
         changed.some(
           (record) =>
-            !isTextGrowth(record) ||
+            !isNativeChatFindTextGrowth(record) ||
             matchNodesRef.current.has(record.target) ||
-            Array.from(record.removedNodes).some((node) => holdsMatch(node, matchNodesRef.current))
+            Array.from(record.removedNodes).some((node) =>
+              nodeHoldsNativeChatFindMatch(node, matchNodesRef.current)
+            )
         )
       if (now) {
         if (frame == null) {
@@ -295,5 +319,5 @@ export function useNativeChatFindMatches({
     [activate, revealMatch, search]
   )
 
-  return { matchCount, activeIndex, step }
+  return { matchCount, extraMatchCount, activeIndex, step }
 }

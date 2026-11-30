@@ -1,7 +1,7 @@
 // Reobserve the prefetch sentinel after each page/reset to keep loading until prepends move it out; the virtualizer preserves position.
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { LoadNativeChatOlderHistory } from './native-chat-pagination'
+import type { NativeChatOlderPageResult } from './native-chat-pagination'
 
 export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
 
@@ -14,7 +14,7 @@ export type NativeChatOlderHistoryAutoload = {
   /** Manual load: clears a failure so auto-load resumes if it succeeds. */
   loadEarlierManually: () => void
   /** The lane's load, recording a failure so any caller's (a history jump's) shows the error. */
-  loadEarlier: LoadNativeChatOlderHistory
+  loadEarlier: () => Promise<NativeChatOlderPageResult>
 }
 
 export function useNativeChatOlderHistoryAutoload({
@@ -36,7 +36,7 @@ export function useNativeChatOlderHistoryAutoload({
   onManualLoad?: () => void
   loadingEarlier: boolean
   /** Joins the page already in flight, if any. */
-  loadEarlier: LoadNativeChatOlderHistory
+  loadEarlier: () => Promise<NativeChatOlderPageResult>
 }): NativeChatOlderHistoryAutoload {
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null)
   // A swapped transcript must not inherit another history’s failure.
@@ -61,11 +61,11 @@ export function useNativeChatOlderHistoryAutoload({
   const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
-  const loadRecorded: LoadNativeChatOlderHistory = (find) => {
+  const loadRecorded = (): Promise<NativeChatOlderPageResult> => {
     const key = historyKey
     // Cleared now too: a read can settle before the render that commits its loading state.
     setReadFailedHistoryKey(null)
-    return (find ? loadEarlier(find) : loadEarlier()).then((result) => {
+    return loadEarlier().then((result) => {
       // Any caller's failure stops auto-load too, so the row shows the error instead of retrying.
       if (key === currentKey.current && (result === 'failed' || result === 'unchanged')) {
         setFailedHistoryKey(key)

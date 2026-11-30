@@ -1,7 +1,6 @@
 import { openOpenCodeDatabaseReadonly } from '../../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
-import { zcodeTranscriptOrder } from '../../../ai-vault/scanners/zcode/session-scanner-zcode-order'
 import { zcodeVisibleMessageFilter } from '../../../ai-vault/scanners/zcode/session-scanner-zcode-visibility'
-import { openCodePageStatement } from './transcript-opencode-page-statement'
+import { zcodeTranscriptOrder } from '../../../ai-vault/scanners/zcode/session-scanner-zcode-order'
 import {
   readOpenCode2TranscriptPage,
   readOpenCode2TranscriptSignal
@@ -14,7 +13,6 @@ import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { rowsOf, rowsWithinBudget } from './transcript-opencode-row-budget'
-import { zcodeFindOrder, zcodeFindPageIds, zcodeFindVersion } from './transcript-zcode-find-order'
 import {
   opencodeMessages,
   OPENCODE_TRANSCRIPT_MAX_ROW_BYTES
@@ -119,15 +117,10 @@ export function readOpenCodeTranscriptPage(args: {
   sessionId: string
   limit: number
   beforeMessageRowId?: number
-  findPaging?: boolean
   agent?: 'zcode'
 }): OpenCodeTranscriptPage | null {
-  const version = args.agent === 'zcode' && args.findPaging ? zcodeFindVersion(args.dbPath) : null
   const db = openOpenCodeDatabaseReadonly(args.dbPath)
   try {
-    if (version !== null) {
-      db.exec('BEGIN')
-    }
     const v2 = readOpenCode2TranscriptPage(db, args)
     if (v2) {
       return v2
@@ -137,9 +130,8 @@ export function readOpenCodeTranscriptPage(args: {
     }
     const limit = openCodeTranscriptPageLimit(args.limit)
     // Keep stable storage IDs on the wire; ranks exist only inside this query.
-    const findOrder =
-      version === null ? undefined : zcodeFindOrder(db, args.dbPath, args.sessionId, version)
-    const ranked = args.agent === 'zcode' && !findOrder
+    const ranked = args.agent === 'zcode'
+    const orderColumn = ranked ? 'ordered.transcript_order' : 'm.rowid'
     if (
       ranked &&
       args.beforeMessageRowId !== undefined &&
@@ -149,7 +141,21 @@ export function readOpenCodeTranscriptPage(args: {
     ) {
       throw new Error('Transcript pagination cursor was removed; reload the conversation')
     }
-    const select = openCodePageStatement(db, args.agent ?? 'opencode', ranked, Boolean(findOrder))
+    const ordered = ranked
+      ? `WITH ordered AS (
+      SELECT m.rowid AS storage_rowid, ROW_NUMBER() OVER (
+        ORDER BY ${zcodeTranscriptOrder(db, 'zcode', 'message', 'm', 'ASC')}
+      ) AS transcript_order FROM message m WHERE session_id = ?
+    )`
+      : ''
+    // Always bind an upper bound: batching advances it mid-page; MAX_SAFE_INTEGER starts at newest.
+    const select = db.prepare(
+      `${ordered} SELECT m.rowid AS message_rowid, ${orderColumn} AS transcript_order, m.id, m.time_created, m.time_updated, CASE WHEN length(CAST(m.data AS BLOB)) <= ${OPENCODE_TRANSCRIPT_MAX_ROW_BYTES} THEN m.data ELSE NULL END AS data
+         FROM message m ${ranked ? 'JOIN ordered ON ordered.storage_rowid = m.rowid' : ''}
+         WHERE m.session_id = ? AND ${orderColumn} < ${ranked ? 'COALESCE((SELECT transcript_order FROM ordered WHERE storage_rowid = ?), 9007199254740991)' : '?'} ${zcodeVisibleMessageFilter(args.agent ?? 'opencode')}
+         ORDER BY ${orderColumn} DESC
+         LIMIT ?`
+    )
     const collected: OpenCodeTranscriptItem[] = []
     const forkTip: OpenCodeForkTipEvent[] = []
     let scannedRows = 0
@@ -161,14 +167,10 @@ export function readOpenCodeTranscriptPage(args: {
       const rows = rowsWithinBudget<MessageRow>(
         select,
         rawBudget,
-        ...(findOrder
-          ? [zcodeFindPageIds(findOrder, cursor, limit + 1), args.sessionId]
-          : [
-              ...(ranked ? [args.sessionId] : []),
-              args.sessionId,
-              cursor ?? Number.MAX_SAFE_INTEGER,
-              limit + 1
-            ])
+        ...(ranked ? [args.sessionId] : []),
+        args.sessionId,
+        cursor ?? Number.MAX_SAFE_INTEGER,
+        limit + 1
       )
       scannedRows += rows.length
       if (scannedRows > 10_000) {

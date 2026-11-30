@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './native-chat-find.css'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatFind } from './use-native-chat-find'
-import { useNativeChatFindMatches } from './use-native-chat-find-matches'
+import {
+  useNativeChatFindMatches,
+  type NativeChatFindExtraTarget
+} from './use-native-chat-find-matches'
 import { nativeChatFindStartOnScreen } from './native-chat-find-target'
 import { useNativeChatHostFind } from './use-native-chat-host-find'
 
@@ -30,6 +33,12 @@ export function NativeChatFindBar({
   } = find
   // A bar restored with its chat doesn't jump to a match: the reader's place comes back instead.
   const [restoredQuery] = useState(() => (find.isOpenedHere() ? null : query))
+  const [extraSelection, setExtraSelection] = useState<{
+    query: string
+    index: number
+    navigationId: number
+  } | null>(null)
+  const extraNavigationRef = useRef(0)
   const host = useNativeChatHostFind({
     search: find.search,
     query,
@@ -37,6 +46,20 @@ export function NativeChatFindBar({
     restoredQuery,
     readStart: () => nativeChatFindStartOnScreen(rootRef.current)
   })
+  const activeExtra = extraSelection?.query === query ? extraSelection : null
+  const hostZeroSettled = host.mode === 'host' && !host.pending && host.totalMatches === 0
+  const extraTarget = useMemo<NativeChatFindExtraTarget | null | undefined>(() => {
+    if (host.mode !== 'host') {
+      return undefined
+    }
+    if (activeExtra) {
+      return { index: activeExtra.index, navigationId: activeExtra.navigationId }
+    }
+    if (hostZeroSettled) {
+      return { index: 0, navigationId: 0, restoreOnly: query === restoredQuery }
+    }
+    return null
+  }, [activeExtra, host.mode, hostZeroSettled, query, restoredQuery])
   const page = useNativeChatFindMatches({
     rootRef,
     barRef,
@@ -44,13 +67,76 @@ export function NativeChatFindBar({
     isVisible,
     revealMatch,
     restoredQuery,
-    ...(host.mode === 'host' ? { target: host.target, revealEntry } : {})
+    ...(host.mode === 'host' ? { target: host.target, extraTarget, revealEntry } : {})
   })
+  const hostCount = host.mode === 'host' ? host.totalMatches : 0
+  const extraCount = host.mode === 'host' ? page.extraMatchCount : 0
+  const effectiveExtraIndex =
+    host.mode !== 'host' || extraCount === 0
+      ? null
+      : activeExtra
+        ? Math.min(activeExtra.index, extraCount - 1)
+        : hostCount === 0
+          ? 0
+          : null
+  const selectExtra = useCallback(
+    (index: number) => {
+      extraNavigationRef.current += 1
+      setExtraSelection({ query, index, navigationId: extraNavigationRef.current })
+    },
+    [query]
+  )
+  const stepMerged = useCallback(
+    (delta: 1 | -1) => {
+      if (host.mode !== 'host') {
+        page.step(delta)
+        return
+      }
+      if (hostCount + extraCount === 0) {
+        return
+      }
+      if (hostCount === 0) {
+        const base = effectiveExtraIndex ?? 0
+        selectExtra((((base + delta) % extraCount) + extraCount) % extraCount)
+        return
+      }
+      if (extraCount === 0) {
+        setExtraSelection(null)
+        host.step(delta)
+        return
+      }
+      if (effectiveExtraIndex === null) {
+        if (delta === 1 && host.activeIndex === hostCount - 1) {
+          selectExtra(0)
+          return
+        }
+        if (delta === -1 && host.activeIndex === 0) {
+          selectExtra(extraCount - 1)
+          return
+        }
+        host.step(delta)
+        return
+      }
+      const nextExtra = effectiveExtraIndex + delta
+      if (nextExtra >= 0 && nextExtra < extraCount) {
+        selectExtra(nextExtra)
+        return
+      }
+      setExtraSelection(null)
+      host.selectIndex(nextExtra >= extraCount ? 0 : hostCount - 1)
+    },
+    [effectiveExtraIndex, extraCount, host, hostCount, page, selectExtra]
+  )
   const { matchCount, activeIndex, step } =
     host.mode === 'host'
-      ? { matchCount: host.totalMatches, activeIndex: host.activeIndex, step: host.step }
+      ? {
+          matchCount: hostCount + extraCount,
+          activeIndex:
+            effectiveExtraIndex !== null ? hostCount + effectiveExtraIndex : host.activeIndex,
+          step: stepMerged
+        }
       : page
-  const pending = host.mode === 'host' && host.pending
+  const pending = host.mode === 'host' && host.pending && extraCount === 0
 
   const opened = useRef(false)
   useEffect(() => {

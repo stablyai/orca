@@ -10,10 +10,6 @@ import type { NativeChatMessage } from '../../../../../shared/native-chat/native
 import type { SqliteSessionAgent } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type { TranscriptMessage } from '../../../transcripts/session-transcript-consumers'
-import type {
-  NativeChatFindDocument,
-  NativeChatFindInput
-} from '../../../../../shared/native-chat/find/native-chat-session-find'
 
 /** Session stores the reader serves besides OpenCode 1; absent means OpenCode 1. */
 export type SqliteReaderAgent = Exclude<SqliteSessionAgent, 'opencode'>
@@ -57,8 +53,6 @@ export type OpenCodeNativeChatReadRequest = {
   sessionId: string
   limit?: number
   beforeMessageRowId?: number
-  findPaging?: true
-  find?: Pick<NativeChatFindInput, 'query' | 'start'>
   /** When 'zcode', reads apply ZCode's hidden-transcript filter. */
   agent?: 'zcode'
 }
@@ -73,18 +67,10 @@ export type OpenCodeForkCoverageRequest = {
 
 export type OpenCodeNativeChatReadValue =
   | OpenCodeTranscriptPage
-  | OpenCodeNativeChatFindPage
   | OpenCodeTranscriptSignal
   | NativeChatMessage[]
   | { exists: boolean }
   | null
-
-export type OpenCodeNativeChatFindPage = Pick<
-  OpenCodeTranscriptPage,
-  'beforeMessageRowId' | 'hasMore'
-> & {
-  documents: NativeChatFindDocument[]
-}
 
 export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteListRequest

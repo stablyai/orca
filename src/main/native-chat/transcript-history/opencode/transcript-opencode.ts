@@ -38,7 +38,6 @@ export type OpenCodeTranscriptDeps = {
       sessionId: string
       limit: number
       beforeMessageRowId?: number
-      findPaging?: true
       agent?: 'zcode'
     },
     signal?: AbortSignal
@@ -61,13 +60,7 @@ export type OpenCodeTailResult =
   | { error: string; notFound?: true }
 
 export async function readOpenCodeNativeChatTranscriptTail(
-  args: {
-    sessionId: string
-    limit: number
-    beforeOffset?: number
-    agent?: 'zcode'
-    findPaging?: boolean
-  },
+  args: { sessionId: string; limit: number; beforeOffset?: number; agent?: 'zcode' },
   deps: OpenCodeTranscriptDeps = {},
   signal?: AbortSignal
 ): Promise<OpenCodeTailResult> {
@@ -87,7 +80,6 @@ export async function readOpenCodeNativeChatTranscriptTail(
         sessionId: args.sessionId,
         limit,
         ...(args.beforeOffset !== undefined ? { beforeMessageRowId: args.beforeOffset } : {}),
-        ...(args.findPaging === true ? { findPaging: true as const } : {}),
         ...(args.agent ? { agent: args.agent } : {})
       },
       signal

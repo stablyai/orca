@@ -49,6 +49,7 @@ export function replacePage(
     retainedOwnItemLimit: Math.max(MAX_RETAINED_OWN_ITEMS, ownItemCount(page.items)),
     retainedItemCap: Math.max(MAX_RETAINED_ITEMS, page.items.length),
     hasOlder: agentSessionHasOlderTranscript(page.items, page.hasOlder),
+    hasNewer: false,
     status: 'ready',
     subagentRoster: foldStructuredAgentSubagentRosterPage(undefined, page),
     activity: activity ?? null,
@@ -87,28 +88,6 @@ export function mergeItems(
     }
   }
   return [...byId.values()].sort(compareAgentJournalItems)
-}
-
-export function prependContiguousHistory(
-  current: AgentJournalRenderItem[],
-  older: readonly AgentJournalRenderItem[]
-): AgentJournalRenderItem[] {
-  const head = current[0]
-  const tail = older.at(-1)
-  if (head && tail && compareAgentJournalItems(tail, head) >= 0) {
-    return mergeItems(current, older, [])
-  }
-  // A live revision can already carry an older row's ID; the live copy wins.
-  const kept = new Set(current.map((item) => item.itemId))
-  const prefix: AgentJournalRenderItem[] = []
-  for (let index = older.length - 1; index >= 0; index--) {
-    const item = older[index]!
-    if (!kept.has(item.itemId)) {
-      kept.add(item.itemId)
-      prefix.push(item)
-    }
-  }
-  return [...prefix.toReversed(), ...current]
 }
 
 /** Retained rows already fit the limits, which only grow, so rows revised in place skip the rescan. */
@@ -222,10 +201,16 @@ export function liveItemsWithinWindow(
   incoming: readonly AgentJournalRenderItem[]
 ): readonly AgentJournalRenderItem[] {
   const head = state.items[0]
-  if (!head || !state.hasOlder) {
+  if (!head) {
+    return state.hasNewer ? [] : incoming
+  }
+  const minSeq = state.hasOlder ? head.sequence : -Infinity
+  const tail = state.hasNewer ? state.items.at(-1) : undefined
+  const maxSeq = tail ? tail.sequence : Infinity
+  if (minSeq === -Infinity && maxSeq === Infinity) {
     return incoming
   }
-  return incoming.filter((item) => item.sequence >= head.sequence)
+  return incoming.filter((item) => item.sequence >= minSeq && item.sequence <= maxSeq)
 }
 
 /** Whether older history stays offered after a merge. A trim leaves older rows behind the cursor,
@@ -255,10 +240,7 @@ export function applyStructuredOlderPage(
   if (head && head.sequence > requested.sequence) {
     return state
   }
-  const items =
-    action.contiguous && action.page.removedItemIds.length === 0
-      ? prependContiguousHistory(state.items, action.page.items)
-      : mergeItems(state.items, action.page.items, action.page.removedItemIds)
+  const items = mergeItems(state.items, action.page.items, action.page.removedItemIds)
   return {
     ...state,
     items,
@@ -268,5 +250,31 @@ export function applyStructuredOlderPage(
     submissions: mergeSubmissions(state.submissions, action.page.submissions, items),
     hasOlder: agentSessionHasOlderTranscript(items, action.page.hasOlder),
     ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
+  }
+}
+
+/** Materializes a bounded historical window around a Find result without growing retention or rewinding the live cursor. */
+export function applyStructuredHistoryWindow(
+  state: StructuredAgentSessionState,
+  page: AgentSessionHistoryPage,
+  receivedAt: number
+): StructuredAgentSessionState {
+  if (state.epoch !== page.epoch) {
+    return state
+  }
+  const items = [...page.items].sort(compareAgentJournalItems)
+  return {
+    ...state,
+    items,
+    retainedOwnItemLimit: MAX_RETAINED_OWN_ITEMS,
+    retainedItemCap: MAX_RETAINED_ITEMS,
+    subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
+    submissions: mergeSubmissions([], page.submissions, items),
+    hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
+    hasNewer: page.hasNewer,
+    status: 'ready',
+    error: undefined,
+    readRefusal: undefined,
+    ...hostClockField(page.hostNow, receivedAt, state.hostClock)
   }
 }

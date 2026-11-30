@@ -126,13 +126,15 @@ export function NativeChatUserMessageRow({
         <NativeChatConnectorNoAccessNote messageId={message.id} asker={message.asker} />
       ) : null}
       {from ? (
-        <NativeChatAgentMessageCard
-          message={message}
-          from={from}
-          textAttachmentContent={structuredAttachments ? markdown : undefined}
-          runtimeContext={runtimeContext}
-          onRefolded={onRefolded}
-        />
+        <div className="contents" data-native-chat-find-text="true">
+          <NativeChatAgentMessageCard
+            message={message}
+            from={from}
+            textAttachmentContent={structuredAttachments ? markdown : undefined}
+            runtimeContext={runtimeContext}
+            onRefolded={onRefolded}
+          />
+        </div>
       ) : (
         <NativeChatUserBubble>
           {markdown ? (
@@ -142,14 +144,16 @@ export function NativeChatUserMessageRow({
                 runtimeContext={runtimeContext}
                 enablePreview={runtimeContext !== undefined}
               />
-              <NativeChatUserMessageBody
-                messageId={message.id}
-                markdown={markdown}
-                drawnMarkdown={drawn}
-                structuredAttachments={structuredAttachments}
-                runtimeContext={runtimeContext}
-                onRefolded={onRefolded}
-              />
+              <div className="contents" data-native-chat-find-text="true">
+                <NativeChatUserMessageBody
+                  messageId={message.id}
+                  markdown={markdown}
+                  drawnMarkdown={drawn}
+                  structuredAttachments={structuredAttachments}
+                  runtimeContext={runtimeContext}
+                  onRefolded={onRefolded}
+                />
+              </div>
             </>
           ) : (
             <NativeChatImageAttachments

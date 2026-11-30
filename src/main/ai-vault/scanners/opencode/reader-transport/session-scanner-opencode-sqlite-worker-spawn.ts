@@ -9,7 +9,6 @@ import { openCodeTranscriptPageLimit } from '../../../../../shared/agent-session
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type {
   OpenCodeNativeChatReadRequest,
-  OpenCodeNativeChatFindPage,
   OpenCodeSqliteCaptureValue
 } from './session-scanner-opencode-sqlite-worker-protocol'
 import type { OpenCodeSqliteWorkerClient } from './session-scanner-opencode-sqlite-worker-client'
@@ -260,7 +259,6 @@ export async function readOpenCodeTranscriptPageViaWorker(
     sessionId: string
     limit: number
     beforeMessageRowId?: number
-    findPaging?: true
     agent?: 'zcode'
   },
   signal?: AbortSignal
@@ -286,17 +284,6 @@ export async function readOpenCodeTranscriptSignalViaWorker(
   const value = await readNativeChatForHost({ ...args, kind: 'native-signal' }, signal)
   if (value !== null && !('messageCount' in value)) {
     throw new Error('Invalid OpenCode transcript signal')
-  }
-  return value
-}
-
-export async function readOpenCodeFindPageViaWorker(
-  args: Omit<OpenCodeNativeChatReadRequest, 'id' | 'kind'>,
-  signal?: AbortSignal
-): Promise<OpenCodeNativeChatFindPage | null> {
-  const value = await readNativeChatForHost({ ...args, kind: 'native-page' }, signal)
-  if (value !== null && !('documents' in value)) {
-    throw new Error('Invalid OpenCode find page')
   }
   return value
 }

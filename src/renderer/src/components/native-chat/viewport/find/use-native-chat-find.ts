@@ -37,8 +37,8 @@ export type NativeChatFind = {
   isOpenedHere: () => boolean
   /** Brings a match into the transcript's view, clear of the bar, as a reader step would. */
   revealMatch: (match: Range) => void
-  /** Draws a host match's message, reading older history when it is not loaded. */
-  revealEntry: (entryId: string) => (() => void) | null
+  /** Draws a host match's message, loading a bounded window around it if not loaded. */
+  revealEntry: (entryId: string, sequence?: number) => (() => void) | null
   /** Searches the whole chat on its host; absent where only drawn rows can be searched. */
   search: NativeChatFindSearch | undefined
 }
@@ -181,7 +181,8 @@ export function useNativeChatFind(
   )
 
   const revealEntry = useCallback(
-    (entryId: string) => messageListRef.current?.revealFindEntry?.(entryId) ?? null,
+    (entryId: string, sequence?: number) =>
+      messageListRef.current?.revealFindEntry?.(entryId, sequence) ?? null,
     [messageListRef]
   )
 

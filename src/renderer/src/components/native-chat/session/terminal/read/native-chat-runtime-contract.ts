@@ -42,8 +42,7 @@ export function parseRuntimeNativeChatTurnLifecycle(
 }
 
 export function parseRuntimeNativeChatReadSessionResult(
-  value: unknown,
-  includeCursor = false
+  value: unknown
 ): NativeChatReadSessionResult {
   if (typeof value !== 'object' || value === null) {
     return { error: runtimeNativeChatReadError() }
@@ -53,12 +52,6 @@ export function parseRuntimeNativeChatReadSessionResult(
     const lifecycle = parseRuntimeNativeChatTurnLifecycle(record.lifecycle)
     return {
       messages: record.messages as NativeChatAppendedMessages,
-      ...(includeCursor && typeof record.hasMore === 'boolean' ? { hasMore: record.hasMore } : {}),
-      ...(includeCursor &&
-      typeof record.beforeOffset === 'number' &&
-      Number.isSafeInteger(record.beforeOffset)
-        ? { beforeOffset: record.beforeOffset }
-        : {}),
       ...(lifecycle ? { lifecycle } : {})
     }
   }

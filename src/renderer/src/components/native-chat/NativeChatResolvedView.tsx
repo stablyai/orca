@@ -6,8 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import { useNativeChatLaunchDraftSignal } from './drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatRetainedSession } from './session/terminal/read/use-native-chat-retained-session'
-import { runNativeChatFind } from './viewport/find/native-chat-find-transport'
-import type { NativeChatFindInput } from '../../../../shared/native-chat/find/native-chat-session-find'
 import { selectNativeChatViewState } from './session/status/native-chat-view-state'
 import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
 import { NativeChatSubagentSheetLayer } from './subagents/NativeChatSubagentSheetLayer'
@@ -80,27 +78,6 @@ export function NativeChatResolvedView({
     runtimeEnvironmentId,
     enabled: isVisible
   })
-  const runFind = useMemo(() => {
-    return sessionId
-      ? (input: NativeChatFindInput, signal?: AbortSignal) =>
-          runNativeChatFind(
-            runtimeEnvironmentId
-              ? { kind: 'environment', environmentId: runtimeEnvironmentId }
-              : { kind: 'local' },
-            {
-              method: 'nativeChat.find',
-              params: { agent, sessionId, transcriptPath: transcriptPath ?? undefined, input }
-            },
-            signal
-          )
-      : undefined
-  }, [agent, runtimeEnvironmentId, sessionId, transcriptPath])
-  const { transcriptIdentity, transcriptContent } = session
-  const findSearch = useMemo(
-    () =>
-      runFind ? { run: runFind, revision: { transcriptIdentity, transcriptContent } } : undefined,
-    [runFind, transcriptIdentity, transcriptContent]
-  )
   const launchPrompt = useAppStore((s) => s.nativeChatLaunchPromptByTabId[terminalTabId] ?? null)
   const clearNativeChatLaunchPrompt = useAppStore((s) => s.clearNativeChatLaunchPrompt)
   const paneLaunchPrompt = launchPrompt?.agent === agent ? launchPrompt : null
@@ -300,8 +277,7 @@ export function NativeChatResolvedView({
       if (event.button === 2) {
         event.stopPropagation()
       }
-    },
-    findSearch
+    }
   })
 
   return (

@@ -4,6 +4,7 @@ import {
   hostClockField,
   replacePage,
   applyStructuredOlderPage,
+  applyStructuredHistoryWindow,
   mergeLiveItems,
   liveItemsWithinWindow,
   hasOlderAfterMerge
@@ -73,6 +74,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   /** All-agent memory ceiling grows with paging too. */
   retainedItemCap: number
   hasOlder: boolean
+  /** True when viewing a bounded historical window that stops before the live tail. */
+  hasNewer?: boolean
   status: 'idle' | 'loading' | 'ready' | 'error'
   /** The failed read's own text, for logs; a surface words `readRefusal` instead. */
   error?: string
@@ -120,10 +123,10 @@ export type StructuredAgentSessionAction =
       opensSubscription?: boolean
     }
   | { type: 'history-page'; page: AgentSessionHistoryPage }
+  | { type: 'history-window'; page: AgentSessionHistoryPage }
   | {
       type: 'older-page'
       requestedCursor: AgentJournalCursor
-      contiguous?: true
       page: AgentSessionHistoryPage
     }
 
@@ -173,6 +176,9 @@ export function reduceStructuredAgentSession(
       ...queuePublicationRetainingMail(state.queuedMessages, state, action.page),
       ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
     }
+  }
+  if (action.type === 'history-window') {
+    return applyStructuredHistoryWindow(state, action.page, receivedAt)
   }
   if (action.type === 'older-page') {
     return applyStructuredOlderPage(state, action, receivedAt)

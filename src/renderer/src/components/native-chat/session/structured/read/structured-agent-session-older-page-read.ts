@@ -1,6 +1,5 @@
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
-  type AgentSessionHistoryPage,
   type AgentSessionHistoryResult
 } from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
@@ -14,10 +13,11 @@ import type {
   NativeChatFindHistoryRequest,
   NativeChatOlderPageResult
 } from '../../../viewport/history/native-chat-pagination'
-import { collectNativeChatFindHistory } from '../../../viewport/history/collect-native-chat-find-history'
 
 /** Bounded so a busy stream cannot turn one scroll-to-top into an endless read chain. */
 export const OLDER_PAGE_ANCHOR_ATTEMPTS = 3
+/** Newer rows included after a jumped Find target so surrounding context stays visible. */
+const FIND_WINDOW_TRAILING_SEQUENCES = 40
 
 export async function readStructuredAgentSessionOlderPage(args: {
   target: RuntimeClientTarget
@@ -83,65 +83,66 @@ async function readStructuredFindHistory({
   shouldStop: () => boolean
   find: NativeChatFindHistoryRequest
 }): Promise<NativeChatOlderPageResult> {
-  const initial = oldestStructuredAgentSessionCursor(getState())
-  if (!initial) {
+  const initialState = getState()
+  if (initialState.items.some((item) => item.itemId === find.entryId)) {
+    return 'applied'
+  }
+  const epoch = initialState.epoch
+  if (!epoch || find.sequence === undefined) {
     return 'exhausted'
   }
-  const superseded = () => {
-    const current = oldestStructuredAgentSessionCursor(getState())
-    return shouldStop() || current?.epoch !== initial.epoch || current.sequence !== initial.sequence
-  }
-  const { pages, result } = await collectNativeChatFindHistory({
-    find,
-    initial,
-    superseded,
-    read: async (cursor) => {
-      const response = await callStructuredAgentSession<AgentSessionHistoryResult>(
-        target,
-        'agentSession.history',
-        {
-          sessionId,
-          direction: 'before',
-          cursor,
-          limit: AGENT_SESSION_HISTORY_MAX_LIMIT
-        }
-      )
-      return response.ok && response.page.epoch === cursor.epoch ? response.page : null
-    },
-    advance: (page, cursor) =>
-      page.hasOlder && page.window.nextCursor.sequence < cursor.sequence
-        ? page.window.nextCursor
-        : null,
-    contains: (page, entryId) => page.items.some((item) => item.itemId === entryId)
-  })
-  if (find.signal.aborted || superseded()) {
-    return 'superseded'
-  }
-  if (pages.length) {
-    apply({
-      type: 'older-page',
-      requestedCursor: initial,
-      contiguous: true,
-      page: combineStructuredFindPages(pages)
+  const liveSequence = initialState.cursor?.sequence
+  const nearLiveTail =
+    liveSequence !== undefined && find.sequence + FIND_WINDOW_TRAILING_SEQUENCES >= liveSequence
+  const readWindow = async (
+    params:
+      | { direction: 'tail' }
+      | { direction: 'before'; cursor: { epoch: string; sequence: number } }
+  ) =>
+    callStructuredAgentSession<AgentSessionHistoryResult>(target, 'agentSession.history', {
+      sessionId,
+      ...params,
+      limit: AGENT_SESSION_HISTORY_MAX_LIMIT
     })
-  }
-  return result
-}
-
-function combineStructuredFindPages(pages: AgentSessionHistoryPage[]): AgentSessionHistoryPage {
-  const latest = pages[0]!
-  pages.reverse()
-  const oldest = pages[0]!
-  return {
-    ...latest,
-    items: pages.flatMap((page) => page.items),
-    submissions: pages.flatMap((page) => page.submissions),
-    removedItemIds: pages.flatMap((page) => page.removedItemIds),
-    subagentRoster: pages.flatMap((page) => page.subagentRoster ?? []),
-    hasOlder: oldest.hasOlder,
-    window: {
-      ...oldest.window,
-      newest: latest.window.newest
+  const superseded = () => find.signal.aborted || shouldStop() || getState().epoch !== epoch
+  try {
+    let response = await readWindow(
+      nearLiveTail
+        ? { direction: 'tail' }
+        : {
+            direction: 'before',
+            cursor: { epoch, sequence: find.sequence + FIND_WINDOW_TRAILING_SEQUENCES }
+          }
+    )
+    if (superseded()) {
+      return 'superseded'
     }
+    if (!response.ok) {
+      return 'failed'
+    }
+    if (!response.page.items.some((item) => item.itemId === find.entryId)) {
+      // A dense batch or byte budget cut above the target; retry anchored right after its sequence.
+      response = await readWindow({
+        direction: 'before',
+        cursor: { epoch, sequence: find.sequence + 1 }
+      })
+      if (superseded()) {
+        return 'superseded'
+      }
+      if (!response.ok) {
+        return 'failed'
+      }
+    }
+    if (!response.page.items.some((item) => item.itemId === find.entryId)) {
+      return 'exhausted'
+    }
+    apply(
+      response.page.hasNewer
+        ? { type: 'history-window', page: response.page }
+        : { type: 'history-page', page: response.page }
+    )
+    return 'applied'
+  } catch {
+    return superseded() ? 'superseded' : 'failed'
   }
 }

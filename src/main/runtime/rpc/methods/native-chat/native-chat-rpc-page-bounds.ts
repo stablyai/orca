@@ -64,7 +64,7 @@ export function boundNativeChatRpcPageByBytes(
   }
   const selected = kept.toReversed().flat()
   const dropped = retained < messages.length
-  const cursor = selected[0]?.transcriptOffset ?? selected[0]?.transcriptOrder
+  const cursor = selected[0]?.transcriptOffset
   // A legacy projection has no row cursor: explicitly omit the page rather than skip unseen history.
   if (dropped && cursor === undefined) {
     return { messages: messages.length ? [oversizedRow(messages[0])] : [], hasMore, beforeOffset }

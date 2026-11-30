@@ -1,7 +1,10 @@
-import type { AgentType } from '../../agent-status/contracts/agent-status-types'
-
 /** A place in a chat's matches: the occurrence-th match inside one message. */
-export type NativeChatFindPosition = { entryId: string; occurrence: number }
+export type NativeChatFindPosition = {
+  entryId: string
+  occurrence: number
+  /** Journal sequence of the message, so jumping can materialize a bounded window around it. */
+  sequence?: number
+}
 
 export type NativeChatFindInput = {
   query: string
@@ -18,6 +21,7 @@ export type NativeChatFindNavigationEntry = {
   count: number
   /** Index of this message's first match among all matches. */
   startIndex: number
+  sequence?: number
 }
 
 export type NativeChatFindResult = {
@@ -26,14 +30,6 @@ export type NativeChatFindResult = {
   /** Messages with matches around the selected one, so nearby steps need no host call. */
   navigation: NativeChatFindNavigationEntry[]
   match: NativeChatFindPosition | null
-}
-
-/** A search of one chat's whole history on the host that owns it. */
-export type NativeChatFindArgs = {
-  agent: AgentType
-  sessionId: string
-  transcriptPath?: string
-  input: NativeChatFindInput
 }
 
 /** `unsupported`: this chat's history is not searchable on its host; the bar searches what is drawn. */
@@ -118,6 +114,13 @@ export function stepNativeChatFindLocally(
     (candidate) => next >= candidate.startIndex && next < candidate.startIndex + candidate.count
   )
   return entry
-    ? { activeIndex: next, match: { entryId: entry.entryId, occurrence: next - entry.startIndex } }
+    ? {
+        activeIndex: next,
+        match: {
+          entryId: entry.entryId,
+          occurrence: next - entry.startIndex,
+          ...(entry.sequence !== undefined ? { sequence: entry.sequence } : {})
+        }
+      }
     : null
 }

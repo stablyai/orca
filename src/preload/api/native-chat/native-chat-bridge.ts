@@ -30,8 +30,7 @@ export const nativeChatApi = {
       limit,
       transcriptPath,
       wakeWslDistro: options?.wakeWslDistro,
-      beforeOffset: options?.beforeOffset,
-      ...(options?.findPaging === true ? { findPaging: true } : {})
+      beforeOffset: options?.beforeOffset
     }),
   subscribe: (
     args: {

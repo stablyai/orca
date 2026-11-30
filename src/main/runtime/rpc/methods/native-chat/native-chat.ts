@@ -6,15 +6,12 @@ import type {
 } from '../../../../../shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import { subscribeNativeChatTranscript } from '../../../../native-chat/transcript-watch'
-import { readNativeChatTranscriptTail } from '../../../../native-chat/read-native-chat-transcript-tail'
+import { readNativeChatTranscriptTail } from '../../../../native-chat/transcript-tail-reader'
 import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
 } from '../../../../native-chat/transcript-watching/transcript-watch-contract'
-import {
-  nativeChatFindTranscriptPath,
-  nativeChatTranscriptPathOnExecutionHost
-} from '../../../../native-chat/transcript-filesystem/ssh-transcript-path'
+import { nativeChatTranscriptPathOnExecutionHost } from '../../../../native-chat/transcript-filesystem/ssh-transcript-path'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { sanitizeNativeChatRpcBlock } from './native-chat-rpc-block-sanitize'
 import {
@@ -27,7 +24,6 @@ import {
   NativeChatUnsubscribe,
   type NativeChatResumePoint
 } from '../../../../../shared/rpc-contract/native-chat/native-chat-params'
-import { NATIVE_CHAT_FIND_METHOD } from './native-chat-find-method'
 
 // Default to a small transcript tail for fast paired-client paint; clients page older history, while local IPC stays virtualized.
 const MOBILE_NATIVE_CHAT_DEFAULT_WINDOW = 40
@@ -64,14 +60,13 @@ function pageForClient(
   beforeOffset: number,
   clientKind: RpcContext['clientKind'],
   limit = MOBILE_NATIVE_CHAT_DEFAULT_WINDOW,
-  agent?: string,
-  findPaging = false
+  agent?: string
 ): NativeChatTranscriptPage {
   const isOpenCode = resolveNativeChatTranscriptAgent(agent) === 'opencode'
   const sanitized = (isOpenCode ? messages : windowTranscript(messages, limit)).map((message) =>
     sanitizeMessage(message, clientKind)
   )
-  return isOpenCode || findPaging
+  return isOpenCode
     ? boundNativeChatRpcPageByBytes(sanitized, hasMore, beforeOffset)
     : { messages: sanitized, hasMore, beforeOffset }
 }
@@ -95,35 +90,24 @@ function resumeIndex(
 }
 
 export const NATIVE_CHAT_METHODS = [
-  NATIVE_CHAT_FIND_METHOD,
   defineMethod({
     name: 'nativeChat.readSession',
     permission: 'workspace',
     params: NativeChatSession,
     handler: async (params, { runtime, clientKind, signal }) => {
       const limit = params.limit ?? MOBILE_NATIVE_CHAT_DEFAULT_WINDOW
-      const findPaging = params.capabilities?.findPaging === 1 && params.beforeOffset !== undefined
-      const providerRows = findPaging
-        ? runtime.getAgentRowsForProviderSession(params.agent, {
-            key: 'session_id',
-            id: params.sessionId
-          })
-        : runtime.getAgentProviderSessionRows()
       const result = await readNativeChatTranscriptTail(
         {
           agent: params.agent,
           sessionId: params.sessionId,
-          transcriptPath: (findPaging
-            ? nativeChatFindTranscriptPath
-            : nativeChatTranscriptPathOnExecutionHost)(
-            providerRows,
+          transcriptPath: nativeChatTranscriptPathOnExecutionHost(
+            runtime.getAgentProviderSessionRows(),
             params.sessionId,
             params.transcriptPath
           ),
           limit,
           beforeOffset: params.beforeOffset,
-          sourceOrder: params.capabilities?.transcriptSourceOrder === 1,
-          findPaging
+          sourceOrder: params.capabilities?.transcriptSourceOrder === 1
         },
         signal
       )
@@ -135,8 +119,7 @@ export const NATIVE_CHAT_METHODS = [
               result.beforeOffset,
               clientKind,
               limit,
-              params.agent,
-              findPaging
+              params.agent
             ),
             ...(result.lifecycle ? { lifecycle: result.lifecycle } : {})
           }

@@ -12,8 +12,8 @@ export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `missing`. */
   | { kind: 'item'; id: string; offset?: number; budget?: { pages: number } }
-  /** A find match's message: pages are read twice as wide to reach it sooner. */
-  | { kind: 'find'; id: string }
+  /** A find match's message: materializes a bounded window around its sequence when off-screen. */
+  | { kind: 'find'; id: string; sequence?: number }
   | { kind: 'subagent'; agentId: string }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, so a retry may reach it. */
@@ -98,7 +98,11 @@ export function useNativeChatHistoryJump({
       if (target.kind === 'find') {
         let next = committedRef.current.step(target)
         if (next === 'page') {
-          const result = await committedRef.current.loadEarlier({ entryId: target.id, signal })
+          const result = await committedRef.current.loadEarlier({
+            entryId: target.id,
+            ...(target.sequence !== undefined ? { sequence: target.sequence } : {}),
+            signal
+          })
           if (signal.aborted) {
             return 'aborted'
           }
