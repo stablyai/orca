@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { restoreHomeQueries } from './home-query-restore'
 
-// How long Feed's lists wait for the stored counts before drawing without them.
-const STORED_COUNTS_WAIT_MS = 400
+// How long Feed's lists wait for the stored counts before drawing without them: short enough to stay under
+// an opening stall; counts landing later ease Active open instead.
+const STORED_COUNTS_WAIT_MS = 100
 
 /** Restores the paired computers' stored Home rows; true once that settles, or after a short wait. */
 export function useHomeStoredCountsRestore(
