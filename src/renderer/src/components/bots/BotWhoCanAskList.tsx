@@ -132,6 +132,7 @@ export function BotWhoCanAskList({
     capped,
     keptOnlyMe,
     add,
+    addPicked,
     review,
     remove,
     keepOnlyMe,
@@ -162,12 +163,7 @@ export function BotWhoCanAskList({
       </PopoverTrigger>
       <PopoverContent align={compact ? 'end' : 'start'} className="w-80">
         {pickerOpen ? (
-          <BotWhoCanAskPicker
-            bot={bot}
-            service={service}
-            owner={owner}
-            onPicked={(picked) => void add(picked, addButtonRef.current)}
-          />
+          <BotWhoCanAskPicker bot={bot} service={service} owner={owner} onPicked={addPicked} />
         ) : null}
       </PopoverContent>
     </Popover>
@@ -216,6 +212,7 @@ export function BotWhoCanAskList({
       ) : null}
       <BotConnectorSection
         captionRef={captionRef}
+        captionTabIndex={-1}
         title={
           compact
             ? undefined

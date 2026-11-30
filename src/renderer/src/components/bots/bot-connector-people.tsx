@@ -13,23 +13,26 @@ const STACK_LIMIT = 3
 const memberName = (member: BotMember): string => member.name || member.id
 
 /** An open connector's small caption label, e.g. HOW TO ASK, with an optional count and action. */
-export function BotConnectorCaption(props: {
+export function BotConnectorCaption({
+  title,
+  count,
+  action,
+  ref,
+  tabIndex
+}: {
   title: string
   count?: number
   action?: React.ReactNode
-  captionRef?: React.Ref<HTMLParagraphElement>
+  ref?: React.Ref<HTMLParagraphElement>
+  tabIndex?: number
 }): React.JSX.Element {
   return (
     <div className="mb-0.5 flex h-6 items-center justify-between gap-2">
-      <p
-        ref={props.captionRef}
-        tabIndex={props.captionRef ? -1 : undefined}
-        className="text-2xs font-semibold text-muted-foreground"
-      >
-        {props.title}
-        {props.count === undefined ? null : <span className="ml-1 font-medium">{props.count}</span>}
+      <p ref={ref} tabIndex={tabIndex} className="text-2xs font-semibold text-muted-foreground">
+        {title}
+        {count === undefined ? null : <span className="ml-1 font-medium">{count}</span>}
       </p>
-      {props.action}
+      {action}
     </div>
   )
 }
@@ -38,27 +41,36 @@ export function BotConnectorCaption(props: {
  * One part of a connector's body: a caption, then its content; on the connector's own page the
  * content sits in a card. Elsewhere (a folding row, a setup dialog) it reads as before.
  */
-export function BotConnectorSection(props: {
+export function BotConnectorSection({
+  title,
+  count,
+  action,
+  captionRef,
+  captionTabIndex,
+  children
+}: {
   title?: string
   count?: number
   action?: React.ReactNode
   captionRef?: React.Ref<HTMLParagraphElement>
+  captionTabIndex?: number
   children: React.ReactNode
 }): React.JSX.Element {
   const paged = useBotConnectorPaged()
-  const caption = props.title ? (
+  const caption = title ? (
     <BotConnectorCaption
-      title={props.title}
-      count={props.count}
-      action={props.action}
-      captionRef={props.captionRef}
+      title={title}
+      count={count}
+      action={action}
+      ref={captionRef}
+      tabIndex={captionTabIndex}
     />
   ) : null
   if (!paged) {
     return (
       <>
         {caption}
-        {props.children}
+        {children}
       </>
     )
   }
@@ -67,7 +79,7 @@ export function BotConnectorSection(props: {
     <section className="mt-3.5 flex min-w-0 flex-col has-[>div:empty]:hidden">
       {caption}
       <div className="min-w-0 rounded-[10px] border border-border bg-card p-3 *:last:mb-0">
-        {props.children}
+        {children}
       </div>
     </section>
   )
