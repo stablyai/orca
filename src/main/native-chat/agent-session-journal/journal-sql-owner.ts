@@ -10,7 +10,6 @@ import type {
   JournalSqlTiming
 } from './journal-sql-protocol'
 import { JournalSqlWriterStallReport } from './journal-sql-writer-stall-report'
-import { JournalSqlWriteVolumeReport } from './journal-sql-write-volume-report'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { prepareJournalSqlRequest } from './journal-sql-ready-batch'
 import type { JournalWriterCommand } from './journal-writer-command'
@@ -46,7 +45,6 @@ export class JournalSqlOwner {
   private closed: Promise<void> | undefined
   onFault: (error: Error) => void = () => {}
   private readonly stalls = new JournalSqlWriterStallReport()
-  private readonly volume = new JournalSqlWriteVolumeReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
 
@@ -192,7 +190,6 @@ export class JournalSqlOwner {
   }
 
   private async finishClose(): Promise<void> {
-    this.volume.dispose()
     this.closing = true
     if (this.failure && !this.didExit) {
       try {
@@ -214,6 +211,8 @@ export class JournalSqlOwner {
       }
     }
     await this.exited.promise
+    // After the worker exited, so every acknowledgement it sent is in the last window.
+    this.stalls.dispose()
   }
 
   private receive(response: JournalSqlResponse): void {
@@ -228,9 +227,6 @@ export class JournalSqlOwner {
     if (pending && 'timing' in response) {
       const roundTripMs = performance.now() - pending.postedAt
       this.stalls.record(roundTripMs, response.timing)
-      if (response.timing) {
-        this.volume.record(response.timing)
-      }
       this.onTiming?.(roundTripMs, response.timing)
     }
     if (response.type === 'failed') {

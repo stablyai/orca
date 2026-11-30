@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { backup, BackupOptions, DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { hasNodeSqliteReaderApi } from './node-sqlite-reader-api'
-import { NodeSqliteStatement } from './node-sqlite-statement'
+import { NodeSqliteStatement, type SqliteWriteCounter } from './node-sqlite-statement'
 import type { SqliteStatement } from './sqlite-statement'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
@@ -77,6 +77,8 @@ class SyncDatabase {
   private lastPreparedStmt: SqliteStatement | undefined
   /** Names this database in main-thread stall reports. */
   private readonly label: string
+  /** Off until `countWrites()`; prepared statements share it, so turning it on covers them too. */
+  private readonly written: SqliteWriteCounter = { counting: false, rows: 0, bytes: 0 }
 
   constructor(path: SqlitePath, options: SyncDatabaseOptions = {}) {
     this.label = basename(String(path))
@@ -121,7 +123,12 @@ class SyncDatabase {
       this.lastPreparedStmt = cached
       return cached
     }
-    const statement = new NodeSqliteStatement(() => this.db.prepare(sql), this.label, sql)
+    const statement = new NodeSqliteStatement(
+      () => this.db.prepare(sql),
+      this.label,
+      sql,
+      this.written
+    )
     if (isStatementCacheable(sql)) {
       if (this.statementCache.size >= STATEMENT_CACHE_LIMIT) {
         const oldest = this.statementCache.keys().next().value
@@ -146,6 +153,12 @@ class SyncDatabase {
       return Object.values(row)[0]
     }
     return statement.all()
+  }
+
+  /** Running totals of rows changed and bytes bound by prepared-statement runs (not `exec`). */
+  countWrites(): Readonly<SqliteWriteCounter> {
+    this.written.counting = true
+    return this.written
   }
 
   get isTransaction(): boolean {

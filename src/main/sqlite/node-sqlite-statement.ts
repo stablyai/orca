@@ -6,6 +6,19 @@ import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 // SQLite retains bound text/blob values until rebinding or statement finalization.
 const LARGE_BINDING_BYTES = 64 * 1024
 
+/** Rows a database's statements changed and the text/blob bytes they bound, counted once turned on. */
+export type SqliteWriteCounter = { counting: boolean; rows: number; bytes: number }
+
+function bindingBytes(parameters: SqliteBindings): number {
+  let bytes = 0
+  for (let i = 0; i < parameters.length; i += 1) {
+    const value = parameters[i]
+    bytes +=
+      typeof value === 'string' ? value.length : ArrayBuffer.isView(value) ? value.byteLength : 0
+  }
+  return bytes
+}
+
 function hasLargeBinding(parameters: SqliteBindings): boolean {
   let bytes = 0
   for (let i = 0; i < parameters.length; i += 1) {
@@ -28,7 +41,8 @@ export class NodeSqliteStatement implements SqliteStatement {
     private readonly prepare: () => SqliteStatement,
     /** Database and SQL named in main-thread stall reports. */
     private readonly database = '',
-    private readonly sql = ''
+    private readonly sql = '',
+    private readonly written?: SqliteWriteCounter
   ) {
     this.statement = this.prepareStatement()
   }
@@ -74,7 +88,13 @@ export class NodeSqliteStatement implements SqliteStatement {
   run(...parameters: SqliteBindings): StatementResultingChanges {
     const call = enterSyncCall()
     try {
-      return this.integers.result(this.execution(parameters).run(...parameters))
+      const result = this.integers.result(this.execution(parameters).run(...parameters))
+      const written = this.written
+      if (written?.counting && Number(result.changes) > 0) {
+        written.rows += Number(result.changes)
+        written.bytes += bindingBytes(parameters)
+      }
+      return result
     } finally {
       exitSyncCall(call, this.database, this.sql)
     }

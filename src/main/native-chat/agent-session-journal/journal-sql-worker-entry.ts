@@ -54,6 +54,8 @@ if (
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
 let db: Database.Database | undefined
+/** Rows and bound bytes this writer's statements wrote, for per-operation write volume. */
+let written: { rows: number; bytes: number } | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
 let forks: JournalForkStages | undefined
@@ -78,6 +80,7 @@ async function open(): Promise<void> {
     }
     const opened = openJournalDomainDatabase(workerData.filename)
     db = opened.db
+    written = db.countWrites()
     try {
       destinationMain = legacyDestinationMain(workerData.filename)
     } catch {
@@ -188,8 +191,8 @@ async function drain(): Promise<void> {
           JSON.stringify(operation.destination) ===
             JSON.stringify(legacyDestinationIdentity(workerData.filename)))
     }
-    const framesBefore = checkpoint?.log ?? 0
-    const copiedBefore = checkpoint?.checkpointed ?? 0
+    const rowsBefore = written?.rows ?? 0
+    const bytesBefore = written?.bytes ?? 0
     let { responses, rolledBack } = await runWrites(context, batch, writes, urgent)
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
     const runMs = performance.now() - startedAt - gate.ms
@@ -202,9 +205,9 @@ async function drain(): Promise<void> {
       responses = []
     }
     const walFrames = checkpoint?.log ?? 0
-    // A restart (less of the log copied, or a shorter log) leaves only this drain's frames in it.
-    const restarted = (checkpoint?.checkpointed ?? 0) < copiedBefore || walFrames < framesBefore
-    const addedFrames = restarted ? walFrames : walFrames - framesBefore
+    // The drain's one transaction, shared by every write in its batch.
+    const rows = (written?.rows ?? 0) - rowsBefore
+    const bytes = (written?.bytes ?? 0) - bytesBefore
     // A transfer failure after COMMIT must surface as a lost acknowledgement, never a rollback.
     for (const [index, response] of responses.entries()) {
       const request = writes[index]!
@@ -215,7 +218,8 @@ async function drain(): Promise<void> {
           ...clock.timing(request, startedAt, gate.ms, runMs),
           batch: writes.length,
           walFrames,
-          addedFrames
+          rows,
+          bytes
         }
       })
     }

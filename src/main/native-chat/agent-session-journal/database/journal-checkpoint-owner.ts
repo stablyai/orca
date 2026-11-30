@@ -30,8 +30,7 @@ export class JournalCheckpointOwner {
   private closing = false
   /** WAL frames since the last reset; the writer reports it beside each commit. */
   log = 0
-  /** Frames of `log` copied into the database; a smaller value after a commit means the WAL restarted. */
-  checkpointed = 0
+  private checkpointed = 0
   private unknown = true
   private frames: ReturnType<Database.Database['prepare']> | undefined
   private readonly waiters = new JournalWalWaiters()

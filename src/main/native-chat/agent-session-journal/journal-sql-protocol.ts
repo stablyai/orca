@@ -28,8 +28,9 @@ export type JournalSqlTiming = {
   runMs: number
   batch: number
   walFrames: number
-  /** WAL frames the drain's transaction appended, shared by every write in its batch. */
-  addedFrames: number
+  /** Rows the drain's transaction changed and the text/blob bytes it bound, shared by its batch. */
+  rows: number
+  bytes: number
 }
 
 export type JournalSqlResponse =
