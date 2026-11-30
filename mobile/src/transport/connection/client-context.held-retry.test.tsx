@@ -38,6 +38,12 @@ vi.mock('./host-logical-client', () => ({
     onStateChange: () => () => {},
     notifyForeground: () => {},
     setHeld: (held) => reconnect.setHeld(held),
+    notifyDemand: () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller reads only getState and getActivePath
+      reconnect.handleDemand({
+        getState: () => 'disconnected',
+        getActivePath: () => 'lan'
+      } as never),
     close: () => {}
   })
 }))
@@ -56,10 +62,14 @@ function Screen() {
   return null
 }
 
-let renderer: ReactTestRenderer
-const mount = async (screen: boolean) => {
+let renderer: ReactTestRenderer | undefined
+const mount = async (screen: boolean, homeHolds = false) => {
   await act(async () => {
-    const tree = createElement(RpcClientProvider, null, screen ? createElement(Screen) : null)
+    const children = [
+      homeHolds && createElement(Screen, { key: 'home' }),
+      screen && createElement(Screen, { key: 'host' })
+    ]
+    const tree = createElement(RpcClientProvider, null, ...children)
     if (renderer) {
       renderer.update(tree)
     } else {
@@ -83,7 +93,8 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
-  act(() => renderer.unmount())
+  act(() => renderer?.unmount())
+  renderer = undefined
   vi.useRealTimers()
 })
 
@@ -112,4 +123,17 @@ it('stops dialing an offline host when its last screen releases it and redials a
     await vi.advanceTimersByTimeAsync(60_000)
   })
   expect(dials).toBeGreaterThan(released + 5)
+})
+
+it('redials at once when a screen opens a host Home keeps held in backoff', async () => {
+  await mount(false, true)
+  dialOfflineHost()
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+  }
+  const passive = dials
+  await mount(true, true)
+  expect(dials).toBe(passive + 1)
 })

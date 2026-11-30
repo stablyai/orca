@@ -31,6 +31,7 @@ export class MobileEndpointSupervisor {
   private replaceQueuedBehindRecovery = false
   private readonly nudgeRouter: MobileEndpointNudgeRouter
   private relayRotationPending = false
+  private lastDemandAt = Number.NEGATIVE_INFINITY
   private unsubscribeState: (() => void) | null = null
   private readonly hysteresis: MobileEndpointHysteresis
   private readonly relayReconnect: RelayReconnectController
@@ -211,6 +212,16 @@ export class MobileEndpointSupervisor {
   nudge = (reason: ForegroundNudgeReason): void => this.nudgeRouter.nudge(reason)
 
   setHeld = (held: boolean): void => this.relayReconnect.setHeld(held)
+
+  demand = (): void => {
+    const now = this.dependencies.now()
+    // Row-level hooks remount on scroll; one demand per base backoff keeps that from spinning dials.
+    if (!this.isActive() || now - this.lastDemandAt < 5_000) {
+      return
+    }
+    this.lastDemandAt = now
+    this.relayReconnect.handleDemand(this.logical)
+  }
 
   stop(): void {
     this.stopped = true

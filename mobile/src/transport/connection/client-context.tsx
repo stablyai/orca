@@ -143,6 +143,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       const existing = storeRef.current.get(hostId)
       if (existing) {
         holdEntry(existing, acquisitionCount)
+        existing.client.notifyDemand?.()
         return existing.client
       }
       pendingAcquisitionsRef.current.set(hostId, acquisitionCount)

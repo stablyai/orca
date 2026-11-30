@@ -26,22 +26,17 @@ export class RelayRetryTimer {
 
   remainingTickMs = (): number => Math.max(0, this.tickDueAt - this.dependencies.now())
 
-  // True when a new holder is owed the retry that was paused.
-  setHeld(held: boolean, gated: boolean): boolean {
+  setHeld(held: boolean, gated: boolean): void {
     if (held === this.held) {
-      return false
+      return
     }
     this.held = held
-    if (!held) {
-      if (!gated && this.timer && !this.tickArmed) {
-        this.clear()
-        this.pause()
-      }
-      return false
+    if (held) {
+      this.paused = false
+    } else if (!gated && this.timer && !this.tickArmed) {
+      this.clear()
+      this.pause()
     }
-    const owed = this.paused
-    this.paused = false
-    return owed
   }
 
   scheduleRetry(delay: number, fire: () => void): void {

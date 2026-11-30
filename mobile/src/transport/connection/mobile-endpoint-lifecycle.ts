@@ -33,6 +33,7 @@ import {
 type EndpointLifecycle = {
   setForeground(foreground: boolean): void
   setHeld?(held: boolean): void
+  demand?(): void
   nudge(reason: ForegroundNudgeReason): void
   stop(): void
 }
@@ -102,6 +103,9 @@ export function startMobileEndpointLifecycle(
         directEndpoints.cancel()
       }
       owner.setForeground(next)
+    },
+    demand() {
+      owner.demand?.()
     },
     setHeld(next) {
       held = next
