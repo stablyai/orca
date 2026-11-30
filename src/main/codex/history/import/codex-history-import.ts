@@ -34,6 +34,7 @@ export type CodexHistoryImportArgs = {
   storeHome: string
   ledgerPath: string
   ledgerStorage?: ImportLedgerStorage
+  signal?: AbortSignal
   indexPendingDir: string
   /** Names this run's staged copies, so a sweep leaves them alone. */
   runId: string
@@ -207,7 +208,7 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
         }
   ledger.sources[sourceKey] = source
   const seedOnly = source.seeding === true
-  const listing = await listDayFolders(args.importHome)
+  const listing = await listDayFolders(args.importHome, args.isCurrent)
   // Days under an unreadable year or month wait for a later pass.
   let unread = !listing.complete
   const knownNames = new Set(source.handled)

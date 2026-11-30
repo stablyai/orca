@@ -22,7 +22,9 @@ describe('WslCodexAccountHistoryLaunches', () => {
           close: () => {},
           write: async () => {},
           ready: Promise.resolve(true),
-          result: Promise.resolve(JSON.stringify({ result: 'imported' }))
+          result: Promise.resolve(
+            JSON.stringify({ result: args[0] === 'share' ? 'shared' : 'imported' })
+          )
         }
       },
       requireRunning: async () => {},
@@ -70,15 +72,19 @@ describe('WslCodexAccountHistoryLaunches', () => {
         return JSON.stringify({ result: 'shared', pendingDir: '/home/orca/.local/share/orca' })
       },
       runCancellableHelper: async (args) => {
-        signal = args.signal
-        await waiting
-        signal?.throwIfAborted()
+        if (args.helperArgs[0] === 'import') {
+          signal = args.signal
+          await waiting
+          signal?.throwIfAborted()
+        }
         helperArgs.push([...args.helperArgs])
         return {
           close: () => {},
           write: async () => {},
           ready: Promise.resolve(true),
-          result: Promise.resolve(JSON.stringify({ result: 'imported' }))
+          result: Promise.resolve(
+            JSON.stringify({ result: args.helperArgs[0] === 'unshare' ? 'unshared' : 'imported' })
+          )
         }
       },
       requireRunning: async () => {},

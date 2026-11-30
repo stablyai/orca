@@ -54,7 +54,7 @@ export async function copyConversationIntoStore(
     if (!args.isCurrent()) {
       return 'refused'
     }
-    if ((await stageImportRollout(copy.from, staged)) === 'source-changed') {
+    if ((await stageImportRollout(copy.from, staged, args.signal)) === 'source-changed') {
       return 'refused'
     }
     return await args.publish(() =>
@@ -69,6 +69,9 @@ export async function copyConversationIntoStore(
       })
     )
   } catch (error) {
+    if (args.signal?.aborted) {
+      return 'refused'
+    }
     console.warn(`[codex-history-import] Could not copy ${copy.from}:`, error)
     if (error instanceof RolloutSourceReadError) {
       return 'refused'

@@ -24,7 +24,7 @@ it('keeps handled names when a legacy source is replaced between checkpoints', a
         }
       })
     )
-    const ledger = new WslCodexHistoryImportLedger(root, legacyPath)
+    const ledger = await WslCodexHistoryImportLedger.open(root, legacyPath)
     try {
       const { sources } = await ledger.read(sourceKey)
       expect(sources[sourceKey].handled).toEqual([oldName])
@@ -42,7 +42,7 @@ it('keeps handled names when a legacy source is replaced between checkpoints', a
     } finally {
       ledger.close()
     }
-    const reopened = new WslCodexHistoryImportLedger(root, legacyPath)
+    const reopened = await WslCodexHistoryImportLedger.open(root, legacyPath)
     try {
       expect((await reopened.read(sourceKey)).sources[sourceKey]).toEqual({
         identity: '5:21',
@@ -51,6 +51,13 @@ it('keeps handled names when a legacy source is replaced between checkpoints', a
       })
     } finally {
       reopened.close()
+    }
+    await writeFile(join(root, 'import-progress.sqlite'), 'damaged SQLite data')
+    const recovered = await WslCodexHistoryImportLedger.open(root, legacyPath)
+    try {
+      expect(await recovered.read(sourceKey)).toEqual({ version: 1, sources: {}, recovered: true })
+    } finally {
+      recovered.close()
     }
   } finally {
     await rm(root, { recursive: true, force: true })

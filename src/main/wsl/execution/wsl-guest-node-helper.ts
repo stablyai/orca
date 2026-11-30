@@ -14,7 +14,8 @@ import { wrapWslCommandProcess } from './wsl-command-channel'
 export class WslGuestRunError extends Error {
   constructor(
     message: string,
-    readonly code: number | null
+    readonly code: number | null,
+    readonly timedOut = false
   ) {
     super(message)
   }
@@ -72,7 +73,8 @@ async function runGuest(args: HelperArgs, spec: WslSpec): Promise<string> {
   if (result.code !== 0 || result.timedOut) {
     throw new WslGuestRunError(
       `WSL ${args.distro}: ${describeWslProcessFailure(result)}`,
-      result.code
+      result.code,
+      result.timedOut
     )
   }
   return result.stdout.trim()
@@ -188,7 +190,11 @@ export async function runCancellableWslGuestNodeHelper(
   })
   const channel = wrapWslCommandProcess(child)
   const close = (): void => channel.close()
-  const timer = setTimeout(close, args.timeoutMs)
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    close()
+  }, args.timeoutMs)
   timer.unref()
   args.signal?.addEventListener('abort', close, { once: true })
   const max = args.maxOutputBytes ?? 256 * 1024
@@ -213,19 +219,21 @@ export async function runCancellableWslGuestNodeHelper(
   const result = new Promise<string>((resolve, reject) => {
     channel.on('error', reject)
     channel.once('close', (code: number | null) => {
-      if (code === 0) {
+      if (code === 0 && !timedOut) {
         resolve(Buffer.concat(stdout).toString('utf8').trim())
       } else {
-        if (!args.signal?.aborted) {
+        if (!args.signal?.aborted && !timedOut) {
           forgetFailedGuest(key, runtime, code)
         }
         const detail = describeWslProcessFailure({
           code,
           stdout: Buffer.concat(stdout).toString('utf8'),
           stderr: stderr.toString('utf8'),
-          timedOut: false
+          timedOut
         })
-        reject(new WslGuestRunError(`WSL ${args.distro}: ${args.helperLabel}: ${detail}`, code))
+        reject(
+          new WslGuestRunError(`WSL ${args.distro}: ${args.helperLabel}: ${detail}`, code, timedOut)
+        )
       }
     })
   }).finally(() => {

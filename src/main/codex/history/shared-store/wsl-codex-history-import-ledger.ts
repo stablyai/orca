@@ -1,5 +1,9 @@
+import { randomUUID } from 'node:crypto'
+import { access, rename, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
 import {
   readImportLedger,
   type ImportLedger,
@@ -18,25 +22,46 @@ const SCHEMA = `
 
 /** Stores the changed rows at each checkpoint while keeping the guest's handled names durable. */
 export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
-  private readonly db: DatabaseSync
-
-  constructor(
-    stateDir: string,
+  private constructor(
+    private db: DatabaseSync,
+    private readonly path: string,
     private readonly legacyPath: string
-  ) {
-    this.db = new DatabaseSync(join(stateDir, 'import-progress.sqlite'))
-    try {
-      this.db.exec(SCHEMA)
-    } catch (error) {
-      this.db.close()
-      throw error
-    }
+  ) {}
+
+  static async open(stateDir: string, legacyPath: string): Promise<WslCodexHistoryImportLedger> {
+    const path = join(stateDir, 'import-progress.sqlite')
+    return new WslCodexHistoryImportLedger(await openProgressDatabase(path), path, legacyPath)
   }
 
   async read(sourceKey: string): Promise<ImportLedger> {
+    try {
+      return await this.readSource(sourceKey)
+    } catch (error) {
+      if (!isSqliteCorruption(error)) {
+        throw error
+      }
+      this.db.close()
+      await quarantineProgressDatabase(this.path)
+      this.db = await openProgressDatabase(this.path)
+      return this.readSource(sourceKey)
+    }
+  }
+
+  private async readSource(sourceKey: string): Promise<ImportLedger> {
     const state = this.db.prepare('SELECT recovered FROM state WHERE id = 1').get()
     if (!state) {
-      const legacy = await readImportLedger(this.legacyPath)
+      const initialized = await access(`${this.path}.initialized`).then(
+        () => true,
+        (error: unknown) => {
+          if (isDefinitiveAbsence(error)) {
+            return false
+          }
+          throw error
+        }
+      )
+      const legacy: ImportLedger = initialized
+        ? { version: 1, sources: {}, recovered: true }
+        : await readImportLedger(this.legacyPath)
       this.transaction(() => {
         for (const [sourceKey, source] of Object.entries(legacy.sources)) {
           this.writeChanges({
@@ -49,6 +74,7 @@ export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
         }
         this.db.prepare('INSERT INTO state VALUES (1, ?)').run(legacy.recovered ? 1 : 0)
       })
+      await writeFile(`${this.path}.initialized`, '')
       return legacy
     }
     const ledger: ImportLedger = {
@@ -91,7 +117,9 @@ export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
   }
 
   close(): void {
-    this.db.close()
+    if (this.db.isOpen) {
+      this.db.close()
+    }
   }
 
   private writeChanges({
@@ -126,5 +154,40 @@ export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
       this.db.exec('ROLLBACK')
       throw error
     }
+  }
+}
+
+async function openProgressDatabase(path: string): Promise<DatabaseSync> {
+  const open = (): DatabaseSync => {
+    const db = new DatabaseSync(path)
+    try {
+      db.exec(SCHEMA)
+      return db
+    } catch (error) {
+      db.close()
+      throw error
+    }
+  }
+  try {
+    return open()
+  } catch (error) {
+    if (!isSqliteCorruption(error)) {
+      throw error
+    }
+    await quarantineProgressDatabase(path)
+    return open()
+  }
+}
+
+async function quarantineProgressDatabase(path: string): Promise<void> {
+  // Do not reuse an older JSON snapshot after losing newer records of deleted conversations.
+  await writeFile(`${path}.initialized`, '')
+  const damaged = `${path}.corrupt-${randomUUID()}`
+  for (const suffix of ['-journal', '-wal', '-shm', '']) {
+    await rename(`${path}${suffix}`, `${damaged}${suffix}`).catch((error: unknown) => {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+    })
   }
 }

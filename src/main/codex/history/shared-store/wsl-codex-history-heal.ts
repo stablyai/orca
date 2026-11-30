@@ -11,7 +11,7 @@ import {
   type WslHistoryStore
 } from './wsl-codex-history-guest'
 
-type HealBatch = { channel: WslGuestHelperChannel; signal: AbortSignal }
+type HealBatch = { channel: WslGuestHelperChannel; signal: AbortSignal; holdsLock: () => boolean }
 
 async function withGuestHealBatch(
   target: WslHistoryStore,
@@ -30,6 +30,7 @@ async function withGuestHealBatch(
   stop.addEventListener('abort', abortOpening, { once: true })
   let control = ''
   let closing = false
+  let exited = false
   let channel: WslGuestHelperChannel | undefined
   try {
     channel = await dependencies.runCancellableHelper({
@@ -45,6 +46,7 @@ async function withGuestHealBatch(
       }
     })
     const onExit = (): void => {
+      exited = true
       if (!closing) {
         owner.abort()
       }
@@ -54,7 +56,7 @@ async function withGuestHealBatch(
       return 'stopped'
     }
     stop.removeEventListener('abort', abortOpening)
-    const outcome = await run({ channel, signal })
+    const outcome = await run({ channel, signal, holdsLock: () => !exited })
     closing = true
     channel.close()
     await channel.result
@@ -93,7 +95,7 @@ export async function healWslCodexHistory(
       }
     })
   const writeMarkers = async (current: HealBatch, names: readonly string[]): Promise<void> => {
-    if (!current.signal.aborted) {
+    if (current.holdsLock()) {
       await current.channel.write(`${JSON.stringify(names)}\n`).catch((error: unknown) => {
         controller.abort(error)
       })

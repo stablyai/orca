@@ -44,6 +44,7 @@ type DistroHistoryWork = {
   importing?: { target: WslCodexHistoryImportTarget; controller: AbortController }
   imported?: { sourceHome: string; at: number }
   healing?: AbortController
+  passing?: AbortController
 }
 
 /** A launch's account pass takes priority. Copying and indexing stay off the launch path. */
@@ -118,6 +119,7 @@ export class WslCodexAccountHistoryLaunches {
       }
       if (!isCurrent) {
         work.healing?.abort()
+        work.passing?.abort()
       }
     }
   }
@@ -143,15 +145,19 @@ export class WslCodexAccountHistoryLaunches {
     this.settled.delete(key)
     work.importing?.controller.abort()
     work.healing?.abort()
+    const controller = new AbortController()
+    work.passing = controller
     try {
-      const stdout = await this.dependencies.runHelper(
-        historyGuestArgs(
+      const channel = await this.dependencies.runCancellableHelper({
+        ...historyGuestArgs(
           target,
           this.dependencies,
           target.shared ? 'share' : 'unshare',
           target.accountHome
-        )
-      )
+        ),
+        signal: controller.signal
+      })
+      const stdout = await channel.result
       const output = parseHistoryGuestOutput(stdout)
       if (output?.result === (target.shared ? 'shared' : 'unshared')) {
         this.settled.set(key, target.shared)
@@ -163,12 +169,17 @@ export class WslCodexAccountHistoryLaunches {
     } catch (error) {
       work.recover = true
       // A competing migration must not leave the launch in the opposite sharing mode.
-      if (error instanceof WslGuestRunError && error.code === PUBLICATION_BUSY_EXIT_CODE) {
+      if (
+        error instanceof WslGuestRunError &&
+        (error.timedOut || error.code === PUBLICATION_BUSY_EXIT_CODE)
+      ) {
         throw new Error('Codex history is busy in this WSL distro. Try launching again.', {
           cause: error
         })
       }
       console.warn('[codex-account-history] WSL account history pass failed:', error)
+    } finally {
+      delete work.passing
     }
   }
 
@@ -203,7 +214,7 @@ export class WslCodexAccountHistoryLaunches {
         for (const name of output?.pending ?? []) {
           work.pending.add(name)
         }
-        if (output && !controller.signal.aborted) {
+        if (!controller.signal.aborted) {
           work.allowHeal = true
         }
         if (output?.result === 'imported' && !controller.signal.aborted) {
@@ -213,6 +224,7 @@ export class WslCodexAccountHistoryLaunches {
       .catch((error: unknown) => {
         work.recover = true
         if (!controller.signal.aborted) {
+          work.allowHeal = true
           console.warn('[codex-account-history] Importing WSL Codex history failed:', error)
         }
       })

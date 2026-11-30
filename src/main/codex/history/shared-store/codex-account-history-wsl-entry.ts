@@ -1,6 +1,5 @@
 import { mkdir, rm } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
-import { finished } from 'node:stream/promises'
 import { setImmediate as nextIoTurn } from 'node:timers/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -12,6 +11,7 @@ import {
 import { importCodexHistory } from '../import/codex-history-import'
 import { CodexHistoryGuestLock } from './codex-history-guest-lock'
 import { WslCodexHistoryImportLedger } from './wsl-codex-history-import-ledger'
+import { watchWslHistoryOwner } from './wsl-codex-history-owner'
 
 const ORCA_STATE = join(homedir(), '.local', 'share', 'orca')
 const IMPORT_STATE = join(ORCA_STATE, 'codex-account-history')
@@ -75,17 +75,36 @@ async function runPublicationPass(
   publication: CodexHistoryGuestLock,
   mode: string | undefined,
   home: string,
-  storeHome: string
+  storeHome: string,
+  signal: AbortSignal | undefined
 ): Promise<void | null> {
   if (mode !== 'share' && mode !== 'unshare') {
     return publication.run(() => runMetadataPass(mode, home, storeHome))
   }
   const foreground = new CodexHistoryGuestLock(
     join(IMPORT_STATE, 'foreground.sqlite'),
-    FOREGROUND_WAIT_MS
+    FOREGROUND_CHECK_MS
   )
+  const expiresAt = Date.now() + FOREGROUND_WAIT_MS
   try {
-    return await foreground.run(() => publication.run(() => runMetadataPass(mode, home, storeHome)))
+    do {
+      const result = await foreground.run(async () => {
+        const applied = await publication.run(async () => {
+          await nextIoTurn()
+          if (signal?.aborted) {
+            return false
+          }
+          await runMetadataPass(mode, home, storeHome)
+          return true
+        })
+        return applied ?? false
+      })
+      if (result !== null) {
+        return result ? undefined : null
+      }
+      await nextIoTurn()
+    } while (!signal?.aborted && Date.now() < expiresAt)
+    return null
   } finally {
     foreground.close()
   }
@@ -97,11 +116,8 @@ async function main(): Promise<void> {
   if (!home.startsWith('/') || !storeHome.startsWith('/')) {
     throw new Error('Codex account history needs absolute Linux homes')
   }
-  const ended =
-    mode === 'import' ? finished(process.stdin, { cleanup: true }).catch(() => {}) : null
-  if (ended) {
-    process.stdin.resume()
-  }
+  const owner =
+    mode === 'import' || mode === 'share' || mode === 'unshare' ? watchWslHistoryOwner() : null
   try {
     await mkdir(IMPORT_STATE, { recursive: true })
     const publication = new CodexHistoryGuestLock(
@@ -109,10 +125,10 @@ async function main(): Promise<void> {
       mode === 'heal' || mode === 'pending' ? 0 : PUBLICATION_WAIT_MS
     )
     try {
-      if (mode === 'import' && ended) {
-        await importSource(home, storeHome, publication, ended)
+      if (mode === 'import' && owner) {
+        await importSource(home, storeHome, publication, owner.signal)
       } else {
-        const result = await runPublicationPass(publication, mode, home, storeHome)
+        const result = await runPublicationPass(publication, mode, home, storeHome, owner?.signal)
         if (result === null) {
           process.exitCode = 75
         }
@@ -121,9 +137,7 @@ async function main(): Promise<void> {
       publication.close()
     }
   } finally {
-    if (ended) {
-      process.stdin.destroy()
-    }
+    owner?.release()
   }
 }
 
@@ -169,12 +183,10 @@ async function importSource(
   sourceHome: string,
   storeHome: string,
   publication: CodexHistoryGuestLock,
-  ended: Promise<void>
+  owner: AbortSignal
 ): Promise<void> {
-  let cancelled = process.stdin.readableEnded || process.stdin.destroyed
-  void ended.then(() => {
-    cancelled = true
-  })
+  const contention = new AbortController()
+  const signal = AbortSignal.any([owner, contention.signal])
   const importLock = new CodexHistoryGuestLock(join(IMPORT_STATE, 'import.sqlite'))
   try {
     const copied = await importLock.run(async () => {
@@ -186,19 +198,20 @@ async function importSource(
         // Give an active heal one chance to yield before opening the source.
         const available = await withPublication(async () => true)
         await nextIoTurn()
-        if (available === null || cancelled) {
+        if (available === null || signal.aborted) {
           return null
         }
-        const ledgerStorage = new WslCodexHistoryImportLedger(IMPORT_STATE, ledgerPath)
+        const ledgerStorage = await WslCodexHistoryImportLedger.open(IMPORT_STATE, ledgerPath)
         try {
           return await importCodexHistory({
             importHome: sourceHome,
             storeHome,
             ledgerPath,
             ledgerStorage,
+            signal,
             indexPendingDir: PENDING_DIR,
             runId: `wsl${process.pid}`,
-            isCurrent: () => !cancelled,
+            isCurrent: () => !signal.aborted,
             waitForLaunches: async () => {},
             publish: async (job) => {
               const result = await withPublication(async () => {
@@ -207,7 +220,7 @@ async function importSource(
                 return job()
               })
               if (result === null) {
-                cancelled = true
+                contention.abort()
                 return 'refused'
               }
               return result
@@ -220,7 +233,9 @@ async function importSource(
         foreground.close()
       }
     })
-    await publication.run(() => printResult(copied === null || cancelled ? 'stopped' : 'imported'))
+    await publication.run(() =>
+      printResult(copied === null || signal.aborted ? 'stopped' : 'imported')
+    )
   } finally {
     importLock.close()
   }
