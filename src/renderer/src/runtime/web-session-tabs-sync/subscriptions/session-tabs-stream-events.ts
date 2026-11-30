@@ -40,3 +40,14 @@ export function noteSessionTabsStreamFrame(
     listener({ environmentId, worktreeId, tabIds })
   }
 }
+
+export function warnSessionTabsSubscribeFailed(error: unknown): void {
+  console.warn(
+    '[web-session-tabs-sync] failed to subscribe:',
+    error instanceof Error ? error.message : String(error)
+  )
+}
+
+export function warnSessionTabsUnsubscribeFailed(error: unknown): void {
+  console.warn('[web-session-tabs-sync] failed to unsubscribe:', error)
+}
