@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native'
+import { Platform, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import {
   duoRailFreeBand,
@@ -58,7 +58,8 @@ function useRailFrames(
   chatVisible: boolean,
   keyboardInset: number,
   composerTop: number | null,
-  actions: JumpActions | null
+  actions: JumpActions | null,
+  hideFreeBand: boolean
 ): DuoRailJumpFrames | null {
   const expanded = useDuoChatExpanded()
   const { width, height } = useWindowDimensions()
@@ -85,7 +86,7 @@ function useRailFrames(
   const visibleJumpButtons = frames !== null && actions?.showJumpToTail ? 1 : 0
   // Without the status occlusions (a folded Duo that reports no fold division) the page draws no
   // rail Back or arrows, so it frees everything above the composer; the shell places the top itself.
-  const band =
+  const openBand =
     chatVisible && !expanded && !(keyboardInset > 0) && composerTop !== null
       ? strip !== null
         ? duoRailFreeBand({
@@ -101,6 +102,8 @@ function useRailFrames(
           ? { top: 0, bottom: composerTop - spacing.sm }
           : null
       : null
+  // Native rings paint above the webview, so an undocked sidebar cannot cover them.
+  const band = hideFreeBand ? null : openBand
   const [owner] = useState(() => Symbol('duo-rail-free-band'))
   useEffect(() => {
     publishDuoRailFreeBand(owner, band)
@@ -119,10 +122,12 @@ function useRailFrames(
 export function DuoRailJumpHost({
   chatVisible,
   keyboardInset,
+  hideFreeBand = false,
   children
 }: {
   chatVisible: boolean
   keyboardInset: number
+  hideFreeBand?: boolean
   children: ReactNode
 }) {
   const [composerTop, setComposerTop] = useState<number | null>(null)
@@ -135,7 +140,7 @@ export function DuoRailJumpHost({
       return prev !== null && Math.abs(prev - top) < 0.5 ? prev : top
     })
   }, [])
-  const frames = useRailFrames(chatVisible, keyboardInset, composerTop, actions)
+  const frames = useRailFrames(chatVisible, keyboardInset, composerTop, actions, hideFreeBand)
   const register = useCallback((next: JumpActions | null) => {
     setActions((prev) => (sameActions(prev, next) ? prev : next))
   }, [])
@@ -202,13 +207,20 @@ export function DuoRailJumpOverlay() {
   const ref = useRef<HostInstance>(null)
   const [origin, setOrigin] = useState({ x: 0, y: 0 })
   const measure = useCallback(() => {
-    ref.current?.measureInWindow((x, y, w, h) => {
+    const overlay = ref.current
+    const rememberOrigin = (x: number, y: number, w: number, h: number) => {
       if (w > 0 && h > 0) {
         setOrigin((prev) =>
           Math.abs(prev.x - x) < 0.5 && Math.abs(prev.y - y) < 0.5 ? prev : { x, y }
         )
       }
-    })
+    }
+    if (Platform.OS === 'web') {
+      // React Native Web's page coordinates from measure exclude the host stack's slide transform.
+      overlay?.measure((_left, _top, w, h, x, y) => rememberOrigin(x, y, w, h))
+    } else {
+      overlay?.measureInWindow(rememberOrigin)
+    }
   }, [])
   useEffect(() => {
     measure()
@@ -250,7 +262,8 @@ export function MobileNativeChatJumpControls(props: JumpActions & { canvasFades?
     return () => ctx?.register(null)
   }, [ctx?.register, props.showJumpToTail, props.onJumpToTail])
   if (ctx?.frames != null) {
-    return null
+    // The rail draws the button. The transcript still owns its edge fades.
+    return props.canvasFades ? <MobileNativeChatFloatingControls {...props} fadesOnly /> : null
   }
   return <MobileNativeChatFloatingControls {...props} />
 }

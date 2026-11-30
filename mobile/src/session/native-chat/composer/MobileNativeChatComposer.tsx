@@ -49,7 +49,7 @@ import {
 } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatQuoteTab } from './quotes/MobileNativeChatQuoteTab'
-import { composerCornerStyles, MobileNativeChatWidthToggle } from './MobileNativeChatWidthToggle'
+import { composerCornerStyles } from './MobileNativeChatWidthToggle'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -109,7 +109,7 @@ export function MobileNativeChatComposer({
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const styles = composerCornerStyles(useThemedStyles(stylesSheet), fitScreenCorners)
-  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: null }
+  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: widthToggle }
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
@@ -367,7 +367,6 @@ export function MobileNativeChatComposer({
                   />
                 )}
               </MobileNativeChatDictationLeading>
-              {widthToggle ? <MobileNativeChatWidthToggle {...widthToggle} /> : null}
               {editSession ? mic : null}
               {editSession ? (
                 <MobileNativeChatEditActions

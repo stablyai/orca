@@ -28,15 +28,17 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalFontStyle',
   'orca:terminalAutocompleteEnabled',
   'orca:terminalLinkOpenMode',
+  /** Whether every Duo chat runs across the status column. */
   'orca:duoChatExpanded',
   /** Chat text size, font and spacing, so an open chat follows Settings too. */
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
-  /** Which window the composer meter and the side-rail rings show, so an open chat follows. */
+  /** The composer meter's window and display, so an open chat follows Settings. */
   'orca:composerUsageWindow',
-  /** Whether that meter shows percent used or percent left. */
-  'orca:composerUsageDisplay'
+  'orca:composerUsageDisplay',
+  /** Green and yellow over-pace cutoffs, so an open chat follows Settings. */
+  'orca:usagePaceColorThresholds'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
