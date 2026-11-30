@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native'
+import { Platform, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native'
 import type { DuoRailControlFrame, DuoRailJumpFrames } from '../layout/duo-status-row'
 import { useReservedRegions } from '../layout/reserved-regions'
 import { getSideRailStrip } from '../layout/side-rail-strip'
@@ -153,13 +153,20 @@ export function DuoRailJumpOverlay() {
   const ref = useRef<HostInstance>(null)
   const [origin, setOrigin] = useState({ x: 0, y: 0 })
   const measure = useCallback(() => {
-    ref.current?.measureInWindow((x, y, w, h) => {
+    const overlay = ref.current
+    const rememberOrigin = (x: number, y: number, w: number, h: number) => {
       if (w > 0 && h > 0) {
         setOrigin((prev) =>
           Math.abs(prev.x - x) < 0.5 && Math.abs(prev.y - y) < 0.5 ? prev : { x, y }
         )
       }
-    })
+    }
+    if (Platform.OS === 'web') {
+      // React Native Web's page coordinates from measure exclude the host stack's slide transform.
+      overlay?.measure((_left, _top, w, h, x, y) => rememberOrigin(x, y, w, h))
+    } else {
+      overlay?.measureInWindow(rememberOrigin)
+    }
   }, [])
   useEffect(() => {
     measure()
