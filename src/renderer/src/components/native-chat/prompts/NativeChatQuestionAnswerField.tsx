@@ -42,6 +42,13 @@ export function NativeChatQuestionAnswerField({
   const ownRef = useRef<HTMLTextAreaElement>(null)
   const fieldRef = inputRef ?? ownRef
   const dictation = useNativeChatDictation(fieldRef, disabled)
+  // Dictating is typing here: it cancels a pending auto-advance like a click in the field. A live
+  // recording keeps its mic while the card sends, and must not change the picked answer then.
+  const chooseForDictation = (): void => {
+    if (!disabled) {
+      onPointerChoose()
+    }
+  }
   return (
     <div
       className={cn(
@@ -116,13 +123,12 @@ export function NativeChatQuestionAnswerField({
           disabled={dictation.dictationDisabled}
           isDictating={dictation.isDictating}
           isHoldMode={dictation.isDictationHoldMode}
-          // Dictating is typing here: it cancels a pending auto-advance like a click in the field.
           onToggle={() => {
-            onPointerChoose()
+            chooseForDictation()
             dictation.toggleDictation()
           }}
           onHoldStart={() => {
-            onPointerChoose()
+            chooseForDictation()
             dictation.startHoldDictation()
           }}
           onHoldEnd={dictation.stopHoldDictation}
