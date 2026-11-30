@@ -84,26 +84,29 @@ export async function stopClaudeBackgroundTasks(
   let cancelled = false
   // Continue after individual failures; a timeout aborts to avoid one deadline per task.
   let failure: { error: unknown } | undefined
-  for (const taskId of taskIds) {
-    // Ended before any await: a stopped command's transcript adds nothing more.
-    session.translator?.forkedCommands?.revoke(taskId)
-  }
-  for (const taskId of taskIds) {
-    if (!(await isCurrent())) {
-      break
-    }
-    try {
-      await session.connection.stopTask(taskId, { timeoutMs })
-      cancelled = true
-      acknowledge({ taskId })
-    } catch (error) {
-      if (error instanceof ClaudeControlRequestTimeoutError) {
-        throw error
+  // Nothing from a forked command's transcript lands while its stop is decided; a sent stop ends it.
+  const release = session.translator?.forkedCommands?.hold()
+  try {
+    for (const taskId of taskIds) {
+      if (!(await isCurrent())) {
+        break
       }
-      if (!(error instanceof ClaudeControlRequestError)) {
-        failure ??= { error }
+      session.translator?.forkedCommands?.revoke(taskId)
+      try {
+        await session.connection.stopTask(taskId, { timeoutMs })
+        cancelled = true
+        acknowledge({ taskId })
+      } catch (error) {
+        if (error instanceof ClaudeControlRequestTimeoutError) {
+          throw error
+        }
+        if (!(error instanceof ClaudeControlRequestError)) {
+          failure ??= { error }
+        }
       }
     }
+  } finally {
+    release?.()
   }
   if (failure) {
     throw failure.error
