@@ -241,7 +241,7 @@ function knownActivity(projection: WorkerProjection | null | undefined): string 
 }
 
 /** A live working worker whose model has sent nothing past the model-wait limit. */
-function modelWaitText(projection: WorkerProjection | null | undefined): string | undefined {
+export function modelWaitText(projection: WorkerProjection | null | undefined): string | undefined {
   const wait = projection?.liveness.verdict === 'live' ? projection.stage.modelWait : undefined
   if (!wait) {
     return undefined

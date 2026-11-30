@@ -35,6 +35,7 @@ export function projectWorkerFleet(args: {
   limit: number
   now: number
   completeProjection?: boolean
+  includeModelWait?: boolean
   observeSession?: Parameters<typeof projectOrchestrationFleet>[0]['observeSession']
 }) {
   const workers: FleetDurableWorker[] = args.rows.map((row) => {
@@ -72,13 +73,14 @@ export function projectWorkerFleet(args: {
     }
   })
   const durable = new Map(workers.map((worker) => [worker.dispatchId, worker]))
+  const modelWaitFor = args.includeModelWait ? readWorkerModelWaitStall : undefined
   if (!args.completeProjection) {
     const fleet = {
       ...projectOrchestrationFleet({
         workers,
         statuses: args.statuses,
         observeSession: args.observeSession,
-        modelWaitFor: readWorkerModelWaitStall,
+        modelWaitFor,
         limit: args.limit,
         now: args.now
       }),
@@ -94,7 +96,7 @@ export function projectWorkerFleet(args: {
         workers: workers.slice(offset, offset + ORCHESTRATION_FLEET_PAGE_MAX),
         statuses: args.statuses,
         observeSession: args.observeSession,
-        modelWaitFor: readWorkerModelWaitStall,
+        modelWaitFor,
         limit: ORCHESTRATION_FLEET_PAGE_MAX,
         now: args.now
       }).workers
@@ -112,7 +114,12 @@ export function projectWorkerFleet(args: {
 export async function projectWorkerListFleet(
   runtime: OrcaRuntimeService,
   rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>,
-  options: { limit: number; completeProjection?: boolean; includeRemote?: boolean }
+  options: {
+    limit: number
+    completeProjection?: boolean
+    includeRemote?: boolean
+    includeModelWait?: boolean
+  }
 ) {
   const db = runtime.getOrchestrationDb()
   const now = Date.now()
@@ -128,6 +135,7 @@ export async function projectWorkerListFleet(
     limit: options.limit,
     now,
     completeProjection: options.completeProjection,
+    includeModelWait: options.includeModelWait,
     observeSession: withSleptAgentWorkers(
       createSessionWorkerLivenessReader(db, statuses, undefined, {
         includeResumeGuidance: true

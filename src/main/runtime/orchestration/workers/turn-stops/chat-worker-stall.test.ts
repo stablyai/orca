@@ -12,7 +12,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
-import { readWorkerModelWaitStall } from './worker-model-wait-stalls'
+import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
 
 const SESSION = testOrcaSessionId('3e9a6c21-4b7d-4f58-8a02-6d1c9e4b7f13')
 const MINUTE = 60_000
@@ -90,10 +90,13 @@ it('shows the stall in worker status only while the silence lasts', async () => 
   await worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
 
-  // A new silence is a new stall; the turn ending clears it.
+  // A new silence is a new stall; the turn ending clears it immediately without a read.
+  const beforeSecond = workerModelWaitStallCount()
   await vi.advanceTimersByTimeAsync(11 * MINUTE)
+  expect(workerModelWaitStallCount()).toBe(beforeSecond + 1)
   expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
   watch.observe(SESSION, 'idle')
+  expect(workerModelWaitStallCount()).toBe(beforeSecond)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
   watch.dispose()
   worker.db.close()

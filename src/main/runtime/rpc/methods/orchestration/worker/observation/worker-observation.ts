@@ -177,7 +177,7 @@ export async function showContextOnlyWorker(
   return {
     dispatch: exposeDispatchContext(dispatch),
     worker: exposeContextOnlyWorker(dispatch),
-    projection: projectFleetWorker(runtime, db, dispatch.id),
+    projection: projectFleetWorker(runtime, db, dispatch.id, { includeModelWait: true }),
     terminal: observation.exact ? observation.terminal : null,
     observation: exposeObservation(observation),
     terminalResource: null
@@ -207,7 +207,8 @@ export function exposeWorker(worker: WorkerDispatchRow) {
 export function projectFleetWorkerPage(
   runtime: WorkerTerminalReleaseRuntime,
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options?: { includeModelWait?: boolean }
 ): ReturnType<typeof projectWorkerFleet> | null {
   const rows = db.listWorkerTerminalResources({ dispatchIds: [dispatchId], limit: 1 })
   if (rows.length === 0) {
@@ -221,6 +222,7 @@ export function projectFleetWorkerPage(
     statuses,
     limit: 1,
     now,
+    includeModelWait: options?.includeModelWait,
     observeSession: createSessionWorkerLivenessReader(db, statuses, undefined, {
       includeResumeGuidance: true
     })
@@ -230,9 +232,10 @@ export function projectFleetWorkerPage(
 export function projectFleetWorker(
   runtime: WorkerTerminalReleaseRuntime,
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options?: { includeModelWait?: boolean }
 ): OrchestrationFleetWorker | null {
-  return projectFleetWorkerPage(runtime, db, dispatchId)?.workers[0] ?? null
+  return projectFleetWorkerPage(runtime, db, dispatchId, options)?.workers[0] ?? null
 }
 
 export function exposeFederatedWorkerObservation(

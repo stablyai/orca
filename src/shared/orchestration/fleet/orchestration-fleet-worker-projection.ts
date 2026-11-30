@@ -185,7 +185,7 @@ export function projectOrchestrationFleetWorker(
   hookEvidence: FleetAgentStatusEvidence | undefined,
   now: number,
   session?: FleetSessionObservation,
-  modelWait?: FleetModelWait
+  modelWaitFor?: (dispatchId: string) => FleetModelWait | undefined
 ): OrchestrationFleetWorker {
   const liveness = projectLiveness(worker, hookEvidence, now, session)
   // A live session's own status row dates its last activity; its age never makes the worker stale.
@@ -193,6 +193,8 @@ export function projectOrchestrationFleetWorker(
   const fresh = liveness.verdict === 'live' && Boolean(evidence)
   const activity = evidence?.activity
   const stageActivity = fresh && activity ? activity.state : 'unknown'
+  // Only a working turn can be waiting on its model; skip the lookup for any other state.
+  const modelWait = stageActivity === 'working' ? modelWaitFor?.(worker.dispatchId) : undefined
   const workspaceId =
     activity?.worktreeId ?? worker.worktreeId ?? worker.resource?.worktreeId ?? null
   const outcome = resolveFleetWorkerOutcome({
@@ -228,7 +230,7 @@ export function projectOrchestrationFleetWorker(
         ? { backgroundWait: activity.backgroundWait }
         : {}),
       // Only a working turn can be waiting on its model; any other state is newer than the stall.
-      ...(modelWait && stageActivity === 'working' ? { modelWait } : {})
+      ...(modelWait ? { modelWait } : {})
     },
     outcome,
     liveness,

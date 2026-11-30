@@ -201,7 +201,7 @@ export function projectOrchestrationFleet(args: {
       statusForFleetWorker(worker, statusIndex),
       now,
       args.observeSession?.(worker),
-      args.modelWaitFor?.(worker.dispatchId)
+      args.modelWaitFor
     )
   )
   const hasMore = start + workers.length < args.workers.length
