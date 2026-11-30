@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 
 /** SQLite holds the guest's kernel file lock until rollback or process death. */
 export class CodexHistoryGuestLock {
@@ -12,8 +13,7 @@ export class CodexHistoryGuestLock {
     try {
       this.connection.exec('BEGIN IMMEDIATE')
     } catch (error) {
-      const code = (error as { errcode?: number }).errcode
-      if (code === 5 || code === 6) {
+      if (isTransientSqliteContention(error)) {
         return null
       }
       throw error

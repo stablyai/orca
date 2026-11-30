@@ -1,6 +1,7 @@
-import { mkdir, rm } from 'node:fs/promises'
+import { watch } from 'node:fs'
+import { mkdir, rm, utimes } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
-import { setImmediate as nextIoTurn } from 'node:timers/promises'
+import { setImmediate as nextIoTurn, setTimeout as delay } from 'node:timers/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import {
@@ -15,11 +16,42 @@ import { watchWslHistoryOwner } from './wsl-codex-history-owner'
 
 const ORCA_STATE = join(homedir(), '.local', 'share', 'orca')
 const IMPORT_STATE = join(ORCA_STATE, 'codex-account-history')
+const FOREGROUND_DB = join(IMPORT_STATE, 'foreground.sqlite')
 const PENDING_DIR = join(ORCA_STATE, 'codex-index-pending')
 const PUBLICATION_WAIT_MS = 2_000
 // Concurrent account transitions share the launch helper's existing ten-minute budget.
 const FOREGROUND_WAIT_MS = 9 * 60_000
-const FOREGROUND_CHECK_MS = 100
+const FOREGROUND_LOCK_WAIT_MS = 100
+
+async function runPriorityPublication<T>(
+  publication: CodexHistoryGuestLock,
+  signal: AbortSignal,
+  job: () => Promise<T>
+): Promise<T | null> {
+  const run = () =>
+    publication.run(async () => {
+      // Give queued EOF a chance to revoke publication after any lock wait.
+      await nextIoTurn()
+      signal.throwIfAborted()
+      return job()
+    })
+  const immediate = await run()
+  if (immediate !== null) {
+    return immediate
+  }
+  // Notify the current healer only when it is in the way. The foreground lock remains authoritative.
+  const now = new Date()
+  await utimes(FOREGROUND_DB, now, now)
+  const deadline = performance.now() + PUBLICATION_WAIT_MS
+  for (let waitMs = 10; performance.now() < deadline; waitMs = Math.min(waitMs * 2, 150)) {
+    await delay(waitMs, undefined, { signal })
+    const next = await run()
+    if (next !== null) {
+      return next
+    }
+  }
+  return null
+}
 
 async function printResult(result: string): Promise<void> {
   const pending = await listCodexIndexPendingRollouts(PENDING_DIR)
@@ -36,39 +68,35 @@ async function clearMarkers(names: readonly unknown[]): Promise<void> {
 }
 
 async function serveHealBatch(signal: AbortSignal): Promise<void> {
-  const foreground = new CodexHistoryGuestLock(join(IMPORT_STATE, 'foreground.sqlite'))
+  const foreground = new CodexHistoryGuestLock(FOREGROUND_DB)
   const lines = createInterface({ input: process.stdin })
-  let check: ReturnType<typeof setInterval> | undefined
-  const stopChecking = (): void => clearInterval(check)
   try {
     signal.throwIfAborted()
-    if ((await foreground.run(async () => true)) === null) {
-      process.stdout.write('preempt\n')
-      return
-    }
-    const yieldForLaunch = async (): Promise<void> => {
-      if ((await foreground.run(async () => true)) === null) {
-        clearInterval(check)
+    let preempted = false
+    const preempt = (): void => {
+      if (!preempted && !signal.aborted) {
+        preempted = true
         process.stdout.write('preempt\n')
       }
     }
-    check = setInterval(() => {
-      void yieldForLaunch().catch(() => {
-        clearInterval(check)
-        process.stdout.write('preempt\n')
-      })
-    }, FOREGROUND_CHECK_MS)
-    signal.addEventListener('abort', stopChecking, { once: true })
-    process.stdout.write('ready\n')
-    for await (const line of lines) {
-      const names: unknown = JSON.parse(line)
-      if (Array.isArray(names)) {
-        await clearMarkers(names)
+    const watcher = watch(FOREGROUND_DB, { signal }, preempt)
+    watcher.on('error', preempt)
+    try {
+      if ((await foreground.run(async () => true)) === null || preempted) {
+        preempt()
+        return
       }
+      process.stdout.write('ready\n')
+      for await (const line of lines) {
+        const names: unknown = JSON.parse(line)
+        if (Array.isArray(names)) {
+          await clearMarkers(names)
+        }
+      }
+    } finally {
+      watcher.close()
     }
   } finally {
-    stopChecking()
-    signal.removeEventListener('abort', stopChecking)
     lines.close()
     foreground.close()
   }
@@ -76,7 +104,7 @@ async function serveHealBatch(signal: AbortSignal): Promise<void> {
 
 async function runPublicationPass(
   publication: CodexHistoryGuestLock,
-  mode: string | undefined,
+  mode: string,
   home: string,
   storeHome: string,
   signal: AbortSignal
@@ -84,19 +112,12 @@ async function runPublicationPass(
   if (mode !== 'share' && mode !== 'unshare') {
     return publication.run(() => runMetadataPass(mode, home, storeHome, signal))
   }
-  const foreground = new CodexHistoryGuestLock(
-    join(IMPORT_STATE, 'foreground.sqlite'),
-    FOREGROUND_CHECK_MS
-  )
+  const foreground = new CodexHistoryGuestLock(FOREGROUND_DB, FOREGROUND_LOCK_WAIT_MS)
   const expiresAt = Date.now() + FOREGROUND_WAIT_MS
   try {
     do {
       const result = await foreground.run(async () => {
-        const applied = await publication.run(async () => {
-          await nextIoTurn()
-          if (signal.aborted) {
-            return false
-          }
+        const applied = await runPriorityPublication(publication, signal, async () => {
           await runMetadataPass(mode, home, storeHome, signal)
           return true
         })
@@ -115,17 +136,14 @@ async function runPublicationPass(
 
 // Runs on pinned Node in the guest. Import and healing receive stdin EOF if the owner dies.
 async function main(): Promise<void> {
-  const [mode, home = '', storeHome = ''] = process.argv.slice(2)
+  const [mode = '', home = '', storeHome = ''] = process.argv.slice(2)
   if (!home.startsWith('/') || !storeHome.startsWith('/')) {
     throw new Error('Codex account history needs absolute Linux homes')
   }
   const owner = watchWslHistoryOwner()
   try {
     await mkdir(IMPORT_STATE, { recursive: true })
-    const publication = new CodexHistoryGuestLock(
-      join(IMPORT_STATE, 'publication.sqlite'),
-      mode === 'heal' || mode === 'pending' ? 0 : PUBLICATION_WAIT_MS
-    )
+    const publication = new CodexHistoryGuestLock(join(IMPORT_STATE, 'publication.sqlite'))
     try {
       if (mode === 'import') {
         await importSource(home, storeHome, publication, owner.signal)
@@ -144,7 +162,7 @@ async function main(): Promise<void> {
 }
 
 async function runMetadataPass(
-  mode: string | undefined,
+  mode: string,
   home: string,
   storeHome: string,
   signal: AbortSignal
@@ -194,13 +212,10 @@ async function importSource(
   const importLock = new CodexHistoryGuestLock(join(IMPORT_STATE, 'import.sqlite'))
   try {
     const copied = await importLock.run(async () => {
-      const foreground = new CodexHistoryGuestLock(
-        join(IMPORT_STATE, 'foreground.sqlite'),
-        FOREGROUND_CHECK_MS
-      )
+      const foreground = new CodexHistoryGuestLock(FOREGROUND_DB, FOREGROUND_LOCK_WAIT_MS)
       const ledgerPath = join(IMPORT_STATE, 'import-ledger.json')
       const withPublication = <T>(job: () => Promise<T>): Promise<T | null> =>
-        foreground.run(() => publication.run(job))
+        foreground.run(() => runPriorityPublication(publication, signal, job))
       try {
         // Give an active heal one chance to yield before opening the source.
         const available = await withPublication(async () => true)
@@ -221,11 +236,7 @@ async function importSource(
             isCurrent: () => !signal.aborted,
             waitForLaunches: async () => {},
             publish: async (job) => {
-              const result = await withPublication(async () => {
-                // EOF may have arrived while SQLite waited for the previous owner.
-                await nextIoTurn()
-                return job()
-              })
+              const result = await withPublication(job)
               if (result === null) {
                 contention.abort()
                 return 'refused'
