@@ -640,11 +640,20 @@ module.exports = {
         )
       }
     }
-    await finalizePackagedOrcadTemplate(resourcesDir, {
+    const { signedDarwinRipgrep } = await finalizePackagedOrcadTemplate(resourcesDir, {
       platform: context.electronPlatformName,
       signMacBinary: (path) =>
         signMacStandaloneHelper(path, 'orcad template binary', context.packager)
     })
+    // Local builds without an orcad template still need signed darwin ripgrep (ignored by outer app signIgnore).
+    if (context.electronPlatformName === 'darwin' && !signedDarwinRipgrep) {
+      for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
+        const rgPath = join(resourcesDir, 'ripgrep', rgArch, 'rg')
+        if (existsSync(rgPath)) {
+          await signMacStandaloneHelper(rgPath, `ripgrep-${rgArch}`, context.packager)
+        }
+      }
+    }
     chmodUnixCliLaunchers(resourcesDir, context.electronPlatformName)
     if (context.electronPlatformName === 'darwin') {
       await signMacStandaloneHelper(
