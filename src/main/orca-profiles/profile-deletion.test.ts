@@ -19,6 +19,7 @@ import {
   createLocalOrcaProfile,
   ensureActiveOrcaProfile,
   loadOrCreateProfileIndex,
+  readProfileIndex,
   writeProfileIndex
 } from './profile-index-store'
 import { getOrcaProfileDirectory, getOrcaProfileIndexPath } from './profile-storage-paths'
@@ -124,5 +125,48 @@ describe('deleteOrcaProfile', () => {
       work
     )
     expect(readFileSync(join(directory, 'marker.txt'), 'utf8')).toBe('Work')
+  })
+
+  it('drops the deleted profile from the index backup so it cannot come back', async () => {
+    const work = createProfileWithData('Work')
+    createProfileWithData('Side')
+
+    await deleteOrcaProfile(work, { userDataPath })
+
+    const backup = readFileSync(`${getOrcaProfileIndexPath(userDataPath)}.bak`, 'utf8')
+    expect(backup).not.toContain(work)
+  })
+
+  it('does not resurrect a deleted profile from a stale backup when the primary index is corrupt', async () => {
+    const work = createProfileWithData('Work')
+    const side = createProfileWithData('Side')
+    const indexPath = getOrcaProfileIndexPath(userDataPath)
+    // The backup a delete leaves behind, if it were stale, still lists the profile.
+    const preDeleteIndex = readFileSync(indexPath, 'utf8')
+    await deleteOrcaProfile(work, { userDataPath })
+    writeFileSync(`${indexPath}.bak`, preDeleteIndex)
+    writeFileSync(indexPath, '{ corrupt')
+
+    const recovered = readProfileIndex(indexPath)
+
+    expect(recovered?.profiles.map((profile) => profile.id)).toEqual([
+      DEFAULT_LOCAL_ORCA_PROFILE_ID,
+      side
+    ])
+  })
+
+  it('still recovers live profiles from the backup when the primary index is corrupt', async () => {
+    const work = createProfileWithData('Work')
+    const side = createProfileWithData('Side')
+    const indexPath = getOrcaProfileIndexPath(userDataPath)
+    await deleteOrcaProfile(work, { userDataPath })
+    writeFileSync(indexPath, '{ corrupt')
+
+    const recovered = readProfileIndex(indexPath)
+
+    expect(recovered?.profiles.map((profile) => profile.id)).toEqual([
+      DEFAULT_LOCAL_ORCA_PROFILE_ID,
+      side
+    ])
   })
 })

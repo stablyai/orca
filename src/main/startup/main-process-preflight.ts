@@ -67,6 +67,7 @@ import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/s
 import '../orca-profiles/profile-index-store'
 // oxfmt-ignore
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
+import { sweepDeletedProfileTombstones } from '../orca-profiles/storage/profile-tombstone-sweep'
 import { recoverPendingProfileProjectMoves } from '../orca-profiles/project-transfer/profile-project-move-intent'
 import { initStatsPath } from '../stats/collector'
 import { registerDocPreviewSchemePrivileges } from '../browser/document-preview/doc-preview-protocol'
@@ -294,6 +295,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     profileUserDataPath,
     getActiveProfileStateLocation(profileUserDataPath)?.profileId
   )
+  // Finish deletes cut short between their rename and remove; best-effort, never blocks startup.
+  void sweepDeletedProfileTombstones(profileUserDataPath)
   // Capture stats/usage paths before app naming can shift userData.
   initStatsPath()
   captureBackendBootstrap()

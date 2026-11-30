@@ -4,6 +4,7 @@ import type {
   OrcaProfileSummary
 } from '../../shared/orca-profiles/orca-profiles'
 import { orcaProfileDeleteBlockedReason } from '../../shared/orca-profiles/orca-profile-edits'
+import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
 import { loadOrCreateProfileIndex, writeProfileIndex } from './profile-index-store'
 import {
   getOrcaProfileDirectory,
@@ -52,7 +53,15 @@ export async function deleteOrcaProfile(
   // A project move cut short settles while both of its profiles still exist; one that cannot refuses the delete.
   recoverPendingProfileProjectMoves(userDataPath, profileId)
   const profiles = index.profiles.filter((candidate) => candidate.id !== profileId)
-  writeProfileIndex(getOrcaProfileIndexPath(userDataPath), { ...index, profiles })
+  const indexPath = getOrcaProfileIndexPath(userDataPath)
+  writeProfileIndex(indexPath, { ...index, profiles })
+  // writeProfileIndex backed up the index it replaced, which still lists this profile. Refresh the
+  // backup so recovery never brings the deleted profile back; the existence check in recovery is the fallback.
+  try {
+    writeRollingFileBackup(indexPath, `${indexPath}.bak`)
+  } catch (error) {
+    console.warn('[orca-profiles] Could not refresh the index backup after a delete:', error)
+  }
 
   // One rename takes the whole directory or none of it, so a locked file cannot leave half a profile behind.
   const retiredDirectory = `${profileDirectory}.deleted-${Date.now()}`
