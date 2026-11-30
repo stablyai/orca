@@ -50,10 +50,14 @@ export const createPaneForegroundAgentSlice: StateCreator<
   setPaneForegroundAgent: (paneKey, entry) => {
     set((s) => {
       const current = s.paneForegroundAgentByPaneKey[paneKey]
-      // Why latch: only `fg` (an agent in the foreground again) ends the suspension.
+      // Armed only when the stopped job was the agent in the foreground; only `fg` (an agent in the foreground
+      // again) ends it, and the pane's PTY exit clears the whole entry.
       const suspendedAgent =
         entry.agent == null &&
-        ((entry.shellForeground && isSuspendedAgentExitCode(entry.exitCode)) ||
+        ((entry.shellForeground &&
+          isSuspendedAgentExitCode(entry.exitCode) &&
+          current?.agent != null &&
+          !current.shellForeground) ||
           current?.suspendedAgent === true)
       const next: PaneForegroundAgentEntry = suspendedAgent
         ? { ...entry, suspendedAgent: true }
