@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { invalidateAllJournalQueueOwnerBytes } from './journal-domain-queue-rows'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
 import { isSqliteDriverError } from '../../sqlite/sqlite-read-failure'
 import { settleJournalLazyOutputs } from './journal-stored-output'
@@ -100,12 +101,14 @@ export class JournalSqlBatch {
           }
           // Failure here escapes to the outer rollback; no earlier success is then acknowledged.
           this.db.exec('ROLLBACK TO journal_command; RELEASE journal_command')
+          invalidateAllJournalQueueOwnerBytes(this.db)
           outcomes.push({ committed: false, error })
         }
       }
       committing = true
       this.db.exec('COMMIT')
     } catch (cause) {
+      invalidateAllJournalQueueOwnerBytes(this.db)
       let rollback: unknown
       let rolledBack = !this.db.isTransaction && storageCapacityErrorCode(cause) === 'SQLITE_FULL'
       if (this.db.isTransaction) {

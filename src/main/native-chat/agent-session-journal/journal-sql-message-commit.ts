@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { invalidateAllJournalQueueOwnerBytes } from './journal-domain-queue-rows'
 import {
   applyJournalDomainItem,
   type JournalDomainItemWrite,
@@ -69,6 +70,7 @@ export function applyJournalSqlMessageSteps(
       }
     } catch (error) {
       db.exec('ROLLBACK TO journal_message_step; RELEASE journal_message_step')
+      invalidateAllJournalQueueOwnerBytes(db)
       result.failure = journalSqlFailure(error)
       break
     }

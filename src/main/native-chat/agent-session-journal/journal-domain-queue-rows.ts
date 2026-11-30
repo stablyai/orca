@@ -149,6 +149,10 @@ export function invalidateJournalQueueOwnerBytes(
   queueOwnerBytesByDb.get(db)?.delete(queueOwnerScopeKey(sessionId, epoch))
 }
 
+export function invalidateAllJournalQueueOwnerBytes(db: Database.Database): void {
+  queueOwnerBytesByDb.delete(db)
+}
+
 export function insertJournalDomainQueueRow(
   db: Database.Database,
   target: Target,

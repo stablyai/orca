@@ -93,6 +93,14 @@ function trimOptionalItemOwnerFromOversizeReply(response: string): string | null
     }
     changed = stripOptionalOwnerFromItems(target.page.items) || changed
   }
+  if (isRecord(target.value) && isRecord(target.value.page)) {
+    if (Array.isArray(target.value.page.queuedMessages)) {
+      for (const card of target.value.page.queuedMessages) {
+        changed = stripOptionalItemOwnerFromCard(card) || changed
+      }
+    }
+    changed = stripOptionalOwnerFromItems(target.value.page.items) || changed
+  }
   if (isRecord(target.batch)) {
     changed = stripOptionalOwnerFromItems(target.batch.items) || changed
   }
@@ -105,14 +113,16 @@ export function limitRuntimeRpcReplySize(
   reply: (response: string) => void,
   buildError: (id: string, code: string, message: string) => RpcResponse,
   /** Keeps an oversize reply for a client that reads it in parts; returns the reply naming it. */
-  stageReply?: (response: string, bytes: number) => RpcResponse | null
+  stageReply?: (response: string, bytes: number) => RpcResponse | null,
+  /** Only agent-session chat methods can carry display-only bot-item owner metadata. */
+  mayTrimBotItemOwners = false
 ): (response: string) => void {
   return (response) => {
     if (isMobileE2EETextPayloadWithinLimit(response)) {
       reply(response)
       return
     }
-    const trimmed = trimOptionalItemOwnerFromOversizeReply(response)
+    const trimmed = mayTrimBotItemOwners ? trimOptionalItemOwnerFromOversizeReply(response) : null
     if (trimmed && isMobileE2EETextPayloadWithinLimit(trimmed)) {
       reply(trimmed)
       return

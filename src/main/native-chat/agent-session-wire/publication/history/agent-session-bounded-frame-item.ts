@@ -37,12 +37,50 @@ function oversizedFrameItem(item: AgentJournalRenderItem): AgentJournalRenderIte
 // Revision objects are immutable, so readers/subscribers may reuse the bounded form.
 const bounded = new WeakMap<AgentJournalRenderItem, HistoryItemForm>()
 
+function stripOptionalRowOwner(item: AgentJournalRenderItem): AgentJournalRenderItem {
+  if (item.body.kind === 'bot-item-note' && item.body.owner !== undefined) {
+    const { owner: _owner, ...rest } = item.body
+    return { ...item, body: rest }
+  }
+  if (item.body.kind === 'message') {
+    const from = item.body.from
+    const hasNoticeOwner =
+      from?.orchestration?.message === 'mail-notice' && from.orchestration.itemOwner !== undefined
+    if (item.body.itemOwner === undefined && !hasNoticeOwner) {
+      return item
+    }
+    const { itemOwner: _bodyOwner, ...bodyRest } = item.body
+    if (!hasNoticeOwner || !from || from.orchestration?.message !== 'mail-notice') {
+      return { ...item, body: bodyRest }
+    }
+    const { itemOwner: _noticeOwner, ...orchRest } = from.orchestration
+    return { ...item, body: { ...bodyRest, from: { ...from, orchestration: orchRest } } }
+  }
+  return item
+}
+
 export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
   const { item, bytes } = formed
   let result = bounded.get(item)
   if (result === undefined) {
+    // Drop optional display-only owner metadata before shortening transcript text or attachment paths.
+    let candidate = item
+    let candidateBytes = bytes
+    if (bytes > BOUNDED_FRAME_ROW_BYTES) {
+      const stripped = stripOptionalRowOwner(item)
+      if (stripped !== item) {
+        const measured = measureHistoryItem(stripped)
+        if (measured.bytes <= BOUNDED_FRAME_ROW_BYTES) {
+          bounded.set(item, measured)
+          return measured
+        }
+        candidate = stripped
+        candidateBytes = measured.bytes
+      }
+    }
     const fitted =
-      shortenedAgentJournalItem(item, BOUNDED_FRAME_ROW_BYTES, bytes) ?? oversizedFrameItem(item)
+      shortenedAgentJournalItem(candidate, BOUNDED_FRAME_ROW_BYTES, candidateBytes) ??
+      oversizedFrameItem(candidate)
     result = fitted === item ? formed : measureHistoryItem(fitted)
     bounded.set(item, result)
   }
