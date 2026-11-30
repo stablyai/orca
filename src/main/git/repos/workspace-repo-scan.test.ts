@@ -71,4 +71,22 @@ describe('scanWorkspaceRepos', () => {
 
     expect(repo).toMatchObject({ relPath: '', branch: null, head: 'e'.repeat(40) })
   })
+
+  it('TC-005-6 正常：链接工作树经 commondir 读到分支头，head 不为 null', async () => {
+    const root = await makeRoot()
+    const common = join(root, 'main-checkout', '.git')
+    await makeRepo(join(root, 'main-checkout'), 'main', 'f'.repeat(40))
+    // A linked worktree keeps HEAD in its own gitdir and the refs in the common one.
+    const worktreeGitDir = join(common, 'worktrees', 'linked')
+    await mkdir(worktreeGitDir, { recursive: true })
+    await writeFile(join(worktreeGitDir, 'HEAD'), 'ref: refs/heads/feature\n')
+    await writeFile(join(worktreeGitDir, 'commondir'), '../..\n')
+    await mkdir(join(root, 'linked'), { recursive: true })
+    await writeFile(join(root, 'linked', '.git'), `gitdir: ${worktreeGitDir}\n`)
+    await writeFile(join(common, 'refs', 'heads', 'feature'), `${'a'.repeat(40)}\n`)
+
+    const linked = (await scanWorkspaceRepos(root)).find((repo) => repo.relPath === 'linked')
+
+    expect(linked).toMatchObject({ branch: 'feature', head: 'a'.repeat(40) })
+  })
 })

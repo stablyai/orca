@@ -60,13 +60,20 @@ async function readBranchAndHead(
   return { branch: null, head: text || null }
 }
 
+/** Where a gitdir keeps its refs: its own when standalone, the common one for a linked worktree. */
+async function refsGitDirOf(gitDir: string): Promise<string> {
+  const common = await readFile(join(gitDir, 'commondir'), 'utf8').catch(() => null)
+  return common === null ? gitDir : resolve(gitDir, common.trim())
+}
+
 /** A loose ref value, else the packed-refs line for it. */
 async function readRefValue(gitDir: string, ref: string): Promise<string | null> {
-  const loose = await readFile(join(gitDir, ref), 'utf8').catch(() => null)
+  const refsGitDir = await refsGitDirOf(gitDir)
+  const loose = await readFile(join(refsGitDir, ref), 'utf8').catch(() => null)
   if (loose !== null) {
     return loose.trim() || null
   }
-  const packed = await readFile(join(gitDir, 'packed-refs'), 'utf8').catch(() => null)
+  const packed = await readFile(join(refsGitDir, 'packed-refs'), 'utf8').catch(() => null)
   if (packed === null) {
     return null
   }
