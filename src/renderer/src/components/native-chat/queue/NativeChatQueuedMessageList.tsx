@@ -163,24 +163,26 @@ export function NativeChatQueuedMessageList({
     ;(listShown && firstRow ? firstRow : foldRef.current)?.focus()
   })
   // A card arriving can cap the list below a focused row ("+N more" never hides one, so the count
-  // drops back); its focus moves to "+N more" rather than the page. Only a blur from removal keeps it.
-  const focusedCardId = useRef<string | null>(null)
+  // drops back). When this commit unmounted the row that held focus at the last one, and its card
+  // is still queued but capped away, focus moves to "+N more" rather than the page.
+  const focusedRow = useRef<{ row: Element; messageId: string | undefined } | null>(null)
   useLayoutEffect(() => {
-    const id = focusedCardId.current
+    const before = focusedRow.current
     const active = document.activeElement
-    if (id === null || (active && active !== document.body)) {
-      return
-    }
-    focusedCardId.current = null
-    if (cards.some((c) => c.messageId === id) && !shownCards.some((c) => c.messageId === id)) {
+    if (
+      before &&
+      !before.row.isConnected &&
+      (!active || active === document.body) &&
+      cards.some((c) => c.messageId === before.messageId) &&
+      !shownCards.some((c) => c.messageId === before.messageId)
+    ) {
       ;(moreRef.current ?? foldRef.current)?.focus({ preventScroll: true })
     }
-  })
-  const enterRow = (target: EventTarget): void => {
     const rows = listRef.current ? Array.from(listRef.current.children) : []
-    const index = rows.findIndex((row) => target instanceof Node && row.contains(target))
-    focusedCardId.current = shownCards[index]?.messageId ?? null
-  }
+    const index = rows.findIndex((row) => row.contains(document.activeElement))
+    focusedRow.current =
+      index === -1 ? null : { row: rows[index]!, messageId: shownCards[index]?.messageId }
+  })
   const leaveList = (event: React.FocusEvent): void => {
     const next = event.relatedTarget
     const staysInList =
@@ -188,12 +190,6 @@ export function NativeChatQueuedMessageList({
       (listRef.current?.contains(next) === true || moreRef.current?.contains(next) === true)
     if (!staysInList) {
       setListFocused(false)
-      const left = event.target
-      queueMicrotask(() => {
-        if (next !== null || left.isConnected) {
-          focusedCardId.current = null
-        }
-      })
     }
   }
   const toggle = (): void => {
@@ -244,7 +240,6 @@ export function NativeChatQueuedMessageList({
                 id={listId}
                 // On touch, keep a control's hold while a row tap reveals its tools.
                 onFocus={(event) => {
-                  enterRow(event.target)
                   const rowText = event.target instanceof HTMLLIElement
                   if (!rowText || !window.matchMedia('(hover: none)').matches) {
                     setListFocused(!rowText)

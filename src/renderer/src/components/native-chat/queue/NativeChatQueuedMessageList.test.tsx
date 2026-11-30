@@ -443,3 +443,16 @@ it('moves focus to +N more when an arriving card caps the list below the focused
   expect(screen.getAllByRole('button', { name: 'Send' })).toHaveLength(3)
   expect(document.activeElement).toBe(screen.getByRole('button', { name: '+2 more' }))
 })
+
+it('leaves focus alone when +N more is blurred after Show less capped a row that had focus', async () => {
+  renderQueue(controller([1, 2, 3, 4, 5].map((i) => card(i))), { questionOpen: true })
+  fireEvent.click(screen.getByRole('button', { name: '+2 more' }))
+  act(() => screen.getAllByRole('button', { name: 'Send' })[3]!.focus())
+  const less = screen.getByRole('button', { name: 'Show less' })
+  act(() => less.focus())
+  fireEvent.click(less)
+  const more = screen.getByRole('button', { name: '+2 more' })
+  // A click on the page background: no related target, and the button stays.
+  await act(async () => more.blur())
+  expect(document.activeElement).toBe(document.body)
+})
