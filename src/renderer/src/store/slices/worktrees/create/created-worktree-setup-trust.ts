@@ -104,6 +104,8 @@ function showSetupSkippedToast(
           "Setup didn't run: this workspace's branch has different orca.yaml setup commands than the ones you approved."
         ),
     {
+      // Guards running setup commands the user hasn't approved.
+      timing: 'reads-as-error',
       action: {
         label: translate('worktree.setupTrust.reviewAction', 'Review setup'),
         onClick: () => reviewCreatedWorktreeSetup(review, scriptContent)

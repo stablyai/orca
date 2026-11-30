@@ -31,9 +31,10 @@ describe('actionToastDuration', () => {
     expect(
       actionToastDuration('info', { action: undo, timing: { offerExpiresAfterMs: 5000 } })
     ).toBe(5000)
+    // An error never expires, even when a caller bypasses the type.
     expect(
       actionToastDuration('error', { action: undo, timing: { offerExpiresAfterMs: 5000 } })
-    ).toBe(5000)
+    ).toBe(Infinity)
   })
 
   it('keeps a data-recovery offer or an owner-held toast until dismissed', () => {
@@ -41,12 +42,22 @@ describe('actionToastDuration', () => {
       Infinity
     )
     expect(actionToastDuration('warning', { action: undo, timing: 'stays' })).toBe(Infinity)
+    expect(actionToastDuration('warning', { action: undo, timing: 'reads-as-error' })).toBe(
+      Infinity
+    )
+    expect(actionToastDuration('warning', { timing: 'reads-as-error' })).toBeUndefined()
   })
 })
 
 describe('actionToast', () => {
   afterEach(() => {
     toast.dismiss()
+  })
+
+  it('rejects an offer expiry on an error at the type level', () => {
+    // @ts-expect-error an error with a button always stays
+    actionToast.error('Failed', { action: undo, timing: { offerExpiresAfterMs: 5000 } })
+    expect(lastToast()).toMatchObject({ type: 'error', duration: Infinity })
   })
 
   it('hands Sonner the rule duration without its own fields', () => {

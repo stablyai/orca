@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { actionToast, type ActionToastOptions } from '@/lib/toast/action-toast'
+import { actionToast, type ErrorActionToastOptions } from '@/lib/toast/action-toast'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
@@ -226,7 +226,7 @@ function notifyDeliveryUnconfirmed(agentLabel: string, prompt: string): void {
   )
 }
 
-function copyPromptToastAction(prompt: string): ActionToastOptions {
+function copyPromptToastAction(prompt: string): ErrorActionToastOptions {
   return {
     timing: 'recovers-user-data',
     action: {

@@ -24,6 +24,7 @@ export function ensureRequiredPluginFailuresWatched(): void {
           actionToast.warning(
             translate('plugins.requiredFailures.toast', 'A required plugin could not be installed'),
             {
+              timing: 'reads-as-error',
               action: {
                 label: translate('plugins.requiredFailures.open', 'Open Plugins'),
                 onClick: openPluginsSettings

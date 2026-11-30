@@ -36,14 +36,14 @@ export function showRuntimeDisconnectedToast(
     }
   }
   let retrying = false
-  const showToast = (retryInFlight = false): void => {
+  const showToast = (): void => {
     actionToast.warning(title, {
       id: toastId,
       description: translate(
         'auto.store.slices.runtime.status.runtimeHostDisconnectedDescription',
         'Check that Orca is running on this server and that your network connection is working, then try again.'
       ),
-      timing: retryInFlight ? 'stays' : undefined,
+      timing: 'reads-as-error',
       action: {
         label: translate('auto.store.slices.runtime.status.tryAgain', 'Try again'),
         onClick: (event) => {
@@ -53,7 +53,7 @@ export function showRuntimeDisconnectedToast(
             return
           }
           retrying = true
-          showToast(true)
+          showToast()
           void getState()
             .refreshRuntimeEnvironmentStatus(environmentId, undefined, { force: true })
             .then((reachable) => {

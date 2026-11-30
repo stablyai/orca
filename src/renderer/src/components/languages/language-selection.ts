@@ -62,6 +62,8 @@ export function showLanguageChanged(name: string): void {
     translate('languages.nowUsing', 'Now using {{language}}', { language: name }),
     {
       id: 'language-changed',
+      // The only quick way back from a language the user can't read.
+      timing: 'reads-as-error',
       action: {
         label: translate('languages.switchBack', 'Switch back'),
         onClick: () => void restorePreviousUiLanguage().catch(showLanguageSelectionError)

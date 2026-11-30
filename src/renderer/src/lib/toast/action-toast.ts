@@ -5,13 +5,17 @@ export const ACTION_TOAST_DURATION_MS = 6000
 
 export type ActionToastType = 'default' | 'message' | 'success' | 'info' | 'warning' | 'error'
 
+/** The owner retires the offer itself (onAutoClose) when this runs out. Never on an error. */
+type OfferExpiry = { offerExpiresAfterMs: number }
+
 export type ActionToastTiming =
   /** The button recovers what the user would otherwise lose (Copy prompt, Reopen composer), so it stays. */
   | 'recovers-user-data'
-  /** The owner holds it open (a destructive choice, a retry in flight) and closes it itself. */
+  /** Not an error toast, but the user reads it as one (a failure, a guard on a risky step), so it stays. */
+  | 'reads-as-error'
+  /** The owner holds it open (a destructive choice) and closes it itself. */
   | 'stays'
-  /** The owner retires the offer itself (onAutoClose) when this runs out. */
-  | { offerExpiresAfterMs: number }
+  | OfferExpiry
 
 export type ActionToastOptions = Omit<ExternalToast, 'duration'> & {
   /** Only `undefined`, so a same-id reissue can still clear an earlier toast's duration. */
@@ -23,7 +27,11 @@ export type ActionToastOptions = Omit<ExternalToast, 'duration'> & {
   durationWithoutButton?: number
 }
 
-/** Errors and data-recovery offers stay until dismissed; other toasts with a button close after 6 s. */
+export type ErrorActionToastOptions = Omit<ActionToastOptions, 'timing'> & {
+  timing?: Exclude<ActionToastTiming, OfferExpiry>
+}
+
+/** Errors (and what reads as one) and data-recovery offers stay; other toasts with a button close after 6 s. */
 export function actionToastDuration(
   type: ActionToastType,
   options: Pick<
@@ -32,16 +40,19 @@ export function actionToastDuration(
   >
 ): number | undefined {
   const { timing } = options
-  if (typeof timing === 'object') {
-    return timing.offerExpiresAfterMs
-  }
   if (timing === 'stays') {
     return Infinity
+  }
+  // An error always stays, even if a caller slipped an expiry past the type.
+  if (typeof timing === 'object' && type !== 'error') {
+    return timing.offerExpiresAfterMs
   }
   if (!options.action && !options.cancel && !options.interactiveBody) {
     return options.durationWithoutButton
   }
-  return type === 'error' || timing === 'recovers-user-data' ? Infinity : ACTION_TOAST_DURATION_MS
+  return type === 'error' || timing === 'recovers-user-data' || timing === 'reads-as-error'
+    ? Infinity
+    : ACTION_TOAST_DURATION_MS
 }
 
 type ToastMessage = Parameters<typeof toast.success>[0]
@@ -76,7 +87,7 @@ export const actionToast = Object.assign(
       showActionToast('info', message, options),
     warning: (message: ToastMessage, options?: ActionToastOptions) =>
       showActionToast('warning', message, options),
-    error: (message: ToastMessage, options?: ActionToastOptions) =>
+    error: (message: ToastMessage, options?: ErrorActionToastOptions) =>
       showActionToast('error', message, options),
     dismiss: toast.dismiss
   }
