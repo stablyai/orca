@@ -1,6 +1,8 @@
 import { journalDomainPublicCursor } from './journal-domain-context-replacement'
 import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemForWire } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import type Database from '../../sqlite/sync-database'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalWriterCommit, JournalWriterPublication } from './journal-writer-changes'
@@ -45,15 +47,26 @@ export function finishJournalSqlCommand(
         applyJournalWriterEffect(db, stateDirectory, effect, publicCoordinates)
       )
     : []
-  const publication = {
-    ...result,
-    ...(command.operation.kind === 'epoch-replace' ? { resetPrompts: true as const } : {}),
-    cursor,
+  // Main-thread commit consumers only inspect metadata/placements; shorten oversized bodies before postMessage.
+  const boundedItems = result.items.map((item) => agentJournalItemForWire(item).item)
+  const publication: JournalWriterPublication = {
+    ...(result.resetPrompts || command.operation.kind === 'epoch-replace'
+      ? { resetPrompts: true as const }
+      : {}),
+    ...(result.promptDispatches !== undefined ? { promptDispatches: result.promptDispatches } : {}),
+    items: boundedItems,
+    ...(result.insertedItemIds !== undefined ? { insertedItemIds: result.insertedItemIds } : {}),
+    cards: result.cards,
+    ...(result.insertedCardIds !== undefined ? { insertedCardIds: result.insertedCardIds } : {}),
     receipts: result.receipts.map((receipt) => ({
       ...receipt,
       cursor: { ...receipt.cursor, epoch: cursor.epoch }
     })),
+    ...(result.removedItemIds !== undefined ? { removedItemIds: result.removedItemIds } : {}),
     invalidatedItemIds,
+    ...(result.placements !== undefined ? { placements: result.placements } : {}),
+    ...(result.acceptedInputs !== undefined ? { acceptedInputs: result.acceptedInputs } : {}),
+    ...(result.editDeadline !== undefined ? { editDeadline: result.editDeadline } : {}),
     referencedUploads: claims.referencedUploads
   }
   const queue = readJournalDomainQueueRevision(db, command.target.sessionId)
@@ -82,7 +95,7 @@ export function finishJournalSqlCommand(
       }))
     ],
     publication,
-    value: publicJournalSqlValue(command, value, cursor),
+    value: publicJournalSqlValue(command, value, cursor, boundedItems),
     ...('goals' in claims ? { goals: claims.goals } : {}),
     effects,
     ...(receiptWritten && command.effects ? { receiptWritten: true as const } : {})
@@ -92,17 +105,20 @@ export function finishJournalSqlCommand(
 function publicJournalSqlValue(
   command: JournalWriterCommand,
   value: unknown,
-  cursor: AgentJournalCursor
+  cursor: AgentJournalCursor,
+  boundedItems: AgentJournalRenderItem[]
 ): unknown {
   const operation = command.operation.kind
   if (operation === 'lifecycle' && command.operation.takenStop) {
     return value
   }
+  if (operation === 'steps' && value && typeof value === 'object') {
+    return 'items' in value ? { ...value, cursor, items: boundedItems } : { ...value, cursor }
+  }
   if (
     operation === 'item' ||
     operation === 'item-claiming' ||
     operation === 'prompt-mutate' ||
-    operation === 'steps' ||
     operation === 'shutdown-cut'
   ) {
     return value && typeof value === 'object' ? { ...value, cursor } : value

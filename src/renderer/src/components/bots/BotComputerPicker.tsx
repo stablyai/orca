@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import { noHostsMatchLabel } from '@/components/host-picker/host-picker-copy'
 import RunTargetCombobox from '@/components/new-workspace/run-target/RunTargetCombobox'
+import { openManageHostsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import type { RunTargetHostOption } from '@/components/new-workspace/run-target/run-target-options'
 import { connectRuntimeHostAndReloadProjects } from '@/components/status-bar/host-connections/runtime-environment-explicit-connect'
 import type { Translate } from '@/i18n/use-translate'
@@ -157,6 +158,7 @@ export function BotComputerPicker({
       onAddSshHost={onAddHost ? () => onAddHost('ssh') : undefined}
       onAddRemoteServer={onAddHost ? () => onAddHost('server') : undefined}
       onAddWslDistro={onAddHost ? wslSetup.start : undefined}
+      onManageHosts={openManageHostsSettings}
       truncateMiddle
     />
   )

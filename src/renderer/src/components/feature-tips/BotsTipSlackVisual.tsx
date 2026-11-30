@@ -1,6 +1,7 @@
 import { memo, type JSX } from 'react'
 import { Bookmark, Check, UserRound } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
 import { BOT_MASCOT_URLS } from '@/components/bots/bot-mascots'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
@@ -122,7 +123,12 @@ export const BotsTipSlackVisual = memo(function BotsTipSlackVisual({
                             <AgentIcon agent={row.agent} />
                             <span className="bt-sl-agent-name">{row.name}</span>
                             <span className="bt-sl-agent-state">
-                              <BotItemStatusIcon status={done ? 'done' : 'working'} live />
+                              {/* A running worker, not an item: it keeps the spinner. */}
+                              {done ? (
+                                <BotItemStatusIcon status="done" />
+                              ) : (
+                                <AgentWorkingSpinner className="size-2.5 shrink-0" />
+                              )}
                               {done
                                 ? t('featureTips.botsTeammate.agentDone', 'Done')
                                 : t('featureTips.botsTeammate.agentRunning', 'Running')}

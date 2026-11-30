@@ -151,15 +151,6 @@ function threadResults(
   return event?.conversation && threads?.adopt(event.conversation, chat, title) ? 'thread' : 'none'
 }
 
-/** An event run meant for its thread that got none: no thread on the event, or an older cloud. */
-export function missedItsThread(
-  automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger'>,
-  resultsTo: AutomationBotResultsTo
-): boolean {
-  return resultsTo === 'none' && automation.bot?.resultsTo === 'thread' && run.trigger === 'event'
-}
-
 /** The run completes when the turn its prompt started ends, after its result is delivered. */
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,

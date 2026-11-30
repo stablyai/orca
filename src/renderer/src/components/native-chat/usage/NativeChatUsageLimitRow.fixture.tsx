@@ -1,83 +1,12 @@
-import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
-import type { AgentSessionUsageLimitWindow } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
-import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
-import {
-  NativeChatOrcaStopContext,
-  type NativeChatOrcaStopView
-} from '../messages/notices/native-chat-orca-stop-context'
 import { NativeChatNoticeRow } from '../messages/notices/NativeChatNoticeRow'
-import { UsageLimitActionsContext, type UsageLimitActions } from './NativeChatUsageLimitActions'
-import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
+import {
+  UsageLimitFixtureProviders,
+  type UsageLimitFixtureState as State
+} from './native-chat-usage-limit-fixture-state'
 
-const MINUTE = 60_000
-// Half a minute past each whole minute, so a countdown label never sits on a flip while rendering.
-const OFFSET = 30_000
 const PANE_WIDTHS = [220, 320, 600] as const
-
-type State = {
-  agent: 'Codex' | 'Claude'
-  window?: AgentSessionUsageLimitWindow
-  /** Minutes until the provider's reset; undefined for an unknown reset. */
-  resetIn?: number
-  /** Minutes until Orca's own continue, when it differs from the reset. */
-  autoIn?: number
-  auto?: 'off' | 'scheduled' | 'cancelled'
-  account?: 'switch' | 'loading'
-  handOff?: 'ready' | 'preparing' | 'none'
-  frame?: boolean
-}
-
-function block(state: State, now: number): NativeChatTextBlock {
-  const resetsAt = state.resetIn === undefined ? undefined : now + state.resetIn * MINUTE + OFFSET
-  return {
-    type: 'text',
-    tone: 'warning',
-    text: `${state.agent} hit its usage limit.`,
-    usageLimitTurnItemId: 'cut-turn',
-    failure: {
-      kind: 'usageLimitReached',
-      // A provider that names neither leaves the limit out entirely.
-      ...(state.window || resetsAt !== undefined
-        ? {
-            usageLimit: {
-              ...(state.window ? { window: state.window } : {}),
-              ...(resetsAt !== undefined ? { resetsAt } : {})
-            }
-          }
-        : {})
-    },
-    ...(state.frame
-      ? {
-          providerFrame: {
-            provider: state.agent.toLowerCase(),
-            kind: 'notification:error',
-            payload: {
-              head: '{"error":{"type":"usage_limit_reached","resets_in_seconds":8040}}',
-              byteLength: 66,
-              digest: 'fixture',
-              truncated: false
-            }
-          }
-        }
-      : {})
-  }
-}
-
-function autoState(state: State, now: number): NativeChatUsageLimitAutoContinueState | null {
-  if (!state.auto || state.resetIn === undefined) {
-    return null
-  }
-  return state.auto === 'scheduled'
-    ? {
-        kind: 'scheduled',
-        resetsAt: now + (state.autoIn ?? state.resetIn) * MINUTE + OFFSET,
-        cancel: () => {}
-      }
-    : { kind: state.auto }
-}
 
 function UsageLimitPanes({
   state,
@@ -88,40 +17,9 @@ function UsageLimitPanes({
   active: boolean
   widths: readonly number[]
 }): ReactNode {
-  const [now] = useState(Date.now)
-  const view = useMemo<NativeChatOrcaStopView>(
-    () => ({
-      hostLabel: null,
-      remoteHost: false,
-      continueAvailable: false,
-      offeredTurnItemId: null,
-      continueNow: () => {},
-      usageLimitTurnItemId: active ? 'cut-turn' : null,
-      usageLimitAutoContinue: autoState(state, now),
-      continueUsageLimit: () => {}
-    }),
-    [active, state, now]
-  )
-  const actions = useMemo<UsageLimitActions>(
-    () => ({
-      account:
-        state.account === undefined ? null : (
-          <ProviderAccountChatButton
-            provider="claude"
-            target={{ kind: 'local' }}
-            disabled={state.account === 'loading'}
-            busy={state.account === 'loading'}
-          />
-        ),
-      disabled: state.handOff === 'preparing' || state.account === 'loading',
-      preparing: state.handOff === 'preparing',
-      ...(state.handOff === 'none' ? {} : { handOff: () => {} })
-    }),
-    [state]
-  )
   return (
-    <NativeChatOrcaStopContext.Provider value={view}>
-      <UsageLimitActionsContext.Provider value={actions}>
+    <UsageLimitFixtureProviders state={state} active={active}>
+      {(block) => (
         <div className="native-chat-appearance flex flex-col gap-4 p-3">
           {widths.map((width) => (
             <div
@@ -130,12 +28,12 @@ function UsageLimitPanes({
               className="border border-dashed border-border px-3 py-2"
             >
               <div className="mb-1 text-2xs text-muted-foreground">{width}px pane</div>
-              <NativeChatNoticeRow agentName={state.agent} block={block(state, now)} />
+              <NativeChatNoticeRow agentName={state.agent} block={block} />
             </div>
           ))}
         </div>
-      </UsageLimitActionsContext.Provider>
-    </NativeChatOrcaStopContext.Provider>
+      )}
+    </UsageLimitFixtureProviders>
   )
 }
 
@@ -251,3 +149,21 @@ export const detailsExpanded = fixture(
     }
   }
 )
+
+// A switch moved the chat to an account that is itself out of quota: it waits for that account.
+export const antigravityAccountOutOfQuota = fixture({
+  agent: 'Antigravity',
+  window: 'session',
+  resetIn: 40,
+  account: 'switch',
+  limitedAccount: { email: 'personal@example.com', resetIn: 190 }
+})
+
+// The same, when the saved account it moved to has no email.
+export const antigravityUnnamedAccountOutOfQuota = fixture({
+  agent: 'Antigravity',
+  window: 'session',
+  resetIn: 40,
+  account: 'switch',
+  limitedAccount: { email: '', resetIn: 190 }
+})
