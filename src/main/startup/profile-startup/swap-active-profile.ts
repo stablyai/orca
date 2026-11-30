@@ -1,55 +1,37 @@
 import { BrowserWindow } from 'electron'
 import {
-  ensureActiveOrcaProfile,
   getOrcaProfileListState,
-  setActiveOrcaProfile
+  setActiveOrcaProfile,
+  type ActiveOrcaProfileState
 } from '../../orca-profiles/profile-index-store'
 import {
   getOrcaProfileDataFile,
   getOrcaProfileStateDatabaseFile,
   getProfileUserDataPath
 } from '../../orca-profiles/profile-storage-paths'
-import { initializeBrowserClientHostId } from '../../browser/client-hosts/lifecycle/browser-client-host-id'
-import { initSshHostKeyStoreFile } from '../../ssh/host-keys/ssh-host-key-store'
-import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orcad-held-fence-tokens'
 import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
-import { flushActiveProfileBeforeRelaunch } from '../../orca-profiles/storage/profile-persistence-deadline'
+import {
+  flushActiveProfileBeforeFileMutation,
+  flushActiveProfileBeforeRelaunch
+} from '../../orca-profiles/storage/profile-persistence-deadline'
+import type { ProfileStateMaintenance } from '../../persistence/loading-store/profile-writing/profile-state-authority'
 import { runExclusiveProfileStoreOperation } from './profile-store-exclusion'
 import { swapStore } from '../../persistence/loading-store/store-swap'
-import { applyElectronProxySettings } from '../../network/proxy-settings'
-import { setDefaultWslDistroOverride } from '../../git/command-runner/host-routing/wsl-command-resolution'
-import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { ORCA_PROFILE_SWITCHED_CHANNEL } from '../../../shared/orca-profiles/orca-profiles'
 import { mainProcessState as state } from '../main-process-state'
 import { reportProfileStateWriteFailure } from './profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-state-save-delay'
+import { drainProfileWindows } from './profile-window-drain'
+import { applyProfileNativeState } from './profile-native-state'
+import { pauseMainProcessConnectorForProfileSwitch } from '../cloud-startup/main-process-connector-startup'
 
 export type SwapActiveProfileOptions = {
-  /** Flush-safe hook only; must not set quitting/shutdown state (the process stays alive). */
+  /** Must not set quitting/shutdown state; this process stays alive. */
   onBeforeSwap?: () => void | Promise<void>
 }
 
-// Every profile-moving operation is serialized through one lock (see
-// profile-store-exclusion.ts) so a switch cannot interleave with a transfer.
-
-/**
- * In-process profile switch: opens the new profile's SQLite database BEFORE
- * committing anything, so a failure leaves the outgoing profile fully intact
- * (no index write, no store swap, no rollback needed). Once the new store is
- * open: commits the index, closes the outgoing store's writer, swaps the proxy,
- * reapplies profile-scoped native settings (WSL distro, proxy, team policy),
- * re-inits profile-scoped singletons, and pushes ORCA_PROFILE_SWITCHED_CHANNEL
- * so the renderer can reload.
- *
- * Known limitations (tracked as follow-up, not fixed here):
- * - The daemon is not restarted; PTY sessions from the outgoing profile keep
- *   running detached until they exit naturally.
- * - Browser session state (cookie/partition/password-vault/extension stores)
- *   stays configured for the outgoing profile; `initializeBrowserSessionsForApp`
- *   only runs once at startup. Browser panes opened after a switch may still
- *   resolve to the outgoing profile's storage.
- */
-export async function swapActiveProfile(
+/** Browser cookies/partitions remain process-scoped; outgoing daemon PTYs remain detached. */
+export function swapActiveProfile(
   newProfileId: string,
   options: SwapActiveProfileOptions = {}
 ): Promise<void> {
@@ -58,102 +40,137 @@ export async function swapActiveProfile(
 
 async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): Promise<void> {
   const currentStore = state.store
-  if (!currentStore) {
+  const outgoing = state.activeOrcaProfile
+  if (!currentStore || !outgoing) {
     throw new Error('[profile-swap] store not initialized')
   }
-
   const { profiles, activeProfileId } = getOrcaProfileListState()
-  // Re-check under the serialization lock: another queued switch may have
-  // already landed on this profile while we were waiting our turn.
   if (activeProfileId === newProfileId) {
     return
   }
-  if (!profiles.some((p) => p.id === newProfileId)) {
+  const target = profiles.find((profile) => profile.id === newProfileId)
+  if (!target) {
     throw new Error(`[profile-swap] unknown target profile: ${newProfileId}`)
   }
-
-  // 1. Drain all in-flight writes for the outgoing profile (still the active one).
-  await flushActiveProfileBeforeRelaunch(currentStore)
-
-  // 2. Pre-swap hook — flush-only; must not set isQuitting or stop cloud services,
-  // since unlike relaunch the process keeps running after this.
-  try {
-    await options.onBeforeSwap?.()
-  } catch (error) {
-    console.warn(
-      '[profile-swap] Pre-swap cleanup failed; continuing:',
-      error instanceof Error ? error.name : typeof error
-    )
-  }
-
-  // 3. Open the NEW profile's store first, by computed path, without touching
-  // the index yet. If this throws, nothing has been committed: the index and
-  // the live store still belong to the outgoing profile, so there is nothing
-  // to roll back.
   const userDataPath = getProfileUserDataPath()
-  const newProfileState = await createProfileStateStoreForStartup({
+  await flushActiveProfileBeforeRelaunch(currentStore)
+  await options.onBeforeSwap?.()
+  const destination = await createProfileStateStoreForStartup({
     userDataPath,
     dataFile: getOrcaProfileDataFile(newProfileId, userDataPath),
     databaseFile: getOrcaProfileStateDatabaseFile(newProfileId, userDataPath),
     profileId: newProfileId,
+    deferProfileBindings: true,
     runtime: 'desktop',
     initializeHomeWorkspace: !state.isServeMode,
     storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
     onPersistenceFailure: reportProfileStateWriteFailure,
     onPersistenceSaveDelayChanged: reportProfileStateSaveDelay
   })
-
-  // 4. New store opened successfully: commit the index.
-  const previousProfileId = activeProfileId
-  setActiveOrcaProfile(newProfileId, userDataPath)
-  const newProfile = ensureActiveOrcaProfile(userDataPath)
-
-  // 5. Writes queued on the outgoing store while step 3 awaited the
-  // destination's open must be durable before its writer is closed. If that
-  // flush fails, the outgoing profile is still live and authoritative, so roll
-  // the index back and discard the speculative store instead of freezing it.
+  const incoming: ActiveOrcaProfileState = {
+    index: { ...outgoing.index, activeProfileId: newProfileId, profiles },
+    profile: target,
+    dataFile: getOrcaProfileDataFile(newProfileId, userDataPath),
+    stateDatabaseFile: getOrcaProfileStateDatabaseFile(newProfileId, userDataPath),
+    profileDirectory: destination.store.getProfileStorageDirectory()
+  }
+  let committed = false
+  let nativeChanged = false
+  let bindingsChanged = false
+  let warning = false
+  let maintenance: ProfileStateMaintenance | undefined
+  let releaseWindows: ((committed?: boolean) => void) | undefined
+  let resumeConnector: (() => void) | undefined
+  const reportCompletionFailure = (error: unknown): void => {
+    warning = true
+    console.warn('[profile-swap] Profile committed; some services need a restart:', error)
+  }
   try {
+    releaseWindows = await drainProfileWindows()
+    resumeConnector = await pauseMainProcessConnectorForProfileSwitch()
     await flushActiveProfileBeforeRelaunch(currentStore)
+    nativeChanged = true
+    await applyProfileNativeState(incoming, destination.store.getSettings(), userDataPath)
+    maintenance = await flushActiveProfileBeforeFileMutation(currentStore)
+    // No await separates listener installation, index commit and proxy cutover.
+    bindingsChanged = true
+    destination.store.activateProfileBindings()
+    const active = setActiveOrcaProfile(newProfileId, userDataPath)
+    incoming.index.activeProfileId = active.activeProfileId
+    incoming.index.profiles = active.profiles
+    incoming.profile = active.profiles.find((profile) => profile.id === newProfileId)!
+    const closingOutgoing = currentStore.freezeWritesAsync().catch(reportCompletionFailure)
+    swapStore(destination.store)
+    state.activeOrcaProfile = incoming
+    committed = true
+    await closingOutgoing
+    destination.store.restoreProfilePaneIdentity()
   } catch (error) {
-    setActiveOrcaProfile(previousProfileId, userDataPath)
-    await newProfileState.store.freezeWritesAsync().catch(() => undefined)
-    throw error
-  }
-  // Close the outgoing store's writer before redirecting the proxy: its flush
-  // has just succeeded, so a freeze failure cannot drop acknowledged writes.
-  await currentStore.freezeWritesAsync()
-
-  // 6. Swap the proxy — all existing IPC handlers now read from the new store.
-  swapStore(newProfileState.store)
-  state.activeOrcaProfile = newProfile
-
-  // 7. Reapply native settings that startup only applies once: the new
-  // profile's WSL distro override and network proxy configuration. Awaited,
-  // not fire-and-forget: the renderer reload below must not race ahead of it
-  // (a reviewer-flagged ordering bug in an earlier revision).
-  const newSettings = newProfileState.store.getSettings()
-  setDefaultWslDistroOverride(newSettings.terminalWindowsWslDistro ?? null)
-  try {
-    await applyElectronProxySettings(newSettings)
-  } catch {
-    console.warn('[profile-swap] Failed to apply the new profile network proxy settings')
-  }
-
-  // 8. Load the new profile's team policy; startup does this before the store
-  // is exposed, so do the same here before the renderer reloads.
-  await initializeTeamCapabilities(userDataPath, newProfile.profile)
-
-  // 9. Re-init singletons that are pinned to the profile directory / data file.
-  initializeBrowserClientHostId(newProfile.profileDirectory)
-  initSshHostKeyStoreFile(newProfile.dataFile)
-  initOrcadHeldFenceTokenFile(newProfile.dataFile)
-
-  // 10. Tell every window to reload, not just the one that asked for the
-  // switch: all windows share the one process-wide store, so a second window
-  // left unreloaded would keep showing the outgoing profile indefinitely.
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.webContents.isDestroyed()) {
-      window.webContents.send(ORCA_PROFILE_SWITCHED_CHANNEL)
+    if (!committed) {
+      throw error
+    }
+    reportCompletionFailure(error)
+  } finally {
+    if (!committed) {
+      if (bindingsChanged) {
+        currentStore.activateProfileBindings()
+      }
+      if (maintenance) {
+        await maintenance
+          .resume()
+          .catch((error: unknown) =>
+            console.error('[profile-swap] Failed to resume the outgoing writer:', error)
+          )
+      }
+      if (nativeChanged) {
+        await applyProfileNativeState(outgoing, currentStore.getSettings(), userDataPath).catch(
+          (error: unknown) =>
+            console.error('[profile-swap] Failed to restore outgoing native settings:', error)
+        )
+      }
+      await destination.store
+        .freezeWritesAsync()
+        .catch((error: unknown) =>
+          console.error('[profile-swap] Failed to close the speculative writer:', error)
+        )
+    }
+    try {
+      resumeConnector?.()
+    } catch (error) {
+      if (committed) {
+        reportCompletionFailure(error)
+      } else {
+        console.error('[profile-swap] Failed to resume the outgoing connector:', error)
+      }
+    }
+    try {
+      releaseWindows?.(committed)
+    } catch (error) {
+      if (committed) {
+        reportCompletionFailure(error)
+      } else {
+        console.error('[profile-swap] Failed to release the outgoing windows:', error)
+      }
+    }
+    if (committed) {
+      for (const window of BrowserWindow.getAllWindows()) {
+        const contents = window.webContents
+        if (!contents.isDestroyed()) {
+          try {
+            contents.send(ORCA_PROFILE_SWITCHED_CHANNEL, warning)
+          } catch (error) {
+            console.warn(
+              '[profile-swap] Notification failed; reloading the committed profile:',
+              error
+            )
+            try {
+              contents.reload()
+            } catch (reloadError) {
+              console.error('[profile-swap] Committed window reload failed:', reloadError)
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -1,4 +1,8 @@
 import { useAppStore } from '../../store'
+import { toast } from 'sonner'
+import { translate } from '../../i18n/i18n'
+
+const PROFILE_SWITCH_WARNING_KEY = 'orca-profile-switch-warning'
 
 export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
   const api = window.api.orcaProfiles
@@ -32,10 +36,33 @@ export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
 }
 
 export function registerOrcaProfileSwitchIpcBridge(unsubs: (() => void)[]): void {
+  try {
+    if (window.sessionStorage.getItem(PROFILE_SWITCH_WARNING_KEY) === '1') {
+      window.sessionStorage.removeItem(PROFILE_SWITCH_WARNING_KEY)
+      toast.warning(
+        translate(
+          'orcaProfiles.switcher.servicesWarning',
+          'Profile switched. Restart Orca to finish applying profile settings.'
+        )
+      )
+    }
+  } catch (error) {
+    console.warn('[profile-swap] Could not read the profile completion notice:', error)
+  }
   const api = window.api.orcaProfiles
   if (typeof api?.onProfileSwitched === 'function') {
-    // Main already committed the swap; every window (including this one if
-    // it started the switch) reloads to re-hydrate from the new profile.
-    unsubs.push(api.onProfileSwitched(() => window.location.reload()))
+    unsubs.push(
+      api.onProfileSwitched((warning) => {
+        try {
+          if (warning) {
+            window.sessionStorage.setItem(PROFILE_SWITCH_WARNING_KEY, '1')
+          }
+        } catch (error) {
+          console.warn('[profile-swap] Could not retain the profile completion notice:', error)
+        } finally {
+          window.location.reload()
+        }
+      })
+    )
   }
 }

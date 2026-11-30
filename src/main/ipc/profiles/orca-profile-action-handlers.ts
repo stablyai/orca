@@ -1,4 +1,7 @@
-import { runExclusiveProfileStoreOperation } from '../../startup/profile-startup/profile-store-exclusion'
+import {
+  runExclusiveProfileStoreOperation,
+  sealProfileStoreOperationsForRelaunch
+} from '../../startup/profile-startup/profile-store-exclusion'
 import { ipcMain, type WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
@@ -118,6 +121,7 @@ async function runBeforeProfileRelaunch(
 type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 
 function scheduleProfileRelaunch(reason: ProfileRelaunchReason, sender: WebContents): void {
+  sealProfileStoreOperationsForRelaunch()
   if (!sender.isDestroyed()) {
     sender.send('app:restart-committed')
   }

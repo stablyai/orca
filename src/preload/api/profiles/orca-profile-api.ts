@@ -41,7 +41,7 @@ export type OrcaProfileApi = {
   ) => Promise<CreateCloudLinkedOrcaProfileResult>
   switchProfile: (args: SwitchOrcaProfileArgs) => Promise<SwitchOrcaProfileResult>
   /** Fires in every window once an in-process switch committed; each window reloads itself on receipt. */
-  onProfileSwitched: (callback: () => void) => () => void
+  onProfileSwitched: (callback: (warning?: boolean) => void) => () => void
   transferProject: (
     args: TransferOrcaProfileProjectArgs
   ) => Promise<TransferOrcaProfileProjectResult>

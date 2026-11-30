@@ -9,7 +9,7 @@ type BeforeReload = (options: { webContentsId: number; ignoreCache: boolean }) =
 /** saved: durable; failed: renderer refused (cancel); unreachable: reload as before; superseded: document already gone. */
 type PrepareOutcome = 'saved' | 'failed' | 'unreachable' | 'superseded'
 type NativeUnload = {
-  prepare(purpose?: 'update'): Promise<PrepareOutcome>
+  prepare(purpose?: 'update' | 'profile-switch'): Promise<PrepareOutcome>
   /** Tells the last prepared document that main will not reload it after all. */
   cancelPrepared(): void
   beforeReload?: BeforeReload
@@ -68,6 +68,7 @@ export function installNativeUnloadCoordinator(
       if (lastRequest) {
         cancelPreparedUnload(lastRequest.frame, lastRequest.requestId)
       }
+      settlePending?.('failed')
     },
     prepare(purpose) {
       if (pending) {
@@ -131,11 +132,7 @@ export function installNativeUnloadCoordinator(
       const prepared = pending
       // Sent after `pending` is assigned so a throwing send clears it instead of caching 'unreachable'.
       try {
-        if (purpose === 'update') {
-          frame.send('app:prepare-native-unload', requestId, purpose)
-        } else {
-          frame.send('app:prepare-native-unload', requestId)
-        }
+        frame.send('app:prepare-native-unload', requestId, purpose)
       } catch {
         settlePending?.('unreachable')
       }
@@ -164,13 +161,16 @@ export function installNativeUnloadCoordinator(
   })
 }
 
-/** A background update requires the current document's durable checkpoint. */
+/** Hold the current document after its durable checkpoint until the caller releases it. */
 export async function prepareRendererForUpdate(
-  contents: WebContents
-): Promise<(() => void) | null> {
+  contents: WebContents,
+  purpose: 'update' | 'profile-switch' = 'update',
+  signal?: AbortSignal
+): Promise<((committed?: boolean) => void) | null> {
   const coordinator = coordinators.get(contents)
   if (
     !coordinator ||
+    signal?.aborted ||
     reloads.has(contents) ||
     closesInFlight.has(contents) ||
     updatesInFlight.has(contents)
@@ -180,16 +180,23 @@ export async function prepareRendererForUpdate(
   const preparation = Promise.withResolvers<void>()
   updatesInFlight.set(contents, preparation.promise)
   contents.once('destroyed', preparation.resolve)
-  const outcome = await coordinator.prepare('update')
+  const cancel = (): void => coordinator.cancelPrepared()
+  signal?.addEventListener('abort', cancel, { once: true })
+  const outcome = await coordinator
+    .prepare(purpose)
+    .finally(() => signal?.removeEventListener('abort', cancel))
   // Close waits only for the checkpoint: the install that follows closes this window itself.
   preparation.resolve()
   contents.removeListener('destroyed', preparation.resolve)
-  if (outcome !== 'saved') {
+  if (outcome !== 'saved' || signal?.aborted) {
+    coordinator.cancelPrepared()
     updatesInFlight.delete(contents)
     return null
   }
-  return () => {
-    coordinator.cancelPrepared()
+  return (committed = false) => {
+    if (!committed) {
+      coordinator.cancelPrepared()
+    }
     updatesInFlight.delete(contents)
   }
 }

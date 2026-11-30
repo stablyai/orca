@@ -16,10 +16,9 @@ import {
   ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
 } from '../../shared/updater/updater-renderer-events'
+import { holdProfileSessionWrites, resumeProfileSessionWrites } from './profile-session-writes'
 export async function awaitBeforeUnloadCheckpoint(): Promise<void> {
-  const result = (await ipcRenderer.invoke('app:await-before-unload-checkpoint')) as {
-    ok?: unknown
-  }
+  const result: { ok?: unknown } = await ipcRenderer.invoke('app:await-before-unload-checkpoint')
   if (result?.ok !== true) {
     throw new Error('Failed to persist renderer state before unload.')
   }
@@ -112,30 +111,40 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
     // Keep local input from creating state after the final checkpoint.
     holdUpdateInput(requestId)
   }
+  if (purpose === 'profile-switch') {
+    holdUpdateInput(requestId)
+  }
   nativeUnloadRequests.add(requestId)
-  void prepareAndInvokeAppRestart(
-    window,
-    async () => {
-      if (nativeUnloadRequests.delete(requestId)) {
-        preparedNativeUnload = requestId
-        ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+  const drained = purpose === 'profile-switch' ? holdProfileSessionWrites() : Promise.resolve()
+  void drained
+    .then(() =>
+      prepareAndInvokeAppRestart(
+        window,
+        async () => {
+          if (nativeUnloadRequests.delete(requestId)) {
+            preparedNativeUnload = requestId
+            ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+          }
+        },
+        awaitBeforeUnloadCheckpoint,
+        undefined,
+        () => !nativeUnloadRequests.has(requestId)
+      )
+    )
+    .catch((error: unknown) => {
+      releaseUpdateInput(requestId)
+      if (purpose === 'profile-switch') {
+        resumeProfileSessionWrites()
       }
-    },
-    awaitBeforeUnloadCheckpoint,
-    undefined,
-    () => !nativeUnloadRequests.has(requestId)
-  ).catch((error: unknown) => {
-    releaseUpdateInput(requestId)
-    if (!nativeUnloadRequests.delete(requestId)) {
-      return
-    }
-    // Preparation consumed the staging reason; republish so the toast names why the reload stopped.
-    if (purpose !== 'update') {
-      publishShutdownCheckpointFailureReason(formatShutdownCheckpointFailureReason(error))
-      window.dispatchEvent(new Event(ORCA_NATIVE_UNLOAD_FAILED_EVENT))
-    }
-    ipcRenderer.send('app:native-unload-prepared', { requestId, ok: false })
-  })
+      if (!nativeUnloadRequests.delete(requestId)) {
+        return
+      }
+      if (purpose !== 'update') {
+        publishShutdownCheckpointFailureReason(formatShutdownCheckpointFailureReason(error))
+        window.dispatchEvent(new Event(ORCA_NATIVE_UNLOAD_FAILED_EVENT))
+      }
+      ipcRenderer.send('app:native-unload-prepared', { requestId, ok: false })
+    })
 })
 
 // Main gave up waiting or replaced the reload with a close; restore the ordinary unload guards.
@@ -144,6 +153,7 @@ ipcRenderer.on('app:native-unload-canceled', (_event, requestId: unknown) => {
     return
   }
   releaseUpdateInput(requestId)
+  resumeProfileSessionWrites()
   const pending = nativeUnloadRequests.delete(requestId)
   if (pending || preparedNativeUnload === requestId) {
     preparedNativeUnload = undefined
