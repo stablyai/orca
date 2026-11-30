@@ -5,13 +5,14 @@ import { connectorClaimFor } from './structured-agent-session-connector-claims'
 import {
   usageLimitContinueMessageId,
   usageLimitContinueTag,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 
 /** An automatic continue of a usage-limit cut; it claims the connector requests the cut owes. */
 export async function usageLimitContinueMutation(input: {
   sessionId: string
-  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
   at: number
   expectedRuntimeFence: number
 }) {
@@ -32,7 +33,7 @@ export async function usageLimitContinueMutation(input: {
       ...(claim ? { connectorClaim: claim } : {})
     },
     usageLimitContinuationOfTurnItemId: cut.turnItemId,
-    ...(cut.resetFromSwitch
+    ...(cut.resetFromSwitch && cut.resetsAt !== undefined
       ? {
           usageLimitContinuation: {
             turnItemId: cut.turnItemId,
