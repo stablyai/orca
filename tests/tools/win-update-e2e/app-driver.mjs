@@ -244,7 +244,11 @@ const OVERLAY_DISMISS_LABELS = ['Got it', 'Dismiss setup scripts', 'Dismiss tip'
 const FEATURE_TIP_DIALOG_TITLES = [
   'Chat UI is here',
   'Let agents drive Orca with the Orca CLI',
-  'Search every agent session'
+  'Search every agent session',
+  // The Orca Bots tip auto-advances, and its shown page's title names the dialog.
+  'Your AI teammate',
+  'Its work, in one list',
+  'Bots work together'
 ]
 
 async function dismissKnownOverlays(page) {

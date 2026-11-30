@@ -29,6 +29,14 @@ export function JiraConnectPrompt({
       <HostUpdateNotice
         variant="screen"
         feature={t('components.jiraConnectPrompt.needsNewerOrca', 'Jira needs a newer version.')}
+        recheck={
+          disabled
+            ? null
+            : {
+                label: t('components.jiraConnectPrompt.checkAgain', 'Check again'),
+                onPress: onCheckAgain
+              }
+        }
         {...(bottomInset !== undefined ? { bottomInset } : {})}
       />
     )
