@@ -4,7 +4,7 @@ import type { StructuredMailSendRow } from '../../db/messages/structured-mail-se
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
-import { admittedCardMessageIds } from './structured-mail-whole'
+import { structuredMailCardIdOf } from '../structured-pointer/structured-pointer-operation-id'
 import {
   observeStructuredMailAttempt,
   settleStructuredMailAttempt,
@@ -42,7 +42,7 @@ export async function settleStructuredMailSends(input: {
   for (const [key, rows] of cards) {
     observed.set(key, await observeStructuredMailAttempt(host, rows[0]!))
   }
-  joinAdmittedCards(db, cards, observed)
+  await joinAdmittedCards(db, host, cards, observed)
   for (const [key, rows] of cards) {
     const first = rows[0]
     let observation = observed.get(key)
@@ -77,42 +77,42 @@ export async function settleStructuredMailSends(input: {
   return { outstanding, resend, released }
 }
 
-/** A message the chat never saw under its own id, carried by a card it has: the lane stopped between
- *  the card's admission and moving its reservations under the card's id. It settles with that card. */
-function joinAdmittedCards(
+/** A message whose own id the chat never saw, of a card the chat's journal has: the lane stopped
+ *  between the card's admission and moving its reservations under the card's id. It settles with that
+ *  card, as it would have. */
+async function joinAdmittedCards(
   db: OrchestrationDb,
+  host: Pick<StructuredMailboxPointerHost, 'observe' | 'observeMail'>,
   cards: Map<string, StructuredMailSendRow[]>,
-  observed: ReadonlyMap<string, JournalMailObservation>
-): void {
-  const carriedBy = new Map<string, string>()
-  for (const [key, observation] of observed) {
-    if (observation.state.kind === 'accepted' || observation.state.kind === 'waiting') {
-      const session = key.slice(0, key.indexOf('\0'))
-      for (const id of admittedCardMessageIds(observation)) {
-        carriedBy.set(`${session}\0${id}`, key)
-      }
-    }
-  }
-  if (carriedBy.size === 0) {
-    return
-  }
+  observed: Map<string, JournalMailObservation>
+): Promise<void> {
+  // A group added here is a card the journal has, so the loop passes over it.
   for (const [key, rows] of cards) {
     if (observed.get(key)?.state.kind !== 'absent') {
       continue
     }
-    cards.set(
-      key,
-      rows.filter((row) => {
-        const into = carriedBy.get(`${row.session_id}\0${row.message_id}`)
-        const card = into === undefined || into === key ? undefined : cards.get(into)
-        const joined = card?.[0] && { ...row, operation_id: card[0].operation_id }
-        if (!card || !joined || !db.reserveStructuredMailSend(joined, row.operation_id)) {
-          return true
-        }
-        card.push(joined)
-        return false
-      })
-    )
+    const kept: StructuredMailSendRow[] = []
+    for (const row of rows) {
+      const cardId = structuredMailCardIdOf(row.operation_id)
+      const cardKey = `${row.session_id}\0${cardId}`
+      if (cardId === row.operation_id) {
+        kept.push(row)
+        continue
+      }
+      let card = observed.get(cardKey)
+      if (!card) {
+        card = await observeStructuredMailAttempt(host, { ...row, operation_id: cardId })
+        observed.set(cardKey, card)
+      }
+      const [joined] =
+        card.state.kind === 'absent' ? [row] : db.moveStructuredMailSends([row], cardId)
+      if (joined && joined.operation_id === cardId) {
+        cards.set(cardKey, [...(cards.get(cardKey) ?? []), joined])
+      } else {
+        kept.push(row)
+      }
+    }
+    cards.set(key, kept)
   }
 }
 

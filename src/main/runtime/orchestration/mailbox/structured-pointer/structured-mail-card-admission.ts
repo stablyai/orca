@@ -7,7 +7,11 @@ import {
   shouldReleaseOrchestrationPointer,
   type OrchestrationMessageWaiter
 } from '../terminal-pointer/mailbox-pointer-eligibility'
-import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
+import {
+  mintAgentSessionOperationId,
+  structuredMailCardIdOf,
+  structuredMailCardMemberId
+} from './structured-pointer-operation-id'
 import type {
   StructuredMailFollowUp,
   StructuredPointerDeliveryDependencies
@@ -117,7 +121,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     return step
   }
   const renew = !again || again.some((one) => one.renew)
-  const operationId = renew ? mintAgentSessionOperationId(Date.now()) : again[0]!.row.operation_id
+  const operationId = renew
+    ? structuredMailCardIdOf(mintAgentSessionOperationId(Date.now()))
+    : again[0]!.row.operation_id
   const mintedAt = renew ? Date.now() : again[0]!.row.minted_at_ms
   // Reserved before the send, with its delivered stamp, so a crash after it lands finds the card
   // instead of sending twice. Only the pass whose reservation lands sends. Until the chat has the card,
@@ -128,7 +134,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       mailbox_handle: mailboxHandle,
       message_id: message.id,
       session_id: sessionId,
-      operation_id: index === 0 ? operationId : mintAgentSessionOperationId(Date.now()),
+      operation_id: index === 0 ? operationId : structuredMailCardMemberId(operationId, index),
       minted_at_ms: mintedAt
     }
     const previous = again?.find(({ row }) => row.message_id === message.id)?.row.operation_id
@@ -170,7 +176,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     },
     // At once, not after the agent starts: a build that settles each message alone then finds the card.
     admitted: () => {
-      attempts = joinCard(db, attempts, operationId)
+      attempts = db.moveStructuredMailSends(attempts, operationId)
     }
   })
   switch (outcome.kind) {
@@ -188,10 +194,10 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       }
       return last.owed === 'unavailable' ? 'park' : 'next'
     case 'queued':
-      joinCard(db, attempts, operationId)
+      db.moveStructuredMailSends(attempts, operationId)
       return 'next'
     case 'sent':
-      attempts = joinCard(db, attempts, operationId)
+      attempts = db.moveStructuredMailSends(attempts, operationId)
       // In doubt, including a resend the host answered from an earlier admission: never again.
       if (outcome.state === 'accepted' || outcome.state === 'unknown') {
         // One observation of the card answers for every message on it.
@@ -208,22 +214,6 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       // Pending or rejected: the record decides on a later pass.
       return 'next'
   }
-}
-
-/** The chat has the card: every message's reservation moves under the card's id, so each later
- *  settlement, by this build or an older one, finds it there. A reservation another pass changed stays. */
-function joinCard(
-  db: OrchestrationDb,
-  attempts: readonly StructuredMailSendRow[],
-  operationId: string
-): StructuredMailSendRow[] {
-  return attempts.map((attempt) => {
-    if (attempt.operation_id === operationId) {
-      return attempt
-    }
-    const joined = { ...attempt, operation_id: operationId }
-    return db.reserveStructuredMailSend(joined, attempt.operation_id) ? joined : attempt
-  })
 }
 
 /** Item mail and mail with images go as their own card, as the chat shows them. */
@@ -265,11 +255,15 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       // Only into a chat this card would start a turn in; a working chat never waits to fold.
       let fold = first && !solo(head) && at + 1 < batch.length && (await idle().catch(() => false))
       if (fold && isFyi(head)) {
-        // Behind an FYI, wait for the guidance of what follows, up to the first message that needs
-        // action: it never waits on anything after it.
+        // Behind an FYI, wait for the guidance of what may fold: up to the first message that needs
+        // action, and never past one that goes as its own card.
+        const solos = batch.findIndex((message, index) => index > at && solo(message))
         const action = batch.findIndex((message, index) => index > at && !isFyi(message))
-        const through = action === -1 ? batch.length : action + 1
-        await settled(batch.slice(at + 1, through).filter((message) => !solo(message)))
+        const through = Math.min(
+          solos === -1 ? batch.length : solos,
+          action === -1 ? batch.length : action + 1
+        )
+        await settled(batch.slice(at + 1, through))
         fold = await idle().catch(() => false)
       }
       let end = at + 1

@@ -34,8 +34,9 @@ type Card = {
 class Chat {
   cards = new Map<string, Card>()
   idle = true
-  /** A crash inside the send: 'before' admission, or 'after' it, before the lane hears back. */
-  crash: 'before' | 'after' | null = null
+  /** A crash inside the send: 'before' admission; 'unjoined', once the journal has the card but
+   *  before the lane hears it was admitted; or 'after' that, before the send returns. */
+  crash: 'before' | 'unjoined' | 'after' | null = null
   /** Cards wait in the chat's queue instead of being handed over at once. */
   queues = false
   /** A card handed over starts a turn: the chat is working from then on. */
@@ -64,6 +65,9 @@ class Chat {
             body: input.body,
             state: this.queues ? 'waiting' : 'accepted'
           })
+        }
+        if (this.crash === 'unjoined') {
+          return new Promise(() => undefined)
         }
         input.admitted?.()
         if (this.crash === 'after') {
@@ -340,7 +344,7 @@ describe('structured mail: one turn per wake', () => {
     expect(chat.handed()).toEqual([[first], [second]])
   })
 
-  it.each(['before', 'after'] as const)(
+  it.each(['before', 'unjoined', 'after'] as const)(
     'a crash %s the chat admits the card loses and duplicates nothing',
     async (when) => {
       chat.crash = when
@@ -357,6 +361,28 @@ describe('structured mail: one turn per wake', () => {
       expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
+
+  it('a crash once a queued card is in the journal, before its rows move, keeps it one card', async () => {
+    chat.queues = true
+    chat.crash = 'unjoined'
+    const ids = [send('a', 'question'), send('b'), send('c', 'escalation')]
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    chat.crash = null
+    const delivery = lane(db, chat)
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([ids])
+    // The chat takes the waiting card: each message is read once, none sent again.
+    for (const card of chat.cards.values()) {
+      card.state = 'accepted'
+    }
+    delivery.withdrawStale([MAILBOX])
+    await drain()
+    expect(chat.handed()).toEqual([ids])
+    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
+    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+  })
 
   it.each(['before', 'after'] as const)(
     'a crash %s the chat admits a card, then an older build, delivers each message once',

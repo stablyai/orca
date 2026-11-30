@@ -149,6 +149,7 @@ async function sendStructuredSessionTurn(
     {
       ...message,
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
+      ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )

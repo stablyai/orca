@@ -28,12 +28,6 @@ function admittedCard(body: Extract<JournalMailObservation['body'], object>): Ca
   return card
 }
 
-/** The message ids an admitted card carries. */
-export function admittedCardMessageIds(observation: JournalMailObservation): string[] {
-  const { body } = observation
-  return body && body.kind === 'message' ? [...admittedCard(body).members.keys()] : []
-}
-
 /** Compare the admitted fields, never a newly rendered address or reply line. */
 export function structuredMailWasDeliveredWhole(
   attempt: StructuredMailSendRow,
