@@ -3,6 +3,7 @@ import {
   evaluatesDuringRender,
   functionName,
   isShadowed,
+  reactFunctionKind,
   owningReactFunction,
   scopeDeclares
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
@@ -47,30 +48,14 @@ function isComponentFunction(fn) {
   return found
 }
 
+/** The module's own top-level components; a nested one is not a module-wide binding. */
 export function pascalFunctionNames(sf) {
   const names = new Set()
-  const visit = (node) => {
-    if (
-      ts.isFunctionDeclaration(node) &&
-      node.name &&
-      /^[A-Z]/.test(node.name.text) &&
-      isComponentFunction(node)
-    ) {
-      names.add(node.name.text)
+  for (const [name, fn] of moduleFunctions(sf)) {
+    if (/^[A-Z]/.test(name) && isComponentFunction(fn)) {
+      names.add(name)
     }
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      /^[A-Z]/.test(node.name.text) &&
-      node.initializer &&
-      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) &&
-      isComponentFunction(node.initializer)
-    ) {
-      names.add(node.name.text)
-    }
-    ts.forEachChild(node, visit)
   }
-  visit(sf)
   return names
 }
 
@@ -180,7 +165,8 @@ export function exportedComponentCallers(sf, rel, callers, callersByModule) {
       hasModifier(statement, ts.SyntaxKind.ExportKeyword)
     ) {
       const isDefault = hasModifier(statement, ts.SyntaxKind.DefaultKeyword)
-      if (statement.name ? names.has(statement.name.text) : callsAny(statement, callers)) {
+      const named = statement.name && names.has(statement.name.text)
+      if (named || ((isDefault || !statement.name) && callsAny(statement, callers))) {
         exported.add(isDefault ? 'default' : statement.name.text)
       }
     } else if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
@@ -271,7 +257,10 @@ function isOwnerParameter(identifier, owner) {
   const name = identifier.text
   for (let scope = identifier.parent; scope && !ts.isSourceFile(scope); scope = scope.parent) {
     if (scopeDeclares(scope, name)) {
-      return scope === owner && owner.parameters.some((p) => parameterNames(p.name).includes(name))
+      return (
+        scope === owner &&
+        owner.parameters.some((p) => !p.dotDotDotToken && parameterNames(p.name).includes(name))
+      )
     }
   }
   return false
@@ -325,23 +314,45 @@ function writeTarget(node) {
   return ts.isDeleteExpression(node) ? node.expression : null
 }
 
-// Refs (.current) and Reanimated shared values (.value on the argument itself) are made to be written.
-function isMutableCellWrite(properties) {
-  const last = properties.at(-1)
-  return last === 'current' || (last === 'value' && properties.length === 1)
+// Refs (.current, and anything written through one) and Reanimated shared values (.value on the
+// argument itself) are made to be written. A component's own props object is never such a cell.
+function isMutableCellWrite(properties, isPropsObject) {
+  const current = properties.indexOf('current')
+  if (current > 0) {
+    return true
+  }
+  if (isPropsObject) {
+    return false
+  }
+  return current === 0 || (properties.length === 1 && properties[0] === 'value')
 }
 
+function isPropsObject(root, owner) {
+  const first = owner.parameters[0]
+  return (
+    reactFunctionKind(owner) === 'component' &&
+    first !== undefined &&
+    ts.isIdentifier(first.name) &&
+    first.name.text === root.text
+  )
+}
+
+/** A write into `member` from `node` that runs during render and lands in an argument it was given. */
+function writesIntoArgument(node, member) {
+  const owner = owningReactFunction(node)
+  return (
+    owner !== null &&
+    isOwnerParameter(member.root, owner) &&
+    !isMutableCellWrite(member.properties, isPropsObject(member.root, owner)) &&
+    evaluatesDuringRender(node, owner)
+  )
+}
+
+// Only writes while rendering: a handler or effect writing into a mutable store argument is fine.
 function writesReactParam(node) {
   const target = writeTarget(node)
   const member = target && writtenMember(target)
-  if (!member || isMutableCellWrite(member.properties)) {
-    return false
-  }
-  // Only writes while rendering: a handler or effect writing into a mutable store argument is fine.
-  const owner = owningReactFunction(node)
-  return (
-    owner !== null && isOwnerParameter(member.root, owner) && evaluatesDuringRender(node, owner)
-  )
+  return Boolean(member) && writesIntoArgument(node, member)
 }
 
 function assignsIntoReactParam(node) {
@@ -356,13 +367,13 @@ function assignsIntoReactParam(node) {
     return false
   }
   const target = unwrapExpression(node.arguments[0])
-  const owner = owningReactFunction(node)
-  return (
-    ts.isIdentifier(target) &&
-    owner !== null &&
-    isOwnerParameter(target, owner) &&
-    evaluatesDuringRender(node, owner)
-  )
+  if (ts.isIdentifier(target)) {
+    const owner = owningReactFunction(node)
+    return owner !== null && isOwnerParameter(target, owner) && evaluatesDuringRender(node, owner)
+  }
+  // Object.assign(model.options, …) writes into what the argument holds, like model.options.x = ….
+  const member = writtenMember(target)
+  return Boolean(member) && writesIntoArgument(node, member)
 }
 
 // The compiler treats props and hook arguments as immutable: writing into one keeps its identity

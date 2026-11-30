@@ -43,7 +43,13 @@ describe('mobile React Compiler hazards', () => {
     expect(
       hazards({
         'mobile/src/child.tsx': CHILD,
+        'mobile/src/render-label.tsx': `import { Text } from 'react-native'
+export default function renderLabel() {
+  return <Text />
+}
+`,
         'mobile/src/parent.tsx': `import { View } from 'react-native'
+import Label from './render-label'
 import Anonymous, { Child as Renamed } from './child'
 import * as Children from './child'
 import { Child } from '@/child'
@@ -52,6 +58,7 @@ export function Parent() {
   return (
     <View>
       {Renamed()}
+      {Label()}
       {Anonymous()}
       {Children.Child()}
     </View>
@@ -59,7 +66,7 @@ export function Parent() {
 }
 `
       })
-    ).toEqual({ 'mobile/src/parent.tsx': 4 })
+    ).toEqual({ 'mobile/src/parent.tsx': 5 })
   })
 
   it('counts helpers that call a component during render, here, imported or re-exported, not factories', () => {
@@ -124,18 +131,39 @@ export function Parent() {
   it('counts writes into a hook argument during render, not refs, copies, locals or callbacks', () => {
     expect(
       hazards({
-        'mobile/src/writes.ts': `type Model = { ready?: boolean; count: number; flags: number; extra?: string }
+        'mobile/src/writes.ts': `type Model = {
+  ready?: boolean
+  count: number
+  flags: number
+  extra?: string
+  options: { enabled?: boolean }
+}
 export function useWrites(model: Model) {
   model.ready = true
+  Object.assign(model.options, { enabled: true })
   model!.count++
   ;(model as Model).flags |= 1
   delete model.extra
   return model
 }
 `,
+        'mobile/src/label.tsx': `import { Text } from 'react-native'
+export function Label(props: { value: string }) {
+  props.value = 'changed'
+  return <Text />
+}
+`,
         'mobile/src/not-writes.ts': `import { useCallback, useEffect } from 'react'
 type Model = { ready?: boolean; count: number; ref: { current: number } }
-export function useNotWrites(model: Model, shared: { value: number }, { ...copy }: Model) {
+export function useNotWrites(
+  model: Model,
+  shared: { value: number },
+  ref: { current: { count: number } },
+  { ...copy }: Model,
+  ...args: number[]
+) {
+  ref.current.count = 1
+  args[0] = 1
   model.ref.current = 1
   model.ref['current'] = 2
   shared.value = 3
@@ -153,6 +181,6 @@ export function useNotWrites(model: Model, shared: { value: number }, { ...copy 
 }
 `
       })
-    ).toEqual({ 'mobile/src/writes.ts': 4 })
+    ).toEqual({ 'mobile/src/writes.ts': 5, 'mobile/src/label.tsx': 1 })
   })
 })
