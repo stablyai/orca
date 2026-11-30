@@ -6,6 +6,7 @@ import {
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { ANTIGRAVITY_LAUNCH_GATE, antigravityChatSignIn } from './antigravity-chat-account'
+import { notifyAntigravityChatAuthChanged } from './antigravity-chat-route'
 import {
   assertAntigravityChatAuthPublished,
   publishAntigravityChatAuth
@@ -65,6 +66,7 @@ export function applyAntigravityChatAuthConfig(
       }
       // agy's login and any sign-in under way are agy's, not the method's; surfaces just re-read.
       antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value })
+      notifyAntigravityChatAuthChanged()
       agentModelCatalogStore.expireAgent('antigravity')
       return next
     })

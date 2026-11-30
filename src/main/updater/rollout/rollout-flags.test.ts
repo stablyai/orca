@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  latestRolloutConfig,
+  onRolloutConfigReceived,
   parseRolloutConfig,
   recordRolloutPayload,
   resetRolloutConfigForTests,
@@ -61,6 +63,21 @@ describe('mac-menu-bar-helper rollout', () => {
   })
 })
 
+it('keeps compressed tool-output writes on for stable builds until the kill switch', () => {
+  const resolve = (entry: unknown) =>
+    resolveRolloutFlag('journal-stored-output-writes', {
+      config: parseRolloutConfig({
+        rollout: { version: 1, flags: entry ? { 'journal-stored-output-writes': entry } : {} }
+      }),
+      appVersion: '1.4.290',
+      installId: null
+    })
+  expect(resolve(undefined)).toBe(true)
+  expect(resolve({ state: 'on', percent: 0 })).toBe(true)
+  expect(resolve({ state: 'off', maxVersion: '1.4.289' })).toBe(true)
+  expect(resolve({ state: 'off' })).toBe(false)
+})
+
 it('keeps a saved kill switch when the next entry is unreadable, and drops it only when removed', () => {
   const off = flags({ state: 'off' })
   const payload = (entry: unknown) => ({
@@ -96,6 +113,18 @@ it('saves the newest of two overlapping payloads, so a kill switch is not lost',
     userData.dir = '/nonexistent'
     resetRolloutConfigForTests()
   }
+})
+
+it('keeps a received kill switch when its save failed and the next entry is unreadable', async () => {
+  // '/nonexistent' fails every save.
+  resetRolloutConfigForTests()
+  const payload = (entry: unknown) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': entry } }
+  })
+  await recordRolloutPayload(payload({ state: 'off' }))
+  await recordRolloutPayload(payload({ state: 'off', percent: 'invalid' }))
+  expect(latestRolloutConfig()).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+  resetRolloutConfigForTests()
 })
 
 it('narrows only stable builds with a percentage; prerelease keeps the helper', () => {
@@ -134,6 +163,94 @@ it('keeps one write in flight and only the newest pending value while the disk s
     disk.stall = null
     rmSync(userData.dir, { recursive: true, force: true })
     userData.dir = '/nonexistent'
+    resetRolloutConfigForTests()
+  }
+})
+
+it('applies a block received during a stalled save at once, without waiting for that save', async () => {
+  userData.dir = mkdtempSync(join(tmpdir(), 'rollout-flags-'))
+  resetRolloutConfigForTests()
+  const payload = (state: string) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': { state } } }
+  })
+  const received: unknown[] = []
+  const stop = onRolloutConfigReceived((config) => received.push(config))
+  let release = (): void => {}
+  disk.stall = new Promise((resolve) => (release = resolve))
+  disk.writes = 0
+  try {
+    const first = recordRolloutPayload(payload('on'))
+    await vi.waitFor(() => expect(disk.writes).toBe(1))
+    const second = recordRolloutPayload(payload('off'))
+    // The first save is still stalled; the kill switch is already in force.
+    expect(latestRolloutConfig()).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+    await vi.waitFor(() =>
+      expect(received.at(-1)).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+    )
+    release()
+    await Promise.all([first, second])
+    expect(JSON.parse(readFileSync(join(userData.dir, 'rollout-flags.json'), 'utf8'))).toEqual({
+      'journal-stored-output-writes': { state: 'off' }
+    })
+  } finally {
+    stop()
+    disk.stall = null
+    rmSync(userData.dir, { recursive: true, force: true })
+    userData.dir = '/nonexistent'
+    resetRolloutConfigForTests()
+  }
+})
+
+it('leaves every listener on the newest block, even when one records a block or throws', async () => {
+  resetRolloutConfigForTests()
+  const payload = (state: string) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': { state } } }
+  })
+  const last: Record<string, unknown> = {}
+  const stops = [
+    onRolloutConfigReceived(() => {
+      throw new Error('listener failed')
+    }),
+    onRolloutConfigReceived((config) => {
+      last.a = config
+      if (config['journal-stored-output-writes']?.state === 'on') {
+        void recordRolloutPayload(payload('off'))
+      }
+    }),
+    onRolloutConfigReceived((config) => (last.b = config))
+  ]
+  try {
+    await recordRolloutPayload(payload('on'))
+    await vi.waitFor(() =>
+      expect(last).toEqual({
+        a: { 'journal-stored-output-writes': { state: 'off' } },
+        b: { 'journal-stored-output-writes': { state: 'off' } }
+      })
+    )
+    expect(latestRolloutConfig()).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+  } finally {
+    for (const stop of stops) {
+      stop()
+    }
+    resetRolloutConfigForTests()
+  }
+})
+
+it('delivers blocks recorded together once, as the newest', async () => {
+  resetRolloutConfigForTests()
+  const payload = (state: string) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': { state } } }
+  })
+  const seen: unknown[] = []
+  const stop = onRolloutConfigReceived((config) => seen.push(config))
+  try {
+    await recordRolloutPayload(payload('on'))
+    seen.length = 0
+    const both = [recordRolloutPayload(payload('off')), recordRolloutPayload(payload('on'))]
+    await Promise.all(both)
+    expect(seen).toEqual([{ 'journal-stored-output-writes': { state: 'on' } }])
+  } finally {
+    stop()
     resetRolloutConfigForTests()
   }
 })

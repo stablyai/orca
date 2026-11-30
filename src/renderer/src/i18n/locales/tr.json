@@ -4691,6 +4691,7 @@
         "9abc59f814": "Güncelleme Mevcut",
         "aad383aecc": "Sürüm notları",
         "b1d867f4fb": "Güncelleme sırasında terminal oturumlarınız kesintiye uğramayacak.",
+        "2d6c3703a9": "Terminal oturumlarınız ve çoğu sohbet güncelleme sırasında kesintiye uğramaz.",
         "09a55c39b5": "Kuruluyor...",
         "ea2a41adbe": "En son sürümü kullanıyorsunuz.",
         "ba5ffc949c": "Güncellemeler kontrol ediliyor...",
@@ -6008,7 +6009,6 @@
             "946d9f94d0": "İptal",
             "67c4ecda49": "Bu terminali zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz.",
             "92924a14e3": "Çalışma alanlarını temizle",
-            "27a74f91f0": "Şu anda çalışan bir şey yok",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Ad",
             "e7cf14ec78": "Terminal oturumları kullanılamıyor. Liste güncel olmayabilir.",
@@ -6038,12 +6038,7 @@
             "0f9e50eb07": "Diğer",
             "d406915b78": "Renderer",
             "81cd37af99": "Main",
-            "fa6d36758d": "{{value0}} oturumunu sonlandır",
-            "e9a5d3c2b1f0": "{{value0}} sonlandırılsın mı?",
-            "endOrphanTerminals_other": "{{count}} sahipsiz terminali sonlandır",
-            "endOrphanTerminals_one": "{{count}} sahipsiz terminali sonlandır",
-            "orphanCount_other": "{{count}} sahipsiz",
-            "orphanCount_one": "{{count}} sahipsiz"
+            "e9a5d3c2b1f0": "{{value0}} sonlandırılsın mı?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Uzak Ana Bilgisayarları Yönet…",
@@ -6159,7 +6154,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Alan",
             "0582df6d2e": "Tara",
-            "f5e1a84d79": "Yenile",
             "2af2174d6d": "İptal",
             "5691353a21": "Durduruluyor",
             "0583c806ac": "Çalışma alanı disk kullanımı taranmadı.",
@@ -6555,6 +6549,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Kalan kullanımı göster",
             "showUsed": "Kullanılan miktarı göster"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Gösterilmiyor",
+            "notShown": "Google’ın yönergeleri gereği gösterilmiyor",
+            "why": "Google’ın yönergelerine uymak için Orca, Antigravity’nin canlı kotasını okumaz. Kotanız bittiğinde yine de bir bildirim görürsünüz."
           }
         }
       },
@@ -7681,7 +7680,9 @@
           "inputLabel": "Filtre veya yol",
           "fileHint": "Dosyalar proje olarak açılamaz",
           "invalidPathRepeatedSeparators": "Geçersiz yol: yinelenen ayırıcılar",
-          "invalidPathControlCharacters": "Geçersiz yol: kontrol karakterlerine izin verilmez"
+          "invalidPathControlCharacters": "Geçersiz yol: kontrol karakterlerine izin verilmez",
+          "parentFolder": "Üst klasör",
+          "homeFolder": "Ana klasör"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Çalışma alanını uyut",
@@ -9323,7 +9324,8 @@
           "b4e9d3f2a1c5": "{{value1}} kaynağından {{value0}} çerez, {{value2}} içine aktarıldı.",
           "c5a273a809": "{{value0}} kaynağından",
           "80bffd32bf": "Çerezleri İçe Aktar",
-          "bd7d68f138": "Dosyadan…"
+          "bd7d68f138": "Dosyadan…",
+          "removeProfile": "Profili kaldır"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Çerez içe aktarma uygun değilse Computer Use, yerel uygulamaları kontrol edebilir ve uygun olduğunda mevcut oturum açılmış tarayıcı oturumlarını kullanabilir. Orca Computer Use becerisini yükleyin; macOS ayrıca gizlilik izinleri gerektirir.",
@@ -15254,7 +15256,8 @@
             "selectedCount_other": "{{count}} seçili",
             "selectedCount_one": "{{count}} seçili",
             "stageCount": "Stage ({{count}})",
-            "unstageCount": "Unstage ({{count}})"
+            "unstageCount": "Unstage ({{count}})",
+            "clearSelection": "Seçimi temizle"
           },
           "ChecksPanel": {
             "2ef90c9819": "Bozuk kontroller için bir AI ajanı başlatıldı.",
@@ -18214,6 +18217,11 @@
           "docLinkAmbiguous": "Belge bağlantısı belirsiz",
           "docLinkNotFound": "Belge bulunamadı"
         },
+        "MarkdownImageCarousel": {
+          "label": "Görsel döngüsü",
+          "roledescription": "döngü",
+          "unavailable": "Görsel kullanılamıyor"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Başlık yok",
           "bbe8369097": "İçindekiler'i kapat",
@@ -20997,7 +21005,15 @@
         "ownershipUnknownShort": "Henüz devam ettirmeye hazır değil.",
         "notAttachedShort": "Yeniden bağlanmadı.",
         "dispatchRejectedShort": "Ajan devam etmeyi reddetti.",
-        "unsupportedShort": "Orca bu ajanı devam ettiremiyor."
+        "unsupportedShort": "Orca bu ajanı devam ettiremiyor.",
+        "mayStillRunShort": "Ajanı hâlâ çalışıyor olabilir.",
+        "notSignedInShort": "Oturum açılmadı.",
+        "notInstalledShort": "Ajan yüklü değil.",
+        "conversationGoneShort": "Kayıtlı konuşması artık yok.",
+        "otherAccountShort": "Konuşması başka bir hesapta.",
+        "folderGoneShort": "Klasörü artık yok.",
+        "startFailedShort": "Ajan başlamadı.",
+        "commandNotRunnableShort": "Ayarlar’daki komutu ajanı başlatmadı."
       },
       "task-page": {
         "checksPill": {
@@ -21557,12 +21573,16 @@
         "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
         "continuedOutside": "Bu sohbetin dışında devam edildi.",
         "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+        "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
+        "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
         "stoppedBeforeStart": "Elle durduruldu",
         "dismiss": "Kapat",
         "copyError": "Hatayı kopyala",
         "orcaStopUpdate": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca bir güncelleme için yeniden başlatıldı.",
         "orcaStopQuit": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca kapatıldı.",
         "orcaStopCrash": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca beklenmedik biçimde durdu.",
+        "orcaStopReboot": "Bu yanıt sürerken {{machine}} yeniden başlatıldı.",
+        "orcaStopRebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı.",
         "orcaStopRemote": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca durdu.",
         "orcaStopCanContinue": "Bu konuşmada devam edebilirsiniz.",
         "orcaStopUnnamedServer": "uzak sunucu",
@@ -22721,7 +22741,8 @@
       "offerCard": {
         "notNow": "Şimdi değil",
         "dismiss": "Kapat",
-        "notSent": "Bota gönderilemedi. Yeniden deneyin."
+        "notSent": "Bota gönderilemedi. Yeniden deneyin.",
+        "maybeSent": "Botun bunu aldığı doğrulanamadı, ama zaten almış olabilir."
       },
       "tidyUp": {
         "tidiedMemory": "Bellek düzenlendi",
@@ -23122,22 +23143,12 @@
         "statusCanContinueAtAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti {{autoTime}} saatinde sürdürecek.",
         "statusCanContinueAtNoAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti otomatik olarak sürdürmeyecek.",
         "statusCanContinueAt": "{{time}} saatinde devam edebilirsiniz.",
-        "resetUnknown": "Sıfırlama zamanı bilinmiyor",
-        "continuesAt": "{{time}} saatinde devam eder",
-        "autoContinuesAt": "{{time}} saatinde otomatik olarak devam edecek",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek",
         "statusAccountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek.",
         "unnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek",
         "statusUnnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek.",
-        "canContinueAt": "{{time}} saatinde devam edilebilir",
-        "titleWeeklyReached": "{{agent}} için haftalık kullanım sınırına ulaşıldı",
-        "titleExtraUsageReached": "{{agent}} için ek kullanım sınırına ulaşıldı",
-        "titleUsageReached": "{{agent}} için kullanım sınırına ulaşıldı",
-        "statusHasUsageAuto": "{{agent}} için yeniden kullanım hakkı var. Orca bu sohbeti {{time}} saatinde sürdürecek.",
         "statusHasUsage": "{{agent}} için yeniden kullanım hakkı var.",
-        "titleHasUsage": "{{agent}} için yeniden kullanım hakkı var",
-        "statusCanContinueNowAuto": "{{agent}} şimdi devam edebilir. Orca bu sohbeti {{time}} saatinde sürdürecek.",
         "statusCanContinueNow": "{{agent}} şimdi devam edebilir.",
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et"
@@ -24271,6 +24282,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Kalın metni parlak renklerle çiz",
         "boldBrightDescription": "Kalın metni sekiz temel ANSI renginin parlak varyantıyla çizer. Normal renklerini korumak için kapatın."
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} tarafından telefonlar ve başsız terminaller için kullanılan terminal temaları.",
+        "serverLoadFailed": "{{host}} üzerinden terminal temaları yüklenemedi.",
+        "retry": "Tekrar dene"
       }
     },
     "agentChildRow": {
@@ -26575,8 +26591,6 @@
     "countUnavailable": "terminal sayısı alınamıyor",
     "openToObserve": "Terminal oturumlarını izlemek için Kaynaklar bölümünü açın.",
     "refresh": "Yenile",
-    "restartLocal": "Yerel arka plan hizmetini yeniden başlat",
-    "killAllLocal": "Tüm yerel oturumları sonlandır",
     "killFailed": "Terminal sonlandırılamadı. Son gözlemlenen oturumlar korunur.",
     "owner": {
       "orca": "Orca",
@@ -27413,6 +27427,8 @@
       "subject": "{{subject}} hakkında",
       "contains": "“{{text}}” içeren",
       "from": "{{people}} tarafından",
+      "except": "{{people}} hariç",
+      "project": "{{projects}} projesinde",
       "you": "siz",
       "onOwnerMessage": "mesajlarınızda",
       "slackThread": "{{channel}} kanalındaki bir yazışmada",
@@ -27428,6 +27444,8 @@
         "githubRepo_other": "{{count}} repository",
         "linearTeam_one": "bir Linear ekibi",
         "linearTeam_other": "{{count}} Linear ekibi",
+        "linearProject_one": "bir Linear projesi",
+        "linearProject_other": "{{count}} Linear projesi",
         "githubSubject": "bir sorun veya pull request",
         "linearSubject": "bir Linear sorunu",
         "people_one": "{{count}} kişi",
@@ -28649,6 +28667,14 @@
       },
       "activity": {
         "linked": "{{links}} bağlantılarını bağladı",
+        "setWait": "{{name}} beklemesini ayarladı",
+        "waitWokeOn": "{{name}} beklemesi uyandı: {{event}}",
+        "waitWoke": "{{name}} beklemesi uyandı",
+        "waitWokeAtDeadline": "{{name}} beklemesi süresi dolunca uyandı",
+        "waitExpired": "{{name}} beklemesi uyanmadan sona erdi",
+        "waitCancelled": "{{name}} beklemesi iptal edildi",
+        "openChat": "Sohbeti aç",
+        "onPr": "PR #{{number}}",
         "you": "Siz",
         "canceled": "bunu iptal etti",
         "changed": "{{field}} alanını değiştirdi",
@@ -28817,7 +28843,7 @@
         "serverPr": "Sunucuda yürütülen işler için PR henüz gösterilmiyor",
         "automation": "Otomasyon",
         "automationOn": "Bu öğe için ajanı uyandıracak",
-        "automationEnded": "Sona erdi"
+        "watchingPr": "PR #{{number}} izleniyor"
       },
       "menu": {
         "waiting": "Bekleniyor…"
@@ -30234,6 +30260,7 @@
         "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
         "slackUnavailable": "Slack yanıt vermedi. Yeniden deneyin.",
         "slackRefused": "Slack uygulamanın kurulmasına izin vermedi.",
+        "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",

@@ -56,8 +56,12 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
       buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
     )
-    const verdict = evaluateTuiIdle(evidence)
+    let standardVerdict: ReturnType<typeof evaluateTuiIdle> | undefined
+    let launchVerdict: ReturnType<typeof evaluateTuiIdle> | undefined
     for (const waiter of waiters) {
+      const verdict = waiter.launchReadiness
+        ? (launchVerdict ??= evaluateTuiIdle({ ...evidence, launchReadiness: true }))
+        : (standardVerdict ??= evaluateTuiIdle(evidence))
       if (verdict.kind === 'blocked') {
         this.terminalWaiters.resolve(
           waiter,
