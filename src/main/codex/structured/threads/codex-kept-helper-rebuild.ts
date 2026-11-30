@@ -21,6 +21,7 @@ import {
   SOFT_READ_TIMEOUT_MS
 } from './codex-kept-loaded-threads'
 import { parentsFirst, spawnOf } from './codex-kept-spawns'
+import { codexChatTurnAt } from './codex-chat-turn-at'
 import type { KeptCodexSpawn, KeptCodexTurn } from './codex-kept-turn-ordinals'
 import { readKeptThread } from './codex-kept-snapshot'
 import { seedKeptTurn } from './codex-kept-turn-seeding'
@@ -68,6 +69,8 @@ export async function rebuildKeptCodexHelpers(input: {
   hadHelpers?: boolean
   /** The turns the chat's own history lists: a helper spawned with its context lists them too. */
   primaryTurnIds?: readonly string[]
+  /** When each of the chat's turns started (seconds), by Codex. */
+  primaryTurnStarts?: ReadonlyMap<string, number>
   executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
   catchUp: CodexHelperCatchUp
   onError: (threadId: string, error: unknown) => void
@@ -139,7 +142,7 @@ export async function rebuildKeptCodexHelpers(input: {
       return
     }
     const helper: CodexHistoryHelper = {
-      turnScope: rootTurnScope(threadId),
+      turnScope: (startedAt) => turnScope(chatTurnAt(startedAt) ?? spawnTurn(threadId)),
       linkage: (turnId) => helperLinkage(threadId, turnId),
       inherited
     }
@@ -164,24 +167,27 @@ export async function rebuildKeptCodexHelpers(input: {
       ...(attempt !== null && attempt > 1 ? { attempt } : {})
     }
   }
-  /** Live, a helper's rows sit in the chat's turn it was spawned in. */
-  const rootTurnScope = (threadId: string): AgentJournalTurnScope => {
+  /** Live, a helper's rows sit in the chat's turn running when they came. */
+  const chatTurnAt = codexChatTurnAt(input.primaryTurnStarts)
+  /** Without times: the chat's turn its root ancestor was spawned in. */
+  const spawnTurn = (threadId: string): string | undefined => {
     let at = threadId
     for (let hops = 0; hops < MAX_SNAPSHOT_THREADS && parentOf.get(at) !== primary; hops++) {
       const parent = parentOf.get(at)
       if (parent === undefined) {
-        return AGENT_JOURNAL_THREAD_SCOPE
+        return undefined
       }
       at = parent
     }
-    const turnId = spawns.get(at)?.turnId
-    return turnId
+    return spawns.get(at)?.turnId
+  }
+  const turnScope = (turnId: string | undefined): AgentJournalTurnScope =>
+    turnId
       ? {
           kind: 'turn',
           turnItemId: agentJournalItemKey(codexTurnLifecycleIdentity(input.sessionId, turnId))
         }
       : AGENT_JOURNAL_THREAD_SCOPE
-  }
   /**
    * A guessed helper goes after any guessed parent of its own, so its rows name that parent; one
    * the snapshot filed under the chat's agent for want of a better parent goes after the rest, as

@@ -78,7 +78,8 @@ export function createCodexHistoryImportPlan(input: {
       return
     }
     const identity = codexTurnLifecycleIdentity(input.sessionId, turn.id)
-    const scope: AgentJournalTurnScope = helper?.turnScope ?? { kind: 'turn', turnItemId: turn.key }
+    const helperScope = helper?.turnScope(turn.source.startedAt)
+    const scope: AgentJournalTurnScope = helperScope ?? { kind: 'turn', turnItemId: turn.key }
     const live = input.liveTurns === true && turn.reported === 'inProgress'
     const lifecycle = historicalTurnLifecycle(input.threadId, turn.source, live)
     if (!lifecycle) {

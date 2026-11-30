@@ -24,8 +24,9 @@ export type KeptCodexHelperLeads = {
   hadHelpers?: boolean
   /** Subagents whose saved card already read settled: their ends aren't restated. */
   settled?: ReadonlySet<string>
-  /** Every turn the chat's own history lists. */
+  /** Every turn the chat's own history lists, and when each started (seconds). */
   turnIds?: readonly string[]
+  turnStarts?: ReadonlyMap<string, number>
 }
 
 /**
@@ -77,6 +78,7 @@ export async function reopenKeptCodexState(input: {
     working: helpers.leads.working,
     hadHelpers: helpers.leads.hadHelpers === true,
     ...(helpers.leads.turnIds ? { primaryTurnIds: helpers.leads.turnIds } : {}),
+    ...(helpers.leads.turnStarts ? { primaryTurnStarts: helpers.leads.turnStarts } : {}),
     ...(helpers.executions ? { executions: helpers.executions } : {}),
     catchUp: helpers.catchUp,
     onError: input.onError

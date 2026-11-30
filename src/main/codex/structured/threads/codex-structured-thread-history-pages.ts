@@ -81,6 +81,15 @@ export function selectCodexHistoryTurn(
   return true
 }
 
+/** Codex's start (seconds) of each of these turns that reports one. */
+export function codexTurnStarts(turns: readonly Record<string, unknown>[]): Map<string, number> {
+  return new Map(
+    turns.flatMap((turn) =>
+      typeof turn.startedAt === 'number' ? [[turnId(turn), turn.startedAt] as const] : []
+    )
+  )
+}
+
 /** Known identities exclude themselves, never the older gaps behind them. */
 export async function discoverCodexHistory(
   input: CodexHistoryRead,
@@ -91,6 +100,8 @@ export async function discoverCodexHistory(
   }
   const pages: MissingPage[] = []
   const seen = new Set<string>()
+  /** Codex's start (seconds) of each turn it lists. */
+  const starts = new Map<string, number>()
   const cursors = new Set<string | null>()
   let cursor: string | null = null
   let count = 0
@@ -108,6 +119,9 @@ export async function discoverCodexHistory(
         throw new Error('repeated-turn')
       }
       seen.add(id)
+      if (typeof turn.startedAt === 'number') {
+        starts.set(id, turn.startedAt)
+      }
       const missingAnswer =
         !anchor.assistants?.has(id) &&
         Array.isArray(turn.items) &&
@@ -136,6 +150,7 @@ export async function discoverCodexHistory(
   return {
     pages,
     order: [...seen].toReversed(),
+    starts,
     rewound: anchor.latest !== null && !seen.has(anchor.latest)
   }
 }

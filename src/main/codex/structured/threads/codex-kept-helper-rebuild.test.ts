@@ -6,6 +6,8 @@ import { catchUpCodexThread } from './codex-structured-thread-catch-up'
 import { chat, codexWith, SESSION, THREAD } from './codex-thread-catch-up-contract-test-fixture'
 import { rebuildKeptCodexHelpers } from './codex-kept-helper-rebuild'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
 
 const command = (id: string, status: string, output?: string) => ({
   type: 'commandExecution',
@@ -45,7 +47,7 @@ it("rebuilds a helper's commands that ended while no app was attached onto their
 
   const rebuild = (threadId: string, turns: Record<string, unknown>[]) => {
     const helper: CodexHistoryHelper = {
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+      turnScope: () => AGENT_JOURNAL_THREAD_SCOPE,
       linkage: () => ({ agentId: threadId, producerKind: 'agent' })
     }
     return catchUpCodexThread({
@@ -118,6 +120,7 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
   const claimed: string[] = []
   const rebuilt: { threadId: string; parent: string | undefined }[] = []
   const inherited = new Map<string, string[]>()
+  const scopes = new Map<string, unknown[]>()
   const spawn = (child: string) => ({
     type: 'collabAgentToolCall',
     id: `spawn-${child}`,
@@ -154,13 +157,18 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
     followed: [],
     // Case 3: spawned only in an older turn catch-up doesn't reread; its saved card still works.
     working: new Map([['helper-old', null]]),
-    primaryTurnIds: ['t-1'],
+    primaryTurnIds: ['t-1', 't-2'],
+    primaryTurnStarts: new Map([
+      ['t-1', 100],
+      ['t-2', 200]
+    ]),
     catchUp: async (threadId, helper, onSpawn, onTurnIds) => {
       rebuilt.push({ threadId, parent: helper.linkage('x').parentAgentId })
+      scopes.set(threadId, [helper.turnScope(150), helper.turnScope(250)])
       inherited.set(threadId, [...(helper.inherited ?? [])])
       if (threadId === 'helper-a') {
         // Spawned with the chat's context: its history lists the chat's turn before its own.
-        onTurnIds(['t-1', 'ta-1'])
+        onTurnIds(['t-1', 't-2', 'ta-1'])
         onSpawn('helper-nested', 'ta-1', spawn('helper-nested'))
       }
       // Its import was skipped (timed out): it still needs the snapshot's settle.
@@ -180,10 +188,18 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
   expect([...unrebuilt]).toEqual(['helper-old'])
   // Each leaves out the turns its parent's history lists: copied context isn't its own work.
   expect(Object.fromEntries(inherited)).toEqual({
-    'helper-a': ['t-1'],
-    'helper-nested': ['t-1', 'ta-1'],
-    'helper-old': ['t-1']
+    'helper-a': ['t-1', 't-2'],
+    'helper-nested': ['t-1', 't-2', 'ta-1'],
+    'helper-old': ['t-1', 't-2']
   })
+  // A helper turn's rows sit in the chat's turn running when it started (as live), so an Undo of
+  // the chat's later turn takes the helper's work in it too.
+  const turnKey = (turnId: string) =>
+    agentJournalItemKey(codexTurnLifecycleIdentity(SESSION, turnId))
+  expect(scopes.get('helper-nested')).toEqual([
+    { kind: 'turn', turnItemId: turnKey('t-1') },
+    { kind: 'turn', turnItemId: turnKey('t-2') }
+  ])
   expect(spawns.map(({ threadId, item }) => [threadId, item.receiverThreadIds])).toEqual([
     [THREAD, ['helper-a']],
     [THREAD, ['helper-old']],

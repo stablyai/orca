@@ -92,7 +92,7 @@ it("restores only a helper's changed turn, however long its history", async () =
         sink: c.deferred.sink,
         liveTurns: true,
         helper: {
-          turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+          turnScope: () => AGENT_JOURNAL_THREAD_SCOPE,
           linkage: () => ({ agentId: 'helper', producerKind: 'agent' })
         }
       })

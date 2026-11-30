@@ -164,7 +164,7 @@ export async function openCodexStructuredSession(
               onSpawn: (child, turnId, item) =>
                 leads.spawned.set(child, { threadId: opened.threadId, turnId, item }),
               onHelperCards: (cards) => Object.assign(leads, cards),
-              onTurnIds: (turnIds) => (leads.turnIds = turnIds)
+              onTurnIds: (turnIds, turnStarts) => Object.assign(leads, { turnIds, turnStarts })
             }
           : {}),
         onReceipt: (clientMessageId, providerIdentity) =>

@@ -10,8 +10,8 @@ import type { AgentJournalTurnScope } from '../../../../shared/agent-session/jou
  * in the chat's timeline).
  */
 export type CodexHistoryHelper = {
-  /** Where its new rows sit: the parent turn it was spawned in, or the thread. */
-  turnScope: AgentJournalTurnScope
+  /** Where a turn's new rows sit, by its start (seconds): the chat's turn running then, as live. */
+  turnScope: (startedAt: unknown) => AgentJournalTurnScope
   /** Its linkage for one of its turns: agentId, the parent that spawned it, and which run. */
   linkage: (turnId: string) => AgentJournalProducerLinkage
   /** Its ancestors' turns: a helper spawned with their context lists them first, as its own. */

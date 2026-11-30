@@ -21,7 +21,8 @@ import {
   discoverCodexHistory,
   loadCodexHistory,
   loadCodexReceiptHistory,
-  selectCodexHistoryTurn
+  selectCodexHistoryTurn,
+  codexTurnStarts
 } from './codex-structured-thread-history-pages'
 import { readCodexHistoryJournalView } from '../../history/journal-views/codex-history-journal-view'
 import {
@@ -44,7 +45,7 @@ export async function catchUpCodexThread(input: {
   /** Each spawn the imported turns announce, with the thread that announced it. */
   onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
   /** Every turn Codex's history lists for the thread (a child's inherited turns come from here). */
-  onTurnIds?: (turnIds: readonly string[]) => void
+  onTurnIds?: (turnIds: readonly string[], starts: ReadonlyMap<string, number>) => void
   /** Subagents whose saved card still reads working (the chat's own view only). */
   onHelperCards?: (cards: {
     working: ReadonlyMap<string, string | null>
@@ -185,8 +186,13 @@ export async function catchUpCodexThread(input: {
       const expectedCursor = view.physicalCursor
       const missing = paginate
         ? await discoverCodexHistory(read, view)
-        : { pages: [], order: [...seen], rewound: view.latest !== null && !seen.has(view.latest) }
-      input.onTurnIds?.(missing.order)
+        : {
+            pages: [],
+            order: [...seen],
+            starts: codexTurnStarts(returned),
+            rewound: view.latest !== null && !seen.has(view.latest)
+          }
+      input.onTurnIds?.(missing.order, missing.starts)
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
         threadId: input.threadId,
