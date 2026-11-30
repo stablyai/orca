@@ -511,7 +511,7 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
 })
 
 
-it.each(['settled', 'fallback', 'error'] as const)(
+it.each(['settled', 'fallback', 'error', 'refused'] as const)(
   'releases the resolved Run mailbox when a worker interrupt is %s',
   async (outcome) => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
@@ -533,6 +533,9 @@ it.each(['settled', 'fallback', 'error'] as const)(
     current.cancelTurn.mockImplementationOnce(async () => {
       entered.resolve()
       await release.promise
+      if (outcome === 'refused') {
+        return { cancelled: false, refusal: { unsupported: true } }
+      }
       if (outcome === 'settled') {
         worker.endTimeline()
         await worker.sink.written?.()
@@ -575,15 +578,24 @@ it.each(['settled', 'fallback', 'error'] as const)(
     expect(await woken).toBeInstanceOf(MessageWake)
     expect(read()?.messages.map(({ subject }) => subject)).toEqual(['Continue the task'])
     expect(read()).toBeUndefined()
+    const interrupted = outcome === 'settled' || outcome === 'fallback'
     expect(result).toMatchObject({
-      interrupt: { state: outcome === 'error' ? 'unconfirmed' : 'interrupted' }
+      interrupt: { state: interrupted ? 'interrupted' : 'unconfirmed' }
     })
+    if (outcome === 'refused') {
+      const turnId = (await current.host.currentWork(SESSION))?.activeTurnId()
+      expect(turnId).toEqual(expect.any(String))
+      expect(await worker.journal.stopMarks.personStopDecides(turnId ?? null)).toBe(false)
+      expect(result).toMatchObject({
+        interrupt: { message: expect.stringContaining('orca orchestration worker-show') }
+      })
+    }
     if (outcome === 'fallback') {
       expect(result).toMatchObject({
         interrupt: { message: expect.stringContaining('within 5 seconds') }
       })
     }
-    if (outcome !== 'error') {
+    if (interrupted) {
       await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
       expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
         { type: 'text', text: 'Update the changelog' }

@@ -26,6 +26,7 @@ export function stopCancelsTurn(reason: JournalStopEvent['reason']): boolean {
     case 'user-close':
     case 'worker-interrupt':
       return true
+    case 'worker-interrupt-refused':
     case 'context-clear':
     case 'host-stop':
     case 'evict':

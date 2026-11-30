@@ -260,7 +260,7 @@ async function prepareChatInterrupt(
     if (!result.ok) {
       return {
         state: 'unconfirmed',
-        message: `The message was saved. ${refuseWorkerInterrupt(result.refusal.message).message}`
+        message: `The message was saved. ${result.refusal.message} Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`
       }
     }
     if (!result.value.cancelled) {

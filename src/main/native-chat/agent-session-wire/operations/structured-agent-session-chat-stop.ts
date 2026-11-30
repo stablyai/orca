@@ -254,8 +254,9 @@ export function mutateWithChatStop<TValue>(
       turnId: noteTurnId,
       turnScope: target.turnScope,
       previouslyStopped,
-      ...((target.reach === 'interrupt' && (target.marks || target.turnId !== null)) ||
-      accepted.value.settled
+      ...(!workerInterrupt &&
+      ((target.reach === 'interrupt' && (target.marks || target.turnId !== null)) ||
+        accepted.value.settled)
         ? {
             requestNoteWrite: writeStructuredAgentSessionStopNote(
               ctx,

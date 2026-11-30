@@ -165,7 +165,7 @@ export function observeJournalDomainInputStop(
       !handover ||
       handover.fence !== fence ||
       sequence <= handover.sequence ||
-      (event.reason !== 'user-stop' && event.reason !== 'worker-interrupt')
+      event.reason !== 'user-stop'
     ) {
       continue
     }

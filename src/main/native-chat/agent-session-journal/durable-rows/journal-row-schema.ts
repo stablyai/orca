@@ -90,7 +90,7 @@ export type JournalTombstoneRow = JournalRowBase & {
 /** Carry Stops as additive tombstone fields for readers that cannot safely handle unknown row kinds. */
 export type JournalStopEvent = {
   /** Persisted reason names are stable; only user-stop pauses the queue. */
-  reason: StructuredAgentSessionStopCause | 'worker-interrupt'
+  reason: StructuredAgentSessionStopCause | 'worker-interrupt' | 'worker-interrupt-refused'
   turnId?: string
   at: number
   caller?: string

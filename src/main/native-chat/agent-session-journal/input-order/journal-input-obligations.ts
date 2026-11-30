@@ -202,7 +202,7 @@ export function foldJournalInputObligations(
         handover &&
         handover.fence === row.fence &&
         row.seq > handover.seq &&
-        (row.stopEvent.reason === 'user-stop' || row.stopEvent.reason === 'worker-interrupt') &&
+        row.stopEvent.reason === 'user-stop' &&
         (!row.stopEvent.turnId || turnId === row.stopEvent.turnId) &&
         !input.ended.has(send.clientMessageId)
       ) {
