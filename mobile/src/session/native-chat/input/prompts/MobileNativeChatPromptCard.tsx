@@ -124,6 +124,7 @@ export function MobileNativeChatPromptCard({
           return accepted
         }}
         onCollapse={onCollapseAsk}
+        autoFocus={!collapsedPrompt}
         notice={notice}
       />
     ) : permission ? (
@@ -144,10 +145,12 @@ export function MobileNativeChatPromptCard({
         onAnswer={async (text, prompt) => (await onAnswerQuestion?.(text, prompt)) ?? false}
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
+        autoFocus={!collapsedPrompt}
         notice={notice}
       />
     ) : null
-  const arrival = usePromptCardArrival(card !== null)
+  const shown = card !== null && !collapsedPrompt
+  const arrival = usePromptCardArrival(shown)
   // Hide without remounting so a collapsed prompt keeps partial selections; the view draws its strip.
   return (
     <PromptCardSlot
@@ -156,7 +159,12 @@ export function MobileNativeChatPromptCard({
       arriving={arrival.arriving}
       onLayout={arrival.onLayout}
     >
-      <Animated.View style={[styles.arrivalLayer, arrival.style]}>{card}</Animated.View>
+      <Animated.View
+        pointerEvents={arrival.arriving ? 'none' : 'auto'}
+        style={[styles.arrivalLayer, arrival.style]}
+      >
+        {card}
+      </Animated.View>
     </PromptCardSlot>
   )
 }
@@ -204,46 +212,91 @@ const ARRIVAL_EASING = Easing.bezier(...SHEET_CURVE)
 const REDUCED_ARRIVAL_MS = 200
 
 // A card that appears rises out of the composer's edge, so the ask reads as coming from below.
-function usePromptCardArrival(hasCard: boolean) {
+function usePromptCardArrival(shown: boolean) {
   const reducedMotion = useReducedMotionEnabled() === true
-  const progress = useRef(new Animated.Value(1)).current
-  // The card's own height, read on the layout after it appears; null while that read is pending.
-  const [travel, setTravel] = useState<number | null>(0)
+  const progress = useRef(new Animated.Value(shown ? 0 : 1)).current
+  const [prevShown, setPrevShown] = useState(shown)
+  // Synchronous reset on false->true keeps frame 1 at pointerEvents="none" and avoids Commit-1 onLayout races.
+  const [travel, setTravel] = useState<number | null>(() =>
+    shown ? (reducedMotion ? 1 : null) : 0
+  )
+  const generationRef = useRef(0)
+  const fallbackRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  let activeTravel = shown ? travel : 0
+  if (shown !== prevShown) {
+    activeTravel = shown ? (reducedMotion ? 1 : null) : 0
+    setPrevShown(shown)
+    setTravel(activeTravel)
+  }
   useLayoutEffect(() => {
-    if (!hasCard) {
+    clearTimeout(fallbackRef.current)
+    generationRef.current += 1
+    const generation = generationRef.current
+    if (!shown) {
       return
     }
     progress.setValue(0)
-    setTravel(null)
-    return () => progress.stopAnimation()
-  }, [hasCard, progress])
+    if (reducedMotion) {
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: REDUCED_ARRIVAL_MS,
+        easing: ARRIVAL_EASING,
+        useNativeDriver: Platform.OS !== 'web'
+      }).start(() => {
+        if (generationRef.current === generation) {
+          setTravel(0)
+        }
+      })
+    } else {
+      // Release if ResizeObserver skips onLayout after a rapid collapse/expand toggle.
+      fallbackRef.current = setTimeout(() => {
+        if (generationRef.current === generation) {
+          progress.setValue(1)
+          setTravel(0)
+        }
+      }, SHEET_HEIGHT_DURATION_MS)
+    }
+    return () => {
+      clearTimeout(fallbackRef.current)
+      generationRef.current += 1
+      progress.stopAnimation()
+    }
+  }, [shown, reducedMotion, progress])
   const onLayout = (event: LayoutChangeEvent) => {
-    if (travel !== null) {
+    const height = event.nativeEvent.layout.height
+    if (!shown || reducedMotion || activeTravel !== null || height <= 0) {
       return
     }
-    setTravel(event.nativeEvent.layout.height)
+    clearTimeout(fallbackRef.current)
+    const generation = generationRef.current
+    setTravel(height)
     Animated.timing(progress, {
       toValue: 1,
-      duration: reducedMotion ? REDUCED_ARRIVAL_MS : SHEET_HEIGHT_DURATION_MS,
+      duration: SHEET_HEIGHT_DURATION_MS,
       easing: ARRIVAL_EASING,
       useNativeDriver: Platform.OS !== 'web'
-    }).start(({ finished }) => {
-      if (finished) {
+    }).start(() => {
+      if (generationRef.current === generation) {
         setTravel(0)
       }
     })
   }
   const style =
-    travel === null
+    activeTravel === null
       ? { opacity: 0 }
       : reducedMotion
         ? { opacity: progress }
         : {
             transform: [
-              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }) }
+              {
+                translateY: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [activeTravel, 0]
+                })
+              }
             ]
           }
-  return { arriving: travel !== 0, onLayout, style }
+  return { arriving: activeTravel !== 0, onLayout, style }
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

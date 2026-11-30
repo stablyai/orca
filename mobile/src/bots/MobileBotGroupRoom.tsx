@@ -259,7 +259,7 @@ export function MobileBotGroupRoom({
           ))}
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock group={group} bots={bots} sessions={sessions} />
+          <MobileBotGroupApprovalDock {...{ group, bots, sessions }} draftKey={composerDraft.key} />
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"

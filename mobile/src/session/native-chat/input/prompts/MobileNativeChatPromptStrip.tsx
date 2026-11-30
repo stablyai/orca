@@ -26,17 +26,20 @@ export function MobileNativeChatPromptStrip({
   }
   return (
     <View testID="native-chat-prompt-strip" style={styles.strip}>
-      <Text style={styles.title} numberOfLines={1}>
-        {prompt.title}
-      </Text>
       <Pressable
-        accessibilityLabel={t('chat.promptStrip.expand', 'Expand')}
+        accessibilityRole="button"
+        accessibilityLabel={`${t('chat.promptStrip.expand', 'Expand')}: ${prompt.title}`}
         accessibilityState={{ expanded: false }}
         hitSlop={8}
-        style={({ pressed }) => [styles.action, pressed && pressedStyle]}
-        onPress={prompt.expand}
+        style={({ pressed }) => [styles.expandRow, pressed && pressedStyle]}
+        onPress={() => prompt.expand()}
       >
-        <ChevronUp size={16} color={colors.textMuted} />
+        <Text style={styles.title} numberOfLines={1}>
+          {prompt.title}
+        </Text>
+        <View style={styles.action}>
+          <ChevronUp size={16} color={colors.textMuted} />
+        </View>
       </Pressable>
     </View>
   )
@@ -44,6 +47,7 @@ export function MobileNativeChatPromptStrip({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   action: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  expandRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   strip: {
     flexDirection: 'row',
     alignItems: 'center',

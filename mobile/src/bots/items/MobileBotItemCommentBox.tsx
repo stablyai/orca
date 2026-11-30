@@ -35,8 +35,8 @@ import { MobileNativeChatComposerMic } from '../../session/native-chat/composer/
 import { MobileNativeChatDictationLeading } from '../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
 import {
-  blurMobileNativeChatTextDestination,
-  focusMobileNativeChatTextDestination
+  focusMobileNativeChatTextDestination,
+  useMobileComposerFocus
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
@@ -182,7 +182,7 @@ export function MobileBotItemCommentBox({
   })
   const placeCaret = menu.placeCaret
   const scope = `bot-item-comment:${uid}`
-  useEffect(() => () => blurMobileNativeChatTextDestination(scope), [scope])
+  const { fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value: text,
@@ -308,7 +308,7 @@ export function MobileBotItemCommentBox({
             dictationPreview={shownDictationPreview(dictation.preview)}
             maxHeight={MESSAGE_MAX_HEIGHT}
             onChangeText={menu.onFieldChange}
-            onFocus={() => focusMobileNativeChatTextDestination(scope)}
+            {...fieldFocusProps}
             // Controlled only transiently right after an autocomplete insert.
             selection={menu.pendingSelection ?? undefined}
             onSelectionChange={(event) => {
