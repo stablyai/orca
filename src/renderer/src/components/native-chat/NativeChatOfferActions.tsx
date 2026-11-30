@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
-import { callBotRpc } from '@/lib/bot-hosts'
+import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
 import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
 import {
@@ -31,11 +31,40 @@ const REFUSED_BEFORE_SEND = new Set([
   'runtime_environment_changed'
 ])
 
+// Card answers whose call failed before it left this window, such as a paired host's compatibility check.
+const failedBeforeSend = new WeakSet<object>()
+
 function mayHaveReachedHost(error: unknown): boolean {
-  if (error instanceof RuntimeConnectionChangedBeforeSendError) {
+  if (
+    error instanceof RuntimeConnectionChangedBeforeSendError ||
+    (typeof error === 'object' && error !== null && failedBeforeSend.has(error))
+  ) {
     return false
   }
   return !(error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code))
+}
+
+/** Tells the bot's host a card answer by `method`; resolves its `sent`. A failure before the call left this
+ *  window never reached the host, so it gives the card back. */
+export async function callOfferAnswer(
+  bot: BotOnHost,
+  method: string,
+  params: unknown
+): Promise<boolean> {
+  let sending = false
+  try {
+    const answered = await callBotRpc<{ sent: boolean }>(bot, method, params, {
+      beforeSend: () => {
+        sending = true
+      }
+    })
+    return answered.sent
+  } catch (error) {
+    if (!sending && typeof error === 'object' && error !== null) {
+      failedBeforeSend.add(error)
+    }
+    throw error
+  }
 }
 
 export type NativeChatOffer = {
@@ -103,14 +132,7 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
   const asCardAnswer = !!sessionId && botHostTakes(ref, BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
   const told = (text: string) =>
     asCardAnswer
-      ? async (): Promise<boolean> =>
-          (
-            await callBotRpc<{ sent: boolean }>(ref, 'bots.offer.answer', {
-              botId,
-              sessionId,
-              text
-            })
-          ).sent
+      ? () => callOfferAnswer(ref, 'bots.offer.answer', { botId, sessionId, text })
       : typed(text)
   const dismissed = asCardAnswer
     ? told(BOT_OFFER_DISMISS_ANSWER)
