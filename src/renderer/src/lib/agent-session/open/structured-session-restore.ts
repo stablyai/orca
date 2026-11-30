@@ -19,7 +19,7 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
-import { answersAsTeammateDevice } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
 

@@ -6,6 +6,7 @@ import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   compatibilityEntry,
   getCachedRuntimeCompatibilityCheck,
+  notifyRuntimeCompatibilityStatusChanged,
   rememberRuntimeEnvironmentCompatibility,
   runtimeCompatibilityChecks
 } from './runtime-compatibility-cache'
@@ -61,6 +62,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     entry.status = status
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt
+    notifyRuntimeCompatibilityStatusChanged(environmentId)
   })()
   entry.check = check
   rememberRuntimeEnvironmentCompatibility(environmentId, entry)
@@ -105,6 +107,7 @@ export async function getRuntimeEnvironmentStatus(
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt
     entry.provenCompatible = true
+    notifyRuntimeCompatibilityStatusChanged(trimmed)
   })()
   entry.check = check
   rememberRuntimeEnvironmentCompatibility(trimmed, entry)

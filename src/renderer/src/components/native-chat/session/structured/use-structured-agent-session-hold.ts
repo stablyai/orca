@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { structuredAgentSessionHolderId } from '../../../../../../shared/agent-session/view/structured-agent-session-holder'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { answersAsTeammateDevice } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 
 export function useStructuredAgentSessionHold(args: {
   sessionId: string

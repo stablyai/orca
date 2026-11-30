@@ -89,6 +89,27 @@ describe('the workspace tier’s method table', () => {
     expect(unlisted, 'classify these under hostWindow in teammate-method-classes.json').toEqual([])
     expect(listed.filter((name) => !reachable.includes(name))).toEqual([])
   })
+
+  it('keeps viewOwnerWindow entries registered, refused for teammates, non-overlapping, and read-only', () => {
+    const byName = new Map<string, (typeof ALL_RPC_METHODS)[number]>(
+      ALL_RPC_METHODS.map((method) => [method.name, method])
+    )
+    const { ownFacts, quietStreams } = TEAMMATE_METHOD_CLASS_TABLE.viewOwnerWindow
+    const combined = [...ownFacts, ...quietStreams]
+    expect(combined.filter((name, index) => combined.indexOf(name) !== index)).toEqual([])
+    for (const name of combined) {
+      expect(byName.has(name), `unregistered viewOwnerWindow method: ${name}`).toBe(true)
+      expect(classOf.get(name), `viewOwnerWindow must only classify refused methods: ${name}`).toBe(
+        'refused'
+      )
+    }
+    for (const name of ownFacts) {
+      expect(
+        byName.get(name)?.permission,
+        `viewOwnerWindow.ownFacts must stay workspace-read permission: ${name}`
+      ).toBe('workspace')
+    }
+  })
 })
 
 /** The keys a method's params schema names, through unions, wrappers and lazy schemas. */

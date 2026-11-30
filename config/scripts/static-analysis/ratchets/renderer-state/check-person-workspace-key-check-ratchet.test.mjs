@@ -33,16 +33,48 @@ it('counts each check, called or handed along, and nothing an import, comment or
   expect(
     countPersonWorkspaceKeyChecks(
       [
-        "import { isPersonWorkspaceKey, teammateViewKeyOf } from './person-workspace-key'",
+        "import { isPersonWorkspaceKey, parsePersonWorkspaceKey, homeOfPersonWorkspace, teammateViewKeyOf } from './person-workspace-key'",
         'if (isPersonWorkspaceKey(id)) {}',
         'ids.filter(isPersonWorkspaceKey)',
+        'parsePersonWorkspaceKey(id)',
+        'homeOfPersonWorkspace(id)',
         'const view = teammateViewKeyOf(environmentId)',
         'isTeammateViewOwner(owner)',
+        'isTeammateViewEnvironment(env)',
+        'answersAsTeammateDevice(target)',
         '// isPersonWorkspaceKey(id)',
+        "// 'person:'",
         "const label = 'isPersonWorkspaceKey('"
       ].join('\n')
     )
-  ).toBe(4)
+  ).toBe(8)
+})
+
+it('does not drop export function bodies before a semicolon-less re-export', () => {
+  expect(
+    countPersonWorkspaceKeyChecks(
+      [
+        "import { isPersonWorkspaceKey } from './person-workspace-key'",
+        'export function guard(id: string) {',
+        '  return isPersonWorkspaceKey(id)',
+        '}',
+        "export { other } from './other'"
+      ].join('\n')
+    )
+  ).toBe(1)
+})
+
+it('catches aliased imports and raw prefix literals', () => {
+  expect(
+    countPersonWorkspaceKeyChecks(
+      [
+        "import { parsePersonWorkspaceKey as parseK } from './person-workspace-key'",
+        'if (parseK(id)) {}',
+        "if (id.startsWith('person:')) {}",
+        'if (env.startsWith(`teammate-view:`)) {}'
+      ].join('\n')
+    )
+  ).toBe(3)
 })
 
 it('fails when a renderer file not in the baseline checks for a person workspace', () => {

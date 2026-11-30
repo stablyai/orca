@@ -5,7 +5,10 @@ import {
   useAppStoreWithHostStatuses,
   useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeHostStatusEntry,
+  runtimeHostStatusEntry
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store'
 import { readBrowserClientHostId } from '@/runtime/browser/client-hosting/browser-client-host-identity'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -37,7 +40,7 @@ export function ClientHostedBrowserUnavailableNotice({
 }): React.JSX.Element {
   const t = useTranslate()
   const offlineHostName = useAppStoreWithHostStatuses((s, statuses) => {
-    const entry = statuses.get(runtimeEnvironmentId)
+    const entry = runtimeHostStatusEntry(statuses, runtimeEnvironmentId)
     const state = runtimeHostConnectionStateForEntry(entry)
     // Revoked/refused pairings also read disconnected but cannot reconnect.
     const offline =
@@ -60,7 +63,7 @@ export function ClientHostedBrowserUnavailableNotice({
   // Reclaim hosting on mount too; a failed lease reconnect after contact returns has no later contact edge.
   useEffect(() => {
     const state = useAppStore.getState()
-    if (!onOtherDesktop && readRuntimeStatuses().get(runtimeEnvironmentId)?.status) {
+    if (!onOtherDesktop && readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status) {
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
   }, [onOtherDesktop, runtimeEnvironmentId])

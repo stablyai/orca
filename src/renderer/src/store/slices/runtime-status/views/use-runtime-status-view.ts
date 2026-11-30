@@ -84,7 +84,10 @@ export function useRuntimeHostStatusViewSelector<T>(
     [live, id]
   )
   const read = useCallback(
-    () => select(id === null ? undefined : readRuntimeStatusesForView(store).get(id)),
+    () =>
+      select(
+        id === null ? undefined : runtimeHostStatusEntry(readRuntimeStatusesForView(store), id)
+      ),
     [store, id, select]
   )
   return useSyncExternalStore(subscribe, read, read)

@@ -17,6 +17,7 @@ import {
   viewParamsToHome,
   type TeammateViewCaller
 } from '../../../bots/team-share/teammate-view-caller'
+import { teammateViewWindowMode } from '../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RpcResponse } from '../../../runtime/rpc/core'
 import type { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
@@ -40,34 +41,30 @@ export type TeammateViewHost = {
   dispatcher: Pick<RpcDispatcher, 'dispatch' | 'dispatchStreamingObjects'>
 }
 
-// This computer's own facts, which the window reads whatever workspace it shows. A teammate's scope
-// refuses them, so a view answers them as the window's own runtime does.
-const THIS_COMPUTERS_OWN = new Set([
-  'host.wsl.isAvailable',
-  'host.wsl.listDistros',
-  'host.pwsh.isAvailable',
-  'host.gitBash.isAvailable',
-  'settings.get',
-  'settings.getTerminalQuickCommands',
-  'ui.get',
-  'accounts.subscribe',
-  'orchestration.sessionWorkers'
-])
-// Streams a teammate's device has no use of: this window's own stream of this computer already
-// carries them (turn completions alert once, from there).
-const NOTHING_FOR_A_DEVICE = new Set(['agentSession.subscribeTurnCompletions'])
-
 type OpenStream = { key: PersonWorkspaceKey; deviceId: string; end: () => void }
+type TeammateViewRetentionListener = (isActive: (selector: string) => boolean) => void
 
 let host: TeammateViewHost | null = null
 let stopWatchingShares = (): void => {}
 const openStreams = new Set<OpenStream>()
+const retentionListeners = new Set<TeammateViewRetentionListener>()
+
+/** Notified when the host resets or shares change, so view-scoped links tear down with them. */
+export function onTeammateViewRetentionChange(listener: TeammateViewRetentionListener): () => void {
+  retentionListeners.add(listener)
+  return () => {
+    retentionListeners.delete(listener)
+  }
+}
 
 /** Set once by the window's runtime handlers; `orca serve` has no window and none. */
 export function setTeammateViewHost(next: TeammateViewHost | null): void {
   stopWatchingShares()
   for (const stream of openStreams) {
     stream.end()
+  }
+  for (const listener of retentionListeners) {
+    listener(() => false)
   }
   host = next
   // A share that ends or is declined ends its views' streams, as its devices' sockets end.
@@ -81,6 +78,13 @@ function endViewsWithoutShare(current: TeammateViewHost): void {
       stream.end()
       current.runtime.forgetClientNavigationState(stream.deviceId)
     }
+  }
+  const isActive = (selector: string): boolean => {
+    const key = teammateViewKeyOf(selector)
+    return Boolean(key && teammateViewCaller(key, bots))
+  }
+  for (const listener of retentionListeners) {
+    listener(isActive)
   }
 }
 
@@ -132,7 +136,7 @@ function callOptions(
   connectionId: string,
   extraCapabilities: readonly string[] = []
 ): RpcDispatchStreamingOptions {
-  return THIS_COMPUTERS_OWN.has(method)
+  return teammateViewWindowMode(method) === 'own-fact'
     ? windowOptions(connectionId)
     : deviceOptions(view, connectionId, extraCapabilities)
 }
@@ -255,7 +259,7 @@ export function openTeammateViewStream(
   }
   const stream: OpenStream = { key: view.key, deviceId: view.caller.pairedDeviceId, end }
   openStreams.add(stream)
-  if (NOTHING_FOR_A_DEVICE.has(request.method)) {
+  if (teammateViewWindowMode(request.method) === 'quiet-stream') {
     // Open and quiet, as a stream with nothing to say: no refusal for its owner to retry.
     return {
       sendBinary: () => false,

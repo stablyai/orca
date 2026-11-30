@@ -58,6 +58,24 @@ const defaultDeps: StructuredSessionOpenAdapterDeps = {
     return tab ? [{ id: tab.id, sessionId: tab.entityId, agent: tab.agentSessionAgent }] : []
   },
   refresh: async (target, owner) => {
+    if (owner.kind === 'environment') {
+      const timeout = new AbortController()
+      await withStructuredSessionRestoreTimeout(
+        import('@/runtime/web-session-tabs-sync/inventory/paired-chat-tab-reply').then(
+          ({ readPairedChatTab }) =>
+            readPairedChatTab({
+              environmentId: owner.environmentId,
+              worktreeId: target.worktreeId,
+              sessionId: target.sessionId,
+              timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
+              signal: timeout.signal,
+              current: () => true
+            })
+        ),
+        { onTimeout: () => timeout.abort() }
+      )
+      return
+    }
     await refreshStructuredSessionTabs(target.worktreeId, owner)
   },
   reveal: revealStructuredSession

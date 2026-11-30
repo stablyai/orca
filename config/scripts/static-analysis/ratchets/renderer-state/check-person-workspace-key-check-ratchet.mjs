@@ -17,9 +17,70 @@ const BASELINE_PATH = 'config/person-workspace-key-check-baseline.txt'
 const SCAN_ROOTS = ['src/renderer/src/']
 const FIX =
   "route the act through its owner (resolveOwner gives the view environment); a check that must stay needs a row with a '# why'"
-// The person key itself, and the view environment's id that stands for it: called, or handed along.
-const CHECK = /\b(?:isPersonWorkspaceKey|isTeammateViewOwner|teammateViewKeyOf)\b/g
-const IMPORT = /^\s*(?:import|export)\s[^;]*?\sfrom\s*['"][^'"]+['"]/gm
+// Person-key and view-environment predicates, plus raw prefix literals (`person:` / `teammate-view:`).
+const CHECK_NAMES = [
+  'isPersonWorkspaceKey',
+  'parsePersonWorkspaceKey',
+  'homeOfPersonWorkspace',
+  'isTeammateViewOwner',
+  'teammateViewKeyOf',
+  'isTeammateViewEnvironment',
+  'isTeammateViewSelector',
+  'answersAsTeammateDevice',
+  'teammateViewStatus',
+  'teammateViewStatusEntry',
+  'subscribeTeammateViewStatus'
+]
+const CHECK_NAME_SET = new Set(CHECK_NAMES)
+const CHECK = new RegExp(`\\b(?:${CHECK_NAMES.join('|')})\\b`, 'g')
+// Strip only ESM import and re-export declarations (never `export function`/`export const` bodies).
+const IMPORT_DECL =
+  /^\s*import\s+(?:type\s+)?(?:[\w$*,\s]+|\{[^}]*\}|[\w$]+\s*,\s*(?:\*\s+as\s+[\w$]+|\{[^}]*\}))\s+from\s*['"][^'"]+['"]\s*;?/gm
+const REEXPORT_DECL =
+  /^\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s+from\s*['"][^'"]+['"]\s*;?/gm
+const ALIAS_SPECIFIER = /\b([\w$]+)\s+as\s+([\w$]+)\b/g
+const RAW_PREFIX_LITERAL = /['"`](?:person:|teammate-view:)/g
+
+function stripCommentsKeepingStrings(text) {
+  let out = ''
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === "'" || char === '"' || char === '`') {
+      let j = i + 1
+      while (j < text.length && text[j] !== char && (char === '`' || text[j] !== '\n')) {
+        j += text[j] === '\\' ? 2 : 1
+      }
+      out += text.slice(i, j + 1)
+      i = j
+    } else if (char === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i)
+      i = end === -1 ? text.length : end - 1
+    } else if (char === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2)
+      i = end === -1 ? text.length : end + 1
+      out += ' '
+    } else {
+      out += char
+    }
+  }
+  return out
+}
+
+function collectAliasedCheckNames(text) {
+  const aliases = new Set()
+  for (const match of text.matchAll(IMPORT_DECL)) {
+    const brace = match[0].match(/\{([^}]*)\}/)
+    if (!brace) {
+      continue
+    }
+    for (const spec of brace[1].matchAll(ALIAS_SPECIFIER)) {
+      if (CHECK_NAME_SET.has(spec[1]) && !CHECK_NAME_SET.has(spec[2])) {
+        aliases.add(spec[2])
+      }
+    }
+  }
+  return aliases
+}
 
 export function isScannedFile(rel) {
   return (
@@ -30,7 +91,18 @@ export function isScannedFile(rel) {
 }
 
 export function countPersonWorkspaceKeyChecks(text) {
-  return [...stripCommentsAndQuotedStrings(text.replace(IMPORT, '')).matchAll(CHECK)].length
+  const withoutComments = stripCommentsKeepingStrings(text)
+  const aliases = collectAliasedCheckNames(withoutComments)
+  const body = withoutComments.replace(IMPORT_DECL, '').replace(REEXPORT_DECL, '')
+  const codeWithoutStrings = stripCommentsAndQuotedStrings(body)
+  let count = [...codeWithoutStrings.matchAll(CHECK)].length
+  if (aliases.size > 0) {
+    const escaped = [...aliases].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    const aliasPattern = new RegExp(`\\b(?:${escaped.join('|')})\\b`, 'g')
+    count += [...codeWithoutStrings.matchAll(aliasPattern)].length
+  }
+  count += [...body.matchAll(RAW_PREFIX_LITERAL)].length
+  return count
 }
 
 export function collectPersonWorkspaceKeyChecks(root = process.cwd()) {
@@ -63,8 +135,11 @@ export function main(root = process.cwd(), arg = undefined) {
       baselinePath: BASELINE_PATH,
       unit: "check(s) for a teammate's viewed workspace",
       header: [
-        "# Renderer checks for a viewed teammate's workspace per file: isPersonWorkspaceKey, and the view",
-        '# environment predicates (isTeammateViewOwner, teammateViewKeyOf).',
+        "# Renderer checks for a viewed teammate's workspace per file: person-key predicates",
+        '# (isPersonWorkspaceKey, parsePersonWorkspaceKey, homeOfPersonWorkspace), view-environment',
+        '# predicates (isTeammateViewOwner, teammateViewKeyOf, isTeammateViewEnvironment,',
+        '# isTeammateViewSelector, answersAsTeammateDevice, teammateViewStatus*), aliased imports,',
+        '# and raw person:/teammate-view: prefix literals.',
         '# This is a RATCHET: counts may only go DOWN, and no new file may check. The workspace is owned',
         '# by its view environment, so acts take the paired paths. Each row: count, file, trailing # why.',
         '# Prune after a fix: pnpm check:person-workspace-key-check-ratchet --prune'

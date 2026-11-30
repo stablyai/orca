@@ -4,12 +4,41 @@
 // is answered here.
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
-import { runtimeCompatibilityChecks } from '../../rpc/compatibility/runtime-compatibility-cache'
+import {
+  runtimeCompatibilityChecks,
+  subscribeRuntimeCompatibilityStatus
+} from '../../rpc/compatibility/runtime-compatibility-cache'
+import { sharedBotHostFor } from '../shared-bot-hosts/shared-bot-host-catalog'
 
 /** Whether an environment is a view: its calls run as one more of a teammate's devices. */
 export function isTeammateViewEnvironment(environmentId: string): boolean {
   return isTeammateViewOwner(environmentId)
+}
+
+/** Whether calls on `target` run as a teammate's device: a shared agent's host, or the owner's view
+ *  of a teammate's workspace, which is one more of their devices. */
+export function answersAsTeammateDevice(target: RuntimeClientTarget): boolean {
+  return (
+    sharedBotHostFor(target) !== null ||
+    (target.kind === 'environment' && isTeammateViewEnvironment(target.environmentId))
+  )
+}
+
+/** Wakes when a view environment's probed status changes; no-op for any other environment. */
+export function subscribeTeammateViewStatus(
+  environmentId: string,
+  listener: () => void
+): () => void {
+  if (!isTeammateViewEnvironment(environmentId)) {
+    return () => {}
+  }
+  return subscribeRuntimeCompatibilityStatus((changedId) => {
+    if (changedId === environmentId || changedId === '') {
+      listener()
+    }
+  })
 }
 
 /** The view's status as its device's `status.get` answered it, once probed; null for any other host. */

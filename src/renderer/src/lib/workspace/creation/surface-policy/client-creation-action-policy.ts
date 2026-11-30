@@ -10,9 +10,11 @@ import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/sess
 import type { BrowserClientHostPlacementPreference } from '../../../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { AppState } from '@/store/types'
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { teammateViewStatus } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 
 export const MANAGED_BROWSER_UNAVAILABLE_MESSAGE =
   "Managed browser tabs are unavailable because this web client's paired runtime does not support browser streaming."
@@ -130,7 +132,7 @@ function hostStatusOf<Status>(
   statuses: ReadonlyMap<string, { status: Status | null }>,
   environmentId: string
 ): Status | RuntimeStatus | null {
-  return statuses.get(environmentId)?.status ?? teammateViewStatus(environmentId)
+  return runtimeHostStatusEntry(statuses, environmentId)?.status ?? null
 }
 
 export type RuntimeBrowserHostingState = {

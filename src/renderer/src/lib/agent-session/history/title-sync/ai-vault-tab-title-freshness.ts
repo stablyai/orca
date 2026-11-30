@@ -5,7 +5,10 @@ import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-p
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { isAiVaultTitleAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -32,9 +35,9 @@ function runtimeSupportsSessionTitleRefresh(
   environmentId: string
 ): boolean {
   return Boolean(
-    lastVerifiedRuntimeStatus(statuses.get(environmentId))?.capabilities?.includes(
-      AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
-    )
+    lastVerifiedRuntimeStatus(
+      runtimeHostStatusEntry(statuses, environmentId)
+    )?.capabilities?.includes(AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY)
   )
 }
 

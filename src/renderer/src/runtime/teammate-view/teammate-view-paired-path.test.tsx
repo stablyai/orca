@@ -39,7 +39,6 @@ import {
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { withTeammateViewGlobalsRouted } from '@/lib/workspace/persistence/workspace-session-view-routing'
 import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
-import { withoutTeammateWorkspaces } from '../../../../main/persistence/window-session-write'
 import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { resolve } from 'node:path'
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
@@ -58,6 +57,7 @@ import { updateWebRuntimePaneLayout } from '@/runtime/hosted-terminals/actions/w
 import { useTabGroupTabCloseCommands } from '@/components/tab-group/workspace-model/useTabGroupTabCloseCommands'
 import { subscribeRuntimeHostConnectionState } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
+import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 
 const layoutOwner = vi.hoisted(() => ({ isMain: false }))
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
@@ -85,7 +85,10 @@ const VIEW_STATUS = {
   liveTabCount: 0,
   liveLeafCount: 0,
   protocolVersion: RUNTIME_PROTOCOL_VERSION,
-  capabilities: [...BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES],
+  capabilities: [
+    ...BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES,
+    BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+  ],
   deviceScope: 'runtime'
 }
 
@@ -158,12 +161,16 @@ const pageRow = {
 type Sent = { selector: string; method: string; params?: unknown }
 type Stream = { args: Sent; onResponse: (response: unknown) => void; onClose?: () => void }
 
-function harness() {
+function harness(extraAnswer?: (method: string, params: unknown) => unknown) {
   const sent: Sent[] = []
   const local: { method: string; params?: unknown }[] = []
   const streams: Stream[] = []
   const placements: unknown[] = []
   const answer = (method: string, params: unknown): unknown => {
+    const custom = extraAnswer?.(method, params)
+    if (custom !== undefined) {
+      return custom
+    }
     switch (method) {
       case 'status.get':
         return VIEW_STATUS
@@ -214,7 +221,7 @@ function harness() {
       }),
       prepareBrowserClientHostPlacement: vi.fn(async (args: unknown) => {
         placements.push(args)
-        // Main knows no view environment's browser host yet (see the report).
+        // Stubbed in renderer tests; main's handler is covered in teammate-view-channel.test.ts.
         throw new Error('Unknown environment')
       })
     }
@@ -711,24 +718,22 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
       sortOrder: 0,
       createdAt: 1
     }
-    // As main loads it (normalizeLoadedLocalSession), then the window hydrates it.
-    useAppStore.getState().hydrateWorkspaceSession(
-      withoutTeammateWorkspaces({
-        activeRepoId: null,
-        activeWorktreeId: K,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an older build's save, whose active key was a person key.
-        activeWorkspaceKey: K as never,
-        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
-        activeTabId: 'teammate-tab-1',
-        tabsByWorktree: {
-          [HOME]: [ownTab],
-          [K]: [{ ...ownTab, id: 'teammate-tab-1', worktreeId: K, title: 'Theirs' }]
-        },
-        activeTabIdByWorktree: { [HOME]: 'owner-tab-1', [K]: 'teammate-tab-1' },
-        lastVisitedAtByWorktreeId: { [K]: 5 },
-        terminalLayoutsByTabId: {}
-      })
-    )
+    // Hydrate an old save whose active key was a person key directly through the renderer's loader.
+    useAppStore.getState().hydrateWorkspaceSession({
+      activeRepoId: null,
+      activeWorktreeId: K,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an older build's save, whose active key was a person key.
+      activeWorkspaceKey: K as never,
+      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+      activeTabId: 'teammate-tab-1',
+      tabsByWorktree: {
+        [HOME]: [ownTab],
+        [K]: [{ ...ownTab, id: 'teammate-tab-1', worktreeId: K, title: 'Theirs' }]
+      },
+      activeTabIdByWorktree: { [HOME]: 'owner-tab-1', [K]: 'teammate-tab-1' },
+      lastVisitedAtByWorktreeId: { [K]: 5 },
+      terminalLayoutsByTabId: {}
+    })
     expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
     expect(useAppStore.getState().activeWorkspaceKey).toBe(HOME)
     expect(useAppStore.getState().activeTabId).toBe('owner-tab-1')

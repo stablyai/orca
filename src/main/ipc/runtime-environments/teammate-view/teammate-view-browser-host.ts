@@ -9,6 +9,7 @@ import type {
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
+  clearRemoteRuntimeOneLink,
   setRemoteRuntimeOneLink,
   type RemoteRuntimeOneLink
 } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
@@ -21,6 +22,7 @@ import {
 import {
   answerTeammateViewCall,
   answerTeammateViewStatus,
+  onTeammateViewRetentionChange,
   openTeammateViewStream
 } from './teammate-view-channel'
 
@@ -85,13 +87,33 @@ function viewLink(selector: string): RemoteRuntimeOneLink {
   }
 }
 
+const linkedViews = new Set<string>()
+
+onTeammateViewRetentionChange((isActive) => {
+  for (const selector of Array.from(linkedViews)) {
+    if (!isActive(selector)) {
+      unlinkTeammateView(selector)
+    }
+  }
+})
+
 /** The view as a paired host record, its connection carried by the view itself. */
 export function linkTeammateView(selector: string, name: string): KnownRuntimeEnvironment {
   const environment = viewEnvironment(selector, name)
   setRemoteRuntimeOneLink(selector, getPreferredPairedRuntimeConnection(environment), () =>
     viewLink(selector)
   )
+  linkedViews.add(selector)
   return environment
+}
+
+/** Releases a view's in-process one-link and browser client host when its share ends. */
+export function unlinkTeammateView(selector: string): void {
+  if (!linkedViews.delete(selector)) {
+    return
+  }
+  clearRemoteRuntimeOneLink(selector)
+  void closePairedRuntimeBrowserClientHostEnvironment(selector).catch(() => {})
 }
 
 /** Placement for a page on a view: client-hosted on this computer, as a teammate's device hosts its own. */
