@@ -286,7 +286,7 @@ export class BotToolRelay {
       if (answer.kind === 'unavailable') {
         return answers.answerUnavailable(req, res, body)
       }
-      if (answer.kind === 'missing' || answer.kind === 'unreadable') {
+      if (answer.kind === 'missing' || answer.kind === 'unreadable' || answer.kind === 'lost') {
         return answers.answerToolGone(req, res, body, scope, answer.kind)
       }
       if (sessionId) {

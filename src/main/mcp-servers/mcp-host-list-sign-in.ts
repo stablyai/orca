@@ -3,18 +3,10 @@
 import { resolve } from 'node:path'
 import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
 import { botToolSignInUnreadable } from '../../shared/bot-tool-sign-in'
-import {
-  botToolCredentialsReader,
-  botToolCredentialsTransaction,
-  commitBotToolOAuth
-} from '../bots/bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../bots/bot-tool-credentials-async'
 import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
-import {
-  BotToolSignInError,
-  discoveryOptions,
-  type BotToolOAuthKey
-} from '../bots/tool-oauth/bot-tool-oauth'
-import { discoverBotToolAuth } from '../bots/tool-oauth/bot-tool-oauth-discovery'
+import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
+import { adoptLostBotToolSignIn } from '../bots/tool-oauth/bot-tool-lost-login'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'
 import { entryById, storedView } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -41,22 +33,19 @@ export async function mcpServerSignInKey(
     return null
   }
   const key = { folder, credentialId }
-  const stored = botToolCredentialsReader(folder)
+  const stored = await readBotToolCredentialsReader(folder)
   if (stored.oauth(credentialId)) {
     return key
   }
   if (!starting || !stored.unreadable(credentialId)) {
     return null
   }
-  const need = await discoverBotToolAuth(server.url, discoveryOptions(starting.signal))
-  if (need.kind !== 'oauth') {
-    throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
-  }
-  const url = server.url
-  const replaced = await botToolCredentialsTransaction(folder, () =>
-    commitBotToolOAuth(folder, credentialId, () => ({ url, grant: 0, record: { resource: url } }), {
-      replaceUnreadable: true
-    })
+  const replaced = await adoptLostBotToolSignIn(
+    folder,
+    credentialId,
+    server.url,
+    'unreadable',
+    starting.signal
   )
   // Not replaced: it opens again, or went, since it was read; the next press reads it afresh.
   return replaced ? key : null
