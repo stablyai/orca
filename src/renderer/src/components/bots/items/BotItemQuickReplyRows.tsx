@@ -1,7 +1,8 @@
 // An open question's answers: one row per quick reply, the recommended one first, starred, on the
-// card's surface, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
-// the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply.
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+// card's surface, then Type your answer…, which answers in the comment box (it takes files too), so
+// the ask has one text field. Keys 1–n pick a row and n+1 goes to the box while the item's pane has
+// focus outside any text field.
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { Check, Star } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
@@ -41,49 +42,27 @@ export function BotItemQuickReplyRows({
   question,
   quickReplies,
   onPick,
-  onOther,
   onAnswerInBox,
   current,
-  other: draft,
-  onOtherChange,
   rowsRef
 }: {
   question: string
   quickReplies: readonly BotItemQuickReply[]
   /** `edit`: Alt- or Shift-click, the reply's words into the comment box to add to first. */
   onPick: (reply: BotItemQuickReply, edit: boolean) => void
-  onOther: (words: string) => void
-  /** Answer in the comment box instead, which can attach files: it names this question again. The
-   *  only way for a question with no replies; Shift- or Alt-Enter in Other… otherwise. */
-  onAnswerInBox: (words: string) => void
+  /** Answer in your own words in the comment box, which names this question again. */
+  onAnswerInBox: () => void
   /** The reply picked before, on a line reopened to change it. */
   current?: string
-  /** The Other… field's words, when the caller keeps them across its own changes. */
-  other?: string
-  onOtherChange?: (words: string) => void
   rowsRef?: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [ownOther, setOwnOther] = useState('')
-  const other = draft ?? ownOther
-  const setOther = onOtherChange ?? setOwnOther
   const ownRows = useRef<HTMLDivElement | null>(null)
   const rows = rowsRef ?? ownRows
-  const field = useRef<HTMLInputElement | null>(null)
   const replies = orderedReplies(quickReplies)
-  const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
-  const otherKey = replies.length + 1
+  const answerKey = replies.length + 1
   const pick = (reply: BotItemQuickReply): void => onPick(reply, false)
-  const sendOther = (): void => {
-    const words = other.trim()
-    if (words) {
-      setOther('')
-      onOther(words)
-    } else if (recommended) {
-      pick(recommended)
-    }
-  }
 
   const onPaneKey = useEffectEvent((event: KeyboardEvent): void => {
     const node = rows.current
@@ -108,13 +87,9 @@ export function BotItemQuickReplyRows({
       event.preventDefault()
       pick(replies[index]!)
     } else if (index === replies.length) {
-      // Prevented, or the digit lands in the field it just focused.
+      // Prevented, or the digit lands in the box it just focused.
       event.preventDefault()
-      if (replies.length === 0) {
-        onAnswerInBox('')
-      } else {
-        field.current?.focus()
-      }
+      onAnswerInBox()
     }
   })
   useEffect(() => {
@@ -132,7 +107,7 @@ export function BotItemQuickReplyRows({
   return (
     <div
       ref={rows}
-      {...{ [BOT_ITEM_CHOICES_ATTRIBUTE]: otherKey }}
+      {...{ [BOT_ITEM_CHOICES_ATTRIBUTE]: answerKey }}
       role="group"
       aria-label={question}
       className="mt-1.5 flex flex-col"
@@ -169,71 +144,19 @@ export function BotItemQuickReplyRows({
           ) : null}
         </button>
       ))}
-      {replies.length === 0 ? (
-        // No replies: the comment box is the answer field, as it takes files too.
-        <button
-          type="button"
-          className={cn(
-            ROW,
-            'text-muted-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50'
-          )}
-          onClick={() => onAnswerInBox('')}
-        >
-          <Key label={String(otherKey)} />
-          <span className="min-w-0 flex-1 truncate">
-            {t('bots.items.ask.yourAnswer', 'Your answer…')}
-          </span>
-        </button>
-      ) : (
-        // Clicking anywhere on the row types into it, as on a field.
-        <div
-          className={cn(ROW, 'cursor-text focus-within:bg-foreground/5 hover:bg-foreground/5')}
-          onPointerDown={(event) => {
-            if (event.target !== field.current) {
-              event.preventDefault()
-              field.current?.focus()
-            }
-          }}
-        >
-          <Key label={String(otherKey)} />
-          <input
-            ref={field}
-            value={other}
-            aria-label={t('bots.items.ask.otherLabel', 'Other answer')}
-            title={t(
-              'bots.items.ask.otherToBox',
-              'Shift+Enter answers in the comment box, to attach files'
-            )}
-            placeholder={t('bots.items.ask.other', 'Other…')}
-            className="h-[34px] min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-            onChange={(event) => setOther(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
-                return
-              }
-              event.preventDefault()
-              if (event.shiftKey || event.altKey) {
-                // The words go after the box's own draft, which stays.
-                const words = other.trim()
-                setOther('')
-                onAnswerInBox(words)
-              } else {
-                sendOther()
-              }
-            }}
-          />
-          {other.trim() ? (
-            <button
-              type="button"
-              aria-label={t('bots.items.ask.sendOther', 'Send answer')}
-              className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              onClick={sendOther}
-            >
-              <Key label="↵" />
-            </button>
-          ) : null}
-        </div>
-      )}
+      <button
+        type="button"
+        className={cn(
+          ROW,
+          'text-muted-foreground outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50'
+        )}
+        onClick={onAnswerInBox}
+      >
+        <Key label={String(answerKey)} />
+        <span className="min-w-0 flex-1 truncate">
+          {t('bots.items.ask.typeAnswer', 'Type your answer…')}
+        </span>
+      </button>
     </div>
   )
 }

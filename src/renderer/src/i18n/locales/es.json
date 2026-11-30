@@ -29479,12 +29479,12 @@
         "showLess": "Mostrar menos",
         "submit": "Comentar",
         "thisServer": "Este servidor",
-        "replyOrPick": "Responde o elige una opción",
         "replyingTo": "En respuesta a:",
         "hideReplyingTo": "Ocultar",
         "replyingToShow": "Respondiendo a: {{question}}. Mostrar pregunta",
         "showQuestion": "Mostrar pregunta",
-        "replyTo": "Responder a {{name}}…"
+        "replyTo": "Responder a {{name}}…",
+        "typeAnswer": "Escribe tu respuesta"
       },
       "empty": {
         "allClear": "Nada requiere tu atención",
@@ -29594,7 +29594,8 @@
         "changeAnswer": "{{question}}: {{answer}}. Cambiar respuesta",
         "heldImagesLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} imágenes. Envía primero las respuestas guardadas hasta ahora o quita algunas.",
         "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Envía primero las respuestas guardadas hasta ahora o quita algunas.",
-        "suggested": "Sugerida"
+        "suggested": "Sugerida",
+        "typeAnswer": "Escribe tu respuesta…"
       },
       "readMoreClosedFailed": "No se pudieron leer más elementos cerrados",
       "wait": {

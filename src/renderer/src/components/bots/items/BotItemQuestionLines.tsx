@@ -1,7 +1,7 @@
 // A Needs you comment's question footer: under the body, each question line (`--ask`) with its quick
 // replies. While the item waits on it, the open line reads bold over its reply rows (BotItemQuickReplyRows).
 // One question: a quick reply posts its words as the owner's comment, and Alt- or Shift-click puts them
-// in the comment box to add to first; Other… sends typed words. Several: every line at once
+// in the comment box to add to first; Type your answer… answers in the box. Several: every line at once
 // (BotItemQuestionStep), picks held until Send. Answered, a line reads "Question → answer", muted,
 // and the answer's own card is not drawn again.
 import { useTranslate } from '@/i18n/use-translate'
@@ -165,8 +165,7 @@ export function BotItemQuestionLines({
                       actions.send(text)
                     }
                   }}
-                  onOther={actions.send}
-                  onAnswerInBox={(words) => actions.type(words)}
+                  onAnswerInBox={() => actions.type()}
                 />
               ) : null}
             </div>

@@ -28662,12 +28662,12 @@
         "showLess": "表示を減らす",
         "submit": "コメント",
         "thisServer": "このサーバー",
-        "replyOrPick": "返信するか、選択肢を選んでください",
         "replyingTo": "返信先:",
         "hideReplyingTo": "非表示",
         "replyingToShow": "返信先: {{question}}。質問を表示",
         "showQuestion": "質問を表示",
-        "replyTo": "{{name}} に返信…"
+        "replyTo": "{{name}} に返信…",
+        "typeAnswer": "回答を入力"
       },
       "empty": {
         "allClear": "対応が必要な項目はありません",
@@ -28771,7 +28771,8 @@
         "changeAnswer": "{{question}}: {{answer}}。回答を変更",
         "heldImagesLimit": "回答は1件のコメントとして送信され、画像は{{max}}枚までです。保留中の回答を先に送信するか、いくつか削除してください。",
         "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。保留中の回答を先に送信するか、いくつか削除してください。",
-        "suggested": "おすすめ"
+        "suggested": "おすすめ",
+        "typeAnswer": "回答を入力…"
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {

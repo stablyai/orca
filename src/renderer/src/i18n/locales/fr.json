@@ -29237,12 +29237,12 @@
         "showLess": "Afficher moins",
         "submit": "Commenter",
         "thisServer": "Ce serveur",
-        "replyOrPick": "Répondez ou choisissez une option",
         "replyingTo": "En réponse à :",
         "hideReplyingTo": "Masquer",
         "replyingToShow": "En réponse à : {{question}}. Afficher la question",
         "showQuestion": "Afficher la question",
-        "replyTo": "Répondre à {{name}}…"
+        "replyTo": "Répondre à {{name}}…",
+        "typeAnswer": "Saisissez votre réponse"
       },
       "empty": {
         "allClear": "Rien à traiter",
@@ -29323,7 +29323,8 @@
         "send": "Envoyer",
         "sending": "Envoi…",
         "changeAnswer": "{{question}} : {{answer}}. Modifier la réponse",
-        "suggested": "Suggérée"
+        "suggested": "Suggérée",
+        "typeAnswer": "Saisissez votre réponse…"
       },
       "readMoreClosedFailed": "Impossible de lire plus d’éléments fermés",
       "link": {

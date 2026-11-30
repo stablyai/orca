@@ -43,7 +43,7 @@ export function useBotItemReplyMark(
 ): BotItemReplyMark {
   const t = useTranslate()
   const long = question?.replies
-    ? t('bots.items.comment.replyOrPick', 'Reply or pick an option')
+    ? t('bots.items.comment.typeAnswer', 'Type your answer')
     : t('bots.items.comment.replyTo', 'Reply to {{name}}…', { name: question?.asker ?? '' })
   const room = usePlaceholderRoom(box, field, long)
   const glowing = useNativeChatComposerGlow(scopeKey)

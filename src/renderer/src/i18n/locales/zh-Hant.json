@@ -28412,12 +28412,12 @@
         "showLess": "收合",
         "submit": "留言",
         "thisServer": "這個伺服器",
-        "replyOrPick": "回覆或選擇一個選項",
         "replyingTo": "回覆：",
         "hideReplyingTo": "隱藏",
         "replyingToShow": "回覆：{{question}}。顯示問題",
         "showQuestion": "顯示問題",
-        "replyTo": "回覆 {{name}}…"
+        "replyTo": "回覆 {{name}}…",
+        "typeAnswer": "輸入你的回答"
       },
       "empty": {
         "allClear": "暫無需要你的項目",
@@ -28521,7 +28521,8 @@
         "changeAnswer": "{{question}}：{{answer}}。變更回答",
         "heldImagesLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 張圖片。請先送出目前保留的回答，或移除一些。",
         "heldSkillsLimit": "你的回答會作為一則留言送出，一則留言最多包含 {{max}} 個技能。請先送出目前保留的回答，或移除一些。",
-        "suggested": "建議"
+        "suggested": "建議",
+        "typeAnswer": "輸入你的回答…"
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {

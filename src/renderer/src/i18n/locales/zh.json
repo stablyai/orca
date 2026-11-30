@@ -28705,12 +28705,12 @@
         "showLess": "收起",
         "submit": "评论",
         "thisServer": "此服务器",
-        "replyOrPick": "回复或选择一个选项",
         "replyingTo": "回复：",
         "hideReplyingTo": "隐藏",
         "replyingToShow": "回复：{{question}}。显示问题",
         "showQuestion": "显示问题",
-        "replyTo": "回复 {{name}}…"
+        "replyTo": "回复 {{name}}…",
+        "typeAnswer": "输入你的回答"
       },
       "empty": {
         "allClear": "暂无事项需要你",
@@ -28817,7 +28817,8 @@
         "sending": "正在发送…",
         "changeAnswer": "{{question}}：{{answer}}。更改回答",
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张图片。请先发送目前保留的回答，或移除一些",
-        "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请先发送目前保留的回答，或移除一些"
+        "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请先发送目前保留的回答，或移除一些",
+        "typeAnswer": "输入你的回答…"
       },
       "readMoreClosedFailed": "无法读取更多已关闭的条目",
       "wait": {

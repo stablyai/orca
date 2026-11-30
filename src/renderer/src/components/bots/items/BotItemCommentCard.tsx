@@ -126,7 +126,7 @@ export function BotItemCommentCard({
   const body = useRef<HTMLDivElement | null>(null)
   const summary = useRef<HTMLButtonElement | null>(null)
   const article = useRef<HTMLDivElement | null>(null)
-  // Folding hides what had focus (Send, a reply row, Other…): focus goes to the summary instead, so
+  // Folding hides what had focus (Send, a reply row): focus goes to the summary instead, so
   // the pane's keys keep working. A send that fails unfolds it again: focus goes to the card.
   const wasFolded = useRef(folded)
   useLayoutEffect(() => {

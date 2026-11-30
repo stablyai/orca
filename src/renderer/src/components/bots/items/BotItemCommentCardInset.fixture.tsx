@@ -62,7 +62,7 @@ export const inset = defineFixture({
   render: () => <Card event={ask('q7', FIX)} />
 })
 
-// The most replies a question takes (8, then Other…): keys 1–9 reach every row.
+// The most replies a question takes (8, then Type your answer…): keys 1–9 reach every row.
 export const manyReplies = defineFixture({
   width: 400,
   render: () => (

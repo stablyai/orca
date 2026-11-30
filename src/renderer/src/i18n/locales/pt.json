@@ -29555,7 +29555,8 @@
         "heldImagesLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} imagens. Envie primeiro as respostas guardadas até agora ou remova algumas.",
         "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Envie primeiro as respostas guardadas até agora ou remova algumas.",
         "recommended": "Recomendado",
-        "suggested": "Sugerida"
+        "suggested": "Sugerida",
+        "typeAnswer": "Digite sua resposta…"
       },
       "chat": {
         "moreItems": "+{{count}} a mais",
@@ -29607,10 +29608,10 @@
         "hostTooOld": "{{host}} precisa de uma atualização para anexar arquivos aos comentários.",
         "showLess": "Mostrar menos",
         "thisServer": "Este servidor",
-        "replyOrPick": "Responda ou escolha uma opção",
         "replyingTo": "Respondendo a:",
         "hideReplyingTo": "Ocultar",
-        "replyTo": "Responder a {{name}}…"
+        "replyTo": "Responder a {{name}}…",
+        "typeAnswer": "Digite sua resposta"
       },
       "group": {
         "new": "Novos: {{count}}",
