@@ -27405,6 +27405,7 @@
       "subject": "{{subject}} hakkında",
       "contains": "“{{text}}” içeren",
       "from": "{{people}} tarafından",
+      "except": "{{people}} hariç",
       "you": "siz",
       "onOwnerMessage": "mesajlarınızda",
       "slackThread": "{{channel}} kanalındaki bir yazışmada",

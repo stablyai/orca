@@ -28350,6 +28350,7 @@
       "subject": "по {{subject}}",
       "contains": "с текстом «{{text}}»",
       "from": "от {{people}}",
+      "except": "кроме {{people}}",
       "you": "вас",
       "onOwnerMessage": "на ваши сообщения",
       "slackThread": "в обсуждении в {{channel}}",

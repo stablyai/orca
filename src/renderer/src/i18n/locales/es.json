@@ -27940,6 +27940,7 @@
       "subject": "en {{subject}}",
       "contains": "el texto contiene «{{text}}»",
       "from": "de {{people}}",
+      "except": "excepto de {{people}}",
       "you": "ti",
       "onOwnerMessage": "en tus mensajes",
       "slackThread": "en un hilo de {{channel}}",

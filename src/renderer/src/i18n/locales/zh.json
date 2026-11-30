@@ -27100,6 +27100,7 @@
       "subject": "针对 {{subject}}",
       "contains": "包含“{{text}}”",
       "from": "来自 {{people}}",
+      "except": "{{people}} 除外",
       "you": "你",
       "onOwnerMessage": "针对你的消息",
       "slackThread": "在 {{channel}} 的话题中",

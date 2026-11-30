@@ -27467,6 +27467,7 @@
       "subject": "{{subject}} 관련",
       "contains": "“{{text}}” 포함",
       "from": "{{people}}에게서",
+      "except": "{{people}} 제외",
       "you": "나",
       "onOwnerMessage": "내 메시지에서",
       "slackThread": "{{channel}}의 스레드에서",
