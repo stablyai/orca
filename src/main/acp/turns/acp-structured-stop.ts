@@ -27,7 +27,7 @@ export function interruptAcpTurn(
   session: AcpStoppableSession,
   workerInterrupt?: true
 ): void {
-  session.turns.stop(Date.now())
+  session.turns.stop(Date.now(), workerInterrupt)
   // An open request means the agent's own work is waiting on the person.
   if (!acpTurnInFlight(session) && session.prompts.size === 0) {
     return
@@ -35,7 +35,6 @@ export function interruptAcpTurn(
   session.prompts.withdrawAll()
   const cancel = session.connection.cancel()
   if (!workerInterrupt) {
-    void cancel.catch(() => undefined)
     session.lane.agentTurn.end('cancelled')
   } else if (!session.turns.running) {
     // Agent-originated activity has no prompt response to settle it.
@@ -47,9 +46,9 @@ export function interruptAcpTurn(
         }
       })
       .catch(() => undefined)
-  } else {
-    void cancel.catch(() => undefined)
+    return
   }
+  void cancel.catch(() => undefined)
 }
 
 /** Wait for turn completion or grace expiry using the Date.now clock. */

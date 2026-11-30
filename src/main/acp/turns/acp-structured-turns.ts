@@ -97,7 +97,7 @@ export class AcpStructuredTurns {
   }
 
   /** A Stop covers the running prompt or the agent's own open turn; later work may ask again. */
-  stop(at: number): boolean {
+  stop(at: number, workerInterrupt?: true): boolean {
     const agentTurn = this.active ? null : this.deps.lane.openTurnId
     if ((this.active || agentTurn !== null) && this.stopAt === null) {
       this.stopAt = at
@@ -108,6 +108,9 @@ export class AcpStructuredTurns {
           }
         })
       }
+    }
+    if (workerInterrupt) {
+      return false
     }
     this.withdrawals += 1
     const withdrawn = this.steers.stop()

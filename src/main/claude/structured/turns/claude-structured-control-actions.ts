@@ -25,7 +25,8 @@ export async function cancelClaudeTurn(
   timeoutMs: number | undefined,
   isCurrent: ClaudeTurnCancellationGuard = () => true,
   onDispatchSettledLate?: ClaudeLateDispatchSettlement,
-  stoppedAt?: number
+  stoppedAt?: number,
+  workerInterrupt?: true
 ): Promise<{ cancelled: boolean }> {
   // Interrupt is session-scoped; recheck ownership immediately before sending.
   const remaining = () =>
@@ -36,12 +37,15 @@ export async function cancelClaudeTurn(
   if (!(await isCurrent()) || (interruptTimeout !== undefined && interruptTimeout <= 0)) {
     return { cancelled: false }
   }
-  const cancelQueued = supportsClaudeQueuedInterruptCancellation(session)
+  const cancelQueued = !workerInterrupt && supportsClaudeQueuedInterruptCancellation(session)
   try {
     const receipt = await session.connection.interrupt({
       ...(cancelQueued ? { cancelQueued: true } : {}),
       timeoutMs: interruptTimeout
     })
+    if (workerInterrupt) {
+      return { cancelled: true }
+    }
     if (cancelQueued) {
       settleCancelledClaudeDispatchWaiters(session, receipt?.cancelled ?? [], onDispatchSettledLate)
     } else {
