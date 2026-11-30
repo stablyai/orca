@@ -250,6 +250,18 @@ it.each([300, 3_000])(
       creator: { kind: 'terminal', handle: peer, paneKey: pane(1) },
       maxDepth: 10
     })
+    const chatTask = db.createTask({
+      runId: run.id,
+      spec: 'Chat worker without a PTY',
+      taskTitle: 'Chat worker without a PTY'
+    })
+    db.updateTaskStatus(chatTask.id, 'ready')
+    db.createDispatchContext({
+      taskId: chatTask.id,
+      assigneeHandle: 'structworker_crew',
+      creator: { kind: 'terminal', handle: peer, paneKey: pane(1) },
+      maxDepth: 10
+    })
     let leafIndexReads = 0
     const captureRaw = runtime.createTerminalIdentityRawInputs.bind(runtime)
     const rawInputs = vi
@@ -280,7 +292,9 @@ it.each([300, 3_000])(
     leafIndexReads = 0
     for (let cycle = 0; cycle < 10; cycle++) {
       const stop = model.subscribe(() => {}, peer)
-      expect(model.read(peer).sections.managing[0]?.openTarget).toEqual({
+      const rows = model.read(peer).sections.managing
+      expect(rows.map((row) => row.task?.title)).toContain('Chat worker without a PTY')
+      expect(rows.find((row) => row.task?.title === 'Move one worker')?.openTarget).toEqual({
         kind: 'terminal',
         handle: worker
       })
