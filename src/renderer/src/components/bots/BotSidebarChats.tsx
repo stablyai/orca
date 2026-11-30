@@ -1,3 +1,4 @@
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -85,11 +86,12 @@ export function BotSidebarChats({
       chats,
       workspaces,
       workspaceChats,
+      botHomeWorkspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
       activeLineId: activeLine?.id ?? null
     })
-  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
+  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine, bot.folderWorkspaceId])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker

@@ -1,3 +1,5 @@
+import type { WorktreeBotChat } from './worktree-bot-chat'
+import { botWorkspaceChatReader } from './bot-sidebar-chat-groups'
 // Which of a bot's sidebar chats fold under its "Show N older" toggle: presentation only, nothing closes.
 import { chatIsGoing, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import type { BotSidebarChatView } from './bot-sidebar-tree'
@@ -42,6 +44,7 @@ export type OlderBotChatHolds<T> = {
   readChats: readonly BotChatTreeChat[]
   /** Every workspace of the bot, not only the paged ones shown, and the chat each sits under. */
   workspaces: readonly T[]
+  botHomeWorkspaceId?: string
   workspaceChats: Readonly<Record<string, string>>
   childrenOf: (line: T) => readonly T[]
   /** A workspace's identity across hosts: two hosts can publish the same id. */
@@ -51,7 +54,7 @@ export type OlderBotChatHolds<T> = {
 /** When each listed chat may fold: Infinity while something holds it (Home, going or waiting on the owner,
  *  no dated outcome, a held workspace in its tree, in front or revealed), else a day after its dated
  *  outcome or its tab's last focus, whichever is later. Needs no clock, so a tick only compares. */
-export function botSidebarChatFoldTimes<T extends { id: string }>(
+export function botSidebarChatFoldTimes<T extends { id: string; botChat?: WorktreeBotChat }>(
   chats: readonly BotChatTreeChat[],
   holds: OlderBotChatHolds<T>
 ): Map<string, number> {
@@ -113,8 +116,9 @@ export function botSidebarChatFoldTimes<T extends { id: string }>(
   for (const id of sharedIds) {
     claimants.get(id)?.forEach((chatId) => heldChats.add(chatId))
   }
+  const chatOf = botWorkspaceChatReader(chats, holds.workspaceChats, holds.botHomeWorkspaceId)
   for (const root of holds.workspaces) {
-    const chatId = holds.workspaceChats[root.id]
+    const chatId = chatOf(root)
     if (chatId === undefined || heldChats.has(chatId)) {
       continue
     }

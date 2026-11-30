@@ -1,3 +1,4 @@
+import type { WorktreeBotChat } from '../bots/worktree-bot-chat'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { AutomationExecutionTargetType } from '../automations/automation-definition'
@@ -92,6 +93,8 @@ export type WorkspaceStatusDefinition = {
 }
 
 export type Worktree = {
+  /** Explicit sidebar placement; null chatId restores dispatch-derived placement. */
+  botChat?: WorktreeBotChat
   id: string // `${repoId}::${path}`
   instanceId?: string
   /** Immutable host/instance identity. Optional while legacy rows migrate. */

@@ -308,6 +308,7 @@ export const EXECUTION_HOST_METHODS = [
   'worktree.rm',
   'worktree.runApprovedSetup',
   'worktree.set',
+  'worktree.setBotChat',
   'worktree.show',
   'worktree.sleep'
 ] as const

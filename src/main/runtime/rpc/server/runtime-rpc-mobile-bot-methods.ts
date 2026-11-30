@@ -12,6 +12,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.chat.open',
   'bots.chat.reset',
   'bots.chatTree',
+  'bots.worktreeChat',
   'bots.chats',
   'bots.chats.own',
   'bots.chats.search',

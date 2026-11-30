@@ -1,3 +1,4 @@
+import { WorktreeBotChatSchema } from '../../bots/worktree-bot-chat'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
@@ -24,6 +25,10 @@ import {
 } from './worktree-query-params'
 
 export * from './worktree-query-params'
+
+export const WorktreeSetBotChat = lazyZodSchema(() =>
+  WorktreeSelector.extend({ botChat: WorktreeBotChatSchema })
+)
 
 export const WorktreeSet = lazyZodSchema(() =>
   WorktreeSelector.extend({

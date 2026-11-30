@@ -113,6 +113,7 @@ export type RuntimeWorktreePsSummary = {
   /** Set by a host that writes sort stamps: clients sort Recent and Smart by them alone. */
   sortedByStamps?: true
   createdAt?: number
+  botChat?: Worktree['botChat']
   creatorProvenance?: Worktree['creatorProvenance']
   linkedIssue: number | null
   /** The cached PR the desktop's PR lanes read, else a linked number with state UNCACHED_LINKED_PR_STATE. Old hosts omit title/url/checks. */

@@ -240,7 +240,8 @@ import {
   BotRoster,
   BotRunSendAgainParams,
   BotSessionStart,
-  BotTakeOverParams
+  BotTakeOverParams,
+  BotWorktreeChat
 } from './bots-params'
 import {
   BotSharePartView,
@@ -1126,6 +1127,7 @@ import {
   WorktreeRestore,
   WorktreeRunApprovedSetup,
   WorktreeSet,
+  WorktreeSetBotChat,
   WorktreeShow,
   WorktreeSleepParams,
   WorktreeSortOrder,
@@ -1457,6 +1459,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.update': BotUpdate,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
+  'bots.worktreeChat': BotWorktreeChat,
   'browser.addWordToDictionary': PageMenuWord,
   'browser.back': ExpectUrlBrowserTarget,
   'browser.capture.start': BrowserTarget,
@@ -2381,6 +2384,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.rm': WorktreeRemove,
   'worktree.runApprovedSetup': WorktreeRunApprovedSetup,
   'worktree.set': WorktreeSet,
+  'worktree.setBotChat': WorktreeSetBotChat,
   'worktree.show': WorktreeShow,
   'worktree.sleep': WorktreeSleepParams,
   'worktree.teardownMissingTerminals': WorktreeTeardownMissingTerminalsParams

@@ -141,6 +141,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       linkedGitLabMR: meta?.linkedGitLabMR ?? null,
       linkedGitLabIssue: meta?.linkedGitLabIssue ?? null,
       linkedItems: getWorkspaceAttachments(meta ?? worktree),
+      ...(worktree.botChat ? { botChat: worktree.botChat } : {}),
       comment: meta?.comment ?? '',
       isPinned: meta?.isPinned ?? false,
       isActive: false,
