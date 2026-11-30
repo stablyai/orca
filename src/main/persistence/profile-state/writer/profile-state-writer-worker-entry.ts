@@ -1,3 +1,4 @@
+import type Database from '../../../sqlite/sync-database'
 import { parentPort, workerData } from 'node:worker_threads'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 import { writeVersionedProfileStateExport } from '../legacy-json/profile-state-versioned-export'
@@ -27,6 +28,8 @@ const IDLE_SHRINK_MS = 30_000
 const IDLE_FORGET_DOMAINS_MS = 5 * 60_000
 const IDLE_RECLAIM_MIN_FREE_PAGES = 64
 const IDLE_RECLAIM_PAGES = 256
+const LEGACY_VACUUM_MIN_FREE_PAGES = 1024
+const LEGACY_VACUUM_MAX_LIVE_BYTES = 64 * 1024 * 1024
 let authority: ProfileStateSqliteAuthority | undefined
 let busy = false
 let stopping = false
@@ -95,6 +98,30 @@ function scheduleIdleTrim(): void {
   idleForgetTimer.unref?.()
 }
 
+function compactLegacyProfileStateOnClose(db: Database.Database | undefined): void {
+  if (!db || db.isTransaction) {
+    return
+  }
+  try {
+    if (Number(db.pragma('auto_vacuum', { simple: true })) !== 0) {
+      return
+    }
+    const freePages = Number(db.pragma('freelist_count', { simple: true }))
+    if (freePages < LEGACY_VACUUM_MIN_FREE_PAGES) {
+      return
+    }
+    const pageCount = Number(db.pragma('page_count', { simple: true }))
+    const pageSize = Number(db.pragma('page_size', { simple: true }))
+    if ((pageCount - freePages) * pageSize > LEGACY_VACUUM_MAX_LIVE_BYTES) {
+      return
+    }
+    // One-time atomic conversion of legacy auto_vacuum=NONE files to INCREMENTAL on graceful close.
+    db.exec('PRAGMA auto_vacuum = INCREMENTAL; VACUUM;')
+  } catch {
+    // Best-effort: SQLite rolls back VACUUM on failure without losing data.
+  }
+}
+
 function reply(response: ProfileStateWriterResponse): void {
   port.postMessage(response)
 }
@@ -155,6 +182,9 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
         ) ?? null
       break
     case 'close':
+      if (request.refreshLegacyDocuments) {
+        compactLegacyProfileStateOnClose(authority.openDatabase)
+      }
       authority.close({ refreshLegacyDocuments: request.refreshLegacyDocuments })
       stopping = true
       break

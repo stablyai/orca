@@ -1,11 +1,10 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Check, Server } from 'lucide-react-native'
 import type { MobileRelayHost } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
-import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { ListRow } from '../../../components/list/ListGroup'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
@@ -14,14 +13,8 @@ import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { relayHostsFeed, useRelayHosts } from '../../../worktree/execution-hosts/relay-hosts-feed'
 import {
-  relaysToServers,
-  scopeRpcClientToExecutionHost
-} from '../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { useRelayHosts } from '../../../worktree/execution-hosts/relay-hosts-feed'
-import {
-  forgetManagedServerUpdates,
-  readManagedServerUpdate,
   runManagedServerUpdate,
   settleManagedServerUpdate,
   useDueManagedServerUpdateKeys,
@@ -31,18 +24,21 @@ import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/id
 import {
   discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
-  forgetHostOrcaUpdates,
   prepareHostOrcaUpdateSheet,
-  readHostOrcaUpdate,
   readHostOrcaUpdateState,
   restartHostOrcaUpdate,
   settleHostOrcaUpdate,
   type HostOrcaUpdate
 } from './host-orca-update'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
-import { hostOrcaUpdateKey, hostOrcaUpdateKeyOwnedBy } from './host-orca-update-transport'
+import { hostOrcaUpdateKey } from './host-orca-update-transport'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import { useDueHostOrcaUpdateKeys, useHostOrcaUpdate } from './use-host-orca-update'
+import {
+  environmentIdOf,
+  relaysServerUpdates,
+  useReadServerUpdates
+} from './use-read-server-updates'
 
 /** A failed update the server has since reached (updated some other way): only the offer counts. */
 function failureReached(update: HostOrcaUpdate): boolean {
@@ -62,82 +58,6 @@ function relayedServerUpdateDue(update: HostOrcaUpdate): boolean {
     (offered !== null &&
       offered !== update.snapshot?.appVersion &&
       update.snapshot?.support.automatic === true)
-  )
-}
-
-/** The computer forwards a server's `updater.*` to it: one too old to would refuse them. */
-const relaysServerUpdates = (client: RpcClient, hostCapabilities: readonly string[]): boolean =>
-  relaysToServers(client, hostCapabilities) &&
-  hostCapabilities.includes(REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY)
-
-const environmentIdOf = (host: MobileRelayHost): string => host.hostId.slice('runtime:'.length)
-
-/**
- * Reads each listed server's update once per visit, retrying only ones that didn't answer, and drops
- * what the store kept for servers the computer no longer lists.
- */
-function useReadServerUpdates(
-  hostId: string,
-  client: RpcClient | null,
-  hostCapabilities: readonly string[],
-  hosts: readonly MobileRelayHost[] | null,
-  online: boolean
-): void {
-  // Keys that answered this visit; a new set per visit, so a late reply never marks the next one.
-  const answered = useRef(new Set<string>())
-  // Reads still on their way, across visits too: a key is never asked twice at once.
-  const pending = useRef(new Set<string>())
-  const listedKeys = useRef<readonly string[]>([])
-  useFocusEffect(
-    useCallback(() => {
-      if (!client || !online || !hosts) {
-        return
-      }
-      listedKeys.current = hosts.map((host) => hostOrcaUpdateKey(hostId, host.hostId))
-      const listed = new Set(listedKeys.current)
-      const gone = (key: string) =>
-        hostOrcaUpdateKeyOwnedBy(key, hostId) && key !== hostId && !listed.has(key)
-      forgetHostOrcaUpdates(gone)
-      forgetManagedServerUpdates(gone)
-      const canManage = hostCapabilities.includes(MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY)
-      const relays = relaysServerUpdates(client, hostCapabilities)
-      const visitAnswered = answered.current
-      for (const host of hosts) {
-        const key = hostOrcaUpdateKey(hostId, host.hostId)
-        if (visitAnswered.has(key) || pending.current.has(key)) {
-          continue
-        }
-        const ask = (read: Promise<boolean>) => {
-          pending.current.add(key)
-          void read.then((ok) => {
-            pending.current.delete(key)
-            if (ok) {
-              visitAnswered.add(key)
-            }
-          })
-        }
-        // Only a server the computer is connected to: a read must never make it dial SSH.
-        if (host.managedOverSsh && canManage && host.health === 'available') {
-          ask(readManagedServerUpdate(client, key, environmentIdOf(host)))
-        } else if (!host.managedOverSsh && relays && host.relay === 'ready') {
-          ask(readHostOrcaUpdate(scopeRpcClientToExecutionHost(client, host.hostId), key))
-        }
-      }
-    }, [client, hostCapabilities, hostId, hosts, online])
-  )
-  // Leaving the screen lets the next visit read again, and closes finished results (one whose sheet
-  // was hidden mid-restart included); an update still going keeps its row.
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        for (const key of listedKeys.current) {
-          settleManagedServerUpdate(key)
-          settleHostOrcaUpdate(key)
-        }
-        answered.current = new Set()
-      },
-      []
-    )
   )
 }
 
@@ -216,12 +136,19 @@ function ManagedServerRow(props: {
   const colors = useMobileColors()
   const { status, run } = props.update
   const leading = <Server size={18} color={colors.textPrimary} />
-  const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[3]) => {
-    if (props.client) {
+  const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[4]) => {
+    const { client, host } = props
+    if (client) {
+      // Asked when the update ends, from the computer's list as it stands then: a reply lost to the
+      // phone's own reconnect waits for that list, as the read itself would.
+      const connected = async () =>
+        (await relayHostsFeed(client).readAll())?.find((listed) => listed.hostId === host.hostId)
+          ?.health === 'available'
       void runManagedServerUpdate(
-        props.client,
+        client,
         props.updateKey,
-        environmentIdOf(props.host),
+        environmentIdOf(host),
+        connected,
         pastLiveTerminals
       )
     }
