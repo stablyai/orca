@@ -1,6 +1,7 @@
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import { AcpAgentError, AcpConnectionClosedError } from '../transport/acp-errors'
+import type { AcpSteerCancel } from './acp-steer-cancel'
 import {
   openAcpPromptTurn,
   rejectAcpPreOpenSend,
@@ -15,9 +16,11 @@ import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-co
 export type AcpTurnFlightContext = {
   deps: AcpStructuredTurnsDeps
   sink: AcpTurnSettlementSink
+  steerCancel: AcpSteerCancel<AcpTurnSend>
   isEnded: () => boolean
   isStopped: () => boolean
   isPreparingSteers: () => boolean
+  holdsSteers: () => boolean
   markEnded: () => void
   clearStop: () => void
   advanceSteers: () => void
@@ -28,8 +31,7 @@ export type AcpTurnFlightContext = {
 export class AcpTurnFlight {
   active: AcpInFlightTurn | null = null
   steering: AcpInFlightTurn | null = null
-  steerCancelled: AcpTurnSend | null = null
-  cancelPromoted = false
+  cancelPromoted: 'permission' | 'steer' | null = null
 
   constructor(private readonly ctx: AcpTurnFlightContext) {}
 
@@ -49,7 +51,7 @@ export class AcpTurnFlight {
       !this.active.send.adopted &&
       this.steering === null &&
       !this.ctx.isStopped() &&
-      this.steerCancelled !== this.active.send &&
+      !this.ctx.steerCancel.isCancelled(this.active.send) &&
       !this.ctx.isPreparingSteers() &&
       !this.ctx.isEnded()
     )
@@ -57,7 +59,7 @@ export class AcpTurnFlight {
 
   start(send: AcpTurnSend): void {
     this.ctx.clearStop()
-    this.cancelPromoted = false
+    this.cancelPromoted = null
     const entry: AcpInFlightTurn = { send, sent: false }
     this.active = entry
     const opened = openAcpPromptTurn(this.ctx.deps.lane, send)
@@ -67,7 +69,7 @@ export class AcpTurnFlight {
 
   startCompact(send: AcpTurnSend, promptId: string): void {
     this.ctx.clearStop()
-    this.cancelPromoted = false
+    this.cancelPromoted = null
     const entry: AcpInFlightTurn = { send, sent: false }
     this.active = entry
     this.send(entry, promptId)
@@ -97,22 +99,24 @@ export class AcpTurnFlight {
     this.send(entry, acpPromptTurnId(send.clientMessageId))
   }
 
-  cancelForSteer(): void {
+  interruptActive(armDeadline: boolean): void {
+    if (this.steering !== null) {
+      this.cancelPromoted = this.cancelPromoted === 'steer' || armDeadline ? 'steer' : 'permission'
+    }
+    this.cancelForSteer(armDeadline)
+  }
+
+  cancelForSteer(armDeadline = true): void {
     const send = this.active?.send
     if (!send) {
       return
     }
     this.ctx.deps.withdrawRequests()
-    if (this.steerCancelled === send) {
-      return
-    }
-    this.steerCancelled = send
-    this.ctx.deps.connection.cancel().catch(() => {
-      // A failed write lets the next steer retry.
-      if (this.steerCancelled === send) {
-        this.steerCancelled = null
-      }
-    })
+    this.ctx.steerCancel.request(
+      send,
+      armDeadline,
+      () => !this.ctx.isEnded() && this.active?.send === send && this.ctx.holdsSteers()
+    )
   }
 
   private send(entry: AcpInFlightTurn, promptId: string, earlier?: Promise<PromptResponse>): void {
@@ -129,7 +133,7 @@ export class AcpTurnFlight {
   }
 
   private advanceActive(entry: AcpInFlightTurn): void {
-    if (this.active !== entry || this.ctx.isEnded()) {
+    if (this.active !== entry || this.ctx.isEnded() || this.ctx.steerCancel.is('recycling')) {
       return
     }
     if (this.ctx.isPreparingSteers()) {
@@ -143,15 +147,12 @@ export class AcpTurnFlight {
     this.active = entry
     openAcpPromptTurn(this.ctx.deps.lane, entry.send)
     const interrupted = this.cancelPromoted
-    this.cancelPromoted = false
+    this.cancelPromoted = null
     if (entry.settled) {
-      if (interrupted) {
-        this.steerCancelled = entry.send
-      }
       const settled = entry.settled
       entry.settled = undefined
       if (settled.ok) {
-        this.onResult(entry, settled.result)
+        this.onResult(entry, settled.result, interrupted !== null)
       } else {
         this.onError(entry, settled.error)
       }
@@ -163,15 +164,17 @@ export class AcpTurnFlight {
       void this.ctx.deps.connection.cancel().catch(() => undefined)
       return
     }
-    if (interrupted || this.ctx.isPreparingSteers()) {
-      this.cancelForSteer()
+    if (interrupted !== null || this.ctx.isPreparingSteers()) {
+      this.cancelForSteer(interrupted === 'steer' || this.ctx.isPreparingSteers())
       return
     }
-    this.ctx.advanceSteers()
+    if (!this.ctx.steerCancel.is('recycling')) {
+      this.ctx.advanceSteers()
+    }
     this.ctx.notifyIdle()
   }
 
-  private onResult(entry: AcpInFlightTurn, result: PromptResponse): void {
+  private onResult(entry: AcpInFlightTurn, result: PromptResponse, forcedCancelled = false): void {
     if (this.steering === entry) {
       entry.settled = { ok: true, result }
       return
@@ -180,7 +183,8 @@ export class AcpTurnFlight {
       return
     }
     const { lane, now } = this.ctx.deps
-    const cancelled = this.ctx.isStopped() || this.steerCancelled === entry.send
+    const cancelled =
+      forcedCancelled || this.ctx.isStopped() || this.ctx.steerCancel.isCancelled(entry.send)
     const { clientMessageId } = entry.send
     lane.apply(lane.translator.promptResult(clientMessageId, result, now(), cancelled))
     this.ctx.sink.accept(clientMessageId)
@@ -223,7 +227,9 @@ export class AcpTurnFlight {
       this.ctx.deps.sessionLost(error)
       return
     }
-    this.ctx.advanceSteers()
+    if (!this.ctx.steerCancel.is('recycling')) {
+      this.ctx.advanceSteers()
+    }
     this.ctx.notifyIdle()
   }
 
@@ -235,12 +241,10 @@ export class AcpTurnFlight {
     if (this.active === entry) {
       this.active = null
     }
-    if (this.steerCancelled === entry.send) {
-      this.steerCancelled = null
-    }
+    this.ctx.steerCancel.clear(entry.send)
     if (this.ctx.isEnded()) {
       this.ctx.clearStop()
-      this.cancelPromoted = false
+      this.cancelPromoted = null
       this.ctx.notifyIdle()
       if (sessionLoss) {
         this.ctx.deps.sessionLost(sessionLoss)
@@ -254,8 +258,10 @@ export class AcpTurnFlight {
       return
     }
     this.ctx.clearStop()
-    this.cancelPromoted = false
-    this.ctx.advanceSteers()
+    this.cancelPromoted = null
+    if (!this.ctx.steerCancel.is('recycling')) {
+      this.ctx.advanceSteers()
+    }
     this.ctx.notifyIdle()
   }
 }

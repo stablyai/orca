@@ -79,6 +79,19 @@ export function getManagedAccountInlineLabel(account: NamedAccount): string {
   return name && name !== account.email ? `${name} (${account.email})` : account.email
 }
 
+type ClaudeOrganization = { organizationName?: string | null; organizationUuid?: string | null }
+
+const englishOrganizationSuffix = (suffix: string): string => `Organization ···${suffix}`
+
+/** Tells one email's Claude organizations apart; null when the organization is unknown. */
+export function getClaudeOrganizationLabel(
+  account: ClaudeOrganization,
+  formatSuffix: (suffix: string) => string = englishOrganizationSuffix
+): string | null {
+  const uuid = account.organizationUuid?.trim()
+  return account.organizationName?.trim() || (uuid ? formatSuffix(uuid.slice(-4)) : null)
+}
+
 /** Applies a host's saved names to its account list; returns the same list when nothing differs. */
 export function withManagedAccountDisplayNames<
   State extends { accounts: readonly { id: string; displayName?: string }[] }

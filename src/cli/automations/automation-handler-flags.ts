@@ -6,9 +6,14 @@ import {
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { buildAutomationRrule } from '../../shared/automations/scheduling/automation-schedule-occurrences'
 import { getAutomationScheduleInputError } from '../../shared/automations/scheduling/automation-schedule-parsing'
+import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 const PRESET_TRIGGERS = new Set<AutomationSchedulePreset>(['hourly', 'daily', 'weekdays', 'weekly'])
@@ -64,6 +69,22 @@ function getOptionalDayFlag(flags: Map<string, string | boolean>): number | unde
   return day
 }
 
+function requirePromptText(prompt: string): string {
+  if (!prompt.trim()) {
+    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
+  }
+  return prompt
+}
+
+export function getPromptFlag(flags: Map<string, string | boolean>): string {
+  return requirePromptText(getRequiredStringFlag(flags, 'prompt'))
+}
+
+export function getOptionalPromptFlag(flags: Map<string, string | boolean>): string | undefined {
+  const prompt = getOptionalStringFlag(flags, 'prompt')
+  return prompt === undefined ? undefined : requirePromptText(prompt)
+}
+
 export function getProviderFlag(flags: Map<string, string | boolean>): TuiAgent {
   const provider = getRequiredStringFlag(flags, 'provider')
   if (!isTuiAgent(provider)) {
@@ -111,7 +132,7 @@ function parseTimeFlag(value: string): { hour: number; minute: number } {
 
 export function getScheduleFlag(
   flags: Map<string, string | boolean>,
-  required: boolean
+  { allowEventOnly = false }: { allowEventOnly?: boolean } = {}
 ): { rrule: string; dtstart: number } | undefined {
   const trigger = getOptionalStringFlag(flags, 'trigger')
   const schedule = getOptionalStringFlag(flags, 'schedule')
@@ -130,10 +151,13 @@ export function getScheduleFlag(
         `--${modifier} requires --trigger or --schedule`
       )
     }
-    if (required) {
-      throw new RuntimeClientError('invalid_argument', 'Missing required --trigger')
-    }
     return undefined
+  }
+  if (allowEventOnly && raw === 'none') {
+    if (getScheduleModifierFlag(flags)) {
+      throw new RuntimeClientError('invalid_argument', '--time and --day need a schedule')
+    }
+    return { ...EVENT_ONLY_SCHEDULE }
   }
   if (raw === 'manual') {
     throw new RuntimeClientError(
@@ -210,6 +234,11 @@ export function getReuseSessionFlag(flags: Map<string, string | boolean>): boole
     return false
   }
   return undefined
+}
+
+export function getBaseBranchFlag(flags: Map<string, string | boolean>): string | null | undefined {
+  const value = getOptionalStringFlagAllowingEmpty(flags, 'base-branch')
+  return value === undefined ? undefined : value.trim() || null
 }
 
 export function getSourceContextFlag(

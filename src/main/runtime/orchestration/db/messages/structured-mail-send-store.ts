@@ -122,7 +122,8 @@ export function getStructuredMailSendMailboxes(this: OrchestrationDb): string[] 
 export function reserveStructuredMailSend(
   this: OrchestrationDb,
   row: StructuredMailSendRow,
-  replacing?: string
+  replacing?: string,
+  whole = false
 ): boolean {
   return runLifecycleWriteTransaction(this.db, 'reserve_structured_mail_send', () => {
     const reserved =
@@ -157,6 +158,23 @@ export function reserveStructuredMailSend(
             ).changes === 1
     if (reserved) {
       this.markAsDelivered([row.message_id], row.mailbox_handle)
+      if (whole) {
+        if (replacing === undefined) {
+          this.db
+            .prepare(
+              `UPDATE messages SET whole_offer_operation_id = ?
+                WHERE id = ? AND whole_offer_operation_id IS NULL`
+            )
+            .run(row.operation_id, row.message_id)
+        } else {
+          this.db
+            .prepare(
+              `UPDATE messages SET whole_offer_operation_id = ?
+                WHERE id = ? AND (whole_offer_operation_id IS NULL OR whole_offer_operation_id = ?)`
+            )
+            .run(row.operation_id, row.message_id, replacing)
+        }
+      }
     }
     return reserved
   })
@@ -186,6 +204,12 @@ export function releaseStructuredMailSend(
     const released = deleteCurrentAttempt(this, row)
     if (released) {
       this.markAsUndelivered([row.message_id])
+      this.db
+        .prepare(
+          `UPDATE messages SET whole_offer_operation_id = NULL
+            WHERE id = ? AND whole_offer_operation_id = ?`
+        )
+        .run(row.message_id, row.operation_id)
     }
     return released
   })

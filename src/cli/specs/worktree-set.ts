@@ -26,11 +26,12 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
   notes: [
     'Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id.',
     'Pass --comment "" (or --comment=) to clear the comment.',
+    'Pass --display-name "" (or --display-name=) to return a worktree\'s name to automatic, following its branch.',
     'Pass --linear-issue null to clear the Linear issue link.',
     "--parent-worktree is looked up in the worktree's own environment; add --parent-environment <local|environment-id> for a parent in another environment. No other environment is searched.",
     'Pass --pr null, --gitlab-issue null, or --gitlab-mr null to clear only the matching link.',
     'Each link flag updates its own field and leaves unrelated links unchanged. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.',
-    'On a folder workspace (folder:<id>, or a path:/name: selector that matches one), only --display-name, --comment, --workspace-status and --unread/--read apply. Parent and link flags are refused; link it with orca reference add.'
+    'On a folder workspace (folder:<id>, or a path:/name: selector that matches one), only --display-name, --comment, --workspace-status and --unread/--read apply. Parent and link flags are refused; link it with orca reference add. A folder workspace has no automatic name, so a blank --display-name is refused.'
   ],
   examples: [
     'orca worktree set --worktree active --linear-issue STA-335 --json',

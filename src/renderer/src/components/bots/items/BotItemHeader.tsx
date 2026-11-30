@@ -17,7 +17,6 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemPickerStatuses,
   formatBotItemNumber,
-  isBotItemLive,
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
@@ -31,6 +30,8 @@ import { botItemPickName, botItemStatusName } from './bot-item-status-name'
 import { botHostTakes } from '../bot-host-capability'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { cn } from '@/lib/class-names'
+import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 
 export function BotItemHeader({
   bot,
@@ -59,7 +60,10 @@ export function BotItemHeader({
   return (
     <div
       ref={header}
-      className="sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-sidebar px-3.5 pt-1 pb-2"
+      className={cn(
+        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-sidebar pt-1 pb-2',
+        BOT_ITEM_GUTTER
+      )}
     >
       <div>
         <h2
@@ -165,7 +169,7 @@ function StatusMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
-          <BotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
+          <BotItemStatusIcon status={item.status} />
           {botItemStatusName(item.status, t)}
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>

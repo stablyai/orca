@@ -3,10 +3,8 @@ import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/
 import { isHostShuttingDown } from '../quit/host-shutdown-state'
 import { mainProcessState as state } from '../main-process-state'
 import { provideManagedAgentDetection } from '../../runtime/rpc/methods/host-management/managed-copy-detection'
-import {
-  reclaimManagedRuntimeReleasesAtLaunch,
-  startManagedRuntimeAutoUpdates
-} from '../../runtime/rpc/methods/host-management/managed-runtime-install'
+import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
+import { app } from 'electron'
 
 // Background chat-journal maintenance waits for this Electron host's serving milestone.
 const serving = Promise.withResolvers<void>()
@@ -21,6 +19,13 @@ export function beginChatJournalStartup(
   // Detection counts Orca's copies from launch, before the release reclaim in chatJournalHostServing.
   provideManagedAgentDetection()
   if (serveMode) {
+    // Before the journal opens: kept chats are judged against the daemon from their first read.
+    installHostDaemonProviderRelayRoute({
+      daemonReady: () => state.localPtyProviderStartupReady,
+      appVersion: app.getVersion(),
+      settings: () => state.store?.getSettings(),
+      bots: () => state.store?.getBots() ?? null
+    })
     runtime.beginStructuredAgentSessionStartupOpen(serving.promise)
     return
   }
@@ -41,11 +46,18 @@ export function chatJournalHostServing(): void {
   serving.resolve()
   void windowFence
     .catch(() => {})
-    .then(() => {
-      if (state.core.runtime) {
-        agentSessionRecordStoreHostServing(state.core.runtime)
-        reclaimManagedRuntimeReleasesAtLaunch(state.core.runtime)
-        startManagedRuntimeAutoUpdates()
+    .then(async () => {
+      const runtime = state.core.runtime
+      if (!runtime || isHostShuttingDown()) {
+        return
       }
+      agentSessionRecordStoreHostServing(runtime)
+      const { reclaimManagedRuntimeReleasesAtLaunch, startManagedRuntimeAutoUpdates } =
+        await import('../../runtime/rpc/methods/host-management/managed-runtime-install')
+      if (isHostShuttingDown()) {
+        return
+      }
+      reclaimManagedRuntimeReleasesAtLaunch(runtime)
+      startManagedRuntimeAutoUpdates()
     })
 }
