@@ -181,6 +181,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         meta={
           row && row.changedAt !== null ? <Age at={row.changedAt} visible={visible} /> : undefined
         }
+        // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
+        metaClassName={
+          pending
+            ? 'group-has-[[data-worker-dock-action]]/worker:invisible'
+            : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
+        }
         detail={
           // Always drawn, blank when there is nothing to say, so every row is one height.
           <span className="block truncate text-2xs text-muted-foreground">

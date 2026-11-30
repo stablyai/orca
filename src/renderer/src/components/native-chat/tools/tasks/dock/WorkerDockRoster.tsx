@@ -293,7 +293,7 @@ export function WorkerDockRoster(props: {
             )}
           >
             {bulk ? (
-              <div className="@container/dock-header flex justify-end border-b border-border px-1.5">
+              <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
                 <WorkerDockHeadActions
                   stopAll={props.stopAll}
                   stopAllScope={workerDockStopAllScope(items, props.rows)}

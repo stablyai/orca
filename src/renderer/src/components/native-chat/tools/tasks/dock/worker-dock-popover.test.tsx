@@ -75,6 +75,7 @@ it('opens only after the pointer rests on the pill, not on a quick pass', () => 
   render(<Dock onOpen={() => {}} />)
   enter(pill())
   wait(WORKER_DOCK_OPEN_DELAY - 1)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
   leave(pill())
   wait(1000)
   expect(pill()).toHaveAttribute('aria-expanded', 'false')

@@ -34,7 +34,7 @@ function WorkerDockStopAll({
         variant="ghost"
         size="xs"
         // Never cut: a long translation in a narrow pane wraps inside the button, right-aligned.
-        className="my-1 h-auto min-h-6 min-w-0 shrink whitespace-normal text-right"
+        className="h-auto min-h-6 min-w-0 shrink whitespace-normal text-right"
         title={note ?? undefined}
         aria-describedby={note ? noteId : undefined}
         aria-disabled={stopAll.pending}

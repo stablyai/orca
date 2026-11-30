@@ -250,6 +250,12 @@ await check('hover shows Stop over the row end; it does not show at rest', () =>
     assert((await shown()) === '1', `on hover: ${await shown()}`)
     const [rowBox, fillTarget] = await Promise.all([row.boundingBox(), region(page).boundingBox()])
     assert(Math.abs(rowBox.width - fillTarget.width) <= 1, 'hover fill stops short of the card')
+    // The age under Stop hides, so a wide one never peeks out beside it.
+    const ageShows = await row.evaluate((element) => {
+      const age = element.querySelector('[data-worker-dock-open] .tabular-nums')
+      return age ? getComputedStyle(age).visibility !== 'hidden' : false
+    })
+    assert(!ageShows, 'the age shows beside Stop')
     await shot(page, 'row-hover')
   })
 )

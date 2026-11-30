@@ -59,7 +59,7 @@ export async function runCommandGroupChecks({ check, scene, assert, open, shot }
     ['actionsStopClear420', 420, false],
     ['actionsStopClear560', 560, true],
     ['actionsStopClearShort320', 320, false],
-    ['actionsStopClearShort420', 420, false],
+    ['actionsStopClearShort420', 420, true],
     ['actionsStopClearShort560', 560, true]
   ]) {
     await check(`the header keeps its actions on one row and a whole Stop label (${name})`, () =>
