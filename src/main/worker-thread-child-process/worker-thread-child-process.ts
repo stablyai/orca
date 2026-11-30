@@ -1,6 +1,11 @@
 import { assertWslNotLatchedAbsent } from '@orca/process-host/wsl-not-installed-latch'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
+import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
+import {
+  currentWorkerEntryLayout,
+  resolveWorkerThreadEntryPath
+} from '../worker-threads/worker-thread-entry-path'
 import type {
   WorkerThreadChildEvent,
   WorkerThreadChildRequest,
@@ -304,16 +309,46 @@ export class WorkerThreadChildProcessHost {
 }
 
 let sharedHost: WorkerThreadChildProcessHost | null = null
+let hostedHost: WorkerThreadChildProcessHost | null = null
 const shared = (): WorkerThreadChildProcessHost =>
-  (sharedHost ??= new WorkerThreadChildProcessHost(() =>
+  (sharedHost ??= new WorkerThreadChildProcessHost(() => {
+    const workerPath = resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      'worker-thread-child-process-entry.js'
+    )
+    return spawnWorkerThread(workerPath, { name: 'orca-child-process-spawner' })
+  }))
+const hosted = (): WorkerThreadChildProcessHost =>
+  (hostedHost ??= new WorkerThreadChildProcessHost(() =>
     createDefaultChildProcessWorker(__dirname)
   ))
+
+const readOnlyGitCommands = new Set([
+  'status',
+  'rev-parse',
+  'log',
+  'show',
+  'diff',
+  'ls-files',
+  'ls-tree',
+  'for-each-ref',
+  'symbolic-ref',
+  'merge-base',
+  'cat-file',
+  'check-ignore',
+  'ls-remote'
+])
+
+export function usesReadOnlyGitHost(spec: WorkerThreadChildSpec): boolean {
+  const program = spec.program.replace(/\\/g, '/').split('/').at(-1)?.toLowerCase()
+  return program === 'git' && readOnlyGitCommands.has(spec.args[0] ?? '')
+}
 const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
 
 export function spawnProcessOnWorkerThread(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
   // The worker has its own module state, so only main knows WSL was proven absent.
   assertWslNotLatchedAbsent(spec.program)
-  return shared().spawn(spec)
+  return (usesReadOnlyGitHost(spec) ? hosted() : shared()).spawn(spec)
 }
 
 export function execProcessOnWorkerThread(

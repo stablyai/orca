@@ -73,7 +73,7 @@ export class WorkerThreadExecTracker {
 
   resetForFreshWorker(): void {
     this.envSynced = false
-    this.lastSyncedPath = currentPathEnv()
+    this.lastSyncedPath = undefined
   }
 
   syncEnv(worker: WorkerRequestTransport | null): void {
