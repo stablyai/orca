@@ -1,10 +1,9 @@
 import { Settings } from 'lucide-react-native'
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
 import Animated, {
   FadeIn,
-  FadeOut,
-  LayoutAnimationConfig,
+  ReduceMotion,
   withTiming,
   type LayoutAnimationsValues
 } from 'react-native-reanimated'
@@ -47,12 +46,15 @@ export function MobileHomeFeedTab(props: {
   onPastePairingCode: (code: string) => void
   onOpenTasks: (hostId: string) => void
   onOpenSettings: () => void
+  /** Feed is the shown tab. */
+  active: boolean
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
+  const animate = useFeedMotion(props.active)
   // Pull to refresh needs the fold settled after the scroll, not snapped.
   const tabTitle = useMobileHomeTabTitle({ refreshable: true })
   const title = t('home.tabs.feed', 'Feed')
@@ -120,8 +122,7 @@ export function MobileHomeFeedTab(props: {
         }
       >
         {pageTitle}
-        {/* The first frame's sections are just there; only later arrivals fade in. */}
-        <LayoutAnimationConfig skipEntering>
+        <FeedMotionContext value={animate}>
           <FeedSection>
             <MobileHomeAppMoveBanner />
           </FeedSection>
@@ -167,7 +168,7 @@ export function MobileHomeFeedTab(props: {
             />
             <MobileHomeAppUpdateCard />
           </FeedSection>
-        </LayoutAnimationConfig>
+        </FeedMotionContext>
       </ScrollAnimated.ScrollView>
     </>
   )
@@ -187,20 +188,43 @@ function sectionLayout(values: LayoutAnimationsValues) {
     }
   }
 }
-const SECTION_ENTERING = FadeIn.duration(180).easing(HOME_EASE_OUT)
-const SECTION_EXITING = FadeOut.duration(140).easing(HOME_EASE_OUT)
+// Reduce Motion keeps this fade (the glide is what it drops), so Reanimated mustn't skip it.
+const SECTION_ENTERING = FadeIn.duration(180).easing(HOME_EASE_OUT).reduceMotion(ReduceMotion.Never)
 
-/** A Feed section that fades in and out as agents start and finish, while the ones below glide to their place. */
+/** Whether Feed's sections animate: only while Feed is the shown tab, from its second frame. */
+const FeedMotionContext = createContext(false)
+
+/**
+ * Hidden tabs are display none, which removes their native views, and Reanimated reads that as an
+ * unmount: animating then would fade ghosts over the next tab and drop the glide. So sections animate
+ * only while Feed shows, starting a frame after it does, so coming back (or first opening) never
+ * replays an entrance.
+ */
+function useFeedMotion(active: boolean): boolean {
+  const [animate, setAnimate] = useState(false)
+  useEffect(() => {
+    if (!active) {
+      setAnimate(false)
+      return undefined
+    }
+    const frame = requestAnimationFrame(() => setAnimate(true))
+    return () => cancelAnimationFrame(frame)
+  }, [active])
+  return active && animate
+}
+
+/** A Feed section that fades in as agents start, while the ones below glide to their place; one
+ *  that goes simply leaves, as an exit animation would outlive a tab switch. */
 function FeedSection({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(stylesSheet)
+  const animate = useContext(FeedMotionContext)
   // Reduce Motion: the fade stays; nothing slides.
   const reduceMotion = useReduceMotion()
   return (
     <Animated.View
       style={styles.content}
-      entering={SECTION_ENTERING}
-      exiting={SECTION_EXITING}
-      layout={reduceMotion ? undefined : sectionLayout}
+      entering={animate ? SECTION_ENTERING : undefined}
+      layout={animate && !reduceMotion ? sectionLayout : undefined}
     >
       {children}
     </Animated.View>

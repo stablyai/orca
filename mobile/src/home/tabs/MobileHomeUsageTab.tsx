@@ -113,6 +113,7 @@ export function MobileHomeUsageTab(props: {
           host ? (
             <NavBarButton
               icon={showSpinner ? RefreshSpinner : RefreshCw}
+              busy={refreshing}
               disabled={!connected || !client}
               accessibilityLabel={t('home.usage.refresh', 'Refresh usage')}
               onPress={() => void refresh()}
