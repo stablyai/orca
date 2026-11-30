@@ -175,7 +175,7 @@ export async function openCodexStructuredSession(
     current()
   }
   // The agent's own state first; the replay released after it only fills in content.
-  const { turns: keptTurns, spawns: keptSpawns }: KeptCodexSnapshot =
+  const kept: KeptCodexSnapshot =
     (keptRunning || rebuilt) && translator
       ? await waitForPromiseWithSignal(
           openKeptCodexState({
@@ -234,7 +234,7 @@ export async function openCodexStructuredSession(
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set([
       ...(externalActiveTurn ? [externalActiveTurn] : []),
-      ...keptTurns.flatMap((turn) =>
+      ...kept.turns.flatMap((turn) =>
         turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
       )
     ]),
@@ -272,15 +272,15 @@ export async function openCodexStructuredSession(
   }
   restateKeptCodexBackgroundWork(
     session.backgroundTasks,
-    keptTurns,
+    kept.turns,
     connection.relay?.endedWork()?.command,
     connection.relay?.openWork()?.command ?? kept.open,
-    keptSpawns
+    kept.spawns
   )
   // Last: the tracker has seen each helper working (restate), so the end given here closes its
   // card. Only a helper whose latest turn ended is settled, so no later turn of it is buffered.
   if (rebuilt && translator) {
-    settleKeptCodexHelperTurns(translator, sessionId, opened.threadId, keptTurns)
+    settleKeptCodexHelperTurns(translator, sessionId, opened.threadId, kept.turns)
   }
   connection.relay?.releaseOutput()
   current()
