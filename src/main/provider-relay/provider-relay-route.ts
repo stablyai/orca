@@ -1,4 +1,5 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+export { traceProviderRelayLaunchFallback as traceRelayFallback } from './provider-relay-capability-fallback'
 
 /** Desktop composition installs this; serve mode and remote runtimes launch chats as before. */
 export type ProviderRelayRoute = {

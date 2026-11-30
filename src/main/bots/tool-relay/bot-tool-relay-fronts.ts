@@ -14,7 +14,7 @@ import {
 } from '../../daemon/protocol/daemon-tool-relay-front-protocol'
 import { openDaemonToolRelayConnection } from '../../daemon/transport/client/daemon-client-tool-relay-connection'
 import { jsonProperty } from '../../../shared/json-stream/json-value-property'
-import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
+import { providerRelayRoute, traceRelayFallback } from '../../provider-relay/provider-relay-route'
 import {
   keptProviderRelay,
   keptRunningProviderRelayPid
@@ -113,8 +113,8 @@ export class ToolRelayFronts {
       // Served before handing the address out, so its first call has an app to answer it.
       await this.serveOnce(client)
       return { origin: `http://127.0.0.1:${port}`, daemonInstance }
-    } catch {
-      return null
+    } catch (error) {
+      return traceRelayFallback('no daemon tool front', error)
     }
   }
 
