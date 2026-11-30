@@ -5,14 +5,14 @@ import {
 } from '../../execution-host/execution-host'
 import type { HostSectionOption } from './host-section-rows'
 
-export type HostSectionScope = {
+type HostSectionScope = {
   hostOptions: readonly HostSectionOption[]
   workspaceHostScope: ExecutionHostScope
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
 }
 
 export function getVisibleSectionHostIds(
-  args: HostSectionScope
+  args: Pick<HostSectionScope, 'workspaceHostScope' | 'visibleWorkspaceHostIds'>
 ): readonly ExecutionHostId[] | null {
   return (
     args.visibleWorkspaceHostIds ??

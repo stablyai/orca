@@ -163,9 +163,7 @@ export function addHostSectionRows(args: {
     }
     const hostScopedRow = unused.some((row) => row.hostWorktreeCounts)
     if (!hostScopedRow) {
-      for (const row of unused) {
-        globalRows.push(row)
-      }
+      globalRows.push(...unused)
       return
     }
     for (const row of unused) {

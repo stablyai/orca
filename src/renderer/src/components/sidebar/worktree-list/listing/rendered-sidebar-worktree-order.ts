@@ -139,31 +139,34 @@ export function computeRenderedSidebarRows(
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
   const hostScoped =
     state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || state.visibleWorkspaceHostIds != null
-  const hostOptions = hostScoped
-    ? orderHostSectionOptions(
-        buildSidebarHostOptions({
-          repos: state.repos,
-          sshTargetLabels: state.sshTargetLabels,
-          sshConnectionStates: state.sshConnectionStates,
-          settings: state.settings,
-          runtimeEnvironments: state.runtimeEnvironments,
-          runtimeStatusByEnvironmentId: statuses,
-          hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-        }),
-        state.workspaceHostOrder
-      )
-    : []
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  return renderSidebarFeedRows(
-    { plan, hostScoped, orderedHostOptions: hostOptions },
-    {
-      workspaceHostScope: state.workspaceHostScope,
-      visibleWorkspaceHostIds: state.visibleWorkspaceHostIds ?? null,
-      defaultHostId,
-      localHostLabel: getLocalExecutionHostLabel()
-    },
-    state.collapsedGroups
-  ).sectionRows
+  return hostScoped
+    ? renderSidebarFeedRows(
+        {
+          plan,
+          hostScoped,
+          orderedHostOptions: orderHostSectionOptions(
+            buildSidebarHostOptions({
+              repos: state.repos,
+              sshTargetLabels: state.sshTargetLabels,
+              sshConnectionStates: state.sshConnectionStates,
+              settings: state.settings,
+              runtimeEnvironments: state.runtimeEnvironments,
+              runtimeStatusByEnvironmentId: statuses,
+              hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
+            }),
+            state.workspaceHostOrder
+          )
+        },
+        {
+          workspaceHostScope: state.workspaceHostScope,
+          visibleWorkspaceHostIds: state.visibleWorkspaceHostIds ?? null,
+          defaultHostId,
+          localHostLabel: getLocalExecutionHostLabel()
+        },
+        state.collapsedGroups
+      ).sectionRows
+    : plan.render(state.collapsedGroups)
 }
 
 export function computeRenderedSidebarWorktreeOrder(

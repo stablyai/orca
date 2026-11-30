@@ -16,13 +16,13 @@ export function getHostSectionCollapseKey(key: string, hostId: ExecutionHostId):
   return hostId === 'local' || !isHostLaneSectionKey(key) ? key : `${key}:host:${hostId}`
 }
 
-// With several host sections, a project group still collapses as one but only after sectioning:
-// its rows place each copy of its header and count toward host badges as when expanded (#53131).
 function isProjectGroupSectionKey(key: string): boolean {
   return key.startsWith('project-group:')
 }
 
-/** `deferProjectGroups`: mayDrawHostSections for the view, so one-host views collapse at plan time. */
+/** With several host sections, a project group still collapses as one but only after sectioning:
+ * its rows place each copy of its header and count toward host badges as when expanded (#53131).
+ * `deferProjectGroups`: mayDrawHostSections for the view, so one-host views collapse at plan time. */
 export function deferHostSectionCollapse(
   collapsedGroups: Set<string>,
   deferProjectGroups: boolean
@@ -46,48 +46,26 @@ function getGroupsUnderCollapsedGroup(
   if (![...collapsedGroups].some(isProjectGroupSectionKey)) {
     return hidden
   }
-  const parentIdByGroupId = new Map<string, string | null>()
+  // Planned rows list a group's header before its child groups', so each parent is seen first.
+  const hidesChildrenByGroupId = new Map<string, boolean>()
   for (const row of plannedRows) {
     if (
-      row.type === 'header' &&
-      !row.repo &&
-      row.projectGroup &&
-      'parentGroupId' in row.projectGroup
+      row.type !== 'header' ||
+      row.repo ||
+      !row.projectGroup ||
+      !('parentGroupId' in row.projectGroup)
     ) {
-      parentIdByGroupId.set(row.projectGroup.id, row.projectGroup.parentGroupId)
+      continue
     }
-  }
-  // Each group's answer is kept, so every chain is walked once.
-  const underCollapsedByGroupId = new Map<string, boolean>()
-  for (const groupId of parentIdByGroupId.keys()) {
-    const chain: string[] = []
-    const seen = new Set<string>()
-    let groupInChain = groupId
-    let underCollapsed = false
-    for (;;) {
-      const known = underCollapsedByGroupId.get(groupInChain)
-      if (known !== undefined) {
-        underCollapsed = known
-        break
-      }
-      chain.push(groupInChain)
-      seen.add(groupInChain)
-      const parentId = parentIdByGroupId.get(groupInChain)
-      if (!parentId || seen.has(parentId) || !parentIdByGroupId.has(parentId)) {
-        break
-      }
-      if (collapsedGroups.has(getProjectGroupHeaderKey(parentId))) {
-        underCollapsed = true
-        break
-      }
-      groupInChain = parentId
+    const { id, parentGroupId } = row.projectGroup
+    const underCollapsed = !!parentGroupId && hidesChildrenByGroupId.get(parentGroupId) === true
+    if (underCollapsed) {
+      hidden.add(id)
     }
-    for (const id of chain) {
-      underCollapsedByGroupId.set(id, underCollapsed)
-      if (underCollapsed) {
-        hidden.add(id)
-      }
-    }
+    hidesChildrenByGroupId.set(
+      id,
+      underCollapsed || collapsedGroups.has(getProjectGroupHeaderKey(id))
+    )
   }
   return hidden
 }
