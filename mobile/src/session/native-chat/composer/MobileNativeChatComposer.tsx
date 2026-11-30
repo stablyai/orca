@@ -189,6 +189,7 @@ export function MobileNativeChatComposer({
   const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
   const filesUploading = files.some((file) => file.path === null)
   const attachmentCount = attachments.length + files.length
+  const micLive = micActive || micStarting === true || micProcessing === true
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
   const canSend =
     (value.trim().length > 0 || attachmentCount > 0) &&
@@ -197,6 +198,7 @@ export function MobileNativeChatComposer({
     !sending &&
     !isAttaching &&
     !filesUploading &&
+    !micLive &&
     !sessionOptionDispatching
 
   const handleSend = async (
@@ -243,11 +245,11 @@ export function MobileNativeChatComposer({
     <MobileNativeChatComposerMic
       {...{ onMicPress, micActive, micStarting, micProcessing, dictationMode }}
       {...{ onMicPressIn, onMicPressOut, cancelRef }}
+      targetScope={draftScopeKey}
       disabled={disabled || offline}
       filled
     />
   ) : null
-  const micLive = micActive || micStarting === true || micProcessing === true
   const dictationFailed = useMobileNativeChatDictationFailed()
   // Idle and empty, the composer is one pill; focus, a draft, an attachment, an open picker or a context warning keeps it whole.
   const collapsed =
@@ -389,7 +391,7 @@ export function MobileNativeChatComposer({
                   steerHead={headChord}
                   pickerOpen={menu.rows.length > 0}
                   sendDisabled={sendDisabled}
-                  attaching={isAttaching || filesUploading || micActive}
+                  attaching={isAttaching || filesUploading || micLive}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
                   onWidth={collapse.onSlotWidth}
                 />
