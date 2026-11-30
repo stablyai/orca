@@ -49,10 +49,11 @@ export function startWatchGateway(options: {
   const hosts = new Map<string, WatchLiveHost>()
   const rows = new Map<string, WatchWorktreeRow[]>()
   const prompts = new Map<string, WatchStoredPrompt[]>()
-  const feed: WatchFeedItem[] = []
+  let feed: WatchFeedItem[] = []
   const activity = new Map<string, WatchHostActivity>()
   const usage = new Map<string, WatchUsage[]>()
   const stops = new Map<string, () => void>()
+  let gatewayStopped = false
   let controller: WatchGatewayController
 
   function sources() {
@@ -143,7 +144,7 @@ export function startWatchGateway(options: {
       readWatchWorktrees(host.client),
       readWatchPrompts(host.client, host.hostId)
     ])
-    if (hosts.get(host.hostId)?.client !== host.client) {
+    if (gatewayStopped || hosts.get(host.hostId)?.client !== host.client) {
       return
     }
     rows.set(host.hostId, nextRows)
@@ -171,6 +172,9 @@ export function startWatchGateway(options: {
     }
     const status = mobileStructuredSessionStatusFeed(host.client)
     const stopStatus = status.subscribe(() => {
+      if (stopped) {
+        return
+      }
       controller.publish()
       pump()
     })
@@ -178,6 +182,9 @@ export function startWatchGateway(options: {
       'notifications.subscribe',
       { includeDesktopSuppressed: true },
       (data) => {
+        if (stopped) {
+          return
+        }
         rememberFeed(host.hostId, data)
         pump()
       }
@@ -221,6 +228,9 @@ export function startWatchGateway(options: {
 
   return {
     setHosts(next) {
+      if (gatewayStopped) {
+        return
+      }
       const seen = new Set<string>()
       for (const host of next) {
         seen.add(host.hostId)
@@ -246,11 +256,13 @@ export function startWatchGateway(options: {
           prompts.delete(hostId)
           activity.delete(hostId)
           usage.delete(hostId)
+          feed = feed.filter((item) => item.hostId !== hostId)
         }
       }
       controller.publish()
     },
     stop() {
+      gatewayStopped = true
       stopCommands()
       for (const stop of stops.values()) {
         stop()
