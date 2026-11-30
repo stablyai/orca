@@ -140,10 +140,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
 
   useEffect(() => {
     if (open) {
-      // Join an explicit Check for updates already in flight instead of queuing a plain second pass.
-      void refresh(useAppStore.getState().remoteServerUpdateCheckOptions ?? undefined, {
-        joinInFlight: true
-      })
+      // Join an explicit Check for updates already in flight without queuing a plain second pass.
+      void refresh(undefined, { joinInFlight: true }).catch(() => {})
     }
   }, [open, refresh])
 

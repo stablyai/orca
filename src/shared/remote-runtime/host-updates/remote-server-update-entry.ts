@@ -37,6 +37,8 @@ export type RemoteServerUpdateEntry = {
   managedOverSsh?: boolean
   /** This app's version when it was compared; read through getRemoteServerNewerThanClientVersion. */
   clientVersion?: string | null
+  /** Explicit updater-channel options that produced this check result, if any. */
+  checkOptions?: UpdateCheckOptions
   /** The restart the host accepted, so a client can wait for it again. */
   install?: RemoteServerUpdateInstallResult
 }

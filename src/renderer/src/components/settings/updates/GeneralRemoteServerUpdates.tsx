@@ -115,7 +115,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
           disabled={checking || running}
           onClick={(event) => {
             setDialogOpen(true)
-            void refresh(getUpdateCheckClickOptions(event))
+            void refresh(getUpdateCheckClickOptions(event)).catch(() => {})
           }}
         >
           {checking || running ? (

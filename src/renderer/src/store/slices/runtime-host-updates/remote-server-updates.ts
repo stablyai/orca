@@ -111,7 +111,9 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       }
       return { remoteServerUpdates: next }
     })
-    const checkOptions = get().remoteServerUpdateCheckOptions ?? undefined
+    const checkOptions = get().remoteServerUpdateDialogOpen
+      ? (get().remoteServerUpdateCheckOptions ?? undefined)
+      : undefined
     void runChecks(fences, {
       keepOnOffline: false,
       checkOptions,
@@ -139,45 +141,59 @@ export const createRemoteServerUpdatesSlice: StateCreator<
         previous.runtimeStatusByEnvironmentId
       )) {
         const environment = state.runtimeEnvironments.find((entry) => entry.id === environmentId)
-        const options = state.remoteServerUpdateCheckOptions ?? undefined
+        const options = state.remoteServerUpdateDialogOpen
+          ? (state.remoteServerUpdateCheckOptions ?? undefined)
+          : undefined
         void recheck(environmentId, environment ? pairingRevisionOf(environment) : null, options)
       }
     })
   }
 
-  const runRefreshPass = async (checkOptions: UpdateCheckOptions | undefined): Promise<void> => {
+  const runRefreshPass = async (
+    checkOptions: UpdateCheckOptions | undefined,
+    environmentIds: ReadonlySet<string> | null
+  ): Promise<void> => {
     watchRuntimeChanges()
     set({
       remoteServerUpdatesChecking: true,
       ...(checkOptions ? { remoteServerUpdateCheckOptions: checkOptions } : {})
     })
     // An update that claimed a server after this mark, and still owns it, outranks this refresh;
-    // every other listed server this refresh owns and settles before it returns.
+    // every other targeted listed server this refresh owns and settles before it returns.
     const begun = writes.mark()
     get().setRuntimeEnvironments(await get().listRuntimeEnvironments())
     const environments = get().runtimeEnvironments.filter(isListedRemoteServer)
     const previous = get().remoteServerUpdates
     const owned: CheckItem[] = []
     const initial = new Map<string, RemoteServerUpdateEntry>()
+    let changed = environmentIds === null
     for (const environment of environments) {
       const pairing = pairingRevisionOf(environment)
       const existing = previous.get(environment.id)
       const recorded = writes.pairingOf(environment.id)
       const sameServer = existing !== undefined && (recorded == null || recorded === pairing)
-      if (!sameServer || !writes.operationSince(environment.id, begun)) {
+      const targeted = environmentIds === null || environmentIds.has(environment.id)
+      if (targeted && (!sameServer || !writes.operationSince(environment.id, begun))) {
         owned.push({
           environment,
           fence: { claim: writes.claim(environment.id, pairing), pairing }
         })
       }
-      initial.set(
-        environment.id,
-        sameServer
-          ? { ...existing, name: environment.name }
-          : checkingRemoteServerUpdateEntry(environment)
-      )
+      if (sameServer) {
+        const kept =
+          existing.name === environment.name ? existing : { ...existing, name: environment.name }
+        if (kept !== existing) {
+          changed = true
+        }
+        initial.set(environment.id, kept)
+      } else if (targeted) {
+        changed = true
+        initial.set(environment.id, checkingRemoteServerUpdateEntry(environment))
+      }
     }
-    set({ remoteServerUpdates: initial })
+    if (changed || initial.size !== previous.size) {
+      set({ remoteServerUpdates: initial })
+    }
     await runChecks(owned, {
       keepOnOffline: false,
       checkOptions,

@@ -34,8 +34,11 @@ function ManagedRuntimeServerRow({
     api,
     environment: props.environment,
     onChanged,
-    // Why: the shared update entry predates this update; every surface reads it, so refresh it.
-    onUpdateSettled: () => void refreshRemoteServerUpdates().catch(() => {})
+    // Why: the shared update entry predates this update; refresh only this server's entry.
+    onUpdateSettled: () =>
+      void refreshRemoteServerUpdates(undefined, { environmentIds: [props.environment.id] }).catch(
+        () => {}
+      )
   })
   return <RuntimeServerRow {...props} managed={lifecycle} onChanged={onChanged} />
 }

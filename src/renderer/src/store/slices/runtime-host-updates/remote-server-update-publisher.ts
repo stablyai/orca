@@ -9,6 +9,7 @@ import {
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
 import { pairingRevisionOf } from '../runtime-status/runtime-environment-peer-replacement'
+import { reconcileObservedRemoteServerUpdate } from './remote-server-update-reconcile'
 import { createRemoteServerUpdateTransport } from './remote-server-update-transport'
 import { createRemoteServerUpdateWriteOrder } from './remote-server-update-write-order'
 
@@ -78,15 +79,26 @@ export function createRemoteServerUpdatePublisher(
         isCurrent: () => mayPublish(get(), environmentId, fence)
       }),
     /** Publishes, in one write, each result whose fence still holds, and returns those; a no-op notifies no one. */
-    publish: (results: readonly FencedEntry[]): FencedEntry[] => {
+    publish: (
+      results: readonly FencedEntry[],
+      reconcile?: (
+        existing: RemoteServerUpdateEntry | undefined,
+        observed: RemoteServerUpdateEntry
+      ) => RemoteServerUpdateEntry
+    ): FencedEntry[] => {
       const published: FencedEntry[] = []
       set((state) => {
         let next: Map<string, RemoteServerUpdateEntry> | null = null
         for (const result of results) {
           if (mayPublish(state, result.environmentId, result.fence)) {
+            const existing = state.remoteServerUpdates.get(result.environmentId)
+            const entry = reconcile ? reconcile(existing, result.entry) : result.entry
+            if (entry === existing) {
+              continue
+            }
             next ??= new Map(state.remoteServerUpdates)
-            next.set(result.environmentId, result.entry)
-            published.push(result)
+            next.set(result.environmentId, entry)
+            published.push({ ...result, entry })
           }
         }
         return next ? { remoteServerUpdates: next } : state
@@ -123,7 +135,12 @@ export function createRemoteServerUpdatePublisher(
           window.clearTimeout(timer)
           timer = null
         }
-        const published = results.length > 0 ? api.publish(results.splice(0)) : []
+        const published =
+          results.length > 0
+            ? api.publish(results.splice(0), (existing, observed) =>
+                reconcileObservedRemoteServerUpdate(existing, observed, run.checkOptions)
+              )
+            : []
         run.onPublished?.(published)
       }
       try {

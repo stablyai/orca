@@ -346,6 +346,11 @@ describe('overlapping update batches preserve and drain pending refreshes', () =
         currentVersion: APP_VERSION,
         runtimeId: 'managed-new'
       })
+      expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject(
+        outcome === 'success'
+          ? { phase: 'updated', currentVersion: APP_VERSION, runtimeId: 'runtime-new' }
+          : { phase: 'failed', error: 'Download failed' }
+      )
       expect(store.getState().remoteServerUpdatesChecking).toBe(false)
     }
   )
@@ -416,6 +421,11 @@ describe('overlapping update batches preserve and drain pending refreshes', () =
         currentVersion: APP_VERSION,
         runtimeId: 'managed-new'
       })
+      expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject(
+        outcome === 'success'
+          ? { phase: 'updated', currentVersion: APP_VERSION, runtimeId: 'runtime-new' }
+          : { phase: 'failed', error: 'Download failed' }
+      )
       expect(store.getState().remoteServerUpdatesChecking).toBe(false)
     }
   )
