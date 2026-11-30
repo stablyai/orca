@@ -200,7 +200,7 @@ export function createRuntimeAutomationService(input: {
               ) ?? 'Agent'
             if (!receipt) {
               if (automation && bot) {
-                runtimeBotRunsNotLaunched(runtime)(automation)
+                runtimeBotRunsNotLaunched(runtime)(automation, run.id)
               }
               return {
                 status: 'dispatch_failed',
@@ -231,7 +231,7 @@ export function createRuntimeAutomationService(input: {
             })
             if (!receipt.accepted) {
               if (automation && bot) {
-                runtimeBotRunsNotLaunched(runtime)(automation)
+                runtimeBotRunsNotLaunched(runtime)(automation, run.id)
               }
               return { status: 'dispatch_failed', error: run.error }
             }

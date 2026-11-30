@@ -13,9 +13,10 @@ export type AutomationServiceOptions = {
   allowRemoteHostScheduling?: boolean
   terminalLauncher?: Launch.AutomationTerminalLauncher
   botDispatcher?: Launch.AutomationBotLauncher
-  onRunRefused?: (automation: Automation, error: string) => void
-  /** A run that never started its agent: its launch timed out or a restart stranded it. */
-  onRunNotLaunched?: (automation: Automation) => void
+  onRunRefused?: (automation: Automation, error: string, runId: string) => void
+  /** A run that never started its agent: its launch timed out or a restart stranded it. Without a run
+   *  id, the restart stranded one or more of the automation's runs. */
+  onRunNotLaunched?: (automation: Automation, runId?: string) => void
   chatDispatcher?: Launch.AutomationLauncher
   terminalObserver?: AutomationRunTerminalObserver
   isHostQuitting?: () => boolean

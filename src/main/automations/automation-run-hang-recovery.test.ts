@@ -73,6 +73,11 @@ describe('a run that never launches', () => {
     await vi.waitFor(() => expect(status(next.id)).toBe('dispatched'))
     expect(status(stuck.id)).toBe('dispatch_failed')
     expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
+    // The run's id keys its notice, so another stuck run adds a notice instead of replacing it.
+    expect(onRunNotLaunched).toHaveBeenCalledWith(
+      expect.objectContaining({ id: automation.id }),
+      stuck.id
+    )
     service.stop()
   })
 

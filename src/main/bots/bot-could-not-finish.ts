@@ -35,21 +35,24 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
   }
 }
 
-/** For a run that couldn't finish. A turn that ended passes phone: false, since its failed turn already pushed. */
+/**
+ * For a run that couldn't finish. A turn that ended passes phone: false, since its failed turn already
+ * pushed. A run's id keys its own notice, so a later run's failure adds a notice instead of replacing it.
+ */
 export function notifyBotCouldNotFinish(
   deps: BotOwnerNoticeDeps,
   bot: Bot,
   automation: Pick<Automation, 'name'>,
   notice: BotOwnerNotice,
-  sessionId?: string
+  from: { runId?: string; sessionId?: string } = {}
 ): void {
   if (bot.paused || !bot.notifications.couldNotFinish) {
     return
   }
   // The Home Chat opens on tap; with none yet, the bot's home does.
-  const tapSession = sessionId ?? bot.chatSessionId
+  const tapSession = from.sessionId ?? bot.chatSessionId
   deps.notify({
-    id: `bot-could-not-finish:${bot.id}:${automation.name}`,
+    id: `bot-could-not-finish:${bot.id}:${automation.name}${from.runId ? `:${from.runId}` : ''}`,
     ...notice,
     worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
     ...(tapSession
@@ -67,15 +70,21 @@ export function notifyBotCouldNotFinish(
 export function botRunRefusalAlerts(
   deps: BotOwnerNoticeDeps,
   bots: () => readonly Bot[]
-): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
-  return (automation, error) => {
+): (automation: Pick<Automation, 'name' | 'bot'>, error: string, runId?: string) => void {
+  return (automation, error, runId) => {
     const botId = automation.bot?.botId
     const bot = botId === undefined ? undefined : bots().find((entry) => entry.id === botId)
     if (bot && error === BOT_FOLDER_MISSING) {
-      notifyBotCouldNotFinish(deps, bot, automation, {
-        title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
-        body: BOT_COULD_NOT_FINISH_COPY.folderMissing(automation.name)
-      })
+      notifyBotCouldNotFinish(
+        deps,
+        bot,
+        automation,
+        {
+          title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
+          body: BOT_COULD_NOT_FINISH_COPY.folderMissing(automation.name)
+        },
+        { runId }
+      )
     }
   }
 }
@@ -84,12 +93,12 @@ export function botRunRefusalAlerts(
 export function botRunNotLaunchedAlerts(
   deps: BotOwnerNoticeDeps,
   bots: () => readonly Bot[]
-): (automation: Pick<Automation, 'name' | 'bot'>) => void {
-  return (automation) => {
+): (automation: Pick<Automation, 'name' | 'bot'>, runId?: string) => void {
+  return (automation, runId) => {
     const botId = automation.bot?.botId
     const bot = botId === undefined ? undefined : bots().find((entry) => entry.id === botId)
     if (bot) {
-      alertBotCouldNotStart(deps, bot, automation)
+      alertBotCouldNotStart(deps, bot, automation, runId)
     }
   }
 }
@@ -98,10 +107,17 @@ export function botRunNotLaunchedAlerts(
 export function alertBotCouldNotStart(
   deps: BotOwnerNoticeDeps,
   bot: Bot,
-  automation: Pick<Automation, 'name'>
+  automation: Pick<Automation, 'name'>,
+  runId?: string
 ): void {
-  notifyBotCouldNotFinish(deps, bot, automation, {
-    title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
-    body: BOT_COULD_NOT_FINISH_COPY.sessionRefused(automation.name)
-  })
+  notifyBotCouldNotFinish(
+    deps,
+    bot,
+    automation,
+    {
+      title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
+      body: BOT_COULD_NOT_FINISH_COPY.sessionRefused(automation.name)
+    },
+    { runId }
+  )
 }

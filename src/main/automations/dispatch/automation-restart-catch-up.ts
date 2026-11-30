@@ -108,7 +108,8 @@ export async function settleRestartCatchUp(
     ctx: AutomationTriggerRunContext
     now: number
     captureTarget: (listed: Automation) => Automation
-    alert: (automation: Automation) => void
+    /** Without a run id: the restart stranded the automation's unclaimed rows. */
+    alert: (automation: Automation, runId?: string) => void
   }
 ): Promise<void> {
   const { ctx } = pass
@@ -140,7 +141,7 @@ export async function settleRestartCatchUp(
           error: describeStrandedAutomationRun(run)
         })
         if (listed) {
-          pass.alert(listed)
+          pass.alert(listed, run.id)
         }
       }
     } catch (error) {

@@ -56,7 +56,7 @@ type DispatchContext = Pick<
   chatDispatcher?: AutomationLauncher | null
   resolveTarget(automation: Automation): AutomationRunTargetResult
   /** A claimed run skipped before launch; repeats of one refusal fold before the claim. */
-  onRunRefused?(automation: Automation, error: string): void
+  onRunRefused?(automation: Automation, error: string, runId: string): void
 }
 
 function definition(automation: Automation) {
@@ -120,7 +120,7 @@ export async function requestAutomationDispatch(
     return target
   }
   const refuse = (failure: AutomationRunFailure) => {
-    ctx.onRunRefused?.(automation, failure.error)
+    ctx.onRunRefused?.(automation, failure.error, run.id)
     return ctx.runs.updateRun({
       runId: run.id,
       status: 'skipped_unavailable',
@@ -207,7 +207,7 @@ export async function requestAutomationDispatch(
         const latestTarget = resolveCurrentTarget()
         if (!latestTarget.ok) {
           if ('bot' in launchTarget) {
-            ctx.onRunRefused?.(automation, latestTarget.error)
+            ctx.onRunRefused?.(automation, latestTarget.error, run.id)
           }
           // A bot paused or removed during the precheck skips the run, as it would at the claim.
           const { ok: _ok, ...failure } = latestTarget

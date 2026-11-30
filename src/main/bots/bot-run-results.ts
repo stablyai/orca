@@ -161,7 +161,7 @@ export async function deliverBotRunResult(
         body: BOT_COULD_NOT_FINISH_COPY.turnEnded(automation.name),
         phone: false
       },
-      result.sessionId
+      { runId: result.run.id, sessionId: result.sessionId }
     )
     const error = COPY.failed(ended.outcome)
     await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
@@ -273,13 +273,13 @@ async function noteNotices(
 
 export function runtimeBotRunRefusals(
   runtime: OrcaRuntimeService
-): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
+): (automation: Pick<Automation, 'name' | 'bot'>, error: string, runId?: string) => void {
   return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
 
 export function runtimeBotRunsNotLaunched(
   runtime: OrcaRuntimeService
-): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+): (automation: Pick<Automation, 'name' | 'bot'>, runId?: string) => void {
   return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
 
@@ -288,7 +288,8 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
   return {
     watch: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     couldNotStart: (bot, automation, notStarted) => {
-      alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
+      const owner = runtimeBotOwnerNotice(runtime)
+      alertBotCouldNotStart(owner, bot, automation, notStarted?.card.run.runId)
       if (notStarted) {
         void showBotRunNotStarted(
           runtimeBotRunNotStarted(runtime, chats),
