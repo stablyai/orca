@@ -35,6 +35,7 @@ function cardSearchText(card: DashboardCard): string {
     card.task,
     card.lastUserMessage,
     card.lastAgentMessage,
+    card.lastAgentMessagePreview,
     card.askSummary,
     card.review ? `#${card.review.number}` : '',
     ...(card.subagents?.map((subagent) => subagent.name) ?? [])

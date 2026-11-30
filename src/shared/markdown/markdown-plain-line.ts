@@ -19,7 +19,8 @@ const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 const CODE_SPAN_OR_ESCAPE = /(`+)(.+?)\1|\\([\\`*_{}[\]()#+\-.!~|>])/g
 const MARKDOWN_LINK = /!?\[([^\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g
 const BARE_URL = /https?:\/\/[^\s<>[\]]+/g
-const LOWERCASE_DUNDER_INNER = /^[a-z][a-z0-9_]*$/
+const GLOB_DOUBLE_STAR = /(^|[\s([{"',;:=])(\*\*)(?=\/)|(\/)(\*\*)(?=$|[\s/,;.)\]}'"])/g
+const LOWERCASE_DUNDER_TOKEN = /(^|[^\w_/\\])(__[a-z][a-z0-9_]*__)(?=$|[^\w_./\\]|\.(?!\w))/g
 
 function slicePreservingSurrogates(value: string, maxLength: number): string {
   if (value.length <= maxLength) {
@@ -75,13 +76,26 @@ export function markdownPlainLine(line: string): string {
         }
         return `${protect(restore(core))}${url.slice(core.length)}`
       })
+      .replace(
+        GLOB_DOUBLE_STAR,
+        (
+          _,
+          leadPrefix: string | undefined,
+          leadStars: string | undefined,
+          slash: string | undefined,
+          slashStars: string | undefined
+        ) => `${leadPrefix ?? slash ?? ''}${protect(leadStars ?? slashStars ?? '**')}`
+      )
+      .replace(
+        LOWERCASE_DUNDER_TOKEN,
+        (_, prefix: string, token: string) => `${prefix}${protect(token)}`
+      )
       .replace(/\*\*\*(\S.*?[^\s/]|[^\s/])\*\*\*/g, '$1')
       .replace(/(^|[^\w_/\\])___(\S.*?\S|\S)___(?=$|[^\w_./\\]|\.(?!\w))/g, '$1$2')
-      .replace(/\*\*(\S.*?[^\s/]|[^\s/])\*\*/g, '$1')
+      .replace(/\*\*([^\s*](?:(?!\*\*).)*?[^\s*/]|[^\s*/])\*\*/g, '$1')
       .replace(
-        /(^|[^\w_/\\])__(\S.*?\S|\S)__(?=$|[^\w_./\\]|\.(?!\w))/g,
-        (match: string, prefix: string, inner: string) =>
-          LOWERCASE_DUNDER_INNER.test(inner) ? match : `${prefix}${inner}`
+        /(^|[^\w_/\\])__([^\s_](?:(?!__).)*?[^\s_]|[^\s_])__(?=$|[^\w_./\\]|\.(?!\w))/g,
+        '$1$2'
       )
       .replace(/~~(\S.*?\S|\S)~~/g, '$1')
       .replace(/(^|[^\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?=$|[^\w*./]|\.(?!\w))/g, '$1$2')

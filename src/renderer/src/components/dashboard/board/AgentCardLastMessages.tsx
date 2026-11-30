@@ -3,8 +3,21 @@ import type { DashboardCard } from '../../../../../shared/agent-status/presentat
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
-export function hasAgentCardLastMessages(card: DashboardCard): boolean {
-  return Boolean(card.lastUserMessage || card.lastAgentMessage)
+/** Clamped Kanban cards show the plain-text preview; the unclamped dialog keeps the full message. */
+export function agentCardDisplayedMessage(
+  card: Pick<DashboardCard, 'lastAgentMessage' | 'lastAgentMessagePreview'>,
+  clamp: boolean
+): string | undefined {
+  if (!clamp) {
+    return card.lastAgentMessage
+  }
+  return card.lastAgentMessagePreview !== undefined
+    ? card.lastAgentMessagePreview || undefined
+    : card.lastAgentMessage
+}
+
+export function hasAgentCardLastMessages(card: DashboardCard, clamp = true): boolean {
+  return Boolean(card.lastUserMessage || agentCardDisplayedMessage(card, clamp))
 }
 
 /** Kanban cards clamp to a glance; the dialog shows the stored preview unclamped. */
@@ -18,6 +31,7 @@ export function AgentCardLastMessages({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentMessage = agentCardDisplayedMessage(card, clamp)
   return (
     <div className={cn('flex w-full flex-col gap-0.5', className)}>
       {card.lastUserMessage ? (
@@ -33,7 +47,7 @@ export function AgentCardLastMessages({
           {card.lastUserMessage}
         </div>
       ) : null}
-      {card.lastAgentMessage ? (
+      {agentMessage ? (
         <div
           className={cn(
             'text-xs leading-snug text-foreground/90',
@@ -43,7 +57,7 @@ export function AgentCardLastMessages({
           <span className="font-medium text-foreground/45">
             {formatAgentTypeLabel(card.agentType)}
           </span>{' '}
-          {card.lastAgentMessage}
+          {agentMessage}
         </div>
       ) : null}
     </div>

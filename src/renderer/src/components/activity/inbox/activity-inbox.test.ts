@@ -313,5 +313,27 @@ describe('activity inbox plain-text previews', () => {
         'done'
       )
     ).toBe('Ready — check **glob**')
+    expect(
+      getActivityThreadStatusPreview(
+        entry({
+          state: 'done',
+          prompt: 'Did tests pass?',
+          lastAssistantMessage: '**Yes**',
+          lastAssistantMessagePreview: 'Yes'
+        }),
+        'done'
+      )
+    ).toBe('Yes')
+    expect(
+      getActivityThreadStatusPreview(
+        entry({
+          state: 'done',
+          prompt: 'Did tests pass?',
+          lastAssistantMessage: 'Yes',
+          lastAssistantMessagePreview: 'Yes'
+        }),
+        'done'
+      )
+    ).toBe('')
   })
 })

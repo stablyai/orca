@@ -103,7 +103,7 @@ function AgentTerminalFrame({
           <div className="text-[11px] text-muted-foreground">
             {terminalPreviewUnavailableMessage({ hostKind: card.hostKind }, t)}
           </div>
-          {hasAgentCardLastMessages(card) ? (
+          {hasAgentCardLastMessages(card, false) ? (
             <AgentCardLastMessages card={card} clamp={false} className="mt-2 gap-1.5" />
           ) : null}
         </div>

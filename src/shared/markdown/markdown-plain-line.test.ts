@@ -54,6 +54,14 @@ describe('markdownPreviewText', () => {
     expect(markdownPlainLine('Override __init__, __dunder__ and __dirname')).toBe(
       'Override __init__, __dunder__ and __dirname'
     )
+    expect(markdownPlainLine('Override __dirname and __init__')).toBe(
+      'Override __dirname and __init__'
+    )
+    expect(markdownPlainLine('Override __dirname and __Ready__')).toBe(
+      'Override __dirname and Ready'
+    )
+    expect(markdownPlainLine('Edit src/**/foo.ts; **Ready**')).toBe('Edit src/**/foo.ts; Ready')
+    expect(markdownPlainLine('Check **/foo.ts and **Ready**')).toBe('Check **/foo.ts and Ready')
     expect(markdownPlainLine('__bold phrase__ still strips')).toBe('bold phrase still strips')
     expect(
       markdownPlainLine('Edit src/__tests__/foo.ts, pkg/__init__.py and src/_private_/index.ts')

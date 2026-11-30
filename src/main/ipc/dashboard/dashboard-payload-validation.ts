@@ -245,6 +245,8 @@ function isDashboardCard(value: unknown): boolean {
     isBoundedString(card.task, AGENT_STATUS_MAX_FIELD_LENGTH, true) &&
     isOptionalBoundedString(card.lastUserMessage, AGENT_STATUS_MAX_FIELD_LENGTH) &&
     isOptionalBoundedString(card.lastAgentMessage, AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH) &&
+    (card.lastAgentMessagePreview === undefined ||
+      isBoundedString(card.lastAgentMessagePreview, AGENT_STATUS_MAX_FIELD_LENGTH, true)) &&
     isBoundedString(card.repoId, MAX_ID_LENGTH) &&
     isBoundedString(card.worktreeId, MAX_ID_LENGTH) &&
     isBoundedString(card.tabId, MAX_ID_LENGTH) &&
