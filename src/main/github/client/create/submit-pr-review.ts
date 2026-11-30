@@ -86,22 +86,26 @@ export async function submitPRReview(
   }
   await acquire()
   try {
-    const args = [
-      'api',
-      ...githubBodyMediaHeaders(body),
-      '-X',
-      'POST',
-      `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${input.prNumber}/reviews`,
-      '--raw-field',
-      `event=${input.event}`
-    ]
-    if (body) {
-      args.push('--raw-field', `body=${body}`)
-    }
-    if (input.commitId) {
-      args.push('--raw-field', `commit_id=${input.commitId}`)
-    }
-    await ghExecFileAsync(args, ghOptions)
+    // Why: stdin keeps long review bodies off argv, which Windows caps at 32K chars.
+    await ghExecFileAsync(
+      [
+        'api',
+        ...githubBodyMediaHeaders(body),
+        '-X',
+        'POST',
+        `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${input.prNumber}/reviews`,
+        '--input',
+        '-'
+      ],
+      {
+        ...ghOptions,
+        stdin: JSON.stringify({
+          event: input.event,
+          ...(body ? { body } : {}),
+          ...(input.commitId ? { commit_id: input.commitId } : {})
+        })
+      }
+    )
     return { ok: true }
   } catch (err) {
     return reviewFailure(githubFailureText(err))

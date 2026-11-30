@@ -139,8 +139,9 @@ export function createGitHubApi(): WebGitHubApi {
     removePRReviewers: (args) =>
       route<WebGitHubResult<'removePRReviewers'>>(GITHUB_WEB_RPC_METHODS.removePRReviewers, args),
     submitPRReview: async (args) => {
-      const status = await getRemoteRuntimeStatus().catch(() => null)
-      if (!status?.capabilities?.includes(GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY)) {
+      // Why: a failed status read surfaces as itself, not as "update the server".
+      const status = await getRemoteRuntimeStatus()
+      if (!status.capabilities?.includes(GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY)) {
         return { ok: false, error: GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE }
       }
       return route<WebGitHubResult<'submitPRReview'>>(GITHUB_WEB_RPC_METHODS.submitPRReview, args)
