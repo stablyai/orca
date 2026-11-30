@@ -1,5 +1,5 @@
 import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { formatUsageBarValue } from '../accounts/usage/UsageBar'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
@@ -52,7 +52,17 @@ export function ComposerUsageSheet({ visible, onClose, usage, snapshot, spanSide
     }
   }
   const providers = listProviderUsages(snapshot, usage.provider)
-  const active = providers.find((entry) => entry.provider === providerKey) ?? usage
+  const listed = providers.find((entry) => entry.provider === providerKey) ?? providers[0]
+  // A live snapshot that dropped this provider is not the opening reading. Null means no snapshot yet.
+  const active = listed ?? (snapshot ? null : usage)
+  useEffect(() => {
+    if (visible && snapshot && !listed) {
+      onClose()
+    }
+  }, [listed, onClose, snapshot, visible])
+  if (!active) {
+    return null
+  }
   const entry =
     active.windows.find((window) => window.id === windowId) ??
     pickComposerUsageWindow(active.windows, choice)
