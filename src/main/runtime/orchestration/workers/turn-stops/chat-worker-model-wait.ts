@@ -183,7 +183,12 @@ export class ChatWorkerModelWait {
     if (output && !rootTool && (!watch.output || journalRowAfter(item, watch.output))) {
       watch.output = journalRowRef(item)
     }
-    if (rootTool && body.state !== 'running' && watch.output && !journalRowAfter(item, watch.output)) {
+    if (
+      rootTool &&
+      body.state !== 'running' &&
+      watch.output &&
+      !journalRowAfter(item, watch.output)
+    ) {
       // Created before output already seen: not the last thing the model did.
     } else if (rootTool && body.state !== 'running') {
       // Parallel calls finish in any order: the newest-created one keys the stall, as at a restart.

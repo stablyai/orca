@@ -155,7 +155,9 @@ it('keeps one timer per watch through notices that wait on a slow read', async (
       new Promise((resolve) => {
         const body = { kind: 'message', role: 'assistant', blocks: [] }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
-        answers.push(() => resolve({ itemId, body, sequence: 1 } as unknown as AgentJournalRenderItem))
+        answers.push(() =>
+          resolve({ itemId, body, sequence: 1 } as unknown as AgentJournalRenderItem)
+        )
       }),
     head: async () => ({ epoch: 'epoch-1', sequence: 7 }),
     latestTurn: async () => null

@@ -367,7 +367,7 @@ it('tells a second quiet after a slow read showed output, at the same journal he
   worker.db.close()
 })
 
-it('keys a later quiet on its own head when an earlier quiet\'s head read answers late', async () => {
+it("keys a later quiet on its own head when an earlier quiet's head read answers late", async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
   const before = worker.watch()
@@ -394,7 +394,7 @@ it('keys a later quiet on its own head when an earlier quiet\'s head read answer
   worker.db.close()
 })
 
-it('labels no stall when a tool\'s read lands after the read of the output that followed it', async () => {
+it("labels no stall when a tool's read lands after the read of the output that followed it", async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
   const watch = worker.watch()
