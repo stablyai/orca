@@ -111,17 +111,19 @@ export class ProviderRelayChannel {
     /** The agent's tool grants, for a daemon start whose front its tools were given. */
     toolGrants?: ToolRelayFrontKept
   ): Promise<ProviderRelaySpawnResult> {
-    return this.client.request(
-      'relaySpawn',
-      {
-        spec,
-        chatKey,
-        agent,
-        policy,
-        ...(keep ? { keep } : {}),
-        ...(toolGrants ? { toolGrants } : {})
-      },
-      RELAY_SPAWN_TIMEOUT_MS
+    return touched(
+      this.client.request(
+        'relaySpawn',
+        {
+          spec,
+          chatKey,
+          agent,
+          policy,
+          ...(keep ? { keep } : {}),
+          ...(toolGrants ? { toolGrants } : {})
+        },
+        RELAY_SPAWN_TIMEOUT_MS
+      )
     )
   }
 
@@ -133,10 +135,12 @@ export class ProviderRelayChannel {
     kept = false
   ): Promise<ProviderRelayAttachResult> {
     this.partial.delete(relayId)
-    return this.client.request(
-      'relayAttach',
-      kept ? { relayId, fromSeq, policy, kept } : { relayId, fromSeq, policy },
-      RELAY_REQUEST_TIMEOUT_MS
+    return touched(
+      this.client.request(
+        'relayAttach',
+        kept ? { relayId, fromSeq, policy, kept } : { relayId, fromSeq, policy },
+        RELAY_REQUEST_TIMEOUT_MS
+      )
     )
   }
 
@@ -151,12 +155,14 @@ export class ProviderRelayChannel {
     keepFrom?: number,
     flags: ProviderRelayAckFlags = {}
   ): Promise<unknown> {
-    return this.acks.ack({
-      relayId,
-      seq,
-      ...(keepFrom === undefined ? {} : { keepFrom }),
-      ...flags
-    })
+    return touched(
+      this.acks.ack({
+        relayId,
+        seq,
+        ...(keepFrom === undefined ? {} : { keepFrom }),
+        ...flags
+      })
+    )
   }
 
   /** Runs `run` on this connection's shared ack tick; the returned function takes it back. */
@@ -165,24 +171,32 @@ export class ProviderRelayChannel {
   }
 
   close(relayId: string, grace?: 'brief'): Promise<unknown> {
-    return this.client.request(
-      'relayClose',
-      grace ? { relayId, grace } : { relayId },
-      RELAY_SPAWN_TIMEOUT_MS
+    return touched(
+      this.client.request(
+        'relayClose',
+        grace ? { relayId, grace } : { relayId },
+        RELAY_SPAWN_TIMEOUT_MS
+      )
     )
   }
 
   /** Older relay daemons ignore `policy`; the agent then simply keeps running until it ends. */
   detach(relayId: string, policy?: ProviderRelayDetachPolicy): Promise<unknown> {
-    return this.client.request(
-      'relayDetach',
-      policy ? { relayId, policy } : { relayId },
-      RELAY_REQUEST_TIMEOUT_MS
+    return touched(
+      this.client.request(
+        'relayDetach',
+        policy ? { relayId, policy } : { relayId },
+        RELAY_REQUEST_TIMEOUT_MS
+      )
     )
   }
 
-  list(timeoutMs = RELAY_REQUEST_TIMEOUT_MS): Promise<ProviderRelayListResult> {
-    return this.client.request('relayList', undefined, timeoutMs)
+  /** `relayIds` asks for those relays alone; a daemon from before the filter lists all of them. */
+  list(
+    timeoutMs = RELAY_REQUEST_TIMEOUT_MS,
+    relayIds?: readonly string[]
+  ): Promise<ProviderRelayListResult> {
+    return this.client.request('relayList', relayIds ? { relayIds } : undefined, timeoutMs)
   }
 
   private listen(): void {
@@ -247,6 +261,23 @@ export class ProviderRelayChannel {
 const channels = new WeakMap<DaemonClient, ProviderRelayChannel>()
 
 /** Some relay is bound on this client's channel: an attached agent reads through it. */
+let activity = 0
+
+/** Counts a request when sent and again when it settles: a listing taken meanwhile is stale. */
+function touched<T>(request: Promise<T>): Promise<T> {
+  activity += 1
+  void request.then(
+    () => (activity += 1),
+    () => (activity += 1)
+  )
+  return request
+}
+
+/** Bumped by every request that can change what a daemon keeps (records, cursors, attachments). */
+export function providerRelayActivityRevision(): number {
+  return activity
+}
+
 export function providerRelayChannelBound(client: DaemonClient): boolean {
   return channels.get(client)?.bound === true
 }

@@ -197,6 +197,13 @@ export type RuntimeHeadlessTerminal = {
   rendererSeedEscapeTail?: string
   /** The grid a reattach reflowed the model onto, until a PTY resize off it repaints the TUI. */
   unrepaintedReflowGrid?: { cols: number; rows: number }
+  launchUnexpectedComposerCache?: {
+    outputSequence: number
+    cols: number
+    rows: number
+    agent: TuiAgent | null
+    result: boolean
+  }
 }
 
 export type RuntimeVisibleTerminalState = {
