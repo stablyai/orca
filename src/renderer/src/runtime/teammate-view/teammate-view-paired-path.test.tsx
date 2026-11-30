@@ -223,7 +223,7 @@ function harness() {
     expect(found).toHaveLength(1)
     return found[0]!
   }
-  const draw = (body: object, type = 'snapshot') =>
+  const draw = (body: ReturnType<typeof frame>, type = 'snapshot') =>
     act(() => tabStream().onResponse({ id: 's', ok: true, result: { type, ...body } }))
   return { sent, local, streams, placements, tabStream, draw }
 }
@@ -313,7 +313,11 @@ async function enterView(host: ReturnType<typeof harness>, drawn = frame()) {
   return window
 }
 
-async function sends(host: ReturnType<typeof harness>, method: string, params: object) {
+async function sends(
+  host: ReturnType<typeof harness>,
+  method: string,
+  params: Record<string, unknown>
+) {
   await vi.waitFor(() =>
     expect(host.sent).toContainEqual({
       selector: VIEW,
