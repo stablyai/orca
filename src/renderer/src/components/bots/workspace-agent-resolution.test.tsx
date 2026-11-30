@@ -13,7 +13,7 @@ import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilitie
 import { runtimeCompatibilityChecks } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { useTeammateViewMirror } from '@/runtime/teammate-view/teammate-view-mirror'
 import { endTeammateView, viewTeammateWorkspace } from '@/runtime/teammate-view/teammate-view-owner'
-import { teammateViewOwner } from '@/runtime/teammate-view/teammate-view-owner-name'
+import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import TabBar from '../tab-bar/TabBar'
 import { TabBarAgentPickerEntry } from '../tab-bar/create-entry/TabBarAgentPickerEntry'
 import { findPinnedHomeTabId } from '../tab-bar/model/pinned-home-tab'

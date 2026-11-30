@@ -14,10 +14,12 @@ import {
   physicalWorkspaceOf,
   type PersonWorkspaceKey
 } from '../workspace/identity/person-workspace-key'
+import {
+  isTeammateViewOwner,
+  teammateViewOwner
+} from '../workspace/identity/teammate-view-owner-name'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { Tab } from '../workspace-layout/tab-groups/tab-types'
-
-const TEAMMATE_VIEW_OWNER_PREFIX = 'teammate-view:'
 
 export type WorkspaceAgentContext = {
   /** The agent as seen in this workspace (`chatSessionId` is this workspace's Home). */
@@ -79,10 +81,8 @@ function catalogHostForTeammateWorkspace(
     return undefined
   }
   const parsed = parseExecutionHostId(hostId)
-  if (parsed?.kind === 'runtime' && parsed.environmentId.startsWith(TEAMMATE_VIEW_OWNER_PREFIX)) {
-    return parsed.environmentId === `${TEAMMATE_VIEW_OWNER_PREFIX}${workspaceId}`
-      ? LOCAL_EXECUTION_HOST_ID
-      : null
+  if (parsed?.kind === 'runtime' && isTeammateViewOwner(parsed.environmentId)) {
+    return parsed.environmentId === teammateViewOwner(workspaceId) ? LOCAL_EXECUTION_HOST_ID : null
   }
   return hostId
 }
