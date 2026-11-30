@@ -38,7 +38,7 @@ export async function writeInDispatchAssigneeLane<T>(
     if (turn === null) {
       throw new OrchestrationError(
         'dispatch_preamble_undelivered',
-        `The task was not delivered: chat ${sessionId} stayed busy with another change, so nothing was recorded. Try again.`
+        `Chat ${sessionId} stayed busy with another change, so Orca did not make it this task's worker. Try again.`
       )
     }
     if ('wrote' in turn) {
@@ -49,40 +49,62 @@ export async function writeInDispatchAssigneeLane<T>(
   return write()
 }
 
-/** Runs `run` when the lane reaches it, or null at the deadline; a refused turn never runs later. */
-async function laneTurnBy<T>(
-  host: { serialize: <R>(sessionId: string, task: () => Promise<R>) => Promise<R> },
+type LaneHost = { serialize: <R>(sessionId: string, task: () => Promise<R>) => Promise<R> }
+/** Dropped at its deadline, which releases its write while the lane stays held. */
+type LaneWaiter = { enter: (() => void) | null }
+
+/** Per host and chat, the custody writes waiting on the one lane turn queued for them all, so
+ *  attempts that expire behind a held lane leave nothing queued. */
+const waitingByHost = new WeakMap<LaneHost, Map<string, LaneWaiter[]>>()
+
+/** Runs `run` when the lane reaches it, or null at the deadline; a refused attempt never runs later. */
+function laneTurnBy<T>(
+  host: LaneHost,
   sessionId: string,
   deadline: number,
   run: () => T
 ): Promise<T | null> {
-  // An object, since the lane's turn changes it after the race starts.
-  const turnState: { at: 'waiting' | 'ran' | 'refused' } = { at: 'waiting' }
-  const turn = host.serialize(sessionId, async () => {
-    if (turnState.at === 'refused') {
-      return null
+  let lanes = waitingByHost.get(host)
+  if (!lanes) {
+    lanes = new Map()
+    waitingByHost.set(host, lanes)
+  }
+  let waiting = lanes.get(sessionId)
+  if (!waiting) {
+    const queued: LaneWaiter[] = []
+    waiting = queued
+    lanes.set(sessionId, queued)
+    const turns = lanes
+    void host.serialize(sessionId, async () => {
+      turns.delete(sessionId)
+      for (const waiter of queued) {
+        waiter.enter?.()
+      }
+    })
+  }
+  const queued = waiting
+  return new Promise<T | null>((resolve, reject) => {
+    const waiter: LaneWaiter = {
+      enter: () => {
+        waiter.enter = null
+        clearTimeout(timer)
+        try {
+          resolve(run())
+        } catch (error) {
+          reject(error)
+        }
+      }
     }
-    turnState.at = 'ran'
-    return run()
-  })
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const expired = new Promise<'expired'>((resolve) => {
-    timer = setTimeout(
-      () => resolve('expired'),
+    queued.push(waiter)
+    const timer = setTimeout(
+      () => {
+        if (waiter.enter) {
+          waiter.enter = null
+          queued.splice(queued.indexOf(waiter), 1)
+          resolve(null)
+        }
+      },
       Math.min(MAX_TIMER_DELAY_MS, Math.max(0, deadline - Date.now()))
     )
   })
-  try {
-    const first = await Promise.race([turn, expired])
-    if (first !== 'expired') {
-      return first
-    }
-    if (turnState.at === 'ran') {
-      return await turn
-    }
-    turnState.at = 'refused'
-    return null
-  } finally {
-    clearTimeout(timer)
-  }
 }
