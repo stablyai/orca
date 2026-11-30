@@ -89,8 +89,8 @@ index 7b53aad..10f51c3 100644
 +export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined = native?.getProcessCreationTime;
 +/** The flag bits this compiled addon reports; undefined off win32. */
 +export const supportedProcessDataFlags: number | undefined = native?.supportedProcessDataFlags;
-+/** A kill-on-close job, with breakaway only when asked; undefined off win32 or in an addon built before it. */
-+export const createKillOnCloseJob: ((allowBreakaway?: boolean) => unknown) | undefined = native?.createKillOnCloseJob;
++/** A kill-on-close job without breakaway; undefined off win32 or in an addon built before it. */
++export const createKillOnCloseJob: (() => unknown) | undefined = native?.createKillOnCloseJob;
 +export const assignProcessToJob: ((job: unknown, pid: number) => boolean) | undefined = native?.assignProcessToJob;
 +export const isProcessInJob: ((job: unknown, pid: number) => boolean | null) | undefined = native?.isProcessInJob;
 +export const terminateJob: ((job: unknown) => boolean) | undefined = native?.terminateJob;
@@ -450,15 +450,16 @@ new file mode 100644
 index 0000000..b9fccc1
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,143 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
 +// process started inside the job stays a member, orphans included, and
-+// terminating or closing the job ends all of them. Breakaway is allowed only
-+// when the caller asks (an installer requesting CREATE_BREAKAWAY_FROM_JOB);
-+// releaseJob clears kill-on-close first, so its members outlive the handle.
-+// The handle is not inheritable, so a member never keeps the job alive past Orca.
++// terminating or closing the job ends all of them. The job has no
++// BREAKAWAY_OK, so nothing inside can leave it (MSYS shells would otherwise
++// move every ordinary child out). releaseJob clears kill-on-close first, so
++// its members outlive the handle. The handle is not inheritable, so a member
++// never keeps the job alive past Orca.
 +
 +#include "process_job.h"
 +
@@ -503,19 +504,15 @@ index 0000000..b9fccc1
 +
 +}  // namespace
 +
-+// createKillOnCloseJob(allowBreakaway?: boolean): job | null
++// createKillOnCloseJob(): job | null
 +Napi::Value CreateKillOnCloseJob(const Napi::CallbackInfo& args) {
 +  Napi::Env env(args.Env());
-+  const bool allowBreakaway = args.Length() >= 1 && args[0].IsBoolean() &&
-+                              args[0].As<Napi::Boolean>().Value();
 +  HANDLE handle = CreateJobObjectW(nullptr, nullptr);
 +  if (handle == nullptr) {
 +    return env.Null();
 +  }
 +  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-+  limits.BasicLimitInformation.LimitFlags =
-+      JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
-+      (allowBreakaway ? JOB_OBJECT_LIMIT_BREAKAWAY_OK : 0);
++  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
 +  if (!SetInformationJobObject(handle, JobObjectExtendedLimitInformation, &limits,
 +                               sizeof(limits))) {
 +    CloseHandle(handle);

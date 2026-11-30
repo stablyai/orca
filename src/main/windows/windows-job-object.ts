@@ -2,8 +2,7 @@ import { windowsProcessTreeAddon } from './windows-process-table'
 
 /** Kill-on-close job exports of the patched windows-process-tree addon. */
 export type WindowsJobObjectApi = {
-  /** `allowBreakaway`: a member may leave it when it asks (installers, updaters). */
-  createKillOnCloseJob: (allowBreakaway?: boolean) => unknown
+  createKillOnCloseJob: () => unknown
   assignProcessToJob: (job: unknown, pid: number) => boolean
   /** null when the process could not be opened. */
   isProcessInJob: (job: unknown, pid: number) => boolean | null

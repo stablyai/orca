@@ -142,8 +142,7 @@ function assertPatchApplied() {
     ['src/addon.cc', `exports.Set("${KILL_ON_CLOSE_JOB_EXPORT}"`],
     ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE'],
     // Windows chat relays release a finished agent's job so what it launched keeps running.
-    ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
-    ['src/process_job.cc', 'JOB_OBJECT_LIMIT_BREAKAWAY_OK']
+    ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`]
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)

@@ -16,10 +16,9 @@ export class WindowsKillOnCloseJob {
   ) {}
 
   static create(
-    api: WindowsJobObjectApi | null = windowsJobObjectApi(),
-    { allowBreakaway = false }: { allowBreakaway?: boolean } = {}
+    api: WindowsJobObjectApi | null = windowsJobObjectApi()
   ): WindowsKillOnCloseJob | null {
-    const job = api?.createKillOnCloseJob(allowBreakaway) ?? null
+    const job = api?.createKillOnCloseJob() ?? null
     return api && job !== null ? new WindowsKillOnCloseJob(api, job) : null
   }
 
