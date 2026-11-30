@@ -419,6 +419,7 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.10，已完成的后台命令要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
       "historyRepaired": "此聊天的部分历史记录无法加载"
     },

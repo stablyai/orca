@@ -419,6 +419,7 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.10，已完成的背景命令要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
       "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
       "historyRepaired": "此聊天的部分歷史記錄無法載入。"
     },

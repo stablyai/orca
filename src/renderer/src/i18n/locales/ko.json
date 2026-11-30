@@ -21214,6 +21214,7 @@
         "historyItemTooLarge": "채팅의 이 부분은 너무 커서 표시할 수 없습니다.",
         "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
         "continuedOutsideRewound": "이 채팅 밖에서 이어졌습니다. 위의 이전 답변은 더 이상 이 대화 기록에 없습니다.",
+        "antigravityOutdated": "Antigravity CLI가 1.5.10보다 오래된 버전이라 완료된 백그라운드 명령은 다음 메시지를 보낸 후에만 표시됩니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
         "stoppedBeforeStart": "수동으로 중지됨",
         "dismiss": "닫기",
         "copyError": "오류 복사",

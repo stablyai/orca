@@ -20973,6 +20973,7 @@
         "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
         "continuedOutside": "このチャットの外で続けられました。",
         "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+        "antigravityOutdated": "Antigravity CLI が 1.5.10 より古いため、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されません。\"agy update\" を実行してから、新しいチャットを開始してください。",
         "stoppedBeforeStart": "手動で停止しました",
         "dismiss": "閉じる",
         "copyError": "エラーをコピー",

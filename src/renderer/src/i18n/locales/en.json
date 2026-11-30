@@ -21624,6 +21624,7 @@
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.10, so a finished background command only shows after your next message. Run \"agy update\", then start a new chat.",
         "stoppedBeforeStart": "Stopped manually",
         "dismiss": "Dismiss",
         "copyError": "Copy error",
