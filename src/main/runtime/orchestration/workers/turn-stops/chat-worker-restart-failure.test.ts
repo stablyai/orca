@@ -57,6 +57,7 @@ function readyWorker(startedBy = EARLIER_ORCA) {
 
 // Each delivery retry fails the same restart under a new request id.
 function restartFailed(id: string): StructuredAgentSessionRequestFailure {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the escalation reads only the failure fact of `death`, not the ended child's identity.
   return {
     sessionId: SESSION,
     agent: 'antigravity',
@@ -65,7 +66,6 @@ function restartFailed(id: string): StructuredAgentSessionRequestFailure {
     outcome: 'interruption',
     death: { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) },
     read: async () => undefined
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the escalation reads only the failure fact of `death`, not the ended child's identity.
   } as unknown as StructuredAgentSessionRequestFailure
 }
 
@@ -80,7 +80,7 @@ const deps = (database: OrchestrationDb) => ({
   isWaitingForMail: () => false
 })
 
-it('fails a proven-exited worker once on repeated restart failures, so its Task starts again', async () => {
+it('fails a proven-exited worker once on repeated restart failures, so its Task can be retried at once', async () => {
   const { database, taskId, dispatchId } = readyWorker()
   const restart = { runtimeId: THIS_ORCA, runLiveness: async () => 'exited' as const }
 
@@ -94,7 +94,8 @@ it('fails a proven-exited worker once on repeated restart failures, so its Task 
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId,
-    startOptions: {}
+    startOptions: {},
+    retryOf: dispatchId
   })
   expect(retry.dispatch.id).not.toBe(dispatchId)
 })

@@ -19,24 +19,28 @@ const RELAY_ASK_INTERVAL_MS = 60_000
 const relayAsks = new Map<string, { at: number; verdict: 'live' | 'unverifiable' | 'exited' }>()
 
 /** Never starts or asks an agent. `exited` only when nothing runs it here (no attached agent, no
- *  start under way) and its last run either ran in this app or its relay is proven gone. */
+ *  start under way, its lease settled as this host's) and its last run either ran in the app or its
+ *  relay is proven gone. The failure's own delivery just listed the relays, so this ask is usually
+ *  served from that listing's cache. */
 async function chatWorkerRunLiveness(
   sessionId: string
 ): Promise<'live' | 'unverifiable' | 'exited'> {
   const host = getStructuredAgentSessionHost()
   const record = readStructuredAgentSessionRecord(sessionId)
-  if (!host || !record) {
+  const lease = host?.deps.store.getRecord(sessionId)?.lease
+  if (!host || !record || !lease) {
     return 'unverifiable'
   }
   if (host.agentRunning(sessionId)) {
     return 'live'
   }
-  const placement = agentSessionRunPlacement(record)?.kind
-  if (placement === 'direct') {
-    return 'exited'
-  }
-  if (placement !== 'relayed') {
+  // Until its lease is adjudicated, or while another owner claims it, a refused restart proves nothing.
+  if (lease.unreconciled || lease.claimStatus === 'conflicted') {
     return 'unverifiable'
+  }
+  // A run with no recorded placement ran in the app, as one before relays did, and ended with it.
+  if (agentSessionRunPlacement(record)?.kind !== 'relayed') {
+    return 'exited'
   }
   const asked = relayAsks.get(sessionId)
   if (asked && Date.now() - asked.at < RELAY_ASK_INTERVAL_MS) {
