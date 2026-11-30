@@ -34,31 +34,38 @@ export class StructuredAgentSessionIdleCap {
 
   /** Release the oldest past the cap, until none is over it or every one over it declined. */
   async enforce(): Promise<void> {
+    // A release that failed stays eligible for the next check but isn't retried in this one.
+    const failed = new Set<RunningChild>()
     for (;;) {
       if (this.deps.isDisposed() || this.deps.idleWindow() === null) {
         return
       }
       const idle = this.idleUnloadedChildren()
-      const over = idle.slice(0, Math.max(0, idle.length - this.max()))
+      const over = idle
+        .filter(({ child }) => !failed.has(child))
+        .slice(0, Math.max(0, idle.length - this.max()))
       if (over.length === 0) {
         return
       }
-      const results = await Promise.allSettled(
-        over.map(({ sessionId }) => this.deps.release(sessionId))
+      await Promise.all(
+        over.map(async ({ sessionId, child }) => {
+          try {
+            await this.deps.release(sessionId)
+          } catch (error) {
+            failed.add(child)
+            this.deps.logger.warn('an idle cap release failed', {
+              scope: 'idle-sweep',
+              sessionId,
+              error
+            })
+            return
+          }
+          // Stamped as this release returns, so activity during another chat's release still counts.
+          if (this.deps.sessions.get(sessionId)?.child === child) {
+            this.declined.set(child, this.deps.sessions.lastActivityAt(sessionId))
+          }
+        })
       )
-      over.forEach(({ sessionId, child }, index) => {
-        const result = results[index]
-        if (result?.status === 'rejected') {
-          this.deps.logger.warn('an idle cap release failed', {
-            scope: 'idle-sweep',
-            sessionId,
-            error: result.reason
-          })
-        }
-        if (this.deps.sessions.get(sessionId)?.child === child) {
-          this.declined.set(child, this.deps.sessions.lastActivityAt(sessionId))
-        }
-      })
     }
   }
 
