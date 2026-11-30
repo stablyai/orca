@@ -118,6 +118,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     cancelPendingInlineAttachment,
     isAttaching,
     isAttachmentBusy,
+    cancelAttach,
     nativeChatImages,
     nativeChatFiles
   } = useMobileSessionImageAttachments({
@@ -203,6 +204,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     cancelPendingInlineAttachment,
     isAttaching,
     isAttachmentBusy,
+    cancelAttach,
     nativeChatImages,
     nativeChatStructuredComposer
   }

@@ -1,3 +1,4 @@
+import { streamPastedFiles } from '../../../../platform/media-picking/pasted-files-as-picked'
 import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
@@ -14,10 +15,11 @@ import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../../../src/shared/cl
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { waitForRpcClientReconnected } from '../../../../transport/rpc/rpc-client-reconnect-wait'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
+import { useMobileNativeChatStreamedFileUpload } from './use-mobile-native-chat-streamed-file-upload'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import {
   ImageLibraryPermissionError,
-  type MobileImageSource
+  type PickedMobileFile
 } from '../../../../platform/media-picking/media-picker-contract'
 import {
   NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS,
@@ -26,7 +28,7 @@ import {
 } from './mobile-native-chat-image-attachment'
 import {
   readMobilePastedImages,
-  type MobilePastedImages
+  type MobileNativeChatImageSource
 } from './mobile-native-chat-composer-paste'
 import { useClipboardReader } from '../../../../platform/clipboard/clipboard'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
@@ -55,7 +57,13 @@ export function useMobileNativeChatImageUpload(args: {
   onUploadStart?: () => void
   onError?: () => void
 }): {
-  attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
+  attachImage: (source: MobileNativeChatImageSource) => Promise<void>
+  /** Files of any type and size for a terminal-backed chat; they ride the next send as paths. */
+  attachStreamedFiles: (
+    files: AsyncIterable<PickedMobileFile> | readonly PickedMobileFile[]
+  ) => Promise<void>
+  attachFiles: () => Promise<void>
+  attachPastedFiles?: (files: readonly File[]) => Promise<void>
   isAttaching: boolean
 } {
   const {
@@ -81,7 +89,7 @@ export function useMobileNativeChatImageUpload(args: {
   }, [connState])
 
   const attachImage = useCallback(
-    async (source: MobileImageSource | MobilePastedImages): Promise<void> => {
+    async (source: MobileNativeChatImageSource): Promise<void> => {
       const scope = scopeKey
       if (
         !client ||
@@ -131,7 +139,9 @@ export function useMobileNativeChatImageUpload(args: {
           pickImages: (from) =>
             typeof from === 'string'
               ? picker.pickImages(from)
-              : readMobilePastedImages(from, clipboard),
+              : 'prepared' in from
+                ? from.prepared
+                : readMobilePastedImages(from, clipboard),
           // Reservations include this pick's own buffered and in-flight tiles as well as overlapping picks.
           remainingImageSlots: availableSlots,
           reserveImageSlots: (count) => {
@@ -259,5 +269,31 @@ export function useMobileNativeChatImageUpload(args: {
     ]
   )
 
-  return { attachImage, isAttaching }
+  const attachStreamedFiles = useMobileNativeChatStreamedFileUpload({
+    activeHandleRef,
+    attachingCount,
+    client,
+    connState,
+    connStateRef,
+    getActiveWorktreeConnectionId,
+    onError,
+    onImagesUploaded,
+    onUploadStart,
+    scopeKey,
+    setIsAttaching,
+    showToast,
+    structuredNativeChat
+  })
+  const attachFiles = useCallback(
+    () => attachStreamedFiles(picker.pickFiles()),
+    [attachStreamedFiles, picker]
+  )
+
+  return {
+    attachImage,
+    attachStreamedFiles,
+    attachFiles,
+    attachPastedFiles: structuredNativeChat ? undefined : streamPastedFiles(attachStreamedFiles),
+    isAttaching
+  }
 }

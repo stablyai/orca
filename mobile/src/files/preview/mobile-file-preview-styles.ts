@@ -135,6 +135,13 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
 
 export const chatAttachmentPreviewStylesSheet = themedStyleSheet((colors, scheme) => ({
   ...filePreviewStylesSheet.resolve(scheme),
+  binaryBody: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl
+  },
   topBar: {
     minHeight: 58,
     flexDirection: 'row',

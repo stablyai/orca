@@ -14,6 +14,8 @@ import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
+import { mobileNativeChatAttachActions } from './mobile-native-chat-attach-actions'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
@@ -36,7 +38,7 @@ type AddSheet = {
   skillCount: number
 }
 
-/** The composer's + button: the add-to-message sheet in a structured chat, else the photo library. */
+/** The composer's + button: the add-to-message sheet in a structured chat; a terminal-backed chat chooses Gallery or Files. */
 export function MobileNativeChatComposerAttachButton({
   onAttachImage,
   onAttachFiles,
@@ -62,9 +64,11 @@ export function MobileNativeChatComposerAttachButton({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [attachOpen, setAttachOpen] = useState(false)
-  // A terminal-backed chat has only photos to add, so its + opens the library at once.
+  // Photos only is a single choice, so the + opens the library at once; any second choice gets the sheet.
   const sheet = structured ? menu : undefined
-  const open = sheet ? () => setAttachOpen(true) : onAttachImage
+  const hasChoice =
+    sheet !== undefined || (onAttachImage !== undefined && onAttachFiles !== undefined)
+  const open = hasChoice ? () => setAttachOpen(true) : onAttachImage
   if (!open) {
     return null
   }
@@ -76,7 +80,7 @@ export function MobileNativeChatComposerAttachButton({
     <>
       <Pressable
         accessibilityLabel={
-          sheet
+          hasChoice
             ? t('chat.composer.addToMessage', 'Add to message')
             : t('chat.composer.attachImage', 'Attach image')
         }
@@ -100,6 +104,16 @@ export function MobileNativeChatComposerAttachButton({
           onFiles={onAttachFiles}
           plan={plan}
           onGoal={onGoal}
+        />
+      ) : hasChoice ? (
+        <ActionSheetModal
+          visible={attachOpen}
+          onClose={() => setAttachOpen(false)}
+          actions={mobileNativeChatAttachActions({
+            onPhotos: onAttachImage,
+            onFiles: onAttachFiles,
+            t
+          })}
         />
       ) : null}
     </>
@@ -160,7 +174,7 @@ function AddToMessageSheet({
           {onPhotos ? (
             <ListRow
               key="photos"
-              title={t('session.nativeChatAttachActions.photos', 'Photos')}
+              title={t('session.nativeChatAttachActions.gallery', 'Select from Gallery')}
               leading={icon(Image)}
               onPress={closeThen(onPhotos)}
             />
