@@ -66,7 +66,7 @@ export function readTerminalTailPreview(record: {
 /**
  * Append completed lines into `previousLines`, mutating the ring in place unless it is the shared
  * readonly empty ring. Callers sharing a ring across records must detach diverged records first;
- * passing `owner` enforces single-writer ownership and throws on aliased mutation.
+ * passing `owner` throws in test/e2e/dev builds and safely clones + warns in production.
  */
 export function appendCompletedTerminalTranscript(
   previousLines: TerminalLineRing,
@@ -75,15 +75,12 @@ export function appendCompletedTerminalTranscript(
   newCompleteLineCount: number,
   owner?: TerminalLineRingOwner
 ): { lines: TerminalLineRing; characters: number; truncated: boolean } {
-  if (owner !== undefined) {
-    previousLines.assertOwnedBy(owner)
-  }
+  let lines = owner !== undefined ? previousLines.ensureWritableForOwner(owner) : previousLines
   if (newCompleteLineCount === 0) {
-    return { lines: previousLines, characters: previousCharacters, truncated: false }
+    return { lines, characters: previousCharacters, truncated: false }
   }
 
   const omittedNewLineCount = Math.max(0, newCompleteLineCount - newlyCompletedLines.length)
-  let lines = previousLines
   if (lines.isReadonlyEmpty && (newlyCompletedLines.length > 0 || omittedNewLineCount > 0)) {
     lines = createTerminalLineRing({ trackSentinels: false, owner })
   }

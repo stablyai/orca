@@ -1,16 +1,17 @@
 import { trimTerminalLineRight } from './terminal-tail-line-controls'
 import { MAX_TAIL_LINES } from './terminal-tail-limits'
+import {
+  handleAliasedTerminalLineRingWrite,
+  type TerminalLineRingOwner
+} from './terminal-ring-ownership'
 import { TerminalRingSentinelIndex } from './terminal-ring-sentinel-index'
+
+export type { TerminalLineRingOwner }
 
 // Smallest power of 2 >= MAX_TAIL_LINES (2000), so ring indexing uses bitwise AND.
 const MAX_RING_CAPACITY = 1 << Math.ceil(Math.log2(Math.max(16, MAX_TAIL_LINES)))
 const INITIAL_RING_CAPACITY = 16
 const EMPTY_STRING_ARRAY: string[] = []
-
-export type TerminalLineRingOwner = {
-  readonly tailBuffer?: TerminalLineRing
-  readonly tailTranscriptBuffer?: TerminalLineRing
-}
 
 /**
  * Bounded circular buffer of retained terminal lines.
@@ -36,22 +37,22 @@ export class TerminalLineRing {
       owner?: TerminalLineRingOwner
     } = {}
   ) {
-    this.sentinels = options.trackSentinels === true ? new TerminalRingSentinelIndex() : null
-    this.isReadonlyEmpty = options.readonlyEmpty === true
+    this.sentinels = options.trackSentinels ? new TerminalRingSentinelIndex() : null
+    this.isReadonlyEmpty = Boolean(options.readonlyEmpty)
     this.owner = options.owner ?? null
   }
 
-  /** Enforce single-writer ownership so mutating a ring shared across records fails loudly. */
-  assertOwnedBy(owner: TerminalLineRingOwner): void {
+  /** Ensure exclusive ownership before mutation: throw in test/e2e/dev; clone and warn in production. */
+  ensureWritableForOwner(owner: TerminalLineRingOwner): TerminalLineRing {
     if (this.isReadonlyEmpty || this.owner === owner) {
-      return
+      return this
     }
     if (this.owner !== null) {
-      throw new Error(
-        'Aliased TerminalLineRing mutation: detach shared ring before mutating under another record'
-      )
+      handleAliasedTerminalLineRingWrite()
+      return this.clone(owner)
     }
     this.owner = owner
+    return this
   }
 
   isOwnedBy(owner: TerminalLineRingOwner): boolean {
@@ -105,8 +106,8 @@ export class TerminalLineRing {
     return true
   }
 
-  clone(): TerminalLineRing {
-    const copy = new TerminalLineRing({ trackSentinels: this.sentinels !== null })
+  clone(owner?: TerminalLineRingOwner): TerminalLineRing {
+    const copy = new TerminalLineRing({ trackSentinels: this.sentinels !== null, owner })
     if (this._length === 0) {
       return copy
     }
@@ -327,11 +328,7 @@ export const EMPTY_TAIL_LINE_RING = new TerminalLineRing({
   trackSentinels: true,
   readonlyEmpty: true
 })
-export const EMPTY_TRANSCRIPT_LINE_RING = new TerminalLineRing({
-  trackSentinels: false,
-  readonlyEmpty: true
-})
-export const createTerminalLineRing = (options?: {
-  trackSentinels?: boolean
-  owner?: TerminalLineRingOwner
-}): TerminalLineRing => new TerminalLineRing(options)
+export const EMPTY_TRANSCRIPT_LINE_RING = new TerminalLineRing({ readonlyEmpty: true })
+export const createTerminalLineRing = (
+  options?: ConstructorParameters<typeof TerminalLineRing>[0]
+): TerminalLineRing => new TerminalLineRing(options)

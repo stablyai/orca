@@ -51,11 +51,11 @@ export function applyRestoredTerminalTailSeed(
   seed: RestoredTerminalTailSeed,
   options: { cloneRings?: boolean; claimOwner?: boolean } = {}
 ): void {
-  const lines = options.cloneRings ? seed.lines.clone() : seed.lines
-  const transcriptLines = options.cloneRings ? seed.transcriptLines.clone() : seed.transcriptLines
+  let lines = options.cloneRings ? seed.lines.clone() : seed.lines
+  let transcriptLines = options.cloneRings ? seed.transcriptLines.clone() : seed.transcriptLines
   if (options.claimOwner) {
-    lines.assertOwnedBy(record)
-    transcriptLines.assertOwnedBy(record)
+    lines = lines.ensureWritableForOwner(record)
+    transcriptLines = transcriptLines.ensureWritableForOwner(record)
   }
   record.tailBuffer = lines
   record.tailTranscriptBuffer = transcriptLines

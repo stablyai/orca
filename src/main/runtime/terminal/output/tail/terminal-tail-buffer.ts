@@ -23,8 +23,8 @@ import {
  * shared readonly empty ring (in which case a fresh mutable ring is returned).
  *
  * Aliasing contract: callers sharing a ring across records (e.g. PTY + mirrored leaf) must detach
- * any diverged record via `detachSharedTailRings` before mutating. Passing `owner` enforces this
- * at runtime so a future caller mutating a shared ring under another record fails loudly.
+ * any diverged record via `detachSharedTailRings` before mutating. Passing `owner` throws in
+ * test/e2e/dev builds and safely clones + logs a rate-limited warning in production.
  */
 export function appendNormalizedToTailBuffer(
   previousLines: TerminalLineRing,
@@ -41,12 +41,11 @@ export function appendNormalizedToTailBuffer(
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
-  if (owner !== undefined) {
-    previousLines.assertOwnedBy(owner)
-  }
+  const targetLines =
+    owner !== undefined ? previousLines.ensureWritableForOwner(owner) : previousLines
   if (normalizedChunk.length === 0) {
     return {
-      lines: previousLines,
+      lines: targetLines,
       partialLine: previousPartialLine,
       redrawCursor: previousRedrawCursor,
       truncated: false,
@@ -68,7 +67,7 @@ export function appendNormalizedToTailBuffer(
     normalizedHasVerticalControl ?? containsTerminalVerticalLineControl(combinedChunk)
   if (previousRedrawCursor || hasVerticalControl) {
     return appendNormalizedToMultilineTailBuffer(
-      previousLines,
+      targetLines,
       boundedPreviousPartialLine,
       normalizedChunk,
       previousPartialWasCapped,
@@ -105,7 +104,7 @@ export function appendNormalizedToTailBuffer(
       ? retainedPartialLine.length
       : null
 
-  let nextLines = previousLines
+  let nextLines = targetLines
   let builtTruncated = false
   if (carriesPreviousLines) {
     if (newlyCompletedLines.length > 0) {
