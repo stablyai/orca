@@ -35,6 +35,14 @@ function row(input: {
     worktreeId: input.worktreeId,
     receivedAt: input.stateStartedAt,
     stateStartedAt: input.stateStartedAt,
+    observation: {
+      origin: 'hook',
+      authorityId: 'fixture',
+      incarnation: 1,
+      revision: input.stateStartedAt,
+      observedAt: input.stateStartedAt,
+      kind: 'transition'
+    },
     interactivePrompt: APPROVAL_JSON
   }
 }
@@ -108,7 +116,12 @@ function terminalRuntime(): {
         { paneKey: FOLDER_PANE, worktreeId: 'ignored-folder' },
         { paneKey: SHELL_PANE, worktreeId: 'folder-notes' }
       ],
-      latestRow: (paneKey: string) => rows.get(paneKey) ?? null
+      latestRow: (paneKey: string) => {
+        const status = rows.get(paneKey)
+        return status
+          ? { ...status, observation: status.observation && { ...status.observation } }
+          : null
+      }
     },
     getTerminalHandleForPaneKey: terminalHandleForPane,
     getTerminalProcessIncarnation: terminalIncarnation,
