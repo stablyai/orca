@@ -75,6 +75,8 @@ export async function rebuildKeptCodexHelpers(input: {
   const guessed: string[] = []
   /** Owned by another chat here: never this chat's helper. */
   const refused = new Set<string>()
+  /** Filed under the chat's agent only for want of a better parent (the snapshot's fallback). */
+  const weak = new Set<string>()
   const add = (child: string, parent: string, spawn?: KeptCodexSpawn) => {
     if (child === primary || refused.has(child)) {
       return
@@ -82,6 +84,7 @@ export async function rebuildKeptCodexHelpers(input: {
     if (spawn && !spawns.has(child)) {
       spawns.set(child, spawn)
       parentOf.set(child, parent)
+      weak.delete(child)
     } else if (!parentOf.has(child)) {
       parentOf.set(child, parent)
     }
@@ -151,14 +154,14 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   /**
    * A guessed helper goes after any guessed parent of its own, so its rows name that parent; one
-   * filed under the chat's agent (perhaps only for want of a better guess) goes after the rest, as
-   * their histories may name its real parent first.
+   * the snapshot filed under the chat's agent for want of a better parent goes after the rest, as
+   * their histories may name its real parent first (a spawn found meanwhile corrects its parent).
    */
   const nextGuess = (): string | undefined => {
     const pending = new Set(guessed)
     const ready = (child: string) => !pending.has(parentOf.get(child) ?? '')
-    const nested = guessed.findIndex((child) => ready(child) && parentOf.get(child) !== primary)
-    const at = nested !== -1 ? nested : guessed.findIndex(ready)
+    const strong = guessed.findIndex((child) => ready(child) && !weak.has(child))
+    const at = strong !== -1 ? strong : guessed.findIndex(ready)
     return guessed.splice(Math.max(0, at), 1)[0]
   }
   // Breadth-first: a spawn found in a helper's history queues its child behind its parent.
@@ -172,6 +175,9 @@ export async function rebuildKeptCodexHelpers(input: {
     for (const child of readReceiverThreadIds(item)) {
       // A snapshot's guess of the chat's agent never beats a parent a saved card names.
       const saved = input.working.get(child)
+      if (parent === primary && !saved && !parentOf.has(child)) {
+        weak.add(child)
+      }
       add(child, parent === primary && saved ? saved : parent)
     }
   }

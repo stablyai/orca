@@ -174,9 +174,10 @@ export function restateKeptCodexBackgroundWork(
       }
       const endedDetached = endedHere.has(`${threadId}\u0000${item.id}`)
       const carried = carriedHere.has(`${threadId}\u0000${item.id}`)
+      // A superseded run's commands read running only while still carried open.
       if (
         item.type === 'commandExecution' &&
-        (item.status === 'inProgress' || endedDetached || carried)
+        ((item.status === 'inProgress' && !superseded) || endedDetached || carried)
       ) {
         const running = item.status === 'inProgress' ? item : { ...item, status: 'inProgress' }
         tracker.observe({ method: 'item/started', threadId, params: { turnId, item: running } })

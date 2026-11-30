@@ -61,7 +61,10 @@ export async function readCodexHistoryJournalView(
   return captureHistoryCatchUpView(journal, async (physicalCursor) => {
     const workingHelpers = new Map<string, string | null>()
     let hadHelpers = false
-    let helperToolRunning = false
+    /** A helper's running tool rows, by position: their keys name no turn. */
+    const helperRunning: AgentJournalPosition[] = []
+    /** A helper's turns by where their first saved row sits. */
+    const helperTurnStarts = new Map<string, AgentJournalPosition>()
     const known = new Set<string>()
     const nativePromptKeys = new Set<string>()
     const lifecycles = new Set<string>()
@@ -116,7 +119,9 @@ export async function readCodexHistoryJournalView(
           if (helper ? attribution.agentId !== threadId : !isRootAgentJournalItem(attribution)) {
             return
           }
-          helperToolRunning ||= helper && body.kind === 'tool-call' && body.state === 'running'
+          if (helper && body.kind === 'tool-call' && body.state === 'running') {
+            helperRunning.push(agentJournalItemPosition(item))
+          }
           const scope = attribution.turnScope
           if (body.kind === 'tool-call' && body.state === 'running' && scope?.kind === 'turn') {
             openScopes.add(scope.turnItemId)
@@ -144,7 +149,12 @@ export async function readCodexHistoryJournalView(
             if (turn && turn.state !== 'running' && turn.state !== 'unverifiable') {
               lifecycles.add(turnId)
             }
-            note(turnId, agentJournalItemPosition(item))
+            const position = agentJournalItemPosition(item)
+            const start = helperTurnStarts.get(turnId)
+            if (helper && (!start || compareAgentJournalPositions(position, start) < 0)) {
+              helperTurnStarts.set(turnId, position)
+            }
+            note(turnId, position)
           }
         }
       )
@@ -157,8 +167,8 @@ export async function readCodexHistoryJournalView(
         latest,
         latestPosition,
         hasRows,
-        // A running row's turn isn't in its key: every turn is read again until it ends.
-        toolRunning: helperToolRunning
+        running: helperRunning,
+        starts: helperTurnStarts
       })
     }
     const [accepted, unsettled, captured] = inputs?.results ?? []
@@ -219,7 +229,11 @@ export async function readCodexHistoryJournalView(
   })
 }
 
-/** A helper has no turn rows: its turns read settled are those before its latest. */
+/**
+ * A helper has no turn rows: its turns read settled are those before its latest, except around
+ * each running tool row (its key names no turn, so the turns its position falls between are read
+ * again until it ends). Turns with only tool rows aren't known, so they are always read.
+ */
 function helperView(input: {
   epoch: string
   known: ReadonlySet<string>
@@ -227,16 +241,29 @@ function helperView(input: {
   latest: string | null
   latestPosition: AgentJournalPosition | null
   hasRows: boolean
-  toolRunning: boolean
+  running: readonly AgentJournalPosition[]
+  starts: ReadonlyMap<string, AgentJournalPosition>
 }): CodexHistoryJournalView {
-  const { known, latest, toolRunning, ...rest } = input
+  const { known, latest, running, starts, ...rest } = input
+  const ordered = [...starts].sort(([, a], [, b]) => compareAgentJournalPositions(a, b))
+  const open = new Set<string>()
+  for (const position of running) {
+    const after = ordered.findIndex(
+      ([, start]) => compareAgentJournalPositions(start, position) > 0
+    )
+    const at = after === -1 ? ordered.length : after
+    for (const [turnId] of ordered.slice(Math.max(0, at - 1), at + 1)) {
+      open.add(turnId)
+    }
+  }
   return {
     ...rest,
     known,
     latest,
     nativePromptKeys: new Set(),
     unresolvedIds: new Set(),
-    terminal: new Set(toolRunning ? [] : [...known].filter((id) => id !== latest)),
+    terminal: new Set([...known].filter((id) => id !== latest && !open.has(id))),
+    openTools: open,
     importedAt: null,
     unresolvedOrigin: false
   }
