@@ -1,70 +1,42 @@
 // Which finished workers a chat shows: an attempt's failure goes once its Task is retried, and rows read
 // on earlier pages stay until something newer says otherwise.
 import type { BotChatTreeWorker } from './bot-chat-tree'
-import {
-  botChatTreeCursor,
-  finishedOrder,
-  type BotChatTreeDispatch,
-  type BotChatTreePlaced
-} from './bot-chat-tree-model'
+import { botChatTreeCursor, finishedOrder, type BotChatTreePlaced } from './bot-chat-tree-model'
 
-/** A Task's attempts as Orca's retry admission orders them. */
-export type BotTaskAttempts = {
-  /** Its placement on a paired server, when one holds it: that server's Dispatch is the newest
-   *  attempt once it has one. Only a local start (or a reset, which drops the server's records too)
-   *  retires a placement that holds a Dispatch. */
-  placement: { dispatchId: string | null } | null
-  /** Its local Dispatches in write order, oldest first. */
-  local: readonly BotTaskAttempt[]
+/** One attempt at a Task. `seq` is a local Dispatch's write order (absent for a paired server's);
+ *  `createdAt` is when it was made, in whole seconds (null when unreadable). */
+export type BotTaskAttempt = {
+  id: string
+  createdAt: number | null
+  seq?: number
+  workerSessionId?: string
 }
 
-export type BotTaskAttempt = { id: string; workerSessionId?: string }
-
-/** The attempt that speaks for this failed one's Task now, when a newer one does. Attempts `hidden`
- *  (their chat deleted, any bot's) show nothing, so they speak for nothing; unsure, it says none, so a
- *  failure is never hidden by an attempt that may be older. */
-function newerAttempt(
-  dispatch: Pick<BotChatTreeDispatch, 'id' | 'serverEnvironmentId'>,
-  task: BotTaskAttempts | undefined,
-  hidden: (attempt: BotTaskAttempt) => boolean
-): string | null {
-  if (!task) {
-    return null
+/** Whether `later` was certainly made after `earlier`: two local attempts by write order, anything
+ *  with a paired server's attempt by strictly later creation. A tie or an unknown says no. */
+function certainlyAfter(later: BotTaskAttempt, earlier: BotTaskAttempt): boolean {
+  if (later.seq !== undefined && earlier.seq !== undefined) {
+    return later.seq > earlier.seq
   }
-  const placed = task.placement?.dispatchId
-  if (placed) {
-    return placed === dispatch.id || hidden({ id: placed }) ? null : placed
-  }
-  if (dispatch.serverEnvironmentId) {
-    // Its placement is gone, so a local start came after it: the last local attempt is newer.
-    const last = task.local.at(-1)
-    return !task.placement && last && !hidden(last) ? last.id : null
-  }
-  // The newest local attempt still shown, if it came after this one.
-  for (let index = task.local.length - 1; index >= 0; index -= 1) {
-    const attempt = task.local[index]!
-    if (attempt.id === dispatch.id) {
-      return null
-    }
-    if (!hidden(attempt)) {
-      return attempt.id
-    }
-  }
-  return null
+  return (
+    later.createdAt !== null && earlier.createdAt !== null && later.createdAt > earlier.createdAt
+  )
 }
 
-/** The failed attempts whose Task ran a newer attempt since, so their error no longer stands. */
+/** The failed attempts whose Task ran a newer attempt since, so their error no longer stands. Only an
+ *  attempt certainly made later retires one, so a failure is never hidden by one that may be older.
+ *  Attempts `hidden` (their chat deleted, any bot's) show nothing, so they retire nothing. */
 export function retriedFailures(
   placed: readonly BotChatTreePlaced[],
-  attempts: ReadonlyMap<string, BotTaskAttempts>,
+  attempts: ReadonlyMap<string, readonly BotTaskAttempt[]>,
   hidden: (attempt: BotTaskAttempt) => boolean = () => false
 ): Set<string> {
   const retired = new Set<string>()
   for (const { dispatch } of placed) {
-    if (dispatch.failed && dispatch.taskId) {
-      if (newerAttempt(dispatch, attempts.get(dispatch.taskId), hidden)) {
-        retired.add(dispatch.id)
-      }
+    const task = dispatch.failed && dispatch.taskId ? attempts.get(dispatch.taskId) : undefined
+    const self = task?.find((attempt) => attempt.id === dispatch.id)
+    if (self && task!.some((other) => !hidden(other) && certainlyAfter(other, self))) {
+      retired.add(dispatch.id)
     }
   }
   return retired

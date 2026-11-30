@@ -272,6 +272,7 @@ it('drops a local failure once a paired server runs the retry', async () => {
   const task = orchestration.createTask({ runId, spec: 'move it to the server' }).id
   const failed = attempt(orchestration, task)
   orchestration.failDispatch(failed, 'boom')
+  settledAt(orchestration, failed, '2026-01-01 00:00:00')
   placeOnServer(orchestration, runId, task, 'ctx_remote000001')
 
   const { workers, failedTotal } = await rows(orchestration)
@@ -281,24 +282,74 @@ it('drops a local failure once a paired server runs the retry', async () => {
   expect(failedTotal).toBe(0)
 })
 
-it("drops a server's failure once a local start retried it, whatever the clocks say", async () => {
+/** The server's attempt failed, made at `createdAt`; a late status update dates it in the future. */
+function serverFailed(orchestration: OrchestrationDb, dispatchId: string, createdAt: string) {
+  orchestration.db
+    .prepare(
+      `UPDATE remote_dispatches SET status = 'failed', worker_state = 'failed', last_failure = 'boom',
+         created_at = ?, updated_at = '2099-01-01 00:00:00' WHERE dispatch_id = ?`
+    )
+    .run(createdAt, dispatchId)
+}
+
+it("drops a server's failure once a later local start retried it, whatever its updates say", async () => {
   const orchestration = openDb()
   const runId = serverRun(orchestration)
   const task = orchestration.createTask({ runId, spec: 'back home' }).id
   placeOnServer(orchestration, runId, task, 'ctx_remote000002')
-  // The server reports a failure that reads as settled after the local retry was made.
-  orchestration.db
-    .prepare(
-      `UPDATE remote_dispatches SET status = 'failed', worker_state = 'failed',
-         last_failure = 'boom', updated_at = '2099-01-01 00:00:00' WHERE dispatch_id = ?`
-    )
-    .run('ctx_remote000002')
+  serverFailed(orchestration, 'ctx_remote000002', '2026-01-01 00:00:00')
   orchestration.db.prepare("UPDATE tasks SET status = 'ready' WHERE id = ?").run(task)
   const retry = attempt(orchestration, task)
+  startedAt(orchestration, retry, '2026-01-01 00:05:00')
 
   const { workers, failedTotal } = await rows(orchestration)
   expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([[retry, 'running']])
   expect(failedTotal).toBe(0)
+
+  // Made in the same second as the server's attempt, it may not be the later one: both show.
+  startedAt(orchestration, retry, '2026-01-01 00:00:00')
+  const tied = await rows(orchestration)
+  expect(tied.failedTotal).toBe(1)
+})
+
+it("keeps a server's failure that no later attempt followed, though its placement is gone", async () => {
+  const orchestration = openDb()
+  const runId = serverRun(orchestration)
+  const task = orchestration.createTask({ runId, spec: 'refused restart' }).id
+  const older = attempt(orchestration, task)
+  orchestration.failDispatch(older, 'boom')
+  settledAt(orchestration, older, '2026-01-01 00:00:00')
+  placeOnServer(orchestration, runId, task, 'ctx_remote000003')
+  serverFailed(orchestration, 'ctx_remote000003', '2026-01-01 00:01:00')
+  // A fresh start there was refused, and its reservation went with the placement.
+  orchestration.db.prepare('DELETE FROM remote_placements WHERE task_id = ?').run(task)
+
+  const { workers, failedTotal, retired } = await rows(orchestration)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([
+    ['ctx_remote000003', 'failed']
+  ])
+  expect(failedTotal).toBe(1)
+  expect(retired).toEqual([`worker:${older}`])
+})
+
+it("keeps the newest shown failure across hosts when the latest retry's chat was deleted", async () => {
+  const orchestration = openDb()
+  const runId = serverRun(orchestration)
+  const task = orchestration.createTask({ runId, spec: 'mixed history' }).id
+  placeOnServer(orchestration, runId, task, 'ctx_remote000004')
+  serverFailed(orchestration, 'ctx_remote000004', '2026-01-01 00:00:00')
+  orchestration.db.prepare("UPDATE tasks SET status = 'ready' WHERE id = ?").run(task)
+  const local = attempt(orchestration, task)
+  orchestration.failDispatch(local, 'boom')
+  settledAt(orchestration, local, '2026-01-01 00:02:00')
+  const retryChat = testOrcaSessionId('mixed-retry')
+  const retry = attempt(orchestration, task, { worker: retryChat })
+  startedAt(orchestration, retry, '2026-01-01 00:03:00')
+
+  const { workers, failedTotal, retired } = await rows(orchestration, (id) => id === retryChat)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([[local, 'failed']])
+  expect(failedTotal).toBe(1)
+  expect(retired).toEqual(['worker:ctx_remote000004'])
 })
 
 it("keeps the failure when another bot's retry had its chat deleted", async () => {

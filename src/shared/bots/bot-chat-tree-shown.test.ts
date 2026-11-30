@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import type { BotChatTreeDispatch, BotChatTreePlaced } from './bot-chat-tree-model'
-import { mergeShownFinished, retriedFailures, type BotTaskAttempts } from './bot-chat-tree-shown'
+import { mergeShownFinished, retriedFailures, type BotTaskAttempt } from './bot-chat-tree-shown'
 
 function row(key: string, patch: Partial<BotChatTreeWorker>): BotChatTreeWorker {
   return { key, title: key, state: 'done', startedAt: 0, ...patch }
@@ -21,44 +21,40 @@ const failed = (id: string, patch: Partial<BotChatTreeDispatch> = {}): BotChatTr
   }
 })
 
-const task = (attempts: BotTaskAttempts): Map<string, BotTaskAttempts> =>
-  new Map([['t1', attempts]])
-const local = (...ids: string[]) => ids.map((id) => ({ id }))
+const task = (...attempts: BotTaskAttempt[]) => new Map([['t1', attempts]])
+const local = (id: string, seq: number, createdAt = 1000): BotTaskAttempt => ({
+  id,
+  seq,
+  createdAt
+})
+const remote = (id: string, createdAt: number | null): BotTaskAttempt => ({ id, createdAt })
 const retired = (...args: Parameters<typeof retriedFailures>) => [...retriedFailures(...args)]
 
 describe('retriedFailures', () => {
-  it('retires failures a newer local attempt replaced, keeping the newest', () => {
-    const attempts = task({ placement: null, local: local('a', 'b') })
+  it('orders local attempts by write order, even made in the same second', () => {
+    const attempts = task(local('a', 1), local('b', 2))
     expect(retired([failed('a'), failed('b')], attempts)).toEqual(['a'])
   })
 
-  it("retires a local failure once a server's attempt holds the Task", () => {
-    const attempts = task({ placement: { dispatchId: 'remote' }, local: local('a') })
-    expect(retired([failed('a')], attempts)).toEqual(['a'])
+  it("orders a server's attempts by strictly later creation; a tie or unknown retires nothing", () => {
+    const placed = [failed('r', { serverEnvironmentId: 'env' })]
+    expect(retired(placed, task(remote('r', 1000), local('a', 1, 2000)))).toEqual(['r'])
+    expect(retired(placed, task(remote('r', 1000), local('a', 1, 1000)))).toEqual([])
+    expect(retired(placed, task(remote('r', 1000), local('a', 1, 500)))).toEqual([])
+    expect(retired(placed, task(remote('r', null), local('a', 1, 2000)))).toEqual([])
+    expect(retired([failed('a')], task(local('a', 1, 1000), remote('r', 2000)))).toEqual(['a'])
   })
 
-  it("retires a server's failure once a local start retired its placement", () => {
-    const remote = failed('remote', { serverEnvironmentId: 'env' })
-    expect(retired([remote], task({ placement: null, local: local('a') }))).toEqual(['remote'])
-    // Still placed, or placed again with no attempt yet: nothing newer is known.
-    expect(retired([remote], task({ placement: { dispatchId: 'remote' }, local: [] }))).toEqual([])
-    expect(retired([remote], task({ placement: { dispatchId: null }, local: local('a') }))).toEqual(
-      []
-    )
-  })
-
-  it('skips hidden attempts: the newest shown attempt speaks for the Task', () => {
-    const attempts = task({ placement: null, local: local('a', 'b', 'c') })
+  it('skips hidden attempts: only a newer shown one retires a failure', () => {
+    const attempts = task(local('a', 1), local('b', 2), local('c', 3))
     const hidden = (attempt: { id: string }) => attempt.id === 'c'
     expect(retired([failed('a'), failed('b')], attempts, hidden)).toEqual(['a'])
-    expect(
-      retired([failed('a')], task({ placement: null, local: local('a', 'c') }), hidden)
-    ).toEqual([])
   })
 
-  it('keeps a failure whose Task is unknown', () => {
-    const attempts = task({ placement: null, local: local('a', 'b') })
+  it('keeps a failure whose Task or record is unknown', () => {
+    const attempts = task(local('a', 1), local('b', 2))
     expect(retired([failed('a', { taskId: undefined })], attempts)).toEqual([])
+    expect(retired([failed('x')], attempts)).toEqual([])
     expect(retired([failed('a')], new Map())).toEqual([])
   })
 })

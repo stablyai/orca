@@ -1,38 +1,36 @@
-// Each Task's attempts as a retry's admission orders them: the paired server's Dispatch its placement
-// holds is the newest, else the local Dispatches in write order (getDispatchContext's ORDER BY rowid).
-// Sharing that order keeps this list in step with which attempt Orca lets a retry follow; a VACUUM
-// copies rows in rowid order, so the order between a Task's attempts survives one.
+// Every attempt of each Task, here and on paired servers, with what orders them: local Dispatches by
+// write order (getDispatchContext's ORDER BY rowid, which retry admission uses), and every attempt by
+// when it was created. Creation times never move with later status updates.
 import type { OrchestrationDb } from '../orchestration-db'
-import type {
-  BotTaskAttempt,
-  BotTaskAttempts
-} from '../../../../../shared/bots/bot-chat-tree-shown'
+import type { BotTaskAttempt } from '../../../../../shared/bots/bot-chat-tree-shown'
+import { exposeUtcTimestamp } from '../utc-timestamp'
 
-// A Task has a few attempts (the circuit breaker stops it at three failures), each read through
-// idx_dispatch_task; remote_placements is keyed by the Task.
+// A Task has a few attempts; both halves read through their task_id index.
 const TASK_ATTEMPTS_SQL = `
-  SELECT t.value AS task_id,
-    EXISTS (SELECT 1 FROM remote_placements p WHERE p.task_id = t.value) AS has_placement,
-    (SELECT p.dispatch_id FROM remote_placements p WHERE p.task_id = t.value) AS placed,
-    l.id AS local_id, l.assignee_orca_session_id AS local_session
-  FROM json_each(?) t
-  LEFT JOIN dispatch_contexts l ON l.task_id = t.value
-  ORDER BY t.value, l.rowid`
+  SELECT t.value AS task_id, l.id AS id, l.created_at AS created_at,
+    l.assignee_orca_session_id AS session, l.rowid AS seq
+  FROM json_each(?1) t JOIN dispatch_contexts l ON l.task_id = t.value
+  UNION ALL
+  SELECT t.value AS task_id, rd.dispatch_id AS id, rd.created_at AS created_at,
+    NULL AS session, NULL AS seq
+  FROM json_each(?1) t JOIN remote_dispatches rd ON rd.task_id = t.value`
 
 function text(row: object, key: string): string | null {
   const value: unknown = Reflect.get(row, key)
   return typeof value === 'string' ? value : null
 }
 
-/** These Tasks' attempts; a Task with no record is left out. */
+function utcMs(value: string | null): number | null {
+  const ms = value ? Date.parse(exposeUtcTimestamp(value) ?? value) : Number.NaN
+  return Number.isFinite(ms) ? ms : null
+}
+
+/** These Tasks' attempts by Task; a Task with none on record is left out. */
 export function readTaskAttempts(
   db: OrchestrationDb,
   taskIds: readonly string[]
-): Map<string, BotTaskAttempts> {
-  const attempts = new Map<
-    string,
-    { placement: BotTaskAttempts['placement']; local: BotTaskAttempt[] }
-  >()
+): Map<string, BotTaskAttempt[]> {
+  const attempts = new Map<string, BotTaskAttempt[]>()
   if (taskIds.length === 0) {
     return attempts
   }
@@ -42,22 +40,20 @@ export function readTaskAttempts(
       continue
     }
     const taskId = text(row, 'task_id')
-    if (!taskId) {
+    const id = text(row, 'id')
+    if (!taskId || !id) {
       continue
     }
-    let entry = attempts.get(taskId)
-    if (!entry) {
-      entry = {
-        placement: Reflect.get(row, 'has_placement') ? { dispatchId: text(row, 'placed') } : null,
-        local: []
-      }
-      attempts.set(taskId, entry)
-    }
-    const localId = text(row, 'local_id')
-    if (localId) {
-      const workerSessionId = text(row, 'local_session')
-      entry.local.push({ id: localId, ...(workerSessionId ? { workerSessionId } : {}) })
-    }
+    const seq: unknown = Reflect.get(row, 'seq')
+    const session = text(row, 'session')
+    const list = attempts.get(taskId) ?? []
+    list.push({
+      id,
+      createdAt: utcMs(text(row, 'created_at')),
+      ...(typeof seq === 'number' || typeof seq === 'bigint' ? { seq: Number(seq) } : {}),
+      ...(session ? { workerSessionId: session } : {})
+    })
+    attempts.set(taskId, list)
   }
   return attempts
 }
