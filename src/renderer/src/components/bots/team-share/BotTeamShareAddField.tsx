@@ -105,7 +105,7 @@ export function TeamShareAddField({
           spellCheck={false}
           placeholder={
             staged.length === 0
-              ? t('bots.teamShare.addPlaceholder', 'Email, Slack @name or GitHub login')
+              ? t('bots.teamShare.addPlaceholderOrca', 'Email or Orca account')
               : undefined
           }
           value={query}

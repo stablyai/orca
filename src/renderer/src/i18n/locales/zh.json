@@ -1339,7 +1339,9 @@
       "soulEmpty": "还没有指令。双击或选择“编辑”开始撰写",
       "muteNotifications": "静音通知",
       "muteNotificationsDescription": "不再发送系统通知。未读圆点仍会显示。",
-      "teamDisabled": "你的团队已关闭 bots。"
+      "teamDisabled": "你的团队已关闭 bots。",
+      "askRemoveAccess": "移除访问权限前询问",
+      "askRemoveAccessDescription": "在与你共享 bot 的人失去访问权限之前进行确认"
     },
     "automaticUpdates": {
       "title": "自动更新",
@@ -25951,12 +25953,16 @@
       "orca": "Orca",
       "agents": "智能体",
       "otherTerminals": "其他终端",
-      "privateBytes": "Orca 和终端已提交的内存"
+      "privateBytes": "Orca 和终端已提交的内存",
+      "teammates": "队友"
     },
     "chatRow": {
       "tooltip": "{{agent}} 聊天（包括其下运行的进程）"
     },
-    "sharedAgentProcesses": "共享智能体进程"
+    "sharedAgentProcesses": "共享智能体进程",
+    "sharedWithTeammates": "与队友共享",
+    "teammateTerminal": "终端",
+    "killTeammateTerminal": "强制退出 {{name}} 的终端，窗格中所有未保存的工作都会丢失，这无法撤销"
   },
   "browserExtensions": {
     "permission": {
@@ -29172,15 +29178,10 @@
         "invitedYou": "{{owner}} 邀请了你",
         "view": "查看邀请",
         "sharedWithYou": "{{owner}} 与你共享了它",
-        "runsOn": "{{owner}} 的智能体，运行在 {{owner}} 的电脑上。",
-        "chatFrom": "你可以在自己的 Orca 和手机上与它聊天。",
-        "ownChats": "你只能看到自己的聊天。",
-        "ownerSees": "{{owner}} 可以看到你与它的聊天。",
-        "actsAs": "它可以在 {{owner}} 的电脑上使用 {{owner}} 的账号执行操作。",
-        "pauses": "{{owner}} 的电脑关机时它会暂停。",
-        "messagesWait": "消息会等它恢复后再处理。",
-        "leave": "你可以随时退出。",
-        "uses": "使用"
+        "uses": "使用",
+        "ownWorkspace": "你会在 {{owner}} 的电脑上拥有自己的聊天、终端和浏览器标签页，并使用 {{owner}} 的账号。",
+        "everyoneSeesChats": "所有有权访问的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台电脑关机时它会暂停。"
       }
     },
     "automations": {
@@ -30604,7 +30605,6 @@
     },
     "sharingPage": {
       "teammates": "队友",
-      "teammatesFoot": "在 {{host}} 上使用你的账户运行。你能看到队友与它的聊天，每位队友只能看到自己的聊天。",
       "add": "添加",
       "copyLink": "副本链接",
       "createCopyLink": "创建副本链接",

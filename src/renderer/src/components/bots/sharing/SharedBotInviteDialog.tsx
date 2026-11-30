@@ -1,6 +1,6 @@
 // What accepting an agent shared with this account means, in plain lines, with Accept and Decline: the
 // only place a share is answered on this computer.
-import { Eye, KeyRound, Laptop, Lock, LogOut, MessageSquare, Moon, Users } from 'lucide-react'
+import { Eye, Laptop, Moon, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -107,33 +107,24 @@ export function SharedBotInviteDialog({
         ) : null}
         <ul className="rounded-lg border border-border py-1 text-sm dark:bg-foreground/[0.02]">
           <Fact icon={Laptop}>
-            {t('bots.share.invite.runsOn', '{{owner}}’s agent. It runs on {{owner}}’s computer.', {
-              owner
-            })}
-          </Fact>
-          <Fact icon={MessageSquare}>
-            {t('bots.share.invite.chatFrom', 'You chat with it from your Orca and your phone.')}
-          </Fact>
-          <Fact icon={Lock}>{t('bots.share.invite.ownChats', 'You see only your own chats.')}</Fact>
-          <Fact icon={Eye}>
-            {t('bots.share.invite.ownerSees', '{{owner}} can see your chats with it.', { owner })}
-          </Fact>
-          <Fact icon={KeyRound}>
             {t(
-              'bots.share.invite.actsAs',
-              'It can act on {{owner}}’s computer, with {{owner}}’s accounts.',
+              'bots.share.invite.ownWorkspace',
+              'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
               { owner }
             )}
           </Fact>
-          <Fact icon={Moon}>
-            {t('bots.share.invite.pauses', 'It pauses while {{owner}}’s computer is off.', {
-              owner
-            })}{' '}
-            <span className="text-muted-foreground">
-              {t('bots.share.invite.messagesWait', 'Messages wait until it’s back.')}
-            </span>
+          <Fact icon={Eye}>
+            {t(
+              'bots.share.invite.everyoneSeesChats',
+              'Everyone with access sees all of {{name}}’s chats.',
+              {
+                name: request.botName
+              }
+            )}
           </Fact>
-          <Fact icon={LogOut}>{t('bots.share.invite.leave', 'You can leave anytime.')}</Fact>
+          <Fact icon={Moon}>
+            {t('bots.share.invite.pausesThere', 'It pauses while that computer is off.')}
+          </Fact>
         </ul>
         {services.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

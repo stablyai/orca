@@ -146,7 +146,7 @@ const INSET_LIST_HAIRLINES =
 
 function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
-  const { connectorRows, ...list } = useBotTeamShareList(bot)
+  const list = useBotTeamShareList(bot)
   const host = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
   return (
     <SettingsInsetGroup
@@ -154,9 +154,9 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
       // Room for the Add field's suggestions to open past the group.
       overflowVisible
       foot={t(
-        'bots.sharingPage.teammatesFoot',
-        'Runs on {{host}} with your accounts. You can see their chats with it, and each teammate sees only their own.',
-        { host }
+        'bots.teamShare.accessWarning',
+        'People you share with use {{host}} and your accounts through {{name}}, with the same access you have.',
+        { name: bot.name, host }
       )}
     >
       <div className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
@@ -166,15 +166,13 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
           variant="outline"
           size="sm"
           disabled={list.staged.length === 0 || list.sharing}
-          onClick={list.onShare}
+          onClick={() => void list.onShare()}
         >
           {t('bots.sharingPage.add', 'Add')}
         </Button>
       </div>
       <TeamShareRowsInset.Provider value>
-        <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES}>
-          {connectorRows}
-        </TeamSharePeopleList>
+        <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
       </TeamShareRowsInset.Provider>
     </SettingsInsetGroup>
   )

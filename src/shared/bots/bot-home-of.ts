@@ -135,6 +135,16 @@ export function botSharePersonName(bot: Pick<Bot, 'shares'>, accountId: string):
   return share?.name ?? share?.email ?? accountId
 }
 
+/** A teammate of one of `bots` by their share row (`botSharePersonName`); a teammate's own workspace
+ *  (`person:`) and tab list both name one by agent and account. */
+export function teammatePersonName(
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
+  teammate: { botId: string; accountId: string }
+): string {
+  const bot = bots.find((entry) => entry.id === teammate.botId)
+  return bot ? botSharePersonName(bot, teammate.accountId) : teammate.accountId
+}
+
 /** "<Name>’s Home": another person's Home, as anyone but its person reads it. */
 export function personHomeName(person: string): string {
   return `${person}’s ${BOT_HOME_NAME}`

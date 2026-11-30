@@ -38,7 +38,9 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
   }
 
   /** A live terminal's record, for where its facts go (`isOwnerPty`). */
-  ptyRecordOf(ptyId: string): Pick<RuntimePtyWorktreeRecord, 'worktreeId'> | undefined {
+  ptyRecordOf(
+    ptyId: string
+  ): Pick<RuntimePtyWorktreeRecord, 'worktreeId' | 'title' | 'manualTitle'> | undefined {
     return this.ptysById.get(ptyId)
   }
 

@@ -26462,8 +26462,12 @@
       "orca": "Orca",
       "agents": "Agentes",
       "otherTerminals": "Outros terminais",
-      "privateBytes": "Memória alocada pelo Orca, agentes e terminais"
-    }
+      "privateBytes": "Memória alocada pelo Orca, agentes e terminais",
+      "teammates": "Colegas"
+    },
+    "sharedWithTeammates": "Compartilhado com colegas",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "Força o encerramento do terminal de {{name}}. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito."
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",
@@ -28307,15 +28311,10 @@
         "invitedYou": "{{owner}} convidou você",
         "view": "Ver convite",
         "sharedWithYou": "{{owner}} compartilhou com você",
-        "runsOn": "Agente de {{owner}}. Ele roda no computador de {{owner}}.",
-        "chatFrom": "Você conversa com ele pelo seu Orca e pelo seu celular.",
-        "ownChats": "Você vê apenas suas próprias conversas.",
-        "ownerSees": "{{owner}} pode ver suas conversas com ele.",
-        "actsAs": "Ele pode agir no computador de {{owner}}, com as contas de {{owner}}.",
-        "pauses": "Ele pausa enquanto o computador de {{owner}} está desligado.",
-        "messagesWait": "As mensagens esperam até ele voltar.",
-        "leave": "Você pode sair quando quiser.",
-        "uses": "Usa"
+        "uses": "Usa",
+        "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
+        "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
+        "pausesThere": "Ele pausa enquanto esse computador está desligado."
       },
       "copy": {
         "copiedFrom": "Copiado de {{who}}"
@@ -28528,7 +28527,6 @@
     },
     "sharingPage": {
       "teammates": "Colegas",
-      "teammatesFoot": "Roda em {{host}} com suas contas. Você vê as conversas deles com ele, e cada colega vê só as próprias.",
       "add": "Adicionar",
       "copyLink": "Link de cópia",
       "createCopyLink": "Criar link de cópia",

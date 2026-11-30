@@ -1,6 +1,7 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { checkRunDetailsOwnerScope } from '../../source-control/checks/check-run-details-owner-scope'
 import type { Tab } from '../tab-groups/tab-types'
+import { normalizeLegacyChatGroupReferences } from './legacy-chat-tab-group-references'
 import { normalizeTerminalLayoutPtyOwnership } from '../terminal-topology/terminal-layout-pty-ownership'
 import { sanitizeTerminalLayoutPaneTitles } from '../terminal-topology/terminal-pane-title-sanitization'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../terminal-tab-types'
@@ -215,8 +216,13 @@ export function loadWorkspace(
 ): WorkspaceLayout {
   const { session, key, view } = args
   const worktreeId = resolveWorktreeId(args)
-  const { tabs, candidates, aliases } = loadTabs({ ...args, recordedLeafId })
-  const storedGroups = session.tabGroups?.[key] ?? []
+  const loadedTabs = loadTabs({ ...args, recordedLeafId })
+  const { tabs, aliases } = loadedTabs
+  const { storedGroups, candidates } = normalizeLegacyChatGroupReferences(
+    tabs,
+    loadedTabs.candidates,
+    session.tabGroups?.[key] ?? []
+  )
   const kept = (tabId: string): string => aliases.get(tabId) ?? tabId
   for (const group of storedGroups) {
     const recent =

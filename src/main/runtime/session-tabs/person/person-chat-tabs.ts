@@ -41,6 +41,8 @@ export type PersonChatTabsHost = {
   /** The teammates' saved partition, whose `unifiedTabs` are keyed by person workspace. */
   savedLists(): WorkspaceSessionState | undefined
   saveChanges(list: string, changes: readonly ChatTabChange[]): Promise<void>
+  /** Hydrates the list's saved non-chat tabs before projecting chats so terminals are not skipped. */
+  hydrateList?: (list: string) => void
   project(input: StructuredSessionRawPublicationInput): void
   forgetTabs(list: string, tabIds: readonly string[]): void
   /** Starts the host's chat tab restore, as any chat tab write does; nothing here waits for it. */
@@ -77,6 +79,7 @@ export class PersonChatTabs {
       return
     }
     this.hydrated.add(list)
+    this.host.hydrateList?.(list)
     const closed = this.closedBeforeHydration.get(list)
     this.closedBeforeHydration.delete(list)
     for (const tab of this.host.savedLists()?.unifiedTabs?.[list] ?? []) {

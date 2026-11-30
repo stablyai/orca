@@ -25695,12 +25695,16 @@
       "orca": "Orca",
       "agents": "代理程式",
       "otherTerminals": "其他終端機",
-      "privateBytes": "Orca、代理程式與終端機的認可記憶體"
+      "privateBytes": "Orca、代理程式與終端機的認可記憶體",
+      "teammates": "隊友"
     },
     "chatRow": {
       "tooltip": "{{agent}} 聊天，包括在其下執行的行程"
     },
-    "sharedAgentProcesses": "共用代理程式行程"
+    "sharedAgentProcesses": "共用代理程式行程",
+    "sharedWithTeammates": "與隊友共享",
+    "teammateTerminal": "終端機",
+    "killTeammateTerminal": "強制結束 {{name}} 的終端機。窗格中所有未儲存的工作都會遺失。這無法復原。"
   },
   "browserExtensions": {
     "permission": {
@@ -27535,15 +27539,10 @@
         "invitedYou": "{{owner}} 邀請了你",
         "view": "查看邀請",
         "sharedWithYou": "{{owner}} 與你分享了它",
-        "runsOn": "{{owner}} 的代理程式，在 {{owner}} 的電腦上執行。",
-        "chatFrom": "你可以在自己的 Orca 和手機上與它聊天。",
-        "ownChats": "你只能看到自己的聊天。",
-        "ownerSees": "{{owner}} 可以看到你與它的聊天。",
-        "actsAs": "它可以在 {{owner}} 的電腦上使用 {{owner}} 的帳號執行操作。",
-        "pauses": "{{owner}} 的電腦關機時它會暫停。",
-        "messagesWait": "訊息會等它恢復後再處理。",
-        "leave": "你可以隨時離開。",
-        "uses": "使用"
+        "uses": "使用",
+        "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳號。",
+        "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台電腦關機時它會暫停。"
       },
       "copy": {
         "copiedFrom": "複製自 {{who}}"
@@ -27783,7 +27782,6 @@
     },
     "sharingPage": {
       "teammates": "隊友",
-      "teammatesFoot": "在 {{host}} 上使用你的帳號執行。你能看到隊友與它的聊天，每位隊友只能看到自己的聊天。",
       "add": "新增",
       "copyLink": "副本連結",
       "createCopyLink": "建立副本連結",

@@ -1,12 +1,10 @@
-// What the Share dialog draws: everyone who can ask the agent, and what the Add field found.
-// Orca accounts and invites come from the agent's shares; Slack and GitHub people from its members.
+// What the Share dialog draws: the Orca people the agent is shared with, and what the Add field found.
+// Slack and GitHub people are Who can ask's, not the Share dialog's.
 import {
   BotShareEmailSchema,
   normalizeShareEmail,
   type BotShare
 } from '../../../../../shared/bots/bot-team-shares'
-
-export type TeamShareLinkSource = 'slack' | 'github' | 'linear'
 
 /** An Orca account's answer to the share: not yet, Accept, or Decline. */
 export type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
@@ -17,9 +15,7 @@ export type TeamSharePerson =
       key: string
       name: string
       email: string
-      /** Accounts this person linked to their Orca account themselves. */
-      links: readonly TeamShareLinkSource[]
-      /** Their answer to the share; a person found through a connector has access as found. */
+      /** Their answer to the share; unset reads as accepted. */
       answer?: TeamShareAnswer
     }
   | {
@@ -27,51 +23,17 @@ export type TeamSharePerson =
       key: string
       email: string
     }
-  | {
-      kind: 'slack'
-      key: string
-      name: string
-      /** Their @name, when the row knows it; saved people keep only their name. */
-      handle?: string
-      workspace: string
-    }
-  | {
-      kind: 'github'
-      key: string
-      login: string
-      /** The org or repo owner it was added from. */
-      place: string
-      /** Set when this login is linked to several Orca accounts, so it stays its own row. */
-      linkedAccounts?: number
-    }
 
-export type TeamShareSuggestion =
-  | {
-      kind: 'account'
-      key: string
-      name: string
-      detail: string
-      links: readonly TeamShareLinkSource[]
-    }
-  | { kind: 'slack' | 'github'; key: string; name: string; detail?: string }
-  | { kind: 'invite'; key: string; email: string }
+/** What the Add field offers: an invite for a typed email; the host links it to their Orca account. */
+export type TeamShareSuggestion = { kind: 'invite'; key: string; email: string }
 
 export type TeamShareOwner = {
   name: string
   email: string
-  links: readonly TeamShareLinkSource[]
 }
 
 export function teamSharePersonName(person: TeamSharePerson): string {
-  switch (person.kind) {
-    case 'invite':
-      return person.email
-    case 'github':
-      return person.login
-    case 'account':
-    case 'slack':
-      return person.name
-  }
+  return person.kind === 'invite' ? person.email : person.name
 }
 
 /** The bot's share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
@@ -83,7 +45,6 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
           key: share.shareId,
           name: share.name ?? share.email,
           email: share.email,
-          links: [],
           answer:
             share.declinedAt !== undefined
               ? 'declined'

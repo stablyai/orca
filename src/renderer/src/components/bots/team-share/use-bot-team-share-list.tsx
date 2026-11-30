@@ -1,8 +1,9 @@
 // The one owner of an agent's people list, for the Share dialog and Settings › Sharing alike: picks
 // wait as chips until Share adds them through its host, which emails each invite as its signed-in
-// account (the owner row); removes and re-sends too. Slack- and GitHub-only people come from, and are
-// edited through, each connector's Who can ask.
-import { useState } from 'react'
+// account (the owner row); removes and re-sends too. Only Orca people: Slack and GitHub people are
+// each connector's Who can ask. Every share asks Give access first, here, whoever draws the list.
+import { useRef, useState } from 'react'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
@@ -11,22 +12,15 @@ import { botErrorMessage } from '../bot-presentation'
 import {
   teamSharePeople,
   teamShareSuggestions,
+  teamSharePersonName,
   type TeamShareOwner,
   type TeamSharePerson,
   type TeamShareSuggestion
 } from './bot-team-share-people'
-import {
-  TeamShareConnectorPeople,
-  useTeamShareConnectors,
-  teamShareConnectorMembers,
-  type TeamShareFoundByConnector
-} from './BotTeamShareConnectorPeople'
-import { addBotTeamShare, removeBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
-import {
-  shareStagedPeople,
-  type StagedPerson,
-  type TeamShareConnectorAdds
-} from './share-staged-people'
+import { addBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
+import { stagedName } from './BotTeamShareStagedChip'
+import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
+import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
 export type BotTeamShareList = {
   /** The account the agent's host is signed in as; null while it isn't. */
@@ -34,110 +28,145 @@ export type BotTeamShareList = {
   people: readonly TeamSharePerson[]
   query: string
   onQueryChange: (query: string) => void
-  /** What the field found for `query`; null while it is empty or still searching. */
+  /** What the field found for `query`; null while it is empty. */
   suggestions: readonly TeamShareSuggestion[] | null
   /** Picked in the field, not saved until Share. */
   staged: readonly TeamShareSuggestion[]
   onStage: (suggestion: TeamShareSuggestion) => void
   onUnstage: (suggestion: TeamShareSuggestion) => void
-  onShare: () => void
+  /** Asks Give access, then saves the picks; true once added, false (picks kept) if declined or failed. */
+  onShare: () => Promise<boolean>
+  /** Give access in place (`asksInPlace`), for whom; it stays up until the grant settles. */
+  giveAsk: readonly string[] | null
+  answerGive: (give: boolean) => void
   /** Share is saving; its buttons wait until it settles. */
   sharing: boolean
   onCancelStaged: () => void
+  /** Asks in the app's confirm unless skipped, then removes. */
   onRemove: (person: TeamSharePerson) => void
+  removal: TeammateAccessRemoval
   onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
   /** A declined person, asked again under a new share id. */
-  onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
-  /** Slack- and GitHub-only people from Who can ask, drawn after `people`; they also feed the search. */
-  connectorRows: React.ReactNode
-  /** Someone besides the owner has access or an invite: an account, an invite or a connector member. */
+  onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
+  /** Someone besides the owner has access or an invite. */
   othersListed: boolean
 }
 
-export function useBotTeamShareList(bot: Bot): BotTeamShareList {
+export function useBotTeamShareList(
+  bot: Bot,
+  {
+    asksInPlace = false
+  }: {
+    /** The caller draws Give access itself from `giveAsk`; else it opens in the app's confirm. */
+    asksInPlace?: boolean
+  } = {}
+): BotTeamShareList {
   const t = useTranslate()
+  const confirm = useConfirmationDialog()
+  const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
+  const answerRef = useRef<((give: boolean) => void) | null>(null)
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<TeamShareFoundByConnector>({})
-  const [staged, setStaged] = useState<StagedPerson[]>([])
-  const [adds] = useState<TeamShareConnectorAdds>(() => new Map())
-  // While Share saves, its confirmations sit on top; the picks stay until it settles.
+  const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
   const [sharing, setSharing] = useState(false)
-  const connectors = useTeamShareConnectors(bot)
   const account = useBotHostOrcaAccount(bot.hostId)
+  const removal = useRemoveTeammateAccess(bot)
   const owner =
     account?.state === 'signed-in' && account.email
-      ? { name: account.displayName ?? account.email, email: account.email, links: [] }
+      ? { name: account.displayName ?? account.email, email: account.email }
       : null
   const failed = (error: unknown) => toast.error(botErrorMessage(error))
-  const invite = teamShareSuggestions(query, bot.shares)
-  const searches = Object.values(found)
-  const typed = query.trim()
-  // Only what was found for this very query; a connector yet to answer it (just typed) still searches.
-  const fromConnectors = searches.flatMap((search) =>
-    search.status === 'ready' && search.query === typed ? search.suggestions : []
-  )
-  const stillSearching = searches.some(
-    (search) => search.status !== 'off' && !(search.status === 'ready' && search.query === typed)
-  )
-  const offered = invite === null ? null : [...invite, ...fromConnectors]
-  // Nothing shows while a connector still searches and nobody is found yet, so No match never flashes.
-  const stagedKeys = new Set(staged.map((entry) => entry.suggestion.key))
-  const unpicked = offered?.filter((suggestion) => !stagedKeys.has(suggestion.key)) ?? null
-  const suggestions: TeamShareSuggestion[] | null =
-    unpicked !== null && unpicked.length === 0 && stillSearching ? null : unpicked
-  const stage = (suggestion: TeamShareSuggestion): void => {
-    setQuery('')
-    if (suggestion.kind === 'invite') {
-      setStaged((current) => [...current, { suggestion }])
-      return
+  const stagedKeys = new Set(staged.map((suggestion) => suggestion.key))
+  const suggestions =
+    teamShareSuggestions(query, bot.shares)?.filter(
+      (suggestion) => !stagedKeys.has(suggestion.key)
+    ) ?? null
+  const askGive = (names: readonly string[]): Promise<boolean> => {
+    if (asksInPlace) {
+      return new Promise((resolve) => {
+        answerRef.current = resolve
+        setGiveAsk(names)
+      })
     }
-    for (const [key, search] of Object.entries(found)) {
-      const member = search.status === 'ready' ? search.member(suggestion.key) : undefined
-      if (member) {
-        setStaged((current) => [...current, { suggestion, connector: { key, member } }])
-        return
-      }
-    }
+    return confirm({
+      surface: 'security',
+      ...giveAccessWords(t, bot.name, names),
+      media: <GiveAccessTile />,
+      details: <GiveAccessFacts t={t} agent={bot.name} />,
+      confirmVariant: 'destructive'
+    })
   }
-  // Only those saved leave the field; a declined or failed one stays picked to try again.
-  const share = async (): Promise<void> => {
+  // Every grant, a first share or Share again, asks Give access, then saves. In place, the ask stays
+  // up (busy) until the save settles, so the dialog closes straight from it.
+  const grant = async (
+    names: readonly string[],
+    save: () => Promise<unknown>
+  ): Promise<boolean> => {
+    if (!(await askGive(names))) {
+      return false
+    }
     setSharing(true)
-    const saved = await shareStagedPeople(
-      staged,
-      (emails) =>
-        addBotTeamShare(bot, emails).then(
-          () => true,
-          (error: unknown) => {
-            failed(error)
-            return false
-          }
-        ),
-      adds
+    const saved = await save().then(
+      () => true,
+      (error: unknown) => {
+        failed(error)
+        return false
+      }
     )
-    setStaged((current) => current.filter((entry) => !saved.has(entry.suggestion.key)))
     setSharing(false)
+    setGiveAsk(null)
+    return saved
+  }
+  const share = async (): Promise<boolean> => {
+    // Only these leave the field once saved; a pick added meanwhile stays.
+    const sent = staged
+    if (sent.length === 0) {
+      return false
+    }
+    const saved = await grant(sent.map(stagedName), () =>
+      addBotTeamShare(
+        bot,
+        sent.map((suggestion) => suggestion.email)
+      )
+    )
+    if (saved) {
+      setStaged((current) => current.filter((entry) => !sent.includes(entry)))
+    }
+    return saved
   }
   const people = teamSharePeople(bot.shares)
   return {
     owner,
     people,
-    othersListed:
-      people.length > 0 ||
-      connectors.some((entry) => teamShareConnectorMembers(bot, entry).length > 0),
+    othersListed: people.length > 0,
     query,
     onQueryChange: setQuery,
     suggestions,
-    staged: staged.map((entry) => entry.suggestion),
-    onStage: stage,
+    staged,
+    onStage: (suggestion) => {
+      setQuery('')
+      setStaged((current) => [...current, suggestion])
+    },
     onUnstage: (suggestion) =>
-      setStaged((current) => current.filter((entry) => entry.suggestion.key !== suggestion.key)),
+      setStaged((current) => current.filter((entry) => entry.key !== suggestion.key)),
     sharing,
-    onShare: () => void share(),
+    onShare: share,
+    giveAsk,
+    answerGive: (give) => {
+      if (give) {
+        setSharing(true)
+      } else {
+        setGiveAsk(null)
+      }
+      answerRef.current?.(give)
+      answerRef.current = null
+    },
     onCancelStaged: () => {
       setStaged([])
       setQuery('')
     },
-    onRemove: (person) => void removeBotTeamShare(bot, person.key).catch(failed),
+    onRemove: (person) =>
+      void removal.confirmAndRemove({ shareId: person.key, name: teamSharePersonName(person) }),
+    removal,
     onResend: (person) =>
       void resendBotTeamShare(bot, person.key)
         .then(({ emailed }) => {
@@ -146,16 +175,8 @@ export function useBotTeamShareList(bot: Bot): BotTeamShareList {
           }
         })
         .catch(failed),
-    onShareAgain: (person) => void resendBotTeamShare(bot, person.key).catch(failed),
-    connectorRows: connectors.map((entry) => (
-      <TeamShareConnectorPeople
-        key={entry.key}
-        bot={bot}
-        entry={entry}
-        query={query}
-        report={setFound}
-        adds={adds}
-      />
-    ))
+    // A declined person is asked again under a new share id: a new grant once they accept.
+    onShareAgain: (person) =>
+      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
   }
 }

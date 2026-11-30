@@ -1983,7 +1983,9 @@
       "soulStats": "{{lines}} satır · {{words}} sözcük",
       "soulDoubleClickHint": "Düzenlemek için çift tıklayın",
       "soulEmpty": "Henüz talimat yok. Yazmak için çift tıklayın veya Düzenle’yi seçin.",
-      "teamDisabled": "Botlar ekibiniz tarafından kapatıldı."
+      "teamDisabled": "Botlar ekibiniz tarafından kapatıldı.",
+      "askRemoveAccess": "Erişimi kaldırmadan önce sor",
+      "askRemoveAccessDescription": "Bir botu paylaştığınız biri erişimini kaybetmeden önce onay iste."
     },
     "automaticUpdates": {
       "title": "Otomatik güncellemeler",
@@ -26367,12 +26369,16 @@
       "orca": "Orca",
       "agents": "Ajanlar",
       "otherTerminals": "Diğer terminaller",
-      "privateBytes": "Orca, ajanlar ve terminaller için ayrılmış bellek"
+      "privateBytes": "Orca, ajanlar ve terminaller için ayrılmış bellek",
+      "teammates": "Takım arkadaşları"
     },
     "chatRow": {
       "tooltip": "{{agent}} sohbeti (altında çalışan işlemler dahil)"
     },
-    "sharedAgentProcesses": "Paylaşılan ajan işlemleri"
+    "sharedAgentProcesses": "Paylaşılan ajan işlemleri",
+    "sharedWithTeammates": "Takım arkadaşlarıyla paylaşılan",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "{{name}} adlı kişinin terminalini zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz."
   },
   "browserExtensions": {
     "permission": {
@@ -29320,15 +29326,10 @@
         "invitedYou": "{{owner}} sizi davet etti",
         "view": "Daveti gör",
         "sharedWithYou": "{{owner}} sizinle paylaştı",
-        "runsOn": "{{owner}} adlı kişinin ajanı. {{owner}} adlı kişinin bilgisayarında çalışır.",
-        "chatFrom": "Onunla Orca’nızdan ve telefonunuzdan sohbet edersiniz.",
-        "ownChats": "Yalnızca kendi sohbetlerinizi görürsünüz.",
-        "ownerSees": "{{owner}}, onunla yaptığınız sohbetleri görebilir.",
-        "actsAs": "{{owner}} adlı kişinin bilgisayarında, {{owner}} adlı kişinin hesaplarıyla işlem yapabilir.",
-        "pauses": "{{owner}} adlı kişinin bilgisayarı kapalıyken duraklar.",
-        "messagesWait": "Mesajlar o dönene kadar bekler.",
-        "leave": "İstediğiniz zaman ayrılabilirsiniz.",
-        "uses": "Kullanır"
+        "uses": "Kullanır",
+        "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
+        "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "pausesThere": "O bilgisayar kapalıyken duraklar."
       },
       "none": "Yok",
       "noPurpose": "Henüz amaç belirtilmedi",
@@ -30835,7 +30836,6 @@
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",
-      "teammatesFoot": "{{host}} üzerinde senin hesaplarınla çalışır. Onların sohbetlerini görebilirsin; her ekip arkadaşı yalnızca kendi sohbetlerini görür.",
       "add": "Ekle",
       "copyLink": "Kopya bağlantısı",
       "createCopyLink": "Kopya bağlantısı oluştur",

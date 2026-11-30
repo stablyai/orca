@@ -2,8 +2,14 @@ import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { mascotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { TeamShareOwner, TeamSharePerson, TeamShareSuggestion } from './bot-team-share-people'
+import {
+  teamShareSuggestions,
+  type TeamShareOwner,
+  type TeamSharePerson,
+  type TeamShareSuggestion
+} from './bot-team-share-people'
 import { BotTeamShareDialog } from './BotTeamShareDialog'
+import type { TeammateAccessRemoval } from './use-remove-teammate-access'
 
 const BOT: Bot = {
   id: 'ivy',
@@ -24,54 +30,21 @@ const BOT: Bot = {
   updatedAt: 1
 }
 
-const OWNER: TeamShareOwner = {
-  name: 'Jinwoo Hong',
-  email: 'jinwoo@stably.ai',
-  links: ['slack', 'github', 'linear']
-}
+const OWNER: TeamShareOwner = { name: 'Jinwoo Hong', email: 'jinwoo@stably.ai' }
 
 const PEOPLE = {
-  alice: {
-    kind: 'account',
-    key: 'alice',
-    name: 'Alice Chen',
-    email: 'alice@stably.ai',
-    links: ['slack', 'github', 'linear']
-  },
-  bo: { kind: 'account', key: 'bo', name: 'Bo Park', email: 'bo@stably.ai', links: ['github'] },
-  sam: { kind: 'slack', key: 'sam', name: 'Sam Ruiz', handle: '@sam', workspace: 'Stably' },
-  octo: { kind: 'github', key: 'octo', login: 'octo-dev', place: 'stablyai', linkedAccounts: 2 },
-  tom: { kind: 'github', key: 'tom', login: 'tom-okafor', place: 'stablyai' },
+  alice: { kind: 'account', key: 'alice', name: 'Alice Chen', email: 'alice@stably.ai' },
+  bo: { kind: 'account', key: 'bo', name: 'Bo Park', email: 'bo@stably.ai' },
   dana: { kind: 'invite', key: 'dana', email: 'dana@acme.co' },
-  danaJoined: { kind: 'account', key: 'dana', name: 'Dana Wu', email: 'dana@acme.co', links: [] },
-  mei: {
-    kind: 'account',
-    key: 'mei',
-    name: 'Mei Tanaka',
-    email: 'mei@stably.ai',
-    links: ['slack']
-  },
-  raj: {
-    kind: 'account',
-    key: 'raj',
-    name: 'Raj Patel',
-    email: 'raj@stably.ai',
-    links: ['slack', 'github']
-  },
-  lena: {
-    kind: 'account',
-    key: 'lena',
-    name: 'Lena Fischer',
-    email: 'lena@stably.ai',
-    links: ['linear']
-  },
-  ana: { kind: 'slack', key: 'ana', name: 'Ana Ruiz', handle: '@ana', workspace: 'Stably' },
+  danaJoined: { kind: 'account', key: 'dana', name: 'Dana Wu', email: 'dana@acme.co' },
+  mei: { kind: 'account', key: 'mei', name: 'Mei Tanaka', email: 'mei@stably.ai' },
+  raj: { kind: 'account', key: 'raj', name: 'Raj Patel', email: 'raj@stably.ai' },
+  lena: { kind: 'account', key: 'lena', name: 'Lena Fischer', email: 'lena@stably.ai' },
   boWaiting: {
     kind: 'account',
     key: 'bo',
     name: 'Bo Park',
     email: 'bo@stably.ai',
-    links: [],
     answer: 'pending'
   },
   eli: {
@@ -79,46 +52,23 @@ const PEOPLE = {
     key: 'eli',
     name: 'Eli Ross',
     email: 'eli@stably.ai',
-    links: [],
     answer: 'declined'
   }
 } satisfies Record<string, TeamSharePerson>
 
 type PersonKey = keyof typeof PEOPLE
 
-const FOUND: Record<string, readonly TeamShareSuggestion[]> = {
-  '@alice': [
-    {
-      kind: 'account',
-      key: 'alice',
-      name: 'Alice Chen',
-      detail: 'alice@stably.ai · @alice on Slack',
-      links: ['slack', 'github', 'linear']
-    },
-    { kind: 'slack', key: 'alicia', name: 'Alicia Gómez', detail: '@alicia' }
-  ],
-  alex: [
-    { kind: 'account', key: 'alex', name: 'Alex Kim', detail: '@alex on Slack', links: ['slack'] },
-    { kind: 'slack', key: 'alexis', name: 'Alexis Moreau', detail: '@alexis' },
-    { kind: 'github', key: 'alex-dev', name: 'alex-dev' },
-    { kind: 'invite', key: 'invite', email: 'alex@stably.ai' }
-  ],
-  'dana@acme.co': [{ kind: 'invite', key: 'invite', email: 'dana@acme.co' }],
-  '@alcie': [],
-  sam: Array.from({ length: 14 }, (_, index) => ({
-    kind: 'slack' as const,
-    key: `sam-${index}`,
-    name: `Sam ${String.fromCharCode(65 + index)}.`,
-    detail: `@sam${index + 1}`
-  }))
-}
+const invite = (email: string): TeamShareSuggestion => ({ kind: 'invite', key: email, email })
 
-const STAGED: Record<string, TeamShareSuggestion> = {
-  dana: { kind: 'invite', key: 'dana@acme.co', email: 'dana@acme.co' },
-  alicia: { kind: 'slack', key: 'alicia', name: 'Alicia Gómez', detail: 'Stably' }
-}
+const STAGED = {
+  priya: invite('priya@stably.ai'),
+  dana: invite('dana@acme.co'),
+  sam: invite('sam@stably.ai')
+} satisfies Record<string, TeamShareSuggestion>
 
-const NONE_STAGED: readonly (keyof typeof STAGED)[] = []
+type StagedKey = keyof typeof STAGED
+
+const NONE_STAGED: readonly StagedKey[] = []
 
 function Scene({
   people: initial,
@@ -127,13 +77,29 @@ function Scene({
 }: {
   people: readonly PersonKey[]
   query?: string
-  staged?: readonly (keyof typeof STAGED)[]
+  staged?: readonly StagedKey[]
 }): React.JSX.Element {
   const [people, setPeople] = useState<TeamSharePerson[]>(initial.map((key) => PEOPLE[key]))
   const [query, setQuery] = useState(initialQuery)
   const [staged, setStaged] = useState<TeamShareSuggestion[]>(
     initialStaged.map((key) => STAGED[key])
   )
+  const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
+  const [answer, setAnswer] = useState<((give: boolean) => void) | null>(null)
+  const drop = (key: string) => setPeople((current) => current.filter((entry) => entry.key !== key))
+  const removal: TeammateAccessRemoval = {
+    copy: (person) => ({
+      title: `Remove ${person.name}’s access?`,
+      description: `${person.name.split(' ')[0]} loses access to ${BOT.name} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.`,
+      confirmLabel: 'Remove access'
+    }),
+    asks: () => true,
+    remove: async (person) => {
+      drop(person.shareId)
+      return true
+    },
+    confirmAndRemove: async () => false
+  }
   return (
     <div className="min-h-[640px]">
       <BotTeamShareDialog
@@ -144,7 +110,7 @@ function Scene({
         othersListed={people.length > 0}
         query={query}
         onQueryChange={setQuery}
-        suggestions={query.trim() === '' ? null : (FOUND[query.trim()] ?? [])}
+        suggestions={teamShareSuggestions(query, [])}
         staged={staged}
         onStage={(suggestion) => {
           setQuery('')
@@ -153,30 +119,52 @@ function Scene({
         onUnstage={(suggestion) =>
           setStaged(staged.filter((entry) => entry.key !== suggestion.key))
         }
-        onShare={() => {
+        onShare={async () => {
+          const give = await new Promise<boolean>((resolve) => {
+            setAnswer(() => resolve)
+            setGiveAsk(staged.map((entry) => entry.email))
+          })
+          if (!give) {
+            return false
+          }
           setPeople([
             ...people,
-            ...staged.map((entry): TeamSharePerson =>
-              entry.kind === 'invite'
-                ? { kind: 'invite', key: entry.key, email: entry.email }
-                : { kind: 'slack', key: entry.key, name: entry.name, workspace: 'Stably' }
-            )
+            ...staged.map((entry): TeamSharePerson => ({
+              kind: 'invite',
+              key: entry.key,
+              email: entry.email
+            }))
           ])
           setStaged([])
+          return true
+        }}
+        giveAsk={giveAsk}
+        answerGive={(give) => {
+          setGiveAsk(null)
+          answer?.(give)
         }}
         onCancelStaged={() => setStaged([])}
-        onRemove={(person) => setPeople(people.filter((entry) => entry.key !== person.key))}
+        onRemove={(person) => drop(person.key)}
+        removal={removal}
         onResend={() => {}}
-        onShareAgain={() => {}}
+        onShareAgain={async () => false}
         onClose={() => {}}
+        onShared={() => {}}
       />
     </div>
   )
 }
 
+const click = (selector: string) => () =>
+  document.querySelector<HTMLButtonElement>(selector)?.click()
+const clickText = (text: string) => () =>
+  [...document.querySelectorAll<HTMLButtonElement>('button')]
+    .find((button) => button.textContent === text)
+    ?.click()
+
 function scene(
   people: readonly PersonKey[],
-  opts: { query?: string; staged?: readonly (keyof typeof STAGED)[]; interact?: () => void } = {}
+  opts: { query?: string; staged?: readonly StagedKey[]; interact?: () => void } = {}
 ) {
   return defineFixture({
     width: 760,
@@ -185,29 +173,37 @@ function scene(
   })
 }
 
-/** One list: Orca accounts with the accounts they linked, a Slack-only person, a shared GitHub login. */
-export const people = scene(['alice', 'bo', 'sam', 'octo'])
-
-/** Typing a Slack name: Alice's Orca account comes first, then a Slack-only match. */
-export const typing = scene(['bo', 'sam'], { query: '@alice' })
-
-/** Every kind of result in one field. */
-export const mixed = scene(['alice', 'bo'], { query: 'alex' })
+/** Orca people only: the owner, accounts with access, and an invite not in yet. */
+export const people = scene(['alice', 'bo', 'dana'])
 
 /** A typed email offers an invite. */
-export const inviteEmail = scene(['alice', 'bo'], { query: 'dana@acme.co' })
-
-/** Nothing matches the name, so nothing can be added. */
-export const noMatch = scene(['alice', 'bo', 'sam'], { query: '@alcie' })
+export const inviteEmail = scene(['alice', 'bo'], { query: 'priya@stably.ai' })
 
 /** Picked people wait in the field as chips; nothing is saved until Share. */
-export const staged = scene(['alice', 'bo'], { staged: ['dana', 'alicia'] })
+export const staged = scene(['alice', 'bo'], { staged: ['priya'] })
+
+/** Share turns the same dialog into its confirm, in place. */
+export const giveAccess = scene(['alice', 'bo'], {
+  staged: ['priya'],
+  interact: clickText('Share')
+})
+
+/** Several picks confirm once: the title counts them, the line under it names two and the rest. */
+export const giveAccessSeveral = scene(['alice', 'bo'], {
+  staged: ['priya', 'dana', 'sam'],
+  interact: clickText('Share')
+})
 
 /** After Share: the invite is greyed out as Invited until they accept. */
-export const invited = scene(['alice', 'bo', 'sam', 'dana'])
+export const invited = scene(['alice', 'bo', 'dana'])
 
 /** The invite resolved: Dana has access as her Orca account. */
 export const hasAccess = scene(['alice', 'bo', 'danaJoined'])
+
+/** × on a person turns the dialog into the remove confirm, in place. */
+export const removeConfirm = scene(['alice', 'bo', 'dana'], {
+  interact: click('button[aria-label="Remove Alice Chen"]')
+})
 
 /** A pending invite's menu: Resend invite and Remove. */
 export const inviteMenu = scene(['alice', 'bo', 'dana'], {
@@ -239,14 +235,4 @@ export const declinedMenu = scene(['alice', 'boWaiting', 'dana', 'eli'], {
 export const onlyYou = scene([])
 
 /** A long list scrolls; the Add field and the footer stay put. */
-export const many = scene(['alice', 'bo', 'sam', 'octo', 'mei', 'raj', 'lena', 'tom', 'ana'])
-
-/** Many matches scroll; Up wraps to the last one and the list follows it, focus kept in the field. */
-export const manySuggestions = scene(['alice', 'bo'], {
-  query: 'sam',
-  interact: () => {
-    document
-      .querySelector<HTMLInputElement>('input[role="combobox"]')
-      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
-  }
-})
+export const many = scene(['alice', 'bo', 'dana', 'mei', 'raj', 'lena', 'eli'])

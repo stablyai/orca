@@ -131,10 +131,12 @@ export function renderSessionsOnlyErrorBanner(t: Translate = translate): React.J
 const OWNER_SWATCH_CLS = {
   orca: 'bg-chart-2 dark:bg-chart-1',
   agents: 'bg-chart-5 dark:bg-chart-2',
-  yourProcesses: 'bg-foreground/45'
+  yourProcesses: 'bg-foreground/45',
+  teammates: 'bg-fuchsia-500 dark:bg-fuchsia-400'
 } as const
 
 const OWNERS = ['orca', 'agents', 'yourProcesses'] as const
+const OWNERS_WITH_TEAMMATES = [...OWNERS, 'teammates'] as const
 
 function OwnerSwatch({ owner }: { owner: ResourceOwnerKey }): React.JSX.Element {
   return (
@@ -147,12 +149,14 @@ function OwnerSwatch({ owner }: { owner: ResourceOwnerKey }): React.JSX.Element 
 
 /** Each owner's share of their combined memory; shared pages make host-based shares unreliable. */
 function barWidths(split: ResourceOwnerSplit): Record<ResourceOwnerKey, number> {
-  const tracked = split.orca.memory + split.agents.memory + split.yourProcesses.memory
+  const teammates = split.teammates?.memory ?? 0
+  const tracked = split.orca.memory + split.agents.memory + split.yourProcesses.memory + teammates
   const pct = (bytes: number): number => (tracked > 0 ? (bytes / tracked) * 100 : 0)
   return {
     orca: pct(split.orca.memory),
     agents: pct(split.agents.memory),
-    yourProcesses: pct(split.yourProcesses.memory)
+    yourProcesses: pct(split.yourProcesses.memory),
+    teammates: pct(teammates)
   }
 }
 
@@ -172,6 +176,7 @@ export function renderResourceUsageSummary(
 ): React.JSX.Element {
   const labels = resourceOwnerLabels(t)
   const widths = barWidths(ownerSplit)
+  const owners = ownerSplit.teammates ? OWNERS_WITH_TEAMMATES : OWNERS
   const privateLabel = t(
     'resourceManager.owner.privateBytes',
     'Committed by Orca, agents and terminals'
@@ -179,14 +184,14 @@ export function renderResourceUsageSummary(
   return (
     <div className="shrink-0 border-b border-border px-3 pt-2 pb-1.5 text-xs tabular-nums">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        {OWNERS.map((owner) => (
+        {owners.map((owner) => (
           <span key={owner} className="inline-flex items-baseline gap-1 whitespace-nowrap">
             <span className="self-center">
               <OwnerSwatch owner={owner} />
             </span>
             <span className="text-muted-foreground">{labels[owner]}</span>
             <span className="font-medium text-foreground">
-              {formatMemory(ownerSplit[owner].memory)}
+              {formatMemory(ownerSplit[owner]?.memory ?? 0)}
             </span>
           </span>
         ))}
@@ -195,7 +200,7 @@ export function renderResourceUsageSummary(
         className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-foreground/[0.06]"
         aria-hidden
       >
-        {OWNERS.map((owner) => (
+        {owners.map((owner) => (
           <span
             key={owner}
             className={cn('h-full', OWNER_SWATCH_CLS[owner])}

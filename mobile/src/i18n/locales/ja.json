@@ -6190,14 +6190,9 @@
         "invitedYou": "{{owner}} さんから招待されました",
         "view": "招待を表示",
         "sharedWithYou": "{{owner}} さんがあなたと共有しました",
-        "runsOn": "{{owner}} さんの Agent です。{{owner}} さんのコンピュータで動作します。",
-        "chatFrom": "あなたの Orca とスマートフォンからチャットできます。",
-        "ownChats": "表示されるのは自分のチャットだけです。",
-        "ownerSees": "{{owner}} さんはあなたのこの Agent とのチャットを見られます。",
-        "actsAs": "{{owner}} さんのコンピュータ上で、{{owner}} さんのアカウントを使って操作できます。",
-        "pauses": "{{owner}} さんのコンピュータがオフの間は一時停止します。",
-        "messagesWait": "メッセージは再開まで待機します。",
-        "leave": "いつでも退出できます。",
+        "ownWorkspace": "{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持ち、{{owner}} さんのアカウントを使います。",
+        "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
+        "pausesThere": "そのコンピュータがオフの間は一時停止します。",
         "uses": "使用サービス"
       },
       "original": {
