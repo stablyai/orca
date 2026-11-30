@@ -9,7 +9,7 @@ import { recordWorkerResumeSession } from '../dispatch-context/worker-follow-up-
 import { claimWorkerRestartResume, rebindRestartedWorkerTerminal } from './worker-restart-resume'
 import { settleRestartCutWorkerStart } from './restart-cut-worker-start'
 import {
-  recordCreatedExclusiveWorkspace,
+  recordCreatedWorkspace,
   reserveRemoteAttachmentWorkspace
 } from './worker-workspace-exclusivity'
 
@@ -251,7 +251,7 @@ describe('exclusive workspace admission', () => {
     expect(start(db, { runId: one, exclusive: true }).worker.state).toBe('starting')
   })
 
-  it('holds a workspace an exclusive start creates from the moment its id is published', () => {
+  it('holds a workspace a start creates from the moment its id is published', () => {
     const db = open()
     const one = run(db, 'one')
     const two = run(db, 'two')
@@ -261,11 +261,12 @@ describe('exclusive workspace admission', () => {
       taskSpec: 'make a workspace',
       taskRunId: one,
       startOptions: { worktree: 'new-top-level', resolvedWorktreeId: null },
-      workspaceAdmission: { exclusive: true },
+      workspaceAdmission: { exclusive: false },
       runtimeEpoch: 'runtime-1'
     })
-    recordCreatedExclusiveWorkspace(db, creating.dispatch.id, B)
-    expect(refusal(() => start(db, { runId: two, worktreeId: B }))).toMatchObject({
+    recordCreatedWorkspace(db, creating.dispatch.id, B)
+    // A shared start is seen too: an exclusive one may not join it.
+    expect(refusal(() => start(db, { runId: two, worktreeId: B, exclusive: true }))).toMatchObject({
       code: 'workspace_reserved',
       data: { dispatchId: creating.dispatch.id }
     })

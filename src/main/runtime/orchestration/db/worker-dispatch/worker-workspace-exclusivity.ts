@@ -108,8 +108,8 @@ export function storedStartOptions(startOptions: unknown, exclusive: boolean): s
   return JSON.stringify({ ...base, exclusiveWorkspace: true })
 }
 
-/** An exclusive start that made its workspace holds it once the id is published, before provisioning. */
-export function recordCreatedExclusiveWorkspace(
+/** A start that made its workspace holds it once the id is published, before provisioning. */
+export function recordCreatedWorkspace(
   db: OrchestrationDb,
   dispatchId: string,
   worktreeId: string
@@ -118,8 +118,7 @@ export function recordCreatedExclusiveWorkspace(
     .prepare(
       `UPDATE worker_dispatches
           SET start_options = json_set(start_options, '$.resolvedWorktreeId', ?)
-        WHERE dispatch_id = ? AND worktree_id IS NULL AND json_valid(start_options)
-          AND json_extract(start_options, '$.exclusiveWorkspace') = 1`
+        WHERE dispatch_id = ? AND worktree_id IS NULL AND json_valid(start_options)`
     )
     .run(worktreeId, dispatchId)
 }
