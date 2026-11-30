@@ -48,3 +48,21 @@ hands → probe once more → `rename` in one syscall → verify we kept it.
 **Residual risk.** The final probe and the `rename` are two syscalls, and POSIX has no
 rename-if-target-is-inode-X. The harm is separately unreachable: a daemon never creates a session
 on an endpoint it no longer holds (`daemon-server.ts`), and it drains rather than serving on.
+
+## Protocol Version: Bump Only to Break the Wire
+
+Every `PROTOCOL_VERSION` gets its own socket, so each bump leaves the previous daemon running
+until its last terminal and chat agent end. For users who keep terminals open, that is days or
+weeks, so bumps on a frequent release train pile up old daemons.
+
+- **Never bump to ship daemon code.** New daemon behavior reaches users when the running daemon
+  has no terminals left and is replaced (`daemon-replacement-preflight.ts`). Live terminals keep the
+  code they started with, as they always have.
+- **Additions are hello capabilities.** A new request type, or a new field an older daemon would
+  mishandle, gets an entry in `DAEMON_CAPABILITIES` (`protocol/daemon-capabilities.ts`). The app
+  sends it only when `DaemonClient.supportsCapability` says so. A new request type fails typecheck
+  until it names its capability.
+- **Old apps still drive new daemons.** A downgraded app speaks the same protocol to a newer
+  daemon. Keep every shipped request and field meaning what it meant, and add fields as optional.
+- **Bump only for a change an older client or daemon cannot survive.** Examples: removing or
+  redefining a request, or changing the hello or the framing incompatibly.
