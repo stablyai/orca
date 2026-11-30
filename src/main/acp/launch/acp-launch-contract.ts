@@ -100,6 +100,8 @@ export type AcpLaunchSpec = {
     fullAccessAtLaunch?: true
     /** The modes govern only some requests; under full access Orca answers the rest itself. */
     fullAccessAnswersRequests?: true
+    /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
+    reopenReportsEnforcedMode?: true
   }
   /** Enables /compact as a prompt command. */
   compaction?: true

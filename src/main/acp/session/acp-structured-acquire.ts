@@ -27,14 +27,18 @@ import {
 } from '../launch/acp-structured-launch-preparation'
 import { acpProcessEnvironment } from '../launch/acp-structured-launch-resolution'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
-import { SharedToolProcessSession } from '../../runtime/agent-session/environment/shared-tool-process-callers'
+import { acpSharedToolLaunch } from './acp-shared-tool-launch'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { acpRunRequests, acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
 import { withAcpUrlElicitation } from '../requests/acp-url-elicitation'
 import { AcpLoadHistory } from '../history/acp-history-replay'
 import { asReattachHistory } from '../history/acp-reattach-history'
-import { reportsAcpOptions, routeAcpSessionEvent } from '../timeline/acp-session-event-routing'
+import {
+  reportAcpReadySessionUpdate,
+  routeAcpSessionEvent
+} from '../timeline/acp-session-event-routing'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -49,10 +53,12 @@ export async function acquireAcpStructuredSession(input: {
   onExit: (session: childState.AcpStructuredChild | null) => void
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
   onConnectionLost: (session: childState.AcpStructuredChild | null, error: Error) => void
+  poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
   onSettled: AcpStructuredTurnsDeps['settle']
   forceClose: (sessionId: string, reason: string) => void
   /** Like `forceClose`, and its running turn ends interrupted at once. */
   interrupt: (sessionId: string, reason: string) => void
+  recycleAfterCancelTimeout: (sessionId: string, reason: string) => void
 }): Promise<{
   acquisition: AgentSessionAcquisition
   session: childState.AcpStructuredChild
@@ -100,10 +106,11 @@ export async function acquireAcpStructuredSession(input: {
   }
   // Keep the last abort check and spawn synchronous when no temp directory is needed.
   const connect = await acpLaunchConnect(deps, launch, closedBeforeSpawn)
-  let sharedTools: SharedToolProcessSession | null = null
   const { command, args, cwd } = launch
   const processLaunch = { command, args, cwd, ...acpProcessEnvironment(launch) }
-  const relayed = await launchRelayedAcpAgent(input, launch, processLaunch)
+  const shared = acpSharedToolLaunch(launch, { sessionId })
+  const relayed = await shared.relay((kept) => launchRelayedAcpAgent(input, kept, processLaunch))
+  const sharedTools = shared.take(relayed?.reattached === true)
   const launchPermission = await keptAcpLaunchPermission(spec, relayed, launch, run)
   // Cancellation owns no connection yet: the relayed agent goes as a tracked one would.
   if (relayed && input.abandoned()) {
@@ -111,8 +118,8 @@ export async function acquireAcpStructuredSession(input: {
   }
   const fullAccess = launchPermission.permission === 'full-access'
   // The last wait before the synchronous spawn.
-  const spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
-  const connection = connect(processLaunch, {
+  const spawning = await shared.beforeSpawn(currentAcpLaunchAccount(launch, closedBeforeSpawn))
+  const connection = shared.connecting(connect)(processLaunch, {
     ...(relayed ? { relayed } : {}),
     clientInfo: acpClientInfo(spec),
     // Only a chat can show a URL request's card, so other connections never advertise it.
@@ -147,8 +154,6 @@ export async function acquireAcpStructuredSession(input: {
       input.onExit(session)
     }
   })
-  // Until the process exits, only its session's tools can name the chat.
-  sharedTools = SharedToolProcessSession.forLaunch(spec, launch.env, launch.version)
   if (!spec.permissionModeConfig) {
     options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
   }
@@ -171,20 +176,8 @@ export async function acquireAcpStructuredSession(input: {
           events?.publish()
         }
       }
-      if (
-        childState.isAcpReadySession(session) &&
-        !session.ended &&
-        event.kind === 'known' &&
-        reportsAcpOptions(event.notification.update)
-      ) {
-        deps.onEvent?.({
-          type: 'options-reported',
-          sessionId,
-          fence: acquire.fence,
-          acquisitionGeneration: generation,
-          reportedOptions: options.observedCurrent(launchPermission.permissionModes),
-          catalogListing: { models: options.read().models }
-        })
+      if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
+        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
       }
     })
   )
@@ -211,11 +204,8 @@ export async function acquireAcpStructuredSession(input: {
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),
       logger,
-      onInputAccepted: (clientMessageId) => {
-        if (childState.isAcpReadySession(session)) {
-          session.turns?.accept(clientMessageId)
-        }
-      },
+      onInputAccepted: (clientMessageId) =>
+        void (childState.isAcpReadySession(session) && session.turns.accept(clientMessageId)),
       onFailed: (reason) =>
         input.forceClose(
           sessionId,
@@ -238,9 +228,7 @@ export async function acquireAcpStructuredSession(input: {
     if (attaching) {
       lane.translator.beginLoad()
     }
-    for (const deliver of early.splice(0)) {
-      deliver()
-    }
+    early.splice(0).forEach((deliver) => deliver())
     return lane
   }
   await connection.spawned
@@ -265,7 +253,6 @@ export async function acquireAcpStructuredSession(input: {
     turns: null,
     options,
     prompts,
-    childStops: undefined,
     closeRequested: false,
     failureClose: null,
     journalClosed: null,
@@ -297,12 +284,15 @@ export async function acquireAcpStructuredSession(input: {
           }
         },
         onSettled: input.onSettled,
-        onSessionLost: (error) => input.onConnectionLost(child, error)
+        onSessionLost: (error) => input.onConnectionLost(child, error),
+        poisoned: input.poisoned,
+        onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
       })
         // Before the first turn, so no tool of this session runs without its identity.
         .then((opened) => sharedTools?.publishFor(opened) ?? opened)
         .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal)),
     dispose: () => {
+      disposeAcpPermissionMode(child)
       child.historyCatchUp?.abort()
       slot.lane?.dispose()
       early.length = 0

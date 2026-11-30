@@ -126,12 +126,15 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       : []),
     join(homePath, '.local', 'bin')
   ],
-  // agy has no full-access mode, so its launch flag grants it; plan approvals still reach the chat.
+  // agy has no full-access mode; its flag skips most checks and Orca answers the rest in full access.
   permissionModeConfig: {
     values: { ask: 'default', 'accept-edits': 'accept-edits', 'full-access': 'default' },
-    fullAccessAtLaunch: true
+    fullAccessAtLaunch: true,
+    fullAccessAnswersRequests: true
   },
   instructions: deliverAntigravityInstructions,
+  // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
+  compaction: true,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
   privateTempDirectory: true,

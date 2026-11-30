@@ -46,6 +46,8 @@ export type BotChatTreeDispatch = {
   serverEnvironmentId?: string
   /** The agent that server named for it. */
   agent?: string
+  /** The chat session its worker runs in, when one does. */
+  workerSessionId?: string
 }
 
 /** A row that is not a Dispatch of the bot's: a handed-over agent or a terminal-only automation run. */
@@ -292,6 +294,8 @@ export function buildBotChatTree(input: {
   placed: readonly BotChatTreePlaced[]
   /** The worker records read for `botChatTreeDispatchIds`. */
   workers: ReadonlyMap<string, OrchestrationSessionWorker>
+  /** Every Dispatch, `placed`'s hidden ones too, for which chat each workspace sits under. */
+  workspacePlaced?: readonly BotChatTreePlaced[]
   extras?: readonly BotChatTreeExtra[]
   /** Workspaces under the bot that no Dispatch places, such as ones moved in by hand. */
   homeWorkspaceIds?: readonly string[]
@@ -339,6 +343,11 @@ export function buildBotChatTree(input: {
     })
   return {
     chats,
-    workspaceChats: botWorkspaceChats(input.placed, extras, home, input.homeWorkspaceIds)
+    workspaceChats: botWorkspaceChats(
+      input.workspacePlaced ?? input.placed,
+      extras,
+      home,
+      input.homeWorkspaceIds
+    )
   }
 }

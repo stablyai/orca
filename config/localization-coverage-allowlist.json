@@ -452,5 +452,54 @@
   {
     "filePath": "src/shared/bots/bot-item-ask-advice.ts",
     "reason": "Agent mail for item asks."
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/chat/chat-markdown-image-size-search.ts",
+    "kind": "object-property:keywords",
+    "text": "picture",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/chat/chat-markdown-image-size-search.ts",
+    "kind": "object-property:keywords",
+    "text": "image",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/chat/chat-markdown-image-size-search.ts",
+    "kind": "object-property:keywords",
+    "text": "photo",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/chat/chat-markdown-image-size-search.ts",
+    "kind": "object-property:keywords",
+    "text": "column",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/chat/chat-markdown-image-size-search.ts",
+    "kind": "object-property:keywords",
+    "text": "compact",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/chat/chat-markdown-image-size-search.ts",
+    "kind": "object-property:keywords",
+    "text": "medium",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/chat/chat-markdown-image-size-search.ts",
+    "kind": "object-property:keywords",
+    "text": "width",
+    "dynamic": false,
+    "count": 1
   }
 ]

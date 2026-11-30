@@ -21,11 +21,12 @@ import {
 } from './fleet-gate-run-dirs.mjs'
 import { startVirtualDisplay } from './fleet-gate-display.mjs'
 import { waitForAppWindow } from './fleet-gate-app-ready.mjs'
-import { parseArgs } from './fleet-gate-args.mjs'
+import { NEW_ONLY_SCENARIOS, parseArgs } from './fleet-gate-args.mjs'
 import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
 import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
 import { burstRows, compareRuns, formatTable, windowMetrics } from './fleet-gate-report.mjs'
+import { appMemorySoakIfAsked, appMemorySoakRows } from './fleet-gate-app-memory-soak.mjs'
 import { chatMemoryOnce, chatMemoryRows } from './fleet-gate-chat-memory.mjs'
 import {
   BURST_CHATS,
@@ -354,10 +355,15 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
     const renderer = await installRendererProbe(page)
-    if (renderer.breakpoints === 0) {
-      result.incomplete.push('store notify loop not found: store pubs/wakeups not measured')
+    result.storeBreakpoints = renderer.breakpoints
+    result.storeMeasured = renderer.storeMeasured
+    if (!result.storeMeasured) {
+      result.notes.push(`${arm} store pubs/wakeups: not measured (probe could not attach)`)
     }
-    console.log(`[fleet-gate] ${label} up; settling ${options.settleMs / 1000}s`)
+    const storeStatus = result.storeMeasured
+      ? `${renderer.breakpoints} store breakpoint(s)`
+      : 'store probe unavailable'
+    console.log(`[fleet-gate] ${label} up; ${storeStatus}; settling ${options.settleMs / 1000}s`)
     // Pinned twice: UI state may still be loading the first time, so only the post-settle result counts.
     await pinClassicWorktreeCards(page)
     const agents = await seedAgentStatuses({ page, userDataDir, count: AGENT_PANES })
@@ -410,7 +416,7 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
         elapsedMs: elapsed,
         metrics: windowMetrics(
           main,
-          renderer.breakpoints > 0
+          result.storeMeasured
             ? rendererSnapshot
             : { ...rendererSnapshot, pubs: Number.NaN, noop: Number.NaN, wakeups: Number.NaN },
           elapsed
@@ -477,9 +483,7 @@ async function main() {
   const runs = []
   const schedule = buildCounterbalancedSchedule(options.runs, 'old', 'new')
   const runsRoot = gateRunDir
-  const windowScenarios = options.scenarios.filter(
-    (name) => name !== 'burst' && name !== 'chat-memory'
-  )
+  const windowScenarios = options.scenarios.filter((name) => !NEW_ONLY_SCENARIOS.includes(name))
   const bursts = []
   // Each run removes its own copy; the gate's folder (runsRoot) goes when the gate exits.
   for (const pair of windowScenarios.length > 0 ? schedule : []) {
@@ -543,16 +547,27 @@ async function main() {
       }))
     )
   }
+  const soak = await appMemorySoakIfAsked({
+    launchCopy,
+    shas,
+    builds,
+    seed,
+    outDir,
+    repoRoot,
+    options,
+    runsRoot
+  })
   const census = runs.find((entry) => entry.census)?.census
   const rows = [
     ...compareRuns(runs, windowScenarios),
     ...burstRows(bursts),
-    ...chatMemoryRows(chatMemory)
+    ...chatMemoryRows(chatMemory),
+    ...appMemorySoakRows(soak)
   ]
   const notes = [...new Set(runs.flatMap((entry) => entry.notes))]
   const incomplete = [
     ...new Set(
-      [...runs, ...bursts, ...chatMemory].flatMap((entry) =>
+      [...runs, ...bursts, ...chatMemory, ...soak].flatMap((entry) =>
         entry.incomplete.map((reason) => `${String(entry.arm)} ${String(reason)}`)
       )
     )
@@ -575,7 +590,7 @@ async function main() {
   )
   fs.writeFileSync(
     `${stem}.json`,
-    `${JSON.stringify({ oldSha, newSha, result, hot, census, incomplete, runs, bursts, chatMemory, rows }, null, 2)}\n`
+    `${JSON.stringify({ oldSha, newSha, result, hot, census, incomplete, runs, bursts, chatMemory, soak, rows }, null, 2)}\n`
   )
   fs.writeFileSync(`${stem}.txt`, `${text}\n`)
   console.log('=== FLEET GATE TABLE ===')
