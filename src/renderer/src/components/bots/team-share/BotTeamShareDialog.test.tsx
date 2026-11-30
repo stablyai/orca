@@ -270,7 +270,7 @@ function PanelRemove(): React.JSX.Element {
   )
 }
 
-describe('Remove access from the People panel', () => {
+describe('Remove access outside the Share dialog', () => {
   it('asks with Don’t ask again, and honors the same setting', async () => {
     await act(async () => {
       render(wrap(<PanelRemove />))

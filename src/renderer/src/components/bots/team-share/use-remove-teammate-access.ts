@@ -1,5 +1,5 @@
 // Removing a teammate's access: one copy, one skip setting and one removal for every entry point. The
-// People panel asks in the app's confirm; the Share dialog draws the same confirm in place.
+// Settings list asks in the app's confirm; the Share dialog draws the same confirm in place.
 import { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
