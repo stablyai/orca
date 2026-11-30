@@ -138,3 +138,68 @@ it('imports a run Pi finished alone once, over what the chat showed, from its fi
   expect(resumablePiRun(twice, { sequence: 5 }, 0)).toBeNull()
   expect(resumablePiRun(interruptedRun(0), null, 3)).toBeNull()
 })
+
+it('does not duplicate tool calls from a tool-only assistant message on interrupted-run recovery', async () => {
+  const run = piInterruptedRun(0)
+  const rows: [string | null, AgentJournalItemBody][] = [
+    [null, { kind: 'turn', turnId: 'turn-1', state: 'running' }],
+    [null, { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Run it' }] }],
+    [
+      'tool:call-only-1',
+      {
+        kind: 'tool-call',
+        name: 'bash',
+        callId: 'call-only-1',
+        input: { command: 'pwd' },
+        state: 'running'
+      }
+    ]
+  ]
+  rows.forEach(([key, body], index) =>
+    notePiRunRow(
+      run,
+      CHAT,
+      {
+        identity: key ? live(key) : { provider: 'orca', clientMessageId: `send-${index}` },
+        sequence: index + 1,
+        body
+      },
+      scope,
+      body.kind === 'message' && body.role === 'user'
+    )
+  )
+  const toolOnlyPath = [
+    entry('u1', null, { role: 'user', content: 'Run it', timestamp: 900 }),
+    entry('a1', 'u1', {
+      role: 'assistant',
+      timestamp: 1000,
+      content: [
+        { type: 'toolCall', id: 'call-only-1', name: 'bash', arguments: { command: 'pwd' } }
+      ]
+    }),
+    entry('r1', 'a1', {
+      role: 'toolResult',
+      toolCallId: 'call-only-1',
+      content: [{ type: 'text', text: '/repo' }]
+    })
+  ]
+  const plan = await createPiHistoryImportPlan({
+    sessionFile: FILE,
+    epoch: 'epoch',
+    reads: { historyItems: async () => [] },
+    path: toolOnlyPath,
+    rewound: false,
+    divider: false,
+    check: () => {},
+    run: resumablePiRun(run, null, 0)!
+  })
+  const written = (plan?.mutations ?? []).flatMap((row) =>
+    row.kind === 'item' ? [{ key: agentJournalItemKey(row.identity), body: row.body }] : []
+  )
+  const at = (identity: Parameters<typeof agentJournalItemKey>[0]) =>
+    written.filter((row) => row.key === agentJournalItemKey(identity)).map((row) => row.body)
+  expect(at(piHistoryEntryIdentity(FILE, 'a1'))).toEqual([])
+  expect(at(live('tool:call-only-1'))).toMatchObject([
+    { kind: 'tool-call', state: 'completed', output: { head: '/repo' } }
+  ])
+})

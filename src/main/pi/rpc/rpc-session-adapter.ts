@@ -233,10 +233,12 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   startupEnding = (id: string, generation: string) => this.endings.get(id, generation)
   retireStartup = (id: string, generation: string) => this.endings.retire(id, generation)
   holdsLiveProviderProcess(id: string, generation: string): boolean {
-    const session = this.sessions.get(id)
-    return session?.generation === generation && !session.connection.closed
+    const conn =
+      this.sessions.get(id)?.generation === generation
+        ? this.sessions.get(id)?.connection
+        : undefined
+    return conn?.pid !== undefined && conn.rootVerdict === 'live'
   }
-
   closeSession(id: string): Promise<boolean> {
     this.endings.retire(id)
     return this.close(id, true)
@@ -258,12 +260,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     }
     return true
   }
-  releaseAcquisition(input: { sessionId: string }): Promise<boolean> {
-    return this.closeSession(input.sessionId)
-  }
-  hasOwnedAcquisition(sessionId: string): boolean {
-    return this.sessions.has(sessionId)
-  }
+  releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
+    this.closeSession(input.sessionId)
+  hasOwnedAcquisition = (sessionId: string): boolean => this.sessions.has(sessionId)
   forceCloseSession(id: string): Promise<boolean> {
     this.sessions.get(id)?.fail(new Error('Pi event sink failed'))
     return this.close(id, false)

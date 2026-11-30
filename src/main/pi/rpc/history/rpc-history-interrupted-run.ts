@@ -141,35 +141,50 @@ export function piRunReplacements(
       })
     ]
   }
-  const name = `t${String(jsonProperty(saved, 'timestamp'))}`
-  const shown = run.named.get(name)
-  if (role !== 'assistant' || !shown) {
+  if (role !== 'assistant') {
     return null
   }
-  const { generation } = shown
-  const scope = shown.row.turnScope
+  const name = `t${String(jsonProperty(saved, 'timestamp'))}`
+  const shown = run.named.get(name)
   const content = jsonProperty(saved, 'content')
   const blocks: unknown[] = Array.isArray(content) ? content : []
-  const mutations: ReturnType<typeof journalLifecycleItemMutation>[] = []
-  blocks.forEach((block, index) => {
+  const calls = blocks.filter((block) => jsonProperty(block, 'type') === 'toolCall')
+  const hasTextOrThinking = blocks.some((block) => {
     const type = jsonProperty(block, 'type')
     const text = jsonProperty(block, type === 'thinking' ? 'thinking' : 'text')
-    if ((type !== 'text' && type !== 'thinking') || typeof text !== 'string') {
-      return
-    }
-    const channel = type === 'text' ? 'assistant' : 'reasoning'
-    const key = `message:${generation}:${name}:${index}:${channel}`
-    const row = run.rows.get(key) ?? {
-      identity: liveIdentity(shown.row.identity, key),
-      turnScope: scope
-    }
-    mutations.push(
-      mutation(row, { kind: 'message', role: channel, blocks: [{ type: 'text', text }] })
-    )
+    return (type === 'text' || type === 'thinking') && typeof text === 'string' && text.length > 0
   })
+  const firstShownTool = !shown
+    ? calls
+        .map((call) => run.rows.get(`tool:${String(jsonProperty(call, 'id'))}`))
+        .find((row): row is PiRunRow => row !== undefined)
+    : undefined
+  if (!shown && (hasTextOrThinking || !firstShownTool)) {
+    return null
+  }
+  const scope = shown ? shown.row.turnScope : firstShownTool?.turnScope
+  const mutations: ReturnType<typeof journalLifecycleItemMutation>[] = []
+  if (shown) {
+    const { generation } = shown
+    blocks.forEach((block, index) => {
+      const type = jsonProperty(block, 'type')
+      const text = jsonProperty(block, type === 'thinking' ? 'thinking' : 'text')
+      if ((type !== 'text' && type !== 'thinking') || typeof text !== 'string') {
+        return
+      }
+      const channel = type === 'text' ? 'assistant' : 'reasoning'
+      const key = `message:${generation}:${name}:${index}:${channel}`
+      const row = run.rows.get(key) ?? {
+        identity: liveIdentity(shown.row.identity, key),
+        turnScope: scope
+      }
+      mutations.push(
+        mutation(row, { kind: 'message', role: channel, blocks: [{ type: 'text', text }] })
+      )
+    })
+  }
   // Calls the run never showed are imported as Pi saved them, under the entry's own row. The
   // decoded calls keep Pi's order but not its call ids, so they are matched by position.
-  const calls = blocks.filter((block) => jsonProperty(block, 'type') === 'toolCall')
   const decoded = message.blocks.filter((block) => block.type === 'tool-call')
   const unseen = decoded.filter(
     (_, index) => !run.rows.has(`tool:${String(jsonProperty(calls[index], 'id'))}`)

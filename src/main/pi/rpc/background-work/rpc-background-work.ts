@@ -62,13 +62,10 @@ export class PiRpcBackgroundWork {
     }
   }
 
-  /** The last probe found work, couldn't tell, or hasn't answered yet: a kept agent's daemon must
-   *  not idle-stop it. */
+  /** Until a probe confirms idleness, a live bridge holds work so a kept agent's daemon won't
+   *  idle-stop it mid background work during quit hand-off. */
   get heldWork(): boolean {
-    return (
-      this.instance !== null &&
-      (this.outstanding !== null || (this.lastAnswer !== null && this.lastAnswer !== 'idle'))
-    )
+    return this.instance !== null && (this.outstanding !== null || this.lastAnswer !== 'idle')
   }
 
   /** Only a fresh answer from the current instance proves idleness; silence never does. */
