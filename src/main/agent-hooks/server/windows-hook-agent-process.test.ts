@@ -43,6 +43,12 @@ describe('probeAgentProcessPresence on Windows', () => {
       addon.available = false
       expect(await probeAgentProcessPresence(identity, readHostAgentProcess)).toBe('unverifiable')
       addon.available = true
+      // Access denied can't tell a running agent from an exited one whose handle Orca still holds.
+      const denied = vi.spyOn(process, 'kill').mockImplementationOnce(() => {
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+      })
+      expect(await probeAgentProcessPresence(identity, readHostAgentProcess)).toBe('unverifiable')
+      denied.mockRestore()
     } finally {
       child.kill()
       await once(child, 'exit')

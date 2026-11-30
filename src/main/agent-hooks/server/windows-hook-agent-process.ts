@@ -12,9 +12,15 @@ import {
   readWindowsProcessCreationTime
 } from '../../windows/windows-process-table'
 
-/** The flag and the single-PID read shipped in separate addon builds; reading our own proves both. */
-const canCheckWindowsProcess = (): boolean =>
-  isWindowsProcessStartTimeAvailable() && readWindowsProcessCreationTime(process.pid) !== null
+let windowsProcessCheckProven = false
+
+/** The flag and the single-PID read shipped in separate addon builds; reading our own proves both.
+ *  A success holds for the loaded addon, so only a failure is read again. */
+function canCheckWindowsProcess(): boolean {
+  windowsProcessCheckProven ||=
+    isWindowsProcessStartTimeAvailable() && readWindowsProcessCreationTime(process.pid) !== null
+  return windowsProcessCheckProven
+}
 
 /** The Windows hook posts its identity as `windowsAgentProcess`, which older builds ignore: their
  *  Windows probe can only answer unverifiable, so a recorded one would keep a dead owner from being
@@ -78,9 +84,9 @@ function readWindowsAgentProcess(pid: number): AgentProcessObservation {
   try {
     process.kill(pid, 0)
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ESRCH') {
-      return { verdict: 'exited' }
-    }
+    // Access denied can't tell a live agent from an exited one whose handle is still held.
+    const exited = error instanceof Error && 'code' in error && error.code === 'ESRCH'
+    return { verdict: exited ? 'exited' : 'unverifiable' }
   }
   // Read after the liveness check: a PID reused in between carries a later creation time.
   const created = isWindowsProcessStartTimeAvailable() ? readWindowsProcessCreationTime(pid) : null

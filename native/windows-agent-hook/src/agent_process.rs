@@ -73,14 +73,12 @@ pub fn find_agent(
     None
 }
 
-/// The script a runtime executes: its first argument after the program that isn't bun's `run`
-/// or a self-contained `--flag=value`. None for a bare option, which may take the next argument.
+/// The script a runtime executes: its first argument after the program, or after bun's leading
+/// `run`. None when an option comes first, since `--eval`, `--print` or `-r` may run other code.
 pub fn executed_script(line: &str) -> Option<String> {
-    split_command_line(line)
-        .into_iter()
-        .skip(1)
-        .find(|argument| argument != "run" && !(argument.starts_with('-') && argument.contains('=')))
-        .filter(|argument| !argument.starts_with('-'))
+    let mut arguments = split_command_line(line).into_iter().skip(1).peekable();
+    arguments.next_if(|argument| argument == "run");
+    arguments.next().filter(|argument| !argument.starts_with('-'))
 }
 
 /// Whether `script` is `<package>\cli.js` for one of `packages`, or bun's `<package>@<version>\cli.js`.
@@ -396,6 +394,9 @@ mod tests {
         assert_eq!(walk(&rows), None);
         let preloaded = r#"node.exe -r C:\npm\node_modules\@anthropic-ai\claude-code\cli.js C:\tools\shim.js"#;
         rows.insert(400, (300, "node.exe".into(), 4000, preloaded.into()));
+        assert_eq!(walk(&rows), None);
+        let evaluated = r#"node.exe "--eval=require('C:/tools/shim.js')" C:\npm\node_modules\@anthropic-ai\claude-code\cli.js"#;
+        rows.insert(400, (300, "node.exe".into(), 4000, evaluated.into()));
         assert_eq!(walk(&rows), None);
         rows.insert(400, (300, "bash.exe".into(), 4000, String::new()));
         // A parent created after its child holds a PID its real parent left behind.
