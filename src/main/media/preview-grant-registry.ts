@@ -6,6 +6,7 @@ import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-sc
 import { isDocumentPreview, type FilePreview } from '../../shared/file-preview/file-preview-kind'
 import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
+import type { FanoutEventSource } from '../runtime/events/event-listener-fanout'
 import {
   RemotePreviewGrantLapsedError,
   renewRemotePreviewGrant,
@@ -28,6 +29,9 @@ export type PreviewGrant = {
   mimeType: string
   senderId: number
   key: string
+  // Why: watcher overflows and forced reloads re-mint unchanged files; keeping the revision
+  // stops PDF, image, and audio/video viewers from tearing down and restarting from scratch.
+  minted?: { revision: string; version: RemotePreviewFileSnapshot }
   // Why: a seek or prefetch burst opens several ranges at once; one stat answers all of them.
   stat?: { at: number; version: Promise<RemotePreviewVersion> }
   // Why: likewise one renewal answers a burst that found a granted file's grant lapsed.
@@ -52,7 +56,7 @@ const REMOTE_STAT_REUSE_MS = 1_000
 export const grants = new Map<string, PreviewGrant>()
 const senders = new Map<number, Map<string, string>>()
 
-export type PreviewSender = Pick<WebContents, 'id' | 'on' | 'removeListener'>
+export type PreviewSender = Pick<WebContents, 'id'> & FanoutEventSource
 
 export function mintPreviewUrl(
   sender: PreviewSender,
@@ -94,15 +98,27 @@ export function mintPreviewUrl(
     // A reload re-mints the same token; its fresh stat must replace a cached older size.
     grant.stat = { at: Date.now(), version: Promise.resolve({ remote: target.remote, snapshot }) }
   }
+  const revision =
+    grant && snapshot && grant.minted && sameFileVersion(grant.minted.version, snapshot)
+      ? grant.minted.revision
+      : randomUUID()
+  if (grant) {
+    grant.minted = snapshot ? { revision, version: snapshot } : undefined
+  }
   const byteSize = snapshot?.size ?? size
   return {
     content: '',
     isBinary: true,
     mimeType,
-    mediaUrl: `${MEDIA_PREVIEW_SCHEME}://file/${token}?revision=${randomUUID()}`,
+    mediaUrl: `${MEDIA_PREVIEW_SCHEME}://file/${token}?revision=${revision}`,
     ...(isDocumentPreview(preview) ? { isImage: true as const } : {}),
     ...(byteSize !== undefined ? { size: byteSize } : {})
   }
+}
+
+/** Clears the cached revision after a failed read so the next reload mints a fresh URL to retry. */
+export function clearMintedPreviewRevision(grant: PreviewGrant): void {
+  grant.minted = undefined
 }
 
 export function revokeGrant(token: string): void {

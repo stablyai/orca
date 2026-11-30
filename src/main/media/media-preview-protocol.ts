@@ -35,6 +35,7 @@ import {
 } from './remote-file-preview-reader'
 import { readRegisteredPairingRevision } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import {
+  clearMintedPreviewRevision,
   grants,
   mintPreviewUrl,
   remotePreviewReader,
@@ -76,7 +77,7 @@ export async function readLocalFilePreview(
   }
   const lifetime = abortWhenRendererGone(event.sender)
   let preview: FilePreview
-  let size: number
+  let snapshot: RemotePreviewFileSnapshot
   try {
     const filePath = await resolveLocalFileRequestPath(target.filePath, target.access, store)
     // Classify the target, not the link: `shot.png -> drawing.svg` is an SVG, and base64 says so.
@@ -91,13 +92,13 @@ export async function readLocalFilePreview(
     } finally {
       await handle.close()
     }
-    size = stats.size
+    snapshot = { size: stats.size, mtime: stats.mtimeMs, ctime: stats.ctimeMs }
     // A renderer gone mid-mint would leave a grant no teardown ever drops.
     lifetime.signal.throwIfAborted()
   } finally {
     lifetime.dispose()
   }
-  return mintPreviewUrl(event.sender, target, store, preview, undefined, size)
+  return mintPreviewUrl(event.sender, target, store, preview, snapshot)
 }
 
 /** A paired runtime's file as an `orca-media://` URL, streamed by range over its stat/readChunk methods. */
@@ -184,7 +185,14 @@ async function handleRemotePreviewRequest(
     return await createMediaRangeResponse(request, grant.mimeType, {
       size,
       read: (offset, length) =>
-        read((remote) => readRemotePreviewChunk(remote, offset, length, controller.signal)),
+        read((remote) => readRemotePreviewChunk(remote, offset, length, controller.signal)).catch(
+          (error) => {
+            if (!controller.signal.aborted) {
+              clearMintedPreviewRevision(grant)
+            }
+            throw error
+          }
+        ),
       close: async () => {
         request.signal.removeEventListener('abort', forwardAbort)
         controller.abort()
@@ -192,6 +200,9 @@ async function handleRemotePreviewRequest(
     })
   } catch (error) {
     request.signal.removeEventListener('abort', forwardAbort)
+    if (!controller.signal.aborted) {
+      clearMintedPreviewRevision(grant)
+    }
     if (error instanceof RemotePreviewPairingChangedError) {
       revokeGrant(token)
       return new Response(null, { status: 410 })
@@ -231,13 +242,23 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
     return await createMediaRangeResponse(request, mimeType, {
       size: stats.size,
       read: async (offset, length) => {
-        const buffer = Buffer.alloc(length)
-        const { bytesRead } = await handle.read(buffer, 0, length, offset)
-        return buffer.subarray(0, bytesRead)
+        try {
+          const buffer = Buffer.alloc(length)
+          const { bytesRead } = await handle.read(buffer, 0, length, offset)
+          return buffer.subarray(0, bytesRead)
+        } catch (error) {
+          if (!request.signal.aborted) {
+            clearMintedPreviewRevision(grant)
+          }
+          throw error
+        }
       },
       close: () => handle.close()
     })
   } catch {
+    if (!request.signal.aborted) {
+      clearMintedPreviewRevision(grant)
+    }
     return new Response(null, { status: 404 })
   }
 }

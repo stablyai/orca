@@ -5,6 +5,7 @@ import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
 import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types'
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
+import { MarkdownPreviewDocumentIndexContext } from '../render-tree/MarkdownPreviewDocLink'
 import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-preview-components'
 import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
@@ -95,42 +96,44 @@ export default function MarkdownPreview({
   const chatRelativePath = sourceRelativePath
 
   return (
-    <MarkdownPreviewAnnotationContext value={annotationRenderers}>
-      <MarkdownPreviewImageContext value={previewImageContext}>
-        <MarkdownPreviewSurface
-          largePreview={largePreview}
-          documentState={documentState}
-          documentSearch={documentSearch}
-          largeNavigationRef={largeNavigationRef}
-          scrollCacheKey={scrollCacheKey}
-          foundation={foundation}
-          viewport={viewport}
-          reviewActions={reviewActions}
-          components={components}
-          filePath={filePath}
-          showTableOfContents={showTableOfContents}
-          onCloseTableOfContents={onCloseTableOfContents}
+    <MarkdownPreviewDocumentIndexContext value={foundation.markdownDocumentIndex}>
+      <MarkdownPreviewAnnotationContext value={annotationRenderers}>
+        <MarkdownPreviewImageContext value={previewImageContext}>
+          <MarkdownPreviewSurface
+            largePreview={largePreview}
+            documentState={documentState}
+            documentSearch={documentSearch}
+            largeNavigationRef={largeNavigationRef}
+            scrollCacheKey={scrollCacheKey}
+            foundation={foundation}
+            viewport={viewport}
+            reviewActions={reviewActions}
+            components={components}
+            filePath={filePath}
+            showTableOfContents={showTableOfContents}
+            onCloseTableOfContents={onCloseTableOfContents}
+          />
+        </MarkdownPreviewImageContext>
+        <SelectionAddToChatPopover
+          rootRef={foundation.rootRef}
+          enabled={chatWorktreeId !== null && chatRelativePath !== null}
+          readQuotable={(root) =>
+            chatRelativePath === null
+              ? null
+              : readMarkdownPreviewChatSelection(root, displayedContent, chatRelativePath)
+          }
+          onAdd={(text, button) =>
+            chatWorktreeId &&
+            openAddToChatMenuAt({
+              worktreeId: chatWorktreeId,
+              quote: formatNativeChatQuote(text),
+              launchSource: 'native_chat',
+              x: button.left,
+              y: button.bottom
+            })
+          }
         />
-      </MarkdownPreviewImageContext>
-      <SelectionAddToChatPopover
-        rootRef={foundation.rootRef}
-        enabled={chatWorktreeId !== null && chatRelativePath !== null}
-        readQuotable={(root) =>
-          chatRelativePath === null
-            ? null
-            : readMarkdownPreviewChatSelection(root, displayedContent, chatRelativePath)
-        }
-        onAdd={(text, button) =>
-          chatWorktreeId &&
-          openAddToChatMenuAt({
-            worktreeId: chatWorktreeId,
-            quote: formatNativeChatQuote(text),
-            launchSource: 'native_chat',
-            x: button.left,
-            y: button.bottom
-          })
-        }
-      />
-    </MarkdownPreviewAnnotationContext>
+      </MarkdownPreviewAnnotationContext>
+    </MarkdownPreviewDocumentIndexContext>
   )
 }

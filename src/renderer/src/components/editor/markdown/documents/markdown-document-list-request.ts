@@ -22,6 +22,28 @@ const inFlightMarkdownDocumentLists = new Map<string, InFlightMarkdownDocumentLi
 // Share one exact-membership index per listing array so split panes joining a listing do not duplicate it.
 const relativePathsByDocuments = new WeakMap<readonly MarkdownDocument[], ReadonlySet<string>>()
 
+export function areMarkdownDocumentsEqual(
+  previous: readonly MarkdownDocument[],
+  next: readonly MarkdownDocument[]
+): boolean {
+  if (previous.length !== next.length) {
+    return false
+  }
+  for (let index = 0; index < previous.length; index++) {
+    const prev = previous[index]
+    const curr = next[index]
+    if (
+      prev.filePath !== curr.filePath ||
+      prev.relativePath !== curr.relativePath ||
+      prev.basename !== curr.basename ||
+      prev.name !== curr.name
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 export function getMarkdownDocumentRelativePaths(
   documents: readonly MarkdownDocument[]
 ): ReadonlySet<string> {
