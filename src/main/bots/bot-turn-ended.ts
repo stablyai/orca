@@ -4,6 +4,7 @@ import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/s
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import {
   type BotActiveWorkSection,
+  type BotIdleItemMemo,
   botIdleItemsNote,
   type BotTurnNoteRead,
   joinedTurnSections,
@@ -100,7 +101,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     return (await (await requireStructuredHost(runtime)).journalReads(sessionId)).endedTurnCount()
   })
   const sections: TurnSectionsMemo = new Map()
-  const idleSaid = new Map<string, Map<number, string>>()
+  const idleSaid: BotIdleItemMemo = new Map()
   const needsYouSaid = new Map<string, string>()
   const bots = createBotLookupIndex(() => runtime.bots.list())
   const routeIdleItem = createBotIdleItemChatRouter()

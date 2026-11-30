@@ -6,7 +6,7 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botIdleItemsNote } from './bot-active-work'
+import { botIdleItemsNote, type BotIdleItemMemo } from './bot-active-work'
 import { createBotActiveWorkReader } from './bot-active-work-read'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 
@@ -102,7 +102,7 @@ it.each([750, 7_500])('reuses an unchanged %i-step /clear lineage on later turns
   const store = indexedRecords(records)
   const idle = [{ chatId: chatId(0), number: 1, key: 'e1' }]
   const route = createBotIdleItemChatRouter()
-  const memo = new Map<string, Map<number, string>>()
+  const memo: BotIdleItemMemo = new Map()
   botIdleItemsNote(memo, leaf, idle, route(BOT, store.records, leaf, idle))?.given()
   expect(store.count()).toBe(depth + 1)
   const initial = store.count()
