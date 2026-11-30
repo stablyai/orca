@@ -22,7 +22,6 @@ import {
   getShellWrapperContractPath,
   SHELL_WRAPPER_CONTRACT
 } from './daemon-shell-ready-wrapper-fileset'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   inheritedZdotdirEnv,
   resolveInheritedZdotdir
@@ -103,10 +102,13 @@ function appWrapperRoot(root: string | undefined): string | null {
 
 function appFishStartupInit(appRoot: string | undefined, emitReadyMarker: boolean): string | null {
   const root = appWrapperRoot(appRoot)
-  // fish `source` loses job control; eval keeps the inline `-C` behavior.
-  return root
-    ? `eval (string collect < ${quotePosixShell(getFishStartupInitPath(root, emitReadyMarker))})`
-    : null
+  // Only defines functions, so plain `source` (every fish version) matches the inline `-C` text.
+  return root ? `source ${quoteFish(getFishStartupInitPath(root, emitReadyMarker))}` : null
+}
+
+// fish single quotes treat `\\` and `\'` as escapes, unlike POSIX ones.
+function quoteFish(value: string): string {
+  return `'${value.replace(/[\\']/g, '\\$&')}'`
 }
 
 function resolveSpawnWrapperRoot(appRoot: string | undefined): string | null {

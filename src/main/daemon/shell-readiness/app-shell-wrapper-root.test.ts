@@ -80,6 +80,11 @@ it.skipIf(process.platform === 'win32')('uses only a complete app tree inside th
     }).args?.[2]
   expect(fishInit(app)).toContain(join(realpathSync(app), 'fish'))
   expect(fishInit(foreign)).not.toContain(outside)
+  // fish collapses `\\` and `\'` even in single quotes, so both are escaped.
+  const odd = writeTree(join(userData, 'shell-wrappers', "a\\\\b'c", 'shell-ready'))
+  expect(fishInit(odd)).toMatch(
+    /^source '.*\/a\\\\\\\\b\\'c\/shell-ready\/fish\/orca-startup-ready\.fish'$/
+  )
 })
 
 // Kept daemons run newer apps' wrappers while these match; changing one needs a contract bump.
