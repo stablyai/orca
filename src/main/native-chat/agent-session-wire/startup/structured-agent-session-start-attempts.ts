@@ -206,7 +206,7 @@ async function recordStructuredAgentSessionFlightFailure(
   const { startedFor } = key
   if (startedFor && settled.writerReleased && onMailWriterReleased) {
     void settled.writerReleased
-      .then((released) => released && onMailWriterReleased(sessionId, startedFor))
+      .then((released) => (released ? onMailWriterReleased(sessionId, startedFor) : undefined))
       .catch((error: unknown) =>
         logger.warn('redriving mail after a writer released failed', {
           scope: 'agent-start',

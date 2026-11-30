@@ -27,6 +27,7 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
 const sessionId = testOrcaSessionId('93b0f387-828e-43b5-b4a0-5c2238c30017')
+const savedAt = 1_800_000_000_000
 
 it('accepts a previously refused report once after the exact pooled writer lets go', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-mail-writer-release-'))
@@ -88,7 +89,6 @@ it('accepts a previously refused report once after the exact pooled writer lets 
           if (!stillOwed()) {
             return { kind: 'obsolete' }
           }
-          const now = Date.now()
           runJournalTransaction(journal, () =>
             applyJournalDomainSubmission(
               journal,
@@ -115,12 +115,12 @@ it('accepts a previously refused report once after the exact pooled writer lets 
                   providerHandle: codexProviderHandle(thread)
                 }
               },
-              now
+              savedAt
             )
           )
           const dispatch = (input: ResolveDispatchInput) =>
             runJournalTransaction(journal, () =>
-              applyJournalDomainDispatch(journal, target, { kind: 'dispatch', input }, now)
+              applyJournalDomainDispatch(journal, target, { kind: 'dispatch', input }, savedAt)
             )
           try {
             await openCodexThread(recipient, { cwd: '/work', resumeThreadId: thread }, null)
