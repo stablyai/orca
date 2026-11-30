@@ -170,17 +170,27 @@ export function botRulesBlock(agent: BotAgent): string {
   return `${tools}\n\n${rules}`
 }
 
-export type BotHomeFiles = { soul: string | null; memory: string | null }
+export type BotHomeFiles = {
+  soul: string | null
+  memory: string | null
+  /** SOUL.md is confirmed missing, not merely unreadable: a read that failed proves nothing. */
+  soulGone?: boolean
+}
 
 export async function readBotHomeFiles(
-  fs: Pick<BotHomeFilesystem, 'readText'>,
+  fs: Pick<BotHomeFilesystem, 'readText'> & Partial<Pick<BotHomeFilesystem, 'statFile'>>,
   folder: string
 ): Promise<BotHomeFiles> {
+  const soulPath = join(folder, 'SOUL.md')
   const [soul, memory] = await Promise.all([
-    fs.readText(join(folder, 'SOUL.md')),
+    fs.readText(soulPath),
     fs.readText(join(folder, 'MEMORY.md'))
   ])
-  return { soul, memory }
+  // A file that could not be read may be gone or unreadable; only a missing one is a change. A host
+  // that cannot say whether the file is there is taken to have lost it.
+  const stat = (await fs.statFile?.(soulPath)) ?? null
+  const soulGone = soul === null && stat === null
+  return { soul, memory, soulGone }
 }
 
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
@@ -192,7 +202,12 @@ export async function readBotPreamble(
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  return buildBotPreamble({
+    name: bot.name,
+    agent: bot.agent,
+    soul: files.soul,
+    memory: files.memory
+  })
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */

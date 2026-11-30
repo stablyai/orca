@@ -19,18 +19,26 @@ const said = (text: string): AgentJournalMessageItem => ({
   blocks: [{ type: 'text', text }]
 })
 
-function harness(now: string | null, delivered: { soul: string | null; delivered: boolean }) {
-  const files = new Map<string, string>([
-    [SOUL, now ?? ''],
-    [join(FOLDER, 'MEMORY.md'), '']
-  ])
-  if (now === null) {
-    files.delete(SOUL)
+function harness(
+  now: string | null,
+  delivered: { soul: string | null; delivered: boolean },
+  state: 'readable' | 'gone' | 'unreadable' = 'readable'
+) {
+  const files = new Map<string, string>([[join(FOLDER, 'MEMORY.md'), '']])
+  if (state === 'readable') {
+    files.set(SOUL, now ?? '')
   }
-  const fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> = {
+  const fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
+    Partial<Pick<BotHomeFilesystem, 'statFile'>> = {
     readText: async (path) => files.get(path) ?? null,
     replaceText: async () => false,
-    writeText: async () => true
+    writeText: async () => true,
+    statFile: async (path) =>
+      path === SOUL && state === 'unreadable'
+        ? { size: 82, mtimeMs: 0 }
+        : files.has(path)
+          ? { size: 0, mtimeMs: 0 }
+          : null
   }
   const endedOutside: string[] = []
   const firstRun: BotFirstRun = {
@@ -100,5 +108,21 @@ describe('first run against an outside SOUL.md edit', () => {
     const plan = await run.plan()
     expect(plan?.text ?? '').toContain(RULES)
     expect(run.endedOutside).toEqual([])
+  })
+
+  it('keeps first run when SOUL.md cannot be read', async () => {
+    const run = harness(null, { soul: 'Be brief.', delivered: true }, 'unreadable')
+    const plan = await run.plan()
+    expect(plan?.text ?? '').toContain(RULES)
+    expect(plan?.text ?? '').not.toContain('SOUL.md was updated')
+    expect(run.endedOutside).toEqual([])
+  })
+
+  it('ends first run when SOUL.md is gone', async () => {
+    const run = harness(null, { soul: 'Be brief.', delivered: true }, 'gone')
+    const plan = await run.plan()
+    expect(plan?.text ?? '').not.toContain(RULES)
+    expect(plan?.text ?? '').toContain('SOUL.md was updated')
+    expect(run.endedOutside).toEqual(['bot-1\0chat'])
   })
 })

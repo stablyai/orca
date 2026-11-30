@@ -145,7 +145,7 @@ export function createBotTurnContext(
         topicsAtStart: botMemoryTopicsKey(topics),
         ...(entry.topics ? {} : { topics })
       })
-      const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files.soul)
+      const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files)
       const skillsNow = skillsUpdate(entry)
       const text = [rules, soulNow?.text, skillsNow?.text, unanswered?.text].filter(Boolean)
       const recorded = {
@@ -170,7 +170,7 @@ export function createBotTurnContext(
         recentChats(stored.botId, sessionId).catch(() => null),
         unansweredQuestionNote(sessionId, stored.botId, clientMessageId).catch(() => null)
       ])
-      const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files.soul)
+      const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files)
       const memory = fingerprint(files.memory)
       update(sessionId, {
         memoryAtStart: memory,
