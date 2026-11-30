@@ -13,6 +13,29 @@ import {
 // Why: a failed write may still have landed, so until a write succeeds this copy can't name what the host holds.
 // The ids are every note this copy listed or tried to write since: only those are its to change on the host.
 const ownNoteIdsAfterFailure = new Map<string, { owner: DiffCommentOwner; ids: Set<string> }>()
+// Why: a worktree row update need only look at the repos that hold tracked copies.
+const trackedKeysByRepo = new Map<string, Set<string>>()
+
+function track(key: string, owner: DiffCommentOwner, ids: Set<string>): void {
+  ownNoteIdsAfterFailure.set(key, { owner, ids })
+  if (owner.kind === 'worktree') {
+    const repoId = getRepoIdFromWorktreeId(owner.worktreeId)
+    trackedKeysByRepo.set(repoId, (trackedKeysByRepo.get(repoId) ?? new Set()).add(key))
+  }
+}
+
+function untrack(key: string): void {
+  const owner = ownNoteIdsAfterFailure.get(key)?.owner
+  ownNoteIdsAfterFailure.delete(key)
+  if (owner?.kind === 'worktree') {
+    const repoId = getRepoIdFromWorktreeId(owner.worktreeId)
+    const keys = trackedKeysByRepo.get(repoId)
+    keys?.delete(key)
+    if (keys?.size === 0) {
+      trackedKeysByRepo.delete(repoId)
+    }
+  }
+}
 const lengthOf = (rows: readonly unknown[] | undefined): number => rows?.length ?? 0
 
 function hasOwnedCopy(state: AppState, owner: DiffCommentOwner): boolean {
@@ -41,7 +64,7 @@ export function resolveDiffCommentsBaseAfterFailure(args: {
 }
 
 export function clearDiffCommentFailureOwner(floorKey: string): void {
-  ownNoteIdsAfterFailure.delete(floorKey)
+  untrack(floorKey)
 }
 
 export function recordDiffCommentFailureOwner(args: {
@@ -56,7 +79,7 @@ export function recordDiffCommentFailureOwner(args: {
   // Drop entries for copies that have left the store (e.g. host catalog sync without explicit remove).
   sweepDiffCommentFailureOwners(state)
   if (!hasOwnedCopy(state, owner)) {
-    ownNoteIdsAfterFailure.delete(floorKey)
+    untrack(floorKey)
     return
   }
   // Why: nothing left this copy (e.g. the recovery read failed), so the host can hold no new note of it; earlier debt stays.
@@ -67,17 +90,18 @@ export function recordDiffCommentFailureOwner(args: {
   for (const note of [...floor, ...sent]) {
     own.add(note.id)
   }
-  ownNoteIdsAfterFailure.set(floorKey, { owner, ids: own })
+  track(floorKey, owner, own)
 }
 
 /** Retires tracking for exactly the copies no longer in the store; a same-id copy on another host keeps its own. */
 function sweepDiffCommentFailureOwners(
   state: AppState,
-  mayHaveLeft: (owner: DiffCommentOwner) => boolean = () => true
+  keys: Iterable<string> = ownNoteIdsAfterFailure.keys()
 ): void {
-  for (const [key, entry] of ownNoteIdsAfterFailure) {
-    if (mayHaveLeft(entry.owner) && !hasOwnedCopy(state, entry.owner)) {
-      ownNoteIdsAfterFailure.delete(key)
+  for (const key of keys) {
+    const entry = ownNoteIdsAfterFailure.get(key)
+    if (entry && !hasOwnedCopy(state, entry.owner)) {
+      untrack(key)
     }
   }
 }
@@ -93,22 +117,24 @@ export function installDiffCommentFailureOwnerRetirement(store: StoreObserverHos
       lengthOf(state.runtimeEnvironments) < lengthOf(previous.runtimeEnvironments) ||
       state.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds ||
       lengthOf(state.repos) < lengthOf(previous.repos)
-    const foldersShrank =
+    if (
       hostsLeft ||
       lengthOf(selectFolderWorkspaces(state)) < lengthOf(selectFolderWorkspaces(previous)) ||
       lengthOf(state.projectGroups) < lengthOf(previous.projectGroups)
-    const rowsByRepo = selectWorktreesByRepo(state)
-    const rowsByRepoBefore = selectWorktreesByRepo(previous)
-    if (!foldersShrank && rowsByRepo === rowsByRepoBefore) {
+    ) {
+      sweepDiffCommentFailureOwners(state)
       return
     }
-    sweepDiffCommentFailureOwners(state, (owner) => {
-      if (owner.kind === 'folder') {
-        return foldersShrank
+    const rowsByRepo = selectWorktreesByRepo(state)
+    const rowsByRepoBefore = selectWorktreesByRepo(previous)
+    if (rowsByRepo === rowsByRepoBefore) {
+      return
+    }
+    for (const [repoId, keys] of trackedKeysByRepo) {
+      if (lengthOf(rowsByRepo?.[repoId]) < lengthOf(rowsByRepoBefore?.[repoId])) {
+        sweepDiffCommentFailureOwners(state, keys)
       }
-      const repoId = getRepoIdFromWorktreeId(owner.worktreeId)
-      return hostsLeft || lengthOf(rowsByRepo?.[repoId]) < lengthOf(rowsByRepoBefore?.[repoId])
-    })
+    }
   })
 }
 
@@ -120,7 +146,7 @@ export function forgetDiffCommentFailureOwners(worktreeIds: Iterable<string>): v
   }
   for (const [key, entry] of ownNoteIdsAfterFailure) {
     if (removed.has(entry.owner.worktreeId)) {
-      ownNoteIdsAfterFailure.delete(key)
+      untrack(key)
     }
   }
 }
