@@ -15,7 +15,7 @@ import { MobileBotGroupApprovalDock } from '../../../../bots/MobileBotGroupAppro
 import { MobileNativeChatPromptCard } from './MobileNativeChatPromptCard'
 
 const reducedMotionState = { enabled: false }
-const animatedTimingCalls: { value: unknown; toValue: unknown }[] = []
+const animatedTimingCalls: { finish: () => void }[] = []
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
@@ -50,9 +50,12 @@ vi.mock('react-native', () => {
       View: 'AnimatedView',
       timing: (value: AnimatedValue, config: { toValue: number }) => ({
         start: (cb?: (result: { finished: boolean }) => void) => {
-          animatedTimingCalls.push({ value, toValue: config.toValue })
-          value.setValue(config.toValue)
-          cb?.({ finished: true })
+          animatedTimingCalls.push({
+            finish: () => {
+              value.setValue(config.toValue)
+              cb?.({ finished: true })
+            }
+          })
         }
       })
     },
@@ -322,13 +325,56 @@ it('keeps a completed prompt card visible and does not restart arrival when redu
     slotView.props.onLayout({ nativeEvent: { layout: { height: 220 } } })
   })
   expect(animatedTimingCalls).toHaveLength(1)
-  const animatedView = tree!.root.find((node) => isHost(node, 'AnimatedView'))
-  expect(animatedView.props.pointerEvents).toBe('auto')
+  expect(tree!.root.find((node) => isHost(node, 'AnimatedView')).props.pointerEvents).toBe('none')
+  act(() => animatedTimingCalls[0]!.finish())
+  expect(tree!.root.find((node) => isHost(node, 'AnimatedView')).props.pointerEvents).toBe('auto')
 
   reducedMotionState.enabled = true
   act(() => {
     tree!.update(createElement(MobileNativeChatPromptCard, { permission }))
   })
   expect(animatedTimingCalls).toHaveLength(1)
+  expect(tree!.root.find((node) => isHost(node, 'AnimatedView')).props.pointerEvents).toBe('auto')
+})
+
+it('re-arms the arrival tap guard on back-to-back structured prompt replacement, but not on a revision bump', () => {
+  const first: MobileChatPermission = {
+    title: 'Allow read?',
+    prompt: { itemId: 'p1', expectedRevision: 1 },
+    options: [{ label: 'Allow', send: 'allow' }]
+  }
+  const second: MobileChatPermission = {
+    title: 'Allow write?',
+    prompt: { itemId: 'p2', expectedRevision: 1 },
+    options: [{ label: 'Allow', send: 'allow' }]
+  }
+  act(() => {
+    tree = create(createElement(MobileNativeChatPromptCard, { permission: first }))
+  })
+  const slotView = tree!.root.find((node) => typeof node.props.onLayout === 'function')
+  act(() => {
+    slotView.props.onLayout({ nativeEvent: { layout: { height: 220 } } })
+  })
+  act(() => animatedTimingCalls[0]!.finish())
+  expect(tree!.root.find((node) => isHost(node, 'AnimatedView')).props.pointerEvents).toBe('auto')
+
+  // Revision bump on the same durable itemId keeps the card settled and interactive.
+  act(() => {
+    tree!.update(
+      createElement(MobileNativeChatPromptCard, {
+        permission: { ...first, prompt: { itemId: 'p1', expectedRevision: 2 } }
+      })
+    )
+  })
+  expect(animatedTimingCalls).toHaveLength(1)
+  expect(tree!.root.find((node) => isHost(node, 'AnimatedView')).props.pointerEvents).toBe('auto')
+
+  // Back-to-back replacement by a different structured prompt immediately re-arms the tap guard.
+  act(() => {
+    tree!.update(createElement(MobileNativeChatPromptCard, { permission: second }))
+  })
+  expect(animatedTimingCalls).toHaveLength(2)
+  expect(tree!.root.find((node) => isHost(node, 'AnimatedView')).props.pointerEvents).toBe('none')
+  act(() => animatedTimingCalls[1]!.finish())
   expect(tree!.root.find((node) => isHost(node, 'AnimatedView')).props.pointerEvents).toBe('auto')
 })

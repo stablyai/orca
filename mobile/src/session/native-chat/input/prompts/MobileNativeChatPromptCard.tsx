@@ -28,6 +28,7 @@ import type { MobileChatPermission } from './mobile-native-chat-permission'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
+import { activeMobileNativeChatPrompt } from './use-mobile-prompt-typing-deferral'
 import {
   useMobileNativeChatLowerGeometry,
   useMobileNativeChatLowerRegion
@@ -149,8 +150,11 @@ export function MobileNativeChatPromptCard({
         notice={notice}
       />
     ) : null
-  const shown = card !== null && !collapsedPrompt
-  const arrival = usePromptCardArrival(shown)
+  const arrivalKey =
+    card !== null && !collapsedPrompt
+      ? (activeMobileNativeChatPrompt({ ask, askKey, permission, question })?.id ?? null)
+      : null
+  const arrival = usePromptCardArrival(arrivalKey)
   // Hide without remounting so a collapsed prompt keeps partial selections; the view draws its strip.
   return (
     <PromptCardSlot
@@ -212,41 +216,46 @@ const ARRIVAL_EASING = Easing.bezier(...SHEET_CURVE)
 const REDUCED_ARRIVAL_MS = 200
 
 // A card that appears rises out of the composer's edge, so the ask reads as coming from below.
-function usePromptCardArrival(shown: boolean) {
+function usePromptCardArrival(arrivalKey: string | null) {
+  const shown = arrivalKey !== null
   const reducedMotion = useReducedMotionEnabled() === true
   const [progress] = useState(() => new Animated.Value(shown ? 0 : 1))
-  const [prevShown, setPrevShown] = useState(shown)
+  const [prevKey, setPrevKey] = useState(arrivalKey)
   // Snapshot animation mode on show so a late reduced-motion query resolution never restarts a settled card.
   const [mode, setMode] = useState<'idle' | 'fade' | 'slide'>(() =>
     shown ? (reducedMotion ? 'fade' : 'slide') : 'idle'
   )
-  // Synchronous reset on false->true keeps frame 1 at pointerEvents="none" and avoids Commit-1 onLayout races.
+  // Synchronous reset on key change keeps frame 1 at pointerEvents="none" and avoids Commit-1 onLayout races.
   const [travel, setTravel] = useState<number | null>(() =>
     shown ? (reducedMotion ? 1 : null) : 0
   )
   const generationRef = useRef(0)
+  const lastHeightRef = useRef(0)
+  const prevEffectKeyRef = useRef<string | null>(null)
   const fallbackRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   let activeMode = mode
   let activeTravel = shown ? travel : 0
-  if (shown !== prevShown) {
+  if (arrivalKey !== prevKey) {
     activeMode = shown ? (reducedMotion ? 'fade' : 'slide') : 'idle'
     activeTravel = activeMode === 'fade' ? 1 : activeMode === 'slide' ? null : 0
-    setPrevShown(shown)
+    setPrevKey(arrivalKey)
     setMode(activeMode)
     setTravel(activeTravel)
   }
   useLayoutEffect(() => {
+    const wasShown = prevEffectKeyRef.current !== null
+    prevEffectKeyRef.current = arrivalKey
     clearTimeout(fallbackRef.current)
     generationRef.current += 1
     const generation = generationRef.current
-    if (!shown) {
+    if (arrivalKey === null) {
+      lastHeightRef.current = 0
       return
     }
-    progress.setValue(0)
-    if (activeMode === 'fade') {
+    const startTiming = (duration: number) => {
       Animated.timing(progress, {
         toValue: 1,
-        duration: REDUCED_ARRIVAL_MS,
+        duration,
         easing: ARRIVAL_EASING,
         useNativeDriver: Platform.OS !== 'web'
       }).start(() => {
@@ -254,6 +263,14 @@ function usePromptCardArrival(shown: boolean) {
           setTravel(0)
         }
       })
+    }
+    progress.setValue(0)
+    if (activeMode === 'fade') {
+      startTiming(REDUCED_ARRIVAL_MS)
+    } else if (wasShown && lastHeightRef.current > 0) {
+      // Back-to-back replacement may keep the same height (skipping onLayout); slide immediately.
+      setTravel(lastHeightRef.current)
+      startTiming(SHEET_HEIGHT_DURATION_MS)
     } else {
       // Release if ResizeObserver skips onLayout after a rapid collapse/expand toggle.
       fallbackRef.current = setTimeout(() => {
@@ -268,9 +285,12 @@ function usePromptCardArrival(shown: boolean) {
       generationRef.current += 1
       progress.stopAnimation()
     }
-  }, [shown, activeMode, progress])
+  }, [arrivalKey, activeMode, progress])
   const onLayout = (event: LayoutChangeEvent) => {
     const height = event.nativeEvent.layout.height
+    if (height > 0) {
+      lastHeightRef.current = height
+    }
     if (!shown || activeMode !== 'slide' || activeTravel !== null || height <= 0) {
       return
     }
