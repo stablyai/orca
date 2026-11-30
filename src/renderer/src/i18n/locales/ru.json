@@ -23875,22 +23875,12 @@
         "statusCanContinueAtAuto": "Вы можете продолжить в {{time}}. Orca продолжит этот чат в {{autoTime}}.",
         "statusCanContinueAtNoAuto": "Вы можете продолжить в {{time}}. Orca не будет продолжать этот чат автоматически.",
         "statusCanContinueAt": "Вы можете продолжить в {{time}}.",
-        "resetUnknown": "Время сброса неизвестно",
-        "continuesAt": "Продолжится в {{time}}",
-        "autoContinuesAt": "Автопродолжение в {{time}}",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "Квота {{account}} исчерпана до {{time}}",
         "statusAccountOutOfQuota": "Квота {{account}} исчерпана до {{time}}.",
         "unnamedAccountOutOfQuota": "Квота этой учётной записи исчерпана до {{time}}",
         "statusUnnamedAccountOutOfQuota": "Квота этой учётной записи исчерпана до {{time}}.",
-        "canContinueAt": "Можно продолжить в {{time}}",
-        "titleWeeklyReached": "{{agent}} достиг недельного лимита",
-        "titleExtraUsageReached": "{{agent}} достиг лимита дополнительного использования",
-        "titleUsageReached": "{{agent}} достиг лимита использования",
-        "statusHasUsageAuto": "Использование {{agent}} снова доступно. Orca продолжит этот чат в {{time}}.",
         "statusHasUsage": "Использование {{agent}} снова доступно.",
-        "titleHasUsage": "Использование {{agent}} снова доступно",
-        "statusCanContinueNowAuto": "{{agent}} может продолжить работу сейчас. Orca продолжит этот чат в {{time}}.",
         "statusCanContinueNow": "{{agent}} может продолжить работу сейчас.",
         "titleCanContinueNow": "{{agent}} может продолжить работу сейчас",
         "turnOnAutoContinue": "Автопродолжение после сброса"
@@ -25100,6 +25090,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Жирный текст яркими цветами",
         "boldBrightDescription": "Отображать жирный текст яркими вариантами восьми базовых цветов ANSI. Отключите, чтобы сохранить их обычные цвета."
+      },
+      "terminalThemes": {
+        "serverDescription": "Темы терминала, которые {{host}} использует для телефонов и headless-терминалов.",
+        "serverLoadFailed": "Не удалось загрузить темы терминала с {{host}}.",
+        "retry": "Повторить"
       }
     },
     "agentChildRow": {
@@ -30151,6 +30146,7 @@
         "rateLimited": "Слишком много попыток. Подождите минуту и повторите.",
         "slackUnavailable": "Slack не ответил. Повторите попытку.",
         "slackRefused": "Slack отказался настраивать приложение.",
+        "slackRefusedReason": "Slack отказался настраивать приложение: {{reason}}",
         "unknownBot": "Orca Cloud ещё не знает этого бота. Повторите попытку через минуту.",
         "wrongWorkspace": "Приложение Slack этого бота находится в другом рабочем пространстве. Сначала удалите его из Slack.",
         "notInstalled": "Сначала добавьте этого бота в Slack.",
