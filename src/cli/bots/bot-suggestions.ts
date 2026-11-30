@@ -1,0 +1,150 @@
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import { printResult } from '../output/command-result-output'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { callerChat } from '../automations/automation-caller-chat'
+import { ago, oneLine } from '../workspaces/worktree-ps-format'
+import type { ListedSuggestion } from '../../shared/rpc-contract/bots-look-around-params'
+import { callBots, findBot } from './bot'
+
+type ListResult = { suggestions: ListedSuggestion[] }
+
+export type DismissOutcome = 'dismissed' | 'already-resolved' | 'not-found' | 'ambiguous-prefix'
+
+export type DismissResult = {
+  id: string
+  outcome: DismissOutcome
+  suggestionId?: string
+  botName?: string
+  title?: string
+  status?: ListedSuggestion['status']
+}
+
+/** Shorter prefixes are too easy to match by accident. */
+const MIN_PREFIX = 4
+
+/** An exact id wins; otherwise the id must be a prefix of exactly one listed suggestion. */
+export function matchSuggestion(
+  listed: readonly ListedSuggestion[],
+  id: string
+): ListedSuggestion | 'not-found' | 'ambiguous-prefix' {
+  const exact = listed.find((entry) => entry.id === id)
+  if (exact) {
+    return exact
+  }
+  const matches = id.length < MIN_PREFIX ? [] : listed.filter((entry) => entry.id.startsWith(id))
+  return matches.length === 1 ? matches[0] : matches.length === 0 ? 'not-found' : 'ambiguous-prefix'
+}
+
+// bots.suggestions.dismiss refusals that mean the suggestion already left open.
+const ALREADY_RESOLVED = new Set(['already_started', 'already_dismissed', 'no_longer_listed'])
+
+async function dismissOne(
+  client: HandlerContext['client'],
+  listed: readonly ListedSuggestion[],
+  id: string
+): Promise<DismissResult> {
+  const match = matchSuggestion(listed, id)
+  if (typeof match === 'string') {
+    return { id, outcome: match }
+  }
+  const found = { id, suggestionId: match.id, botName: match.botName, title: match.title }
+  if (match.status !== 'open') {
+    return { ...found, outcome: 'already-resolved', status: match.status }
+  }
+  try {
+    await callBots(client, 'bots.suggestions.dismiss', {
+      botId: match.botId,
+      suggestionId: match.id
+    })
+    return { ...found, outcome: 'dismissed' }
+  } catch (error) {
+    if (error instanceof RuntimeClientError && ALREADY_RESOLVED.has(error.message)) {
+      return { ...found, outcome: 'already-resolved' }
+    }
+    if (error instanceof RuntimeClientError && error.message === 'not_found') {
+      return { ...found, outcome: 'not-found' }
+    }
+    throw error
+  }
+}
+
+function formatListed(suggestions: readonly ListedSuggestion[], withStatus: boolean): string {
+  if (suggestions.length === 0) {
+    return 'No suggestions.'
+  }
+  const now = Date.now()
+  return suggestions
+    .map((entry) =>
+      [
+        entry.id.slice(0, 8),
+        entry.botName,
+        ago(entry.createdAt, now),
+        withStatus ? `[${entry.status}]` : null,
+        oneLine(entry.title)
+      ]
+        .filter((part) => part !== null)
+        .join(' ')
+    )
+    .join('\n')
+}
+
+function formatDismissed(results: readonly DismissResult[]): string {
+  return results
+    .map((entry) => {
+      const what = entry.title ? ` ${entry.suggestionId?.slice(0, 8)} ${oneLine(entry.title)}` : ''
+      const status = entry.status ? ` (${entry.status})` : ''
+      return `${entry.id}: ${entry.outcome}${status}${what}`
+    })
+    .join('\n')
+}
+
+async function botScope(context: HandlerContext): Promise<{ botId: string } | { all: true }> {
+  const selector = getOptionalStringFlag(context.flags, 'bot')
+  return selector ? { botId: (await findBot(context.client, selector)).id } : { all: true }
+}
+
+export const BOT_SUGGESTIONS_HANDLERS: Record<string, CommandHandler> = {
+  'bot suggestions list': async (context) => {
+    const { flags, client, json } = context
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const all = flags.get('all') === true
+    if (selector && all) {
+      throw new RuntimeClientError('invalid_argument', 'Use --bot or --all, not both')
+    }
+    const status = getOptionalStringFlag(flags, 'status')
+    const result = await callBots<ListResult>(client, 'bots.suggestions.list', {
+      ...callerChat(),
+      ...(selector ? { botId: (await findBot(client, selector)).id } : {}),
+      ...(all ? { all: true } : {}),
+      ...(status ? { status } : {})
+    })
+    printResult(result, json, (value) =>
+      formatListed(value.suggestions, status !== undefined && status !== 'open')
+    )
+  },
+  'bot suggestions dismiss': async (context) => {
+    const { flags, client, json } = context
+    const ids = getRepeatedStringFlag(flags, 'id')
+    if (ids.length === 0) {
+      throw new RuntimeClientError('invalid_argument', 'Name at least one suggestion id')
+    }
+    // Every status, so an id already resolved reads as such rather than as not found.
+    const listing = await callBots<ListResult>(client, 'bots.suggestions.list', {
+      ...(await botScope(context)),
+      status: 'all'
+    })
+    const results: DismissResult[] = []
+    for (const id of ids) {
+      results.push(await dismissOne(client, listing.result.suggestions, id))
+    }
+    printResult({ ...listing, result: { results } }, json, (value) =>
+      formatDismissed(value.results)
+    )
+    if (
+      results.some((entry) => entry.outcome === 'not-found' || entry.outcome === 'ambiguous-prefix')
+    ) {
+      process.exitCode = 1
+    }
+  }
+}
