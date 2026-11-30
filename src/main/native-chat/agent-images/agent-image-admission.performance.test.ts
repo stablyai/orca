@@ -3,7 +3,7 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import { fitAgentImagePath, fitAgentMessageImages } from './agent-image-fit-client'
 
 const reader = vi.hoisted(() => ({
-  consumed: vi.fn<(path: string) => Promise<void>>()
+  consumed: vi.fn<(path: string, limit: number) => Promise<void>>()
 }))
 vi.mock('node:fs/promises', () => ({
   access: async () => {
@@ -11,12 +11,12 @@ vi.mock('node:fs/promises', () => ({
   },
   stat: async (path: string) => ({
     isFile: () => true,
-    size: path.startsWith('/small') ? 24 : 4 * 1024 * 1024
+    size: path.startsWith('/small') ? 2 * 1024 * 1024 : 4 * 1024 * 1024
   })
 }))
 vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
-  readNodeFileWithinLimit: async (path: string) => {
-    await reader.consumed(path)
+  readNodeFileWithinLimit: async (path: string, limit: number) => {
+    await reader.consumed(path, limit)
     const buffer = Buffer.alloc(24)
     buffer.set([137, 80, 78, 71, 13, 10, 26, 10])
     buffer.writeUInt32BE(13, 8)
@@ -65,7 +65,7 @@ it.each([100, 1000])('a draft uses one slot while %i other sends can fit', async
     for (let index = 0; index < count; index++) {
       await expect(fitAgentImagePath('/healthy.png')).resolves.not.toBe('/healthy.png')
     }
-    expect(reader.consumed).not.toHaveBeenCalledWith('/stalled-sibling.png')
+    expect(reader.consumed.mock.calls.map(([path]) => path)).not.toContain('/stalled-sibling.png')
     controller.abort()
     await expect(preparing).rejects.toBe(controller.signal.reason)
   } finally {
@@ -101,5 +101,6 @@ it.each([100, 1000])(
       await Promise.all(blocked)
     }
     await expect(fitAgentImagePath('/small.png')).resolves.toBe('/small.png')
+    expect(reader.consumed.mock.lastCall).toEqual(['/small.png', 65536])
   }
 )

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentImageFitRequest } from '../../../agent-images/agent-image-fit-protocol'
-import { writeFile, readFile, utimes } from 'node:fs/promises'
+import { writeFile, readFile, stat, utimes } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAgentSessionAttachmentStore } from '../../../agent-session-attachments/agent-session-attachment-store-registry'
 import { sweepAgentSessionAttachments } from '../../../agent-session-attachments/agent-session-attachment-sweep'
@@ -161,78 +161,97 @@ it('sends an old returned image card through fitting without editing its stored 
   }
 })
 
-it('reuses a local prepared upload for queue delivery with the original saved shape', async () => {
-  fitting.enabled = false
-  const rig = await createQueuedMessageTestRig({ restartable: true })
-  fitting.pasteFolder = rig.root
-  installAgentSessionAttachments({
-    stateDirectory: rig.root,
-    store: rig.store,
-    journalDatabase: await openTestAgentSessionDatabase(rig.root),
-    logger: createStructuredAgentSessionLogger()
-  })
-  try {
-    const source = join(rig.root, 'original.png')
-    const original = PNG.sync.write(new PNG({ width: 2, height: 2 }))
-    await writeFile(source, original)
-    const store = getAgentSessionAttachmentStore()!
-    const callerKey = CALLER.callerKey
-    const { uploadId } = await store.startUpload({
-      callerKey,
-      sessionId: SESSION,
-      name: 'view.png',
-      byteLength: original.length,
-      preparedForPath: source
+it.each([false, true])(
+  'keeps the old saved shape when the source changed=%s',
+  async (sourceChanged) => {
+    fitting.enabled = false
+    const rig = await createQueuedMessageTestRig({ restartable: true })
+    fitting.pasteFolder = rig.root
+    installAgentSessionAttachments({
+      stateDirectory: rig.root,
+      store: rig.store,
+      journalDatabase: await openTestAgentSessionDatabase(rig.root),
+      logger: createStructuredAgentSessionLogger()
     })
-    await store.appendChunk({
-      callerKey,
-      uploadId,
-      offset: 0,
-      contentBase64: original.toString('base64')
-    })
-    const viewingCopy = await store.commitUpload({ callerKey, uploadId })
-
-    const opener = await rig.workingSend()
-    await rig.settleAccepted(opener, 'opening')
-    await openRigTurnFor(rig, opener)
-    const body: AgentJournalMessageItem = {
-      kind: 'message',
-      role: 'user',
-      blocks: [
-        { type: 'text', text: 'Keep the original screenshot' },
-        { type: 'image-ref', path: source }
-      ]
-    }
-    const id = hostTestOperationId()
-    const fields = { body, delivery: 'queue-if-active' as const }
-    expect(
-      await rig.host.send(CALLER, {
-        ...fields,
-        userSend: true,
-        envelope: rig.envelope(fields, 'agentSession.send', id)
+    try {
+      const source = join(rig.root, 'original.png')
+      const fixtureImage = (edge: number) => {
+        const png = PNG.sync.write(new PNG({ width: edge, height: edge }))
+        return Buffer.concat([png, Buffer.alloc(512 - png.length)])
+      }
+      const original = fixtureImage(2)
+      const mtime = new Date('2026-01-01T00:00:00Z')
+      await writeFile(source, original)
+      await utimes(source, mtime, mtime)
+      const originalInfo = await stat(source)
+      const store = getAgentSessionAttachmentStore()!
+      const callerKey = CALLER.callerKey
+      const { uploadId } = await store.startUpload({
+        callerKey,
+        sessionId: SESSION,
+        name: 'view.png',
+        byteLength: original.length,
+        preparedFor: {
+          path: source,
+          size: originalInfo.size,
+          mtime: originalInfo.mtimeMs,
+          ctime: originalInfo.ctimeMs
+        }
       })
-    ).toMatchObject({ ok: true })
-    const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
-    const saved = (await journal.queuedMessages.get(id))?.body
-    expect(saved).toEqual({
-      kind: 'message',
-      role: 'user',
-      blocks: [
-        { type: 'text', text: 'Keep the original screenshot' },
-        { type: 'image-ref', path: source }
-      ]
-    })
-    expect(storageVerdict(strictStorage(storedMessageBody), saved)).toBe('stored')
+      await store.appendChunk({
+        callerKey,
+        uploadId,
+        offset: 0,
+        contentBase64: original.toString('base64')
+      })
+      const viewingCopy = await store.commitUpload({ callerKey, uploadId })
 
-    expect(await rig.sendNow(id)).toMatchObject({ ok: true })
-    await eventually(async () => {
-      expect(rig.dispatch.mock.calls.at(-1)?.[0].body.blocks).toEqual([
-        { type: 'text', text: 'Keep the original screenshot' },
-        { type: 'image-ref', path: viewingCopy.path }
-      ])
-    })
-  } finally {
-    stopAgentSessionAttachments()
-    await rig.dispose()
+      const opener = await rig.workingSend()
+      await rig.settleAccepted(opener, 'opening')
+      await openRigTurnFor(rig, opener)
+      const body: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        blocks: [
+          { type: 'text', text: 'Keep the original screenshot' },
+          { type: 'image-ref', path: source }
+        ]
+      }
+      const id = hostTestOperationId()
+      const fields = { body, delivery: 'queue-if-active' as const }
+      expect(
+        await rig.host.send(CALLER, {
+          ...fields,
+          userSend: true,
+          envelope: rig.envelope(fields, 'agentSession.send', id)
+        })
+      ).toMatchObject({ ok: true })
+      const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+      const saved = (await journal.queuedMessages.get(id))?.body
+      expect(saved).toEqual({
+        kind: 'message',
+        role: 'user',
+        blocks: [
+          { type: 'text', text: 'Keep the original screenshot' },
+          { type: 'image-ref', path: source }
+        ]
+      })
+      expect(storageVerdict(strictStorage(storedMessageBody), saved)).toBe('stored')
+
+      if (sourceChanged) {
+        await writeFile(source, fixtureImage(3))
+        await utimes(source, mtime, mtime)
+      }
+      expect(await rig.sendNow(id)).toMatchObject({ ok: true })
+      await eventually(async () => {
+        expect(rig.dispatch.mock.calls.at(-1)?.[0].body.blocks).toEqual([
+          { type: 'text', text: 'Keep the original screenshot' },
+          { type: 'image-ref', path: sourceChanged ? source : viewingCopy.path }
+        ])
+      })
+    } finally {
+      stopAgentSessionAttachments()
+      await rig.dispose()
+    }
   }
-})
+)

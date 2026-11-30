@@ -10,11 +10,18 @@ export type AgentSessionAttachmentCall = (
   abort?: boolean
 ) => Promise<unknown>
 
+export type AgentSessionPreparedImageSource = {
+  path: string
+  size: number
+  mtime: number
+  ctime?: number
+}
+
 /** Abort failed transfers so the store frees their slots and part files. */
 export async function uploadAgentSessionAttachment(
   call: AgentSessionAttachmentCall,
   sessionId: string,
-  file: { name: string; byteLength: number; preparedForPath?: string },
+  file: { name: string; byteLength: number; preparedFor?: AgentSessionPreparedImageSource },
   writeBody: (
     appendSlice: (contentBase64: string, offset: number) => Promise<void>
   ) => Promise<void>
@@ -24,7 +31,7 @@ export async function uploadAgentSessionAttachment(
     ...agentSessionAttachmentUploadDestination(sessionId),
     name: file.name,
     byteLength: file.byteLength,
-    ...(file.preparedForPath ? { preparedForPath: file.preparedForPath } : {})
+    ...(file.preparedFor ? { preparedFor: file.preparedFor } : {})
   })) as AgentSessionAttachmentUploadStartResult
   try {
     await writeBody(async (contentBase64, offset) => {

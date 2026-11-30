@@ -46,7 +46,13 @@ export async function prepareNativeChatLocalImage(
     const stat = () => window.api.fs.stat(request)
     const info = file ? undefined : (knownInfo ?? (await stat()))
     const size = file?.size ?? info?.size ?? 0
-    if (size === 0 || size > AGENT_SESSION_ATTACHMENT_MAX_BYTES || info?.isDirectory) {
+    const mtime = file?.lastModified ?? info?.mtime
+    if (
+      size === 0 ||
+      size > AGENT_SESSION_ATTACHMENT_MAX_BYTES ||
+      info?.isDirectory ||
+      mtime === undefined
+    ) {
       return
     }
     const readChunk = (offset: number, length: number) => {
@@ -92,7 +98,7 @@ export async function prepareNativeChatLocalImage(
       sessionId,
       name,
       copy,
-      path
+      { path, size, mtime, ...(info?.ctime !== undefined ? { ctime: info.ctime } : {}) }
     )
   } catch {
     // An unavailable browser copy leaves the original eligible for host preparation.

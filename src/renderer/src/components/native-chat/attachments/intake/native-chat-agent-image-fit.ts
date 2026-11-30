@@ -1,12 +1,11 @@
 import { encodeCanvasImageBlob } from '@/lib/clipboard/images/image-blob-png'
 import {
+  CLIPBOARD_IMAGE_MAX_PIXELS,
   agentImageNeedsFitting,
   encodeAgentImageWithinLimit
 } from '../../../../../../shared/clipboard/clipboard-image'
 import { detectImageFileSignature } from '../../../../../../shared/file-content/image-file-signature'
 import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
-
-const MAX_DECODE_PIXELS = 64 * 1024 * 1024
 
 /** Fit only images that need it, retaining alpha for formats that can have it. */
 export async function fitNativeChatAgentImage(
@@ -17,7 +16,7 @@ export async function fitNativeChatAgentImage(
   if (
     !signature ||
     !dimensions ||
-    dimensions.width * dimensions.height > MAX_DECODE_PIXELS ||
+    dimensions.width * dimensions.height > CLIPBOARD_IMAGE_MAX_PIXELS ||
     !agentImageNeedsFitting(source.byteLength, dimensions)
   ) {
     return null

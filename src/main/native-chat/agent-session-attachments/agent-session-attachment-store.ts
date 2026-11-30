@@ -9,6 +9,7 @@ import {
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../shared/agent-session/agent-session-attachments'
+import type { AgentSessionPreparedImageSource } from '../../../shared/agent-session/agent-session-attachment-upload'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
@@ -42,8 +43,10 @@ type InFlightUpload = {
   expectedLength: number
   receivedLength: number
   writing: boolean
-  preparedFor?: { sessionId: string; sourcePath: string }
+  preparedFor?: AgentSessionPreparedImageSource & { sessionId: string }
 }
+
+type PreparedImage = { path: string; source: AgentSessionPreparedImageSource }
 
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
@@ -61,7 +64,7 @@ export class AgentSessionAttachmentStore {
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
-  private readonly preparedImages = new BoundedMap<string, string>({ maxEntries: 512 })
+  private readonly preparedImages = new BoundedMap<string, PreparedImage>({ maxEntries: 512 })
 
   constructor(
     readonly rootDir: string,
@@ -72,7 +75,7 @@ export class AgentSessionAttachmentStore {
     return this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
-  preparedImagePath(sessionId: string, sourcePath: string): string | undefined {
+  preparedImage(sessionId: string, sourcePath: string): PreparedImage | undefined {
     return this.preparedImages.get(`${sessionId}\0${sourcePath}`)
   }
 
@@ -81,16 +84,14 @@ export class AgentSessionAttachmentStore {
     sessionId: string
     name: string
     byteLength: number
-    preparedForPath?: string
+    preparedFor?: AgentSessionPreparedImageSource
   }): Promise<{ uploadId: string }> {
     if (!this.options.hasSession(args.sessionId)) {
       throw new Error('This chat is not on this host')
     }
     return this.stageUpload({
       ...args,
-      preparedFor: args.preparedForPath
-        ? { sessionId: args.sessionId, sourcePath: args.preparedForPath }
-        : undefined
+      preparedFor: args.preparedFor ? { ...args.preparedFor, sessionId: args.sessionId } : undefined
     })
   }
 
@@ -170,8 +171,8 @@ export class AgentSessionAttachmentStore {
         finalPath
       )
       if (upload.preparedFor) {
-        const { sessionId, sourcePath } = upload.preparedFor
-        this.preparedImages.set(`${sessionId}\0${sourcePath}`, finalPath)
+        const { sessionId, ...source } = upload.preparedFor
+        this.preparedImages.set(`${sessionId}\0${source.path}`, { path: finalPath, source })
       }
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {

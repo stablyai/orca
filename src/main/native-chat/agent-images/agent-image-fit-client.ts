@@ -20,7 +20,11 @@ import {
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachments/agent-session-attachment-references'
 import { publishAgentImage } from './agent-image-publication'
-import { agentImageSourceNeedsFitting, readAgentImageSource } from './agent-image-source'
+import {
+  agentImageSourceMatches,
+  agentImageSourceNeedsFitting,
+  readAgentImageSource
+} from './agent-image-source'
 import type { AgentImageFitRequest, AgentImageFitResponse } from './agent-image-fit-protocol'
 
 class AgentImageFitError extends Error {}
@@ -183,11 +187,19 @@ export async function fitAgentMessageImages(
           return cached === source ? block : { ...block, path: cached }
         }
         const prepared = sessionId
-          ? getAgentSessionAttachmentStore()?.preparedImagePath(sessionId, source)
+          ? getAgentSessionAttachmentStore()?.preparedImage(sessionId, source)
           : undefined
-        const ready = prepared && (await lstat(prepared).catch(() => null))?.isFile()
+        const path =
+          prepared &&
+          (await agentImageSourceMatches(
+            readableAgentImagePath(source),
+            prepared.source,
+            attachmentSignal
+          )) &&
+          (await lstat(prepared.path).catch(() => null))?.isFile()
+            ? prepared.path
+            : await fitAgentImagePath(source, attachmentSignal)
         attachmentSignal.throwIfAborted()
-        const path = ready ? prepared : await fitAgentImagePath(source, attachmentSignal)
         fitted.set(source, path)
         return path === source ? block : { ...block, path }
       }),
