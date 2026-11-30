@@ -83,6 +83,10 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
         'notify = ["keep"]\r\n[computer_use.windows.always_allowed_app_ids]\r\n"Code.exe" = true\r\n'
       )
     ).toBe('notify = ["keep"]\r\n')
+    expect(mirror('notify = ["keep"]\n[computer_use.windows.always_allowed_app_ids]\n')).toBe(
+      'notify = ["keep"]\n'
+    )
+    expect(mirror('notify = ["keep"]\r')).toBe('notify = ["keep"]\r')
   })
 
   it('does not copy those keys back onto a managed config that already dropped them', () => {

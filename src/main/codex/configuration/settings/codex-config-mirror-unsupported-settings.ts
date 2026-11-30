@@ -11,17 +11,28 @@ const DESKTOP_APPROVAL_TABLE = ['computer_use', 'windows', 'always_allowed_app_i
 const DESKTOP_NOTIFY_KEY = ['sandbox_workspace_write', 'notify']
 
 export function omitUnsupportedDesktopCodexSettings(config: string): string {
+  const endsWithNewline = config.endsWith('\n')
   const lines = config.split('\n')
+  if (endsWithNewline) {
+    lines.pop()
+  }
   const kept: string[] = []
+  let lastKeptIndex = -1
   let scanState = createTomlLineScanState()
   let table: readonly string[] = []
   let skippingTable = false
   let skippingValue = false
 
-  for (const line of lines) {
+  const keep = (index: number, line: string) => {
+    kept.push(line)
+    lastKeptIndex = index
+  }
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
     if (!isTomlStructuralLine(scanState)) {
       if (!skippingTable && !skippingValue) {
-        kept.push(line)
+        keep(index, line)
       }
       scanState = updateTomlLineScanState(scanState, line)
       if (isTomlStructuralLine(scanState)) {
@@ -37,7 +48,7 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
       skippingTable = parsed !== null && isOmittedDesktopTable(table)
       skippingValue = false
       if (!skippingTable) {
-        kept.push(line)
+        keep(index, line)
       }
       scanState = updateTomlLineScanState(scanState, line)
       continue
@@ -55,13 +66,16 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
       continue
     }
 
-    kept.push(line)
+    keep(index, line)
     scanState = updateTomlLineScanState(scanState, line)
   }
 
-  // A dropped trailing section consumes the LF after the last kept CRLF line.
-  const mirrored = kept.join('\n')
-  return mirrored.endsWith('\r') ? `${mirrored}\n` : mirrored
+  if (lastKeptIndex === -1) {
+    return ''
+  }
+  const body = kept.join('\n')
+  // The LF after a kept line belongs to that line, even when the next section is dropped.
+  return endsWithNewline || lastKeptIndex < lines.length - 1 ? `${body}\n` : body
 }
 
 function isOmittedDesktopTable(segments: readonly string[]): boolean {
