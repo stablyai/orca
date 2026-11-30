@@ -249,11 +249,15 @@ async function prepareChatInterrupt(
           beforeInterrupt: () => {
             signal.throwIfAborted()
             if (remainingMs() < WORKER_INTERRUPT_GRACE_MS) {
-              throw refuseWorkerInterrupt(
+              throw new Error(
                 `Orca could not reach the turn in time for the ${WORKER_INTERRUPT_GRACE_MS / 1_000}-second interrupt grace within its ${INTERRUPT_AND_WAKE_TIMEOUT_MS / 1_000}-second wait.`
               )
             }
-            requireCurrent()
+            try {
+              requireCurrent()
+            } catch {
+              throw new Error('The worker changed before the interrupt.')
+            }
           },
           onResult: (outcome) => {
             receipt =
