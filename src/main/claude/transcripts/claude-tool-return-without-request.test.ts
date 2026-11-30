@@ -3,9 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  claudeToolReturnWithoutRequest,
-  readClaudeToolReturnWithoutRequest
+  claudeModelWaitEvidence,
+  readClaudeModelWaitEvidence
 } from './claude-tool-return-without-request'
+
+function claudeToolReturnWithoutRequest(transcript: string): number | null {
+  return claudeModelWaitEvidence(transcript)?.toolReturnedAt ?? null
+}
 
 // Row shapes as Claude 2.1.325 writes them (trimmed to the fields read).
 const request = (at: string) => ({ type: 'api-request', timestamp: at, querySource: 'sdk' })
@@ -155,8 +159,9 @@ describe('readClaudeToolReturnWithoutRequest', () => {
     writeFileSync(path, transcript(...STALLED))
     const returned = Date.parse(RETURNED)
     const quietMs = 10 * 60_000
-    const check = (transcriptPath: string, now: number, stillWanted = () => true) =>
-      readClaudeToolReturnWithoutRequest({ transcriptPath, quietMs, now, stillWanted })
+    const check = async (transcriptPath: string, now: number, stillWanted = () => true) =>
+      (await readClaudeModelWaitEvidence({ transcriptPath, quietMs, now, stillWanted }))
+        ?.toolReturnedAt ?? null
     await expect(check(path, returned + quietMs)).resolves.toBe(returned)
     await expect(check(path, returned + quietMs - 1)).resolves.toBeNull()
     await expect(check(join(dir, 'missing.jsonl'), returned + quietMs)).resolves.toBeNull()

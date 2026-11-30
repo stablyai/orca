@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -104,12 +104,12 @@ function stalledStretch(): TerminalModelWait {
 }
 
 /** As the hook server keeps it: the stretch's one transcript read, for its later looks. */
-function transcriptAnswer(): Pick<TerminalModelWait, 'toolReturn' | 'setToolReturn'> {
-  let known: number | null | undefined
+function transcriptAnswer(): Pick<TerminalModelWait, 'transcriptEvidence' | 'setTranscriptEvidence'> {
+  let known: ReturnType<TerminalModelWait['transcriptEvidence']>
   return {
-    toolReturn: () => known,
-    setToolReturn: (at) => {
-      known = at
+    transcriptEvidence: () => known,
+    setTranscriptEvidence: (evidence) => {
+      known = evidence
     }
   }
 }
@@ -304,6 +304,43 @@ it('tells a terminal Claude stall after a proven tool return once, and not again
     })
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('reports one generic wait across two restarts while Claude retries the same tool result', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'claude-wait-restart-'))
+  try {
+    const dbPath = join(dir, 'orchestration.db')
+    const transcriptPath = join(dir, 'session.jsonl')
+    const toolResult = {
+      type: 'user',
+      uuid: 'a16d2809-6a24-4aa1-b45f-f54fc2016dd7',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'tool_a', content: 'ok' }] }
+    }
+    writeFileSync(transcriptPath, `${JSON.stringify(toolResult)}\n`)
+    db = new OrchestrationDb(dbPath)
+    const { runId } = localRoute(db)
+
+    for (let app = 0; app < 3; app++) {
+      if (app > 0) {
+        db.close()
+        db = new OrchestrationDb(dbPath)
+        vi.setSystemTime(Date.now() + 12 * MINUTE)
+      }
+      const retry = { type: 'api-request', timestamp: new Date().toISOString() }
+      appendFileSync(transcriptPath, `${JSON.stringify(retry)}\n`)
+      await observeStalledStretch(observer(db, FRAMES[2].screen), {
+        ...stalledStretch(),
+        transcriptPath,
+        turnKey: `turn-${app}`
+      })
+    }
+    const notices = db.getUnreadRunMailbox(runId, 100, ['escalation'])
+    expect(notices.map((message) => message.subject)).toEqual(['Worker has made no progress'])
+  } finally {
+    db?.close()
+    db = undefined
     rmSync(dir, { recursive: true, force: true })
   }
 })

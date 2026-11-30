@@ -1,5 +1,6 @@
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { ClaudeModelWaitEvidence } from '../../claude/transcripts/claude-tool-return-without-request'
 import { PaneTimers } from './program-status/pane-timers'
 import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
 import type { NormalizedLocalHook } from './server-types'
@@ -20,9 +21,9 @@ export type TerminalModelWait = {
   /** The lead Claude's transcript, as its last hook named it. */
   transcriptPath?: string
   /** The stretch's transcript answer, once read: a repeat look keys its notice the same way. */
-  toolReturn: () => number | null | undefined
+  transcriptEvidence: () => ClaudeModelWaitEvidence | null | undefined
   /** Undefined forgets it: output resumed, so the next look reads the transcript again. */
-  setToolReturn: (at: number | null | undefined) => void
+  setTranscriptEvidence: (evidence: ClaudeModelWaitEvidence | null | undefined) => void
 }
 
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
@@ -35,7 +36,7 @@ type PaneModelWait = {
   session?: string
   transcriptPath?: string
   /** The transcript's answer for the stretch (its `since`) that read it. */
-  toolReturn?: { since: number; at: number | null }
+  transcriptEvidence?: { since: number; evidence: ClaudeModelWaitEvidence | null }
 }
 
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
@@ -128,7 +129,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
         // A tool begun before the restart sent its PreToolUse to the old server: the screen decides.
         const wait = this.startModelWait(paneKey, now)
         wait.tools.add('')
-        // The stalled stream sends no hook to name it, and its transcript keys a told stall.
+        // The stalled stream sends no hook. The saved path lets its transcript identify the wait.
         wait.transcriptPath = row.providerSession?.transcriptPath ?? wait.transcriptPath
       }
     }
@@ -237,9 +238,10 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
             wait.since = Date.now()
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
-          toolReturn: () => (wait.toolReturn?.since === since ? wait.toolReturn.at : undefined),
-          setToolReturn: (at) => {
-            wait.toolReturn = at === undefined ? undefined : { since, at }
+          transcriptEvidence: () =>
+            wait.transcriptEvidence?.since === since ? wait.transcriptEvidence.evidence : undefined,
+          setTranscriptEvidence: (evidence) => {
+            wait.transcriptEvidence = evidence === undefined ? undefined : { since, evidence }
           }
         }).catch(() => false)
       : false

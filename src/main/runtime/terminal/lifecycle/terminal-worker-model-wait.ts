@@ -6,7 +6,7 @@ import {
   claudeToolRunsOnScreen,
   claudeTurnDoneOnScreen
 } from '../wait/claude-model-wait-screen'
-import { readClaudeToolReturnWithoutRequest } from '../../../claude/transcripts/claude-tool-return-without-request'
+import { readClaudeModelWaitEvidence } from '../../../claude/transcripts/claude-tool-return-without-request'
 import {
   reportWorkerModelWait,
   WORKER_MODEL_WAIT_MS
@@ -40,7 +40,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     }
     if (grew(first, middle) && grew(middle, after)) {
       // A reply after the tool: the transcript's answer for this stretch no longer holds.
-      wait.setToolReturn(undefined)
+      wait.setTranscriptEvidence(undefined)
       return true
     }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn
@@ -52,7 +52,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       wait.toolSeenRunning()
       return true
     }
-    const toolReturnedAt = await toolReturnWithoutRequest(wait, after)
+    const evidence = await transcriptEvidence(wait, after)
     // A hook during the read restarted the stopwatch: this stretch is over.
     if (!wait.stillWaiting()) {
       return true
@@ -61,6 +61,15 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     const db = this._orchestrationDb
     const target = this.modelWaitTarget(handle, paneKey)
     if (db && target) {
+      const toolReturnedAt = evidence?.toolReturnedAt ?? null
+      const conversationRowKey = evidence?.conversationRowKey
+      // Keep the ID stable across restarts and provider retries of the same conversation state.
+      const stretchKey =
+        toolReturnedAt !== null
+          ? `tool:${toolReturnedAt}`
+          : conversationRowKey
+            ? `claude:${conversationRowKey}`
+            : `${wait.turnKey}:${wait.since}`
       // No screen text goes into the mail: any line picked from it can be the worker's own output.
       reportWorkerModelWait(
         db,
@@ -68,9 +77,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         {
           from: handle,
           kind: 'waiting',
-          // A stall is keyed on its tool's return, which the transcript keeps across a restart.
-          stretchKey:
-            toolReturnedAt !== null ? `tool:${toolReturnedAt}` : `${wait.turnKey}:${wait.since}`,
+          stretchKey,
           waitedMs: Date.now() - (toolReturnedAt ?? wait.since),
           ...(toolReturnedAt !== null ? { toolReturnedAt } : {})
         },
@@ -95,25 +102,22 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
   }
 }
 
-/** When the last tool returned, only if the transcript shows no request since: read once a stretch. */
-async function toolReturnWithoutRequest(
-  wait: TerminalModelWait,
-  screen: readonly string[]
-): Promise<number | null> {
-  const known = wait.toolReturn()
+/** Read the transcript once per quiet stretch. */
+async function transcriptEvidence(wait: TerminalModelWait, screen: readonly string[]) {
+  const known = wait.transcriptEvidence()
   if (known !== undefined) {
     return known
   }
   if (!wait.transcriptPath || claudeCompactingOnScreen(screen)) {
     return null
   }
-  const at = await readClaudeToolReturnWithoutRequest({
+  const evidence = await readClaudeModelWaitEvidence({
     transcriptPath: wait.transcriptPath,
     quietMs: WORKER_MODEL_WAIT_MS,
     stillWanted: wait.stillWaiting
   })
-  wait.setToolReturn(at)
-  return at
+  wait.setTranscriptEvidence(evidence)
+  return evidence
 }
 
 function grew(before: readonly string[], after: readonly string[]): boolean {
