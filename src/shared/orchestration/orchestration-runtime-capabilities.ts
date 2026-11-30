@@ -25,6 +25,10 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY =
 /** worker-start creates and binds a Run when its coordinator has none. */
 export const ORCHESTRATION_WORKER_START_IMPLICIT_RUN_RUNTIME_CAPABILITY =
   'orchestration.worker-start-implicit-run.v1' as const
+/** worker-start takes `exclusiveWorkspace`: one worker keeps an existing workspace until it settles and
+ *  its terminal is released. Older runtimes drop the field, so a client sends it only to one advertising this. */
+export const ORCHESTRATION_WORKER_START_EXCLUSIVE_WORKSPACE_RUNTIME_CAPABILITY =
+  'orchestration.worker-start-exclusive-workspace.v1' as const
 /** A coordinator stays bound to every Run it created or used, not only the latest. */
 export const ORCHESTRATION_RETAINED_RUN_BINDINGS_RUNTIME_CAPABILITY =
   'orchestration.retained-run-bindings.v1' as const
@@ -94,6 +98,7 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_WORKER_AUTO_RELEASE_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_START_IMPLICIT_RUN_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_EXCLUSIVE_WORKSPACE_RUNTIME_CAPABILITY,
   ORCHESTRATION_RETAINED_RUN_BINDINGS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY,
   ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY,

@@ -130,6 +130,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'terminal_is_coordinator',
   // Another open Dispatch holds the terminal; data names it and says no effects were applied.
   'terminal_busy',
+  // A worker holds the workspace exclusively, or an exclusive start met one there; data names it.
+  'workspace_reserved',
   // The user chose Keep open; only they can undo it, so a coordinator must not retry blindly.
   'terminal_kept_open',
   'worker_cannot_coordinate_own_run',

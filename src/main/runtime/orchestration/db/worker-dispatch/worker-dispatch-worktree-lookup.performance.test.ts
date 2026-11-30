@@ -6,6 +6,7 @@ import {
   WORKSPACE_MADE_FOR_WORKER_SQL,
   workspaceMadeForWorker
 } from '../../../rpc/methods/orchestration/worker/release/chat-worker-release-sleep'
+import { WORKSPACE_HOLDERS_SQL } from './worker-workspace-exclusivity'
 
 function planDetails(db: OrchestrationDb, sql: string, ...params: string[]): string[] {
   return db.db
@@ -69,5 +70,15 @@ describe('worker_dispatches worktree lookup performance contract', () => {
     expect(workspaceMadeForWorker(db, targetDispatch.id, targetWt)).toBe(true)
     insertWorker.run('ctx_other', targetWt, '[]', '{}')
     expect(workspaceMadeForWorker(db, targetDispatch.id, targetWt)).toBe(false)
+  })
+
+  it('finds a workspace holder by worktree index, reading terminal rows by owner', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const details = planDetails(db, WORKSPACE_HOLDERS_SQL, 'repo::/wt/target')
+    expect(details).toContain(
+      'SEARCH worker_dispatches USING INDEX idx_worker_dispatches_worktree (<expr>=?)'
+    )
+    expect(details.some((line) => line.startsWith('SCAN '))).toBe(false)
   })
 })

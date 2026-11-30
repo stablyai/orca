@@ -76,6 +76,13 @@ export async function startWorker(
       { effectsApplied: false }
     )
   }
+  if (startParams.exclusiveWorkspace && startParams.on) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "--exclusive-workspace can't be combined with --on: the workspace is held on the Orca that runs the worker, so run worker-start there. No effects were applied.",
+      { effectsApplied: false }
+    )
+  }
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
     startParams.on || startParams.terminal

@@ -13,6 +13,7 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+import { startedWithExclusiveWorkspace } from '../../../../../orchestration/db/worker-dispatch/worker-workspace-exclusivity'
 
 export function createLocalWorkerStartDispatch(
   {
@@ -84,6 +85,9 @@ export function createLocalWorkerStartDispatch(
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]
     : []
+  const exclusiveWorkspace =
+    params.exclusiveWorkspace === true ||
+    [params.retryOf, followUp?.of].some((id) => id && startedWithExclusiveWorkspace(db, id))
   const startOptions = {
     worktree: requestedWorktree,
     mode,
@@ -107,7 +111,8 @@ export function createLocalWorkerStartDispatch(
       ? params.setup
         ? 'explicit_request'
         : 'orchestration_default'
-      : 'existing_worktree'
+      : 'existing_worktree',
+    ...(exclusiveWorkspace ? { exclusiveWorkspace: true } : {})
   }
   const started = db.createStartingWorkerDispatch({
     creator: resolveDispatchCreator(runtime, params.from, callerSession),
@@ -130,6 +135,14 @@ export function createLocalWorkerStartDispatch(
     taskCreatedByRunGeneration: run.consumer_generation,
     retryOf: params.retryOf,
     startOptions,
+    // A new workspace has no holders yet; it is held once the worker records it.
+    workspaceAdmission: resolvedWorktreeId
+      ? {
+          worktreeId: resolvedWorktreeId,
+          exclusive: exclusiveWorkspace,
+          reusedTerminalHandle: retained?.authority.handle ?? params.terminal
+        }
+      : undefined,
     runtimeEpoch: runtime.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     followUpOf: followUp?.of,

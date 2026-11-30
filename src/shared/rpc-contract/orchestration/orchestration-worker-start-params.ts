@@ -35,6 +35,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
+      /** Admit this worker only when no other worker holds the existing workspace, and keep every
+       *  other start out until it settles and its terminal is released. Retries and follow-ups keep it. */
+      exclusiveWorkspace: z.literal(true).optional(),
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the

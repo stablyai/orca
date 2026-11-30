@@ -18,6 +18,7 @@ import {
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import { assertWorkspaceAdmits, type WorkspaceAdmission } from './worker-workspace-exclusivity'
 
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
@@ -35,6 +36,8 @@ export function createStartingWorkerDispatch(
     taskDeps?: string[]
     taskParentId?: string
     startOptions: unknown
+    /** The existing workspace this start lands in; checked against its holders before acceptance. */
+    workspaceAdmission?: Omit<WorkspaceAdmission, 'continuing'>
     launchTokenHash?: string
     retryOf?: string
     runtimeEpoch?: string
@@ -159,6 +162,12 @@ export function createStartingWorkerDispatch(
         `Dispatch ${creatorDispatchId} is being stopped, so it cannot start a helper.`,
         { effectsApplied: false }
       )
+    }
+    if (params.workspaceAdmission) {
+      assertWorkspaceAdmits(this, {
+        ...params.workspaceAdmission,
+        continuing: [params.followUpOf, creatorDispatchId].filter((id): id is string => !!id)
+      })
     }
     const accepting = params.mutationReceipt ?? params.acceptedBy
     if (accepting) {
