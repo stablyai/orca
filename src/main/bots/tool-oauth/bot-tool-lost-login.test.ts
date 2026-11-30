@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { botFailure, botFailureEnglish } from '../../../shared/bots/bot-failure-copy'
 import {
   _resetSecretStoreForTests,
   setSecretStore
@@ -444,4 +445,32 @@ it('orders forgetBotToolCredentialsAsync after an in-flight async commit so dele
   expect(existsSync(botToolCredentialsPath(folder))).toBe(false)
   expect(readBotToolOAuth(folder, 'cred-a')).toBeNull()
   expect(dropped).toEqual([expect.objectContaining({ url, grant: 0 })])
+})
+
+it('preserves Codex stdio name-collision problem over lost-login recovery', async () => {
+  const app = await signInServer()
+  const folder = tempDir('lost-login-codex-home-')
+  const codexHome = tempDir('lost-login-codex-account-')
+  writeFileSync(join(codexHome, 'config.toml'), '[mcp_servers.tool-0]\ncommand = "npx"\n')
+  writeToolsFile(folder, { 'cred-taken-001': app.url, 'cred-lost-002': app.url })
+
+  const problems = await botToolProblems({
+    botId: 'agent-1',
+    folder,
+    signInFolder: join(folder, 'sign-in'),
+    otherBotFolders: [],
+    agent: 'codex',
+    command: 'codex',
+    prefixArgs: [],
+    env: {},
+    accountHome: codexHome
+  })
+
+  expect(problems).toEqual({
+    'tool-0': {
+      kind: 'failed',
+      detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name: 'tool-0' }))
+    },
+    'tool-1': { kind: 'sign-in' }
+  })
 })

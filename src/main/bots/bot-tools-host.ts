@@ -228,7 +228,7 @@ export async function botToolProblems(
   signal?.throwIfAborted()
   const reader = await readBotToolCredentialsReader(cli.folder, scoped)
   const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped))
-  const taken = { ...codexTakenToolProblems(scoped, ownerStdioNames), ...lost }
+  const taken = { ...lost, ...codexTakenToolProblems(scoped, ownerStdioNames) }
   const skipCred = (id: string | undefined) =>
     Boolean(id && (reader.oauth(id) || reader.unreadable(id)))
   const servers = scoped.filter(
