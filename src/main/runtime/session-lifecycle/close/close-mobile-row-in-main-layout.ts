@@ -2,7 +2,7 @@
 import { OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose } from './refuse-unattributed-mobile-session-tab-close'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeSessionTabCloseReason } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces-slot'
 import {
   closeInMainLayout,
   type MainLayoutClose

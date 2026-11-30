@@ -5,7 +5,7 @@ import {
   partitionPinnedTabOrder
 } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { mirrorTabPinnedToHost, patchTerminalTabRow } from './tabs-host-mirroring'
-import { sendTabChangeToLayoutOwner } from '../../terminals/tabs/presentation/tab-change-through-layout-owner'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
@@ -74,7 +74,7 @@ export function createTabPinActions(
   function sendPinned(tabId: string, isPinned: boolean): boolean {
     const state = get()
     const tab = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)?.tab
-    return sendTabChangeToLayoutOwner(
+    return requireRendererLayoutOwner().sendTabChangeToLayoutOwner(
       state,
       tab,
       (id) => ({ type: 'setTabProps', tabId: id, isPinned }),

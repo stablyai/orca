@@ -2,6 +2,7 @@ import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from './quit/host-shutdown-state'
 import { initializeReadyFoundation } from './main-process-ready-foundation'
+import { preloadMainLayoutOwnerIfEnabled } from '../layout-owner/main-layout-owner-slot'
 import { initializeReadyRuntimeServices } from './main-process-ready-runtime'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
 import {
@@ -20,6 +21,8 @@ export async function initializeMainProcessReady(
     )
   }
   try {
+    // Overlap switch-on layout chunk loading with foundation startup; switch-off never loads it.
+    void preloadMainLayoutOwnerIfEnabled()
     await initializeReadyFoundation()
     await state.wslMoveStartupRewriteReady
     await initializeReadyRuntimeServices()

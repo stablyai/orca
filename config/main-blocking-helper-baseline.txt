@@ -998,10 +998,9 @@
 7 src/main/persistence/profile-state/recovery/profile-state-recovery-required.ts
 16 src/main/persistence/profile-state/recovery/profile-state-section-repair.ts
 13 src/main/persistence/profile-state/startup/profile-state-authority-bootstrap.ts
-3 src/main/persistence/profile-state/startup/profile-state-live-store-factory.ts # +2: pre-repair profile copy once per startup, switch-on only; the copy runs in the backup worker (the only sync call is the worker-entry existsSync)
+1 src/main/persistence/profile-state/startup/profile-state-live-store-factory.ts # +2: pre-repair profile copy once per startup, switch-on only; the copy runs in the backup worker (the only sync call is the worker-entry existsSync)
 9 src/main/persistence/profile-state/startup/profile-state-migration.ts
 5 src/main/persistence/profile-state/startup/profile-state-runtime-preflight.ts
-1 src/main/persistence/profile-state/startup/profile-state-startup-authority.ts # createLiveProfileStateStore: the switch-on pre-repair profile copy resolves the backup worker entry once per startup
 3 src/main/persistence/profile-state/startup/profile-state-startup-recovery-dialog.ts
 2 src/main/persistence/profile-state/startup/profile-state-store-factory.ts
 1 src/main/persistence/profile-state/writer/profile-state-writer-connection.ts

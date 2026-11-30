@@ -10,7 +10,8 @@ import { createTerminalTabCloseActions } from './retirement/terminal-tab-close'
 import { createTerminalTabNavigationActions } from './tabs/terminal-tab-navigation'
 import { createTerminalTabPresentationActions } from './tabs/presentation/terminal-tab-presentation'
 import { createTerminalTabAppearanceActions } from './tabs/presentation/terminal-tab-appearance'
-import { routeTerminalTabChangesThroughLayoutOwner } from './tabs/presentation/terminal-tab-layout-owner-actions'
+import type { routeTerminalTabChangesThroughLayoutOwner } from './tabs/presentation/terminal-tab-layout-owner-actions'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { createTerminalPtyBindingActions } from './pty/terminal-pty-bindings'
 import { createTerminalPtyReleaseActions } from './pty/terminal-pty-release'
@@ -114,9 +115,27 @@ export const createTerminalSlice: (
 function withLayoutOwnerTerminalTabChanges<
   T extends Parameters<typeof routeTerminalTabChangesThroughLayoutOwner>[0]
 >(actions: T, get: TerminalStoreGet): T {
-  return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
-    : actions
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return actions
+  }
+  // Store construction runs before preload settles, so resolve the switch-on router on first call.
+  let routed: ReturnType<typeof routeTerminalTabChangesThroughLayoutOwner> | null = null
+  const getRouted = () =>
+    (routed ??= requireRendererLayoutOwner().routeTerminalTabChangesThroughLayoutOwner(
+      actions,
+      get
+    ))
+  return {
+    ...actions,
+    setTabCustomTitle: (...args) => getRouted().setTabCustomTitle(...args),
+    setTabColor: (...args) => getRouted().setTabColor(...args),
+    setAiVaultTabTitle: (...args) => getRouted().setAiVaultTabTitle(...args),
+    setGeneratedTabTitleFromAgentPrompt: (...args) =>
+      getRouted().setGeneratedTabTitleFromAgentPrompt(...args),
+    setGeneratedTabTitlesFromAgentPrompts: (...args) =>
+      getRouted().setGeneratedTabTitlesFromAgentPrompts(...args),
+    clearTabLaunchAgent: (...args) => getRouted().clearTabLaunchAgent(...args)
+  }
 }
 
 /** Every rename, routed or not, names the tab's agent session before it lands, so a close right

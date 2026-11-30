@@ -15,7 +15,7 @@ import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runt
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import { onServerControlConnected } from '../workspace-layout/server/server-layout-view-report'
+import { onServerControlConnected } from '../hosts/connections/server-control-connected'
 import { subscribeRuntimeHostContactRegained } from '../hosts/connections/runtime-host-contact-regained'
 import {
   type RuntimeStatuses,

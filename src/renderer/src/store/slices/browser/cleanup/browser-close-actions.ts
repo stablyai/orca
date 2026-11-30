@@ -23,11 +23,8 @@ import {
   forgetBrowserAgentPage,
   forgetBrowserAgentWorktree
 } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
-import {
-  closeBrowserTabThroughLayoutOwner,
-  withDrawnBrowserPages,
-  type DrawnBrowserTab
-} from '../tabs/browser-tab-close-through-layout-owner'
+import type { DrawnBrowserTab } from '../tabs/browser-tab-close-through-layout-owner'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 
 export function createBrowserCloseActions(
   set: BrowserSliceSet,
@@ -44,7 +41,9 @@ export function createBrowserCloseActions(
         let docPageIdsToRelease: string[] = []
         let activeBrowserWorktreeIdToNotify: string | null = null
         set((current) => {
-          const s = drawn ? withDrawnBrowserPages(current, drawn) : current
+          const s = drawn
+            ? requireRendererLayoutOwner().withDrawnBrowserPages(current, drawn)
+            : current
           // Main's frame already dropped a drawn tab's record.
           let owningWorktreeId: string | null = drawn?.worktreeId ?? null
           let closedWorkspace: BrowserWorkspace | null = drawn?.record ?? null
@@ -263,7 +262,7 @@ export function createBrowserCloseActions(
         : undefined
       if (
         ORCA_LAYOUT_OWNER_IS_MAIN &&
-        closeBrowserTabThroughLayoutOwner(
+        requireRendererLayoutOwner().closeBrowserTabThroughLayoutOwner(
           get,
           tabId,
           isCleanup ? 'cleanup' : 'user',

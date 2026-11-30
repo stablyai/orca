@@ -18,10 +18,9 @@ import {
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
 import { afterPendingEntityTabs } from '../../workspace-layout/intents/layout-owner-pending-tabs'
 import { restoreRecentlyClosedTabPosition } from '@/store/slices/tabs/recently-closed-tab-position'
-import {
-  sendTabChangeToLayoutOwner,
-  type TabChange
-} from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
+import type { TabChange } from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { requireRendererLayoutOwner } from '../../workspace-layout/renderer-layout-owner-slot'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 /** 'unsupported': no server frames draw the workspace, or its server predates the method; the window's stack applies. */
@@ -139,7 +138,15 @@ function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrows
 }
 
 function sendTabFieldThroughLayoutOwner(tab: Tab, change: TabChange, local: () => void): void {
-  if (!sendTabChangeToLayoutOwner(useAppStore.getState(), tab, change, local)) {
+  if (
+    !ORCA_LAYOUT_OWNER_IS_MAIN ||
+    !requireRendererLayoutOwner().sendTabChangeToLayoutOwner(
+      useAppStore.getState(),
+      tab,
+      change,
+      local
+    )
+  ) {
     local()
   }
 }

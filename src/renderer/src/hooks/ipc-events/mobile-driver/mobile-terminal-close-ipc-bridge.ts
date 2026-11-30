@@ -18,7 +18,8 @@ import {
   afterLayoutFrame,
   layoutFramesFlowing
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import { framesDrawWorkspace } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import type { RuntimeEditorTabReveal } from '../../../../../shared/file-access/runtime-editor-file-open'
 import type { AppState } from '../../../store/types'
 import type { EditorTabSelection } from '../../../store/slices/editor/types/open-file'
@@ -74,7 +75,10 @@ function showOnceWorkspaceDraws({ worktreeId }: RuntimeEditorTabReveal, show: ()
       : state.activeWorktreeId === worktreeId
     if (!viewed || !layoutFramesFlowing()) {
       unsubscribe()
-    } else if (framesDrawWorkspace(state)(worktreeId)) {
+    } else if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      requireRendererLayoutOwner().framesDrawWorkspace(state)(worktreeId)
+    ) {
       unsubscribe()
       // Frame sync subscribes first, so its queued flush precedes this task; before sync starts, defer display until another visit.
       queueMicrotask(show)
@@ -127,7 +131,8 @@ export function registerMobileAndTerminalCloseIpcBridge(
           const { worktreeId, navigation } = reveal
           // An undrawn workspace draws main's tabs on its first visit; a background open waits for it.
           if (
-            framesDrawWorkspace(store)(worktreeId) ||
+            (ORCA_LAYOUT_OWNER_IS_MAIN &&
+              requireRendererLayoutOwner().framesDrawWorkspace(store)(worktreeId)) ||
             !layoutFramesFlowing() ||
             (navigation !== undefined && !navigationTargetsHost(navigation))
           ) {

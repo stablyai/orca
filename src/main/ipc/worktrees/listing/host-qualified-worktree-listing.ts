@@ -21,7 +21,7 @@ import {
   resolveRepoOwnershipEvidence
 } from './worktree-host-ownership'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
+import { requireMainLayoutOwner } from '../../../layout-owner/main-layout-owner-slot'
 
 export async function listHostQualifiedDetectedWorktrees(
   store: Store,
@@ -92,7 +92,7 @@ export async function listHostQualifiedDetectedWorktrees(
   }
   const result = await listDetectedWorktreesForCapturedRepo(store, repo, isCurrent, providerAbort)
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    dropWorkspacesTheListingInvalidates(store, result)
+    requireMainLayoutOwner().dropWorkspacesTheListingInvalidates(store, result)
   }
   if (!result) {
     return rejected('stale')

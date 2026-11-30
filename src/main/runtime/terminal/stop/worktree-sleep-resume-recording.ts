@@ -15,7 +15,7 @@ import {
   type PaneLaunchConfigOf
 } from './hook-status-resume-records'
 import type { ResumeRecordStatus } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
-import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
+import { ensureMainLayoutOwner } from '../../../layout-owner/main-layout-owner-slot'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload,
@@ -254,6 +254,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
     })
     if (command) {
       // Not this.applyLayoutCommand: this runs inside the resume-record queue, which that would await.
+      const { applyWindowLayoutCommand } = await ensureMainLayoutOwner()
       await applyWindowLayoutCommand(this.store, hostIdsFor, command)
     }
   }

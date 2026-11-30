@@ -14,7 +14,7 @@ import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../termi
 import { startTerminalTabProviderRetirement } from './terminal-tab-close-providers'
 import { stopLegacyRelayBridgedShellsForTab } from './legacy-relay-bridged-tab-close'
 import { commitTerminalSurfaceClose } from './terminal-surface-close-intent'
-import { recordTerminalTabCloseThroughLayoutOwner } from './terminal-tab-close-layout-owner'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { omitUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss'
 import { removePaneKeysByTabPrefix } from '../../slices/agent-status/pane-authority/agent-status-pane-keyed-records'
@@ -277,7 +277,12 @@ export function createTerminalTabCloseActions(
         // Switch point: main records the close through layout.apply.
         if (
           !ORCA_LAYOUT_OWNER_IS_MAIN ||
-          !recordTerminalTabCloseThroughLayoutOwner(get(), closingWorktreeId, tabId, intentReason)
+          !requireRendererLayoutOwner().recordTerminalTabCloseThroughLayoutOwner(
+            get(),
+            closingWorktreeId,
+            tabId,
+            intentReason
+          )
         ) {
           commitTerminalSurfaceClose(closingWorktreeId, { kind: 'tab', tabId }, intentReason)
         }

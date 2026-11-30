@@ -12,7 +12,7 @@ import {
   executionHostIdForStructuredTarget
 } from '../session-ownership/structured-agent-session-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { sendTabChangeToLayoutOwner } from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { captureStructuredChatRename } from './structured-chat-rename-action'
 
 type RenameResult = { name: string | null; applied: boolean }
@@ -172,7 +172,7 @@ async function dropLegacyAlias(
   }
   return new Promise((resolve) => {
     if (
-      !sendTabChangeToLayoutOwner(
+      !requireRendererLayoutOwner().sendTabChangeToLayoutOwner(
         state,
         tab,
         (id) => ({

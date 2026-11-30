@@ -127,6 +127,10 @@ async function runRealStartupReconcile(owner: 'window' | 'main') {
   })
 
   try {
+    if (owner === 'main') {
+      const { preloadRendererLayoutOwner } = await import('../renderer-layout-owner-slot')
+      await preloadRendererLayoutOwner()
+    }
     const { reconcileHydratedWorkspaceTabModels } =
       await import('../../../app-shell/startup/reconcile-hydrated-workspace-tab-models')
     reconcileHydratedWorkspaceTabModels({ tabsByWorktree: { [WORKTREE_ID]: [] } }, () => {})

@@ -9,7 +9,7 @@ import type {
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces-slot'
 import { paneTitlesForDesktopWindow } from '../publication/desktop-pane-title-forwarding'
 import { botHomeChatPinRefusal, botHomeSessionId } from '../chat/bot-home-snapshot'
 import { renameStructuredSessionConversation } from '../chat/structured-session-tab-rename'

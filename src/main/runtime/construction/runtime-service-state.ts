@@ -44,7 +44,7 @@ import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-ski
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
 import type { RecentPtyOutputBuffer } from '../terminal/output/recent-pty-output-buffer'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
-import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
+import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces-slot'
 import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {

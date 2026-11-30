@@ -7,7 +7,7 @@ import {
 } from '../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { TouchedSessionRecords } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
-import { isLayoutField } from './window-save-view'
+import { isLayoutSessionField as isLayoutField } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
 import type {
   WorkspaceSessionPatch,

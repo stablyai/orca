@@ -1,7 +1,7 @@
 // Send/wait/read on an unstarted restored pane shares main's starter, then acts on its terminal; a send wakes a slept agent first.
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { OrcaRuntimeWithGetTerminalInteractiveWait } from '../wait/terminal-interactive-wait'
-import { startedMainTerminalSurfaces } from './main-terminal-surfaces'
+import { startedMainTerminalSurfaces } from './main-terminal-surfaces-slot'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from '../view/terminal-surface-deadlines'
 import type { RestoredPane } from '../recovery/restored-pane-start'
 

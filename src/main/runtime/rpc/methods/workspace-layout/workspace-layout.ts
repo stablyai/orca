@@ -31,6 +31,8 @@ export const WORKSPACE_LAYOUT_METHODS = [
     permission: 'workspace',
     params: LayoutSubscribeParams,
     handler: async (params, { runtime, connectionId, signal, clientCapabilities }, emitFrame) => {
+      // Ensure the lazy layout stream is initialized before subscribing (preloaded when switch is on).
+      await runtime.ensureWorkspaceLayoutStream()
       // Keep emitted frames checked against the client contract.
       const project = createGitGraphFrameProjection()
       const emit = (frame: WorkspaceLayoutStreamFrame): void =>

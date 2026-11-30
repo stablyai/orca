@@ -6,8 +6,6 @@ import {
 // Publish main-owned workspace panes from Store layout changes, even without a window graph.
 
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutTab } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { MainPaneBinding } from './main-pane-verdict'
 import type {
@@ -19,6 +17,28 @@ import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surf
 import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
+import {
+  getOrCreateMainTerminalSurfaces,
+  type MainTerminalSurfacesPublisher,
+  type SurfacesOwner
+} from './main-terminal-surfaces-slot'
+
+export {
+  startedMainTerminalSurfaces,
+  mainTerminalRegistered,
+  windowListsTab,
+  withoutPaneClaim,
+  mainPaneRecordFacts,
+  noteMainPaneRecordChange,
+  mainLayoutHoldsPane,
+  paneHoldsSession,
+  mainDecidesLeafLiveness,
+  mainListsEveryPane,
+  withMainBoundLeaves,
+  type MainPaneRecordFacts,
+  type MainTerminalSurfacesPublisher,
+  type SurfacesOwner
+} from './main-terminal-surfaces-slot'
 
 class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
@@ -246,139 +266,10 @@ class MainSurfacePublisher {
   }
 }
 
-/** The runtime a publisher belongs to; any runtime instance, held weakly. */
-export type SurfacesOwner = WeakKey
-
-const byRuntime = new WeakMap<SurfacesOwner, MainSurfacePublisher>()
-
 /** The runtime's publisher of main's panes, made on its first graph. */
 export function mainTerminalSurfaces(
   runtime: SurfacesOwner,
   host: () => MainTerminalSurfacesHost
-): MainSurfacePublisher {
-  let state = byRuntime.get(runtime)
-  if (!state) {
-    state = new MainSurfacePublisher(host())
-    byRuntime.set(runtime, state)
-  }
-  return state
-}
-
-/** The runtime's publisher when it has installed a graph; null before that. */
-export function startedMainTerminalSurfaces(runtime: SurfacesOwner): MainSurfacePublisher | null {
-  const state = byRuntime.get(runtime)
-  return state?.started ? state : null
-}
-
-/** A terminal registered: routing may move, so the index re-reads it even before any graph. */
-export function mainTerminalRegistered(runtime: SurfacesOwner, ptyId: string): void {
-  byRuntime.get(runtime)?.terminalRegistered(ptyId)
-}
-
-/** Main graphs include headless panes; graph membership alone no longer proves the window lists a tab. */
-export function windowListsTab(
-  runtime: SurfacesOwner,
-  tabs: ReadonlyMap<string, unknown>,
-  tabId: string
-): boolean {
-  return startedMainTerminalSurfaces(runtime)?.windowListsTab(tabId) ?? tabs.has(tabId)
-}
-
-type PaneClaim = {
-  tabId?: string | null
-  paneKey?: string | null
-  surfaceRecordedAtGraphSequence?: number
-}
-
-/** A terminal record's update with no pane claim: main's layout answers for the pane (L80). */
-export function withoutPaneClaim<State extends PaneClaim>(
-  state: State
-): Omit<State, keyof PaneClaim> {
-  const {
-    tabId: _tabId,
-    paneKey: _paneKey,
-    surfaceRecordedAtGraphSequence: _stamp,
-    ...rest
-  } = state
-  return rest
-}
-
-/** What main's composed panes read from a terminal record (terminalHoldsPane and liveness). */
-export type MainPaneRecordFacts = {
-  connected: boolean
-  incarnationId: string | null
-  worktreeId: string
-}
-
-/** The facts of a record before an update; undefined for a record not yet made. */
-export function mainPaneRecordFacts(
-  record: MainPaneRecordFacts | undefined
-): MainPaneRecordFacts | undefined {
-  return (
-    record && {
-      connected: record.connected,
-      incarnationId: record.incarnationId,
-      worktreeId: record.worktreeId
-    }
-  )
-}
-
-/** After record updates, recompose bound panes when connection, incarnation or workspace changed; unchanged refreshes do nothing. */
-export function noteMainPaneRecordChange(
-  runtime: SurfacesOwner,
-  prior: MainPaneRecordFacts | undefined,
-  next: MainPaneRecordFacts & { ptyId: string }
-): void {
-  if (
-    prior &&
-    prior.connected === next.connected &&
-    prior.incarnationId === next.incarnationId &&
-    prior.worktreeId === next.worktreeId
-  ) {
-    return
-  }
-  const surfaces = startedMainTerminalSurfaces(runtime)
-  const bound = surfaces?.workspacesBinding(next.ptyId)
-  if (surfaces && bound?.size) {
-    surfaces.terminalChanged(prior ? [...bound, prior.worktreeId, next.worktreeId] : bound)
-  }
-}
-
-/** Whether main's layout still holds the pane; null before main has published its panes. */
-export function mainLayoutHoldsPane(runtime: SurfacesOwner, paneKey: string): boolean | null {
-  const surfaces = startedMainTerminalSurfaces(runtime)
-  const pane = parsePaneKey(paneKey)
-  return surfaces && pane ? surfaces.paneOf(pane.tabId, pane.leafId) !== null : null
-}
-
-/** Whether another pane still holds an agent session: a terminal of it that has not exited, or no
- *  terminal at all, which switch-on holds only while main's layout still holds the pane. */
-export function paneHoldsSession(
-  runtime: SurfacesOwner,
-  paneKey: string,
-  panePtyIds: readonly string[],
-  exited: (ptyId: string) => boolean
-): boolean {
-  if (panePtyIds.length > 0) {
-    return panePtyIds.some((ptyId) => !exited(ptyId))
-  }
-  return !ORCA_LAYOUT_OWNER_IS_MAIN || mainLayoutHoldsPane(runtime, paneKey) !== false
-}
-
-/** Main-owned pane existence cannot prove process life; inventory/records decide. Paired-runtime workspaces retain window rules. */
-export function mainDecidesLeafLiveness(runtime: SurfacesOwner, worktreeId: string): boolean {
-  return ORCA_LAYOUT_OWNER_IS_MAIN && mainListsEveryPane(runtime, worktreeId)
-}
-
-/** Whether main lists the workspace's panes, so terminal.list shows every saved one. */
-export function mainListsEveryPane(runtime: SurfacesOwner, worktreeId: string): boolean {
-  return startedMainTerminalSurfaces(runtime)?.ownsWorkspace(worktreeId) === true
-}
-
-/** Include all main-bound terminals in worktree stops, even saved SSH ids not yet re-registered after restart. */
-export function withMainBoundLeaves(
-  runtime: SurfacesOwner,
-  leaves: Iterable<{ worktreeId: string; ptyId: string | null }>
-): { worktreeId: string; ptyId: string | null }[] {
-  return [...leaves, ...(startedMainTerminalSurfaces(runtime)?.boundLeaves() ?? [])]
+): MainTerminalSurfacesPublisher {
+  return getOrCreateMainTerminalSurfaces(runtime, () => new MainSurfacePublisher(host()))
 }

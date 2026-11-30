@@ -10,8 +10,8 @@ import {
   createLoadingBranchCompareSummary,
   getKnownGitHead
 } from './branch-compare-state'
-import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
 
 export function createGitStatusActions(
@@ -289,7 +289,11 @@ export function createGitStatusActions(
       })
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && filesBefore && filesBefore !== get().openFiles) {
-        closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
+        requireRendererLayoutOwner().closeDroppedEditorFileTabsThroughLayoutOwner(
+          get(),
+          filesBefore,
+          worktreeId
+        )
       }
     },
     setConflictOperation: (worktreeId, operation) =>

@@ -22,7 +22,7 @@ import { isAutomaticTabActivation } from '../../../../shared/workspace-layout/ta
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { sleptPaneAwaitsWake } from './slept-workspace-wake'
 
-import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
+import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces-slot'
 import { recordShownTerminalUserOpen } from '../../terminal/lifecycle/run-terminal-client-use'
 import { resolveChatTabActivation } from '../../session-tabs/chat/agent-session-tab-identity'
 export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh extends OrcaRuntimeWithRestoredPaneStart {
