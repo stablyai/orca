@@ -87,11 +87,11 @@ function accounts(activeId: string): ClaudeRateLimitAccountsState {
   }
 }
 
-function start(rateLimits: RateLimitState): void {
+function start(rateLimits: RateLimitState, onInactiveRefresh: () => void = () => {}): void {
   vi.stubGlobal('window', {
     api: {
       rateLimits: {
-        fetchInactiveClaudeAccounts: vi.fn(async () => {}),
+        fetchInactiveClaudeAccounts: vi.fn(async () => onInactiveRefresh()),
         get: vi.fn(async () => rateLimits)
       },
       claudeAccounts: { list: vi.fn(async () => accounts('active')) }
@@ -157,5 +157,35 @@ describe('registerClaudeAccountLimitAutoSwitch', () => {
 
     await vi.waitFor(() => expect(mocks.toastWarning).toHaveBeenCalled())
     expect(mocks.select).not.toHaveBeenCalled()
+  })
+
+  // Why: the inactive-account refresh can take seconds; a setting changed meanwhile must win.
+  it.each([
+    ['automatic switching is turned off', { claudeAccountAutoSwitchAtLimit: false }],
+    ['Claude usage polling is turned off', { claudeOAuthUsageEnabled: false }],
+    ['the threshold is raised above current usage', { claudeAccountAutoSwitchThresholdPercent: 99 }]
+  ])('does not switch when %s during the usage refresh', async (_label, change) => {
+    mocks.select.mockResolvedValue(accounts('fresh'))
+    const refreshed = vi.fn()
+    start(
+      createEmptyRateLimitState({
+        claude: usage(96),
+        inactiveClaudeAccounts: [
+          { accountId: 'fresh', rateLimits: usage(10), updatedAt: 1, isFetching: false }
+        ]
+      }),
+      () => {
+        mocks.store.state = {
+          ...mocks.store.state,
+          settings: { claudeAccountAutoSwitchAtLimit: true, ...change }
+        }
+        refreshed()
+      }
+    )
+
+    await vi.waitFor(() => expect(refreshed).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mocks.select).not.toHaveBeenCalled()
+    expect(mocks.toastWarning).not.toHaveBeenCalled()
   })
 })

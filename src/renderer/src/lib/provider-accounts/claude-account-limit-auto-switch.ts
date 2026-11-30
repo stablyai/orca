@@ -19,6 +19,15 @@ function hostAccountId(state: ClaudeRateLimitAccountsState): string | null {
   return state.activeAccountIdsByRuntime?.host ?? state.activeAccountId ?? null
 }
 
+/** Returns the switch threshold, or null when automatic switching is off or can't read usage. */
+function readEnabledThreshold(): number | null {
+  const { settings } = useAppStore.getState()
+  if (!settings?.claudeAccountAutoSwitchAtLimit || settings.claudeOAuthUsageEnabled === false) {
+    return null
+  }
+  return resolveAccountAutoSwitchThreshold(settings.claudeAccountAutoSwitchThresholdPercent)
+}
+
 /** Selects another local host Claude account once the selected one reaches the user's threshold. */
 export function registerClaudeAccountLimitAutoSwitch(unsubs: (() => void)[]): void {
   let checking = false
@@ -27,13 +36,11 @@ export function registerClaudeAccountLimitAutoSwitch(unsubs: (() => void)[]): vo
   let warnedAccountId: string | null | undefined
 
   const check = async (): Promise<void> => {
-    const { settings, rateLimits } = useAppStore.getState()
-    if (!settings?.claudeAccountAutoSwitchAtLimit || settings.claudeOAuthUsageEnabled === false) {
+    const { rateLimits } = useAppStore.getState()
+    const threshold = readEnabledThreshold()
+    if (threshold === null) {
       return
     }
-    const threshold = resolveAccountAutoSwitchThreshold(
-      settings.claudeAccountAutoSwitchThresholdPercent
-    )
     const used = accountLimitUsedPercent(rateLimits.claude)
     if (rateLimits.claudeTarget.runtime !== 'host' || used === null || used < threshold) {
       if (used !== null && used < threshold) {
@@ -47,7 +54,7 @@ export function registerClaudeAccountLimitAutoSwitch(unsubs: (() => void)[]): vo
     checking = true
     lastCheckAt = Date.now()
     try {
-      await switchIfAtLimit(threshold)
+      await switchIfAtLimit()
     } catch (error) {
       console.error('[claude-account-auto-switch] switch failed:', error)
       toast.error(
@@ -61,13 +68,18 @@ export function registerClaudeAccountLimitAutoSwitch(unsubs: (() => void)[]): vo
     }
   }
 
-  const switchIfAtLimit = async (threshold: number): Promise<void> => {
+  const switchIfAtLimit = async (): Promise<void> => {
     // Why fresh reads: other accounts' usage is otherwise read only when a switcher opens.
     await window.api.rateLimits.fetchInactiveClaudeAccounts()
     const [usage, before] = await Promise.all([
       window.api.rateLimits.get(),
       window.api.claudeAccounts.list()
     ])
+    // Why: the refresh can take seconds; a setting the user changed meanwhile must win.
+    const threshold = readEnabledThreshold()
+    if (threshold === null) {
+      return
+    }
     const activeId = hostAccountId(before)
     const reading = usage.claude?.usageMetadata?.readingAccount
     // Why: right after a switch the reading may still belong to the previous account.
