@@ -67,10 +67,8 @@ export async function syncRuntimeGraph(): Promise<void> {
       )
     : null
   const publication = partitionMobileSessionPublication(mobileSessionTabs)
-  const gridSizes = getCachedTerminalGroupGridSizes(
-    state.settings?.terminalFontSize ?? 14,
-    state.settings
-  )
+  const fontSize = state.settings?.terminalFontSize ?? 14
+  const gridSizes = getCachedTerminalGroupGridSizes(fontSize, state.settings)
   // Switch point: main answers mobileRelay.projectSections from its own catalog.
   const projectSectionCatalog = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? null
