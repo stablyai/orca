@@ -5,7 +5,7 @@ import {
 } from '../../../shared/json-stream/json-rpc-record-prefix'
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayKeptState } from './provider-relay-kept-state'
-import { ProviderRelayDialogAsks } from './provider-relay-dialog-asks'
+import { ProviderRelayDialogAsks, rpcId } from './provider-relay-dialog-asks'
 import {
   isObject,
   parseObject,
@@ -24,12 +24,6 @@ const ENVELOPE_SCAN_CHARS = 4096
 const NON_SPACE = /\S/
 /** Envelope fields read before the scan gives up and the substring gate decides. */
 const ENVELOPE_MAX_FIELDS = 32
-
-function rpcId(value: unknown): string | null {
-  return typeof value === 'number' || typeof value === 'string'
-    ? `j:${JSON.stringify(value)}`
-    : null
-}
 
 /** Past these the agent's output pauses until answers come in; a held request is never dropped. */
 const MAX_PENDING_REQUESTS = 256
@@ -94,11 +88,15 @@ export class ProviderRelayPendingRequests {
 
   /** Expired dialog asks go first, so neither a reader nor the idle stop waits on them. */
   get size(): number {
-    this.dialogAsks.expired(this.pending).forEach((key) => this.release(key))
+    this.dialogAsks.prune()
     return this.pending.size
   }
 
-  private readonly dialogAsks = new ProviderRelayDialogAsks(() => this.onDialogExpired())
+  private readonly dialogAsks = new ProviderRelayDialogAsks(
+    this.pending,
+    (key) => this.release(key),
+    () => this.onDialogExpired()
+  )
   /** A held ask timed out: the relay reads its table again, since it may have freed it. */
   onDialogExpired: () => void = () => {}
 
@@ -178,7 +176,7 @@ export class ProviderRelayPendingRequests {
     }
     const { method, type } = message
     // In a dialog envelope only the named asks are held, as requests; its notices answer nothing.
-    if (this.kept.dialogs && !this.dialogAsks.admit(this.kept.dialogs, message, rpcId)) {
+    if (this.kept.dialogs && !this.dialogAsks.admit(this.kept.dialogs, message)) {
       return
     }
     if (method === RESOLVED_METHOD) {

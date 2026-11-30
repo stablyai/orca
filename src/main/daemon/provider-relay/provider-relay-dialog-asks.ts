@@ -1,6 +1,13 @@
 import type { ProviderRelayDialogSpec } from '../protocol/daemon-provider-relay-protocol'
 import { isProviderRelayDialogAsk } from './provider-relay-keep-spec'
 
+/** A held request's key: its JSON-RPC (or dialog) id, as the agent spelled it. */
+export function rpcId(value: unknown): string | null {
+  return typeof value === 'number' || typeof value === 'string'
+    ? `j:${JSON.stringify(value)}`
+    : null
+}
+
 /**
  * Asks in an agent's dialog envelope, and when each one's own `timeout` lets it go: the agent (Pi)
  * drops an ask it timed out without a word, so the daemon lets it go then too, never sooner.
@@ -9,8 +16,13 @@ export class ProviderRelayDialogAsks {
   private readonly deadlines = new Map<string, number>()
   private timer: ReturnType<typeof setTimeout> | null = null
 
-  /** `onExpire`: an ask's deadline passed, so a reader paused on the full table reads it again. */
-  constructor(private readonly onExpire: () => void = () => {}) {}
+  /** `held`: the relay's held requests, `release` lets one go; `onExpire`: an ask's deadline passed
+   *  (and it was let go), so a reader paused on the full table reads it again. */
+  constructor(
+    private readonly held: ReadonlyMap<string, unknown>,
+    private readonly release: (key: string) => void,
+    private readonly onExpire: () => void
+  ) {}
 
   /** The agent ended: none of its asks expires any more. */
   clear(): void {
@@ -31,6 +43,8 @@ export class ProviderRelayDialogAsks {
     this.timer = setTimeout(
       () => {
         this.timer = null
+        // Let go first, so the next timer is for a deadline still ahead.
+        this.prune()
         this.onExpire()
         this.arm()
       },
@@ -43,13 +57,12 @@ export class ProviderRelayDialogAsks {
   admit(
     dialogs: ProviderRelayDialogSpec,
     message: Record<string, unknown>,
-    key: (id: unknown) => string | null,
     now = Date.now()
   ): boolean {
     if (!isProviderRelayDialogAsk(dialogs, message)) {
       return false
     }
-    const held = key(message.id)
+    const held = rpcId(message.id)
     const { timeout } = message
     if (held && typeof timeout === 'number' && Number.isFinite(timeout) && timeout > 0) {
       this.deadlines.set(held, now + timeout)
@@ -60,17 +73,15 @@ export class ProviderRelayDialogAsks {
     return true
   }
 
-  /** Held asks whose timeout has passed; deadlines of asks no longer held are dropped. */
-  expired(held: ReadonlyMap<string, unknown>, now = Date.now()): string[] {
-    const expired: string[] = []
+  /** Lets go of held asks whose timeout has passed; deadlines of asks no longer held are dropped. */
+  prune(now = Date.now()): void {
     for (const [key, at] of this.deadlines) {
-      if (!held.has(key) || at <= now) {
+      if (!this.held.has(key) || at <= now) {
         this.deadlines.delete(key)
-        if (held.has(key)) {
-          expired.push(key)
+        if (this.held.has(key)) {
+          this.release(key)
         }
       }
     }
-    return expired
   }
 }

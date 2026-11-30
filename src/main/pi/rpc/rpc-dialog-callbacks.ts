@@ -17,6 +17,8 @@ type Callback = {
   bytes: number
   timer?: ReturnType<typeof setTimeout>
 }
+const MAX_DIALOGS = 64
+const MAX_DIALOG_BYTES = 8 * 1024 * 1024
 const DECORATION = new Set(['notify', 'setStatus', 'setWidget', 'setTitle', 'setEditorText'])
 
 export class PiRpcDialogCallbacks {
@@ -77,12 +79,18 @@ export class PiRpcDialogCallbacks {
       return
     }
     const bytes = Buffer.byteLength(JSON.stringify(presentation.body))
-    if (
-      this.pending.has(key) ||
-      this.pending.size >= 64 ||
-      this.pendingBytes + bytes > 8 * 1024 * 1024
-    ) {
+    if (this.pending.has(key) || bytes > MAX_DIALOG_BYTES) {
       throw new Error('Pi dialog identity or capacity violation')
+    }
+    // Pi may have dropped older ones without a word (a kept agent's replayed questions keep no
+    // age): the oldest unclaimed goes, cancelled, rather than the chat.
+    for (const [oldest, held] of this.pending) {
+      if (this.pending.size < MAX_DIALOGS && this.pendingBytes + bytes <= MAX_DIALOG_BYTES) {
+        break
+      }
+      if (!held.claimed) {
+        this.withdraw(oldest, held)
+      }
     }
     const callback: Callback = { presentation, claimed: false, bytes }
     this.pending.set(key, callback)
@@ -133,6 +141,17 @@ export class PiRpcDialogCallbacks {
       callback.claimed = false
       throw error
     }
+  }
+
+  /** Withdrawn from the chat, and cancelled for Pi in case it still waits. */
+  private withdraw(key: string, callback: Callback): void {
+    this.forget(key, callback)
+    this.lane.apply([{ type: 'request.withdrawn', request: key }])
+    void this.send({
+      type: 'extension_ui_response',
+      id: callback.presentation.id,
+      cancelled: true
+    }).catch(() => {})
   }
 
   private forget(key: string, callback: Callback): void {
