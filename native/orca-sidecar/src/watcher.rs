@@ -200,7 +200,8 @@ fn start_subscription(
     )
     .map_err(|err| err.to_string())?;
 
-    register_watch_root(&mut raw_watcher, &root, &filter)?;
+    // Watch the canonicalized root so notify emits paths matching WatchFilter (e.g. expanding Windows 8.3 short paths).
+    register_watch_root(&mut raw_watcher, filter.root(), &filter)?;
 
     let shared_watcher = Arc::new(Mutex::new(Some(raw_watcher)));
     let coalescer_cfg = CoalescerConfig {

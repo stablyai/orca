@@ -1,5 +1,15 @@
 name: Rust native checks
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**/*.rs'
+      - 'native/**/Cargo.toml'
+      - 'native/**/Cargo.lock'
+      - 'native/**/.cargo/**'
+      - 'config/scripts/native-build/rust-clippy.mjs'
+      - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - '.github/workflows/rust-native.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
