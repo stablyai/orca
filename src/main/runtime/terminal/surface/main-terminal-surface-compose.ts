@@ -28,7 +28,10 @@ function paneKeyOf(bound: BoundLeaf): string {
   if (key === undefined) {
     key = `${bound.tabId}::${bound.leafId}`
     paneKeys.set(bound, key)
-  } else if (isMainLayoutCacheOracleEnabled()) {
+  } else if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isMainLayoutCacheOracleEnabled()
+  ) {
     verifyComposeIndexCache('paneKey', key, `${bound.tabId}::${bound.leafId}`)
   }
   return key
@@ -46,7 +49,10 @@ function mountedByPane(
   if (!index) {
     index = build()
     mountedIndexes.set(leaves, index)
-  } else if (isMainLayoutCacheOracleEnabled()) {
+  } else if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isMainLayoutCacheOracleEnabled()
+  ) {
     verifyComposeIndexCache('mountedLeaves', [...index], [...build()])
   }
   return index

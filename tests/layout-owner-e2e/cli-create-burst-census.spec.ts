@@ -30,8 +30,17 @@ const FLEET_REPO = env.ORCA_CLI_BURST_FLEET_REPO
 const SEEDED_TAB_WORKSPACES = Number(env.ORCA_CLI_BURST_TAB_WORKSPACES ?? 0)
 const BURST_MS = Number(env.ORCA_CLI_BURST_MS ?? 2_600)
 const KEYS = Number(env.ORCA_CLI_BURST_KEYS ?? 20)
-/** Renames of the active tab after the burst, for main's net CPU per layout write. */
+/** Renames of the active tab before the burst, for main's net CPU per layout write. */
 const RENAMES = Number(env.ORCA_CLI_BURST_RENAMES ?? 0)
+
+declare global {
+  // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
+  interface Window {
+    /** Key-to-parsed times this census's probe recorded. */
+    __cliBurstKeyProbe?: { pending: number[]; results: number[] }
+  }
+  var __cliBurstProfileStop: (() => Promise<string>) | undefined
+}
 
 test.skip(!env.ORCA_CLI_BURST_CENSUS, 'manual census; set ORCA_CLI_BURST_CENSUS=1')
 
@@ -143,7 +152,7 @@ test('CLI terminal.create burst', async (// oxlint-disable-next-line no-empty-pa
       const s = window.__store!.getState()
       const manager = window.__paneManagers!.get(s.activeTabId!)!
       const pane = manager.getActivePane?.() ?? manager.getPanes()[0]!
-      const probe = { pending: [] as number[], results: [] as number[] }
+      const probe: { pending: number[]; results: number[] } = { pending: [], results: [] }
       window.addEventListener(
         'keydown',
         (e) => {
@@ -159,7 +168,7 @@ test('CLI terminal.create burst', async (// oxlint-disable-next-line no-empty-pa
           probe.results.push(performance.now() - t0)
         }
       })
-      Object.assign(window, { __keyProbe: probe })
+      window.__cliBurstKeyProbe = probe
     })
     // Before the burst: its terminals exit later and would bill their exits to the renames.
     if (RENAMES > 0) {
@@ -214,9 +223,7 @@ test('CLI terminal.create burst', async (// oxlint-disable-next-line no-empty-pa
     if (env.ORCA_CLI_BURST_PROFILE) {
       await stopMainProfile(launched.app, env.ORCA_CLI_BURST_PROFILE)
     }
-    const keyToParsed = await page.evaluate(
-      () => (Reflect.get(window, '__keyProbe') as { results: number[] }).results
-    )
+    const keyToParsed = await page.evaluate(() => window.__cliBurstKeyProbe?.results ?? [])
     result.creates = creates
     result.createMs = { p50: percentile(createMs, 0.5), p95: percentile(createMs, 0.95) }
     result.keyToParsed = {
@@ -252,26 +259,29 @@ async function startMainProfile(app: App): Promise<void> {
     const inspector = process.getBuiltinModule('node:inspector')
     const s = new inspector.Session()
     s.connect()
-    const post = (method: string, params?: object) =>
+    const post = (method: string, params: Record<string, number> = {}) =>
       new Promise<unknown>((resolve, reject) =>
-        s.post(method, params ?? {}, (error, r) => (error ? reject(error) : resolve(r)))
+        s.post(method, params, (error, r) => (error ? reject(error) : resolve(r)))
       )
     await post('Profiler.enable')
     await post('Profiler.setSamplingInterval', { interval: 200 })
     await post('Profiler.start')
-    Object.assign(globalThis, {
-      __burstProfileStop: async () => {
-        const stopped = (await post('Profiler.stop')) as { profile: unknown }
-        s.disconnect()
-        return JSON.stringify(stopped.profile)
-      }
-    })
+    globalThis.__cliBurstProfileStop = async () => {
+      const stopped = await post('Profiler.stop')
+      s.disconnect()
+      return JSON.stringify(
+        stopped && typeof stopped === 'object' && 'profile' in stopped ? stopped.profile : null
+      )
+    }
   })
 }
 
 async function stopMainProfile(app: App, savePath: string): Promise<void> {
   const profile = await app.evaluate(async () => {
-    const stop = Reflect.get(globalThis, '__burstProfileStop') as () => Promise<string>
+    const stop = globalThis.__cliBurstProfileStop
+    if (!stop) {
+      throw new Error('main profiler was not started')
+    }
     return stop()
   })
   mkdirSync(path.dirname(savePath), { recursive: true })

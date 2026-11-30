@@ -31,3 +31,12 @@ export function verifyLeafRecordReuse(kept: unknown, fresh: unknown, leafKey: st
     failMainLayoutCacheOracle('graph-sync-leaf-record-reuse', leafKey, diffs)
   }
 }
+
+/** Row inputs matched in place must be the ones rowInputsOf builds. */
+export function verifyRowInputsMatch(left: readonly unknown[], right: readonly unknown[]): void {
+  if (left.length !== right.length || left.some((input, index) => input !== right[index])) {
+    failMainLayoutCacheOracle('main-owned-row-inputs', 'rowInputsMatch', [
+      `matched inputs differ from rowInputsOf (${left.length} vs ${right.length})`
+    ])
+  }
+}

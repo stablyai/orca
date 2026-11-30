@@ -7,19 +7,9 @@ import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-s
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { TerminalSurfaceIndex } from './terminal-surface-index'
 import { sessionRowInputsMatch } from './terminal-surface-workspaces'
-import {
-  failMainLayoutCacheOracle,
-  isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { verifyRowInputsMatch } from './graph-sync-cache-oracle'
 import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
-
-function verifyRowInputsMatch(left: readonly unknown[], right: readonly unknown[]): void {
-  if (left.length !== right.length || left.some((input, index) => input !== right[index])) {
-    failMainLayoutCacheOracle('main-owned-row-inputs', 'rowInputsMatch', [
-      `matched inputs differ from rowInputsOf (${left.length} vs ${right.length})`
-    ])
-  }
-}
 
 export class MainOwnedSessionRows {
   /** Per workspace: what its held rows were last projected from, the rows stored then, and
@@ -86,7 +76,10 @@ export class MainOwnedSessionRows {
           extras
         )
       ) {
-        if (isMainLayoutCacheOracleEnabled()) {
+        if (
+          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+          isMainLayoutCacheOracleEnabled()
+        ) {
           verifyRowInputsMatch(last.inputs, [
             ...(this.index.rowInputsOf(worktreeId) ?? []),
             ...extras

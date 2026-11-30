@@ -109,7 +109,10 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
         capture(worktreeId, true)
       }
     }
-    if (isMainLayoutCacheOracleEnabled()) {
+    if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isMainLayoutCacheOracleEnabled()
+    ) {
       verifySessionTitleAuthority(authority, this.recomputeSessionTitleAuthority())
     }
     return authority

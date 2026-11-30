@@ -33,30 +33,52 @@ type CarriedTailField =
 /** The leaf's terminal tail a sync carries over: the record's own, or its terminal's record. */
 export type LeafTailSource = Partial<Pick<RuntimeLeafRecord, CarriedTailField>>
 
-/** Fields a sync carries over from the leaf's terminal tail, with the value it fills in for a missing one. */
-const CARRIED_TAIL_DEFAULTS: Readonly<Record<CarriedTailField, unknown>> = {
-  lastOutputAt: null,
-  lastExitCode: null,
-  lastExitCause: null,
-  tailBuffer: [],
-  tailTranscriptBuffer: [],
-  tailTranscriptChars: 0,
-  tailPartialLine: '',
-  tailPendingAnsi: '',
-  tailRedrawCursor: null,
-  tailTruncated: false,
-  tailLinesTotal: 0,
-  preview: '',
-  waitBlockedAt: null,
-  lastAgentStatus: null,
-  lastAgentStatusObservedLive: false,
-  lastOscTitle: null,
-  lastOscTitleAt: null
-}
+/** Carried tail fields a sync fills with null when missing; the rest get a non-null default. */
+const NULL_DEFAULT_TAIL_FIELDS = [
+  'lastOutputAt',
+  'lastExitCode',
+  'lastExitCause',
+  'tailRedrawCursor',
+  'waitBlockedAt',
+  'lastAgentStatus',
+  'lastOscTitle',
+  'lastOscTitleAt'
+] as const satisfies readonly CarriedTailField[]
 
-const DERIVED = new Set(['ptyId', 'ptyGeneration', 'connected', 'writable', 'paneTitleUpdatedAt'])
+const VALUE_DEFAULT_TAIL_FIELDS = [
+  'tailBuffer',
+  'tailTranscriptBuffer',
+  'tailTranscriptChars',
+  'tailPartialLine',
+  'tailPendingAnsi',
+  'tailTruncated',
+  'tailLinesTotal',
+  'preview',
+  'lastAgentStatusObservedLive'
+] as const satisfies readonly CarriedTailField[]
 
-const rebuiltField = (key: string): boolean => DERIVED.has(key) || key in CARRIED_TAIL_DEFAULTS
+/** A graph leaf's own fields, which a rebuild copies as they are. */
+const LEAF_FIELDS = [
+  'tabId',
+  'worktreeId',
+  'leafId',
+  'paneRuntimeId',
+  'paneTitle',
+  'title',
+  'parked'
+] as const satisfies readonly (keyof RuntimeSyncedLeaf)[]
+
+/** Every field a rebuilt record holds: the leaf's own, the derived ones and the carried tail. */
+const RECORD_FIELDS = new Set<string>([
+  ...LEAF_FIELDS,
+  'ptyId',
+  'ptyGeneration',
+  'connected',
+  'writable',
+  'paneTitleUpdatedAt',
+  ...NULL_DEFAULT_TAIL_FIELDS,
+  ...VALUE_DEFAULT_TAIL_FIELDS
+])
 
 /** A new record for the leaf: its own fields, the derived ones, and its terminal's tail. */
 export function buildLeafRecord(
@@ -108,34 +130,29 @@ function keepsDerivedAndTail(
   ) {
     return false
   }
-  for (const key in CARRIED_TAIL_DEFAULTS) {
-    const value: unknown = Reflect.get(existing, key)
-    // `?? default` would replace a missing or null value the record holds.
-    if (
-      value === undefined ||
-      (value === null && Reflect.get(CARRIED_TAIL_DEFAULTS, key) !== null)
-    ) {
-      return false
-    }
-  }
-  return true
+  // `?? default` would replace a missing value, or a null one where the default is not null.
+  return (
+    NULL_DEFAULT_TAIL_FIELDS.every((key) => existing[key] !== undefined) &&
+    VALUE_DEFAULT_TAIL_FIELDS.every((key) => existing[key] !== undefined && existing[key] !== null)
+  )
 }
 
-/** The graph leaf's own fields, none more or fewer. */
+/** The graph leaf's own fields, none more or fewer; a field this module does not know never matches. */
 function sameLeafFields(existing: RuntimeLeafRecord, leaf: RuntimeSyncedLeaf): boolean {
   for (const key in leaf) {
-    if (!rebuiltField(key) && !Object.is(Reflect.get(existing, key), Reflect.get(leaf, key))) {
+    if (!RECORD_FIELDS.has(key)) {
       return false
     }
   }
   for (const key in existing) {
-    if (!rebuiltField(key) && !(key in leaf)) {
+    if (!RECORD_FIELDS.has(key)) {
       return false
     }
   }
-  return true
+  return LEAF_FIELDS.every(
+    (key) => key in existing === key in leaf && Object.is(existing[key], leaf[key])
+  )
 }
-
 /** The records a runtime's graph syncs install, by the graph leaf each was built from. */
 export class LeafRecordReuse {
   /** Main's republish resends the same leaf objects, so a record built from one is known equal to it. */
@@ -164,7 +181,10 @@ export class LeafRecordReuse {
     }
     // Only a pane's wait state is set on a record after install, and a rebuild drops it.
     if (this.builtFrom.get(existing) === leaf && !('tailWaitState' in existing)) {
-      if (isMainLayoutCacheOracleEnabled()) {
+      if (
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        isMainLayoutCacheOracleEnabled()
+      ) {
         verifyLeafRecordReuse(
           existing,
           buildLeafRecord(leaf, derived, existing, tailSource, syncedAt),
