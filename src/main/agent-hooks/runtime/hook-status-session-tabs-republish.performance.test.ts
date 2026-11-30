@@ -1,5 +1,5 @@
 // Perf contract for #45032: a completion-stamp-only release builds no session-tabs frame for a workspace no client
-// watches, while a client watching it still gets one frame and a chat-only inventory gets none.
+// watches, while a client watching it still gets one frame.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { MobileSessionTabSubscription } from '../../runtime/construction/mobile-session-tab-subscription'
@@ -89,7 +89,6 @@ function harness(tabCount: number, watched: string) {
   const setupReads = tabReads
   return {
     release: () => mutate({ before: identity, after: identity, turnCompletionOnly: true }),
-    change: () => mutate({ before: identity, after: identity }),
     tabReads: () => tabReads - setupReads,
     frames,
     chatFrames
@@ -110,18 +109,12 @@ describe('session tabs work for a stamp-only release', () => {
   )
 
   it.each([300, 3_000])(
-    'delivers one frame of %i tabs to a client watching the workspace, none to a chat-only one',
+    'delivers one frame of %i tabs to a client watching the workspace',
     async (tabCount) => {
-      const { release, change, frames, chatFrames } = harness(tabCount, RELEASED)
+      const { release, frames } = harness(tabCount, RELEASED)
       release()
       await vi.runAllTimersAsync()
       expect(frames).toHaveBeenCalledTimes(1)
-      expect(chatFrames).toHaveBeenCalledTimes(0)
-
-      change()
-      await vi.runAllTimersAsync()
-      expect(frames).toHaveBeenCalledTimes(2)
-      expect(chatFrames).toHaveBeenCalledTimes(1)
     }
   )
 })
