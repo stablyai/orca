@@ -4,8 +4,7 @@ import type {
 } from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import {
   agentSessionMcpServerDisplayName,
-  agentSessionMcpShownStatus,
-  ORCA_MCP_SOURCE
+  agentSessionMcpShownStatus
 } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { urlHost } from '@/components/settings/mcp-servers/mcp-server-words'
 import type { Translate } from '@/i18n/use-translate'
@@ -56,8 +55,7 @@ export function mcpServerStatusLine(
     case 'pending':
       return t('components.native-chat.mcp.status.pending', 'Connecting…')
     case 'needs-auth':
-      // Orca signs in to its own servers, from its MCP servers page.
-      return server.canSignIn || server.source === ORCA_MCP_SOURCE
+      return server.canSignIn || server.orca?.signsIn
         ? t('components.native-chat.mcp.status.needsAuth', 'Needs sign-in')
         : t(
             'components.native-chat.mcp.status.needsAuthAfterSend',
