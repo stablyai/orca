@@ -200,7 +200,7 @@ async function hardenSecurePathOnceAsync(
     return true
   }
   if (process.platform === 'win32') {
-    return hardenExistingWindowsFile(targetPath)
+    return hardenExistingWindowsFileAsync(targetPath)
   }
   const mode = isDirectory ? 0o700 : 0o600
   if (currentEntry?.mode === mode) {
@@ -210,6 +210,18 @@ async function hardenSecurePathOnceAsync(
   await chmod(targetPath, mode)
   await rememberHardenedPathAsync(targetPath, isDirectory)
   return true
+}
+
+async function hardenExistingWindowsFileAsync(targetPath: string): Promise<boolean> {
+  if (!mayAttemptHardening(targetPath)) {
+    return false
+  }
+  const restricted = restrictWindowsPathSync(targetPath, false)
+  recordHardeningOutcome(targetPath, restricted)
+  if (restricted) {
+    await rememberHardenedPathAsync(targetPath, false)
+  }
+  return restricted
 }
 
 async function rememberHardenedPathAsync(targetPath: string, isDirectory: boolean): Promise<void> {

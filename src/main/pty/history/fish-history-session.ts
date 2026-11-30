@@ -63,6 +63,32 @@ export function deleteFishHistoryFile(session: string, dirs: Iterable<string>): 
   return removed
 }
 
+async function removeHistoryFileAsync(path: string): Promise<boolean> {
+  try {
+    if (!(await lstat(path)).isFile()) {
+      return false
+    }
+    await rm(path, { force: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function deleteFishHistoryFileAsync(
+  session: string,
+  dirs: Iterable<string>
+): Promise<boolean> {
+  if (!isSafeFishHistorySession(session)) {
+    return false
+  }
+  let removed = false
+  for (const dir of new Set(dirs)) {
+    removed = (await removeHistoryFileAsync(join(dir, `${session}_history`))) || removed
+  }
+  return removed
+}
+
 /** Age guards protect post-snapshot workspaces; an empty live set may mean failed hydration. */
 export function sweepOrphanedFishHistoryFiles(
   liveWorktreeHashes: ReadonlySet<string>,

@@ -1,5 +1,5 @@
 import { isWindowsBatchScript } from '../../../../shared/shell/launch/windows-batch-spawn'
-import { resolveWindowsCommand } from '../../../windows/windows-command-paths'
+import { resolveWindowsCommandAsync } from '../../../windows/windows-command-paths'
 import { isMissingCommandBinaryError } from './exec-error'
 import { resolveCommand, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { execFileCapture } from './exec-file-capture'
@@ -28,7 +28,9 @@ export async function commandExecFileAsync(
   const { wslDistro, ...execOptions } = options
   const resolved = resolveCommand(command, args, options.cwd, wslDistro)
   const binary =
-    resolved.wsl === null ? resolveWindowsCommand(resolved.binary, options.env) : resolved.binary
+    resolved.wsl === null
+      ? await resolveWindowsCommandAsync(resolved.binary, options.env)
+      : resolved.binary
   if (isWindowsBatchScript(binary)) {
     return spawnCommandCapture(binary, resolved.args, {
       ...execOptions,
@@ -48,7 +50,7 @@ export async function commandExecFileAsync(
   } catch (error) {
     if (shouldRetryWindowsCommandShim(error, resolved)) {
       return spawnCommandCapture(
-        resolveWindowsCommand(`${resolved.binary}.cmd`, options.env),
+        await resolveWindowsCommandAsync(`${resolved.binary}.cmd`, options.env),
         resolved.args,
         {
           ...execOptions,

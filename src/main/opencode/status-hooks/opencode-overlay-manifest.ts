@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 
@@ -12,27 +13,44 @@ export type OpenCodeOverlayManifest = {
 export function readOpenCodeOverlayManifest(overlayDir: string): OpenCodeOverlayManifest {
   const empty = { topLevelEntries: [], pluginEntries: [] }
   try {
-    const parsed: unknown = JSON.parse(
-      readFileSync(join(overlayDir, OPENCODE_OVERLAY_MANIFEST_FILE), 'utf8')
+    return parseOpenCodeOverlayManifest(
+      JSON.parse(readFileSync(join(overlayDir, OPENCODE_OVERLAY_MANIFEST_FILE), 'utf8'))
     )
-    if (!parsed || typeof parsed !== 'object') {
-      return empty
-    }
-    return {
-      ...('sourceConfigDir' in parsed && typeof parsed.sourceConfigDir === 'string'
-        ? { sourceConfigDir: parsed.sourceConfigDir }
-        : {}),
-      topLevelEntries:
-        'topLevelEntries' in parsed && Array.isArray(parsed.topLevelEntries)
-          ? parsed.topLevelEntries.filter((entry): entry is string => typeof entry === 'string')
-          : [],
-      pluginEntries:
-        'pluginEntries' in parsed && Array.isArray(parsed.pluginEntries)
-          ? parsed.pluginEntries.filter((entry): entry is string => typeof entry === 'string')
-          : []
-    }
   } catch {
     return empty
+  }
+}
+
+export async function readOpenCodeOverlayManifestAsync(
+  overlayDir: string
+): Promise<OpenCodeOverlayManifest> {
+  const empty = { topLevelEntries: [], pluginEntries: [] }
+  try {
+    return parseOpenCodeOverlayManifest(
+      JSON.parse(await readFile(join(overlayDir, OPENCODE_OVERLAY_MANIFEST_FILE), 'utf8'))
+    )
+  } catch {
+    return empty
+  }
+}
+
+function parseOpenCodeOverlayManifest(parsed: unknown): OpenCodeOverlayManifest {
+  const empty = { topLevelEntries: [], pluginEntries: [] }
+  if (!parsed || typeof parsed !== 'object') {
+    return empty
+  }
+  return {
+    ...('sourceConfigDir' in parsed && typeof parsed.sourceConfigDir === 'string'
+      ? { sourceConfigDir: parsed.sourceConfigDir }
+      : {}),
+    topLevelEntries:
+      'topLevelEntries' in parsed && Array.isArray(parsed.topLevelEntries)
+        ? parsed.topLevelEntries.filter((entry): entry is string => typeof entry === 'string')
+        : [],
+    pluginEntries:
+      'pluginEntries' in parsed && Array.isArray(parsed.pluginEntries)
+        ? parsed.pluginEntries.filter((entry): entry is string => typeof entry === 'string')
+        : []
   }
 }
 

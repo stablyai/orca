@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import {
   getDaemonPidPath,
-  unlinkDaemonPidFileWhen,
-  unlinkOwnedDaemonPidFile
+  unlinkDaemonPidFileWhenAsync,
+  unlinkOwnedDaemonPidFileAsync
 } from './daemon-spawner'
 import {
   endpointIsProvenDead,
@@ -66,7 +66,7 @@ export async function killStaleDaemon(
   let recordedOwner: ParsedDaemonPid | null = null
   let malformedRecord = false
   try {
-    const parsedPid = parseDaemonPidFile(readFileSync(pidPath, 'utf8'))
+    const parsedPid = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
     recordedOwner = parsedPid
     malformedRecord = parsedPid === null
     const identity = parsedPid
@@ -154,7 +154,7 @@ export async function killStaleDaemon(
 
   // Fence removal to the inspected record so a concurrent replacement keeps its ownership.
   if (recordedOwner) {
-    unlinkOwnedDaemonPidFile(pidPath, recordedOwner.pid, recordedOwner.launchNonce)
+    await unlinkOwnedDaemonPidFileAsync(pidPath, recordedOwner.pid, recordedOwner.launchNonce)
   }
 
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
@@ -165,7 +165,7 @@ export async function killStaleDaemon(
   }
   if (malformedRecord && endpointIsProvenDead(endpointOutcome)) {
     // A publishing daemon's record is empty until written, so reclaim malformed records only once its endpoint is dead.
-    unlinkDaemonPidFileWhen(pidPath, (content) => parseDaemonPidFile(content) === null)
+    await unlinkDaemonPidFileWhenAsync(pidPath, (content) => parseDaemonPidFile(content) === null)
   }
   return { killed: killedDaemon, liveOwnerSurvived }
 }

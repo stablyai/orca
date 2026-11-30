@@ -37,13 +37,9 @@ export function* gitRepoResolveRealPath(path: string): GitRepoCommands<string | 
 
 async function resolveRealPathAsync(path: string): Promise<string | null> {
   try {
-    return await realpath.native(path)
+    return await realpath(path)
   } catch {
-    try {
-      return await realpath(path)
-    } catch {
-      return null
-    }
+    return null
   }
 }
 

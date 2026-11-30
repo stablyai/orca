@@ -226,13 +226,9 @@ function isGitBooleanFalse(value: string): boolean {
 
 async function resolveRealPathAsync(path: string): Promise<string | null> {
   try {
-    return await realpath.native(path)
+    return await realpath(path)
   } catch {
-    try {
-      return await realpath(path)
-    } catch {
-      return null
-    }
+    return null
   }
 }
 
@@ -289,10 +285,7 @@ async function pathsReferToSameEntryAsync(leftPath: string, rightPath: string): 
     if (leftStat.ino !== 0 && leftStat.dev === rightStat.dev && leftStat.ino === rightStat.ino) {
       return true
     }
-    const [leftReal, rightReal] = await Promise.all([
-      realpath.native(leftPath),
-      realpath.native(rightPath)
-    ])
+    const [leftReal, rightReal] = await Promise.all([realpath(leftPath), realpath(rightPath)])
     const leftRealPath = normalizeRuntimePathSeparators(leftReal)
     const rightRealPath = normalizeRuntimePathSeparators(rightReal)
     return process.platform === 'win32'

@@ -7,7 +7,7 @@ import {
 } from '../../pty/scrollback/overlay-mirror'
 import {
   OPENCODE_OVERLAY_MANIFEST_FILE,
-  readOpenCodeOverlayManifest
+  readOpenCodeOverlayManifestAsync
 } from './opencode-overlay-manifest'
 import { inspectSourceDirectory, resolveOwnedOverlaySource } from './overlay-source-ownership'
 
@@ -138,7 +138,7 @@ export async function sweepOrphanedOpenCodeDirs(
       }
       const source = await resolveOwnedOverlaySource(
         directory,
-        readOpenCodeOverlayManifest(directory)
+        await readOpenCodeOverlayManifestAsync(directory)
       )
       if (!source) {
         result.keptUnverifiable += 1
