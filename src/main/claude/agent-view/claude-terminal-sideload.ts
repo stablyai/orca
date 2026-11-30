@@ -10,6 +10,7 @@ import { resolveExecutableCommandAsync } from '../../../shared/shell/command-res
 import { resolveStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import { delimiter, isAbsolute, resolve } from 'node:path'
+import { access } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { withClaudeAgentViewPlugin } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
 import {
@@ -24,6 +25,13 @@ import { markClaudePluginRefusedPane } from './claude-plugin-refused-panes'
 
 // A cold CLI loads settings and managed policy before answering; launches never wait on this.
 const TIMEOUT_MS = 15_000
+
+// Bumped when subagent navigation is turned off or on, so launch checks still queued from before don't start.
+let navigationGeneration = 0
+
+export function invalidateQueuedClaudeTerminalSideloadChecks(): void {
+  navigationGeneration++
+}
 
 async function resolveProbeCommand(
   command: string,
@@ -48,7 +56,18 @@ export async function prewarmClaudeTerminalSideload(
     support: claudeCliFlagSupport,
     runProcess,
     runWslProcess,
-    resolveCommandOnLocalPath: resolveProbeCommand
+    resolveCommandOnLocalPath: resolveProbeCommand,
+    folderExists: (path: string): Promise<boolean> =>
+      access(path).then(
+        () => true,
+        () => false
+      )
+  } as {
+    support: typeof claudeCliFlagSupport
+    runProcess: typeof runProcess
+    runWslProcess: typeof runWslProcess
+    resolveCommandOnLocalPath: typeof resolveProbeCommand
+    folderExists?: (path: string) => Promise<boolean>
   }
 ): Promise<void> {
   const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
@@ -58,16 +77,31 @@ export async function prewarmClaudeTerminalSideload(
   const launch = claudeTerminalAccountContext(input)
   // A setup-gated launcher must not run before its setup succeeds; only a PATH `claude` is probed.
   const sequenced = Boolean(input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV])
+  // Its own `PATH=` can point bare `claude` at a project wrapper.
+  const sequencedPath =
+    sequenced && /(^|\s)PATH=/.test(input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] ?? '')
   // A plain shell probes only to learn whether a remembered refusal has lifted.
   if (
     !launch ||
     (sequenced && /[\\/]/.test(launch.command)) ||
+    sequencedPath ||
     (!resolveSetupAgentSequenceLaunchCommand(input.env, input.command) &&
       !deps.support.sideloadRefused?.(launch))
   ) {
     return
   }
   await deps.support.probeSideload?.(launch, async (start) => {
+    // A removed profile's folder is gone, and Claude would recreate it.
+    if (
+      input.isCurrent?.() === false ||
+      (!input.wsl &&
+        launch.env.CLAUDE_CONFIG_DIR &&
+        launch.accountConfigDir &&
+        deps.folderExists &&
+        !(await deps.folderExists(launch.accountConfigDir)))
+    ) {
+      return { code: null, stdout: '', stderr: '', skipped: true }
+    }
     const distro = (input.cwd ? parseWslUncPath(input.cwd)?.distro : undefined) ?? input.wsl?.distro
     if (input.wsl && (await blockedWslDistroForExec(distro))) {
       return { code: null, stdout: '', stderr: '', skipped: true }
@@ -175,6 +209,11 @@ export function prepareClaudeTerminalHooks(
     ),
     ...(opts.isWsl ? { wsl: { distro: opts.wslDistro ?? undefined } } : {})
   }
-  void prewarmClaudeTerminalSideload({ ...claudeLaunch, env: { ...baseEnv } }).catch(() => {})
+  const generation = navigationGeneration
+  void prewarmClaudeTerminalSideload({
+    ...claudeLaunch,
+    env: { ...baseEnv },
+    isCurrent: () => generation === navigationGeneration
+  }).catch(() => {})
   prepareClaudeTerminalSideload(claudeLaunch)
 }

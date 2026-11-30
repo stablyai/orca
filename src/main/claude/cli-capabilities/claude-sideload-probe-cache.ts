@@ -27,19 +27,16 @@ export function createClaudeSideloadProbe(deps: {
   const checked = new Map<string, { fact: ClaudeCliFlagFact; expiresAt: number }>()
   const running = new Map<string, Promise<ClaudeCliFlagFact>>()
   const slots = new PrioritySemaphore(2)
-  const starts: number[] = []
+  // An attempt's slot lasts until 30 s after it finishes, since its process may start late (cold WSL).
+  const starts: { at: number; done: boolean }[] = []
   const recentStarts = (): number => {
-    while (starts.length > 0 && starts[0] <= deps.now() - START_WINDOW_MS) {
-      starts.shift()
+    const cutoff = deps.now() - START_WINDOW_MS
+    for (let index = starts.length - 1; index >= 0; index--) {
+      if (starts[index].done && starts[index].at <= cutoff) {
+        starts.splice(index, 1)
+      }
     }
     return starts.length
-  }
-  const start = (): boolean => {
-    if (recentStarts() >= STARTS_PER_WINDOW) {
-      return false
-    }
-    starts.push(deps.now())
-    return true
   }
   return async (launch, run) => {
     if (deps.refused(launch)) {
@@ -50,9 +47,9 @@ export function createClaudeSideloadProbe(deps: {
     if (known && deps.now() < known.expiresAt) {
       return known.fact
     }
-    const existing = running.get(account)
-    if (existing) {
-      return existing
+    // Launches never wait on the check; the running one updates the cache for later launches.
+    if (running.has(account)) {
+      return 'unknown'
     }
     // Background preparation is optional; a later launch can retry admission after this burst.
     if (running.size >= MAX_CONFIGS || recentStarts() + running.size >= STARTS_PER_WINDOW) {
@@ -60,6 +57,16 @@ export function createClaudeSideloadProbe(deps: {
     }
     const pending = (async (): Promise<ClaudeCliFlagFact> => {
       const release = await slots.acquire(0)
+      const mine: { at: number; done: boolean }[] = []
+      const start = (): boolean => {
+        if (recentStarts() >= STARTS_PER_WINDOW) {
+          return false
+        }
+        const entry = { at: deps.now(), done: false }
+        starts.push(entry)
+        mine.push(entry)
+        return true
+      }
       let fact: ClaudeCliFlagFact = 'unknown'
       let checkedAccount = false
       let trustMs = deps.ttlMs
@@ -91,6 +98,10 @@ export function createClaudeSideloadProbe(deps: {
       } finally {
         release()
         running.delete(account)
+        for (const entry of mine) {
+          entry.at = deps.now()
+          entry.done = true
+        }
         if (checkedAccount) {
           checked.delete(account)
           checked.set(account, { fact, expiresAt: deps.now() + trustMs })

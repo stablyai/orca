@@ -10,26 +10,34 @@ function support(now = () => performance.now()) {
   })
 }
 
-it.each([10, 100])(
-  'shares one background policy check across %i worktrees, including inconclusive results',
+it.each([100, 1000])(
+  'shares one background policy check across %i launches without holding a waiter per launch',
   async (count) => {
     const flags = support()
+    const gate = Promise.withResolvers<void>()
     let runs = 0
-    await Promise.all(
-      Array.from({ length: count }, (_, index) =>
-        flags.probeSideload?.(
-          {
-            command: '/bin/claude',
-            cwd: `/project/${index}`,
-            env: { CLAUDE_CONFIG_DIR: '/account' }
-          },
-          async () => {
-            runs++
-            return { code: 1, stdout: '', stderr: 'unrelated failure' }
-          }
-        )
+    const launch = (index: number) =>
+      flags.probeSideload!(
+        {
+          command: '/bin/claude',
+          cwd: `/project/${index}`,
+          env: { CLAUDE_CONFIG_DIR: '/account' }
+        },
+        async () => {
+          runs++
+          await gate.promise
+          return { code: 1, stdout: '', stderr: 'unrelated failure' }
+        }
       )
+    const first = launch(0)
+    let settled = 0
+    const duplicates = Array.from({ length: count - 1 }, (_, index) =>
+      launch(index + 1).then(() => settled++)
     )
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(settled).toBe(count - 1)
+    gate.resolve()
+    await Promise.all([first, ...duplicates])
     expect(runs).toBe(1)
   }
 )
@@ -102,8 +110,10 @@ it.each([100, 1000])(
     let now = 0
     const flags = support(() => now)
     const startedAt: number[] = []
-    const attempt = (start: () => boolean) => {
+    // The process starts a moment after its charge, as a cold WSL lookup delays it.
+    const attempt = async (start: () => boolean) => {
       if (start()) {
+        await new Promise((resolve) => setImmediate(resolve))
         startedAt.push(now)
       }
     }
@@ -118,9 +128,8 @@ it.each([100, 1000])(
             env: { CLAUDE_CONFIG_DIR: `/a/${index % 300}` }
           },
           async (start) => {
-            attempt(start)
-            await new Promise((resolve) => setImmediate(resolve))
-            attempt(start)
+            await attempt(start)
+            await attempt(start)
             return { code: 1, stdout: '', stderr: 'unrelated failure' }
           }
         )

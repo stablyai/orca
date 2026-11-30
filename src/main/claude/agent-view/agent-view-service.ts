@@ -1,4 +1,7 @@
-import { prewarmClaudeTerminalSideload } from './claude-terminal-sideload'
+import {
+  invalidateQueuedClaudeTerminalSideloadChecks,
+  prewarmClaudeTerminalSideload
+} from './claude-terminal-sideload'
 import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import { resolveStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { homedir } from 'node:os'
@@ -80,6 +83,7 @@ export class ClaudeAgentViewService {
       return this.tail
     }
     this.key = key
+    invalidateQueuedClaudeTerminalSideloadChecks()
     this.enabled = enabled
     this.pluginRoot = undefined
     const generation = ++this.generation
