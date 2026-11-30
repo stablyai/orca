@@ -53,13 +53,15 @@ export const PI_RELAY_KEPT_STATUS = [
 ].map((key) => `"statusKey":${JSON.stringify(key)}`)
 
 const PI_RELAY_STATUS_WITHIN = 1024
+/** The latest assistant message's start names it: a replay its cap cut inside it finds its rows. */
+export const PI_RELAY_KEPT_MESSAGE_START = '{"type":"message_start","message":{"role":"assistant"'
 
 /** Pi keeps its own session state, so a reattach reads it again (`get_state`) and keeps only the
  *  dialogs it still waits on, its extensions' latest status, and the launch's note. */
 export function piRelayKeep(note: string): ProviderRelayKeepSpec {
   return {
     answers: [],
-    lines: PI_RELAY_KEPT_STATUS,
+    lines: [...PI_RELAY_KEPT_STATUS, PI_RELAY_KEPT_MESSAGE_START],
     // Pi's status frame names its key right after its type, id and method.
     linesWithin: PI_RELAY_STATUS_WITHIN,
     outstanding: [],

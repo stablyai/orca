@@ -222,6 +222,11 @@ export class PiRpcTurns {
     this.revision++
   }
 
+  /** A kept agent's latest assistant message start, from before its replay. */
+  keptMessageStart(frame: unknown): void {
+    this.messages.keptStart(frame)
+  }
+
   /** A run an earlier app left open, kept running under the daemon: its replay carries it on. */
   adopt(turn: string, at: number): void {
     if (!this.active && !this.ended) {

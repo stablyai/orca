@@ -60,7 +60,12 @@ export async function carryOnKeptPi(
   const { child } = relayed.relayed
   for (const { seq } of child.attachResult?.kept ?? []) {
     const frame = keptFrame(child.kept.lines.get(seq))
-    if (frame) {
+    if (frame?.type === 'message_start') {
+      // Only a start before the replay can name a message the replay starts inside.
+      if (seq <= child.attachedFrom) {
+        session.turns.keptMessageStart(frame)
+      }
+    } else if (frame) {
       session.dialogs.restore(frame)
     }
   }

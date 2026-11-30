@@ -1,5 +1,7 @@
 /** Output held while a chat reopens stays under this; past it the oldest half is let go. */
 const HELD_MAX_CHARS = 64 * 1024 * 1024
+/** Each held line also costs this, so empty lines can't grow the queue without bound. */
+const HELD_LINE_COST = 64
 
 /** `seq` null is a held request; `line` '' only advances the cursor. */
 export type HeldOutputLine = { seq: number | null; line: string }
@@ -12,7 +14,9 @@ export type HeldOutputLine = { seq: number | null; line: string }
 export function cutHeldOutput(
   held: readonly HeldOutputLine[],
   chars: number,
-  max = HELD_MAX_CHARS
+  max = HELD_MAX_CHARS,
+  /** What each line costs besides its text, as `chars` counted it. */
+  lineCost = 0
 ): { held: HeldOutputLine[]; chars: number; through: number } | null {
   if (chars <= max) {
     return null
@@ -27,7 +31,7 @@ export function cutHeldOutput(
       kept.push(entry)
       continue
     }
-    left -= entry.line.length
+    left -= entry.line.length + lineCost
     through = entry.seq
   }
   return through === null
@@ -51,8 +55,10 @@ export class RelayedProviderHeldOutput {
   /** A line, or (`line` '') only the cursor; past the cap the oldest goes, through the seq returned. */
   hold(seq: number | null, line: string, mayCut: boolean): number | null {
     this.lines.push({ seq, line })
-    this.chars += line.length
-    const cut = mayCut ? cutHeldOutput(this.lines, this.chars) : null
+    this.chars += line.length + HELD_LINE_COST
+    const cut = mayCut
+      ? cutHeldOutput(this.lines, this.chars, HELD_MAX_CHARS, HELD_LINE_COST)
+      : null
     if (cut) {
       this.lines = cut.held
       this.chars = cut.chars

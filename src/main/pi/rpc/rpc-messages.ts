@@ -99,6 +99,8 @@ export class PiRpcMessages {
   private ordinal = 0
   private active?: number
   private named?: string
+  /** A kept agent's name for the message its replay may start inside (its start went at a cap). */
+  private keptName?: string
   private readonly text = new Set<string>()
   /** Highest block index streamed in this message; Pi already closed those not still open. */
   private streamed = -1
@@ -113,6 +115,12 @@ export class PiRpcMessages {
     private readonly context: PiRpcContextUsage,
     private readonly replays = false
   ) {}
+
+  /** The latest assistant message start the daemon kept from before the replay. */
+  keptStart(frame: unknown): void {
+    const parsed = piRpcMessageEventSchema.safeParse(frame)
+    this.keptName = parsed.success ? piMessageName(parsed.data.message) : undefined
+  }
 
   reset(): void {
     this.active = undefined
@@ -135,6 +143,7 @@ export class PiRpcMessages {
       return []
     }
     if (event.type === 'message_start') {
+      this.keptName = undefined
       this.active = ++this.ordinal
       this.named = this.replays ? piMessageName(message) : undefined
       this.text.clear()
@@ -291,7 +300,9 @@ export class PiRpcMessages {
     message: PiMessage | undefined,
     events: ProviderTimelineEvent[]
   ): boolean {
-    this.named = piMessageName(message)
+    // Pi strips its snapshots from updates, so the start the daemon kept names the message.
+    this.named = piMessageName(message) ?? this.keptName
+    this.keptName = undefined
     const content = typeof message?.content === 'string' ? null : message?.content
     if (event.type === 'message_end') {
       // Pi ends every block before its message, so each block's end was saved already.
