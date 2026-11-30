@@ -8,7 +8,6 @@ import {
   type AgentJournalRenderItem,
   type AgentJournalItemBody
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionDeathEvidence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { journalPendingSubmissionResolutions } from '../../agent-session-journal/submissions/journal-pending-submission-recovery'
@@ -34,11 +33,7 @@ import {
   turnVerdictFromReplacedRuntime
 } from './structured-agent-session-stale-turn-verdict'
 import { settledRootTurnScope } from './structured-agent-session-exit-turn-scope'
-import {
-  isUnverifiableTurn,
-  staleStopRow,
-  type StaleCut
-} from './structured-agent-session-stale-stop-row'
+import { isUnverifiableTurn, staleStopRow } from './structured-agent-session-stale-stop-row'
 import { isInProgressStructuredAgentSessionItem } from './structured-agent-session-unfinished-work'
 
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -118,17 +113,11 @@ function staleMutations(
     return byDeath.state === 'interrupted' ? byDeath : replacedVerdictFor(item)
   }
   const mutations = provenUnverifiedToolCallRevisions(items, input.deathEvidence, journal, replaced)
-  // Rows whose live background work this settles; the stop row reads them without rebuilding.
-  const lostWork = new Set<string>()
   for (const item of items) {
     // Honor existing personal Stop; only running turns need new evidence.
     const end = runningCallEnd(item.turnScope, (id) => journal.itemBody(id), verdictFor(item).state)
     const terminal = endedUnseenMessageBody(item.body) ?? terminalAgentJournalBody(item.body, end)
-    const lost = lostLiveWorkJournalBody(terminal ?? item.body)
-    if (lost) {
-      lostWork.add(item.itemId)
-    }
-    const body = lost ?? terminal
+    const body = lostLiveWorkJournalBody(terminal ?? item.body) ?? terminal
     if (body) {
       mutations.push({
         kind: 'item',
@@ -144,7 +133,11 @@ function staleMutations(
     ...proven
   ]
   mutations.push(...turnEnds)
-  const staleCutOf = (item: AgentJournalRenderItem, unverifiable: boolean): StaleCut => {
+  const stopRow = staleStopRow(input, items, (item) => {
+    const unverifiable = isUnverifiableTurn(item)
+    if (!unverifiable && !isInProgressStructuredAgentSessionItem(item)) {
+      return null
+    }
     const fence = journal.itemFence(item.itemId)
     if (
       unverifiable
@@ -156,27 +149,9 @@ function staleMutations(
     return fence !== undefined && replacedVerdictFor(item).state === 'interrupted'
       ? { by: 'replaced', fence }
       : null
-  }
-  // A finished lead's live background work is cut too; its row goes in that work's turn.
-  const cutWork: { scope?: AgentJournalTurnScope } = {}
-  const stopRow = staleStopRow(input, items, (item) => {
-    const unverifiable = isUnverifiableTurn(item)
-    const cutsWork = lostWork.has(item.itemId)
-    if (!unverifiable && !cutsWork && !isInProgressStructuredAgentSessionItem(item)) {
-      return null
-    }
-    const cut = staleCutOf(item, unverifiable)
-    if (cut && cutsWork && item.turnScope?.kind === 'turn') {
-      cutWork.scope = item.turnScope
-    }
-    return cut
   })
   if (stopRow && !endedByPersonsStop(journal, turnEnds)) {
-    const settled = settledRootTurnScope(items, turnEnds)
-    mutations.unshift({
-      ...stopRow,
-      turnScope: settled.kind === 'thread' ? (cutWork.scope ?? settled) : settled
-    })
+    mutations.unshift({ ...stopRow, turnScope: settledRootTurnScope(items, turnEnds) })
   }
   return mutations
 }

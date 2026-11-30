@@ -102,11 +102,6 @@ export function findInNativeChatTurn<T>(
   return null
 }
 
-/** A cut turn, or a finished lead whose background work was cut: its stop row says which. */
-export function nativeChatOrcaStopCutVerdict(verdict: AgentTurnOutcome | null): boolean {
-  return verdict === 'interruption' || verdict === 'success'
-}
-
 export function latestNativeChatOrcaStopCut(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
@@ -120,7 +115,7 @@ export function latestNativeChatOrcaStopCut(
       causes.set(item.turnScope.turnItemId, cause)
     }
   })
-  if (!latest || !nativeChatOrcaStopCutVerdict(latest.verdict)) {
+  if (!latest || latest.verdict !== 'interruption') {
     return null
   }
   const turnItemId = latest.turnItem.itemId

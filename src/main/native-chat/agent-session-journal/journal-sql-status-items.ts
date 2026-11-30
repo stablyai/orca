@@ -108,8 +108,6 @@ export function* sqlJournalStatusItems(
       predicates.push("kind='status' AND turn_item_id=?")
       params.push(selection.turnItemId)
       ascending = true
-      // One turn's rows: without stats SQLite would walk the whole chat by position instead.
-      indexedBy = 'INDEXED BY journal_items_stop_turn'
       break
     case 'tools':
       predicates.push(

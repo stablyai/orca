@@ -10,7 +10,6 @@ import {
   usageLimitStopWithdrawal
 } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
-  nativeChatOrcaStopCutVerdict,
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
@@ -243,7 +242,7 @@ export function readJournalSqlOrcaStopCut(
   floor = 0
 ): NativeChatOrcaStopCut | null {
   const latest = latestCutTurn(state, floor)
-  if (!latest || !nativeChatOrcaStopCutVerdict(latest.verdict)) {
+  if (!latest || latest.verdict !== 'interruption') {
     return null
   }
   for (const { item } of state.select({

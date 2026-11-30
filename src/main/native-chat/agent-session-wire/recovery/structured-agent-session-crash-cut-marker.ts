@@ -112,23 +112,17 @@ export function crashCutResumeMarker(input: {
   const prompts = cancelledPrompts(settled, turnItem.itemId)
   const tasks = lostTasks(settled)
   // Only this turn's cut counts; a cut turn is itself settled, so a row outside it adds nothing.
-  // A finished lead's stop row is about its background work: the lead itself stays done.
   const provenCut =
-    (turn.state !== 'completed' &&
-      settled.some(
-        (item) =>
-          inTurn(item, turnItem.itemId) && isUnplannedAgentSessionOrcaStop(orcaStopCauseOfRow(item))
-      )) ||
+    settled.some(
+      (item) =>
+        inTurn(item, turnItem.itemId) && isUnplannedAgentSessionOrcaStop(orcaStopCauseOfRow(item))
+    ) ||
     (settled.includes(turnItem) && turn.state === 'interrupted')
   // No proof its agent exited: it may still be running, so only a person may continue it.
   const exitUnproven = !provenCut && settled.includes(turnItem) && turn.state === 'unverifiable'
   const leadCut = provenCut || exitUnproven
-  // A finished lead whose background work this settlement cut has a stop row of its own.
-  const workCut = settled.some(
-    (item) => inTurn(item, turnItem.itemId) && orcaStopCauseOfRow(item) !== null
-  )
   // A finished turn with nothing left running was not interrupted.
-  if (!leadCut && tasks.length === 0 && !workCut) {
+  if (!leadCut && tasks.length === 0) {
     return null
   }
   return {

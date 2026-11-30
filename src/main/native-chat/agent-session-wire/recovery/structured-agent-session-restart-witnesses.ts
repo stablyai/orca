@@ -168,15 +168,9 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
         const journal = deps.sessions.get(sessionId)?.journal
         const cut = journal ? await journal.reads.orcaStopCut() : null
         const turn = cut && journal ? await journal.reads.item(cut.turnItemId) : null
-        const record = readAgentJournalTurn(turn?.body)
-        const turnId = record?.turnId
+        const turnId = readAgentJournalTurn(turn?.body)?.turnId
         return cut && turnId
-          ? {
-              cause: cut.cause === 'reboot' ? 'crash' : cut.cause,
-              turnId,
-              // A finished lead's cut was only its background work.
-              ...(record?.state === 'completed' ? { leadDone: true as const } : {})
-            }
+          ? { cause: cut.cause === 'reboot' ? 'crash' : cut.cause, turnId }
           : null
       }
     },
