@@ -61,7 +61,8 @@ function stripOptionalOwnerFromItems(items: unknown): boolean {
   return changed
 }
 
-const MAX_BYTES_PER_OWNER_FIELD = 1024
+// Upper bound for one JSON-encoded BotItemOwner field (200-unit botId + 200-unit name, worst-case 6 bytes/unit escaping, plus wrapper).
+const MAX_BYTES_PER_OWNER_FIELD = 200 * 6 + 200 * 6 + 64
 
 function countMarkerOccurrences(text: string, marker: string, maxNeeded: number): number {
   let count = 0
@@ -143,7 +144,9 @@ export function limitRuntimeRpcReplySize(
   reply: (response: string) => void,
   buildError: (id: string, code: string, message: string) => RpcResponse,
   /** Keeps an oversize reply for a client that reads it in parts; returns the reply naming it. */
-  stageReply?: (response: string, bytes: number) => RpcResponse | null,
+  stageReply?: ((response: string, bytes: number) => RpcResponse | null) & {
+    maxBytes?: () => number
+  },
   /** Only agent-session chat methods can carry display-only bot-item owner metadata. */
   mayTrimBotItemOwners = false
 ): (response: string) => void {
@@ -158,11 +161,12 @@ export function limitRuntimeRpcReplySize(
       reply(JSON.stringify(staged))
       return
     }
+    const targetLimit = Math.max(
+      REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES,
+      stageReply?.maxBytes?.() ?? 0
+    )
     const trimmed = mayTrimBotItemOwners
-      ? trimOptionalItemOwnerFromOversizeReply(
-          response,
-          stageReply ? 0 : bytes - REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
-        )
+      ? trimOptionalItemOwnerFromOversizeReply(response, Math.max(0, bytes - targetLimit))
       : null
     if (trimmed && isMobileE2EETextPayloadWithinLimit(trimmed)) {
       reply(trimmed)
