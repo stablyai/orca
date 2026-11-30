@@ -1,7 +1,7 @@
 // A forked command's own transcript, read incrementally through one pinned descriptor.
 
 import { constants, type Stats } from 'node:fs'
-import { lstat, open, type FileHandle } from 'node:fs/promises'
+import { lstat, open, realpath, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { findClaudeSessionFile } from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import { LOCAL_READ_OPEN_FLAGS } from '../../filesystem/local-file-io/local-regular-file-read'
@@ -32,11 +32,16 @@ export async function locateClaudeForkedCommandTranscript(
   if (!NATIVE_SEGMENT.test(location.sessionId) || !NATIVE_SEGMENT.test(location.taskId)) {
     return null
   }
-  const parent = await findClaudeSessionFile(location.projectsDir, location.sessionId, {
-    cwd: location.cwd,
-    cwdBucketsOnly: true,
-    ...(signal ? { signal } : {})
-  })
+  // Claude names the bucket after the folder as given, or as resolved through a link.
+  const resolved = await realpath(location.cwd).catch(() => location.cwd)
+  let parent: string | null = null
+  for (const cwd of new Set([location.cwd, resolved])) {
+    parent ??= await findClaudeSessionFile(location.projectsDir, location.sessionId, {
+      cwd,
+      cwdBucketsOnly: true,
+      ...(signal ? { signal } : {})
+    })
+  }
   return parent
     ? join(dirname(parent), location.sessionId, 'subagents', `agent-${location.taskId}.jsonl`)
     : null
@@ -220,8 +225,8 @@ export class ClaudeForkedTranscriptCursor {
       this.offset += newline + 1
       this.buffered = this.buffered.subarray(newline + 1)
     }
-    // Copy so a small tail does not retain the whole read buffer.
-    if (this.buffered.byteLength > 0 && this.buffered.buffer.byteLength > this.buffered.byteLength * 2) {
+    // Copy once lines were taken, so a small tail does not retain the whole read buffer.
+    if (lines.length > 0 && this.buffered.byteLength > 0) {
       this.buffered = Buffer.from(this.buffered)
     }
     return lines

@@ -48,6 +48,8 @@ const HELD_REPORT_MAX_MS = 30_000
 const READ_BUDGET_BYTES = 128 * 1024
 const READ_MAX_LINES = 32
 const MAX_FOLLOWED = 4
+/** Rereads that may still find the parent transcript before following gives up. */
+const MAX_LOCATE_MISSES = 40
 const MAX_CALLS = 512
 /** Followed tasks whose delayed frames may still arrive. */
 const MAX_FOLLOWED_TASKS = 256
@@ -93,6 +95,7 @@ type Followed = {
   revoked: boolean
   reading: boolean
   path: string | null
+  locateMisses: number
   cursor: ClaudeForkedTranscriptCursor | null
   calls: Map<string, ClaudeToolUse>
   candidate: ClaudeForkedReportCandidate
@@ -249,6 +252,7 @@ export class ClaudeForkedCommandReports {
       revoked: false,
       reading: false,
       path: null,
+      locateMisses: 0,
       cursor: null,
       calls: new Map(),
       candidate: new ClaudeForkedReportCandidate(),
@@ -357,7 +361,9 @@ export class ClaudeForkedCommandReports {
         )
       }
       if (!followed.path) {
-        return { lines: [], more: false, grew: false }
+        return ++followed.locateMisses >= MAX_LOCATE_MISSES
+          ? null
+          : { lines: [], more: false, grew: false }
       }
       if (!followed.cursor && !followed.revoked) {
         followed.cursor = await ClaudeForkedTranscriptCursor.open(followed.path)

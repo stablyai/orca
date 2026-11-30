@@ -32,13 +32,13 @@ export async function cancelClaudeTurn(
     stoppedAt === undefined
       ? timeoutMs
       : Math.min(timeoutMs ?? CLAUDE_STOP_GRACE_MS, stoppedAt + CLAUDE_STOP_GRACE_MS - Date.now())
-  // A forked command's transcript adds nothing once Stop is asked, even if the interrupt fails.
-  session.translator?.revokeForkedCommandReads?.()
   const interruptTimeout = remaining()
   if (!(await isCurrent()) || (interruptTimeout !== undefined && interruptTimeout <= 0)) {
     return { cancelled: false }
   }
   const cancelQueued = supportsClaudeQueuedInterruptCancellation(session)
+  // A forked command's transcript adds nothing once Stop is sent, even if the interrupt fails.
+  session.translator?.revokeForkedCommandReads?.()
   try {
     const receipt = await session.connection.interrupt({
       ...(cancelQueued ? { cancelQueued: true } : {}),
