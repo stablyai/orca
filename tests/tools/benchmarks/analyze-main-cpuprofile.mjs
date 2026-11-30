@@ -3,8 +3,7 @@
 // Use nearest mappings because esbuild’s source-less segments made exact lookup classify ~1/3 of busy samples as unknown.
 // Usage: node tests/tools/benchmarks/analyze-main-cpuprofile.mjs <file.cpuprofile> [--top 30]
 import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { TraceMap, decodedMappings } from '@jridgewell/trace-mapping'
+import { originOf } from './main-cpuprofile-source-map.mjs'
 
 const args = process.argv.slice(2)
 const profilePath = args.find((arg) => !arg.startsWith('--'))
@@ -15,64 +14,6 @@ const topIndex = args.indexOf('--top')
 const top = topIndex === -1 ? 30 : Number(args[topIndex + 1])
 
 const profile = JSON.parse(readFileSync(profilePath, 'utf8'))
-const indexCache = new Map()
-
-/** Per generated line: columns that carry a source, ascending, for a lower-bound scan. */
-function mappingIndexFor(url) {
-  if (indexCache.has(url)) {
-    return indexCache.get(url)
-  }
-  let built = null
-  if (url.startsWith('file://')) {
-    const filePath = new URL(url).pathname
-    try {
-      const map = new TraceMap(JSON.parse(readFileSync(`${filePath}.map`, 'utf8')))
-      const lines = decodedMappings(map)
-      built = {
-        dir: dirname(filePath),
-        sources: map.sources,
-        names: map.names,
-        lines: lines.map((segments) => segments.filter((segment) => segment.length >= 4))
-      }
-    } catch {
-      built = null
-    }
-  }
-  indexCache.set(url, built)
-  return built
-}
-
-function sourceRelative(dir, source) {
-  const absolute = resolve(dir, source)
-  const marker = absolute.indexOf('/src/')
-  return marker === -1 ? absolute : absolute.slice(marker + 1)
-}
-
-/** Source-relative origin of a frame, e.g. "src/main/git/status/porcelain.ts:parseEntry". */
-function originOf(frame) {
-  if (!frame.url) {
-    return frame.functionName ? `<internal:${frame.functionName}>` : '<unknown>'
-  }
-  const index = mappingIndexFor(frame.url)
-  if (!index) {
-    return frame.url
-  }
-  const segments = index.lines[frame.lineNumber] ?? []
-  let chosen = null
-  for (const segment of segments) {
-    if (segment[0] > frame.columnNumber) {
-      break
-    }
-    chosen = segment
-  }
-  if (!chosen) {
-    return `${frame.url}#unmapped:${frame.lineNumber}:${frame.columnNumber}`
-  }
-  const file = sourceRelative(index.dir, index.sources[chosen[1]] ?? '?')
-  const name =
-    (chosen.length >= 5 ? index.names[chosen[4]] : null) ?? frame.functionName ?? '(anon)'
-  return `${file}:${name}`
-}
 
 // Classify by V8 function name first: greatest-lower-bound mapping can name the preceding file; unminified names are more trustworthy.
 // Native spawn without URL is process_wrap’s synchronous posix_spawn holding main.

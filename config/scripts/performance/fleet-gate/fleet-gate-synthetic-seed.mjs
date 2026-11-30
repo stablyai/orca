@@ -53,11 +53,11 @@ function buildCorpus(corpusDir, marker) {
 }
 
 /** What a full seed holds; a receipt short of it, cached before this check existed, is rebuilt. */
-function seedShortfall({ census, chats, terminals }) {
+function seedShortfall({ census, chats, terminals }, shape = SEED_SHAPE) {
   return [
-    !(census?.workspaces >= SEED_SHAPE.worktrees + SEED_SHAPE.folders) && 'workspaces',
-    !(chats?.ok >= SEED_SHAPE.chats) && 'chats',
-    !(terminals?.ok >= SEED_SHAPE.terminals) && 'terminals'
+    !(census?.workspaces >= shape.worktrees + shape.folders) && 'workspaces',
+    !(chats?.ok >= shape.chats) && 'chats',
+    !(terminals?.ok >= shape.terminals) && 'terminals'
   ].filter(Boolean)
 }
 
@@ -94,9 +94,9 @@ export function completedOnboardingProfile() {
   }
 }
 
-async function addWorkspaces(page, corpusDir) {
+async function addWorkspaces(page, corpusDir, shape) {
   return page.evaluate(
-    async ({ repoPath, folderRoot, folders }) => {
+    async ({ repoPath, folderRoot, folders, worktrees }) => {
       const store = window.__store
       const added = await window.api.repos.add({ path: repoPath, kind: 'git' })
       if ('error' in added) {
@@ -107,6 +107,8 @@ async function addWorkspaces(page, corpusDir) {
       const imported = (store.getState().detectedWorktreesByRepo[added.repo.id]?.worktrees ?? [])
         .filter((worktree) => !worktree.selectedCheckout)
         .map((worktree) => worktree.path)
+        .sort()
+        .slice(0, worktrees)
       await store.getState().updateRepo(added.repo.id, {
         externalWorktreeVisibility: 'show',
         importedExternalWorktreePaths: imported,
@@ -126,7 +128,8 @@ async function addWorkspaces(page, corpusDir) {
     {
       repoPath: path.join(corpusDir, 'fleet-repo'),
       folderRoot: path.join(corpusDir, 'folders'),
-      folders: SEED_SHAPE.folders
+      folders: shape.folders,
+      worktrees: shape.worktrees
     }
   )
 }
@@ -234,7 +237,15 @@ export async function readFleetCensus(page) {
  * The app runs on workDir inside the gate's run folder, never the shared seed cache, so a reap of this gate never
  * touches another gate's seed; the finished profile is copied into seedDir.
  */
-export async function buildSyntheticFleetSeed({ seedDir, workDir, corpusDir, builtBy, launch }) {
+/** `shape` defaults to the gate's fleet; a smaller one seeds from the same corpus. */
+export async function buildSyntheticFleetSeed({
+  seedDir,
+  workDir,
+  corpusDir,
+  builtBy,
+  launch,
+  shape = SEED_SHAPE
+}) {
   ensureFleetCorpus(corpusDir)
   fs.rmSync(workDir, { recursive: true, force: true })
   fs.mkdirSync(workDir, { recursive: true })
@@ -244,13 +255,13 @@ export async function buildSyntheticFleetSeed({ seedDir, workDir, corpusDir, bui
   )
   const { page, close } = await launch(workDir)
   try {
-    const workspaces = await addWorkspaces(page, corpusDir)
-    const chats = await seedChats(page, SEED_SHAPE.chats)
-    const terminals = await seedTerminals(page, SEED_SHAPE.terminals)
+    const workspaces = await addWorkspaces(page, corpusDir, shape)
+    const chats = await seedChats(page, shape.chats)
+    const terminals = await seedTerminals(page, shape.terminals)
     const census = await readFleetCensus(page)
     const receipt = { format: SEED_FORMAT, builtBy, workspaces, chats, terminals, census }
     // A short fleet must never be cached: every later run would measure it as if it were full size.
-    const short = seedShortfall(receipt)
+    const short = seedShortfall(receipt, shape)
     if (short.length > 0) {
       throw new Error(`seed is short of ${short.join(', ')}: ${JSON.stringify(receipt)}`)
     }
