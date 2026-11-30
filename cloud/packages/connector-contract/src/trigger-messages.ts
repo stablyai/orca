@@ -28,6 +28,9 @@ export const ConnectorEventTriggerSchema = z.object({
   textContains: FilterText.optional(),
   // github.labeled only: that label, in any case. Sent only to a cloud listing `triggers.github2`.
   label: FilterText.optional(),
+  // Linear only: issues in one of these projects, as refs (linear:<org>:project:<projectId>). Sent
+  // only to a cloud listing `triggers.project`, which says each event's project.
+  project: z.array(Id).max(CONNECTOR_LIMITS.maxTriggerPlaces).optional(),
   // github.workflow_finished only: the one GitHub Actions run, by its id, in the repo `in` names.
   // Sent only to a cloud listing `triggers.workflows`.
   run: z.string().regex(/^\d{1,20}$/).optional(),
@@ -157,6 +160,8 @@ export type ConnectorSourceEvent = {
   subject?: string
   inRef?: string
   subjectRef?: string
+  // A Linear issue's project, as a ref; absent when it has none.
+  projectRef?: string
   text?: string
   // A reaction's message author.
   itemAuthorId?: string
@@ -218,6 +223,7 @@ export function matchesTrigger(
     | 'source'
     | 'event'
     | 'in'
+    | 'project'
     | 'textContains'
     | 'label'
     | 'run'
@@ -239,6 +245,8 @@ export function matchesTrigger(
     trigger.event === event.event &&
     (!trigger.in?.length || trigger.in.some((place) => samePlace(place, event.in, event.inRef))) &&
     (!trigger.subject || samePlace(trigger.subject, event.subject, event.subjectRef)) &&
+    (!trigger.project?.length ||
+      trigger.project.some((project) => samePlace(project, undefined, event.projectRef))) &&
     (!trigger.label || sameName(trigger.label, event.label)) &&
     (!trigger.run || trigger.run === event.run) &&
     (!trigger.textContains ||
