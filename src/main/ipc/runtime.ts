@@ -18,6 +18,7 @@ import { ALL_RPC_METHODS } from '../runtime/rpc/methods/rpc-method-registry'
 import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
 import { toWorkspaceLifecycleResult } from '../ephemeral-vm/workspace-lifecycle-result'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
+import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -99,6 +100,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
 
   // Registry build walks every method; do it once, not per IPC call.
   const dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
+  // The window's views of teammates' workspaces are answered by the same dispatcher.
+  setTeammateViewHost({ runtime, dispatcher })
 
   ipcMain.handle(
     'runtime:call',

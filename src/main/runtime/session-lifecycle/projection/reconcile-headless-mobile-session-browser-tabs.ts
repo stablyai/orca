@@ -14,6 +14,7 @@ import type {
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { headlessBrowserTabsUnchanged } from './mobile-session-browser-equality'
 import { withReconciledBrowserTabs } from './mobile-session-browser-group-projection'
+import { normalizeMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
 import {
   parseAppSshPtyId,
   toComparableRelaySshPtyId
@@ -90,10 +91,16 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     const liveBrowserTabs = [...retainedInOrder, ...liveById.values()]
     const liveIds = liveBrowserTabs.map((tab) => tab.id)
     const existingBrowserIds = existingBrowserTabs.map((tab) => tab.id)
-    if (headlessBrowserTabsUnchanged(liveBrowserTabs, existingBrowserTabs)) {
+    const nonBrowserTabs = existing.tabs.filter((tab) => tab.type !== 'browser')
+    // A row's isActive is the list's selection, not the page's: a re-read that changes nothing else
+    // stores nothing, so no read supersedes a frame already queued.
+    const selected = normalizeMobileSessionTabSelection({
+      ...existing,
+      tabs: [...nonBrowserTabs, ...liveBrowserTabs]
+    }).tabs.filter((tab): tab is RuntimeMobileSessionBrowserTab => tab.type === 'browser')
+    if (headlessBrowserTabsUnchanged(selected, existingBrowserTabs)) {
       return
     }
-    const nonBrowserTabs = existing.tabs.filter((tab) => tab.type !== 'browser')
     const nextTabs: RuntimeMobileSessionSnapshotTab[] = [...nonBrowserTabs, ...liveBrowserTabs]
     this.storeMobileSessionSnapshot(
       worktreeId,

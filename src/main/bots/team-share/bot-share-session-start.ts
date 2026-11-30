@@ -8,6 +8,8 @@ import { startBotSession } from '../bot-chat-session'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../bot-chat-tree-host'
 import { botShareAsker, emptyChatReusableBy } from './bot-share-chats'
 import { openBotShareNewChat } from './bot-share-new-chats'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { teammateTabListKey } from './teammate-rules'
 
 export async function startBotShareSession(
   runtime: OrcaRuntimeService,
@@ -31,6 +33,12 @@ async function startNewBotShareSession(
   bot: Bot,
   scope: BotShareCallerScope
 ): Promise<string> {
+  if (scope.viewedBy === 'owner') {
+    // The owner's chat beside theirs: his, listed with theirs; no one's empty chat is reused.
+    return await startBotSession(runtime, bot, {
+      actsFor: { actsFor: [...OWNER_ACTS_FOR], listHolder: teammateTabListKey(scope) }
+    })
+  }
   const empty = await openEmptyBotChat(
     runtimeBotChatTreeHost(runtime),
     bot,

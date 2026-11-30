@@ -6,7 +6,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
-import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import type { RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'
 
@@ -16,7 +16,7 @@ const REFUSAL = 'Only your owner changes items this way, in Orca.'
 export function ownerActor(context: RpcContext): BotItemOwnerActor {
   ownerOnly(context, REFUSAL)
   context.runtime.bots.assertEnabled()
-  const share = botShareScopeOf(context)
+  const share = actingTeammateOf(context)
   return {
     kind: 'owner',
     ...(context.pairedDeviceId ? { device: context.pairedDeviceId } : {}),
@@ -36,7 +36,7 @@ export function ownerActor(context: RpcContext): BotItemOwnerActor {
 
 /** The caller as an unseen mark's viewer: the owner, or the teammate by account. */
 export function itemsViewerOf(context: RpcContext): string {
-  return botShareScopeOf(context)?.accountId ?? BOT_ITEM_OWNER_VIEWER
+  return actingTeammateOf(context)?.accountId ?? BOT_ITEM_OWNER_VIEWER
 }
 
 /** Items a call names must be its named bot's (the shared bot, on a teammate's call). */
@@ -52,7 +52,7 @@ export function assertItemsOfBot(
 
 /** The caller's own seen mark on the bot: the owner's, or the teammate's. */
 export function itemsSeenOf(context: RpcContext, bot: Bot | undefined): number {
-  const share = botShareScopeOf(context)
+  const share = actingTeammateOf(context)
   return (share ? bot?.itemsSeenBy?.[share.accountId] : bot?.itemsSeen) ?? 0
 }
 
@@ -70,7 +70,7 @@ export async function markItemsSeen(
   if (latest <= saved) {
     return botItemEventId(saved)
   }
-  const share = botShareScopeOf(context)
+  const share = actingTeammateOf(context)
   // One cursor per person in the bot's settings, so their desktop and paired phone agree.
   const updated = await bots.update(botId, (bot) =>
     share

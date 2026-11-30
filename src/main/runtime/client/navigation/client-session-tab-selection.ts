@@ -1,4 +1,5 @@
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
+import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   type RuntimeMobileSessionTabsResult
@@ -78,6 +79,10 @@ export class ClientSessionTabSelectionStore {
   serialize(): PersistedMobileClientTabSelections {
     const persisted: PersistedMobileClientTabSelections = {}
     for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
+      // A view's picks die with it: a restart reopens the owner's own workspace.
+      if (isTeammateViewDevice(clientNavigationId)) {
+        continue
+      }
       const entries: Record<string, ClientSessionTabSelection> = {}
       for (const [worktreeId, state] of statesByWorktree) {
         if (state.shouldPersist) {

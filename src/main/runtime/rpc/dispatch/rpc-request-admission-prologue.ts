@@ -148,8 +148,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     }
     const bucket = teammateBrowserBucket(method.name)
     if (bucket === undefined) {
-      // Their Home is in their own list before any tab-list call of theirs reads or writes it.
-      return method.name.startsWith('session.tabs.')
+      // Their Home is in their own list before any tab-list call of theirs reads or writes it; the
+      // owner's view of their list opens nothing for them.
+      return method.name.startsWith('session.tabs.') && callerScope.viewedBy === undefined
         ? teammateHomeFirst(runtime, callerScope).then(() => admitTeammate(undefined, false))
         : admitTeammate(undefined, false)
     }

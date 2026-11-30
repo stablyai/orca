@@ -138,6 +138,29 @@ describe('v47-v48 bot dispatch migrations', () => {
     expectCurrentSchema(path, taskId)
   })
 
+  it('reads a chat’s acts-for record written before list holders as it was written', () => {
+    const path = dbPath()
+    new OrchestrationDb(path).close()
+    const raw = new Database(path)
+    raw.exec('ALTER TABLE bot_conversation_acts_for DROP COLUMN list_holder')
+    raw
+      .prepare('INSERT INTO bot_conversation_acts_for (session_id, acts_for) VALUES (?, ?)')
+      .run('chat-before', JSON.stringify([{ kind: 'owner' }]))
+    raw.close()
+
+    const db = new OrchestrationDb(path)
+    try {
+      expect(db.getBotConversationActsFor('chat-before')).toEqual({ actsFor: [{ kind: 'owner' }] })
+      db.recordBotConversationActsFor('chat-after', {
+        actsFor: [{ kind: 'owner' }],
+        listHolder: 'teammate:a:b'
+      })
+      expect(db.getBotConversationActsFor('chat-after')?.listHolder).toBe('teammate:a:b')
+    } finally {
+      db.close()
+    }
+  })
+
   it('opens a fresh database at v48, and again unchanged', () => {
     const path = dbPath()
     expectCurrentSchema(path)

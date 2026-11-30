@@ -1,7 +1,7 @@
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
 import { opensHostTab, type AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
-import { actsForTabPerson } from './team-share/teammate-rules'
+import { actsForTabPerson, isTeammateTabList } from './team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
 import {
@@ -289,8 +289,10 @@ export async function startBotSession(
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
   }
   const host = () => requireStructuredHost(runtime)
+  // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
+  const listed = input.actsFor?.listHolder
   const create =
-    input.background || !opensHostTab(input.actsFor?.actsFor)
+    input.background || listed !== undefined || !opensHostTab(input.actsFor?.actsFor)
       ? createBackgroundStructuredAgentSession
       : createStructuredAgentSessionForWorktree
   const created = await create({
@@ -306,7 +308,11 @@ export async function startBotSession(
     worktree: botWorkspaceSelector(bot),
     agent: bot.agent,
     // Whom it acts for names its tab's person; background work has none.
-    person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
+    person: input.background
+      ? 'no-one'
+      : listed !== undefined && isTeammateTabList(listed)
+        ? listed
+        : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
     ...(launch.model || input.background

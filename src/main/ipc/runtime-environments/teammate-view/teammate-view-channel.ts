@@ -1,0 +1,271 @@
+// The window's environment calls and streams on a view of a teammate's workspace
+// (`teammate-view:<person key>`), answered in-process as that teammate's device would be over its
+// socket: each stream is a connection of its own, its terminal bytes routed both ways as the RPC
+// server routes a socket's.
+import { randomUUID } from 'node:crypto'
+import { BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/document-delivery-endpoint'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
+import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  homeAnswerToView,
+  teammateViewCaller,
+  teammateViewKeyOf,
+  viewParamsToHome,
+  type TeammateViewCaller
+} from '../../../bots/team-share/teammate-view-caller'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { RpcResponse } from '../../../runtime/rpc/core'
+import type { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
+import type { RpcDispatchStreamingOptions } from '../../../runtime/rpc/dispatch/dispatcher-stream-options'
+import { mapRuntimeError } from '../../../runtime/rpc/responses/rpc-response'
+import { RuntimeBinaryMessageRouter } from '../../../runtime/rpc/server/runtime-binary-message-router'
+import { fingerprintAuthenticatedPairingCredential } from '../../../runtime/rpc/server/pairing/device-principal'
+import type {
+  RetainedRemoteRuntimeSubscription,
+  RuntimeEnvironmentSubscribeArgs
+} from '../subscriptions/runtime-environment-subscription-setup'
+
+export type TeammateViewHost = {
+  runtime: Pick<
+    OrcaRuntimeService,
+    | 'bots'
+    | 'getRuntimeId'
+    | 'onBotsWritten'
+    | 'cleanupSubscriptionsForConnection'
+    | 'forgetClientNavigationState'
+  >
+  dispatcher: Pick<RpcDispatcher, 'dispatch' | 'dispatchStreamingObjects'>
+}
+
+// As a teammate's paired desktop declares them in its handshake.
+const VIEW_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities(
+  ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+)
+
+type OpenStream = { key: PersonWorkspaceKey; deviceId: string; end: () => void }
+
+let host: TeammateViewHost | null = null
+let stopWatchingShares = (): void => {}
+const openStreams = new Set<OpenStream>()
+
+/** Set once by the window's runtime handlers; `orca serve` has no window and none. */
+export function setTeammateViewHost(next: TeammateViewHost | null): void {
+  stopWatchingShares()
+  host = next
+  // A share that ends or is declined ends its views' streams, as its devices' sockets end.
+  stopWatchingShares = next?.runtime.onBotsWritten(() => endViewsWithoutShare(next)) ?? (() => {})
+}
+
+function endViewsWithoutShare(current: TeammateViewHost): void {
+  const bots = current.runtime.bots.list()
+  for (const stream of openStreams) {
+    if (!teammateViewCaller(stream.key, bots)) {
+      stream.end()
+      current.runtime.forgetClientNavigationState(stream.deviceId)
+    }
+  }
+}
+
+/** Whether an invoke came from a window's own document: no guest view, no subframe. */
+export function isHostWindowDocument(
+  event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>
+): boolean {
+  return (
+    event.senderFrame === event.sender.mainFrame &&
+    BrowserWindow.fromWebContents(event.sender) !== null
+  )
+}
+
+type ViewCall = { key: PersonWorkspaceKey; caller: TeammateViewCaller; current: TeammateViewHost }
+
+function resolveView(selector: string, fromWindow: boolean): ViewCall | null {
+  const key = teammateViewKeyOf(selector)
+  const current = host
+  const caller = key && current ? teammateViewCaller(key, current.runtime.bots.list()) : null
+  return key && current && caller && fromWindow ? { key, caller, current } : null
+}
+
+/** Refused as a call naming an unknown person is today. */
+function refusal(id: string): RuntimeRpcResponse<unknown> {
+  return mapRuntimeError(
+    id,
+    { runtimeId: host?.runtime.getRuntimeId() ?? '' },
+    new Error('unknown_tab_list_person')
+  )
+}
+
+function deviceOptions({ caller }: ViewCall, connectionId: string): RpcDispatchStreamingOptions {
+  return {
+    authenticatedCallerFingerprint: fingerprintAuthenticatedPairingCredential(
+      `teammate-view:${caller.pairedDeviceId}`
+    ),
+    clientId: caller.pairedDeviceId,
+    pairedDeviceId: caller.pairedDeviceId,
+    clientKind: 'runtime',
+    callerScope: caller.callerScope,
+    clientCapabilities: VIEW_CLIENT_CAPABILITIES,
+    connectionId
+  }
+}
+
+/** An answer as the window keys it; status as a teammate's desktop reads it. */
+function toWindow(view: ViewCall, method: string, response: RpcResponse): RpcResponse {
+  if (!response.ok) {
+    return response
+  }
+  const result = homeAnswerToView(response.result, view.key)
+  // As a paired socket stamps it (`injectDeviceScope`): status.get has no connection context.
+  return method === 'status.get' && typeof result === 'object' && result !== null
+    ? { ...response, result: { ...result, deviceScope: 'runtime' } }
+    : { ...response, result }
+}
+
+/** A window's call on a view (`isTeammateViewSelector`). */
+export async function answerTeammateViewCall(
+  args: { selector: string; method: string; params?: unknown },
+  fromWindow: boolean
+): Promise<RuntimeRpcResponse<unknown>> {
+  const id = `teammate-view:${randomUUID()}`
+  const view = resolveView(args.selector, fromWindow)
+  if (!view) {
+    return refusal(id)
+  }
+  const response = await view.current.dispatcher.dispatch(
+    { id, authToken: '', method: args.method, params: viewParamsToHome(args.params, view.key) },
+    deviceOptions(view, view.caller.pairedDeviceId)
+  )
+  return toWindow(view, args.method, response)
+}
+
+/** A view's status, as `status.get` answers its device. */
+export async function answerTeammateViewStatus(
+  selector: string,
+  fromWindow: boolean
+): Promise<RuntimeRpcResponse<RuntimeStatus>> {
+  const response = await answerTeammateViewCall({ selector, method: 'status.get' }, fromWindow)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers a RuntimeStatus.
+  return response as RuntimeRpcResponse<RuntimeStatus>
+}
+
+/** A window's stream on a view (`isTeammateViewSelector`). Speaks the environment
+ *  subscription events the preload reads, and is kept with the window's other streams so their
+ *  unsubscribe and binary sends reach it. */
+export function openTeammateViewSubscription(
+  document: DocumentDeliveryEndpoint,
+  args: RuntimeEnvironmentSubscribeArgs & { subscriptionId: string },
+  fromWindow: boolean,
+  retained: Map<string, RetainedRemoteRuntimeSubscription>
+): { subscriptionId: string; requestId: string } {
+  const { subscriptionId } = args
+  if (retained.has(subscriptionId)) {
+    throw new Error('Runtime environment subscription id already exists')
+  }
+  const requestId = `teammate-view:${subscriptionId}`
+  const send = (payload: Record<string, unknown>): void => {
+    if (!document.isGone()) {
+      document.send('runtimeEnvironments:subscriptionEvent', { subscriptionId, ...payload })
+    }
+  }
+  const view = resolveView(args.selector, fromWindow)
+  if (!view) {
+    send({ type: 'response', response: refusal(requestId) })
+    send({ type: 'close' })
+    return { subscriptionId, requestId }
+  }
+  // Its own connection, as a stream on its own binary channel is: its cleanups end it alone.
+  const connectionId = `${view.caller.pairedDeviceId}#${subscriptionId}`
+  const router = new RuntimeBinaryMessageRouter()
+  const controller = new AbortController()
+  const lifetime = document.watchRetirement()
+  let closed = false
+  const release = (): void => {
+    if (closed) {
+      return
+    }
+    closed = true
+    controller.abort()
+    lifetime.dispose()
+    openStreams.delete(stream)
+    if (retained.get(subscriptionId) === entry) {
+      retained.delete(subscriptionId)
+    }
+    view.current.runtime.cleanupSubscriptionsForConnection(connectionId)
+    router.deleteConnection(connectionId)
+  }
+  const notifyClosed = (): void => {
+    const wasOpen = !closed
+    release()
+    if (wasOpen) {
+      send({ type: 'close' })
+    }
+  }
+  const stream: OpenStream = {
+    key: view.key,
+    deviceId: view.caller.pairedDeviceId,
+    end: notifyClosed
+  }
+  const entry: RetainedRemoteRuntimeSubscription = {
+    requestId,
+    setupController: controller,
+    environmentId: args.selector,
+    ownerWebContentsId: document.hostId,
+    disposeRendererLifetime: () => lifetime.dispose(),
+    notifyClosed,
+    sendBinary: (bytes) => {
+      if (closed) {
+        return false
+      }
+      router.dispatch(connectionId, bytes)
+      return true
+    },
+    close: release
+  }
+  retained.set(subscriptionId, entry)
+  openStreams.add(stream)
+  lifetime.signal.addEventListener('abort', release, { once: true })
+  // Streaming outlives setup; an end, an error, unsubscribe, the window or the share ends it.
+  void view.current.dispatcher.dispatchStreamingObjects(
+    {
+      id: requestId,
+      authToken: '',
+      method: args.method,
+      params: viewParamsToHome(args.params, view.key)
+    },
+    (response) => {
+      if (closed) {
+        return
+      }
+      send({ type: 'response', response: toWindow(view, args.method, response) })
+      if (!response.ok || !response.streaming || endsStream(response.result)) {
+        notifyClosed()
+      }
+    },
+    {
+      ...deviceOptions(view, connectionId),
+      signal: controller.signal,
+      sendBinary: (bytes) => {
+        if (closed) {
+          return false
+        }
+        send({ type: 'binary', bytes })
+        return true
+      },
+      registerBinaryStreamHandler: (streamId, handler) =>
+        router.registerTerminalStream(connectionId, streamId, handler),
+      registerBinaryMessageHandler: (handler) => router.registerRawMessage(connectionId, handler)
+    }
+  )
+  return { subscriptionId, requestId }
+}
+
+/** The stream's own end; a multiplex's end of one of its terminals (`streamId`) leaves it open. */
+function endsStream(result: unknown): boolean {
+  return (
+    isEndResult(result) && !(typeof result === 'object' && result !== null && 'streamId' in result)
+  )
+}

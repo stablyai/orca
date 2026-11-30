@@ -8,6 +8,7 @@ import type {
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotShareDevices } from '../../../bots/team-share/bot-share-access'
+import { teammateOfViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import {
   isTeammateTabList,
   tabOwnerOf,
@@ -97,10 +98,20 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
   /** Whose tab list a client reads and writes in a workspace. No client, or a client that is not a
    *  teammate's device, is the host's. */
   protected tabOwnerOfClient(clientNavigationId: string | undefined, worktreeId: string): TabOwner {
-    const teammate = clientNavigationId
-      ? (this.botShareDevices?.teammateOfDevice(clientNavigationId) ?? null)
+    return tabOwnerOfDevice(
+      worktreeId,
+      this.teammateOfClient(clientNavigationId),
+      this.store?.getBots?.() ?? []
+    )
+  }
+
+  /** The teammate a client is a device of: their own device, or the owner's view of their workspace. */
+  private teammateOfClient(clientNavigationId: string | undefined): TabTeammate | null {
+    return clientNavigationId
+      ? (teammateOfViewDevice(clientNavigationId) ??
+          this.botShareDevices?.teammateOfDevice(clientNavigationId) ??
+          null)
       : null
-    return tabOwnerOfDevice(worktreeId, teammate, this.store?.getBots?.() ?? [])
   }
 
   protected sessionTabListOf(
@@ -208,9 +219,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
   }
 
   private ownSessionTabListsOf(clientNavigationId: string | undefined): OwnList[] {
-    const teammate = clientNavigationId
-      ? this.botShareDevices?.teammateOfDevice(clientNavigationId)
-      : null
+    const teammate = this.teammateOfClient(clientNavigationId)
     const bot = teammate && this.store?.getBots?.().find((entry) => entry.id === teammate.botId)
     const worktreeId = bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
     return teammate && worktreeId ? [{ person: teammateTabListKey(teammate), worktreeId }] : []
