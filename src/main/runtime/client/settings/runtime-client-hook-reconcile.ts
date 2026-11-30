@@ -57,3 +57,17 @@ export async function removePendingClientDeclines(
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
   await removeManagedAgentHooks({ agents: declined })
 }
+
+// The latest client-started hook update, so a status read can report disk after it.
+let latestReconcile: Promise<void> = Promise.resolve()
+
+/** Records a client-started hook update; returns it with failures absorbed, for chaining. */
+export function trackClientHookReconcile(reconciliation: Promise<void>): Promise<void> {
+  latestReconcile = reconciliation.catch(() => {})
+  return latestReconcile
+}
+
+/** Settles once hook updates already started for client settings have finished. */
+export function whenClientHooksReconciled(): Promise<void> {
+  return latestReconcile
+}

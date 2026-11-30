@@ -1,73 +1,89 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useState } from 'react'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
-import {
-  readHostDetectedAgents,
-  readThisComputerDetectedAgents
-} from '@/components/agent-hook-consent/agent-hook-consent-inventory'
 import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  AgentHookInstallStatus,
-  AgentHookTarget
-} from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  isAgentHookInstallFailure,
-  isAgentHookTarget,
-  readAgentHookConsent
-} from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookTarget } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { formatAgentProductName } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { SettingsGroup, SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import {
-  isAgentHookDecisionInFlight,
-  onAgentHookStatusesChanged,
-  trackAgentHookDecision
-} from '@/components/agent-hook-consent/agent-hook-status-events'
-import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
+  getHostSettingUpdateFailedMessage,
+  useSettingsHostLabel
+} from '../../host-scope/use-host-setting'
+import { useLocalAgentHookRows, type AgentHookRowsSource } from './agent-hook-rows-sources'
+import { useHostAgentHookRows } from './host-agent-hook-rows-source'
+
+/** This computer's rows: its own CLIs and configs. */
+export function AgentHookConsentRows(): React.JSX.Element | null {
+  return <AgentHookRowList source={useLocalAgentHookRows()} />
+}
+
+/** A paired host's rows; Install and Remove change hooks on that host, not this computer. */
+export function HostAgentHookConsentRows({
+  environmentId
+}: {
+  environmentId: string
+}): React.JSX.Element | null {
+  const pairing = useAppStateValue((state) => {
+    const environment = state.runtimeEnvironments.find((entry) => entry.id === environmentId)
+    return environment ? (environment.pairingRevision ?? environment.createdAt) : null
+  })
+  // A re-paired host is another machine: its rows start over and calls are fenced to it.
+  return pairing === null ? null : (
+    <PairedHostAgentHookRows
+      key={`${environmentId}:${pairing}`}
+      environmentId={environmentId}
+      pairingRevision={pairing}
+    />
+  )
+}
+
+function PairedHostAgentHookRows({
+  environmentId,
+  pairingRevision
+}: {
+  environmentId: string
+  pairingRevision: number
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const hostLabel = useSettingsHostLabel({ kind: 'environment', environmentId })
+  const source = useHostAgentHookRows(
+    environmentId,
+    pairingRevision,
+    getHostSettingUpdateFailedMessage(hostLabel, t)
+  )
+  return (
+    <AgentHookRowList
+      source={source}
+      title={t('agentHookConsent.settings.hostTitle', 'Agent status hooks on {{host}}', {
+        host: hostLabel
+      })}
+      description={t(
+        'agentHookConsent.settings.hostDescription',
+        'Install and Remove change the agent settings on {{host}}, not on this computer.',
+        { host: hostLabel }
+      )}
+    />
+  )
+}
 
 /** One row per detected agent Orca has hooks for: installed or not, with Install or Remove. */
-export function AgentHookConsentRows(): React.JSX.Element | null {
+function AgentHookRowList({
+  source,
+  title,
+  description
+}: {
+  source: AgentHookRowsSource
+  /** Set for a paired host, whose rows stand in their own group. */
+  title?: string
+  description?: string
+}): React.JSX.Element | null {
   const t = useTranslate()
-  // Select the stored record (a stable reference); the merged list is derived from it.
-  const detectedByContext = useAppStore((state) => state.localDetectedAgentIdsByContext)
-  const detected = readThisComputerDetectedAgents({
-    localDetectedAgentIdsByContext: detectedByContext
-  })
-  const onHost = readHostDetectedAgents({ localDetectedAgentIdsByContext: detectedByContext })
-  const settings = useAppStore((state) => state.settings)
-  const ensureNativeDetectedAgents = useAppStore((state) => state.ensureNativeDetectedAgents)
-  // null until the first read lands; an unknown status never offers an action.
-  const [statuses, setStatuses] = useState<AgentHookInstallStatus[] | null>(null)
+  const { agents, onDisk, consent, statuses, refresh } = source
   const [busy, setBusy] = useState<AgentHookTarget | null>(null)
-
-  const agents = (detected ?? []).filter(isAgentHookTarget)
-  // Only detected agents' configs are read (each read parses a config file).
-  const agentsKey = agents.join(',')
-  const refresh = (): void => readStatuses(agentsKey, setStatuses)
-  useEffect(() => {
-    void ensureNativeDetectedAgents()
-  }, [ensureNativeDetectedAgents])
-  useEffect(() => readStatuses(agentsKey, setStatuses), [agentsKey])
-  // An answer here, on the card or from another client re-reads only the agents it changed.
-  // By value: settings writes republish a fresh copy of unchanged answers.
-  const consentKey = JSON.stringify(settings?.agentHookConsent ?? {})
-  const lastConsentKey = useRef(consentKey)
-  useEffect(() => {
-    const previous = lastConsentKey.current
-    lastConsentKey.current = consentKey
-    // A decision in flight re-reads its own agents when it finishes.
-    if (previous !== consentKey && !isAgentHookDecisionInFlight()) {
-      readChangedStatuses(agentsKey, changedConsentAgents(previous, consentKey), setStatuses)
-    }
-  }, [consentKey, agentsKey])
-  useEffect(
-    () =>
-      onAgentHookStatusesChanged((changed) => readChangedStatuses(agentsKey, changed, setStatuses)),
-    [agentsKey]
-  )
-
-  if (agents.length === 0) {
+  if (!agents || agents.length === 0) {
     return null
   }
 
@@ -76,7 +92,7 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
     decision: 'granted' | 'declined'
   ): Promise<void> => {
     setBusy(agent)
-    const failure = await decideAgentHooks(agent, decision)
+    const failure = await source.decide(agent, decision)
     setBusy(null)
     if (failure !== null) {
       const label = formatAgentProductName(agent)
@@ -91,15 +107,15 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
     }
   }
 
-  return (
+  const rows = (
     <SettingsGroupNestedRows>
       {agents.map((agent) => {
         const status = statuses?.find((entry) => entry.agent === agent)
         // Disk is the truth: a failed removal still shows Installed with Remove.
         const present = status?.managedHooksPresent === true
-        const approved = !present && readAgentHookConsent(settings, agent) === 'granted'
+        const approved = !present && consent?.[agent] === 'granted'
         // Only inside WSL: the relay adds its hooks there, which this computer's files can't show.
-        const inWsl = onHost !== null && !onHost.includes(agent)
+        const inWsl = onDisk !== null && !onDisk.includes(agent)
         // Codex writes its hooks on its own next start rather than at Install.
         const pending = approved && agent === 'codex' && !inWsl
         // Approved counts as on: Remove declines it, which also stops the WSL relay adding hooks there.
@@ -153,58 +169,11 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
       })}
     </SettingsGroupNestedRows>
   )
-}
-
-type SetStatuses = Dispatch<SetStateAction<AgentHookInstallStatus[] | null>>
-
-function readStatuses(agentsKey: string, setStatuses: SetStatuses): void {
-  const asked = agentsKey ? agentsKey.split(',') : []
-  void window.api.agentHookConsent.statuses(asked).then(setStatuses, () => setStatuses(null))
-}
-
-function changedConsentAgents(previousKey: string, nextKey: string): string[] {
-  const before: Record<string, unknown> = JSON.parse(previousKey)
-  const after: Record<string, unknown> = JSON.parse(nextKey)
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (agent) => before[agent] !== after[agent]
+  return title ? (
+    <SettingsGroup title={title} description={description}>
+      {rows}
+    </SettingsGroup>
+  ) : (
+    rows
   )
-}
-
-/** Re-reads only the shown agents in `changed` and merges them into the rows already read. */
-function readChangedStatuses(
-  agentsKey: string,
-  changed: readonly string[],
-  setStatuses: SetStatuses
-): void {
-  const asked = (agentsKey ? agentsKey.split(',') : []).filter((agent) => changed.includes(agent))
-  if (asked.length === 0) {
-    return
-  }
-  void window.api.agentHookConsent.statuses(asked).then(
-    (fresh) =>
-      setStatuses((current) =>
-        current === null
-          ? current
-          : [...current.filter((status) => !asked.includes(status.agent)), ...fresh]
-      ),
-    () => {}
-  )
-}
-
-/** The failure detail when installing failed, '' when it failed without one, else null. */
-async function decideAgentHooks(
-  agent: AgentHookTarget,
-  decision: 'granted' | 'declined'
-): Promise<string | null> {
-  try {
-    const results = await trackAgentHookDecision([agent], () =>
-      window.api.agentHookConsent.decide({ agents: [agent], decision })
-    )
-    const failed = results.find((status) =>
-      decision === 'granted' ? isAgentHookInstallFailure(status) : status.state === 'error'
-    )
-    return failed ? (failed.detail ?? '') : null
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
 }

@@ -52,6 +52,12 @@ export function isWslHostOrcadProcess(
   return env[ORCAD_WSL_HOST_ENV] === '1' && isWslGuestProcess(env, platform, interopRegistered)
 }
 
+export async function isWslHostOrcadProcessAsync(
+  env: NodeJS.ProcessEnv = process.env
+): Promise<boolean> {
+  return env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync(env))
+}
+
 /** Decode /proc/mounts octal escapes, including whitespace and backslashes. */
 function decodeMountField(field: string): string {
   return field.replace(/\\([0-7]{3})/g, (_match, octal: string) =>
