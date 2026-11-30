@@ -74,7 +74,7 @@ async function materializedVersion(dir: string): Promise<string> {
     const sha256 = (await fileSha256(source.path)) ?? ''
     expected.set(source.filename, { sha256, label: source.filename })
   }
-  return (await verifiedArtifactIdentity(sources, expected, null, Date.now(), false)).fullVersion
+  return (await verifiedArtifactIdentity(sources, expected, null, 0, false)).fullVersion
 }
 
 it('names another build when a required file changes', async () => {
