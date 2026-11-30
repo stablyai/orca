@@ -10,6 +10,7 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { writeHooksJsonAsync } from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
@@ -126,7 +127,7 @@ export class AntigravityHookService {
       availableEvents.has(event) ? getManagedCommand(getManagedScriptPath(), event) : undefined
     )
     if (serialized !== raw) {
-      writeHooksJson(configPath, {}, { serialized, expectedRaw: raw })
+      await writeHooksJsonAsync(configPath, {}, { serialized, expectedRaw: raw })
     }
   }
 

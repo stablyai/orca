@@ -1,11 +1,4 @@
-import {
-  applyEdits,
-  getNodeValue,
-  parseTree,
-  type Edit,
-  type Node,
-  type ParseError
-} from 'jsonc-parser'
+import { getNodeValue, parseTree, type Edit, type Node, type ParseError } from 'jsonc-parser'
 import { hookDefinitionHasManagedCommand } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { findActiveJsonNode } from '../mcp-servers/agent-configs/json-property-removal'
@@ -15,6 +8,21 @@ import {
   type AntigravityEvent
 } from './hook-events'
 import { createAntigravityManagedCommandMatcher } from './hooks-json-bundle'
+
+function applyOrderedEdits(content: string, edits: readonly Edit[]): string {
+  const sorted = [...edits].sort((a, b) => a.offset - b.offset)
+  const parts: string[] = []
+  let pos = 0
+  for (const edit of sorted) {
+    if (edit.offset < pos) {
+      throw new Error(`Overlapping JSON edit at offset ${edit.offset}`)
+    }
+    parts.push(content.slice(pos, edit.offset), edit.content)
+    pos = edit.offset + edit.length
+  }
+  parts.push(content.slice(pos))
+  return parts.join('')
+}
 
 function removeArgumentProperties(node: Node, edits: Edit[]): void {
   const properties = node.children ?? []
@@ -86,5 +94,8 @@ export function refreshAntigravityHookEntries(
       }
     }
   }
-  return bom + applyEdits(content, edits)
+  if (edits.length === 0) {
+    return raw
+  }
+  return bom + applyOrderedEdits(content, edits)
 }

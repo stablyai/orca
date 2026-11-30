@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
+import type * as HooksJsonWrite from '../agent-hooks/installation/configuration/hooks-json-write'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (original) => {
@@ -18,7 +19,12 @@ vi.mock('node:fs/promises', async (original) => {
 vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () => ({
   publishBundledWindowsNativeHookExecutable: vi.fn(async () => {})
 }))
+vi.mock('../agent-hooks/installation/configuration/hooks-json-write', async (original) => {
+  const mod = await original<typeof HooksJsonWrite>()
+  return { ...mod, writeHooksJson: vi.fn(mod.writeHooksJson) }
+})
 
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { AntigravityHookService } from './hook-service'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
@@ -53,6 +59,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.mocked(fsPromises.readFile).mockRestore()
+  vi.mocked(writeHooksJson).mockClear()
   rmSync(home.dir, { recursive: true, force: true })
 })
 
@@ -91,6 +98,7 @@ describe('Antigravity startup hook refresh', () => {
 
     await new AntigravityHookService().refreshManagedScripts()
 
+    expect(writeHooksJson).not.toHaveBeenCalled()
     const raw = readFileSync(configPath(), 'utf8')
     expect(raw).toContain('{ "type" : "command", "command" : "echo user", "timeout":1e1 }')
     expect(raw).toContain('"PreToolUse": [{"command":"echo shadowed user"}]')

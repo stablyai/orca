@@ -10,34 +10,16 @@ import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../../../filesystem/rolling-file-backup'
-import {
-  assertGuardedFileCurrent,
-  ConcurrentFileEditError
-} from '../../../filesystem/concurrent-file-edit-guard'
+import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 
 export function writeHooksJson(
   configPath: string,
   // Fallback serialization accepts provider-specific JSON shapes, including nested hooks.events.
   config: Record<string, unknown>,
   // JSONC callers supply edited text while retaining atomic writes and backups.
-  options?: {
-    preserveMode?: boolean
-    defaultMode?: number
-    serialized?: string
-    expectedRaw?: string
-  }
+  options?: { preserveMode?: boolean; defaultMode?: number; serialized?: string }
 ): void {
   const writePath = resolveHooksJsonWritePath(configPath)
-  const assertCurrent = (): void => {
-    assertGuardedFileCurrent(writePath)
-    if (
-      options?.expectedRaw !== undefined &&
-      (resolveHooksJsonWritePath(configPath) !== writePath ||
-        readFileSync(writePath, 'utf-8') !== options.expectedRaw)
-    ) {
-      throw new ConcurrentFileEditError(configPath)
-    }
-  }
   const dir = dirname(writePath)
   mkdirSync(dir, { recursive: true })
 
@@ -70,12 +52,12 @@ export function writeHooksJson(
       chmodSync(tmpPath, existingMode)
     }
     // A rejected update must not rotate the backup first.
-    assertCurrent()
+    assertGuardedFileCurrent(writePath)
     // Keep one prior version for recovery from a bad merge.
     if (existsSync(writePath)) {
       writeRollingFileBackup(writePath, `${writePath}.bak`)
     }
-    assertCurrent()
+    assertGuardedFileCurrent(writePath)
     renameSync(tmpPath, writePath)
     observeFilePublication(writePath, serialized)
   } finally {
