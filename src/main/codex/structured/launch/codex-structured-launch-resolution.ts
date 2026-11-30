@@ -37,6 +37,7 @@ import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-stru
 import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { resolveCodexExternalSocketPath } from '../../app-server/codex-external-socket-path'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
@@ -50,6 +51,7 @@ import {
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
+  externalSocket?: () => string | null
   savedSession: SavedProviderTurnReads
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
@@ -142,6 +144,42 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
+    const socket = deps.externalSocket?.()
+    if (socket && !basis.readOnly && !(await basis.toolServers()).appBound) {
+      if (record.location.wslDistro) {
+        throw new Error('The configured Codex socket must be local to this Orca runtime.')
+      }
+      const codexHome =
+        basis.launchEnv().CODEX_HOME || process.env.CODEX_HOME || getSystemCodexHomePath()
+      const externalSocketPath = await resolveCodexExternalSocketPath(socket, codexHome)
+      const cwd = await basis.launchDirectory()
+      const windowsInvocation =
+        process.platform === 'win32'
+          ? await resolveCodexStructuredInvocation({
+              ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
+              resolveWorkingDirectory: basis.launchDirectory,
+              resolveEnvironment: basis.environment
+            })
+          : null
+      return {
+        launch: {
+          command: windowsInvocation?.command ?? 'codex',
+          ...(windowsInvocation ? { prefixArgs: windowsInvocation.prefixArgs } : {}),
+          args: windowsInvocation?.prefixArgs ?? [],
+          cwd,
+          codexHome,
+          externalSocketPath,
+          resumeThreadId:
+            agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ??
+            null,
+          ...(basis.permissionMode === 'own'
+            ? {}
+            : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') })
+        },
+        env: {},
+        inheritedEnvToDelete: []
+      }
+    }
     const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,

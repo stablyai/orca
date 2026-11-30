@@ -153,12 +153,16 @@ function LocalAgentLaunchSettings({
   const mutate = (mutation: AgentLaunchSettingsMutation): Promise<void> =>
     enqueue(async () => {
       const before = permissions()
-      if (mutation.type === 'launch-choices') {
+      if (
+        mutation.type === 'launch-choices' ||
+        mutation.type === 'codex-external-app-server' ||
+        mutation.type === 'opencode-external-server'
+      ) {
         try {
           await callRuntimeRpc(LOCAL_DETECTION_TARGET, 'settings.mutateAgentLaunch', mutation)
           await useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
         } catch (error) {
-          failed(mutation.agent)(error)
+          failed('agent' in mutation ? mutation.agent : undefined)(error)
         }
         return
       }

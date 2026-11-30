@@ -66,6 +66,9 @@ async function readAdoptedTranscript(
   if (!adopt) {
     return null
   }
+  if (adopt.readHistory) {
+    return adopt.readHistory(signal)
+  }
   if (!adopt.transcriptPath) {
     throw agentSessionRefusalError('agent_session_identity_required', {
       reason: 'transcriptNotFound'

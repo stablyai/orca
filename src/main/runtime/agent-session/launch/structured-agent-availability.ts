@@ -7,6 +7,7 @@ import type { AgentSessionExecutionLocation } from '../../../../shared/agent-ses
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { onManagedRuntimeReleasesChanged } from '../../../node-runtime/managed-runtime-installation'
+import { openCodeExternalServerUrl } from '../../../opencode/external/opencode-server-http'
 import { onAgentsRefreshedOnHost } from '../../../preflight/agents-refreshed-on-host'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
 import {
@@ -35,6 +36,8 @@ const SHELL_SETTINGS = ['terminalWindowsShell', 'terminalWindowsPowerShellImplem
 const HEALTH_SETTINGS = [
   'agentCmdOverrides',
   'agentDefaultEnv',
+  'codexExternalAppServerSocket',
+  'openCodeExternalServerUrl',
   'nativeChatInheritShellEnvironment',
   'nativeChatShellEnvironmentVariables',
   // Why: the saved method picks the home new Antigravity chats run agy in (hostAlternative).
@@ -95,6 +98,9 @@ async function observeChatProgram(
   let settings: LaunchEnvironmentSettings
   try {
     settings = runtime.requireStore().getSettings()
+    if (openCodeExternalServerUrl(agent, settings.openCodeExternalServerUrl)) {
+      return 'available'
+    }
     shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
     const { command, env } = chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix

@@ -35,6 +35,14 @@ export function agentLaunchSettingsRollbackUpdates(
     ...(Object.hasOwn(updates, 'nativeChatPermissionMode') &&
     Object.is(current.nativeChatPermissionMode, applied.nativeChatPermissionMode)
       ? { nativeChatPermissionMode: before.nativeChatPermissionMode ?? 'ask' }
+      : {}),
+    ...(Object.hasOwn(updates, 'codexExternalAppServerSocket') &&
+    Object.is(current.codexExternalAppServerSocket, applied.codexExternalAppServerSocket)
+      ? { codexExternalAppServerSocket: before.codexExternalAppServerSocket }
+      : {}),
+    ...(Object.hasOwn(updates, 'openCodeExternalServerUrl') &&
+    Object.is(current.openCodeExternalServerUrl, applied.openCodeExternalServerUrl)
+      ? { openCodeExternalServerUrl: before.openCodeExternalServerUrl }
       : {})
   }
   const fields = [

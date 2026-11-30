@@ -33,6 +33,19 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'reconcile-servers'],
+    summary: 'Apply and check existing agent server endpoints on this host',
+    usage:
+      'orca agent reconcile-servers [--codex-socket <unix-url>] [--opencode-url <http-url>] [--previous-opencode-url <http-url>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'codex-socket', 'opencode-url', 'previous-opencode-url'],
+    notes: [
+      'Seeds unset host settings and checks the resulting endpoints without starting an agent.'
+    ],
+    examples: [
+      'orca agent reconcile-servers --codex-socket unix:// --opencode-url http://127.0.0.1:4096'
+    ]
+  },
+  {
     path: ['agent', 'installed'],
     summary: 'List the agent CLIs installed on this host, with the IDs --agent takes',
     usage: 'orca agent installed [--worktree <selector>] [--json]',

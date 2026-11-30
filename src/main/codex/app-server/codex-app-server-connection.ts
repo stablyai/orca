@@ -16,7 +16,6 @@ import {
 } from './codex-app-server-session'
 import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-dispatch'
 import { createCodexRecordReader } from './codex-agent-message-delta-merging'
-import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import type {
   CodexAppServerConnection,
@@ -33,7 +32,7 @@ import {
 // Structured chat needs a persistent transport for approvals and streamed turns.
 export type CodexAppServerLaunch = ProviderProcessLaunch
 
-export const DEFAULT_CODEX_REQUEST_TIMEOUT_MS = 30_000
+export { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from './codex-app-server-record-dispatch'
 
 /** Builds the transport so an owner can record its process before initialization. */
 async function connectCodexAppServer(
@@ -70,8 +69,6 @@ async function connectCodexAppServer(
   const keptInitialize = reattached ? keptInitializeResult(relayed.child) : null
   requestFloor = relayed?.child.attachResult?.maxClientRequestId ?? 0
 
-  // A reattached agent already saw the last app's requests; new ids start above them.
-  let nextRequestId = requestFloor + 1
   let closing = false
   let closesInFlight = 0
   let exitReported = false
@@ -185,34 +182,7 @@ async function connectCodexAppServer(
     if (keptInitialize !== null && method === 'initialize') {
       return Promise.resolve(keptInitialize)
     }
-    const id = nextRequestId++
-    const timeoutMs =
-      options.timeoutMs === undefined ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS : options.timeoutMs
-    return new Promise<unknown>((resolve, reject) => {
-      // Null requests are bounded by their caller; timed requests belong to this call.
-      const timer =
-        timeoutMs === null
-          ? undefined
-          : setTimeout(() => {
-              dispatcher.timeOutPending(id)
-              reject(
-                withProviderRequestTimeout(
-                  new CodexAppServerTimeoutError(
-                    `codex app-server ${method} exceeded ${timeoutMs}ms`
-                  ),
-                  { method, timeoutMs }
-                )
-              )
-            }, timeoutMs)
-      dispatcher.addPending(id, { method, resolve, reject, timer, onReply: options.onReply })
-      try {
-        sendLine(params === undefined ? { method, id } : { method, id, params })
-      } catch (error) {
-        dispatcher.deletePending(id)
-        clearTimeout(timer)
-        reject(error instanceof Error ? error : new Error(String(error)))
-      }
-    })
+    return dispatcher.request(method, params, options, sendLine)
   }
 
   function writeResponse(payload: Record<string, unknown>): void {

@@ -8,6 +8,10 @@ import {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import {
+  externalProviderProcessIdentity,
+  providerSpawnedProcessIdentity
+} from '../../provider-process/provider-spawned-process-identity'
 import { acpPrivateTempConnect } from './acp-private-temp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
@@ -37,6 +41,7 @@ export async function prepareAcpLaunch<
     antigravityChatAuth?: AntigravityChatAuthConfig
     release?: () => Promise<void>
     preparedAccount?: AcpPreparedAccount
+    externalServerUrl?: string
   }
 >(resolve: () => Promise<Launch>, closedBeforeSpawn: () => void): Promise<Launch> {
   const preparationFailure = preparationFailureFor(closedBeforeSpawn)
@@ -57,7 +62,7 @@ export async function prepareAcpLaunch<
       )
     }
     const { prepare } = spec.account
-    if (prepare) {
+    if (prepare && !launch.externalServerUrl) {
       const preparedAccount = await prepare(
         launch.env,
         launch.antigravityChatAuth,
@@ -153,4 +158,29 @@ export async function acpLaunchConnect<
         return deps.connect(...args)
       }
   return acpReleaseWithChild(connect, launch.release)
+}
+
+export async function publishAcpConnectionIdentity(
+  connection: AcpStructuredConnection,
+  launch: AcpStructuredLaunch,
+  acquire: StructuredAgentSessionAcquireInput,
+  readStartTime: (pid: number) => Promise<number | null>
+) {
+  await connection.spawned
+  if (connection.transport === 'external') {
+    return externalProviderProcessIdentity(acquire)
+  }
+  const pid = connection.pid
+  if (pid === undefined) {
+    throw new AgentSessionPreSpawnError(
+      new Error(connection.stderrTail() || `${launch.command} could not be started`)
+    )
+  }
+  const identity = providerSpawnedProcessIdentity(
+    acquire,
+    `${launch.spec.agent} ACP agent`,
+    readStartTime
+  )
+  await identity.onSpawned(pid)
+  return identity.read(pid)
 }

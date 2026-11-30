@@ -1,3 +1,4 @@
+import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
 import type { NativeCopyOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -70,6 +71,7 @@ export type AgentSessionAttachParams = {
     providerHandle: AgentSessionProviderHandle
     /** Omit only for exact replay of an already-imported journal. */
     transcriptPath?: string
+    readHistory?: (signal?: AbortSignal) => Promise<JournalReplacementItem[]>
     source?: AdoptedTranscriptSource
     /** The source conversation's title; derived, so not part of the attach fingerprint. */
     conversationName?: string

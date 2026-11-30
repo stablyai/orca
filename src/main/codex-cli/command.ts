@@ -48,10 +48,12 @@ export function resolveCodexCommand(options: ResolveCommandOptions = {}): string
 
 /** Per-spawn lookup (#35565): only Windows' per-candidate stats are slow enough to move off the event loop. */
 export async function resolveCodexCommandForSpawn(): Promise<string> {
-  // win32 has no WSL drive mounts, so the guest-native skip would be a no-op there.
-  return process.platform === 'win32'
-    ? orUseManagedCopy('codex', await resolveCliCommandAsync('codex'))
-    : resolveCodexCommand()
+  return process.platform === 'win32' ? resolveWindowsCodexCommand() : resolveCodexCommand()
+}
+
+/** Windows has no WSL drive mounts to filter from the command search. */
+export async function resolveWindowsCodexCommand(): Promise<string> {
+  return orUseManagedCopy('codex', await resolveCliCommandAsync('codex'))
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {

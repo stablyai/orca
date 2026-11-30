@@ -68,6 +68,7 @@ export function createCodexDispatchReceiptCorrelation(
   }
   return {
     sentVia,
+    recognizes: (id: string) => echoedJoins.has(id),
     /** How a send was taken, read at its echo into a turn: a start echoed into a turn an earlier
      *  send's echo already opened joined it (`steer`), even when Orca never learned that turn's id
      *  (its start's reply timed out). Records the turn's first echoed send. */

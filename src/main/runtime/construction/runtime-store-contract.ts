@@ -235,6 +235,8 @@ export type RuntimeStore = {
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     nativeChatPromptSuggestions?: GlobalSettings['nativeChatPromptSuggestions']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
+    codexExternalAppServerSocket?: GlobalSettings['codexExternalAppServerSocket']
+    openCodeExternalServerUrl?: GlobalSettings['openCodeExternalServerUrl']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']

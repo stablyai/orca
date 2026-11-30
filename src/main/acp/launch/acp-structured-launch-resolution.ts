@@ -71,6 +71,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   env: Record<string, string>
   envToDelete: string[]
   fullAccess: boolean
+  externalServerUrl?: string
   /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
   toolFree?: { cwd: string }
   /** See `AcpInstructionsLaunch`. */

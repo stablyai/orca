@@ -110,6 +110,7 @@ export async function acquireOwner(
     }
     // Only a provider on this machine's own process table can be sampled for its chat's row.
     if (
+      acquired.process.transport !== 'external' &&
       record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
       record.location.wslDistro === null
     ) {

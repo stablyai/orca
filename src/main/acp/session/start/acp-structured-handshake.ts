@@ -34,7 +34,11 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
-import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
+import {
+  assertAcpStartingSession,
+  bindAcpChildReadingControl,
+  type AcpStructuredChild
+} from '../children/acp-structured-child'
 
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
@@ -155,6 +159,9 @@ export async function initializeAcpStructuredSession(
         lane: liveLane
       } = await reopenIn(listedIn ?? launch.cwd))
     } catch (refused) {
+      if (connection.transport === 'external') {
+        throw refused
+      }
       let error: unknown = refused
       try {
         const movedTo = await retryAcpRequest(
@@ -276,17 +283,7 @@ export async function initializeAcpStructuredSession(
     observedAt: now(),
     ...takeover
   }
-  const reading = liveLane
-  const unbind = acquire.events?.bindReadingControl?.({
-    pauseReading: () => connection.pauseReading(),
-    resumeReading: () => {
-      connection.resumeReading()
-      reading.retry()
-    }
-  })
-  if (unbind) {
-    child.unbindReadingControl = unbind
-  }
+  bindAcpChildReadingControl(child, liveLane)
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
@@ -313,6 +310,7 @@ export async function initializeAcpStructuredSession(
     sessionLost: input.onSessionLost,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
+  connection.beginLiveUpdates?.()
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),

@@ -30,6 +30,7 @@ import { UiSetWorkspaceNotificationMuted } from '../../../../../shared/rpc-contr
 
 import { TerminalQuickCommandsUpdate } from '../../../../../shared/rpc-contract/terminal/terminal-quick-command-params'
 import { AgentLaunchSettingsMutation } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-settings-params'
+import { verifyExternalAgentServers } from './external-agent-server-readiness'
 import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
@@ -94,6 +95,20 @@ export const CLIENT_UI_METHODS = [
     handler: async (params, { runtime }) => ({
       settings: await runtime.mutateClientAgentLaunchSettings(params)
     })
+  }),
+  defineMethod({
+    name: 'settings.verifyExternalAgentServers',
+    permission: 'settings-write',
+    params: null,
+    handler: (_params, context) => {
+      if (context.caller?.kind !== 'local-cli' || context.plugin) {
+        throw new Error('forbidden')
+      }
+      return verifyExternalAgentServers(
+        context.runtime.getClientAgentLaunchSettings(),
+        context.signal
+      )
+    }
   }),
   defineMethod({
     name: 'settings.get',

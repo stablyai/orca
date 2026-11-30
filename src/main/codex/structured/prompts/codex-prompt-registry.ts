@@ -90,7 +90,7 @@ export class CodexPromptRegistry {
   private readonly registryId = randomUUID()
   private readonly byAddress = new Map<string, CodexPendingPrompt>()
   private readonly journalItemIds = new Map<string, string>()
-  private readonly boundPrompts = new Map<string, CodexPendingPrompt>()
+  readonly boundPrompts = new Map<string, CodexPendingPrompt>()
   private readonly claims = new Map<CodexPendingPrompt, CodexPromptClaim>()
   private abandonedCommands: CodexAbandonedCommand[] = []
 

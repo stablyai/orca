@@ -184,6 +184,7 @@ export async function registerCoreHandlers(
     registerLazyAiVaultHandlers({
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
+      openCodeExternalServerUrl: () => store.getSettings().openCodeExternalServerUrl,
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
     registerLazyNativeChatHandlers()

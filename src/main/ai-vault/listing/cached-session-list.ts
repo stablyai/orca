@@ -1,3 +1,6 @@
+import { getAiVaultSessionSources } from '../discovery/ai-vault-session-sources-registry'
+import { openCodeExternalServerUrl } from '../../opencode/external/opencode-server-http'
+import { mergeAiVaultListResults } from './session-list-results'
 import {
   clearAiVaultBackgroundRestartCircuit,
   resetAiVaultScannerBackgroundForTests,
@@ -72,7 +75,11 @@ export async function listAiVaultSessions(
   args?: AiVaultListArgs,
   options: { signal?: AbortSignal } = {}
 ): Promise<AiVaultListResult> {
-  const key = aiVaultLocalScanScopeKey(args)
+  const external = openCodeExternalServerUrl(
+    'opencode2',
+    getAiVaultSessionSources().openCodeExternalServerUrl?.()
+  )
+  const key = JSON.stringify([aiVaultLocalScanScopeKey(args), external])
   const depth = requestedAiVaultSessionDepth(args)
   const scanKey = aiVaultLocalScanKey(args)
   const now = Date.now()
@@ -80,7 +87,9 @@ export async function listAiVaultSessions(
     clearAiVaultBackgroundRestartCircuit()
   }
   // A full list for the same paths holds every row a scope-only one would, so All -> Project needs no rescan.
-  const fullKey = args?.scopeOnly ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }) : key
+  const fullKey = args?.scopeOnly
+    ? JSON.stringify([aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }), external])
+    : key
   const cachedList =
     args?.force === true ? undefined : servingCachedList([key, fullKey], depth, args, now)
   if (cachedList) {
@@ -92,7 +101,7 @@ export async function listAiVaultSessions(
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
-    key: JSON.stringify({ scanKey, generation: startGeneration }),
+    key: JSON.stringify({ scanKey, external, generation: startGeneration }),
     force: args?.force,
     signal: options.signal,
     onCreate: (scanId) => {
@@ -108,7 +117,17 @@ export async function listAiVaultSessions(
       }
       const scope = await resolveAiVaultScopeRealPaths(args?.scopePaths ?? [])
       const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots()
-      const scanned = await scanAiVaultSessionsInBackground(
+      const externalScan = external
+        ? import('../../opencode/external/opencode-server-history')
+            .then(({ openCodeExternalHistory }) =>
+              openCodeExternalHistory(external, args, scanSignal)
+            )
+            .catch(() => {
+              scanSignal.throwIfAborted()
+              return null
+            })
+        : Promise.resolve(null)
+      const localScan = scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
           limit: args?.limit,
@@ -122,6 +141,38 @@ export async function listAiVaultSessions(
         scanSignal,
         scanProgress
       )
+      const [local, externalResult] = await Promise.all([localScan, externalScan])
+      let scanned = local
+      if (externalResult) {
+        // OpenCode adoption uses the configured endpoint, so its history supplies the resumable rows.
+        scanned = mergeAiVaultListResults(
+          [
+            {
+              ...local,
+              sessions: local.sessions.filter(
+                (session) => session.agent !== 'opencode' && session.agent !== 'opencode2'
+              )
+            },
+            externalResult
+          ],
+          args?.limit,
+          args?.unlimited,
+          args?.scopePaths
+        )
+      } else if (external) {
+        scanned = {
+          ...local,
+          issues: [
+            ...local.issues,
+            {
+              agent: 'opencode2',
+              kind: 'host',
+              path: 'OpenCode',
+              message: 'Could not read sessions from the OpenCode server.'
+            }
+          ]
+        }
+      }
       const result = carryOverUnconfirmedWslSessions(
         key,
         { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },

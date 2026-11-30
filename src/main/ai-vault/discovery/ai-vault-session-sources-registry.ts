@@ -2,6 +2,7 @@
 // AI Vault session sources without eagerly importing scanner modules at startup.
 export type AiVaultSessionSources = {
   getAdditionalCodexHomePaths?: () => readonly string[]
+  openCodeExternalServerUrl?: () => string | null | undefined
 }
 
 let sources: AiVaultSessionSources = {}

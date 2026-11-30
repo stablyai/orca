@@ -278,10 +278,11 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.getPairedDeviceNameFn = deps?.getPairedDeviceName ?? (() => null)
     this.getPairedDeviceAccountFn = deps?.getPairedDeviceAccount ?? (() => null)
     // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL AiVault sources.
+    configureAiVaultSessionSources({
+      getAdditionalCodexHomePaths: deps?.getAdditionalAiVaultCodexHomePaths,
+      openCodeExternalServerUrl: () => this.store?.getSettings?.().openCodeExternalServerUrl
+    })
     if (deps?.getAdditionalAiVaultCodexHomePaths) {
-      configureAiVaultSessionSources({
-        getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
-      })
       configureHostReadableTranscriptPathSources({
         getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
       })

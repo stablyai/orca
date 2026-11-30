@@ -497,6 +497,16 @@
         "title": "Avisar cuando una pestaña de Codex comparte un servidor",
         "description": "Muestra un aviso en un Codex que usted mismo inició cuando comparte un servidor con otras pestañas, porque su estado de agente puede ser incorrecto."
       },
+      "codexExternalServer": {
+        "label": "Socket del servidor de chat de Codex",
+        "description": "Usa unix:// para el socket predeterminado de Codex o unix:///ruta/absoluta para indicar otro. Borra el valor para que Orca inicie su propio servidor.",
+        "invalid": "Introduce unix:// o un socket unix:// con una ruta absoluta."
+      },
+      "openCodeExternalServer": {
+        "label": "URL del servidor de chat de OpenCode",
+        "description": "Usa la URL HTTP o HTTPS de un servidor OpenCode en ejecución. Borra el valor para que Orca inicie su propio servidor.",
+        "invalid": "Introduce una URL HTTP o HTTPS sin credenciales, parámetros de consulta ni fragmento."
+      },
       "environmentName": "Nombre de la variable de entorno",
       "environmentValue": "Valor de {{name}}",
       "savedEnvironment": "Valor guardado · escribe para reemplazarlo",

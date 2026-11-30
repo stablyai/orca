@@ -33,13 +33,16 @@ export async function requireSupportedCodexCli(
 
 /** Check every acquired child against the same sealed launch the app-server will use. */
 export function withSupportedCodexCli<
-  L extends ProviderProcessLaunch & { prefixArgs?: readonly string[] }
+  L extends ProviderProcessLaunch & { prefixArgs?: readonly string[]; externalSocketPath?: string }
 >(
   resolveLaunch: StructuredAgentLaunchResolver<L>,
   readVersion: AgentCliVersionReader = readCodexCliVersion
 ): StructuredAgentLaunchResolver<L> {
   return async (request) => {
     const launch = await resolveLaunch(request)
+    if (launch.externalSocketPath && process.platform !== 'win32') {
+      return launch
+    }
     const codexVersion = await requireSupportedCodexCli(
       {
         program: launch.command,

@@ -22,6 +22,9 @@ import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structure
 import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
 import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connection'
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
+import { withExternalOpenCodeServer } from '../../../opencode/external/opencode-server-launch'
+import { openCodeExternalServerUrl } from '../../../opencode/external/opencode-server-http'
+import { ExternalOpenCodeConnection } from '../../../opencode/external/opencode-server-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
 import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
@@ -77,6 +80,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
         structuredAgentLaunchSources(context),
         codexStructuredLaunchPart({
           resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
+          ...(deps.externalCodexSocket ? { externalSocket: deps.externalCodexSocket } : {}),
           savedSession: savedProviderTurns(context),
           ...(deps.prepareLaunchAccountHome
             ? { prepareLaunchAccountHome: deps.prepareLaunchAccountHome }
@@ -176,16 +180,28 @@ function createAcpAdapter(
     const savedSession = savedProviderTurns(context)
     const definition = acpStructuredAgentDefinition(spec)
     const sources = structuredAgentLaunchSources(context)
-    const part = acpStructuredLaunchPart(spec, {
+    const localPart = acpStructuredLaunchPart(spec, {
       savedSession,
       ...deps.acpLaunchCommand,
       dataDirectory: deps.stateDirectory,
       logger: deps.logger
     })
+    const usesOpenCode = spec.agent === 'opencode' || spec.agent === 'opencode2'
+    const part = usesOpenCode ? withExternalOpenCodeServer(spec, localPart) : localPart
     return new AcpStructuredSessionAdapter({
       spec,
       textTaskLaunch: {
-        resolveEnvironment: sources.resolveBaseEnvironment,
+        resolveEnvironment: async () => {
+          if (
+            openCodeExternalServerUrl(
+              spec.agent,
+              sources.resolveCommandSettings?.().openCodeExternalServerUrl
+            )
+          ) {
+            throw new Error('Automatic text generation is unavailable for this OpenCode server')
+          }
+          return sources.resolveBaseEnvironment()
+        },
         resolveLaunchEnv: sources.resolveAgentLaunchEnv,
         resolveCommandSettings: sources.resolveCommandSettings,
         refreshEnvironmentAfterMiss: sources.refreshAfterMissingProgram,
@@ -197,6 +213,11 @@ function createAcpAdapter(
         ? {
             atRestCommands: new AcpAtRestCommandCatalog(spec, {
               ...deps.acpLaunchCommand,
+              available: () =>
+                !openCodeExternalServerUrl(
+                  spec.agent,
+                  sources.resolveCommandSettings?.().openCodeExternalServerUrl
+                ),
               resolveWorkspacePath: deps.resolveWorkspacePath,
               resolveEnvironment: context.environment.resolveBaseEnvironment,
               refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
@@ -217,9 +238,12 @@ function createAcpAdapter(
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       connect:
         deps.openAcpConnection ??
-        (spec.agent === 'opencode' || spec.agent === 'opencode2'
-          ? createOpenCodeAcpConnection
-          : createAcpAgentConnection),
+        (usesOpenCode
+          ? (launch, options, url) =>
+              url
+                ? new ExternalOpenCodeConnection(url, process.env, options)
+                : createOpenCodeAcpConnection(launch, options)
+          : (launch, options) => createAcpAgentConnection(launch, options)),
       onChildWorkEvidence: (sessionId, evidence, producer) =>
         context.host()?.publishChildWorkEvidence(sessionId, evidence, producer),
       keptWork: async (sessionId) => {

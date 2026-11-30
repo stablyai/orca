@@ -1244,6 +1244,16 @@
         "title": "Warn when a Codex tab shares a server",
         "description": "Shows a notice on a Codex you started yourself when it shares a server with other tabs, because its agent status may be wrong."
       },
+      "codexExternalServer": {
+        "label": "Codex Chat app-server socket",
+        "description": "Use unix:// for the default Codex socket, or unix:///absolute/path for a custom socket. Clear the field to let Orca start its own server.",
+        "invalid": "Enter unix:// or a unix:// socket with an absolute path."
+      },
+      "openCodeExternalServer": {
+        "label": "OpenCode Chat server URL",
+        "description": "Use the HTTP or HTTPS URL of an existing OpenCode server. Clear the field to let Orca start its own server.",
+        "invalid": "Enter an HTTP or HTTPS URL without credentials, a query, or a fragment."
+      },
       "environmentName": "Environment variable name",
       "environmentValue": "Value for {{name}}",
       "savedEnvironment": "Saved value · enter to replace",

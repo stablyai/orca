@@ -31,6 +31,10 @@ import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
+import {
+  openCodeExternalServerUrl,
+  verifyOpenCodeExternalServer
+} from '../../../opencode/external/opencode-server-http'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export type LaunchEnvironmentSettings = Pick<
@@ -41,7 +45,9 @@ export type LaunchEnvironmentSettings = Pick<
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
 > &
-  Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
+  Partial<
+    Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth' | 'openCodeExternalServerUrl'>
+  > &
   AgentLaunchProfileSettings
 
 /** What the check reads from the runtime asking it. */
@@ -54,11 +60,18 @@ export async function observeStructuredAgentLaunch(
   runtime: LaunchSettingsRuntime,
   refreshShellOnMiss: boolean
 ): Promise<AgentCliVersionCheck | null> {
+  const settings = runtime.requireStore().getSettings()
+  const external = openCodeExternalServerUrl(agent, settings.openCodeExternalServerUrl)
+  if (external) {
+    return verifyOpenCodeExternalServer(external, process.env, AbortSignal.timeout(3_000)).then(
+      ({ version }) => ({ status: 'ready', version }),
+      () => ({ status: 'unknown', version: null })
+    )
+  }
   const check = structuredAgentRuntimeMetadata(agent)?.launchCheck
   if (!check) {
     return null
   }
-  const settings = runtime.requireStore().getSettings()
   let directory: Promise<string> | undefined
   const once = () => (directory ??= cwd())
   // Resolved as a launch resolves, sharing its refresh, so an agent installed since the shell was

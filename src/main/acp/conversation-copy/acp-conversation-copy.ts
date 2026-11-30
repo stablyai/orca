@@ -71,6 +71,9 @@ export async function copyAcpConversation(
         () => undefined
       )
       const launch = await waitForPromiseWithSignal(reading, signal)
+      if (launch.externalServerUrl) {
+        throw new Error('External OpenCode conversations are resumed on the owning server')
+      }
       launchEnv = launch.env
       release = launch.release
       signal.throwIfAborted()

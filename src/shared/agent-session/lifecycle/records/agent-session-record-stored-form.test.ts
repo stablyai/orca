@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
+  appendAgentSessionProviderHandleLink,
   decodePersistedAgentSessionProviderHandleChain,
   encodePersistedAgentSessionProviderHandleChain,
   type AgentSessionProviderHandle,
@@ -131,6 +132,38 @@ describe('a record row older builds wrote', () => {
 })
 
 describe('what this build writes', () => {
+  it('keeps resume cursor changes and link extensions when compacting equivalent proofs', () => {
+    const created: AgentSessionProviderHandleLink = {
+      linkId: 'created',
+      handle: claudeProviderHandle('session', 'leaf-one'),
+      origin: 'created',
+      mintedAtFence: 1,
+      observedAt: 1000
+    }
+    const resumed = (fence: number, cursor = 'leaf-one'): AgentSessionProviderHandleLink => ({
+      linkId: `resumed-${fence}`,
+      handle: claudeProviderHandle('session', cursor),
+      origin: 'resumed',
+      mintedAtFence: fence,
+      observedAt: fence * 1000
+    })
+    const stored = [
+      created,
+      resumed(2),
+      resumed(3),
+      resumed(4, 'leaf-two'),
+      resumed(5),
+      { ...resumed(6), laterLinkField: 'keep' },
+      resumed(7),
+      resumed(8)
+    ]
+    const final = resumed(9)
+    expect(appendAgentSessionProviderHandleLink(stored, final)).toEqual([
+      ...stored.slice(0, -1),
+      final
+    ])
+  })
+
   it('keeps the persisted key and root strings older builds derived', () => {
     // Fork seeds, superseded creations and resume offers store these; a new spelling strands them.
     const claude = claudeProviderHandle('sess-1', 'leaf-1')
