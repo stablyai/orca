@@ -6,7 +6,8 @@ export function appendRendererJsFlag(flag: string): void {
   app.commandLine.appendSwitch('js-flags', existing ? `${existing} ${flag}` : flag)
 }
 
-// V8 treats `_` and `-` alike and ignores leading dashes, so compare normalized names, not substrings.
+// Electron splits js-flags on commas and V8 on spaces; V8 treats `_` and `-` alike, ignores leading dashes and
+// accepts `no` with or without a separator, so compare normalized names, not substrings.
 function v8FlagName(token: string): string {
   return token.replace(/^-+/, '').split('=')[0]!.replaceAll('_', '-')
 }
@@ -14,9 +15,9 @@ function v8FlagName(token: string): string {
 /** True when a js-flags value sets `name` or its `no-` form, in any spelling V8 accepts. */
 export function jsFlagsSet(jsFlags: string, name: string): boolean {
   const wanted = v8FlagName(name)
-  return jsFlags.split(/\s+/).some((token) => {
+  return jsFlags.split(/[\s,]+/).some((token) => {
     const flag = v8FlagName(token)
-    return flag === wanted || flag === `no-${wanted}`
+    return flag === wanted || flag === `no-${wanted}` || flag === `no${wanted}`
   })
 }
 
