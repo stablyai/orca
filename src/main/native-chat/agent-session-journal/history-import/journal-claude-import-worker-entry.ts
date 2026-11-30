@@ -43,6 +43,7 @@ async function prepare() {
     snapshot = await openClaudeImportSnapshot(input.path, input.directory, input.sessionId)
     const observed = observeClaudeImport(input.path, input.source, signal)
     await snapshot.copy(observed.write, signal)
+    await observed.end()
     const selected = await selectClaudeSnapshot(
       input.selectionEntry,
       input.executable,
@@ -54,7 +55,6 @@ async function prepare() {
     if (selected.length === 0) {
       throw new Error('The saved conversation could not be read.')
     }
-    await observed.end()
     const items = await projectClaudeImport(
       snapshot.path,
       input.sessionId,

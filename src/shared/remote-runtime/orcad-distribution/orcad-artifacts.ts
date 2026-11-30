@@ -262,6 +262,8 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: ORCAD_FOREIGN_SQLITE_READER_ENTRY },
   { filename: 'journal-sql-worker-entry.js' },
   { filename: 'journal-sql-reader-entry.js' },
+  { filename: 'journal-claude-import-worker-entry.js' },
+  { filename: 'journal-claude-selection-entry.js' },
   // Terminal agent identity SQL runs in this worker thread, off the hook server's loop.
   { filename: 'agent-identity-worker-entry.js' },
   // Bot stores' SQL (items) runs in this worker thread, off the event loop.

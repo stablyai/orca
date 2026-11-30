@@ -193,6 +193,17 @@ it.each([
   { name: 'original branch', rows: [u, hidden], selected: ['u'] },
   { name: 'new branch', rows: [u, row('branch', null)], selected: ['branch'] },
   {
+    name: 'quiet turn',
+    rows: [
+      u,
+      row('quiet', 'u', 'assistant', {
+        closesQuietTurn: true,
+        message: { role: 'assistant', content: [{ type: 'text', text: 'No response requested.' }] }
+      })
+    ],
+    selected: ['u']
+  },
+  {
     name: 'built-in fallback',
     rows: [row('u', 's'), row('s', 'u', 'system'), row('p', 'u', 'progress')],
     selected: ['u']
@@ -238,6 +249,17 @@ it.each([
     name: 'compaction rows without UUIDs',
     rows: [u, a, { ...compact, uuid: undefined }, { ...summary, uuid: undefined }, next],
     selected: ['u', 'a', 'next']
+  },
+  {
+    name: 'local command without UUID',
+    rows: [
+      u,
+      a,
+      row(undefined, 'a', 'user', {
+        message: { role: 'user', content: '<command-name>/cost</command-name>' }
+      })
+    ],
+    selected: ['u', 'a']
   },
   {
     name: 'recap row without UUID',
@@ -303,6 +325,51 @@ it.each([
   30_000
 )
 
+it('keeps the normalized voice turn at the end of an unterminated transcript', async () => {
+  const voice = row('voice', 'a', 'system', {
+    subtype: 'voice_call_talk',
+    content: 'spoken prompt',
+    origin: { kind: 'voice-call' }
+  })
+  await writeFile(source, [u, a, voice].map((entry) => JSON.stringify(entry)).join('\n'))
+  const prepared = await prepare()
+  expect(ids(prepared)).toEqual(['u', 'a', 'voice'])
+  expect(prepared.items.at(-1)?.body).toMatchObject({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'spoken prompt' }]
+  })
+})
+
+it('uses selected host tool blocks from the last snapshot record', async () => {
+  const invocation = row('a', 'u', 'assistant', {
+    hostHiddenToolUseIds: ['parent-tool'],
+    message: {
+      ...a.message,
+      content: [
+        ...a.message.content,
+        { type: 'tool_use', id: 'parent-tool', name: 'Agent', input: {} }
+      ]
+    }
+  })
+  const host = {
+    type: 'host-row',
+    rowUuid: 'host',
+    ranByToolUseId: 'parent-tool',
+    timestamp,
+    block: { type: 'tool_use', id: 'child-tool', name: 'Read', input: {} }
+  }
+  await writeFile(source, [u, invocation, host].map((entry) => JSON.stringify(entry)).join('\n'))
+  const prepared = await prepare()
+  expect(ids(prepared)).toEqual(['u', 'a', 'host'])
+  expect(prepared.items[1]?.body).toMatchObject({ blocks: [{ type: 'text', text: 'a' }] })
+  expect(prepared.items[2]?.body).toMatchObject({
+    kind: 'tool-call',
+    callId: 'child-tool',
+    name: 'Read'
+  })
+})
+
 it('keeps a validated compaction notice when selected rows have no displayable message', async () => {
   const prepared = await prepare([
     { ...compact, parentUuid: null },
@@ -345,12 +412,13 @@ it('returns unavailable for the selected empty chain and for an isolated loader 
 it.each([false, true])(
   're-hashes the same handle after a timestamp-restored rewrite (append=%s)',
   async (append) => {
-    const saved = JSON.stringify(u) + '\n'
+    const saved = [u, hidden].map((entry) => JSON.stringify(entry)).join('\n') + '\n'
     const stamp = new Date('2026-11-20T10:00:01.000Z')
     await writeFile(source, saved)
     await utimes(source, stamp, stamp)
     const prepared = await prepare()
-    await writeFile(source, saved.replace('"text":"u"', '"text":"z"'))
+    expect(ids(prepared)).toEqual(['u'])
+    await writeFile(source, saved.replace('"text":"hidden"', '"text":"edited"'))
     await utimes(source, stamp, stamp)
     if (append) {
       await appendFile(source, JSON.stringify(a) + '\n')
@@ -475,7 +543,7 @@ it('keeps the full oversized newest item and still refuses an oversized raw reco
   await expect(prepare()).rejects.toThrow('Session transcript record exceeds 16777216 byte limit')
 }, 120_000)
 
-it.each(['replace', 'unlink', 'rewrite', 'append'] as const)(
+it.each(['replace', 'unlink', 'rewrite', 'append before proof', 'append'] as const)(
   'checks the proved pathname inside the writer: %s',
   async (mutation) => {
     database = await JournalSqlDatabase.open(root, {
@@ -496,6 +564,9 @@ it.each(['replace', 'unlink', 'rewrite', 'append'] as const)(
       }
     })
     const prepared = await prepare([u])
+    if (mutation === 'append before proof') {
+      await appendFile(source, JSON.stringify(a) + '\n')
+    }
     const witness = await prepared.prove()
     const cursor = journal.cursor()
     const bytes = JSON.stringify(u) + '\n'
@@ -507,7 +578,7 @@ it.each(['replace', 'unlink', 'rewrite', 'append'] as const)(
     } else if (mutation === 'rewrite') {
       await writeFile(source, bytes.replace('"text":"u"', '"text":"z"'))
       await utimes(source, new Date('2026-11-20'), new Date('2026-11-20'))
-    } else {
+    } else if (mutation === 'append') {
       await appendFile(source, JSON.stringify(a) + '\n')
     }
     const write = journal.write({
@@ -517,7 +588,7 @@ it.each(['replace', 'unlink', 'rewrite', 'append'] as const)(
       items: prepared.items,
       adoptedHistory: { witness, cursor, cancelled: new Int32Array(new SharedArrayBuffer(4)) }
     })
-    if (mutation === 'append') {
+    if (mutation === 'append' || mutation === 'append before proof') {
       await write
       const frame = await journal.history({ direction: 'tail', limit: 20 })
       expect(frame.result.page.items.map(({ itemId }) => itemId)).toEqual([`claude:${sessionId}:u`])
