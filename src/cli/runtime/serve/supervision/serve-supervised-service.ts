@@ -25,6 +25,7 @@ import {
 import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
+import type { SupervisedOrcadTarballUpdate } from '../updates/serve-orcad-tarball-update'
 
 export const SERVE_INSTALL_HOLD_POLL_MS = 2_000
 /** A hold this long is reported as stuck; it still never times out into a spawn. */
@@ -58,6 +59,8 @@ export type SupervisedServeOptions = {
   setRepeating?: (callback: () => void, ms: number) => () => void
   /** The AppImage this build was unpacked from, checked before each start; null elsewhere. */
   appImageUpdate?: SupervisedAppImageUpdate | null
+  /** Headless Linux server tarball release pointer, checked before and after each run; null elsewhere. */
+  tarballUpdate?: SupervisedOrcadTarballUpdate | null
 }
 
 export type SupervisedAppImageUpdate = {
@@ -138,11 +141,12 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     log(`[serve] Not starting: ${gaveUp.reason} ${SERVE_GAVE_UP_ADVICE}`)
     return 0
   }
-  // A new AppImage deserves a retry even after the previous build hit the brake.
+  // A new AppImage or tarball release deserves a retry even after the previous build hit the brake.
   if (
     record?.gaveUp &&
     record.build === identify(options.executable) &&
-    (options.appImageUpdate?.inspect() ?? 'current') === 'current'
+    (options.appImageUpdate?.inspect() ?? 'current') === 'current' &&
+    !options.tarballUpdate?.isCurrentSuperseded()
   ) {
     return refuseGaveUp(record.gaveUp)
   }
@@ -200,6 +204,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
   resetSupervisedServeStop(awaitClearToSpawn, () => options.park?.holds() ?? false)
 
   let appImageUpdate = options.appImageUpdate ?? null
+  let tarballUpdate = options.tarballUpdate ?? null
   try {
     let standbyAttempt = 0
     const hold: { current: { reason: string; since: number; reportedStuck: boolean } | null } = {
@@ -251,6 +256,17 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         log(`[serve] Kept the running build: ${reason}.`)
         continue
       }
+      if (tarballUpdate?.isCurrentSuperseded()) {
+        const reason = await tarballUpdate.reexecIfSuperseded(() => stopped)
+        if (stopped) {
+          break
+        }
+        if (reason) {
+          log(`[serve] Kept the running build: ${reason}.`)
+          tarballUpdate = tarballUpdate.isCurrentSuperseded() ? null : tarballUpdate
+        }
+        continue
+      }
       record = brakeForBuild(record, identify(options.executable))
       if (record.gaveUp) {
         return refuseGaveUp(record.gaveUp)
@@ -264,6 +280,11 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
       }
       if (attempt.parked) {
         // Desktop update parks do not count against the crash brake.
+        continue
+      }
+      if (tarballUpdate?.isCurrentSuperseded()) {
+        // An update or rollback switched `current`; re-exec immediately without tripping the crash brake.
+        standbyAttempt = 0
         continue
       }
       let failure: string

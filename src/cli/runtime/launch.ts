@@ -53,6 +53,10 @@ import {
   resolveAppImageBuildWatch,
   supervisedAppImageUpdate
 } from './serve/updates/serve-appimage-update'
+import {
+  supervisedOrcadTarballUpdate,
+  type SupervisedOrcadTarballUpdate
+} from './serve/updates/serve-orcad-tarball-update'
 import { relocateThisServeSupervisor } from './serve/supervision/serve-supervisor-relocation'
 import {
   noteServeSupervisorStart,
@@ -152,10 +156,18 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
   const executable = resolveForegroundOrcaExecutable()
   // Runtime selection, orcad, and Electron must use the same profile.
   const userDataPath = resolveLaunchUserDataPath()
+  const runServe = (
+    serveArgs: ServeOrcaAppArgs,
+    tarballUpdate?: SupervisedOrcadTarballUpdate | null
+  ): Promise<number> =>
+    process.env[SERVE_RUNTIME_ENV] === SERVE_RUNTIME_ELECTRON
+      ? serveWithElectron(executable, serveArgs, userDataPath)
+      : serveWithSelectedRuntime(executable, serveArgs, userDataPath, tarballUpdate)
   if (args.supervise) {
     // Successful relocation replaces this process and never resolves.
     return relocateThisServeSupervisor(resolveAppRoot(), userDataPath).then(() => {
       let attempt = 0
+      const tarballUpdate = supervisedOrcadTarballUpdate(resolveAppRoot())
       return superviseServeService({
         userDataPath,
         executable,
@@ -163,34 +175,21 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         force: args.force === true,
         park: openServeBundlePark({ executable }),
         appImageUpdate: supervisedAppImageUpdate(executable, userDataPath, args.force === true),
+        tarballUpdate,
         // --force overrides the brake once; later attempts use its updated state.
         runOnce: () =>
-          serveOnce(
-            executable,
-            { ...args, force: args.force === true && attempt++ === 0 },
-            userDataPath
-          )
+          runServe({ ...args, force: args.force === true && attempt++ === 0 }, tarballUpdate)
       })
     })
   }
-  return serveOnce(executable, args, userDataPath)
-}
-
-function serveOnce(
-  executable: string,
-  args: ServeOrcaAppArgs,
-  userDataPath: string
-): Promise<number> {
-  if (process.env[SERVE_RUNTIME_ENV] === SERVE_RUNTIME_ELECTRON) {
-    return serveWithElectron(executable, args, userDataPath)
-  }
-  return serveWithSelectedRuntime(executable, args, userDataPath)
+  return runServe(args)
 }
 
 async function serveWithSelectedRuntime(
   executable: string,
   args: ServeOrcaAppArgs,
-  userDataPath: string
+  userDataPath: string,
+  tarballUpdate?: SupervisedOrcadTarballUpdate | null
 ): Promise<number> {
   const selection = await resolveLocalServeRuntime({
     executable,
@@ -212,7 +211,8 @@ async function serveWithSelectedRuntime(
       stripElectronRunAsNode(process.env),
       findBundledWebClientRoot(resolveAppRoot()),
       findAppSpeechRecognizerDir(resolveAppRoot()),
-      servedAppImageForBrowser(executable)
+      servedAppImageForBrowser(executable),
+      tarballUpdate
     )
   }
   if (selection.reason) {

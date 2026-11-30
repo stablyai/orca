@@ -1,4 +1,5 @@
 import { startOrcad } from '../host-runtime/orcad-entry'
+import { dirname } from 'node:path'
 import process from 'node:process'
 import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
 import { ORCAD_USAGE, parseArgs } from './orcad-command-arguments'
@@ -10,6 +11,11 @@ import { installOrcadProcessErrorGuards } from '../host-lifecycle/orcad-process-
 import { installOrcadStopRequestListeners } from '../host-lifecycle/managed-stop/orcad-stop-request-listener'
 import { prepareOrcadManagedStop } from '../host-lifecycle/managed-stop/orcad-managed-stop-admission'
 import { bindOrcadIdleShutdown } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
+import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
+import { OrcadRemoteUpdater } from '../updates/orcad-remote-updater'
+import { settlePendingOrcadUpdateHealth } from '../updates/orcad-update-health'
+import { detectOrcadTarballInstall } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
+import { ORCA_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const options = parseArgs(argv)
@@ -18,15 +24,44 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     return
   }
   let shutdownTrigger: OrcadShutdownTrigger | null = null
+  // Capture before daemon startup consumes this one-shot marker.
+  const supervised = process.env[ORCA_SERVE_SUPERVISED_ENV] === '1'
+  const slotRoot = resolveOrcadInstallRoot()
+  const tarballInstall = detectOrcadTarballInstall(dirname(slotRoot))
   // Fire-and-forget startup work can reject before its first await completes.
   installOrcadProcessErrorGuards(() => shutdownTrigger)
   const startup = startOrcad(options)
   const requestShutdown = installOrcadShutdownSignals(async () => (await startup).stop())
   shutdownTrigger = requestShutdown
+  if (tarballInstall) {
+    const updater = new OrcadRemoteUpdater({
+      install: tarballInstall,
+      supervised,
+      requestRestart: () => requestShutdown('remote update')
+    })
+    const advertises = updater.canAdvertise()
+    configureRemoteServerUpdater(
+      updater,
+      advertises ? 'supervised-headless-serve' : 'unsupported-headless-serve',
+      advertises
+    )
+  }
   const handle = await startup
+  if (tarballInstall) {
+    const settled = await settlePendingOrcadUpdateHealth({
+      install: tarballInstall,
+      readiness: handle.readiness,
+      appVersion: tarballInstall.version,
+      requestFailedExit: (reason) =>
+        requestShutdown(`update health check failed: ${reason}`, undefined, 1)
+    })
+    if (settled === 'rolled-back') {
+      return
+    }
+  }
   // Stop requests must name the runtime/instance established by startup.
   installOrcadStopRequestListeners(() => requestShutdown('stop request'), {
-    installRoot: resolveOrcadInstallRoot(),
+    installRoot: slotRoot,
     managedStop: handle.managedStop,
     beforeManagedStop: prepareOrcadManagedStop
   })
