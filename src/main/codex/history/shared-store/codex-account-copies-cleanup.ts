@@ -336,9 +336,10 @@ export async function cleanUpCodexAccountCopies(args: {
         return null
       }
     }
-    // Once per home and outside the locks: empty folders only, so Codex never waits on the walk.
+    // Once per home and outside the locks: empty folders only (the trash's too, after leftovers
+    // went back), so Codex never waits on the walk.
     if (
-      trashedHere > 0 &&
+      trashedHere + listed.tally.restored > 0 &&
       !args.shouldStop() &&
       !(await settle(args.worker.call({ op: 'prune', accountHome, storeHome: args.storeHome })))
     ) {
