@@ -50,8 +50,11 @@ function writeServers(
   {
     rename,
     credentials = new Map(),
-    file = snapshot.file
-  }: Pick<ChangeOptions, 'rename' | 'credentials'> & { file?: BotToolsSnapshot['file'] } = {}
+    file = snapshot.file,
+    replaceSignInWithHeaders = false
+  }: Pick<ChangeOptions, 'rename' | 'credentials' | 'replaceSignInWithHeaders'> & {
+    file?: BotToolsSnapshot['file']
+  } = {}
 ): boolean {
   const added = new Map<string, BotToolCredential>()
   // New sign-ins start signed out, created with the file write and rolled back with it.
@@ -89,9 +92,14 @@ function writeServers(
       return { ...unknown, ...rest, credential: id }
     }
     if (headers && Object.keys(headers).length > 0) {
-      // The same id across edits keeps a running chat's relay address working with the new values.
+      // The same id across edits keeps a running chat's relay address working with the new values;
+      // host MCP edits can replace an OAuth sign-in with headers while bot edits keep refusing it.
       const previousId = typeof previous?.credential === 'string' ? previous.credential : undefined
-      const id = credential ?? previousId ?? newBotToolCredentialId()
+      const reusablePreviousId =
+        previousId && !(replaceSignInWithHeaders && saved.oauth(previousId))
+          ? previousId
+          : undefined
+      const id = credential ?? reusablePreviousId ?? newBotToolCredentialId()
       added.set(id, { url: server.url, headers })
       return { ...unknown, ...rest, credential: id }
     }
@@ -201,6 +209,7 @@ type ChangeOptions = {
   rename?: { from: string; to: string }
   credentials?: ReadonlyMap<string, BotToolNewCredential>
   topLevel?: (file: Readonly<Record<string, unknown>>) => Record<string, unknown>
+  replaceSignInWithHeaders?: boolean
 }
 
 /** As `changeBotToolServers`; the change can also set each server's extra keys, and `topLevel`
@@ -216,7 +225,7 @@ export function changeBotToolEntries(
 function changeSnapshot(
   folder: string,
   change: (snapshot: BotToolsSnapshot) => BotToolChange[],
-  { expectedVersion, rename, credentials, topLevel }: ChangeOptions
+  { expectedVersion, rename, credentials, topLevel, replaceSignInWithHeaders }: ChangeOptions
 ): Promise<void> {
   return botToolCredentialsTransaction(folder, async () => {
     const snapshot = await readMigratedSnapshot(folder)
@@ -228,7 +237,14 @@ function changeSnapshot(
       ? { ...topLevel(snapshot.file), servers: snapshot.file.servers }
       : undefined
     await mkdir(dirname(botToolsPath(folder)), { recursive: true })
-    if (writeServers(folder, snapshot, entries, { rename, credentials, file })) {
+    if (
+      writeServers(folder, snapshot, entries, {
+        rename,
+        credentials,
+        file,
+        replaceSignInWithHeaders
+      })
+    ) {
       advanceBotToolsEpoch(folder)
     }
   })

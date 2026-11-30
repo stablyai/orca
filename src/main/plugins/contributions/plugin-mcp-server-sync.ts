@@ -103,8 +103,15 @@ export function installPluginMcpServerSync(
           if (result.wrote) {
             changed()
           }
-          settled = result.settled ? version : null
-          failures = 0
+          if (result.settled) {
+            settled = version
+            failures = 0
+          } else {
+            settled = null
+            if (!run.signal.aborted) {
+              failures += 1
+            }
+          }
         } catch (error) {
           log(`[mcp-servers] could not sync plugin servers: ${String(error)}`)
           failures += 1
