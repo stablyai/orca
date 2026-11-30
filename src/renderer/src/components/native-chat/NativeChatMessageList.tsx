@@ -84,6 +84,7 @@ export function NativeChatMessageList({
   railOutline = null,
   isVisible = true,
   isWorking,
+  runningTurnId,
   expandSignal,
   workingStartedAt,
   settledTurns,
@@ -119,6 +120,7 @@ export function NativeChatMessageList({
   railOutline?: readonly NativeChatRailOutlineEntry[] | null
   isVisible?: boolean
   isWorking: boolean
+  runningTurnId?: string | null
   /** Toolbar-driven desired open state for every tool run; each flip re-syncs. */
   expandSignal: boolean
   workingStartedAt?: number | null
@@ -194,7 +196,13 @@ export function NativeChatMessageList({
     thinking
   })
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
-  const tailRow = transcriptTailRow(turnWorking, awaitingInput)
+  const tailRow = transcriptTailRow(turnWorking, awaitingInput, {
+    liveTurnKey,
+    runningTurnId,
+    shownRows: structureMessages ?? rows,
+    deliveryNotices,
+    stopping
+  })
   const lifecycleWorking = subagentId === null && session.transcriptLifecycle?.state === 'working'
   const { measureContent, typography } = useNativeChatRowTypography(contentRef)
   const forkOffer = useNativeChatSideChatForkOffer(latestTurnKey)

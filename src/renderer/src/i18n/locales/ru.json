@@ -4813,6 +4813,7 @@
         "9abc59f814": "Доступно обновление",
         "aad383aecc": "Описание выпуска",
         "b1d867f4fb": "Во время обновления сессии терминала не прервутся.",
+        "2d6c3703a9": "Сеансы терминала и большинство чатов не прервутся во время обновления.",
         "09a55c39b5": "Установка…",
         "ea2a41adbe": "Установлена последняя версия.",
         "ba5ffc949c": "Проверка обновлений…",
@@ -6158,7 +6159,6 @@
             "946d9f94d0": "Отмена",
             "67c4ecda49": "Принудительно завершает этот терминал. Все несохранённые данные панели будут потеряны. Это действие нельзя отменить.",
             "92924a14e3": "Очистить рабочие пространства",
-            "27a74f91f0": "Сейчас ничего не работает",
             "298f4be7f2": "ЦП",
             "2aa2de6cb9": "Название",
             "e7cf14ec78": "Сессии терминалов недоступны. Список может быть устаревшим.",
@@ -6188,16 +6188,7 @@
             "0f9e50eb07": "Прочее",
             "d406915b78": "Процесс отрисовки",
             "81cd37af99": "Основной процесс",
-            "fa6d36758d": "Завершить сессию {{value0}}",
-            "e9a5d3c2b1f0": "Завершить {{value0}}?",
-            "endOrphanTerminals_one": "Завершить {{count}} терминал без владельца",
-            "endOrphanTerminals_few": "Завершить {{count}} терминала без владельца",
-            "endOrphanTerminals_many": "Завершить {{count}} терминалов без владельца",
-            "endOrphanTerminals_other": "Завершить {{count}} терминала без владельца",
-            "orphanCount_one": "без владельца: {{count}}",
-            "orphanCount_few": "без владельца: {{count}}",
-            "orphanCount_many": "без владельца: {{count}}",
-            "orphanCount_other": "без владельца: {{count}}"
+            "e9a5d3c2b1f0": "Завершить {{value0}}?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Управление удалёнными серверами…",
@@ -6325,7 +6316,6 @@
             "c361440dc0": "Бета",
             "8ff597593d": "Место на диске",
             "0582df6d2e": "Сканировать",
-            "f5e1a84d79": "Обновить",
             "2af2174d6d": "Отмена",
             "5691353a21": "Остановка",
             "0583c806ac": "Использование диска рабочими пространствами не проверено.",
@@ -6759,6 +6749,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Показать оставшийся лимит",
             "showUsed": "Показать использованный лимит"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Не показывается",
+            "notShown": "Не показывается по рекомендации Google",
+            "why": "Следуя рекомендациям Google, Orca не считывает текущую квоту Antigravity. Когда она закончится, вы всё равно увидите уведомление."
           }
         }
       },
@@ -7975,7 +7970,9 @@
           "inputLabel": "Фильтр или путь",
           "fileHint": "Файлы нельзя открывать как проекты",
           "invalidPathRepeatedSeparators": "Недопустимый путь: повторяющиеся разделители",
-          "invalidPathControlCharacters": "Недопустимый путь: управляющие символы запрещены"
+          "invalidPathControlCharacters": "Недопустимый путь: управляющие символы запрещены",
+          "parentFolder": "Родительская папка",
+          "homeFolder": "Домашняя папка"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Перевести рабочее пространство в сон",
@@ -9676,7 +9673,8 @@
           "b4e9d3f2a1c5": "Файлы cookie ({{value0}}) импортированы из {{value1}} в {{value2}}.",
           "c5a273a809": "Из {{value0}}",
           "80bffd32bf": "Импортировать файлы cookie",
-          "bd7d68f138": "Из файла…"
+          "bd7d68f138": "Из файла…",
+          "removeProfile": "Удалить профиль"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Если импорт файлов cookie не подходит, Computer Use может управлять локальными приложениями и использовать существующие сессии входа в браузере, где это возможно. Установите навык Orca Computer Use; в macOS также нужны разрешения конфиденциальности.",
@@ -15642,7 +15640,8 @@
             "selectedCount_many": "выбрано: {{count}}",
             "selectedCount_other": "выбрано: {{count}}",
             "stageCount": "Добавить в индекс ({{count}})",
-            "unstageCount": "Убрать из индекса ({{count}})"
+            "unstageCount": "Убрать из индекса ({{count}})",
+            "clearSelection": "Снять выбор"
           },
           "ChecksPanel": {
             "2ef90c9819": "ИИ-агент запущен для исправления ошибок проверок.",
@@ -18722,6 +18721,11 @@
           "docLinkAmbiguous": "Неоднозначная ссылка на документ",
           "docLinkNotFound": "Документ не найден"
         },
+        "MarkdownImageCarousel": {
+          "label": "Карусель изображений",
+          "roledescription": "карусель",
+          "unavailable": "Изображение недоступно"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Нет заголовков",
           "bbe8369097": "Закрыть содержание",
@@ -21611,7 +21615,15 @@
         "ownershipUnknownShort": "Ещё не готов.",
         "notAttachedShort": "Не переподключился.",
         "dispatchRejectedShort": "Агент отказался продолжить.",
-        "unsupportedShort": "Orca не может его возобновить."
+        "unsupportedShort": "Orca не может его возобновить.",
+        "mayStillRunShort": "Его агент, возможно, ещё работает.",
+        "notSignedInShort": "Вход не выполнен.",
+        "notInstalledShort": "Агент не установлен.",
+        "conversationGoneShort": "Сохранённый разговор пропал.",
+        "otherAccountShort": "Разговор находится в другой учётной записи.",
+        "folderGoneShort": "Папка пропала.",
+        "startFailedShort": "Агент не запустился.",
+        "commandNotRunnableShort": "Его команда из настроек не запустила агента."
       },
       "task-page": {
         "checksPill": {
@@ -22175,12 +22187,16 @@
         "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
         "continuedOutside": "Разговор продолжен вне этого чата.",
         "continuedOutsideRewound": "Разговор продолжен вне этого чата. Предыдущие ответы выше больше не входят в его историю.",
+        "antigravityOutdated": "Версия Antigravity CLI старше 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
+        "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "stoppedBeforeStart": "Остановлено вручную",
         "dismiss": "Скрыть",
         "copyError": "Копировать ошибку",
         "orcaStopUpdate": "Во время ответа Orca на {{machine}} перезапустилась для обновления.",
         "orcaStopQuit": "Во время ответа Orca на {{machine}} была закрыта.",
         "orcaStopCrash": "Во время ответа Orca на {{machine}} неожиданно завершилась.",
+        "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
         "orcaStopRemote": "Во время ответа Orca на {{machine}} остановилась.",
         "orcaStopCanContinue": "Вы можете продолжить этот разговор.",
         "orcaStopUnnamedServer": "удалённом сервере",
@@ -23433,7 +23449,8 @@
       "offerCard": {
         "notNow": "Не сейчас",
         "dismiss": "Скрыть",
-        "notSent": "Не удалось отправить. Повторите попытку."
+        "notSent": "Не удалось отправить. Повторите попытку.",
+        "maybeSent": "Не удалось подтвердить, что бот это получил, но, возможно, он уже получил."
       },
       "memoryUpdated": {
         "added": "Добавлено",
@@ -23683,7 +23700,7 @@
         "staysDefault": "По умолчанию остаётся {{email}}"
       },
       "workerDock": {
-        "commandOutputPending": "Вывод команды пока недоступен.",
+        "commandOutputPending": "Вывода пока нет.",
         "notNow": "Не сейчас",
         "retry": "Повторить",
         "dismiss": "Скрыть",
@@ -25083,6 +25100,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Жирный текст яркими цветами",
         "boldBrightDescription": "Отображать жирный текст яркими вариантами восьми базовых цветов ANSI. Отключите, чтобы сохранить их обычные цвета."
+      },
+      "terminalThemes": {
+        "serverDescription": "Темы терминала, которые {{host}} использует для телефонов и headless-терминалов.",
+        "serverLoadFailed": "Не удалось загрузить темы терминала с {{host}}.",
+        "retry": "Повторить"
       }
     },
     "agentChildRow": {
@@ -27461,8 +27483,6 @@
     "countUnavailable": "число терминалов недоступно",
     "openToObserve": "Откройте «Ресурсы» для наблюдения за сессиями терминалов.",
     "refresh": "Обновить",
-    "restartLocal": "Перезапустить локальную службу",
-    "killAllLocal": "Завершить все локальные сессии",
     "killFailed": "Не удалось завершить терминал. Сессии из последнего наблюдения сохранены в списке.",
     "owner": {
       "orca": "Orca",
@@ -28362,6 +28382,8 @@
       "subject": "по {{subject}}",
       "contains": "с текстом «{{text}}»",
       "from": "от {{people}}",
+      "except": "кроме {{people}}",
+      "project": "в проекте {{projects}}",
       "you": "вас",
       "onOwnerMessage": "на ваши сообщения",
       "slackThread": "в обсуждении в {{channel}}",
@@ -28385,6 +28407,10 @@
         "linearTeam_few": "{{count}} командах Linear",
         "linearTeam_many": "{{count}} командах Linear",
         "linearTeam_other": "{{count}} командах Linear",
+        "linearProject_one": "{{count}} проекте Linear",
+        "linearProject_few": "{{count}} проектах Linear",
+        "linearProject_many": "{{count}} проектах Linear",
+        "linearProject_other": "{{count}} проектах Linear",
         "githubSubject": "задачам или пул-реквестам",
         "linearSubject": "задаче Linear",
         "people_one": "{{count}} человека",
@@ -29238,6 +29264,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "В ответ на: {{question}}. Перейти к вопросу",
         "linked": "связал {{links}}",
+        "setWait": "установил ожидание {{name}}",
+        "waitWokeOn": "Ожидание {{name}} сработало: {{event}}",
+        "waitWoke": "Ожидание {{name}} сработало",
+        "waitWokeAtDeadline": "Ожидание {{name}} сработало по сроку",
+        "waitExpired": "Ожидание {{name}} истекло, не сработав",
+        "waitCancelled": "Ожидание {{name}} отменено",
+        "openChat": "Открыть чат",
+        "onPr": "PR #{{number}}",
         "made": "добавил(а) этот элемент",
         "madeNeedsYou": "добавил(а) этот элемент со статусом «Ждёт вас»",
         "moved": "переместил(а) в статус",
@@ -29368,7 +29402,7 @@
         "serverPr": "PR для работы на сервере пока не показываются",
         "automation": "Автоматизация",
         "automationOn": "Разбудит агента для этого элемента",
-        "automationEnded": "Завершена"
+        "watchingPr": "Следит за PR #{{number}}"
       },
       "menu": {
         "waiting": "Ожидание…"
