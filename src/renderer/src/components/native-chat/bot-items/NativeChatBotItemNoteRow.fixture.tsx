@@ -1,5 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import { stubBots } from '../../../component-fixtures/fixture-bots'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
 import type { BotItemNoteEntry, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { buildNativeChatTranscriptSlots } from '../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotKey } from '../conversation/slots/native-chat-transcript-slot-selection'
@@ -89,6 +93,70 @@ function AgentWrites(): React.JSX.Element {
 export const botWrites = defineFixture({ width: 680, render: () => <AgentWrites /> })
 
 export const botWritesNarrow = defineFixture({ width: 340, render: () => <AgentWrites /> })
+
+const chipBot = { ...fixtureCos, id: 'bot-chip', folder: 'chip', folderWorkspaceId: 'fw-chip' }
+const chipWorkspace = folderWorkspaceKey(chipBot.folderWorkspaceId)
+const chipUid = 'item-live'
+const asked: BotItemNoteView = {
+  noteId: 'asked-live',
+  by: 'bot',
+  entries: [
+    {
+      uid: chipUid,
+      number: 5,
+      title: 'Share links: view-only?',
+      status: 'needs_you',
+      event: 'commented',
+      text: 'Which default should new links get?'
+    },
+    {
+      uid: chipUid,
+      number: 5,
+      title: 'Share links: view-only?',
+      status: 'needs_you',
+      event: 'status',
+      from: 'working',
+      to: 'needs_you'
+    }
+  ]
+}
+const liveItem = (status: BotItem['status']): BotItem => ({
+  uid: chipUid,
+  number: 5,
+  owner: { botId: chipBot.id, name: chipBot.name },
+  title: 'Share links: view-only?',
+  description: null,
+  doneMeans: null,
+  status,
+  chat: { id: 'chat', kind: 'home', title: null },
+  madeBy: null,
+  question: { eventId: 'e2', text: 'Which default should new links get?' },
+  closeNote: null,
+  wait: null,
+  links: [],
+  version: 3,
+  lastEventId: 'e3',
+  othersLastEventId: 'e3',
+  snoozedUntil: null,
+  lastActivityAt: at,
+  createdAt: at,
+  updatedAt: at,
+  closedAt: status === 'done' ? at : null
+})
+
+const liveStatus = (status: BotItem['status']) => ({
+  width: 680,
+  store: { activeWorktreeId: chipWorkspace },
+  setup: () => {
+    stubBots([chipBot], undefined, {
+      results: { 'bots.items.owner.show': { item: liveItem(status), events: [] } }
+    })
+  },
+  render: () => <Rows notes={[asked]} />
+})
+
+export const chipLiveDone = defineFixture(liveStatus('done'))
+export const chipLiveWorking = defineFixture(liveStatus('working'))
 
 const move = (
   noteId: string,
