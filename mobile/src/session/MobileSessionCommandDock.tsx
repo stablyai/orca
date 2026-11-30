@@ -1,5 +1,5 @@
-import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { Platform, View, type HostInstance } from 'react-native'
+import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Platform, View, useWindowDimensions, type HostInstance } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -26,12 +26,24 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
+import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
+import { usePhoneDockExpansion } from '../terminal/session/accessory-keys/use-phone-dock-expansion'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
 
 // The key row above one live field: every letter typed goes straight to the terminal, shell or agent.
-export function MobileSessionCommandDock({ controller }: { controller: MobileSessionController }) {
+export function MobileSessionCommandDock({
+  controller,
+  terminalHeight,
+  onOverlapChange
+}: {
+  controller: MobileSessionController
+  terminalHeight: number
+  /** How far the open keys reach up over the terminal, which lifts its output like the keyboard. */
+  onOverlapChange?: (overlap: number) => void
+}) {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
   const dockStyles = useThemedStyles(terminalDockStylesSheet)
   const rail = useSessionTerminalKeyRail(controller)
@@ -51,8 +63,26 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
   const dictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  // The installed app on a phone-class window gets the fixed bar (its sessions run as the page in
+  // its WebView, so Platform.OS is 'web' there); tablets keep the scrolling row.
+  const windowSize = useWindowDimensions()
+  const phoneBar =
+    useTerminalInInstalledApp() &&
+    !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
+  const { insets } = controller
+  const phoneDock = phoneBar && !rail.keysInRail
+  const expansion = usePhoneDockExpansion({
+    controller,
+    enabled: phoneDock,
+    terminalHeight,
+    width: windowSize.width - insets.left - insets.right,
+    keyboardLift
+  })
+  const overlap = expansion.height ?? 0
+  useLayoutEffect(() => {
+    onOverlapChange?.(overlap)
+  }, [onOverlapChange, overlap])
   const {
-    insets,
     dictationMode,
     dictationEnabled,
     canSend,
@@ -63,25 +93,45 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
     handleDictationPressIn,
     handleDictationPressOut,
     isAttaching,
+    isAttachmentBusy,
     attachImage
   } = controller
   if (!sessionCommandDockShown(controller)) {
     return null
   }
   return (
-    <Animated.View style={[dockStyles.dock, { paddingBottom: insets.bottom }, liftStyle]}>
-      <MobileTerminalMoreKeysSheet
-        controller={controller}
-        visible={rail.moreKeysVisible}
-        besideRail={rail.keysInRail}
-        onClose={rail.closeMoreKeys}
-      />
+    <Animated.View
+      // The open keys sit in the dock but take no room from the terminal above it, so opening them
+      // never resizes the terminal; they cover its bottom rows, which lift into view like the keyboard.
+      style={[
+        dockStyles.dock,
+        { paddingBottom: insets.bottom, marginTop: -overlap },
+        phoneDock && { paddingLeft: insets.left, paddingRight: insets.right },
+        liftStyle
+      ]}
+    >
+      {(!phoneDock || expansion.sheetScope !== null) && (
+        <MobileTerminalMoreKeysSheet
+          key={phoneDock ? expansion.sheetScope : 'row-or-rail'}
+          controller={controller}
+          visible={phoneDock ? expansion.sheetVisible : rail.moreKeysVisible}
+          besideRail={rail.keysInRail}
+          phoneBar={phoneBar}
+          onClose={phoneDock ? expansion.collapse : rail.closeMoreKeys}
+        />
+      )}
       {rail.keysInRail ? null : (
-        <MobileSessionAccessoryKeys controller={controller} onMoreKeys={rail.openMoreKeys} />
+        <MobileSessionAccessoryKeys
+          controller={controller}
+          variant={phoneBar ? 'phoneBar' : 'row'}
+          onMoreKeys={phoneBar ? expansion.toggle : rail.openMoreKeys}
+          dockHeight={expansion.height}
+          onCollapseDock={expansion.collapse}
+        />
       )}
       <View ref={keepsKeyboard} style={dockStyles.inputBar}>
         <MobileTerminalLeadingButton
-          canSend={canSend}
+          canSend={canSend && !isAttachmentBusy}
           isAttaching={isAttaching}
           keyboardUp={keyboardLift > 0}
           dictating={
@@ -98,6 +148,7 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
         />
         <LiveInputField
           controller={controller}
+          onFocus={expansion.cancelAwait}
           trailing={
             <MobileTerminalLiveInputStatus
               dictation={dictation}
@@ -129,9 +180,11 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
 // Only this field reads the typed text, so a keystroke re-renders it and not the dock or session.
 function LiveInputField({
   controller,
+  onFocus,
   trailing
 }: {
   controller: MobileSessionController
+  onFocus: () => void
   trailing: ReactNode
 }) {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
@@ -155,6 +208,7 @@ function LiveInputField({
       style={[inputStyles.filledField, dockStyles.liveField]}
       trailing={trailing}
       value={text}
+      onFocus={onFocus}
       onChange={(event) => {
         // A held Shift, Ctrl or Alt on the key row or the Duo rail turns the next typed letter into a combo.
         if (!dockKeys.interceptTypedCharacter(text, event.nativeEvent.text, liveInputRef)) {

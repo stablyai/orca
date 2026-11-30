@@ -29,6 +29,7 @@ import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
+import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
@@ -39,11 +40,11 @@ import { markdownTabDraftKey } from '../drafts/document-edit-draft-rows'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { loadMarkdownPreviewImage } from '../files/markdown/mobile-markdown-image-source'
 
-export function MobileSessionActiveContent({
-  controller
-}: {
+export function MobileSessionActiveContent(props: {
   controller: MobileSessionController
+  onTerminalHeightChange: (height: number) => void
 }) {
+  const { controller, onTerminalHeightChange } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
@@ -71,7 +72,7 @@ export function MobileSessionActiveContent({
     createError,
     dictationMode,
     dictationEnabled,
-    toastMessage,
+    toast: toastContent,
     handleTerminalInteraction,
     handleTerminalTap,
     browserScreencastSupported,
@@ -133,6 +134,14 @@ export function MobileSessionActiveContent({
     [client, worktreeId]
   )
   const openNativeChatAccounts = useOpenHostAccounts(controller.router, hostId)
+  // Accounts open on the paired host, so a chat another server runs offers none.
+  const chatAccounts = useChatAccountSignIn({
+    client,
+    onPairedHost: executionHost === undefined,
+    hostName: hostTitle,
+    onSignedIn: showToast,
+    openAccounts: openNativeChatAccounts
+  })
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
@@ -153,7 +162,7 @@ export function MobileSessionActiveContent({
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  const toast = renderAnimatedToast(toastMessage, toastAnimatedStyle)
+  const toast = renderAnimatedToast(toastContent, toastAnimatedStyle)
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
@@ -363,10 +372,9 @@ export function MobileSessionActiveContent({
                     linkOpenMode={controller.linkOpenMode}
                     hostOutage={nativeChatHostOutage}
                     onRunInTerminal={nativeChatTerminalRunner(controller)}
-                    // Accounts open on the paired host, so a chat another server runs offers none.
-                    onOpenAccounts={
-                      executionHost === undefined ? openNativeChatAccounts : undefined
-                    }
+                    onOpenAccounts={chatAccounts.openAccounts}
+                    accountSignIn={chatAccounts.accountSignIn}
+                    onToast={controller.showToast}
                   />
                 </MobileSessionBotIdentity>
               </MobileBotCardHostProvider>
@@ -374,6 +382,7 @@ export function MobileSessionActiveContent({
           </MobileAgentMessageProvider>
         </MobileNativeChatDictationPreviewContext.Provider>
         {terminalLinks.terminalLinkSheet}
+        {chatAccounts.sheet}
         {toast}
       </View>
     )
@@ -384,6 +393,7 @@ export function MobileSessionActiveContent({
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout
         notifyTerminalFrame({ width, height })
+        onTerminalHeightChange(Math.floor(height))
         setPaneFrame((previous) =>
           previous.width === width && previous.height === height ? previous : { width, height }
         )

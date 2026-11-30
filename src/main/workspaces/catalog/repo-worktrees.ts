@@ -4,9 +4,9 @@ import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   listWorktreeGraph,
   listWorktrees,
+  listWorktreesSharedStrict,
   listWorktreesSharedStrictAllowingTrueEmpty
 } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
@@ -119,7 +119,7 @@ export async function listLocalRepoWorktreesStrict(
     return [createFolderWorktree(repo)]
   }
   const worktrees = hasLocalRepoWorktreeListOptions(options)
-    ? await listWorktreesStrict(repo.path, options)
-    : await listWorktreesStrict(repo.path)
+    ? await listWorktreesSharedStrict(repo.path, options)
+    : await listWorktreesSharedStrict(repo.path)
   return preserveFolderUpgradeWorktreePath(repo, worktrees)
 }

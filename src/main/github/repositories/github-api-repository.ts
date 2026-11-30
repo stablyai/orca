@@ -12,7 +12,7 @@ import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
 } from '../../../shared/github/repositories/repository-identity-key'
-import { listCachedRemoteNames, shouldProbeGitRemote } from '../../git/remotes/remote-name-listing'
+import { listCachedRemoteNames } from '../../git/remotes/remote-name-listing'
 
 import { getGitHubForkParent } from './github-fork-parent'
 import { isGitHubHostAuthenticated } from './github-enterprise-repository'
@@ -22,7 +22,6 @@ import {
   type GitHubApiRepositoryResolution
 } from './github-api-repository-validation'
 import {
-  _resetOriginGitHubApiRepositoryCache,
   getGitHubApiRepositoryForRemote,
   getOriginGitHubApiRepository
 } from './github-api-repository-remote-probe'
@@ -50,14 +49,12 @@ export async function getIssueGitHubApiRepository(
       (value) => ({ status: 'fulfilled' as const, value }),
       (reason: unknown) => ({ status: 'rejected' as const, reason })
     )
-    const upstream = (await shouldProbeGitRemote(
+    const upstream = await getGitHubApiRepositoryForRemote(
       repoPath,
       'upstream',
       connectionId,
       localGitOptions
-    ))
-      ? await getGitHubApiRepositoryForRemote(repoPath, 'upstream', connectionId, localGitOptions)
-      : null
+    )
     if (upstream) {
       return upstream
     }
@@ -81,16 +78,29 @@ async function getRepositoryCandidates(
   { includeForkParent = false, requireVerifiedSshProbe = false } = {}
 ) {
   const probeOptions = { requireVerifiedSshProbe }
-  const [originCandidate, upstream] = await Promise.all([
-    getOriginGitHubApiRepository(repoPath, connectionId, localGitOptions, probeOptions),
+  const originPromise = getOriginGitHubApiRepository(
+    repoPath,
+    connectionId,
+    localGitOptions,
+    probeOptions
+  ).then(
+    (value) => ({ status: 'fulfilled' as const, value }),
+    (reason: unknown) => ({ status: 'rejected' as const, reason })
+  )
+  const [upstream, originResult] = await Promise.all([
     getGitHubApiRepositoryForRemote(
       repoPath,
       'upstream',
       connectionId,
       localGitOptions,
       probeOptions
-    )
+    ),
+    originPromise
   ])
+  if (originResult.status === 'rejected') {
+    throw originResult.reason
+  }
+  const originCandidate = originResult.value
   const candidates = { originCandidate, upstreamCandidate: upstream }
   if (upstream || !includeForkParent || !originCandidate) {
     return candidates
