@@ -5,10 +5,13 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { selectFolderWorkspaceCopies } from '../../../folder-workspaces/folder-workspace-record-index'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import type { AppState } from '../../../types'
-import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '../../../workspaces/catalog/workspace-record-fields'
 
 /** Live activity stamps by host identity, kept out of worktree and folder records so a stamp replaces no bucket or folder list. */
 export type WorkspaceActivityStamps = Readonly<Record<string, number>>
@@ -17,18 +20,42 @@ type ActivityRow = { id: string; hostId?: ExecutionHostId; lastActivityAt: numbe
 
 type StampState = Pick<
   AppState,
-  'worktreesByRepo' | 'folderWorkspaces' | 'repos' | 'projectGroups' | 'workspaceActivityAtByKey'
+  'worktreesByRepo' | 'folderWorkspaces' | 'workspaceActivityAtByKey'
 >
+
+const folderIndexes = new WeakMap<
+  readonly FolderWorkspace[],
+  ReadonlyMap<string, FolderWorkspace[]>
+>()
+
+/** Folder copies by id, built once per catalog array so a stamp looks up its copies without a scan. */
+function folderCopiesById(
+  folders: readonly FolderWorkspace[]
+): ReadonlyMap<string, FolderWorkspace[]> {
+  let index = folderIndexes.get(folders)
+  if (!index) {
+    const built = new Map<string, FolderWorkspace[]>()
+    for (const folder of folders) {
+      const copies = built.get(folder.id)
+      if (copies) {
+        copies.push(folder)
+      } else {
+        built.set(folder.id, [folder])
+      }
+    }
+    folderIndexes.set(folders, built)
+    index = built
+  }
+  return index
+}
 
 /** Each loaded copy of a workspace id as [host identity, persisted activity], from the catalog's id indexes. */
 function workspaceCopies(state: StampState, workspaceId: string): [string, number][] {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
-    // Why the guard: the index is typed to host fields, but its rows are the catalog's own records.
-    return selectFolderWorkspaceCopies(state, scope.folderWorkspaceId).map((copy) => [
-      getFolderWorkspaceHostIdentity(copy),
-      'lastActivityAt' in copy && typeof copy.lastActivityAt === 'number' ? copy.lastActivityAt : 0
-    ])
+    return (folderCopiesById(selectFolderWorkspaces(state)).get(scope.folderWorkspaceId) ?? []).map(
+      (copy) => [getFolderWorkspaceHostIdentity(copy), copy.lastActivityAt]
+    )
   }
   return getIndexedWorktreesById(selectWorktreesByRepo(state), workspaceId).map((row) => [
     composeWorktreeHostIdentity(row.hostId, row.id),
