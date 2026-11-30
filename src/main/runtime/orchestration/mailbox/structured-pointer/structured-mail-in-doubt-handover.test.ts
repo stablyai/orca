@@ -245,9 +245,13 @@ async function checkRunAsSession(
   }
   const parsed = method.params ? method.params.parse({ terminal: sessionId, run: runId }) : undefined
   const result = (await method.handler(parsed, { runtime })) as {
-    messages?: { id: string }[]
+    messages?: Record<string, unknown>[]
   }
-  return (result.messages ?? []).map((entry) => entry.id)
+  const messages = result.messages ?? []
+  for (const entry of messages) {
+    expect(entry).not.toHaveProperty('whole_offer_operation_id')
+  }
+  return messages.map((entry) => String(entry.id))
 }
 
 function expectPointerSend(send: RecordedSend, messageId: string, bodySnippet: string) {
