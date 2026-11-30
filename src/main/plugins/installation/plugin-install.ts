@@ -23,6 +23,7 @@ import {
 } from './plugin-install-staging'
 import { checkoutPluginGitSource } from './plugin-git-repository'
 import { findPluginRollbackCandidate } from './plugin-rollback-candidate'
+import { writePluginRolledBackFrom } from './plugin-current-pointer'
 import { readPluginInstallProvenance } from './plugin-install-provenance'
 import { publishPluginInstall } from './plugin-install-publication'
 import {
@@ -281,6 +282,8 @@ export async function rollbackInstalledPlugin(input: {
       }
     }
     try {
+      // Why before publish: a crash right after publishing must still hold this release back.
+      await writePluginRolledBackFrom(pluginDir, candidate.currentContentHash)
       await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry: provenance })
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
