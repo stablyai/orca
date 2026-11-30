@@ -9,7 +9,7 @@ import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { acpCompactPrompt } from './acp-compaction-turn'
+import { startAcpCompactTurn } from './acp-compaction-turn'
 import {
   AcpAgentError,
   AcpAuthRequiredError,
@@ -166,39 +166,20 @@ export class AcpStructuredTurns {
   }
 
   /** The host owns compaction-message settlement; reuse its open command turn. */
-  async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
-    if (this.active || this.steers.held || this.ended || this.steerCancel.is('recycling')) {
-      throw new Error(`${this.deps.agentName} is still working`)
-    }
-    const { lane } = this.deps
-    const agentTurn = lane.openTurnId
-    // A backed-up journal admits the agent turn's end later; adopt the command after it.
-    if (lane.agentTurn.end() && agentTurn !== null) {
-      await lane.whenTurnLeaves(agentTurn)
-      if (this.active || this.steers.held || this.ended || this.steerCancel.is('recycling')) {
-        throw new Error(`${this.deps.agentName} is still working`)
+  compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
+    return startAcpCompactTurn({
+      deps: this.deps,
+      command,
+      busy: () =>
+        Boolean(this.active || this.steers.held || this.ended || this.steerCancel.is('recycling')),
+      clearStop: () => {
+        this.stopAt = null
+      },
+      start: (send, promptId) => {
+        this.active = send
+        this.run(send, promptId)
       }
-    }
-    const send: Send = {
-      clientMessageId: command.clientMessageId,
-      prompt: acpCompactPrompt(command.instructions, this.deps.compactCommand),
-      requestedAt: this.deps.now()
-    }
-    lane.beginCommand(command)
-    this.stopAt = null
-    try {
-      const opened = lane.translator.openPrompt(
-        send.clientMessageId,
-        send.requestedAt,
-        command.turnId
-      )
-      this.active = send
-      this.run(send, opened.promptId)
-    } catch (error) {
-      lane.forgetCommand(command.turnId)
-      throw error
-    }
-    return { state: 'accepted', providerIdentity: null }
+    })
   }
 
   accept(clientMessageId: string): void {

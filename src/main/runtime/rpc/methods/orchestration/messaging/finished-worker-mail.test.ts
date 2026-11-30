@@ -57,4 +57,60 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       lifecycle: { action: 'settled' }
     })
   })
+
+  it('refuses --interrupt from a finished child worker instead of interrupting its active creator Dispatch', async () => {
+    const { db, runtime, ctx } = harness.setup()
+    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const waiterSpy = vi.spyOn(runtime, 'hasMessageWaiterFor').mockReturnValue(true)
+    const parentTask = db.createTask({ spec: 'parent task' })
+    const parentDispatch = createRootDispatch(db, parentTask.id, 'term_parent')
+    const childTask = db.createTask({ spec: 'child task', runId: parentDispatch.run_id })
+    const childDispatch = db.createDispatchContext({
+      taskId: childTask.id,
+      assigneeHandle: WORKER,
+      creator: { kind: 'terminal', handle: 'term_parent' },
+      maxDepth: 10
+    })
+    expect(childDispatch.creator_dispatch_id).toBe(parentDispatch.id)
+
+    await harness.call(
+      'orchestration.send',
+      {
+        from: WORKER,
+        subject: 'done',
+        body: 'finished child work',
+        type: 'worker_done',
+        payload: JSON.stringify({
+          taskId: childTask.id,
+          dispatchId: childDispatch.id,
+          outcome: 'succeeded'
+        })
+      },
+      ctx
+    )
+    const messagesBefore = db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
+    waiterSpy.mockClear()
+
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: WORKER,
+          to: `dispatch:${childDispatch.id}`,
+          interrupt: true,
+          subject: 'stop'
+        },
+        ctx
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringMatching(
+        new RegExp(
+          `Dispatch ${childDispatch.id} is already completed.*orca orchestration send --to dispatch:<id> without --interrupt`
+        )
+      )
+    })
+    expect(waiterSpy).not.toHaveBeenCalled()
+    expect(db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual(messagesBefore)
+  })
 })

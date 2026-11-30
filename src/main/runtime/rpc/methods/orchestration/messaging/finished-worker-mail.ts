@@ -7,6 +7,7 @@ import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-contex
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { MessageRouting } from '../routing'
+import { refuseWorkerInterrupt } from './worker-interrupt-receipts'
 
 /** A terminal also proves its process, so a new process in the same pane is not taken for the old worker;
  *  a session caller is already bound to its own identity. */
@@ -50,7 +51,7 @@ export function finishedWorkerDispatch(
 }
 
 /** Mail from a finished worker is ordinary mail to its coordinator, so no report or escalation reopens the Task. */
-export function finishedWorkerSend<P extends { to?: string; type?: string }>(
+export function finishedWorkerSend<P extends { to?: string; type?: string; interrupt?: boolean }>(
   db: OrchestrationDb,
   sender: FinishedSender,
   routing: MessageRouting,
@@ -66,11 +67,15 @@ export function finishedWorkerSend<P extends { to?: string; type?: string }>(
     refuseStaleWorkerDone(db, sender, finished)
   }
   const ownDispatch = !params.to || params.to === `dispatch:${finished.id}`
+  const to = ownDispatch ? dispatchReportMailbox(db, finished) : params.to
+  if (params.interrupt && to !== params.to) {
+    throw refuseWorkerInterrupt(`Dispatch ${finished.id} is already ${finished.status}.`)
+  }
   return {
     params: {
       ...params,
       type: isDispatchMutationMessageType(params.type) ? 'status' : params.type,
-      to: ownDispatch ? dispatchReportMailbox(db, finished) : params.to
+      to
     },
     routing: { run: db.getRun(finished.run_id), dispatchId: undefined, dispatch: undefined },
     // Older CLIs confirm a worker_done only by a verdict; the Task's recorded one stands.

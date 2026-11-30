@@ -10,7 +10,12 @@ import { agentSessionFailureWords } from '../../../shared/agent-session/failures
 import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
+import type {
+  AgentSessionCommandAdmission,
+  StructuredAgentSessionCommandRun
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-contract'
 import {
   acpProviderFailed,
   acpStopReasonFailed,
@@ -23,6 +28,48 @@ import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.gene
 
 export function acpCompactPrompt(instructions?: string, command?: string): ContentBlock[] {
   return [{ type: 'text', text: agentSessionCompactCommandText(instructions, command) }]
+}
+
+/** The host owns compaction-message settlement; reuse its open command turn. */
+export async function startAcpCompactTurn(input: {
+  deps: Pick<AcpStructuredTurnsDeps, 'agentName' | 'compactCommand' | 'lane' | 'now'>
+  command: StructuredAgentSessionCommandRun
+  busy: () => boolean
+  clearStop: () => void
+  start: (send: AcpTurnSend, promptId: string) => void
+}): Promise<AgentSessionCommandAdmission> {
+  const { deps, command, busy, clearStop, start } = input
+  if (busy()) {
+    throw new Error(`${deps.agentName} is still working`)
+  }
+  const { lane } = deps
+  const agentTurn = lane.openTurnId
+  // A backed-up journal admits the agent turn's end later; adopt the command after it.
+  if (lane.agentTurn.end() && agentTurn !== null) {
+    await lane.whenTurnLeaves(agentTurn)
+    if (busy()) {
+      throw new Error(`${deps.agentName} is still working`)
+    }
+  }
+  const send: AcpTurnSend = {
+    clientMessageId: command.clientMessageId,
+    prompt: acpCompactPrompt(command.instructions, deps.compactCommand),
+    requestedAt: deps.now()
+  }
+  lane.beginCommand(command)
+  clearStop()
+  try {
+    const opened = lane.translator.openPrompt(
+      send.clientMessageId,
+      send.requestedAt,
+      command.turnId
+    )
+    start(send, opened.promptId)
+  } catch (error) {
+    lane.forgetCommand(command.turnId)
+    throw error
+  }
+  return { state: 'accepted', providerIdentity: null }
 }
 
 export type AcpCompaction = {
