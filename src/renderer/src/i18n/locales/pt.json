@@ -22409,6 +22409,7 @@
         "orcaStopQuit": "O Orca em {{machine}} foi fechado enquanto esta resposta estava em andamento.",
         "orcaStopCrash": "O Orca em {{machine}} parou inesperadamente enquanto esta resposta estava em andamento.",
         "orcaStopReboot": "{{machine}} reiniciou enquanto esta resposta estava em andamento.",
+        "orcaStopRebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
         "orcaStopRemote": "O Orca em {{machine}} parou enquanto esta resposta estava em andamento.",
         "orcaStopCanContinue": "Você pode continuar nesta conversa.",
         "orcaStopUnnamedServer": "o servidor remoto",

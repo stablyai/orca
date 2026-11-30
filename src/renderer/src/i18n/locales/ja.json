@@ -20976,6 +20976,7 @@
         "orcaStopQuit": "この応答の途中で、{{machine}} の Orca が終了しました。",
         "orcaStopCrash": "この応答の途中で、{{machine}} の Orca が予期せず停止しました。",
         "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
+        "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
         "orcaStopRemote": "この応答の途中で、{{machine}} の Orca が停止しました。",
         "orcaStopCanContinue": "この会話で続行できます。",
         "orcaStopUnnamedServer": "リモートサーバー",

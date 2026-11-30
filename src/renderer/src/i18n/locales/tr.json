@@ -21573,6 +21573,7 @@
         "orcaStopQuit": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca kapatıldı.",
         "orcaStopCrash": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca beklenmedik biçimde durdu.",
         "orcaStopReboot": "Bu yanıt sürerken {{machine}} yeniden başlatıldı.",
+        "orcaStopRebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı.",
         "orcaStopRemote": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca durdu.",
         "orcaStopCanContinue": "Bu konuşmada devam edebilirsiniz.",
         "orcaStopUnnamedServer": "uzak sunucu",

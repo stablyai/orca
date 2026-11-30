@@ -21325,6 +21325,7 @@
         "orcaStopQuit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
         "orcaStopCrash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
         "orcaStopReboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+        "orcaStopRebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
         "orcaStopRemote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
         "orcaStopCanContinue": "你可以在此對話中繼續。",
         "orcaStopUnnamedServer": "遠端伺服器",

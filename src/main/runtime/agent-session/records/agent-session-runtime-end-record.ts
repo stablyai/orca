@@ -128,16 +128,19 @@ export function systemBootedAt(now = Date.now()): number {
   return now - uptime() * 1000
 }
 
-/** What cut a run's agents: a reboot after the run started (no end) or after its quit, when its agents
- *  outlive a quit or the quit was the OS shutting down; otherwise what the run recorded. */
+/** What cut a run's agents: a reboot after a run whose agents outlive Orca, or right after a quit
+ *  (the OS shutting Orca down); otherwise what the run recorded. */
 export function agentSessionRuntimeEndAcrossBoot(
   reading: RecordReading,
   bootedAt: number,
   agentsOutliveQuit: boolean
 ): AgentSessionOrcaStopCause | undefined {
   const { end } = reading
+  // Where a crash ends the agents too, a later reboot cut nothing.
   if (end?.cause === 'crash') {
-    return reading.startedAt < bootedAt - BOOT_TOLERANCE_MS ? 'reboot' : 'crash'
+    return agentsOutliveQuit && reading.startedAt < bootedAt - BOOT_TOLERANCE_MS
+      ? 'reboot'
+      : 'crash'
   }
   if (
     end?.at !== undefined &&

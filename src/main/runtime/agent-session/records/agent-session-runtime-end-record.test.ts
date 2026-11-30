@@ -46,7 +46,8 @@ describe('runtime ends across an OS reboot', () => {
       BOOTED_AT
     )
     expect(Object.fromEntries(ends ?? [])).toEqual({
-      'unended-before-boot': 'reboot',
+      // Where a crash ends the agents too, the crash is what cut the reply.
+      'unended-before-boot': process.platform === 'win32' ? 'crash' : 'reboot',
       'unended-this-boot': 'crash',
       'shutdown-quit': 'reboot',
       'quit-this-boot': 'update'

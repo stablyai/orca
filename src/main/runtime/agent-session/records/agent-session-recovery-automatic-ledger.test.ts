@@ -38,5 +38,13 @@ describe('automatic continuation after a restart', () => {
         10
       )
     ).toBe(true)
+    // A cut subagent may be the one asking: it waits with the prompt.
+    expect(
+      automaticallyContinuable(
+        ledger,
+        cut({ state: 'blocked', prompts: [question], tasks: [{ kind: 'agent', label: 'review' }] }),
+        10
+      )
+    ).toBe(false)
   })
 })

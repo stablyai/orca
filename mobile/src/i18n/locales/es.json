@@ -535,6 +535,7 @@
       "crash": "Orca en {{machine}} se detuvo inesperadamente mientras esta respuesta estaba en curso.",
       "quit": "Orca en {{machine}} se cerró mientras esta respuesta estaba en curso.",
       "reboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
+      "rebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso.",
       "remote": "Orca en {{machine}} se detuvo mientras esta respuesta estaba en curso.",
       "unnamedServer": "el servidor remoto",
       "update": "Orca en {{machine}} se reinició para actualizarse mientras esta respuesta estaba en curso."

@@ -21573,6 +21573,7 @@
         "orcaStopQuit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
         "orcaStopCrash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
         "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
         "orcaStopRemote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
         "orcaStopCanContinue": "Die Unterhaltung kann fortgesetzt werden.",
         "orcaStopUnnamedServer": "dem entfernten Server",

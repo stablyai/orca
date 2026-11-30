@@ -26,6 +26,11 @@ export function nativeChatOrcaStopSay(t: Translate): NativeChatOrcaStopSay {
         t('chat.orcaStop.reboot', '{{machine}} restarted while this response was in progress.', {
           machine
         }),
+      rebootUnnamed: () =>
+        t(
+          'chat.orcaStop.rebootUnnamed',
+          'The remote server restarted while this response was in progress.'
+        ),
       remote: () =>
         t(
           'chat.orcaStop.remote',

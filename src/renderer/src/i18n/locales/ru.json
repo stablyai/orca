@@ -22191,6 +22191,7 @@
         "orcaStopQuit": "Во время ответа Orca на {{machine}} была закрыта.",
         "orcaStopCrash": "Во время ответа Orca на {{machine}} неожиданно завершилась.",
         "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
         "orcaStopRemote": "Во время ответа Orca на {{machine}} остановилась.",
         "orcaStopCanContinue": "Вы можете продолжить этот разговор.",
         "orcaStopUnnamedServer": "удалённом сервере",

@@ -26,9 +26,12 @@ export function restartActivityWaitsOnPerson(
   return activity?.state === 'blocked' && activity.prompts.length > 0
 }
 
-/** Nothing but a person's answer is owed: its cut children (background work) still resume. */
+/** Nothing but a person's answer is owed. Cut background commands, monitors and workflows still
+ *  resume; a cut subagent may be the one asking, so it waits with the prompt. */
 export function restartActivityOnlyWaitsOnPerson(
   activity: AgentSessionRestartActivity | undefined
 ): boolean {
-  return restartActivityWaitsOnPerson(activity) && activity?.tasks.length === 0
+  return (
+    restartActivityWaitsOnPerson(activity) && !activity?.tasks.some((task) => task.kind !== 'agent')
+  )
 }

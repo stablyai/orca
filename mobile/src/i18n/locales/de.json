@@ -528,6 +528,7 @@
       "crash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
       "quit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
       "reboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+      "rebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
       "remote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
       "unnamedServer": "dem entfernten Server",
       "update": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet."

@@ -1,6 +1,7 @@
 // Derive Orca-stop cuts from the journal for Continue; never store them. Host rechecks under the session lock before sending.
 
 import {
+  isUnplannedAgentSessionOrcaStop,
   readAgentSessionOrcaStop,
   type AgentSessionOrcaStopCause
 } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
@@ -153,5 +154,7 @@ export function nativeChatStatusRequestOutcome(
   const verdict = request
     ? agentTurnVerdict({ state: request.turnState, outcome: request.outcome })
     : null
-  return verdict === 'interruption' && stop && stop.cause !== 'crash' ? 'cancellation' : verdict
+  return verdict === 'interruption' && stop && !isUnplannedAgentSessionOrcaStop(stop.cause)
+    ? 'cancellation'
+    : verdict
 }
