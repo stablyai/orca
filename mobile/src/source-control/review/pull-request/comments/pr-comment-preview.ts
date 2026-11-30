@@ -11,6 +11,10 @@ function inlineText(node: Nodes): string {
   if (node.type === 'break') {
     return ' '
   }
+  if (node.type === 'html') {
+    // Inline markup the parser kept as text, e.g. <kbd> or <sub>: only its words.
+    return node.value.replace(/<[^>]*>/g, '')
+  }
   if ('value' in node) {
     return node.value
   }

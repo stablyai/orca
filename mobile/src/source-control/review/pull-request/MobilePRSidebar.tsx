@@ -26,6 +26,7 @@ import type { PrSidebarData } from './mobile-pr-sidebar-state'
 import { isPrSidebarDetailsPlaceholder } from './mobile-pr-sidebar-state'
 import { prSidebarRenderBranch } from './mobile-pr-sidebar-presentation'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../../components/list/ListGroup'
+import { MiddleEllipsisText } from '../../../components/text/MiddleEllipsisText'
 import { useNow } from '../../../hooks/use-now'
 import { commentRelativeTime } from './comments/pr-comment-relative-time'
 import { prStateBadge } from './checks/pr-checks-presentation'
@@ -284,10 +285,8 @@ function PrTabHeader({ data }: { data: PrSidebarData }) {
         {item?.title ?? pr.title}
       </Text>
       {headRef && baseRef ? (
-        // A long branch loses its middle, so where it goes stays in view.
-        <Text style={styles.refs} numberOfLines={1} ellipsizeMode="middle">
-          {`${headRef} → ${baseRef}`}
-        </Text>
+        // A long branch loses its middle, so where it goes stays in view (the page measures to cut it).
+        <MiddleEllipsisText style={styles.refs} text={`${headRef} → ${baseRef}`} />
       ) : null}
     </View>
   )

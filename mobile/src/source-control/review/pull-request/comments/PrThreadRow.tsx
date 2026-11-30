@@ -27,6 +27,7 @@ import type { ActionSheetAction } from '../../../../components/sheets/ActionShee
 import { PRCommentComposer } from './PRCommentComposer'
 import { PrCommentAvatar } from './PrCommentAvatar'
 import { PrTextLink } from '../PrTextLink'
+import { PrMarkdown } from '../PrMarkdown'
 import { commentRelativeTime } from './pr-comment-relative-time'
 import { prCommentSeverity, type PrCommentSeverity } from './pr-comment-severity'
 import { prCommentPreview, type PrCommentPreview } from './pr-comment-preview'
@@ -59,6 +60,7 @@ export const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
 export const PR_TOUCH_TARGET = 44
 const MORE_ICON = 18
 const BODY_LINES = 3
+const NO_PREVIEW: PrCommentPreview = { text: '', wordless: null }
 // Draws a text action at its line's height while its touch box is 44 tall.
 const LINK_OVERHANG = -(PR_TOUCH_TARGET - type.buttonCompact.lineHeight) / 2
 
@@ -95,7 +97,7 @@ export function PrThreadRow({
   onOpenThread?: (focusReply: boolean) => void
   /** Bot findings offer the same agent launch as desktop's Resolve comments with AI. */
   askToFix?: PrAskToFix
-  /** Drawn under its own line in the diff, so the file line would repeat it. */
+  /** Drawn under its own line in the diff: no file line (it would repeat the line), and the full comment. */
   atLine?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -122,9 +124,10 @@ export function PrThreadRow({
     askToFix && bot && group.kind === 'thread' && root.isResolved !== true ? askToFix : null
   const replyInThread =
     group.kind === 'thread' && onOpenThread ? () => onOpenThread(true) : undefined
+  // Under its own line in a diff the comment reads in full; the clamp is for the Comments list.
   const rootPreview = useMemo(
-    () => prCommentPreview(root.body, severity !== null),
-    [root.body, severity]
+    () => (atLine ? NO_PREVIEW : prCommentPreview(root.body, severity !== null)),
+    [atLine, root.body, severity]
   )
   const lastReplyBody = lastReply?.body ?? ''
   const lastReplyPreview = useMemo(() => prCommentPreview(lastReplyBody), [lastReplyBody])
@@ -220,6 +223,10 @@ export function PrThreadRow({
               onCancel={() => setEditing(false)}
               autoFocus
             />
+          </View>
+        ) : atLine ? (
+          <View style={styles.markdown}>
+            <PrMarkdown content={root.body} url={root.url} />
           </View>
         ) : preview ? (
           <Text style={styles.body} numberOfLines={BODY_LINES}>
@@ -404,6 +411,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   file: { alignSelf: 'flex-start', maxWidth: '100%' },
   fileText: { ...type.rowSubtitle, color: colors.textSecondary },
   body: { ...type.body, color: colors.textPrimary, marginTop: spacing.xs },
+  markdown: { marginTop: spacing.xs },
   editor: { marginTop: spacing.sm },
   reply: { ...type.rowSubtitle, color: colors.textSecondary, marginTop: spacing.xsm },
   replyAuthor: { fontWeight: '500', color: colors.textPrimary },
