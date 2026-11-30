@@ -86,8 +86,10 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { deps, sessions } = context()
       return hostStructuredAgentSessionCurrentWork({ store: deps.store, sessions }, sessionId)
     },
-    workerInterruptTurn: (sessionId: string, signal: AbortSignal) =>
-      context().serialize(sessionId, async () => {
+    workerInterruptTurn: async (sessionId: string, signal: AbortSignal) => {
+      signal.throwIfAborted()
+      await context().conversation(sessionId)
+      return context().serialize(sessionId, async () => {
         signal.throwIfAborted()
         const { deps, sessions } = context()
         if (!sessions.get(sessionId)) {
@@ -109,7 +111,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
           }
           throw error
         }
-      }),
+      })
+    },
     namingPrompt: async (sessionId: string, hostStartedAt?: number) =>
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>

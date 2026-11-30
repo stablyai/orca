@@ -386,43 +386,50 @@ function prepareTerminalInterrupt(
   }
   return async (signal) => {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(INTERRUPT_TIMEOUT_MS)])
-    let idleBeforeWrite = false
-    const writeEscape = async (): Promise<void> => {
-      const written = await runtime.sendTerminalAgentInterrupt(handle, {
-        inputKind: 'orchestration',
-        signal: timeout,
-        requireWriteSettlement: true,
-        beforeWrite: () => {
-          requireCurrent()
-          if (!processCurrent(handle)) {
-            throw refuseWorkerInterrupt('The terminal process changed before the interrupt.')
+    const writeEscape = async (): Promise<boolean> => {
+      const written = await runtime
+        .sendTerminalAgentInterrupt(handle, {
+          inputKind: 'orchestration',
+          signal: timeout,
+          requireWriteSettlement: true,
+          beforeWrite: () => {
+            requireCurrent()
+            if (!processCurrent(handle)) {
+              throw refuseWorkerInterrupt('The terminal process changed before the interrupt.')
+            }
+            const current = status()
+            const currentPhase = current && hookRowAgentPhase(current)
+            if (currentPhase === 'done' || currentPhase === 'rest') {
+              throw new IdleBeforeTerminalInterrupt()
+            }
+            if (
+              !current ||
+              current.agentType !== turn.agentType ||
+              current.turnStartedAt !== turn.turnStartedAt ||
+              (current.state !== 'working' && current.state !== 'blocked' && current.state !== 'waiting') ||
+              (turn.turnStartedAt === undefined &&
+                (current.stateStartedAt !== turn.stateStartedAt || current.state !== turn.state))
+            ) {
+              throw refuseWorkerInterrupt('The terminal worker’s turn changed before the interrupt.')
+            }
           }
-          const current = status()
-          const currentPhase = current && hookRowAgentPhase(current)
-          idleBeforeWrite = currentPhase === 'done' || currentPhase === 'rest'
-          if (
-            !current ||
-            current.agentType !== turn.agentType ||
-            current.turnStartedAt !== turn.turnStartedAt ||
-            (current.state !== 'working' && current.state !== 'blocked' && current.state !== 'waiting') ||
-            (turn.turnStartedAt === undefined &&
-              (current.stateStartedAt !== turn.stateStartedAt || current.state !== turn.state))
-          ) {
-            throw refuseWorkerInterrupt('The terminal worker’s turn changed before the interrupt.')
+        })
+        .catch((error: unknown) => {
+          if (error instanceof IdleBeforeTerminalInterrupt) {
+            return null
           }
-        }
-      })
+          throw error
+        })
+      if (!written) {
+        return false
+      }
       if (!written.accepted || written.bytesWritten === 0) {
         throw refuseWorkerInterrupt('Orca could not confirm the interrupt reached the terminal worker.')
       }
+      return true
     }
-    try {
-      await writeEscape()
-    } catch (error) {
-      if (idleBeforeWrite) {
-        return IDLE
-      }
-      throw error
+    if (!(await writeEscape())) {
+      return IDLE
     }
     if (nativeChatStopSendsSecondEscape(turn.agentType)) {
       await delayUnlessAborted(NATIVE_CHAT_QUESTION_STEP_MS, timeout)
@@ -448,3 +455,5 @@ function prepareTerminalInterrupt(
     return INTERRUPTED
   }
 }
+
+class IdleBeforeTerminalInterrupt extends Error {}
