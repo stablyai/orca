@@ -23147,7 +23147,10 @@
         "sendRetryFailedStart": "Send — retry failed start",
         "retryFailedStart": "Retry failed start",
         "hideDetails": "Hide details",
-        "openFailed": "Could not start sign-in. Try again."
+        "openFailed": "Could not start sign-in. Try again.",
+        "disabledStopping": "Stopping…",
+        "disabledStarting": "Starting…",
+        "disabledSending": "Sending…"
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity signs in with {{method}}. Change",

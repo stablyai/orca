@@ -10,6 +10,8 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
         'Cookie: theme=dark; session_id=cookie_secret_val\n' +
         'Mid-sentence failure with Cookie: sid=mid_cookie_val and Set-Cookie: auth=mid_set_cookie\n' +
         'Token: ya29.splitPartOne\n  splitPartTwoXYZ\n' +
+        'Spaced POSIX: Failed reading /Users/Alice Smith/project and /Users/Bob Jones/My Repo/auth.json while checking /etc/motd.\n' +
+        'Spaced Windows: Failed reading C:\\Users\\Alice Smith\\project and C:\\Users\\Bob Jones\\My Docs\\auth.json while opening D:\\bar.\n' +
         'Home: "/Users/Jane Doe/repo" and Failed reading /Users/alice while checking /etc/hosts and C:\\Users\\alice while opening D:\\foo and \\\\filesrv\\share\\secret.txt and /root/creds.json.\n' +
         'Remote: deploy@prod.example.com:/srv/app and acct_12345678 and org_abcdef99\n' +
         'Benign: Exit code 1. Invalid key format in config.'
@@ -54,6 +56,12 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     expect(out).not.toContain('sk-proj-1234567890abcdef1234567890abcdef')
     expect(out).not.toContain('encodedSecret')
     expect(out).not.toContain('Jane Doe')
+    expect(out).not.toContain('Alice Smith')
+    expect(out).not.toContain('Smith/project')
+    expect(out).not.toContain('Smith\\project')
+    expect(out).not.toContain('Bob Jones')
+    expect(out).not.toContain('My Repo')
+    expect(out).not.toContain('My Docs')
     expect(out).not.toContain('/Users/alice')
     expect(out).not.toContain('C:\\Users\\alice')
     expect(out).not.toContain('\\\\filesrv\\share')
@@ -68,7 +76,9 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     expect(out).toContain('state=ok')
     expect(out).toContain('foo=bar')
     expect(out).toContain('while checking /etc/hosts')
+    expect(out).toContain('while checking /etc/motd')
     expect(out).toContain('while opening D:\\foo')
+    expect(out).toContain('while opening D:\\bar')
     expect(out).toContain('Exit code 1. Invalid key format in config.')
     expect(out).toContain('~/repo')
     expect(out).toContain('[hidden].')
@@ -88,12 +98,21 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     const pemNoise = '-----BEGIN PRIVATE KEY-----\n'.repeat(400)
     expect(sanitizeSignInDiagnostic(pemNoise)).toBe('[hidden]')
 
-    // Wide object (>64 keys) fails closed.
+    // Wide object (2000 keys) fails closed without full key-array allocation (N6).
     const wideObj: Record<string, string> = {}
-    for (let i = 0; i < 80; i += 1) {
+    for (let i = 0; i < 2_000; i += 1) {
       wideObj[`k${i}`] = `v${i}`
     }
     expect(sanitizeSignInDiagnostic(wideObj)).toBe('[hidden]')
+
+    // Wide Error (2000 extra own properties) fails closed cleanly (N6).
+    const wideErr = new Error('wide error')
+    const wideErrProps: Record<string, string> = {}
+    for (let i = 0; i < 2_000; i += 1) {
+      wideErrProps[`e${i}`] = `v${i}`
+    }
+    Object.assign(wideErr, wideErrProps)
+    expect(sanitizeSignInDiagnostic(wideErr)).toBe('[hidden]')
 
     // Wide primitive array (>64 items) fails closed.
     const wideArray = Array.from({ length: 80 }, (_, i) => i)

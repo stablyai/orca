@@ -1,4 +1,5 @@
 import { redactString } from '../../observability/redactor'
+import { redactHomePathsLinear } from './native-chat-sign-in-diagnostic-paths'
 
 export const SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES = 32_768
 export const SIGN_IN_DIAGNOSTIC_HIDDEN = '[hidden]'
@@ -27,15 +28,10 @@ const INLINE_CREDENTIAL_HEADER =
   /(^|[\s,;{("'[\]])(["']?(?:Proxy-)?Authorization["']?|["']?Cookie["']?|["']?Set-Cookie["']?|["']?X-Api-Key["']?|["']?X-Auth-Token["']?)\s*:\s*("[^"\r\n]*"|'[^'\r\n]*'|[^\r\n}]+)/gi
 
 const ACCOUNT_ID_PREFIX = /\b(?:acct|org)_[A-Za-z0-9_-]{4,}\b/g
-// Quoted paths may contain spaces in the username segment; unquoted paths stop at whitespace so prose on the same line is never over-redacted.
-const POSIX_HOME_QUOTED = /(["'])\/(?:Users|home)\/[^/\r\n"']+(?=\/)/g
-const POSIX_HOME_TOKEN = /(?<![A-Za-z0-9._-])\/(?:Users|home)\/[^\s/\\"'<>.,;:!?)\]}]+/g
-const WINDOWS_HOME_QUOTED = /(["'])[A-Za-z]:[\\/]Users[\\/][^\\/\r\n"']+(?=[\\/])/g
-const WINDOWS_HOME_TOKEN = /\b[A-Za-z]:[\\/]Users[\\/][^\s/\\"'<>.,;:!?)\]}]+/g
 const ROOT_PATH =
   /(?<![A-Za-z0-9._-])\/root(?:\/[^\s"'<>]*[^\s"'<>.,;:!?)\]}]|(?=$|[\s"'<>.,;:!?)\]}]))/g
 const UNC_PATH =
-  /(?<![A-Za-z0-9._-])\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9.$_-]+(?:\\[^\s"'<>]*[^\s"'<>.,;:!?)\]}])?/g
+  /(?<![A-Za-z0-9._:-])\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9.$_-]+(?:\\[^\s"'<>]*[^\s"'<>.,;:!?)\]}])?/g
 const SSH_URI = /\bssh:\/\/[^\s"'<>]*[^\s"'<>.,;:!?)\]}]/gi
 const SSH_SCP_TARGET =
   /(?<![A-Za-z0-9._-])([A-Za-z0-9._-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*):(\/[A-Za-z0-9._/~-]+)/g
@@ -298,14 +294,13 @@ export function scrubSignInDiagnosticText(
     INLINE_CREDENTIAL_HEADER,
     (_match, sep: string, header: string) => `${sep}${header}: ${SIGN_IN_DIAGNOSTIC_HIDDEN}`
   )
-  out = out
-    .replace(SSH_URI, SIGN_IN_DIAGNOSTIC_HIDDEN)
-    .replace(SSH_SCP_TARGET, SIGN_IN_DIAGNOSTIC_HIDDEN)
-    .replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN)
-    .replace(WINDOWS_HOME_QUOTED, '$1~')
-    .replace(WINDOWS_HOME_TOKEN, '~')
-    .replace(POSIX_HOME_QUOTED, '$1~')
-    .replace(POSIX_HOME_TOKEN, '~')
+  out = redactHomePathsLinear(
+    out
+      .replace(SSH_URI, SIGN_IN_DIAGNOSTIC_HIDDEN)
+      .replace(SSH_SCP_TARGET, SIGN_IN_DIAGNOSTIC_HIDDEN)
+      .replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN),
+    SIGN_IN_DIAGNOSTIC_HIDDEN
+  )
     .replace(ROOT_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN)
     .replace(ACCOUNT_ID_PREFIX, SIGN_IN_DIAGNOSTIC_HIDDEN)
     .replace(INTERNAL_REDACT_TAG, SIGN_IN_DIAGNOSTIC_HIDDEN)

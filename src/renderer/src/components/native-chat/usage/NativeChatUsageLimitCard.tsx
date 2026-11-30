@@ -100,6 +100,8 @@ export type UsageLimitCardProps = {
   actionable?: boolean
   /** True while the card is leaving; closes portalled menus cleanly without return-focus races. */
   closing?: boolean
+  /** Suppresses Radix close autofocus during synchronous swaps/leaves (N3). */
+  suppressCloseAutoFocus?: boolean
   /** Instance id stamped onto the card's portalled More menu for multi-pane focus ownership. */
   portalOwnerId?: string
 }
@@ -112,6 +114,7 @@ export function NativeChatUsageLimitCard({
   detail,
   actionable = true,
   closing = false,
+  suppressCloseAutoFocus = false,
   portalOwnerId,
   onSummary
 }: UsageLimitCardProps & { onSummary: (summary: string) => void }): React.JSX.Element {
@@ -360,7 +363,7 @@ export function NativeChatUsageLimitCard({
             triggerRef={moreRef}
             items={moreItems}
             closing={closing}
-            suppressCloseAutoFocus={closing}
+            suppressCloseAutoFocus={closing || suppressCloseAutoFocus}
             portalOwnerId={portalOwnerId}
           />
         </div>

@@ -22001,7 +22001,10 @@
         "sendRetryFailedStart": "发送 — 重试失败的启动",
         "retryFailedStart": "重试失败的启动",
         "hideDetails": "隐藏详情",
-        "openFailed": "无法启动登录，请重试。"
+        "openFailed": "无法启动登录，请重试。",
+        "disabledStopping": "正在停止…",
+        "disabledStarting": "正在启动…",
+        "disabledSending": "正在发送…"
       },
       "antigravityAuth": {
         "chipLabel": "更改 Antigravity 登录方式（当前：{{method}}）",

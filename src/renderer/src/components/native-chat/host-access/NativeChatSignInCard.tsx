@@ -7,7 +7,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { sanitizeSignInDiagnostic } from '../../../../../shared/native-chat/sign-in/native-chat-sign-in-diagnostics'
-import type { SignInSendTarget } from '../../../../../shared/native-chat/sign-in/native-chat-sign-in-state'
+import type {
+  SignInSendDisabledReason,
+  SignInSendTarget
+} from '../../../../../shared/native-chat/sign-in/native-chat-sign-in-state'
 import { NativeChatDockJoinedCardFrame } from '../pane/dock/native-chat-dock-joined-card'
 import {
   UsageLimitMoreMenu,
@@ -31,7 +34,7 @@ export type NativeChatSignInCardProps = {
   state: NativeChatSignInCardState
   /** Primary Sign in button (shown in `signedOut` and `unconfirmed`). */
   signInButton: NativeChatSignInButton | null
-  /** Inline muted subline for Pi/OMP `/login` step; wraps as one unit at ≤300px. */
+  /** Inline muted subline for Pi/OMP `/login` step; wraps below title at <=360px card inner width. */
   slashCommandStep?: string
   /** Explicit live Send/Retry target (launch failure or FIFO-head returned card); null omits Send. */
   sendTarget?: SignInSendTarget | null
@@ -54,9 +57,9 @@ export type NativeChatSignInCardProps = {
 }
 
 function SendTargetButton({
-  target,
   variant,
   disabled,
+  disabledReasonText,
   label,
   accessibleLabel,
   tooltip,
@@ -65,9 +68,9 @@ function SendTargetButton({
   buttonRef,
   onClick
 }: {
-  target: SignInSendTarget
   variant: 'primary' | 'secondary'
   disabled: boolean
+  disabledReasonText?: string
   label: string
   accessibleLabel: string
   tooltip: string
@@ -86,7 +89,7 @@ function SendTargetButton({
           variant={variant === 'primary' ? 'default' : 'secondary'}
           aria-label={accessibleLabel}
           aria-disabled={disabled || undefined}
-          aria-description={target.disabledReason ?? undefined}
+          aria-description={disabledReasonText}
           className={cn('shrink-0', className)}
           onClick={disabled ? undefined : onClick}
         >
@@ -99,6 +102,25 @@ function SendTargetButton({
       </TooltipContent>
     </Tooltip>
   )
+}
+
+function translateSendDisabledReason(
+  reason: SignInSendDisabledReason | null | undefined,
+  t: ReturnType<typeof useTranslate>
+): string | undefined {
+  if (!reason) {
+    return undefined
+  }
+  switch (reason.kind) {
+    case 'blocked':
+      return reason.text
+    case 'stopping':
+      return t('components.native-chat.signInCard.disabledStopping', 'Stopping…')
+    case 'starting':
+      return t('components.native-chat.signInCard.disabledStarting', 'Starting…')
+    case 'sending':
+      return t('components.native-chat.signInCard.disabledSending', 'Sending…')
+  }
 }
 
 /**
@@ -174,7 +196,8 @@ export function NativeChatSignInCard({
         ? t('components.native-chat.signInCard.sendRetryFailedStart', 'Send — retry failed start')
         : t('components.native-chat.signInCard.retryFailedStart', 'Retry failed start')
       : t('components.native-chat.signInCard.sendHeldMessage', 'Send held message')
-  const sendTooltip = sendTarget?.disabledReason ?? sendAccessibleLabel
+  const sendDisabledReasonText = translateSendDisabledReason(sendTarget?.disabledReason, t)
+  const sendTooltip = sendDisabledReasonText ?? sendAccessibleLabel
   const sendDisabled = closing || !onSendTarget || Boolean(sendTarget?.disabled)
 
   const copyDiagnostic = useCallback(async () => {
@@ -257,7 +280,7 @@ export function NativeChatSignInCard({
         ) : (
           <UserX aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
         )}
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight @max-[301px]:flex-col @max-[301px]:items-start">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight @max-[360px]:flex-col @max-[360px]:items-start">
           <span className="max-w-full truncate font-semibold text-chat-foreground">{title}</span>
           {!isSignedIn && slashCommandStep ? (
             <span className="min-w-0 max-w-full text-chat-foreground-faint">
@@ -268,9 +291,9 @@ export function NativeChatSignInCard({
         <div className="flex shrink-0 items-center gap-1">
           {showSecondarySend ? (
             <SendTargetButton
-              target={sendTarget}
               variant="secondary"
               disabled={sendDisabled}
+              disabledReasonText={sendDisabledReasonText}
               label={sendLabel}
               accessibleLabel={sendAccessibleLabel}
               tooltip={sendTooltip}
@@ -280,9 +303,9 @@ export function NativeChatSignInCard({
           ) : null}
           {showPrimarySend ? (
             <SendTargetButton
-              target={sendTarget}
               variant="primary"
               disabled={sendDisabled}
+              disabledReasonText={sendDisabledReasonText}
               label={sendLabel}
               accessibleLabel={sendAccessibleLabel}
               tooltip={sendTooltip}

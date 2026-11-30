@@ -341,6 +341,7 @@ export function NativeChatDockJoinedCardHost({
             agentName={agentName}
             actionable={nextUsageState.actionable}
             closing={leaving}
+            suppressCloseAutoFocus={leaving}
             portalOwnerId={focusController?.instanceId}
             onSummary={handleUsageSummary}
           />

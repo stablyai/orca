@@ -148,13 +148,14 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       result: replyText
     })
     if (isSetupTurn) {
-      // Simulate idle CLI exit after Turn 1 settles so Turn 2 triggers a fresh provider acquisition check.
-      setTimeout(() => {
+      // Flush stdout completely, record this PID, and exit cleanly (zero elapsed-time sleep)
+      // so the test observes real OS process teardown before Turn 2 triggers re-acquisition.
+      process.stdout.write('', () => {
         if (exitFile) {
-          writeFileSync(exitFile, 'exited\n', 'utf8')
+          writeFileSync(exitFile, `${process.pid}\n`, 'utf8')
         }
         process.exit(0)
-      }, 600)
+      })
     }
   }
 })

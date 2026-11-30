@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from '../desktop/electron-fixtures/orca-app'
@@ -9,6 +9,15 @@ const fixtureDir = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'golden-
 const authTempDir = mkdtempSync(path.join(os.tmpdir(), 'orca-golden-sign-in-'))
 const authMarkerFile = path.join(authTempDir, 'claude-signed-in')
 const exitMarkerFile = path.join(authTempDir, 'claude-turn1-exited')
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return typeof err === 'object' && err !== null && 'code' in err && err.code === 'EPERM'
+  }
+}
 
 function getSignInStubLaunchEnv(): NodeJS.ProcessEnv {
   const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === 'path') ?? 'PATH'
@@ -26,6 +35,7 @@ test.afterAll(() => {
 })
 
 test('joined sign-in card recovers a refused structured submission through terminal login and explicit Send without losing composer draft', async ({
+  electronApp,
   orcaPage
 }) => {
   // Start signed in for Turn 1 to seed a real scrollable transcript, then expire auth before Turn 2.
@@ -60,8 +70,11 @@ test('joined sign-in card recovers a refused structured submission through termi
   const transcript = orcaPage.locator('[data-native-chat-transcript-column]').first()
   await expect(transcript).toContainText('Checklist item 45:', { timeout: 20_000 })
 
-  // Wait for the Turn 1 stub CLI to exit cleanly and expire auth so Turn 2 re-acquires and hits `claudeInitializationAuthError`.
+  // Deterministically observe OS process teardown of Turn 1 stub (no elapsed-time sleep/race).
   await expect.poll(() => existsSync(exitMarkerFile), { timeout: 10_000 }).toBe(true)
+  const turn1Pid = Number.parseInt(readFileSync(exitMarkerFile, 'utf8').trim(), 10)
+  expect(Number.isFinite(turn1Pid) && turn1Pid > 0).toBe(true)
+  await expect.poll(() => isProcessAlive(turn1Pid), { timeout: 10_000 }).toBe(false)
   rmSync(authMarkerFile, { force: true })
 
   // Submit Turn 2 while signed out -> real `notSignedIn` refusal returns the queued submission and appends the inline notice.
@@ -69,12 +82,18 @@ test('joined sign-in card recovers a refused structured submission through termi
   await orcaPage.keyboard.type('Original held prompt while signed out')
   await orcaPage.keyboard.press('Enter')
 
-  // Verify the returned queued card appears with ZERO Sign in button (Option A) and inline notice owns Sign in at bottom.
-  await expect(orcaPage.locator('[data-native-chat-inline-sign-in]').first()).toBeVisible({
-    timeout: 20_000
-  })
+  // Unconditionally verify two-surface ownership at bottom: inline notice owns Sign in, dock card is absent,
+  // and the returned queued message card renders with ZERO Sign in button (Option A).
+  const inlineSignIn = orcaPage.locator('[data-native-chat-inline-sign-in]').first()
+  await expect(inlineSignIn).toBeVisible({ timeout: 20_000 })
+  const signInCard = orcaPage.locator('[data-native-chat-sign-in-card]').first()
+  await expect(signInCard).toHaveCount(0)
+  const queuedList = orcaPage.getByRole('list', { name: 'Queued messages' })
+  await expect(queuedList).toBeVisible({ timeout: 10_000 })
+  await expect(queuedList).toContainText('Original held prompt while signed out')
+  await expect(queuedList.getByRole('button', { name: /Sign in/i })).toHaveCount(0)
 
-  // Scroll transcript to the top via real mouse wheel so the inline notice leaves viewport -> joined dock card takes ownership!
+  // Scroll transcript to the top via real mouse wheel so the inline notice leaves viewport -> joined dock card takes ownership.
   const scroller = orcaPage.locator('[data-native-chat-scroll]').first()
   const scrollerBox = await scroller.boundingBox()
   expect(scrollerBox).toBeTruthy()
@@ -84,28 +103,46 @@ test('joined sign-in card recovers a refused structured submission through termi
   )
   await orcaPage.mouse.wheel(0, -4000)
 
-  const signInCard = orcaPage.locator('[data-native-chat-sign-in-card]').first()
   await expect(signInCard).toBeVisible({ timeout: 15_000 })
   await expect(signInCard).toHaveAttribute('data-sign-in-state', 'signedOut')
   await expect(signInCard).toContainText("Claude isn't signed in")
   await expect(signInCard).not.toContainText('Claude is signed in')
 
-  // If diagnostic details are present, Show details renders cleanly with zero internal `[redacted:` tags.
+  // Unconditionally verify Show details & Copy error produce identical redacted text with zero `[redacted:` tags.
   const moreBtn = signInCard.getByRole('button', { name: 'More actions' })
-  if ((await moreBtn.count()) > 0) {
+  await expect(moreBtn).toBeVisible({ timeout: 5_000 })
+  await moreBtn.click()
+  const showDetailsItem = orcaPage
+    .locator('[data-native-chat-joined-card-portal] [role="menuitem"]', {
+      hasText: /Show details/i
+    })
+    .first()
+  await expect(showDetailsItem).toBeVisible({ timeout: 5_000 })
+  await showDetailsItem.click()
+
+  const detailsPre = orcaPage.locator('[data-native-chat-sign-in-details] pre').first()
+  await expect(detailsPre).toBeVisible({ timeout: 5_000 })
+  const detailsText = (await detailsPre.textContent()) ?? ''
+  expect(detailsText.length).toBeGreaterThan(0)
+  expect(detailsText).not.toMatch(/\[redacted/i)
+
+  const priorClipboard = await electronApp.evaluate(({ clipboard }) => clipboard.readText())
+  try {
     await moreBtn.click()
-    const showDetailsItem = orcaPage
+    const copyErrorItem = orcaPage
       .locator('[data-native-chat-joined-card-portal] [role="menuitem"]', {
-        hasText: /Show details/i
+        hasText: /Copy error/i
       })
       .first()
-    if ((await showDetailsItem.count()) > 0) {
-      await showDetailsItem.click()
-      const detailsPre = orcaPage.locator('[data-native-chat-sign-in-details] pre').first()
-      await expect(detailsPre).toBeVisible({ timeout: 5_000 })
-      const detailsText = (await detailsPre.textContent()) ?? ''
-      expect(detailsText).not.toMatch(/\[redacted/i)
-    }
+    await expect(copyErrorItem).toBeVisible({ timeout: 5_000 })
+    await copyErrorItem.click()
+    await expect
+      .poll(() => electronApp.evaluate(({ clipboard }) => clipboard.readText()), {
+        timeout: 5_000
+      })
+      .toBe(detailsText)
+  } finally {
+    await electronApp.evaluate(({ clipboard }, text) => clipboard.writeText(text), priorClipboard)
   }
 
   // Type a separate unsent draft in the composer to prove it survives terminal login + explicit Send dispatch.
@@ -138,12 +175,12 @@ test('joined sign-in card recovers a refused structured submission through termi
   await claudeChatTab.click()
   await expect(signInCard).toBeVisible({ timeout: 10_000 })
 
-  // Click explicit Send on the joined sign-in card (inline or inside More) -> steers the held returned card!
+  // Click explicit Send on the joined sign-in card (inline or inside More) -> steers the held returned card.
   const inlineSendBtn = signInCard.getByRole('button', { name: /Send/i })
   if ((await inlineSendBtn.count()) > 0 && (await inlineSendBtn.first().isVisible())) {
     await inlineSendBtn.first().click()
   } else {
-    await signInCard.getByRole('button', { name: 'More actions' }).click()
+    await moreBtn.click()
     await orcaPage
       .locator('[data-native-chat-joined-card-portal] [role="menuitem"]', { hasText: /Send/i })
       .first()

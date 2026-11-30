@@ -22633,7 +22633,10 @@
         "sendRetryFailedStart": "傳送 — 重試失敗的啟動",
         "retryFailedStart": "重試失敗的啟動",
         "hideDetails": "隱藏詳細資料",
-        "openFailed": "無法啟動登入，請再試一次。"
+        "openFailed": "無法啟動登入，請再試一次。",
+        "disabledStopping": "正在停止…",
+        "disabledStarting": "正在啟動…",
+        "disabledSending": "正在傳送…"
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity 以 {{method}} 登入。變更",

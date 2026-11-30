@@ -95,6 +95,49 @@ function safeReadValue(read: () => unknown): { ok: true; value: unknown } | { ok
   }
 }
 
+function walkBoundedOwnEntries(
+  target: unknown,
+  out: Record<string, unknown>,
+  depth: number,
+  budget: WalkBudget,
+  knownIdentifiers: readonly string[] | undefined,
+  skipExisting: boolean
+): boolean {
+  if (typeof target !== 'object' || target === null) {
+    return false
+  }
+  try {
+    // Bounded for...in avoids allocating a full Object.keys() array on adversarial wide objects/Errors (N6).
+    for (const key in target) {
+      if (!Object.hasOwn(target, key)) {
+        continue
+      }
+      if (skipExisting && key in out) {
+        continue
+      }
+      // Count EVERY own key consistently against both node and byte budgets before reading its value.
+      if (!consumeNode(budget) || !consumeBytes(budget, utf8ByteLength(key))) {
+        return false
+      }
+      if (isSensitiveObjectKey(key)) {
+        out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
+        continue
+      }
+      const read = safeReadOwnProp(target, key)
+      out[key] = read.ok
+        ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
+        : SIGN_IN_DIAGNOSTIC_HIDDEN
+      if (budget.overflowed) {
+        return false
+      }
+    }
+    return !budget.overflowed
+  } catch {
+    budget.overflowed = true
+    return false
+  }
+}
+
 function normalizeStructuredValue(
   value: unknown,
   depth: number,
@@ -164,44 +207,20 @@ function normalizeStructuredValue(
       }
       const read = safeReadValue(getter)
       if (!read.ok) {
-        out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
-      } else if (read.value !== undefined) {
-        out[key] = normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-      }
-    }
-    let ownKeys: string[]
-    try {
-      ownKeys = Object.keys(value)
-    } catch {
-      return out
-    }
-    if (ownKeys.length > MAX_NODES - budget.nodes) {
-      budget.overflowed = true
-      return SIGN_IN_DIAGNOSTIC_HIDDEN
-    }
-    for (const key of ownKeys) {
-      if (budget.overflowed) {
-        return SIGN_IN_DIAGNOSTIC_HIDDEN
-      }
-      if (key in out) {
-        continue
-      }
-      if (!consumeBytes(budget, utf8ByteLength(key))) {
-        return SIGN_IN_DIAGNOSTIC_HIDDEN
-      }
-      if (isSensitiveObjectKey(key)) {
         if (!consumeNode(budget)) {
           return SIGN_IN_DIAGNOSTIC_HIDDEN
         }
         out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
-        continue
+      } else if (read.value !== undefined) {
+        if (!consumeNode(budget) || !consumeBytes(budget, utf8ByteLength(key))) {
+          return SIGN_IN_DIAGNOSTIC_HIDDEN
+        }
+        out[key] = normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
       }
-      const read = safeReadOwnProp(value, key)
-      out[key] = read.ok
-        ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-        : SIGN_IN_DIAGNOSTIC_HIDDEN
     }
-    return budget.overflowed ? SIGN_IN_DIAGNOSTIC_HIDDEN : out
+    return walkBoundedOwnEntries(value, out, depth, budget, knownIdentifiers, true)
+      ? out
+      : SIGN_IN_DIAGNOSTIC_HIDDEN
   }
 
   if (Array.isArray(value)) {
@@ -224,37 +243,10 @@ function normalizeStructuredValue(
     return budget.overflowed ? SIGN_IN_DIAGNOSTIC_HIDDEN : out
   }
 
-  let keys: string[]
-  try {
-    keys = Object.keys(value)
-  } catch {
-    return SIGN_IN_DIAGNOSTIC_HIDDEN
-  }
-  if (keys.length > MAX_NODES - budget.nodes) {
-    budget.overflowed = true
-    return SIGN_IN_DIAGNOSTIC_HIDDEN
-  }
   const out: Record<string, unknown> = {}
-  for (const key of keys) {
-    if (budget.overflowed) {
-      return SIGN_IN_DIAGNOSTIC_HIDDEN
-    }
-    if (!consumeBytes(budget, utf8ByteLength(key))) {
-      return SIGN_IN_DIAGNOSTIC_HIDDEN
-    }
-    if (isSensitiveObjectKey(key)) {
-      if (!consumeNode(budget)) {
-        return SIGN_IN_DIAGNOSTIC_HIDDEN
-      }
-      out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
-      continue
-    }
-    const read = safeReadOwnProp(value, key)
-    out[key] = read.ok
-      ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-      : SIGN_IN_DIAGNOSTIC_HIDDEN
-  }
-  return budget.overflowed ? SIGN_IN_DIAGNOSTIC_HIDDEN : out
+  return walkBoundedOwnEntries(value, out, depth, budget, knownIdentifiers, false)
+    ? out
+    : SIGN_IN_DIAGNOSTIC_HIDDEN
 }
 
 export type SignInDiagnosticSanitizeOptions = {

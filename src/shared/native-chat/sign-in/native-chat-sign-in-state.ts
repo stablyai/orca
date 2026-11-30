@@ -146,18 +146,24 @@ export {
   type SignInRefusalTrackerState
 } from './native-chat-sign-in-refusal-tracker'
 
+export type SignInSendDisabledReason =
+  | { kind: 'blocked'; text: string }
+  | { kind: 'stopping' }
+  | { kind: 'starting' }
+  | { kind: 'sending' }
+
 export type SignInSendTarget =
   | {
       kind: 'retryLaunch'
       hasFirstMessage: boolean
       disabled: boolean
-      disabledReason: string | null
+      disabledReason: SignInSendDisabledReason | null
     }
   | {
       kind: 'steerHeldCard'
       messageId: string
       disabled: boolean
-      disabledReason: string | null
+      disabledReason: SignInSendDisabledReason | null
     }
 
 export type SignInSendTargetInput = {
@@ -199,8 +205,13 @@ export function selectSignInSendTarget(input: SignInSendTargetInput): SignInSend
     !launch.isOtherFolder &&
     !launch.hasWslHostOffer
   ) {
-    const disabledReason =
-      sendBlockedReason ?? (anyStopping ? 'Stopping…' : launch.starting ? 'Starting…' : null)
+    const disabledReason: SignInSendDisabledReason | null = sendBlockedReason
+      ? { kind: 'blocked', text: sendBlockedReason }
+      : anyStopping
+        ? { kind: 'stopping' }
+        : launch.starting
+          ? { kind: 'starting' }
+          : null
     return {
       kind: 'retryLaunch',
       hasFirstMessage: launch.hasFirstMessage,
@@ -231,9 +242,15 @@ export function selectSignInSendTarget(input: SignInSendTargetInput): SignInSend
     return null
   }
   const inFlight = queue.pendingForHead !== null || queue.queuePending !== null
-  const disabledReason =
-    sendBlockedReason ??
-    (anyStopping ? 'Stopping…' : launch.starting ? 'Starting…' : inFlight ? 'Sending…' : null)
+  const disabledReason: SignInSendDisabledReason | null = sendBlockedReason
+    ? { kind: 'blocked', text: sendBlockedReason }
+    : anyStopping
+      ? { kind: 'stopping' }
+      : launch.starting
+        ? { kind: 'starting' }
+        : inFlight
+          ? { kind: 'sending' }
+          : null
   return {
     kind: 'steerHeldCard',
     messageId: head.messageId,

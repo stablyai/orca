@@ -43,6 +43,9 @@ export function useNativeChatSignInAction(
       failedEventId: attemptState.failedEventId
     })
   }
+  // Guard synchronously against the render where refusalResetKey advances (C2-F3) so ALL agents
+  // (managed, antigravity, viaTerminal) immediately emit unconfirmed: false and announce refused retries.
+  const isUnconfirmed = attemptState.resetKey === refusalResetKey && attemptState.unconfirmed
   const resetKeyRef = useRef(refusalResetKey)
   const openingRef = useRef(false)
   useLayoutEffect(() => {
@@ -82,7 +85,7 @@ export function useNativeChatSignInAction(
     }
     return {
       signingIn: rawManaged.signingIn,
-      unconfirmed: attemptState.resetKey === refusalResetKey && attemptState.unconfirmed,
+      unconfirmed: isUnconfirmed,
       attemptFailedEventId: attemptState.failedEventId,
       signIn: () => {
         onExternalSignInHandoff?.()
@@ -90,14 +93,7 @@ export function useNativeChatSignInAction(
         rawManaged.signIn()
       }
     }
-  }, [
-    rawManaged,
-    attemptState.resetKey,
-    attemptState.unconfirmed,
-    attemptState.failedEventId,
-    refusalResetKey,
-    onExternalSignInHandoff
-  ])
+  }, [rawManaged, isUnconfirmed, attemptState.failedEventId, onExternalSignInHandoff])
 
   const shell = useAppStoreWithHostStatuses((s, statuses) => {
     const status =
@@ -126,7 +122,7 @@ export function useNativeChatSignInAction(
     }
     return {
       signingIn: rawAntigravity.signingIn,
-      unconfirmed: attemptState.unconfirmed,
+      unconfirmed: isUnconfirmed,
       attemptFailedEventId: attemptState.failedEventId,
       signIn: () => {
         onExternalSignInHandoff?.()
@@ -134,12 +130,7 @@ export function useNativeChatSignInAction(
         rawAntigravity.signIn()
       }
     }
-  }, [
-    rawAntigravity,
-    attemptState.unconfirmed,
-    attemptState.failedEventId,
-    onExternalSignInHandoff
-  ])
+  }, [rawAntigravity, isUnconfirmed, attemptState.failedEventId, onExternalSignInHandoff])
 
   const command = agentSessionSignInCommand(agent, {
     account: input.account,
@@ -154,7 +145,7 @@ export function useNativeChatSignInAction(
     }
     return {
       signingIn: terminal.opening,
-      unconfirmed: attemptState.unconfirmed,
+      unconfirmed: isUnconfirmed,
       attemptFailedEventId: attemptState.failedEventId,
       loginCommand: command,
       signIn: () => {
@@ -204,7 +195,7 @@ export function useNativeChatSignInAction(
     command,
     terminal,
     terminalTabId,
-    attemptState.unconfirmed,
+    isUnconfirmed,
     attemptState.failedEventId,
     onExternalSignInHandoff
   ])

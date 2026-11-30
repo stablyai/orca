@@ -107,7 +107,10 @@ export function useNativeChatStructuredPaneNotices({
     questionAnswerInputRef,
     focusComposer
   })
-  const launch = { ...provisionalLaunch, retry: submits.retryLaunch }
+  const launch = useMemo(
+    () => ({ ...provisionalLaunch, retry: submits.retryLaunch }),
+    [provisionalLaunch, submits.retryLaunch]
+  )
   const kickoffOwed = kickoffSignIn != null
   const details = provisionalLaunch.failure?.details
   const { demandModelCatalog } = controller.optionSurface
@@ -183,30 +186,52 @@ export function useNativeChatStructuredPaneNotices({
     submissions: controller.submissions,
     deliveryNotices
   })
-  const notices = structuredSessionNotices(
-    {
-      launch: installing ? { ...launch, lifecycle: null } : launch,
-      agentLabel,
-      hostName: structuredAgentSessionHostPlace(
-        continuation.view.remoteHost,
-        continuation.view.hostLabel,
-        t
-      ),
-      sessionError:
-        viewState.kind === 'error' || !readFailure ? controller.error : readFailure.text,
-      readRefusal: viewState.kind !== 'error' && readFailure ? controller.readRefusal : undefined,
-      composerError: composerError ?? continuation.continueError,
-      setup,
-      availability,
-      hostPermission: hostSendGate.notice,
-      wslHostOffer,
-      wslHostOfferSettingUp
-    },
+  const effectiveLaunch = useMemo(
+    () => (installing ? { ...launch, lifecycle: null } : launch),
+    [installing, launch]
+  )
+  const hostName = structuredAgentSessionHostPlace(
+    continuation.view.remoteHost,
+    continuation.view.hostLabel,
     t
   )
-  if (hostNotice) {
-    notices.push(hostNotice)
-  }
+  const sessionError =
+    viewState.kind === 'error' || !readFailure ? controller.error : readFailure.text
+  const readRefusal = viewState.kind !== 'error' && readFailure ? controller.readRefusal : undefined
+  const activeComposerError = composerError ?? continuation.continueError
+  const notices = useMemo(() => {
+    const base = structuredSessionNotices(
+      {
+        launch: effectiveLaunch,
+        agentLabel,
+        hostName,
+        sessionError,
+        readRefusal,
+        composerError: activeComposerError,
+        setup,
+        availability,
+        hostPermission: hostSendGate.notice,
+        wslHostOffer,
+        wslHostOfferSettingUp
+      },
+      t
+    )
+    return hostNotice ? [...base, hostNotice] : base
+  }, [
+    effectiveLaunch,
+    agentLabel,
+    hostName,
+    sessionError,
+    readRefusal,
+    activeComposerError,
+    setup,
+    availability,
+    hostSendGate.notice,
+    wslHostOffer,
+    wslHostOfferSettingUp,
+    hostNotice,
+    t
+  ])
 
   // Two-surface ownership (`dock` vs `transcript`): Install strip, Antigravity inline strip, and
   // new-bot kickoffSignIn still suppress both the sign-in dock card and transcript Sign in.

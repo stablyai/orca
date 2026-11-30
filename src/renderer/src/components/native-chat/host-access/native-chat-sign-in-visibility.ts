@@ -34,10 +34,11 @@ export type NativeChatSignInVisibilityStore = {
  * - Conservative fallback to `dock` when hidden, unmeasured, detached, zero-size, or clipped.
  * - Plain `fullyContained` (`EPS = 1px`) against the intersected inner client box of the transcript
  *   scroller and every cached clipping ancestor.
- * - If a `dock -> transcript` transition rebounds to `dock` within the bounded post-enter window
- *   (e.g. delayed `NativeChatDockFit` fold or wrap height change), settles on `dock` until an
- *   EXTERNAL invalidation occurs: user-initiated scroll (wheel/touch/pointer/scroll-key), root pane
- *   resize, or candidate set/identity change — never cleared by programmatic/layout scroll clamping.
+ * - Rebound latch (N4): if a `dock -> transcript` transition rebounds to `dock` within the 4-frame
+ *   post-enter window, records `settledAt` and latches `settledOnDock`. `onScroll` NEVER clears
+ *   `postEnterFramesRemaining` and clears `settledOnDock` ONLY when fresh user scroll input
+ *   (`wheel`, `touchstart`, scroll key, or primary-button drag `pointermove`) occurred strictly
+ *   AFTER `settledAt` (`lastUserScrollIntentAt > settledAt`).
  */
 export function createNativeChatSignInVisibility(): NativeChatSignInVisibilityStore {
   const candidates = new Map<string, RegisteredCandidate>()
@@ -45,14 +46,43 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
   let paneVisible = true
   let rootElement: Element | null = null
   let rootResizeObserver: ResizeObserver | null = null
+  let detachRootIntentListeners: (() => void) | null = null
   let lastRootSize: { width: number; height: number } | null = null
   let snapshot: NativeChatSignInVisibilitySnapshot = { owner: 'dock', ownerKey: null }
   let rafId: number | null = null
 
-  // Bounded post-enter rebound window catches delayed NativeChatDockFit / wrap layout rebounds.
   let postEnterFramesRemaining = 0
   let settledOnDock = false
+  let settledAt = Number.NEGATIVE_INFINITY
   let lastUserScrollIntentAt = Number.NEGATIVE_INFINITY
+
+  const markUserScrollIntent = (): void => {
+    lastUserScrollIntentAt = Date.now()
+  }
+
+  const attachIntentListeners = (target: Element): (() => void) => {
+    const onPointerMove = (event: Event): void => {
+      // Refresh intent only during an active primary-button drag (e.g. scrollbar drag), never on bare clicks.
+      if (event instanceof PointerEvent && (event.buttons & 1) !== 0) {
+        markUserScrollIntent()
+      }
+    }
+    const onKeyDown = (event: Event): void => {
+      if (event instanceof KeyboardEvent && SCROLL_KEYS.has(event.key)) {
+        markUserScrollIntent()
+      }
+    }
+    target.addEventListener('wheel', markUserScrollIntent, { passive: true })
+    target.addEventListener('touchstart', markUserScrollIntent, { passive: true })
+    target.addEventListener('pointermove', onPointerMove, { passive: true })
+    target.addEventListener('keydown', onKeyDown, { passive: true })
+    return () => {
+      target.removeEventListener('wheel', markUserScrollIntent)
+      target.removeEventListener('touchstart', markUserScrollIntent)
+      target.removeEventListener('pointermove', onPointerMove)
+      target.removeEventListener('keydown', onKeyDown)
+    }
+  }
 
   const publish = (next: NativeChatSignInVisibilitySnapshot): void => {
     if (snapshot.owner === next.owner && snapshot.ownerKey === next.ownerKey) {
@@ -65,6 +95,7 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
     if (reboundingToDock) {
       postEnterFramesRemaining = 0
       settledOnDock = true
+      settledAt = Date.now()
     } else if (enteringTranscript) {
       postEnterFramesRemaining = POST_ENTER_REBOUND_FRAMES
       scheduleMeasure()
@@ -78,6 +109,7 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
 
   const clearExternalSettle = (): void => {
     settledOnDock = false
+    settledAt = Number.NEGATIVE_INFINITY
     postEnterFramesRemaining = 0
   }
 
@@ -88,7 +120,6 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
       publish({ owner: 'dock', ownerKey: null })
       return
     }
-    // Check candidates newest-first using cached clipAncestors so scroll frames avoid getComputedStyle churn.
     const entries = Array.from(candidates.entries()).toReversed()
     let visibleKey: string | null = null
     for (const [key, entry] of entries) {
@@ -124,38 +155,32 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
     }
   }
 
+  const onScroll = (): void => {
+    // Never clear postEnterFramesRemaining during a rebound; clear settledOnDock ONLY when a fresh
+    // user scroll gesture happened strictly after `settledAt` (N4).
+    if (
+      settledOnDock &&
+      lastUserScrollIntentAt > settledAt &&
+      Date.now() - lastUserScrollIntentAt <= USER_SCROLL_INTENT_WINDOW_MS
+    ) {
+      settledOnDock = false
+      settledAt = Number.NEGATIVE_INFINITY
+    }
+    scheduleMeasure()
+  }
+
   const bindCandidate = (element: Element): RegisteredCandidate => {
     const { clipAncestors, scrollAncestors } = collectClippingAncestors(element, rootElement)
     const disposers: (() => void)[] = []
 
-    const markUserScrollIntent = (): void => {
-      lastUserScrollIntentAt = Date.now()
-    }
-    const onKeyDown = (event: Event): void => {
-      if (event instanceof KeyboardEvent && SCROLL_KEYS.has(event.key)) {
-        markUserScrollIntent()
-      }
-    }
-    const onScroll = (): void => {
-      // Only clear the settle latch when scroll follows genuine user input (never programmatic bottom-anchoring).
-      if (Date.now() - lastUserScrollIntentAt <= USER_SCROLL_INTENT_WINDOW_MS) {
-        clearExternalSettle()
-      }
-      scheduleMeasure()
-    }
+    // Attach only `scroll` per ancestor; intent listeners are attached once on `rootElement`
+    // (falling back to the primary scroller only while `rootElement` is null).
     for (const scroller of scrollAncestors) {
-      scroller.addEventListener('wheel', markUserScrollIntent, { passive: true })
-      scroller.addEventListener('touchstart', markUserScrollIntent, { passive: true })
-      scroller.addEventListener('pointerdown', markUserScrollIntent, { passive: true })
-      scroller.addEventListener('keydown', onKeyDown, { passive: true })
       scroller.addEventListener('scroll', onScroll, { passive: true })
-      disposers.push(() => {
-        scroller.removeEventListener('wheel', markUserScrollIntent)
-        scroller.removeEventListener('touchstart', markUserScrollIntent)
-        scroller.removeEventListener('pointerdown', markUserScrollIntent)
-        scroller.removeEventListener('keydown', onKeyDown)
-        scroller.removeEventListener('scroll', onScroll)
-      })
+      disposers.push(() => scroller.removeEventListener('scroll', onScroll))
+    }
+    if (!rootElement && scrollAncestors[0]) {
+      disposers.push(attachIntentListeners(scrollAncestors[0]))
     }
 
     if (typeof ResizeObserver === 'function') {
@@ -198,6 +223,8 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
   const detachRootObserver = (): void => {
     rootResizeObserver?.disconnect()
     rootResizeObserver = null
+    detachRootIntentListeners?.()
+    detachRootIntentListeners = null
     lastRootSize = null
   }
 
@@ -207,6 +234,9 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
     }
     detachRootObserver()
     rootElement = root
+    if (root) {
+      detachRootIntentListeners = attachIntentListeners(root)
+    }
     if (root && typeof ResizeObserver === 'function') {
       const initial = root.getBoundingClientRect()
       lastRootSize = { width: Math.round(initial.width), height: Math.round(initial.height) }
@@ -222,7 +252,6 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
       })
       rootResizeObserver.observe(root)
     }
-    // Rebind candidates registered before root was attached so clipAncestors stop at root (F3).
     if (candidates.size > 0) {
       rebindAllCandidates()
     }
@@ -255,11 +284,11 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
         existing.cleanup()
         candidates.delete(key)
         clearExternalSettle()
-        // Immediately fall back to dock if the removed element was the current inline owner.
         if (snapshot.owner === 'transcript' && snapshot.ownerKey === key) {
           publish({ owner: 'dock', ownerKey: null })
+        } else {
+          scheduleMeasure()
         }
-        scheduleMeasure()
       }
     }
   }
@@ -275,17 +304,13 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
     }
     candidates.clear()
     listeners.clear()
-    settledOnDock = false
-    postEnterFramesRemaining = 0
-    lastUserScrollIntentAt = Number.NEGATIVE_INFINITY
-    snapshot = { owner: 'dock', ownerKey: null }
   }
 
   return {
-    subscribe: (notify) => {
-      listeners.add(notify)
+    subscribe: (listener) => {
+      listeners.add(listener)
       return () => {
-        listeners.delete(notify)
+        listeners.delete(listener)
       }
     },
     read: () => snapshot,

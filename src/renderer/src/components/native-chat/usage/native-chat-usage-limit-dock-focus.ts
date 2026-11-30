@@ -117,7 +117,12 @@ export function useUsageLimitDockFocusRecovery({
         target !== null &&
         (cardElementRef.current?.contains(target) === true ||
           isElementInPortalForInstance(target, instanceId))
-      if (!insideCardOrTaggedPortal) {
+      // Synchronously record pre-removal ownership for BOTH the card and its portalled menus (N3)
+      // so synchronous swaps always observe accurate ownership even after React detaches the outgoing DOM.
+      if (insideCardOrTaggedPortal) {
+        ownedRef.current = true
+        ownedElementRef.current = target
+      } else {
         ownedRef.current = false
         ownedElementRef.current = null
       }

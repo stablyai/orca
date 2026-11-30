@@ -190,40 +190,155 @@ describe('sign-in refusal identity and Send target invariants', () => {
     expect(t2.hasActiveSignInRefusal).toBe(false)
     expect(t2.announcementId).toBe(0)
 
-    // Genuine sign-in returned card triggers once; local send->null + submission arrival stays ONE announcement.
-    const signInCard = returnedCard({ messageId: 'q-auth' })
-    const t3 = advanceSignInRefusalTracker(t2, baseTrackerSnap({ headCard: signInCard }))
+    // Genuine sign-in returned card triggers once on first provenance; head shifts without a strictly newer refusal NEVER announce or reset (N1).
+    const signInCard1 = returnedCard({ messageId: 'q-auth-1' })
+    const sub1 = rejectedSub({
+      clientMessageId: 'c-auth-1',
+      queuedMessageId: 'q-auth-1',
+      submittedSequence: 5
+    })
+    const t3 = advanceSignInRefusalTracker(
+      t2,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        submissions: [sub1],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1], true)
+      })
+    )
     expect(t3.hasActiveSignInRefusal).toBe(true)
     expect(t3.announcementId).toBe(1)
     expect(t3.refusalSeq).toBe(1)
 
-    const t4 = advanceSignInRefusalTracker(
+    // Deleting q-auth-1 so an older returned card q-auth-0 (seq 3 <= 5) becomes head does NOT announce or reset (N1).
+    const olderCard = returnedCard({ messageId: 'q-auth-0' })
+    const olderSub = rejectedSub({
+      clientMessageId: 'c-auth-0',
+      queuedMessageId: 'q-auth-0',
+      submittedSequence: 3
+    })
+    const t3AfterDelete = advanceSignInRefusalTracker(
       t3,
-      baseTrackerSnap({ headCard: signInCard, headPending: 'send' })
+      baseTrackerSnap({
+        headCard: olderCard,
+        submissions: [olderSub],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [olderSub], true)
+      })
+    )
+    expect(t3AfterDelete.announcementId).toBe(1)
+    expect(t3AfterDelete.refusalSeq).toBe(1)
+
+    // A non-sign-in card shifting in front of q-auth-1 and then leaving does NOT announce or reset (N1).
+    const t3Shifted = advanceSignInRefusalTracker(
+      t3AfterDelete,
+      baseTrackerSnap({ headCard: usageLimitCard, submissions: [sub1] })
+    )
+    const t3Back = advanceSignInRefusalTracker(
+      t3Shifted,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        submissions: [sub1],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1], true)
+      })
+    )
+    expect(t3Back.announcementId).toBe(1)
+    expect(t3Back.refusalSeq).toBe(1)
+
+    // Order A (N2): local pending 'send' -> null edge first, then rejected submission (seq 10) + real unresolvedRow (seq 10) -> ONE attempt total!
+    const t4 = advanceSignInRefusalTracker(
+      t3Back,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: 'send',
+        submissions: [sub1],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1], true)
+      })
     )
     const t5 = advanceSignInRefusalTracker(
       t4,
-      baseTrackerSnap({ headCard: signInCard, headPending: null })
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: null,
+        submissions: [sub1],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1], true)
+      })
     )
     expect(t5.announcementId).toBe(2)
     expect(t5.refusalSeq).toBe(2)
 
+    const sub2 = rejectedSub({
+      clientMessageId: 'c-auth-2',
+      queuedMessageId: 'q-auth-1',
+      submittedSequence: 10
+    })
     const t6 = advanceSignInRefusalTracker(
       t5,
       baseTrackerSnap({
-        headCard: signInCard,
+        headCard: signInCard1,
         headPending: null,
-        submissions: [
-          rejectedSub({
-            clientMessageId: 'c-auth-2',
-            queuedMessageId: 'q-auth',
-            submittedSequence: 10
-          })
-        ]
+        submissions: [sub1, sub2],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1, sub2], true)
       })
     )
     expect(t6.announcementId).toBe(2)
     expect(t6.refusalSeq).toBe(2)
+
+    // Order B (N2): journal rejection (seq 14) + real unresolvedRow arrive BEFORE pending 'send' -> null edge -> ONE attempt total, no stale pendingLocalEdge!
+    const t7 = advanceSignInRefusalTracker(
+      t6,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: 'send',
+        submissions: [sub1, sub2],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1, sub2], true)
+      })
+    )
+    const sub3 = rejectedSub({
+      clientMessageId: 'c-auth-3',
+      queuedMessageId: 'q-auth-1',
+      submittedSequence: 14
+    })
+    const t8 = advanceSignInRefusalTracker(
+      t7,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: 'send',
+        submissions: [sub1, sub2, sub3],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1, sub2, sub3], true)
+      })
+    )
+    expect(t8.announcementId).toBe(3)
+    expect(t8.refusalSeq).toBe(3)
+
+    const t9 = advanceSignInRefusalTracker(
+      t8,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: null,
+        submissions: [sub1, sub2, sub3],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1, sub2, sub3], true)
+      })
+    )
+    expect(t9.announcementId).toBe(3)
+    expect(t9.refusalSeq).toBe(3)
+    expect(t9.watermarks.get('q-auth-1')?.pendingLocalEdge).toBe(false)
+
+    // A later remote attempt (seq 18) is NOT absorbed by any stale local edge and fires ONCE.
+    const sub4 = rejectedSub({
+      clientMessageId: 'c-auth-remote-4',
+      queuedMessageId: 'q-auth-1',
+      submittedSequence: 18
+    })
+    const t10 = advanceSignInRefusalTracker(
+      t9,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: null,
+        submissions: [sub1, sub2, sub3, sub4],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1, sub2, sub3, sub4], true)
+      })
+    )
+    expect(t10.announcementId).toBe(4)
+    expect(t10.refusalSeq).toBe(4)
   })
 
   it('finds only unresolved sign-in failure rows after the latest successful non-command turn', () => {
@@ -334,10 +449,10 @@ describe('sign-in refusal identity and Send target invariants', () => {
       kind: 'retryLaunch',
       hasFirstMessage: true,
       disabled: true,
-      disabledReason: 'Host offline'
+      disabledReason: { kind: 'blocked', text: 'Host offline' }
     })
 
-    // Stopping/starting provides an accessible disabledReason even when sendBlockedReason is null.
+    // Stopping/starting provides a typed translatable disabledReason even when sendBlockedReason is null.
     expect(
       selectSignInSendTarget({
         launch: {
@@ -355,7 +470,7 @@ describe('sign-in refusal identity and Send target invariants', () => {
       kind: 'retryLaunch',
       hasFirstMessage: false,
       disabled: true,
-      disabledReason: 'Starting…'
+      disabledReason: { kind: 'starting' }
     })
 
     expect(
@@ -370,7 +485,7 @@ describe('sign-in refusal identity and Send target invariants', () => {
       kind: 'steerHeldCard',
       messageId: 'q1',
       disabled: true,
-      disabledReason: 'Stopping…'
+      disabledReason: { kind: 'stopping' }
     })
 
     // Agent mail leading the queue hides steer target to preserve global FIFO.
