@@ -30,7 +30,7 @@ export function createClaudeSessionJournalTranslator(
   const { attempt } = failure
   attempt.delivery.onFailure = createClaudeJournalFailureHandler(failure)
   attempt.delivery.bind(sink)
-  return sink
+  const translator = sink
     ? createClaudeJournalTranslator({
         sink,
         delivery: attempt.delivery,
@@ -82,6 +82,8 @@ export function createClaudeSessionJournalTranslator(
         }
       })
     : null
+  attempt.delivery.onDisposed = () => translator?.forkedCommands?.revoke()
+  return translator
 }
 
 export function createClaudeJournalFailureHandler(input: {

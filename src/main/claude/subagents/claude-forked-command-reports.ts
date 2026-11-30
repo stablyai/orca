@@ -14,8 +14,6 @@ import {
 import { claudeText } from '../structured/journal/claude-structured-item-translation'
 import { isClaudeForkedCommandTask } from './claude-subagent-task-frames'
 import {
-  CLAUDE_FORKED_REREAD_MS,
-  claudeFollowedForkDelay,
   claudeFollowedForkReport,
   closeClaudeFollowedFork,
   watchClaudeFollowedFork,
@@ -27,13 +25,19 @@ import {
   type ClaudeForkedCommandRoute,
   type ClaudeForkedRow
 } from './claude-forked-command-follow'
+import {
+  CLAUDE_FORKED_FINAL_WINDOW_MS,
+  claudeFollowedForkBlockedDelay,
+  claudeFollowedForkDelay,
+  claudeFollowedForkSettles,
+  defaultClaudeForkedTimer,
+  isSameClaudeForkedStart,
+  sameClaudeForkedRoute
+} from './claude-forked-command-pacing'
+import { ClaudeForkedParentTranscript } from './claude-forked-command-transcript-file'
 
 export type { ClaudeForkedCommandRoute } from './claude-forked-command-follow'
 
-/** After success, the report is read once the file has not grown for this long... */
-export const CLAUDE_FORKED_QUIET_MS = 750
-/** ...or this long after the success, whichever comes first. */
-export const CLAUDE_FORKED_FINAL_WINDOW_MS = 3_000
 /** A fork still running after this long is no longer followed. */
 const RUNNING_MAX_MS = 60 * 60 * 1000
 /** A report held back by journal pressure is dropped this long after its final window. */
@@ -58,17 +62,10 @@ export type ClaudeForkedCommandReportsDeps = ClaudeForkedCommandSource & {
   setTimer?: (run: () => void, ms: number) => () => void
 }
 
-function defaultTimer(run: () => void, ms: number): () => void {
-  const timer = setTimeout(run, ms)
-  timer.unref?.()
-  return () => clearTimeout(timer)
-}
-
 export class ClaudeForkedCommandReports {
   private readonly followed = new Map<string, ClaudeFollowedFork>()
-  /** Every task this acquisition followed, one id per fork run: its delayed calls must not reopen a
-   *  settled row, and no later start of it is followed again. */
-  private readonly followedTasks = new Set<string>()
+  /** Found once per acquisition and shared by every fork. */
+  private readonly parent = new ClaudeForkedParentTranscript()
   /** Stops being decided; nothing is read or written meanwhile. */
   private holds = 0
   /** The one optional batch an acquisition may hold back. */
@@ -84,9 +81,9 @@ export class ClaudeForkedCommandReports {
     }
     const known = this.followed.get(id)
     if (message.subtype === 'task_started') {
-      if (known && !isSameStart(known, message)) {
+      if (known && !isSameClaudeForkedStart(known, message)) {
         this.revoke(known)
-      } else if (!known && !this.followedTasks.has(id)) {
+      } else if (!known && !this.deps.taskInvocations.get(id)?.followed) {
         this.admit(id, message)
       }
       return
@@ -106,7 +103,7 @@ export class ClaudeForkedCommandReports {
 
   /** A delayed call of a followed task writes guarded, so it never reopens a settled row. */
   guardsCall(taskId: string): boolean {
-    return this.followedTasks.has(taskId)
+    return this.deps.taskInvocations.get(taskId)?.followed === true
   }
 
   /** A sent Stop ends every followed read, and one task's stop ends its own. */
@@ -123,7 +120,7 @@ export class ClaudeForkedCommandReports {
     }
     closeClaudeFollowedFork(followed)
     if (this.held === followed) {
-      this.held = null
+      this.unpark()
     }
     if (this.followed.get(followed.taskId) === followed) {
       this.followed.delete(followed.taskId)
@@ -137,7 +134,9 @@ export class ClaudeForkedCommandReports {
     return () => {
       if (!released) {
         released = true
-        this.holds--
+        if (--this.holds === 0) {
+          this.wakeParked()
+        }
       }
     }
   }
@@ -151,8 +150,8 @@ export class ClaudeForkedCommandReports {
   }
 
   dispose(): void {
+    this.parent.dispose()
     this.revoke()
-    this.followedTasks.clear()
   }
 
   private notified(known: ClaudeFollowedFork, message: Record<string, unknown>): void {
@@ -212,7 +211,7 @@ export class ClaudeForkedCommandReports {
       startedAt: this.now()
     })
     this.followed.set(id, followed)
-    this.followedTasks.add(id)
+    selection.invocation.followed = true
     this.schedule(followed, 0)
   }
 
@@ -221,10 +220,7 @@ export class ClaudeForkedCommandReports {
     return (
       !followed.revoked &&
       this.followed.get(followed.taskId) === followed &&
-      route !== null &&
-      route.providerSessionId === followed.route.providerSessionId &&
-      route.projectsDir === followed.route.projectsDir &&
-      route.cwd === followed.route.cwd &&
+      sameClaudeForkedRoute(route, followed.route) &&
       this.deps.sink.optionalRoom?.(0, 0)?.epoch === followed.epoch
     )
   }
@@ -234,7 +230,7 @@ export class ClaudeForkedCommandReports {
     if (followed.revoked) {
       return
     }
-    followed.cancelTimer = (this.deps.setTimer ?? defaultTimer)(() => {
+    followed.cancelTimer = (this.deps.setTimer ?? defaultClaudeForkedTimer)(() => {
       followed.cancelTimer = undefined
       void this.pump(followed)
     }, ms)
@@ -252,19 +248,25 @@ export class ClaudeForkedCommandReports {
       this.revoke(followed)
       return
     }
-    const waits =
-      this.holds > 0 ||
-      (followed.pending !== null && !this.write(followed)) ||
-      (this.held !== null && this.held !== followed)
-    if (waits || followed.finished) {
-      if (!waits && !followed.pending) {
-        this.revoke(followed)
-      } else {
-        this.schedule(followed, CLAUDE_FORKED_REREAD_MS)
+    // Behind a Stop decision or another fork's batch it waits, untimed, for that to clear.
+    if (this.holds > 0 || (this.held !== null && this.held !== followed)) {
+      followed.parked = true
+      return
+    }
+    if (followed.pending !== null && !this.write(followed)) {
+      // Journal pressure: backed-off retries, and the drain's own retry.
+      if (!followed.revoked) {
+        this.schedule(followed, claudeFollowedForkBlockedDelay(followed))
       }
       return
     }
-    const read = await readClaudeFollowedFork(followed)
+    if (followed.finished) {
+      this.revoke(followed)
+      return
+    }
+    const read = await readClaudeFollowedFork(followed, (scan) =>
+      this.parent.locate(followed.route, followed.taskId, scan)
+    )
     if (followed.revoked) {
       return
     }
@@ -274,30 +276,32 @@ export class ClaudeForkedCommandReports {
     }
     watchClaudeFollowedFork(followed, () => this.schedule(followed, 0))
     this.stage(followed, projectClaudeFollowedFork(followed, read.lines))
-    const drain = followed.drain
-    if (drain) {
-      const at = this.now()
-      if (read.grew) {
-        drain.lastGrowth = at
-      }
-      // Past the window, bytes already on disk are still read (within the held-report expiry).
-      // A file not found or opened yet is not quiet; only the window ends that wait.
-      const settled =
-        (followed.cursor !== null && at - drain.lastGrowth >= CLAUDE_FORKED_QUIET_MS) ||
-        at >= drain.at + CLAUDE_FORKED_FINAL_WINDOW_MS
-      if (!read.more && settled) {
-        followed.finished = true
-        this.stage(followed, claudeFollowedForkReport(followed, true))
-        followed.cursor?.close()
-        followed.cursor = null
-        if (!followed.pending) {
-          this.revoke(followed)
-          return
-        }
+    if (claudeFollowedForkSettles(followed, read, this.now())) {
+      followed.finished = true
+      this.stage(followed, claudeFollowedForkReport(followed, true))
+      followed.cursor?.close()
+      followed.cursor = null
+      if (!followed.pending) {
+        this.revoke(followed)
+        return
       }
     }
     const untilExpiry = followed.startedAt + RUNNING_MAX_MS - this.now()
     this.schedule(followed, claudeFollowedForkDelay(followed, read, untilExpiry))
+  }
+
+  private unpark(): void {
+    this.held = null
+    this.wakeParked()
+  }
+
+  private wakeParked(): void {
+    for (const followed of this.followed.values()) {
+      if (followed.parked) {
+        followed.parked = false
+        this.schedule(followed, 0)
+      }
+    }
   }
 
   private stage(followed: ClaudeFollowedFork, rows: readonly ClaudeForkedRow[]): void {
@@ -326,8 +330,9 @@ export class ClaudeForkedCommandReports {
       return false
     }
     followed.pending = written < followed.pending.length ? followed.pending.slice(written) : null
+    followed.blockedRetries = followed.pending ? followed.blockedRetries : 0
     if (!followed.pending && this.held === followed) {
-      this.held = null
+      this.unpark()
     }
     return followed.pending === null
   }
@@ -335,10 +340,4 @@ export class ClaudeForkedCommandReports {
   private now(): number {
     return this.deps.now?.() ?? Date.now()
   }
-}
-
-/** The same start delivered again; any other start of a followed task replaces what was followed. */
-function isSameStart(followed: ClaudeFollowedFork, message: Record<string, unknown>): boolean {
-  const uuid = claudeText(message.uuid)
-  return uuid !== null && uuid === followed.startUuid && followed.drain === null
 }

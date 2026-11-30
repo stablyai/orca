@@ -10,6 +10,8 @@ export type ClaudeTaskInvocation = {
   excluded: boolean
   /** Its later frames repeat the ambient flags without saying what started it. */
   forkedCommand?: boolean
+  /** Its transcript was followed: a delayed call never reopens a settled row, nor is it followed again. */
+  followed?: boolean
   monitor: boolean
   ended?: { status: string; toolUseId?: string }
   /** Only accepted current evidence proves an alias is historical after replacement. */

@@ -18,7 +18,6 @@ import {
 } from '../structured/journal/claude-structured-item-translation'
 import {
   ClaudeForkedTranscriptCursor,
-  locateClaudeForkedCommandTranscript,
   type ClaudeForkedTranscriptRead
 } from './claude-forked-command-transcript-file'
 import {
@@ -30,10 +29,6 @@ const READ_BUDGET_BYTES = 128 * 1024
 const READ_MAX_LINES = 32
 /** Rereads that may still find the parent transcript, or open the child's, before following gives up. */
 export const CLAUDE_FORKED_MAX_LOCATE_MISSES = 40
-/** How often a followed transcript is read again while it grows, and after success. */
-export const CLAUDE_FORKED_REREAD_MS = 250
-/** Unchanged rereads back off to this when the file can't be watched. */
-const IDLE_REREAD_MAX_MS = 2_000
 const MAX_OPEN_CALLS = 512
 
 export type ClaudeForkedCommandRoute = {
@@ -76,10 +71,15 @@ export type ClaudeFollowedFork = {
   openMisses: number
   /** Wakes the follow when its open file changes, so an idle running fork does no rereads. */
   watcher: FSWatcher | null
+  watchTried: boolean
   /** A change arrived while a read was in flight; read again at once. */
   woken: boolean
   /** Rereads in a row that found nothing new while it runs; each one waits longer. */
   idleReads: number
+  /** Writes in a row that journal pressure turned away. */
+  blockedRetries: number
+  /** Waiting, untimed, for a Stop decision or another fork's batch to clear. */
+  parked: boolean
   cursor: ClaudeForkedTranscriptCursor | null
   /** Calls its transcript made whose results have not been read yet. */
   calls: Map<string, ClaudeToolUse>
@@ -106,8 +106,11 @@ export function createClaudeFollowedFork(
     locateMisses: 0,
     openMisses: 0,
     watcher: null,
+    watchTried: false,
     woken: false,
     idleReads: 0,
+    blockedRetries: 0,
+    parked: false,
     cursor: null,
     calls: new Map(),
     candidate: new ClaudeForkedReportCandidate(),
@@ -121,26 +124,16 @@ const NOTHING_NEW: ClaudeForkedTranscriptRead = { lines: [], more: false, grew: 
 
 /** One bounded read; null once the file can't be followed. */
 export async function readClaudeFollowedFork(
-  followed: ClaudeFollowedFork
+  followed: ClaudeFollowedFork,
+  locate: (scan: boolean) => Promise<string | null>
 ): Promise<ClaudeForkedTranscriptRead | null> {
   followed.reading = true
   try {
     if (!followed.path) {
-      // The parent transcript may not be flushed yet at the start; look again next time.
-      followed.path = await locateClaudeForkedCommandTranscript(
-        {
-          projectsDir: followed.route.projectsDir,
-          cwd: followed.route.cwd,
-          sessionId: followed.route.providerSessionId,
-          taskId: followed.taskId
-        },
-        // A long cwd's projects listing is streamed on the first and middle tries only.
-        {
-          scan:
-            followed.locateMisses === 0 ||
-            followed.locateMisses === CLAUDE_FORKED_MAX_LOCATE_MISSES / 2,
-          signal: followed.abort.signal
-        }
+      // The parent transcript may not be flushed yet at the start; look again next time. A long
+      // cwd's projects listing is streamed on the first and middle tries only.
+      followed.path = await locate(
+        followed.locateMisses === 0 || followed.locateMisses === CLAUDE_FORKED_MAX_LOCATE_MISSES / 2
       )
     }
     if (!followed.path) {
@@ -178,11 +171,12 @@ export function closeClaudeFollowedFork(followed: ClaudeFollowedFork): void {
   followed.pending = null
 }
 
-/** Watches its open file once; a platform that can't watch it keeps the backed-off rereads. */
+/** Tries once to watch its open file; one that can't be watched is read again on its success. */
 export function watchClaudeFollowedFork(followed: ClaudeFollowedFork, wake: () => void): void {
-  if (followed.watcher || !followed.cursor || !followed.path || followed.revoked) {
+  if (followed.watchTried || !followed.cursor || !followed.path || followed.revoked) {
     return
   }
+  followed.watchTried = true
   try {
     const watcher = watch(followed.path, { persistent: false }, () => {
       if (followed.reading) {
@@ -202,26 +196,6 @@ export function watchClaudeFollowedFork(followed: ClaudeFollowedFork, wake: () =
   } catch {
     followed.watcher = null
   }
-}
-
-/** When to read next: at once for bytes on disk, soon while it grows or drains, and while it is
- *  idle only on a change (or its expiry), or on backed-off rereads when unwatched. */
-export function claudeFollowedForkDelay(
-  followed: ClaudeFollowedFork,
-  read: ClaudeForkedTranscriptRead,
-  untilExpiry: number
-): number {
-  followed.idleReads = read.grew || followed.drain ? 0 : followed.idleReads + 1
-  if ((read.more || followed.woken) && !followed.pending) {
-    followed.woken = false
-    return 0
-  }
-  if (followed.idleReads === 0 || followed.pending) {
-    return CLAUDE_FORKED_REREAD_MS
-  }
-  return followed.watcher
-    ? Math.max(0, untilExpiry)
-    : Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.idleReads, IDLE_REREAD_MAX_MS)
 }
 
 /** Tool rows its lines prove: a call its transcript made, and that call's result. */

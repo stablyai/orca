@@ -14,6 +14,8 @@ export class ClaudeJournalBoundDelivery {
   private control?: StructuredAgentSessionReadingControl
   private paused = false
   onFailure?: (error: Error) => void
+  /** Ownership ended: optional work bound to it stops at once. */
+  onDisposed?: () => void
 
   constructor(
     private sink?: StructuredAgentSessionEventSink,
@@ -133,6 +135,7 @@ export class ClaudeJournalBoundDelivery {
     this.unsubscribe?.()
     this.unsubscribe = undefined
     this.updateReading()
+    this.onDisposed?.()
   }
 
   private updateReading(): void {

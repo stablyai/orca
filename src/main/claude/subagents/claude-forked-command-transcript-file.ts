@@ -30,13 +30,13 @@ export type ClaudeForkedTranscriptLocation = {
   taskId: string
 }
 
-/** The child file's path beside the parent transcript in the cwd's own bucket, or null. `scan`
- *  also looks for a long cwd's cut bucket name, streaming the projects folder once. */
-export async function locateClaudeForkedCommandTranscript(
-  location: ClaudeForkedTranscriptLocation,
+/** The parent session's transcript in the cwd's own bucket, or null. `scan` also looks for a long
+ *  cwd's cut bucket name, streaming the projects folder once. */
+export async function locateClaudeForkedParentTranscript(
+  location: Omit<ClaudeForkedTranscriptLocation, 'taskId'>,
   options: { scan: boolean; signal?: AbortSignal }
 ): Promise<string | null> {
-  if (!NATIVE_SEGMENT.test(location.sessionId) || !NATIVE_SEGMENT.test(location.taskId)) {
+  if (!NATIVE_SEGMENT.test(location.sessionId)) {
     return null
   }
   // Claude names the bucket after the folder as given, or as resolved through a link.
@@ -54,8 +54,58 @@ export async function locateClaudeForkedCommandTranscript(
     parent = await findInCutBuckets(location.projectsDir, cwds, location.sessionId, options.signal)
   }
   return parent
-    ? join(dirname(parent), location.sessionId, 'subagents', `agent-${location.taskId}.jsonl`)
+}
+
+/** A forked command's own transcript beside its parent's, or null for an unsafe task id. */
+export function claudeForkedChildTranscript(
+  parent: string,
+  sessionId: string,
+  taskId: string
+): string | null {
+  return NATIVE_SEGMENT.test(taskId)
+    ? join(dirname(parent), sessionId, 'subagents', `agent-${taskId}.jsonl`)
     : null
+}
+
+/** One acquisition's parent transcript, found once and shared by its forks; a long cwd's projects
+ *  listing is streamed twice at most. */
+export class ClaudeForkedParentTranscript {
+  private found: string | null = null
+  private search: Promise<string | null> | null = null
+  private scans = 0
+  private readonly lookup = new AbortController()
+
+  async locate(
+    route: { projectsDir: string; cwd: string; providerSessionId: string },
+    taskId: string,
+    scan: boolean
+  ): Promise<string | null> {
+    if (!this.found) {
+      const wide = scan && this.scans < 2
+      this.scans += wide ? 1 : 0
+      this.search ??= locateClaudeForkedParentTranscript(
+        { projectsDir: route.projectsDir, cwd: route.cwd, sessionId: route.providerSessionId },
+        { scan: wide, signal: this.lookup.signal }
+      ).finally(() => {
+        this.search = null
+      })
+      this.found = await this.search
+    }
+    return this.found && claudeForkedChildTranscript(this.found, route.providerSessionId, taskId)
+  }
+
+  dispose(): void {
+    this.lookup.abort()
+  }
+}
+
+/** The child file's path beside the parent transcript in the cwd's own bucket, or null. */
+export async function locateClaudeForkedCommandTranscript(
+  location: ClaudeForkedTranscriptLocation,
+  options: { scan: boolean; signal?: AbortSignal }
+): Promise<string | null> {
+  const parent = await locateClaudeForkedParentTranscript(location, options)
+  return parent && claudeForkedChildTranscript(parent, location.sessionId, location.taskId)
 }
 
 /** The parent transcript in a bucket named for a cwd too long for its plain bucket name. */
