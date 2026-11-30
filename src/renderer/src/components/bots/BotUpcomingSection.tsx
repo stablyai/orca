@@ -135,20 +135,28 @@ export function BotUpcomingSection({
       panelFallback,
       troubleCleared: (intent) => troubleCleared(intent, rows)
     })
-  // After its last row leaves, focus goes to New automation, as after deleting the last one.
+  // After its last row leaves, focus goes to New automation, as after deleting the last one. The row
+  // calls this after the commit that removed it, which may also have folded the section or taken the
+  // bot offline: it reads that commit's state, not the render the row last saw.
   const focusNewWhenShown = useRef(false)
-  const focusNewAfterLeave = (): boolean => {
-    if (!fold.open || deletion.offline || !newButton.current) {
+  const leaveState = useRef({ open: fold.open, offline: deletion.offline, newShown })
+  useLayoutEffect(() => {
+    leaveState.current = { open: fold.open, offline: deletion.offline, newShown }
+  })
+  const focusNewAfterLeave = useCallback((): boolean => {
+    const { open, offline, newShown: shown } = leaveState.current
+    const button = newButton.current
+    if (!open || offline || !button?.isConnected) {
       return false
     }
-    if (newShown) {
-      newButton.current.focus()
-      return document.activeElement === newButton.current
+    if (shown) {
+      button.focus()
+      return document.activeElement === button
     }
     focusNewWhenShown.current = true
     setNewShown(true)
     return true
-  }
+  }, [newButton, setNewShown])
   useLayoutEffect(() => {
     if (!newShown || !focusNewWhenShown.current) {
       return

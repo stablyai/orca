@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { trackKeyboardNavigation, userInputCount } from './keyboard-navigation-focus'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { userInputCount } from './keyboard-navigation-focus'
 import type { AutomationEnabledOverride } from './bot-automation-row-membership'
 import type {
   BotAutomationDeleteAdmission,

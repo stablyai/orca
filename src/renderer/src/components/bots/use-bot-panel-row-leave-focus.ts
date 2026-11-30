@@ -1,7 +1,7 @@
 // A focused right-panel row that leaves its list (capped out, a refresh cleared its trouble while folded,
 // re-keyed by a re-pair, a wait cancelled) hands focus to its place instead of dropping it to the page,
-// in the order a deleted row's does: the same row (on the same control) if it came back, else the next
-// row, else the previous, else the section's own action (New automation), else its fold header.
+// in the order a deleted row's does: the same row (on the same control) if it came back under its key or
+// a new one in its place, else the next row, else the previous, else the section's own action (New automation), else its fold header.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   isPointerPress,
@@ -106,6 +106,12 @@ function focusInPlace(
     return
   }
   const at = order.indexOf(key)
+  // Re-keyed (a re-pair): a row that was not in the list before now stands in its place; it is the
+  // same row, so it gets the same control.
+  const inPlace = [...rows.entries()][at]
+  if (inPlace && !order.includes(inPlace[0]) && focusRow(inPlace[1], control)) {
+    return
+  }
   const after = order.slice(at + 1)
   const before = order.slice(0, Math.max(0, at)).toReversed()
   for (const neighbour of [...after, ...before]) {

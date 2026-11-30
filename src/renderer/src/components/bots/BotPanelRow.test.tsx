@@ -30,16 +30,20 @@ const openCard = (): Element | null =>
 
 function Row({
   name,
+  rowKey = name,
+  pauseLabel = 'Pause',
   pauseDisabled = false,
   leaveFocusOwned
 }: {
   name: string
+  rowKey?: string
+  pauseLabel?: string
   pauseDisabled?: boolean
   leaveFocusOwned?: boolean
 }): React.JSX.Element {
   return (
     <BotPanelRow
-      rowKey={name}
+      rowKey={rowKey}
       icon={null}
       title={name}
       card={{ state: null, facts: [{ text: `${name} runs daily` }] }}
@@ -48,7 +52,7 @@ function Row({
       contextMenu={[{ icon: null, label: `Delete ${name}`, onSelect: vi.fn() }]}
       actions={
         <>
-          <BotRowIconButton label="Pause" disabled={pauseDisabled} onClick={vi.fn()}>
+          <BotRowIconButton label={pauseLabel} disabled={pauseDisabled} onClick={vi.fn()}>
             <Pause />
           </BotRowIconButton>
           <BotRowMoreMenu
@@ -64,12 +68,14 @@ function List({
   rows,
   pendingDelete = null,
   section = true,
-  leaveAction = null
+  leaveAction = null,
+  open = true
 }: {
-  rows: readonly { key: string; name: string }[]
+  rows: readonly { key: string; name: string; pauseLabel?: string }[]
   pendingDelete?: string | null
   section?: boolean
   leaveAction?: (() => boolean) | null
+  open?: boolean
 }): React.JSX.Element {
   return (
     <TooltipProvider>
@@ -79,9 +85,15 @@ function List({
         </button>
         {section ? (
           <BotPanelRowLeaveAction value={leaveAction}>
-            <BotPanelSection title="Automations" fold={{ open: true, onOpenChange: vi.fn() }}>
+            <BotPanelSection title="Automations" fold={{ open, onOpenChange: vi.fn() }}>
               {rows.map((row) => (
-                <Row key={row.key} name={row.name} leaveFocusOwned={row.name === pendingDelete} />
+                <Row
+                  key={row.key}
+                  rowKey={row.key}
+                  name={row.name}
+                  pauseLabel={row.pauseLabel}
+                  leaveFocusOwned={row.name === pendingDelete}
+                />
               ))}
             </BotPanelSection>
           </BotPanelRowLeaveAction>
@@ -206,6 +218,30 @@ it('keeps focus on a row that comes back under a new key', async () => {
   expect(document.activeElement).toBe(title('B'))
 })
 
+it('keeps the same control by its place when the re-keyed row renamed it', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  act(() => screen.getByRole('button', { name: 'Pause B' }).focus())
+  view.rerender(
+    <List
+      rows={[
+        { key: 'A', name: 'A' },
+        { key: 'B-repaired', name: 'B', pauseLabel: 'Resume' },
+        { key: 'C', name: 'C' }
+      ]}
+    />
+  )
+  await act(async () => {})
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Resume B' }))
+})
+
+it('moves focus to the fold header, folded, when the section folds away its focused row', async () => {
+  const view = render(<List rows={rowsOf('A')} />)
+  act(() => title('A').focus())
+  view.rerender(<List rows={[]} open={false} />)
+  await act(async () => {})
+  expect(document.activeElement?.getAttribute('aria-expanded')).toBe('false')
+})
+
 it('moves focus from a focused row action too', async () => {
   const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
   act(() => screen.getByRole('button', { name: 'Pause B' }).focus())
@@ -259,6 +295,10 @@ it('keeps focus on the same control when its row is reordered', async () => {
     screen.getByRole('button', { name: `Pause ${name}` })
   act(() => pauseOf('C').focus())
   view.rerender(<List rows={rowsOf('C', 'A', 'B')} />)
+  // The row's node really moved: C now comes before A.
+  expect(
+    title('C').compareDocumentPosition(title('A')) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
   // A moved node loses focus to the page in a browser; the row takes it back.
   act(() => {
     fireEvent.blur(pauseOf('C'))
@@ -397,7 +437,7 @@ it('puts focus back on the same control of a row that comes back', async () => {
   const moreOf = (name: string): HTMLElement =>
     title(name)
       .closest<HTMLElement>('[data-bot-panel-row]')!
-      .querySelector<HTMLElement>('button[aria-label="More"]')!
+      .querySelector<HTMLElement>('button[data-bot-row-more]')!
   act(() => moreOf('B').focus())
   view.rerender(
     <List
@@ -415,7 +455,7 @@ it('moves focus on when a row leaves while its More menu has focus', async () =>
   const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
   const more = title('B')
     .closest<HTMLElement>('[data-bot-panel-row]')!
-    .querySelector<HTMLElement>('button[aria-label="More"]')!
+    .querySelector<HTMLElement>('button[data-bot-row-more]')!
   act(() => more.focus())
   fireEvent.keyDown(more, { key: 'Enter' })
   const item = await screen.findByRole('menuitem', { name: 'Run B now' })
