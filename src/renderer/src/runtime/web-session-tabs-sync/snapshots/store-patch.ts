@@ -204,7 +204,7 @@ export function applyWebSessionTabsStorePatch(
     }
     const nextTabsByWorktree = patch.unifiedTabsByWorktree ?? state.unifiedTabsByWorktree
     for (const key of new Set(affectedWorkspaces)) {
-      retireRemovedNativeChatTabs(state.unifiedTabsByWorktree, nextTabsByWorktree, key)
+      retireRemovedNativeChatTabs(state.unifiedTabsByWorktree, nextTabsByWorktree, key, state)
     }
     return patch
   }

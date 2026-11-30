@@ -116,7 +116,6 @@ export function duoRailJumpFrames(
     latest: { top: latestTop, left: back.left, size }
   }
 }
-
 function clusterMidX(args: RowArgs, column: ReservedRect | null): number {
   const mark = column === null ? null : statusGlyph(column, args.occlusions)
   if (mark !== null) {

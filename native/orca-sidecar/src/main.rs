@@ -1,4 +1,6 @@
 mod filter;
+#[cfg(target_os = "linux")]
+mod linux_inotify;
 mod protocol;
 mod watcher;
 
