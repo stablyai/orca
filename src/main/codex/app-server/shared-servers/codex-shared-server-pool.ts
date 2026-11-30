@@ -95,8 +95,10 @@ export class CodexSharedServerPool {
     for (const stale of this.unproven) {
       this.stop(stale)
     }
-    const run = this.relaying && keepable ? codexPooledRunOf(options.sessionId) : null
-    const kept = run ? await this.kept.serverFor(options.sessionId, run, spec) : null
+    // A kept run is reattached where it runs even when this launch's tools end with the app (its
+    // thread is open there); only a new server is chosen by keepability.
+    const run = this.relaying ? codexPooledRunOf(options.sessionId) : null
+    const kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
     const server = kept ?? this.liveServer(spec.key) ?? this.startServer(spec)
     this.cancelIdleStop(server)
     if (kept) {
