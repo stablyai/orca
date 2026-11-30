@@ -13,8 +13,8 @@ type DaemonRelayClients = {
 /**
  * Chats on a headless host (`orca serve`, orcad on an SSH host or in WSL) run under the host's
  * terminal daemon too, so they outlive a restart or update of the host. Install it before the chat
- * journal opens: with no route, every kept chat reads as gone. Windows daemons don't relay (no
- * `providerRelay` in their hello), so those hosts keep today's launch.
+ * journal opens: with no route, every kept chat reads as gone, and a Windows desktop's kept agent
+ * would get a second one beside it.
  */
 export function installHostDaemonProviderRelayRoute(host: {
   /** Settles once the daemon provider is installed, or its start failed. */
@@ -23,9 +23,6 @@ export function installHostDaemonProviderRelayRoute(host: {
   settings: () => { readonly nativeChatIdleStopMinutes?: unknown } | null | undefined
   bots: () => readonly Pick<Bot, 'id' | 'folder' | 'hostMcpServers'>[] | null
 }): void {
-  if (process.platform === 'win32') {
-    return
-  }
   // Loaded on first use, so the chat-journal startup that installs this doesn't import the daemon.
   let loaded: DaemonRelayClients | null = null
   let loading: Promise<DaemonRelayClients> | null = null
