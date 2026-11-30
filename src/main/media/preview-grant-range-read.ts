@@ -40,7 +40,8 @@ export async function readPreviewGrantRange(
   if (!found || found.grant.preview.kind !== 'pdf') {
     throw new Error('Preview is no longer available')
   }
-  const { token, grant } = found
+  const { token, grant, revision } = found
+  const expectedRevision = revision ?? grant.minted?.revision
   if ('remote' in grant.target) {
     // A closed window stops its remote chunk reads instead of draining them.
     const lifetime = abortWhenRendererGone(sender)
@@ -54,7 +55,7 @@ export async function readPreviewGrantRange(
       if (error instanceof RemotePreviewPairingChangedError) {
         revokeGrant(token)
       } else if (!lifetime.signal.aborted) {
-        clearMintedPreviewRevision(grant)
+        clearMintedPreviewRevision(grant, expectedRevision)
       }
       throw error
     } finally {
@@ -74,7 +75,7 @@ export async function readPreviewGrantRange(
       await handle.close()
     }
   } catch (error) {
-    clearMintedPreviewRevision(grant)
+    clearMintedPreviewRevision(grant, expectedRevision)
     throw error
   }
 }
