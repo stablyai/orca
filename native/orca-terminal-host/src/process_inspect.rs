@@ -64,11 +64,6 @@ pub fn process_name_for_pid(pid: u32) -> Option<String> {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub fn process_name_for_pid(_pid: u32) -> Option<String> {
-    None
-}
-
 #[cfg(unix)]
 pub fn foreground_process_name(master_fd: Option<RawFd>, fallback_pid: Option<u32>) -> Option<String> {
     if let Some(fd) = master_fd {
