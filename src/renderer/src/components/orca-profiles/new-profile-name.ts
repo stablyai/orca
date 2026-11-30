@@ -1,17 +1,11 @@
-const NEW_PROFILE_NAME_PATTERN = /^New Profile(?: (\d+))?$/
-
-/**
- * No rename action exists yet; a numbered default at least keeps new profiles tellable apart in the
- * switcher, instead of every one reading "New Profile".
- */
-export function nextNewProfileName(existingNames: readonly string[]): string {
+export function nextNewProfileName(existingNames: readonly string[], defaultName: string): string {
+  const prefix = `${defaultName} `
   const highestTaken = existingNames.reduce((highest, name) => {
-    const match = NEW_PROFILE_NAME_PATTERN.exec(name)
-    if (!match) {
-      return highest
+    if (name === defaultName) {
+      return Math.max(highest, 1)
     }
-    return Math.max(highest, match[1] ? Number(match[1]) : 1)
+    const suffix = name.startsWith(prefix) ? name.slice(prefix.length) : ''
+    return /^\d+$/.test(suffix) ? Math.max(highest, Number(suffix)) : highest
   }, 0)
-  const next = highestTaken + 1
-  return next > 1 ? `New Profile ${next}` : 'New Profile'
+  return highestTaken > 0 ? `${prefix}${highestTaken + 1}` : defaultName
 }

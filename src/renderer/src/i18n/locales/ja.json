@@ -1,4 +1,7 @@
 {
+  "orcaProfiles": {
+    "switcher": { "defaultName": "新しいプロフィール" }
+  },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",

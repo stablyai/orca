@@ -1,4 +1,7 @@
 {
+  "orcaProfiles": {
+    "switcher": { "defaultName": "新設定檔" }
+  },
   "agentLaunch": {
     "connectSsh": "連線至此工作區的 SSH 主機，然後再試一次。",
     "sshUnavailable": "此 SSH 主機無法啟動終端工作階段。請在工作區中開啟終端，並在該處啟動代理程式。",

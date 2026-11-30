@@ -1,4 +1,7 @@
 {
+  "orcaProfiles": {
+    "switcher": { "defaultName": "Nouveau profil" }
+  },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
     "sshUnavailable": "Le lancement dans un terminal est indisponible sur cet hôte SSH. Ouvrez un terminal dans l’espace de travail et démarrez-y l’agent.",

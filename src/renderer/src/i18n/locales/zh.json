@@ -1,4 +1,7 @@
 {
+  "orcaProfiles": {
+    "switcher": { "defaultName": "新配置文件" }
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

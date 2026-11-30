@@ -31569,6 +31569,7 @@
     "switcher": {
       "menu": "Profiles",
       "new": "New profile",
+      "defaultName": "New Profile",
       "switching": "Switching…"
     }
   },

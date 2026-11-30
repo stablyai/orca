@@ -100,6 +100,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
           description: err instanceof Error ? err.message : String(err)
         }
       )
+      return null
     } finally {
       set({ orcaProfileCreating: false })
     }
