@@ -63,8 +63,8 @@ it('keeps whole-chunk recognition consistent with the existing authentication wa
 
 it('preserves executor, transient-retry and quota warning classifications', () => {
   expect(
-    complete(['\u26a0 agent executor error: generating and executing: rejected request.'])
-      .ending?.outcome
+    complete(['\u26a0 agent executor error: generating and executing: rejected request.']).ending
+      ?.outcome
   ).toBe('failure')
   const retry = complete(['\n\u26a0 Model produced invalid output.\n'])
   expect(retry.ending?.outcome).toBe('success')
