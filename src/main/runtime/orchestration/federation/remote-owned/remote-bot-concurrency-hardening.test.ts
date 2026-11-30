@@ -1557,4 +1557,140 @@ describe('remote Bot concurrency hardening', () => {
     expect(result).toMatchObject({ injected: false })
     expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(2)
   })
+
+  it('rechecks target authority after remote allowance wait and binds sendAgentTurn to the live process', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'dispatch rechecks target after remote wait',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({
+      id: 'bot-alpha',
+      chatSessionId: BOT_CHAT_SESSION,
+      maxConcurrentWorkers: 2
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_recheck_remote_1',
+      requestKey: 'req_recheck_remote_1',
+      dispatchId: 'ctx_recheck_remote_1',
+      botId: 'bot-alpha',
+      settled: false
+    })
+
+    let liveAuthority = {
+      ptyId: 'pty-old',
+      paneKey: 'pane-1',
+      processIncarnation: 'inc-old',
+      launchTokenHash: null,
+      hostScope: null
+    }
+    let agentRunning = true
+    let onShrink: (() => void) | undefined
+    const callServer = vi.fn<CallServerFn>().mockImplementation(async (_envId, method) => {
+      if (method === 'orchestration.workerList') {
+        onShrink?.()
+        return {
+          workers: [],
+          peerBotConcurrency: { botId: 'bot-alpha', occupiedSlots: 1 }
+        }
+      }
+      return {}
+    })
+    const baseRuntime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+    await syncRemoteBotConcurrencyAllowances(baseRuntime, 'bot-alpha')
+
+    const sendTerminalAgentPrompt = vi.fn(async () => ({}))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.dispatch test double provides only the runtime methods exercised during injected dispatch.
+    const rpcRuntime = {
+      ...baseRuntime,
+      getOrchestrationDispatchAuthority: (handle: string) =>
+        handle === 'term-worker-1' ? liveAuthority : null,
+      getTerminalPaneKey: (handle: string) =>
+        handle === 'term-worker-1' ? liveAuthority.paneKey : null,
+      getNestedWorkerMaxDepth: () => 2,
+      getTerminalOrchestrationCliTarget: () => ({}),
+      getExternalConversationSeam: () => null,
+      isTerminalRunningAgent: async () => agentRunning,
+      sendTerminalAgentPrompt
+    } as unknown as OrcaRuntimeService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext for calling orchestration.dispatch handler directly.
+    const dispatchCtx = {
+      runtime: rpcRuntime,
+      orchestrationCaller: {
+        address: formatOrcaSessionAddress(BOT_CHAT_SESSION),
+        terminalHandle: null,
+        paneKey: null,
+        orcaSessionId: BOT_CHAT_SESSION,
+        sessionId: BOT_CHAT_SESSION,
+        workspaceId: 'ws-test'
+      }
+    } as unknown as RpcContext
+
+    // Case 1: Agent exits while remote allowance shrink is in flight -> dispatch refuses without
+    // creating a Dispatch or writing to the bare shell.
+    const task1 = db.createTask({ runId: run.id, taskTitle: 'exited', spec: 'exited spec' })
+    onShrink = () => {
+      agentRunning = false
+    }
+    await expect(
+      orchestrationDispatchMethod.handler(
+        {
+          task: task1.id,
+          to: 'term-worker-1',
+          from: BOT_CHAT_SESSION,
+          inject: true,
+          devMode: false,
+          returnPreamble: false
+        },
+        dispatchCtx
+      )
+    ).rejects.toMatchObject({ code: 'inject_rejected' })
+    expect(db.getTask(task1.id)?.status).toBe('ready')
+    expect(sendTerminalAgentPrompt).not.toHaveBeenCalled()
+
+    // Re-expand Server B to allowance 2 so the next dispatch awaits a shrink again.
+    onShrink = undefined
+    await syncRemoteBotConcurrencyAllowances(baseRuntime, 'bot-alpha', { force: true })
+
+    // Case 2: Terminal restarts into a new process while remote shrink is in flight -> dispatch
+    // records the fresh incarnation and passes expectedBinding to sendTerminalAgentPrompt.
+    agentRunning = true
+    onShrink = () => {
+      liveAuthority = {
+        ptyId: 'pty-new',
+        paneKey: 'pane-1',
+        processIncarnation: 'inc-new',
+        launchTokenHash: null,
+        hostScope: null
+      }
+    }
+    const task2 = db.createTask({ runId: run.id, taskTitle: 'restarted', spec: 'restarted spec' })
+    const result = await orchestrationDispatchMethod.handler(
+      {
+        task: task2.id,
+        to: 'term-worker-1',
+        from: BOT_CHAT_SESSION,
+        inject: true,
+        devMode: false,
+        returnPreamble: false
+      },
+      dispatchCtx
+    )
+    expect(result).toMatchObject({
+      injected: true,
+      dispatch: { process_incarnation: 'inc-new' }
+    })
+    expect(sendTerminalAgentPrompt).toHaveBeenCalledWith(
+      'term-worker-1',
+      expect.any(String),
+      expect.objectContaining({
+        expectedBinding: { ptyId: 'pty-new', processIncarnation: 'inc-new' }
+      })
+    )
+  })
 })

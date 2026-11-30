@@ -40,8 +40,11 @@ function asRemoteOwnedRuntime(runtime: CoordinatorRuntime): RemoteOwnedRuntime |
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
 
 /** The pane, process and host a Dispatch to `handle` records; the census reads the same. */
-function assigneeAuthority(runtime: CoordinatorRuntime, handle: string) {
-  const dispatchAuthority = runtime.getOrchestrationDispatchAuthority?.(handle)
+function assigneeAuthority(
+  runtime: CoordinatorRuntime,
+  handle: string,
+  dispatchAuthority = runtime.getOrchestrationDispatchAuthority?.(handle)
+) {
   return {
     assigneePaneKey:
       dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey?.(handle) ?? undefined,
@@ -122,11 +125,18 @@ export async function dispatchTaskToWorker(params: {
     ? await prepareLocalBotSlotForDispatch(remoteRuntime, db, resolveBotPolicy)
     : undefined
   let dispatch: ReturnType<typeof db.createDispatchContext>
+  let expectedBinding: { ptyId: string; processIncarnation: string } | undefined
   try {
+    const authority = runtime.getOrchestrationDispatchAuthority?.(targetHandle) ?? null
+    const target = assigneeAuthority(runtime, targetHandle, authority)
+    expectedBinding =
+      authority?.ptyId && target.processIncarnation
+        ? { ptyId: authority.ptyId, processIncarnation: target.processIncarnation }
+        : undefined
     dispatch = db.createDispatchContext({
       taskId: task.id,
       assigneeHandle: targetHandle,
-      ...assigneeAuthority(runtime, targetHandle),
+      ...target,
       // This authenticated host-local loop is a system root, independent of CLI callers.
       creator: { kind: 'system' },
       maxDepth: params.nestedWorkerMaxDepth,
@@ -168,6 +178,7 @@ export async function dispatchTaskToWorker(params: {
       kind: 'terminal',
       runtime,
       handle: targetHandle,
+      ...(expectedBinding ? { expectedBinding } : {}),
       turn: { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
     })
   } catch (err) {

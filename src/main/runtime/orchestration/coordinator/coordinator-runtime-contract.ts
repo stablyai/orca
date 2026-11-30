@@ -39,6 +39,7 @@ export type CoordinatorRuntime = {
   getNestedWorkerMaxDepth?(): number
   // Automatic dispatch must persist the same authenticated pane/process authority as manual dispatch.
   getOrchestrationDispatchAuthority?(handle: string): {
+    ptyId?: string | null
     paneKey: string | null
     processIncarnation: string | null
     launchTokenHash: string | null
