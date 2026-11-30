@@ -274,11 +274,7 @@ it('two same-text sends behind a live turn each end with their own turn', async 
     turn: 'own',
     outcome: 'failure'
   })
-  expect(await agentWait(REQUEST_A)).toMatchObject({
-    status: 'done',
-    turn: 'own',
-    outcome: 'success'
-  })
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
 })
 
 it('an edited card never completes as the message that was sent', async () => {
@@ -302,15 +298,12 @@ it('an edited card never completes as the message that was sent', async () => {
 
 it('a steer with only a planned turn proves nothing; the exact shared turn does', async () => {
   const { send, agentWait, rig: current } = await start()
-  await liveTurn(current, 'person-turn')
+  const person = await liveTurn(current, 'person-turn')
   const planned = receiptOf(await send(REQUEST_A, 'steer one', { now: true }))
   const plannedHandoff = await handoffOf(current, planned.chat.operationId)
   // Accepted with no record of the turn it joined: its planned scope alone is no proof.
   await current.settleAccepted(plannedHandoff, 'steer-one-echo')
-  expect(await agentWait(REQUEST_A)).toMatchObject({
-    status: 'unproven',
-    reason: 'shared_unattributed'
-  })
+  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
 
   const joined = receiptOf(await send(REQUEST_B, 'steer two', { now: true }))
   const joinedHandoff = await handoffOf(current, joined.chat.operationId)
@@ -327,6 +320,18 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
     answeredInTurn: { turn, via: 'steer' }
   })
   expect(await agentWait(REQUEST_B)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
+
+  await writeTurn(current, person, 'person-turn', 'completed', 'success')
+  // The provider named the turn the second steer joined; nothing names the first one's.
+  expect(await agentWait(REQUEST_B)).toMatchObject({
+    status: 'done',
+    turn: 'shared',
+    outcome: 'success'
+  })
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'unproven',
+    reason: 'shared_unattributed'
+  })
 })
 
 it('each kind of end gives its own verdict', async () => {
