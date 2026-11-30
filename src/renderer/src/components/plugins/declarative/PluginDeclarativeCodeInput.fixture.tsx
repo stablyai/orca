@@ -31,13 +31,15 @@ export const marked = defineFixture({
   render: () => (
     <PluginDeclarativeCodeInput
       props={{
-        label: 'Filter',
-        language: 'javascript',
+        label: 'Where',
+        language: 'sql',
+        quotes: "'",
+        wordChars: '_',
         invalid: true,
-        defaultValue: '{\n  status: shipped\n  total: 1\n}',
+        defaultValue: "status = 'shipped'\nAND total >\nOR region = 'EU'",
         rows: 3,
         maxRows: 8,
-        diagnostics: [{ from: 22, to: 27, message: "Expected ',' or '}'" }]
+        diagnostics: [{ from: 31, to: 33, message: "Expected a value after '>'" }]
       }}
       emit={emit}
     />

@@ -553,6 +553,7 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     "disabled",
     "completions",
     "quotes",
+    "wordChars",
     "diagnostics",
     "onChange",
     "onSubmit"

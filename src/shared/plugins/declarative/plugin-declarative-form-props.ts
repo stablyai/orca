@@ -133,6 +133,9 @@ const codeInputProps = lazyZodSchema(() =>
       /** Characters that open and close a string; typing inside one offers no completions.
        *  Ctrl+Space still does. */
       quotes: z.string().min(1).max(8).optional(),
+      /** Characters besides letters, combining marks and digits that belong to the word being
+       *  completed; replaces the default `_$.`. */
+      wordChars: z.string().max(16).optional(),
       /** Ranges of `value` drawn underlined; dropped while the text on screen is newer. */
       diagnostics: z
         .array(

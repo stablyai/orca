@@ -4,6 +4,7 @@ import {
   completionWordAt,
   fitMaxLength,
   insideString,
+  isCompletionWordChar,
   matchCompletions,
   normalizeDiagnosticOffsets,
   normalizeLineBreaks
@@ -26,6 +27,28 @@ describe('completionWordAt', () => {
   it('keeps combining marks in the word', () => {
     expect(completionWordAt('cafe\u0301na', 7)).toEqual({ from: 0, word: 'cafe\u0301na' })
     expect(completionWordAt('{ a.e\u0301$g', 8)).toEqual({ from: 2, word: 'a.e\u0301$g' })
+  })
+
+  it('takes the word characters a plugin gives instead of `_$.`', () => {
+    expect(completionWordAt('{ max-wi', 8, '-_')).toEqual({ from: 2, word: 'max-wi' })
+    expect(completionWordAt('git --fo', 8, '-')).toEqual({ from: 4, word: '--fo' })
+    // Without `.`, a dot ends the word, so `obj.` offers members rather than filtering on `obj.`.
+    expect(completionWordAt('obj.', 4, '_')).toEqual({ from: 4, word: '' })
+    expect(completionWordAt('obj.na', 6, '_')).toEqual({ from: 4, word: 'na' })
+    expect(completionWordAt('a $g', 4, '')).toEqual({ from: 3, word: 'g' })
+    expect(completionWordAt('@Inj', 4, '@')).toEqual({ from: 0, word: '@Inj' })
+  })
+})
+
+describe('isCompletionWordChar', () => {
+  it('counts letters, marks and digits always, and `_$.` only by default', () => {
+    expect(['a', '\u0301', '7', '_', '$', '.'].every((c) => isCompletionWordChar(c))).toBe(true)
+    expect(isCompletionWordChar('-')).toBe(false)
+    expect(isCompletionWordChar('-', '-')).toBe(true)
+    expect(isCompletionWordChar('.', '-')).toBe(false)
+    expect(isCompletionWordChar('a', '')).toBe(true)
+    // Compared by code point: half of a pair given in `wordChars` is not a word character.
+    expect(isCompletionWordChar('\udc00', '\u{10400}')).toBe(false)
   })
 })
 

@@ -4,13 +4,19 @@ type CodeInputProps = PluginDeclarativeProps<'CodeInput'>
 export type PluginCodeInputCompletion = NonNullable<CodeInputProps['completions']>[number]
 export type PluginCodeInputDiagnostic = NonNullable<CodeInputProps['diagnostics']>[number]
 
-// `$` and `.` belong to the word so operators (`$gt`) and dotted paths (`a.b`) complete whole;
-// combining marks (`\p{M}`) keep a decomposed letter such as `e\u0301` in its word.
-const WORD_CHAR = /[\p{L}\p{M}\p{N}_$.]/u
+// By default `$` and `.` belong to the word so operators (`$gt`) and dotted paths (`a.b`) complete
+// whole; a plugin's `wordChars` replaces that set. Combining marks (`\p{M}`) keep a decomposed letter
+// such as `e\u0301` in its word.
+export const DEFAULT_COMPLETION_WORD_CHARS = '_$.'
+const LETTER_OR_DIGIT = /^[\p{L}\p{M}\p{N}]$/u
 const MAX_SHOWN = 50
 
-export function isCompletionWordChar(character: string): boolean {
-  return WORD_CHAR.test(character)
+/** Whether one code point is part of a word: a letter, combining mark or digit, or in `wordChars`. */
+export function isCompletionWordChar(
+  character: string,
+  wordChars: string = DEFAULT_COMPLETION_WORD_CHARS
+): boolean {
+  return LETTER_OR_DIGIT.test(character) || [...wordChars].includes(character)
 }
 
 /** `\r\n` and lone `\r` as `\n`, as a textarea reports its value and its selection offsets. */
@@ -64,7 +70,11 @@ export function fitMaxLength(text: string, room: number): string {
  * The word that ends at `cursor`, which a completion replaces. It steps back by whole code points
  * so a letter outside the BMP stays in the word; `from` is in UTF-16 units, like the selection.
  */
-export function completionWordAt(text: string, cursor: number): { from: number; word: string } {
+export function completionWordAt(
+  text: string,
+  cursor: number,
+  wordChars: string = DEFAULT_COMPLETION_WORD_CHARS
+): { from: number; word: string } {
   let from = cursor
   while (from > 0) {
     const pair =
@@ -72,7 +82,7 @@ export function completionWordAt(text: string, cursor: number): { from: number; 
       isLowSurrogate(text.charCodeAt(from - 1)) &&
       isHighSurrogate(text.charCodeAt(from - 2))
     const width = pair ? 2 : 1
-    if (!isCompletionWordChar(text.slice(from - width, from))) {
+    if (!isCompletionWordChar(text.slice(from - width, from), wordChars)) {
       break
     }
     from -= width

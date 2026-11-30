@@ -168,6 +168,12 @@ declare module 'orca' {
      * offers them.
      */
     quotes?: string
+    /**
+     * Characters besides letters, combining marks and digits that belong to the word being
+     * completed (up to 16). Replaces the default `_$.`: `'-_'` completes CSS properties such as
+     * `max-width` whole, `'_'` makes `.` end a word so `obj.` offers members.
+     */
+    wordChars?: string
     diagnostics?: Diagnostic[]
     onChange?: (value: string) => void
     onSubmit?: (value: string) => void

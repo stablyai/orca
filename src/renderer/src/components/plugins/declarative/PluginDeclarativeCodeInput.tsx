@@ -101,7 +101,7 @@ export function PluginDeclarativeCodeInput({
   }, [caret, value])
 
   const openAt = (text: string, cursor: number, explicit: boolean): void => {
-    const word = completionWordAt(text, cursor)
+    const word = completionWordAt(text, cursor, props.wordChars)
     if (!explicit && (!word.word || insideString(text, cursor, props.quotes))) {
       setMenu(null)
       return
@@ -225,7 +225,8 @@ export function PluginDeclarativeCodeInput({
     }
     const input = event.nativeEvent instanceof InputEvent ? event.nativeEvent : null
     const typed =
-      input?.inputType === 'insertText' && [...(input.data ?? '')].every(isCompletionWordChar)
+      input?.inputType === 'insertText' &&
+      [...(input.data ?? '')].every((character) => isCompletionWordChar(character, props.wordChars))
     if (typed || (menu && input?.inputType.startsWith('delete'))) {
       openAt(element.value, element.selectionStart, false)
     } else {

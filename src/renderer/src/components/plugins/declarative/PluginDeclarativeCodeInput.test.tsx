@@ -273,3 +273,13 @@ it('does not bring back suggestions when the guest restores the text they opened
   expect(textarea.value).toBe('na')
   expect(emit).toHaveBeenCalledWith('submit', ['na'])
 })
+
+it('keeps suggesting across the word characters the plugin gives', () => {
+  const completions = [{ label: 'max-width' }, { label: 'width' }]
+  const { textarea } = field({ ...base, completions, wordChars: '-_' })
+  textarea.focus()
+  fireEvent.input(textarea, { target: { value: 'max-' }, inputType: 'insertText', data: '-' })
+  expect(screen.queryAllByRole('option').map((option) => option.textContent)).toEqual(['max-width'])
+  fireEvent.keyDown(textarea, { key: 'Tab' })
+  expect(textarea.value).toBe('max-width')
+})
