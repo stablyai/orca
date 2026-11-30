@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
@@ -38,29 +38,13 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       ),
     [indexJournal, controller.journalItems, controller.submissions, turn.operationIds]
   )
-  const {
-    readCurrent,
-    hasOlder,
-    loadingOlder,
-    olderHistoryGeneration,
-    oldestHistorySequence,
-    loadOlder
-  } = controller
-  const lastAutomaticPage = useRef<{
-    loadOlder: typeof loadOlder
-    generation: number
-    sequence: number
-  } | null>(null)
+  const { readCurrent, hasOlder, loadingOlder, loadOlder, stoppedOlderPage } = controller
   useEffect(() => {
-    const previous = lastAutomaticPage.current
     if (
       readCurrent &&
       hasOlder &&
       !loadingOlder &&
-      oldestHistorySequence !== undefined &&
-      (previous?.loadOlder !== loadOlder ||
-        previous.generation !== olderHistoryGeneration ||
-        previous.sequence !== oldestHistorySequence) &&
+      !stoppedOlderPage &&
       // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
       turn.operationIds.some(
         (id) =>
@@ -71,20 +55,13 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
           )
       )
     ) {
-      // A failed or unchanged page leaves this cursor in place. Explicit jumps can still retry it.
-      lastAutomaticPage.current = {
-        loadOlder,
-        generation: olderHistoryGeneration,
-        sequence: oldestHistorySequence
-      }
       void loadOlder()
     }
   }, [
     readCurrent,
     hasOlder,
     loadingOlder,
-    olderHistoryGeneration,
-    oldestHistorySequence,
+    stoppedOlderPage,
     loadOlder,
     turn.operationIds,
     groupTurnItems,

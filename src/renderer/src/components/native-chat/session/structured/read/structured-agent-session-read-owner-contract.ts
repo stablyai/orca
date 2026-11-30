@@ -1,5 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionHistoryPage } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
@@ -9,6 +10,8 @@ export type StructuredAgentSessionReadSnapshot = {
   loadingOlder: boolean
   /** Bumped whenever older-page reads are invalidated (open, snapshot, reset, dispose). */
   olderHistoryGeneration: number
+  /** The last attempt that did not advance history, including its actual re-anchored cursor. */
+  stoppedOlderPage?: { cursor: AgentJournalCursor | null; generation: number }
   initialHistoryAutoLoad: boolean
   providerSession?: AgentProviderSessionMetadata
   /** False from lost contact/read stop until state catches up to the host’s present. */

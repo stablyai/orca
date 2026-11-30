@@ -127,10 +127,9 @@ export function useBotGroupReplyJump({
   visible: boolean
 }) {
   const [missingReply, setMissingReply] = useState(false)
-  const [stoppedPageReveal, setStoppedPageReveal] = useState<BotGroupReplyReveal | null>(null)
-  const observedPage = useRef<{
+  const pagingReveal = useRef<{
     reveal: BotGroupReplyReveal
-    promise: ReturnType<BotGroupSession['loadOlder']>
+    previousStop: BotGroupSession['stoppedOlderPage']
   } | null>(null)
   const { data, readForReveal, earlierSequence, loadEarlierPage } = transcript
   const { contentRef, revealRow } = follow
@@ -226,7 +225,6 @@ export function useBotGroupReplyJump({
         flashRevealedRow(row)
         finish(false)
       } else if (
-        stoppedPageReveal === replyReveal ||
         targetTurn.revoked ||
         targetTurn.frozenItems ||
         targetSession?.status === 'error' ||
@@ -234,22 +232,18 @@ export function useBotGroupReplyJump({
       ) {
         finish(true)
       } else if (targetSession?.readCurrent && targetSession.hasOlder) {
-        const promise = targetSession.loadOlder()
-        if (
-          observedPage.current?.reveal === replyReveal &&
-          observedPage.current.promise === promise
-        ) {
+        const stoppedPage = targetSession.stoppedOlderPage
+        if (pagingReveal.current?.reveal !== replyReveal) {
+          pagingReveal.current = { reveal: replyReveal, previousStop: stoppedPage }
+        }
+        if (targetSession.loadingOlder) {
           return
         }
-        observedPage.current = { reveal: replyReveal, promise }
-        void promise.then((result) => {
-          if (
-            pending.get(tabId) === replyReveal &&
-            (result === 'failed' || result === 'unchanged' || result === 'exhausted')
-          ) {
-            setStoppedPageReveal(replyReveal)
-          }
-        })
+        if (stoppedPage && pagingReveal.current.previousStop !== stoppedPage) {
+          finish(true)
+        } else {
+          void targetSession.loadOlder()
+        }
       }
     })
     return () => cancelAnimationFrame(frame)
@@ -264,7 +258,6 @@ export function useBotGroupReplyJump({
     replyReveal,
     revealRow,
     selectedReply,
-    stoppedPageReveal,
     targetMail,
     tabId,
     targetSession,
