@@ -466,6 +466,33 @@ describe('a worker waiting on its own background task', () => {
       expect(workerMail()).toEqual([])
     })
 
+    it('clears the pending fallback when a short self-wake publishes only its newer done turn', () => {
+      const orca = endWait('antigravity')
+      expect(orca.hasPendingFallback(CHAT_PANE)).toBe(true)
+
+      // The agent woke and finished quickly, so only a newer done row is observed without working.
+      row = {
+        ...chatRow('done', 'antigravity'),
+        mainAgent: { state: 'done', outcome: 'success', stateStartedAt: TURN_END + 500 }
+      }
+      orca.observe({
+        kind: 'observed',
+        paneKey: CHAT_PANE,
+        workspace: null,
+        phase: 'done',
+        at: 3
+      })
+
+      expect(orca.hasPendingFallback(CHAT_PANE)).toBe(false)
+      expect(
+        chatWaitsOnBackground({ getStatusSnapshotForPane: () => (row ? [row] : []) }, SESSION, (p) =>
+          orca.hasPendingFallback(p)
+        )
+      ).toBe(false)
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
+      expect(workerMail()).toEqual([])
+    })
+
     it('falls back to waking a self-waking chat worker once if its own wake never starts', () => {
       endWait('antigravity')
       expect(workerMail()).toEqual([])

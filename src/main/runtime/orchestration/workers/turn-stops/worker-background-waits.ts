@@ -52,20 +52,37 @@ export class WorkerBackgroundWaits {
   /** What each waiting pane's background tasks run, for the wake that names them. */
   private readonly waitCommands = new Map<string, string[]>()
   /** Panes waiting on a self-waking agent's own wake before Orca falls back to waking it. */
-  private readonly pendingFallbackWakes = new Map<string, { cancel: () => void }>()
+  private readonly pendingFallbackWakes = new Map<string, { since: number; cancel: () => void }>()
 
   constructor(private readonly deps: WorkerBackgroundWaitsDeps) {}
 
-  /** True while `paneKey` is inside its bounded self-wake fallback window. */
+  /** True while `paneKey` is still idle on the exact turn end whose fallback wake is pending. */
   hasPendingFallback(paneKey: string): boolean {
-    return this.pendingFallbackWakes.has(paneKey)
+    const pending = this.pendingFallbackWakes.get(paneKey)
+    if (!pending) {
+      return false
+    }
+    const row = this.deps.readHookRow(paneKey)
+    if (!row?.structuredHost || !heldTurnFinished(row, pending.since)) {
+      this.cancelFallbackWake(paneKey)
+      return false
+    }
+    return true
   }
 
   observe(change: AgentPaneChange): void {
     // A held turn's row is always working: a resting pane reads nothing unless it was waiting.
     const phase = change.kind === 'moved' ? change.to : change.phase
-    if (phase !== 'done') {
-      this.cancelFallbackWake(change.paneKey)
+    const pendingFallback = this.pendingFallbackWakes.get(change.paneKey)
+    if (pendingFallback) {
+      if (phase !== 'done') {
+        this.cancelFallbackWake(change.paneKey)
+      } else {
+        const row = this.deps.readHookRow(change.paneKey)
+        if (!row?.structuredHost || !heldTurnFinished(row, pendingFallback.since)) {
+          this.cancelFallbackWake(change.paneKey)
+        }
+      }
     }
     if (phase !== 'working' && !this.waitingSince.has(change.paneKey)) {
       return
@@ -301,7 +318,7 @@ export class WorkerBackgroundWaits {
       this.pendingFallbackWakes.delete(paneKey)
       this.fallbackWakeChat(paneKey, wait)
     }, SELF_WAKE_FALLBACK_MS)
-    this.pendingFallbackWakes.set(paneKey, timer)
+    this.pendingFallbackWakes.set(paneKey, { since: wait.since, cancel: timer.cancel })
   }
 
   private fallbackWakeChat(
