@@ -12,9 +12,21 @@ import { PluginGitSelfUpdater } from './plugin-git-self-update'
 import { matchesGitUpdateSource } from './plugin-git-update-source'
 import { resolvePluginGitSource } from './plugin-git-ref-resolution'
 import { checkoutPluginGitSource } from './plugin-git-repository'
+import { stageGitUpdateCandidate } from './plugin-git-update-candidate'
+import type * as GitUpdateCandidateModule from './plugin-git-update-candidate'
+import { readPreviewAccessGrowth } from '../catalog/plugin-update-approval'
+import type * as UpdateApprovalModule from '../catalog/plugin-update-approval'
 
 vi.mock('./plugin-git-ref-resolution', { spy: true })
 vi.mock('./plugin-git-repository', { spy: true })
+vi.mock('./plugin-git-update-candidate', async (importOriginal) => {
+  const actual = await importOriginal<typeof GitUpdateCandidateModule>()
+  return { ...actual, stageGitUpdateCandidate: vi.fn(actual.stageGitUpdateCandidate) }
+})
+vi.mock('../catalog/plugin-update-approval', async (importOriginal) => {
+  const actual = await importOriginal<typeof UpdateApprovalModule>()
+  return { ...actual, readPreviewAccessGrowth: vi.fn(actual.readPreviewAccessGrowth) }
+})
 
 const GIT_SOURCE = {
   kind: 'git' as const,
@@ -307,6 +319,164 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
     })
     expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.version).toBe('3.2.0')
     expect(plugins.findApprovedPlugin('samples.demo')).toBeNull()
+  } finally {
+    await service?.dispose()
+    vi.restoreAllMocks()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('keeps Git update results, reviews and tickets tied to the install and ticket they came from', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-plugin-update-races-'))
+  const realNow = Date.now.bind(Date)
+  let elapsed = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + elapsed)
+  let service: PluginService | undefined
+  try {
+    const pluginsDir = join(root, 'plugins')
+    const stagingDir = join(root, 'candidate')
+    await mkdir(stagingDir)
+    const consents: Record<string, string> = {}
+    let commit = 1
+    const installDirectly = async (version: string) => {
+      await writePluginVersion(stagingDir, version)
+      const result = await installStagedPluginTree({
+        pluginsDir,
+        stagingDir,
+        hostVersion: '1.4.281',
+        source: { ...GIT_SOURCE, ref: 'v1.0.0', refKind: 'tag' },
+        resolvedCommit: String(commit++).repeat(40),
+        identity: { publisher: 'samples' }
+      })
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+      consents['samples.demo'] = result.consentFingerprint
+      await service?.refresh()
+    }
+    await installDirectly('1.0.0')
+    const plugins = (service = new PluginService({
+      userDataPath: root,
+      hostVersion: '1.4.281',
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => consents,
+      getDevPluginPaths: () => []
+    }))
+    await plugins.refresh()
+    const updater = new PluginGitSelfUpdater({
+      service: plugins,
+      isCurrentWindow: (id) => id === 1,
+      approve: async (_key, fingerprint) => {
+        consents['samples.demo'] = fingerprint
+      }
+    })
+    let head = '1'.repeat(40)
+    let version = '1.0.0'
+    let duringResolve: (() => Promise<void>) | undefined
+    vi.mocked(resolvePluginGitSource).mockImplementation(async ({ url }) => {
+      const replace = duringResolve
+      duringResolve = undefined
+      await replace?.()
+      return { ok: true, kind: 'latest-tag', url, ref: `v${version}`, commit: head }
+    })
+    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ ref, destination }) => {
+      await writePluginVersion(destination, version, true)
+      return ref
+    })
+    const reviews: PluginGitUpdateReview[] = []
+    const review = (payload: PluginGitUpdateReview): void => {
+      reviews.push(payload)
+    }
+
+    // Replaced by Settings while Git runs: no answer about the replaced version.
+    duringResolve = () => installDirectly('1.5.0')
+    expect(await updater.check('samples.demo', 1)).toEqual({ status: 'busy' })
+    head = String(commit - 1).repeat(40)
+    expect(await updater.check('samples.demo', 1)).toEqual({
+      status: 'up-to-date',
+      currentVersion: '1.5.0'
+    })
+
+    // A held review whose predecessor was replaced does not block the replacement's update.
+    head = '7'.repeat(40)
+    version = '2.0.0'
+    const first = await updater.check('samples.demo', 1)
+    if (first.status !== 'available') {
+      throw new Error(`expected an update, got ${first.status}`)
+    }
+    expect(await updater.request('samples.demo', 1, first.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    await installDirectly('1.6.0')
+    const fresh = await updater.check('samples.demo', 1)
+    if (fresh.status !== 'available') {
+      throw new Error(`expected an update, got ${fresh.status}`)
+    }
+    expect(await updater.request('samples.demo', 1, fresh.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    expect(reviews).toHaveLength(2)
+    expect(await updater.decide(1, reviews[0]!.reviewId, true)).toEqual({ status: 'changed' })
+
+    // Deciding an expired review leaves the ticket a later check issued.
+    elapsed += 11 * 60_000
+    const later = await updater.check('samples.demo', 1)
+    if (later.status !== 'available') {
+      throw new Error(`expected an update, got ${later.status}`)
+    }
+    expect(await updater.decide(1, reviews[1]!.reviewId, true)).toEqual({ status: 'changed' })
+    expect(await updater.request('samples.demo', 1, later.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    expect(await updater.decide(1, reviews[2]!.reviewId, false)).toEqual({ status: 'cancelled' })
+
+    // A ticket that expires while the review is prepared opens no review.
+    const expiring = await updater.check('samples.demo', 1)
+    if (expiring.status !== 'available') {
+      throw new Error(`expected an update, got ${expiring.status}`)
+    }
+    const readGrowth = vi.mocked(readPreviewAccessGrowth).getMockImplementation()!
+    vi.mocked(readPreviewAccessGrowth).mockImplementationOnce(async (...args) => {
+      elapsed += 11 * 60_000
+      return readGrowth(...args)
+    })
+    expect(await updater.request('samples.demo', 1, expiring.candidateId, review)).toEqual({
+      status: 'changed'
+    })
+    expect(reviews).toHaveLength(3)
+
+    // A cleanup failure after publishing does not turn the update into an error.
+    const stageActual = vi.mocked(stageGitUpdateCandidate).getMockImplementation()!
+    const failingCleanup: typeof stageActual = async (...args) => {
+      const staged = await stageActual(...args)
+      return (
+        staged && {
+          ...staged,
+          dispose: async () => {
+            await staged.dispose()
+            throw new Error('EBUSY: staging directory in use')
+          }
+        }
+      )
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.mocked(stageGitUpdateCandidate).mockImplementationOnce(failingCleanup)
+    const final = await updater.check('samples.demo', 1)
+    if (final.status !== 'available') {
+      throw new Error(`expected an update, got ${final.status}`)
+    }
+    vi.mocked(stageGitUpdateCandidate).mockImplementationOnce(failingCleanup)
+    expect(await updater.request('samples.demo', 1, final.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    vi.mocked(stageGitUpdateCandidate).mockImplementationOnce(failingCleanup)
+    expect(await updater.decide(1, reviews.at(-1)!.reviewId, true)).toEqual({
+      status: 'updated',
+      version: '2.0.0'
+    })
+    expect(warn).toHaveBeenCalled()
+    expect(plugins.findApprovedPlugin('samples.demo')?.manifest.version).toBe('2.0.0')
   } finally {
     await service?.dispose()
     vi.restoreAllMocks()
