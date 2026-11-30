@@ -117,6 +117,7 @@ export function useNativeChatPaneLifetimeOpen(): () => boolean {
         mounted.current = false
       }
     }
+    return undefined
   }, [owner])
   return useCallback(() => (owner ? !owner.closed : mounted.current), [owner])
 }
