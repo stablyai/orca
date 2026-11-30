@@ -112,6 +112,30 @@ describe('chatTreeStopWorkspaces', () => {
 })
 
 describe('buildBotSidebarTree stops', () => {
+  it('says the stop on the row that holds it, though its workspace lists under another chat', () => {
+    // An agent handed over to Home runs in a workspace the map still puts under an older chat.
+    const home = chat('home', {
+      origin: 'home',
+      lastActiveAt: 5,
+      running: [worker('handed', 'running', 'w-shared')],
+      runningTotal: 1
+    })
+    const old = chat('old', { tab: true, lastActiveAt: 3, finishedTotal: 1 })
+    const tree = buildBotSidebarTree({
+      chats: [home, old],
+      workspaces: [{ id: 'w-shared' }],
+      workspaceChats: { 'w-shared': 'old' },
+      foldOf: () => undefined,
+      stepsOf: () => 0,
+      activeLineId: null,
+      stoppedWorkspaces: new Set(['w-shared'])
+    })
+    expect(tree.chats.map((view) => [view.chat.chatId, view.trailing])).toEqual([
+      ['home', { kind: 'summary', counts: { waiting: 0, stopped: 1, running: 0 } }],
+      ['old', { kind: 'time', at: 3 }]
+    ])
+  })
+
   it("counts a folded chat's stopped workers as its open row does; an open one shows its time", () => {
     const home = chat('home', {
       origin: 'home',

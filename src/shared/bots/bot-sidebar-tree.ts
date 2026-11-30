@@ -98,7 +98,7 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
       chat,
       foldable,
       open,
-      trailing: chatTrailing(chat, foldable && !open, stops),
+      trailing: chatTrailing(chat, foldable, open, stops),
       lines: workspaces.filter(
         (line, index) => index < page.shown || line.id === input.activeLineId
       ),
@@ -122,16 +122,23 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   }
 }
 
-/** Folded: what waits, is stopped or runs, else when it last moved. A replying chat's spinner says enough. */
+/** Folded: what waits, is stopped or runs, else when it last moved; so too a row with no workspace
+ *  of its own that holds a stop (a handed-over worker in another chat's workspace). A replying
+ *  chat's spinner says enough. */
 function chatTrailing(
   chat: BotChatTreeChat,
-  folded: boolean,
+  foldable: boolean,
+  open: boolean,
   stops: ChatTreeStops
 ): BotSidebarChatTrailing | null {
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
-  if (folded) {
-    const counts = chatFoldCounts(chat, stops)
-    return counts ? { kind: 'summary', counts } : time
+  const counts = open ? null : chatFoldCounts(chat, stops)
+  // A row with no workspace of its own keeps its time unless it holds a stop.
+  if (counts && (foldable || counts.stopped > 0)) {
+    return { kind: 'summary', counts }
+  }
+  if (foldable && !open) {
+    return time
   }
   return chat.live === 'replying' ? null : time
 }
