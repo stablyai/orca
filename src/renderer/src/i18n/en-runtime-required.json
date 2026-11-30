@@ -30,7 +30,35 @@
       }
     }
   },
-  "agentCliUpdate": {},
+  "agentCliUpdate": {
+    "antigravityProduct": "Antigravity CLI",
+    "auggieProduct": "Auggie",
+    "claudeProduct": "Claude Code",
+    "codebuddyProduct": "CodeBuddy Code",
+    "codexProduct": "Codex CLI",
+    "copilotProduct": "GitHub Copilot CLI",
+    "copilotShortProduct": "Copilot CLI",
+    "cursorProduct": "Cursor CLI",
+    "devinProduct": "Devin CLI",
+    "gooseProduct": "Goose CLI",
+    "grokProduct": "Grok Build",
+    "hermesProduct": "Hermes Agent",
+    "kiloProduct": "Kilo CLI",
+    "kimiProduct": "Kimi Code",
+    "mimoCodeProduct": "MiMo Code",
+    "ompProduct": "OMP",
+    "opencode2Product": "OpenCode 2",
+    "opencodeProduct": "OpenCode",
+    "qwenCodeProduct": "Qwen Code",
+    "statusCount_one": "{{count}} CLI update",
+    "statusCount_other": "{{count}} CLI updates",
+    "toastDone_one": "{{count}} CLI updated",
+    "toastDone_other": "{{count}} CLIs updated",
+    "toastFailedCount_one": "{{count}} update failed",
+    "toastFailedCount_other": "{{count}} updates failed",
+    "toastUpdating_one": "Updating {{current}} of {{count}} CLI",
+    "toastUpdating_other": "Updating {{current}} of {{count}} CLIs"
+  },
   "agentLaunch": {
     "opencode": {
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
