@@ -4,6 +4,7 @@ import {
   collapseSameFileDefinitions,
   isLspRange,
   type LspLocation,
+  type LspPosition,
   toHoverContents,
   toLspLocations,
   toLspPosition,
@@ -16,6 +17,11 @@ import { createTypeScriptWorkerFallback } from './lsp-typescript-worker-fallback
 
 const readFile = (filePath: string) => window.api.fs.readFile({ filePath })
 
+type LocationRequestParams = {
+  position: LspPosition
+  context?: { includeDeclaration: boolean }
+}
+
 export function registerLspNavigationProviders(
   monaco: typeof Monaco,
   sync: LspDocumentSync
@@ -26,7 +32,7 @@ export function registerLspNavigationProviders(
   const locationsFor = async (
     model: Monaco.editor.ITextModel,
     method: string,
-    extra: object,
+    extra: LocationRequestParams,
     fallback: () => Promise<Monaco.languages.Location[] | null>,
     narrow: (locations: LspLocation[]) => LspLocation[] = (locations) => locations
   ) => {
