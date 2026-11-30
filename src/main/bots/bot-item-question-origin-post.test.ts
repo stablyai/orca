@@ -13,6 +13,7 @@ const bot = { id: 'b1', paused: false, notifications: { needsPermission: true } 
 const threadLink: Link = {
   source: 'slack',
   externalId: 'T1:C9:1792.9:U5',
+  sessionId: 'chat-1',
   paneKey: 'pane-1',
   bot: { kind: 'bot', botId: 'b1' }
 }
@@ -27,7 +28,11 @@ const item = {
   }
 }
 const record = { uid: 'u1', chatId: 'chat-1', ownerBotId: 'b1', questionEvent: 6 }
-const asked = (id: number) => [{ id, kind: 'status', data: { to: 'needs_you' } }]
+// The bot's write: its question comment, then the move to Needs you.
+const asked = (comment: number) => [
+  { id: comment, kind: 'commented', data: {} },
+  { id: comment + 1, kind: 'status', data: { to: 'needs_you' } }
+]
 
 function harness(link: Link) {
   const fake = new FakeConnectorCloud()
@@ -39,8 +44,10 @@ function harness(link: Link) {
       item: { status: 'needs_you', questionEvent: record.questionEvent },
       startedIn: null
     }),
+    stillLinked: () => true,
     runningTurn: () => null,
-    reply: (body) => postConnectorReply(transport, body, new AbortController().signal, () => 0.5),
+    reply: (body, proceed) =>
+      postConnectorReply(transport, body, new AbortController().signal, () => 0.5, proceed),
     signedOut: () => false,
     note: async (_bot, _chat, _id, text) => notes.push(text),
     now: () => 1_800_000_000_000
@@ -51,8 +58,8 @@ function harness(link: Link) {
 describe('postBotItemQuestionToOrigin', () => {
   it('posts one line per ask in the item thread, with only its question lines', async () => {
     const { fake, deps, notes } = harness(threadLink)
-    await postBotItemQuestionToOrigin(deps, bot, item, record, asked(7))
-    await postBotItemQuestionToOrigin(deps, bot, item, record, asked(7))
+    await postBotItemQuestionToOrigin(deps, bot, item, record, asked(6))
+    await postBotItemQuestionToOrigin(deps, bot, item, record, asked(6))
     expect(fake.replies.size).toBe(1)
     expect([...fake.replies.values()]).toEqual([
       expect.objectContaining({
@@ -72,9 +79,16 @@ describe('postBotItemQuestionToOrigin', () => {
     ]
     for (const link of links) {
       const { fake, deps, notes } = harness(link)
-      await postBotItemQuestionToOrigin(deps, bot, item, record, asked(7))
+      await postBotItemQuestionToOrigin(deps, bot, item, record, asked(6))
       expect(fake.requests).toEqual([])
       expect(notes).toEqual([])
     }
+  })
+
+  it('never posts a question another write made, such as the owner moving it with a note', async () => {
+    const { fake, deps, notes } = harness(threadLink)
+    await postBotItemQuestionToOrigin(deps, bot, item, record, asked(3))
+    expect(fake.requests).toEqual([])
+    expect(notes).toEqual([])
   })
 })
