@@ -1,4 +1,5 @@
 import { Editor, type EditorOptions } from '@tiptap/core'
+import { EditorState } from '@tiptap/pm/state'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import {
@@ -6,6 +7,9 @@ import {
   isNativeChatEditDraft
 } from '../../drafts/native-chat-composer-draft-memory'
 import { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
+import { mountedEditorView } from './native-chat-mounted-editor-view'
+
+const MAIN_COMPOSER_SLOT_KEY = '__main__'
 
 type HistoryPaths = ReturnType<typeof createNativeChatPastedTextHistory>
 type Options = Omit<Partial<EditorOptions>, 'onTransaction'> & {
@@ -15,10 +19,12 @@ type Options = Omit<Partial<EditorOptions>, 'onTransaction'> & {
   ) => void
 }
 type OwnedEditor = {
+  scope: string
   editor: Editor
   historyPaths: HistoryPaths
   selection: EditorSelection
   options: Options
+  swapping: boolean
   release: () => void
 }
 
@@ -63,15 +69,41 @@ class ComposerEditors {
   }
 
   get(scope: string, options: Options): OwnedEditor {
-    const existing = this.editors.get(scope)
+    const slotKey = isNativeChatEditDraft(scope) ? scope : MAIN_COMPOSER_SLOT_KEY
+    const existing = this.editors.get(slotKey)
     if (existing && !disposedEditors.has(existing.editor)) {
       existing.options = options
+      if (existing.scope !== scope) {
+        existing.scope = scope
+        existing.historyPaths = createNativeChatPastedTextHistory(scope)
+        existing.selection = new EditorSelection()
+        const view = mountedEditorView(existing.editor)
+        existing.swapping = true
+        try {
+          if (view && options.content && typeof options.content === 'object') {
+            const nextDoc = existing.editor.schema.nodeFromJSON(options.content)
+            view.updateState(
+              EditorState.create({
+                schema: existing.editor.schema,
+                doc: nextDoc,
+                plugins: existing.editor.state.plugins
+              })
+            )
+          } else {
+            existing.editor.commands.setContent(options.content ?? '', { emitUpdate: false })
+          }
+        } finally {
+          existing.swapping = false
+        }
+      }
       return existing
     }
     // Something outside the owner destroyed it; a composer that reappears gets a live one.
     existing?.release()
     const entry: OwnedEditor = {
+      scope,
       options,
+      swapping: false,
       release: () => {},
       historyPaths: createNativeChatPastedTextHistory(scope),
       selection: new EditorSelection(),
@@ -79,17 +111,29 @@ class ComposerEditors {
         ...options,
         // A view exists only while its composer is shown; see NativeChatComposerEditorView.
         element: null,
-        onTransaction: (event) => entry.options.onTransaction?.(event, entry.historyPaths),
-        onUpdate: (...args) => entry.options.onUpdate?.(...args),
-        onSelectionUpdate: (...args) => entry.options.onSelectionUpdate?.(...args)
+        onTransaction: (event) => {
+          if (!entry.swapping) {
+            entry.options.onTransaction?.(event, entry.historyPaths)
+          }
+        },
+        onUpdate: (...args) => {
+          if (!entry.swapping) {
+            entry.options.onUpdate?.(...args)
+          }
+        },
+        onSelectionUpdate: (...args) => {
+          if (!entry.swapping) {
+            entry.options.onSelectionUpdate?.(...args)
+          }
+        }
       })
     }
     entry.editor.on('destroy', () => disposedEditors.add(entry.editor))
-    this.editors.set(scope, entry)
+    this.editors.set(slotKey, entry)
     if (isNativeChatEditDraft(scope)) {
       entry.release = subscribeToNativeChatComposerDraft(scope, () => {
         if (!ephemeralDrafts.has(scope)) {
-          this.editors.delete(scope)
+          this.editors.delete(slotKey)
           entry.release()
           entry.editor.destroy()
         }

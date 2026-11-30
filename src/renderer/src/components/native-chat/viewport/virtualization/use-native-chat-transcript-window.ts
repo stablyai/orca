@@ -58,7 +58,8 @@ export function useNativeChatTranscriptWindow({
   isVisible,
   revealIndex,
   newRowsMarkerIndex,
-  typography = DEFAULT_ROW_TYPOGRAPHY
+  typography = DEFAULT_ROW_TYPOGRAPHY,
+  transcriptKey
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   slots: readonly NativeChatTranscriptSlot[]
@@ -69,6 +70,8 @@ export function useNativeChatTranscriptWindow({
   newRowsMarkerIndex?: number
   /** Chat text scale; gap scales with the text size. */
   typography?: NativeChatRowTypography
+  /** Identifies the chat/transcript shown; changing it swaps kept heights and resets measurements. */
+  transcriptKey?: string
 }): NativeChatTranscriptWindow {
   const [programmaticScrollMarks] = useState(createProgrammaticScrollMarks)
   const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
@@ -101,7 +104,15 @@ export function useNativeChatTranscriptWindow({
   )
 
   const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
-  const [jumpDrawnAbovePx, setJumpDrawnAbovePx] = useState(0)
+  const [jumpDrawnAboveState, setJumpDrawnAboveState] = useState<{
+    key: string | undefined
+    px: number
+  }>({ key: transcriptKey, px: 0 })
+  const jumpDrawnAbovePx = jumpDrawnAboveState.key === transcriptKey ? jumpDrawnAboveState.px : 0
+  const setJumpDrawnAbovePx = useCallback(
+    (px: number) => setJumpDrawnAboveState({ key: transcriptKey, px }),
+    [transcriptKey]
+  )
   // Why: a reopened chat mounts the rows it showed at their measured heights, so mounting reads no layout per
   // row. Only rows on screen when it was left are kept, and only while they mount again at the same width (the
   // ResizeObserver re-checks each), so no row keeps a stale "measured" height.
@@ -109,9 +120,49 @@ export function useNativeChatTranscriptWindow({
     `row-sizes:${typography.spacingScale}`,
     KEPT_ROW_SIZE_SETS
   )
-  const [kept] = useState(() => keptRows.saved)
+  const [keptState, setKeptState] = useState(() => ({
+    key: transcriptKey,
+    kept: keptRows.saved
+  }))
+  let kept = keptState.kept
+  if (keptState.key !== transcriptKey) {
+    kept = keptRows.saved
+    setKeptState({ key: transcriptKey, kept })
+  }
   // The virtualizer adopts this array as its own, so each view gets a fresh one.
   const [initialMeasurementsCache] = useState(() => kept?.rows.slice() ?? [])
+  const virtualizerRef = useRef<ReturnType<typeof useVirtualizer<HTMLDivElement, Element>> | null>(
+    null
+  )
+  const activeTranscriptRef = useRef<{
+    key: string | undefined
+    keepRows: (value: KeptRowSizes | undefined) => void
+  }>({ key: transcriptKey, keepRows: keptRows.write })
+  const pendingSaveRef = useRef<{
+    keepRows: (value: KeptRowSizes | undefined) => void
+    value: KeptRowSizes | undefined
+  } | null>(null)
+  if (activeTranscriptRef.current.key !== transcriptKey) {
+    const previousVirtualizer = virtualizerRef.current
+    if (previousVirtualizer) {
+      const shown = previousVirtualizer
+        .getVirtualItems()
+        .filter((item) => previousVirtualizer.itemSizeCache.has(item.key))
+      pendingSaveRef.current = {
+        keepRows: activeTranscriptRef.current.keepRows,
+        value: shown.length > 0 ? { width: scrollRef.current?.clientWidth, rows: shown } : undefined
+      }
+      // Reset the shared virtualizer's cached sizes and seed the incoming chat's kept heights before render.
+      previousVirtualizer.itemSizeCache.clear()
+      previousVirtualizer.measurementsCache = kept?.rows.slice() ?? []
+      if (kept) {
+        for (const row of kept.rows) {
+          previousVirtualizer.itemSizeCache.set(row.key, row.size)
+        }
+      }
+    }
+    activeTranscriptRef.current = { key: transcriptKey, keepRows: keptRows.write }
+  }
   // Keep offscreen sizes as estimates through reflows; ResizeObserver refreshes mounted rows.
   const virtualizer = useVirtualizer({
     count: slots.length,
@@ -142,10 +193,19 @@ export function useNativeChatTranscriptWindow({
       }
     }
   })
+  virtualizerRef.current = virtualizer
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
   const keepRows = keptRows.write
+  useLayoutEffect(() => {
+    activeTranscriptRef.current = { key: transcriptKey, keepRows }
+    const pending = pendingSaveRef.current
+    if (pending) {
+      pendingSaveRef.current = null
+      pending.keepRows(pending.value)
+    }
+  }, [keepRows, transcriptKey])
   useLayoutEffect(() => {
     if (!kept) {
       return
@@ -158,17 +218,17 @@ export function useNativeChatTranscriptWindow({
     ) {
       virtualizer.measure()
     }
-  }, [kept, scrollRef, virtualizer])
+  }, [kept, scrollRef, transcriptKey, virtualizer])
   useLayoutEffect(
     () => () => {
       const shown = virtualizer
         .getVirtualItems()
         .filter((item) => virtualizer.itemSizeCache.has(item.key))
-      keepRows(
+      activeTranscriptRef.current.keepRows(
         shown.length > 0 ? { width: scrollRef.current?.clientWidth, rows: shown } : undefined
       )
     },
-    [keepRows, scrollRef, virtualizer]
+    [scrollRef, virtualizer]
   )
   const finishReaderTakeover = useCallback(() => {
     if (readerTakeoverFrameRef.current !== null) {
@@ -178,7 +238,7 @@ export function useNativeChatTranscriptWindow({
   }, [])
   useEffect(() => finishReaderTakeover, [finishReaderTakeover])
 
-  useNativeChatRetiredMeasurements({ itemKeys, scrollRef, virtualizer })
+  useNativeChatRetiredMeasurements({ itemKeys, scrollRef, virtualizer, transcriptKey })
 
   const {
     alignToViewportTop,
@@ -192,7 +252,8 @@ export function useNativeChatTranscriptWindow({
     virtualizer,
     finishReaderTakeover,
     programmaticScrollMarks,
-    holdJumpDrawnAbove: setJumpDrawnAbovePx
+    holdJumpDrawnAbove: setJumpDrawnAbovePx,
+    transcriptKey
   })
 
   // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling; preserve landed jumps.

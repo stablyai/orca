@@ -36,9 +36,18 @@ export function useNativeChatTranscriptScroll({
   consumeProgrammaticScroll,
   reconcileReaderScroll,
   onLeaveEnd,
-  onReturnToEnd
+  onReturnToEnd,
+  transcriptKey
 }: NativeChatTranscriptScrollOptions): NativeChatTranscriptScroll {
-  const [showJump, setShowJump] = useState(false)
+  const [showJumpState, setShowJumpState] = useState<{
+    key: string | undefined
+    shown: boolean
+  }>({ key: transcriptKey, shown: false })
+  const showJump = showJumpState.key === transcriptKey ? showJumpState.shown : false
+  const setShowJump = useCallback(
+    (shown: boolean) => setShowJumpState({ key: transcriptKey, shown }),
+    [transcriptKey]
+  )
   const followingRef = useRef(true)
   const previousGeometryRef = useRef<ScrollGeometry | null>(null)
   const readerReturn = useNativeChatReaderReturn(scrollRef, followingRef, previousGeometryRef)
@@ -47,6 +56,14 @@ export function useNativeChatTranscriptScroll({
   const isVisibleRef = useRef(isVisible)
   const previousIsVisibleRef = useRef(isVisible)
   const previousDistanceFromEndRef = useRef(Number.POSITIVE_INFINITY)
+  const previousTranscriptKeyRef = useRef(transcriptKey)
+  if (previousTranscriptKeyRef.current !== transcriptKey) {
+    previousTranscriptKeyRef.current = transcriptKey
+    followingRef.current = true
+    detachedScrollTopRef.current = null
+    previousGeometryRef.current = null
+    previousDistanceFromEndRef.current = Number.POSITIVE_INFINITY
+  }
 
   const forwardedInputRef = useRef(false)
   const forwardedMovementRef = useRef(false)
@@ -94,7 +111,7 @@ export function useNativeChatTranscriptScroll({
     detachedScrollTopRef.current = followingRef.current ? null : geometry.scrollTop
     setShowJump(shouldShowJumpToLatest(followingRef.current, geometry))
     return geometry
-  }, [scrollRef])
+  }, [scrollRef, setShowJump])
 
   const readerLeavesEnd = useCallback(() => {
     clearForwardedScroll()
@@ -239,7 +256,7 @@ export function useNativeChatTranscriptScroll({
       setShowJump(false)
       onReturnToEnd?.(reason)
     },
-    [clearForwardedScroll, onReturnToEnd, scrollToEndWhenMeasurable]
+    [clearForwardedScroll, onReturnToEnd, scrollToEndWhenMeasurable, setShowJump]
   )
 
   const scrollMessageToTop = useCallback(
@@ -257,11 +274,14 @@ export function useNativeChatTranscriptScroll({
     observeVisibility(false, false)
   })
 
+  const committedTranscriptKeyRef = useRef(transcriptKey)
   useLayoutEffect(() => {
-    if (isVisible !== previousIsVisibleRef.current) {
+    const swapped = committedTranscriptKeyRef.current !== transcriptKey
+    committedTranscriptKeyRef.current = transcriptKey
+    if (isVisible !== previousIsVisibleRef.current || swapped) {
       clearForwardedScroll()
     }
-    const revealed = isVisible && !previousIsVisibleRef.current
+    const revealed = (isVisible && !previousIsVisibleRef.current) || (isVisible && swapped)
     isVisibleRef.current = isVisible
     previousIsVisibleRef.current = isVisible
     observeVisibility(isVisible, revealed)
@@ -291,7 +311,8 @@ export function useNativeChatTranscriptScroll({
     restoreScrollOffset,
     showsTailRow,
     scrollToEndWhenMeasurable,
-    syncScrollState
+    syncScrollState,
+    transcriptKey
   ])
 
   useNativeChatTranscriptResize({
