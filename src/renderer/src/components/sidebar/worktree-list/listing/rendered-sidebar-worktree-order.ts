@@ -153,15 +153,17 @@ export function computeRenderedSidebarRows(
         state.workspaceHostOrder
       )
     : []
-  const planned = { plan, hostScoped, orderedHostOptions: hostOptions }
-  const view = {
-    workspaceHostScope: state.workspaceHostScope,
-    visibleWorkspaceHostIds: state.visibleWorkspaceHostIds ?? null,
-    defaultHostId,
-    localHostLabel: getLocalExecutionHostLabel()
-  }
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  return renderSidebarFeedRows(planned, view, state.collapsedGroups).sectionRows
+  return renderSidebarFeedRows(
+    { plan, hostScoped, orderedHostOptions: hostOptions },
+    {
+      workspaceHostScope: state.workspaceHostScope,
+      visibleWorkspaceHostIds: state.visibleWorkspaceHostIds ?? null,
+      defaultHostId,
+      localHostLabel: getLocalExecutionHostLabel()
+    },
+    state.collapsedGroups
+  ).sectionRows
 }
 
 export function computeRenderedSidebarWorktreeOrder(

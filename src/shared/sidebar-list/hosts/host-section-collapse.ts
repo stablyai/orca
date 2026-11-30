@@ -1,7 +1,6 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { Row } from '../row-types'
 import type { HostSectionRow } from './host-section-rows'
-import { mayDrawHostSections, type HostSectionScope } from './host-section-visibility'
 import { PINNED_GROUP_KEY, getProjectGroupHeaderKey } from '../sections/group-keys'
 
 export function isHostLaneSectionKey(key: string): boolean {
@@ -23,11 +22,11 @@ function isProjectGroupSectionKey(key: string): boolean {
   return key.startsWith('project-group:')
 }
 
+/** `deferProjectGroups`: mayDrawHostSections for the view, so one-host views collapse at plan time. */
 export function deferHostSectionCollapse(
   collapsedGroups: Set<string>,
-  scope: HostSectionScope
+  deferProjectGroups: boolean
 ): Set<string> {
-  const deferProjectGroups = mayDrawHostSections(scope)
   const isDeferred = (key: string): boolean =>
     isHostLaneSectionKey(key) || (deferProjectGroups && isProjectGroupSectionKey(key))
   if (![...collapsedGroups].some(isDeferred)) {

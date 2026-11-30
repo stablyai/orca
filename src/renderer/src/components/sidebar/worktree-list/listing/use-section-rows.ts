@@ -28,6 +28,7 @@ import {
   scopeHostSectionCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-section-visibility'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions
@@ -220,22 +221,18 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     folderWorkspaces: args.visibleFolderWorkspacesForRows,
     defaultHostId
   })
+  // Why a boolean: host status updates rebuild hostOptions and must not re-render the plan.
+  const hostSectionsMayDraw = mayDrawHostSections({
+    hostOptions,
+    workspaceHostScope: args.workspaceHostScope,
+    visibleWorkspaceHostIds: args.visibleWorkspaceHostIds
+  })
   const rowCollapsedGroups = useMemo(
     () =>
       hostScopedGroups
-        ? deferHostSectionCollapse(effectiveCollapsedGroups, {
-            hostOptions,
-            workspaceHostScope: args.workspaceHostScope,
-            visibleWorkspaceHostIds: args.visibleWorkspaceHostIds
-          })
+        ? deferHostSectionCollapse(effectiveCollapsedGroups, hostSectionsMayDraw)
         : effectiveCollapsedGroups,
-    [
-      args.visibleWorkspaceHostIds,
-      args.workspaceHostScope,
-      effectiveCollapsedGroups,
-      hostOptions,
-      hostScopedGroups
-    ]
+    [effectiveCollapsedGroups, hostScopedGroups, hostSectionsMayDraw]
   )
   const rows: Row[] = useMemo(
     () => rowPlan.render(rowCollapsedGroups),

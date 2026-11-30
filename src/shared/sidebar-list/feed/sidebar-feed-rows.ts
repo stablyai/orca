@@ -37,6 +37,7 @@ import {
   getVisibleSidebarHostIdSet
 } from '../hosts/host-filtering'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
+import { mayDrawHostSections } from '../hosts/host-section-visibility'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import {
   addHostSectionRows,
@@ -269,10 +270,9 @@ export function renderSidebarFeedRows(
   forceCollapseHosts = false
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
   const collapsed = new Set(collapsedGroups)
+  const sectionsMayDraw = mayDrawHostSections({ ...view, hostOptions: planned.orderedHostOptions })
   const rows = planned.plan.render(
-    planned.hostScoped
-      ? deferHostSectionCollapse(collapsed, { ...view, hostOptions: planned.orderedHostOptions })
-      : collapsed
+    planned.hostScoped ? deferHostSectionCollapse(collapsed, sectionsMayDraw) : collapsed
   )
   const sectioned = addHostSectionRows({
     rows,
