@@ -52,11 +52,10 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     return 'next'
   }
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
-  const reportItems = await Promise.all(
-    members.map((message) =>
-      ctx.deps.reportItem ? ctx.deps.reportItem(db, message).catch(() => null) : null
-    )
-  )
+  const readItem = ctx.deps.reportItem
+  const reportItems = readItem
+    ? await Promise.all(members.map((message) => readItem(db, message).catch(() => null)))
+    : members.map(() => null)
   const fence = ctx.deps.host.currentFence(sessionId)
   if (fence === null) {
     return 'park'
