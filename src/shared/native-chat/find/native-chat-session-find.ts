@@ -5,11 +5,7 @@ export type NativeChatFindPosition = { entryId: string; occurrence: number }
 
 export type NativeChatFindInput = {
   query: string
-  /** An indexed result's provider ID or the exact record start for a provider without IDs. */
-  messageAnchor?: string | number
-  /** Provider session that supplied the indexed message, when opening a structured chat. */
-  sourceSessionId?: string
-  /** Where stepping starts, such as the match on screen or a search result's message. */
+  /** Where stepping starts, such as the match on screen. */
   start?: NativeChatFindPosition
   /** Steps from `start` (or the first match), wrapping. */
   offset?: number
@@ -30,8 +26,6 @@ export type NativeChatFindResult = {
   /** Messages with matches around the selected one, so nearby steps need no host call. */
   navigation: NativeChatFindNavigationEntry[]
   match: NativeChatFindPosition | null
-  /** The selected message when the indexed text has no highlightable occurrence. */
-  anchorEntryId?: string
 }
 
 /** A search of one chat's whole history on the host that owns it. */
@@ -46,39 +40,30 @@ export type NativeChatFindArgs = {
 export type NativeChatFindOutcome = NativeChatFindResult | { unsupported: true } | { error: string }
 
 /** One searchable message and how many times it holds the query, in chat order. */
-export type NativeChatFindDocument = { entryId: string; count: number; recordOffset?: number }
+export type NativeChatFindDocument = { entryId: string; count: number }
 
 const NAVIGATION_ENTRIES = 17
 
 export function selectNativeChatFindMatch(
   documents: readonly NativeChatFindDocument[],
-  input: Pick<NativeChatFindInput, 'start' | 'offset' | 'index' | 'messageAnchor'>
+  input: Pick<NativeChatFindInput, 'start' | 'offset' | 'index'>
 ): NativeChatFindResult {
   let totalMatches = 0
   let matchedDocuments = 0
   let startIndex = 0
-  let anchored: NativeChatFindDocument | undefined
   for (const document of documents) {
-    if (
-      !anchored &&
-      input.messageAnchor !== undefined &&
-      (document.entryId === input.messageAnchor || document.recordOffset === input.messageAnchor)
-    ) {
-      anchored = document
-      startIndex = totalMatches
-    } else if (input.messageAnchor === undefined && document.entryId === input.start?.entryId) {
+    if (document.entryId === input.start?.entryId) {
       startIndex = totalMatches + Math.min(input.start.occurrence, document.count)
     }
     matchedDocuments += Number(document.count > 0)
     totalMatches += document.count
   }
-  if (totalMatches === 0 || (input.messageAnchor !== undefined && !anchored?.count)) {
+  if (totalMatches === 0) {
     return {
       totalMatches,
       activeIndex: -1,
       navigation: [],
-      match: null,
-      ...(anchored ? { anchorEntryId: anchored.entryId } : {})
+      match: null
     }
   }
   const wrap = (index: number): number => ((index % totalMatches) + totalMatches) % totalMatches

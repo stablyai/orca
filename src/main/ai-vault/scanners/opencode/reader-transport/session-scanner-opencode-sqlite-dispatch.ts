@@ -132,18 +132,13 @@ async function readOpenCodeNativeChatPage(request: OpenCodeNativeChatReadRequest
   const { countNativeChatFindText, foldNativeChatFindQuery } =
     await import('../../../../../shared/native-chat/find/native-chat-find-text')
   const query = foldNativeChatFindQuery(find.query)
-  const documents = page.items.flatMap(({ message, rowid }) => {
+  const documents = page.items.flatMap(({ message }) => {
     const count = countNativeChatFindText(message, query)
     if (count === null) {
       return []
     }
     const entryId = message.id
-    return count > 0 ||
-      entryId === find.start?.entryId ||
-      entryId === find.messageAnchor ||
-      rowid === find.messageAnchor
-      ? [{ entryId, recordOffset: rowid, count }]
-      : []
+    return count > 0 || entryId === find.start?.entryId ? [{ entryId, count }] : []
   })
   return { documents, hasMore: page.hasMore, beforeMessageRowId: page.beforeMessageRowId }
 }

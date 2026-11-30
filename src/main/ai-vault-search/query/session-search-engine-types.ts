@@ -50,7 +50,6 @@ export type SessionSearchEvidence = {
   /** FTS5 snippet with the matched terms wrapped in `[[` `]]`. */
   snippet: string
   snippetTruncated?: boolean
-  messageAnchor?: string | number
 }
 
 export type SessionSearchHit = {

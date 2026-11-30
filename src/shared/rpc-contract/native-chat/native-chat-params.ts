@@ -66,13 +66,6 @@ const NativeChatFindPositionParams = z.object({
 export const NativeChatFindInputParams = z.object({
   query: z.string().trim().min(1).max(2048),
   start: NativeChatFindPositionParams.optional(),
-  messageAnchor: z
-    .union([
-      z.string().min(1).max(512),
-      z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-    ])
-    .optional(),
-  sourceSessionId: z.string().min(1).max(512).optional(),
   offset: z.number().int().optional(),
   index: z.number().int().nonnegative().optional()
 })

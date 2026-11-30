@@ -4,19 +4,12 @@ import type {
   NativeChatFindInput,
   NativeChatFindOutcome
 } from '../../../../../shared/native-chat/find/native-chat-session-find'
-import {
-  agentJournalItemKey,
-  parseAgentJournalItemKey
-} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalFindPage } from '../../../agent-session-journal/journal-domain-find'
-import { parseCodexFindAnchor } from '../../../../../shared/native-chat/find/codex-find-anchor'
-
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { withNativeChatFindAdmission } from '../../../transcript-find/native-chat-find-admission'
-import { resolveLegacyFindAnchor } from './structured-agent-session-find-legacy-anchor'
 import { NativeChatFindIndex } from '../../../transcript-find/native-chat-find-index'
 
-type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage' | 'canonicalItemId' | 'historyOrigin'>
+type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage'>
 type FindSnapshot = {
   key: string
   revision: AgentJournalCursor
@@ -73,7 +66,7 @@ export function findInStructuredAgentSession(
       }
       if (scan) {
         retainScan(scan)
-        return selectStructuredMatch(reads, scan.index, input, signal)
+        return scan.index.select(input)
       }
     }
     return { error: 'superseded' }
@@ -154,51 +147,4 @@ async function updateSnapshot(
     throw error
   }
   return { ...snapshot, revision: query.revision }
-}
-
-async function selectStructuredMatch(
-  reads: Reads,
-  index: NativeChatFindIndex,
-  input: NativeChatFindInput,
-  signal?: AbortSignal
-): Promise<NativeChatFindOutcome> {
-  const { messageAnchor, sourceSessionId } = input
-  if (typeof messageAnchor === 'number' && sourceSessionId) {
-    let key: string | undefined
-    try {
-      key = await resolveLegacyFindAnchor(reads, messageAnchor, sourceSessionId, signal)
-    } catch {
-      signal?.throwIfAborted()
-    }
-    const canonical = key ? await reads.canonicalItemId(key) : messageAnchor
-    return index.select({ ...input, messageAnchor: canonical })
-  }
-  if (typeof messageAnchor !== 'string' || !sourceSessionId) {
-    return index.select(input)
-  }
-  const codex = parseCodexFindAnchor(messageAnchor)
-  const rawId = codex?.itemId ?? messageAnchor
-  const keyForJournal =
-    codex?.journalId ??
-    agentJournalItemKey({
-      provider: 'claude',
-      sessionId: sourceSessionId,
-      uuid: rawId
-    })
-  signal?.throwIfAborted()
-  const canonical = await reads.canonicalItemId(keyForJournal)
-  signal?.throwIfAborted()
-  if (index.has(canonical)) {
-    return index.select({ ...input, messageAnchor: canonical })
-  }
-  const match = index.resolveId((entryId) => {
-    const identity = parseAgentJournalItemKey(entryId)
-    return (
-      (identity?.provider === 'claude' && identity.uuid === rawId) ||
-      (identity?.provider === 'legacy' &&
-        identity.sessionId === sourceSessionId &&
-        (identity.recordId === rawId || identity.recordId === `${sourceSessionId}:${rawId}`))
-    )
-  })
-  return index.select({ ...input, messageAnchor: match ?? rawId })
 }

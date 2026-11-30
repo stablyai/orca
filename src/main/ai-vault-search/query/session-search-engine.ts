@@ -287,9 +287,6 @@ export class SessionSearchEngine {
             role: message.role as TranscriptMessageRole,
             timestamp: message.ts,
             snippet: snippet.text,
-            ...(snippet.messageAnchor !== undefined
-              ? { messageAnchor: snippet.messageAnchor }
-              : {}),
             ...(snippet.truncated ? { snippetTruncated: true } : {})
           }
         : null

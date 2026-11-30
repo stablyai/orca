@@ -62,23 +62,16 @@ export class SessionSearchWriteBuffer {
       // Why: per-handle native page caches must not grow with staged transcript size.
       this.spilled.exec(`PRAGMA temp_store = FILE; PRAGMA cache_size = -64;
         PRAGMA mmap_size = 0;
-        CREATE TABLE messages(role TEXT NOT NULL, text TEXT NOT NULL, ts TEXT,
-          text_truncated INTEGER NOT NULL, message_anchor BLOB)`)
+        CREATE TABLE messages(role TEXT NOT NULL, text TEXT NOT NULL, ts TEXT, text_truncated INTEGER NOT NULL)`)
     }
     const db = this.spilled
     db.exec('BEGIN')
     try {
       const insert = db.prepare(
-        'INSERT INTO messages(role, text, ts, text_truncated, message_anchor) VALUES (?, ?, ?, ?, ?)'
+        'INSERT INTO messages(role, text, ts, text_truncated) VALUES (?, ?, ?, ?)'
       )
       for (const row of this.pending) {
-        insert.run(
-          row.role,
-          row.text,
-          row.timestamp,
-          row.textTruncated ? 1 : 0,
-          row.messageAnchor ?? null
-        )
+        insert.run(row.role, row.text, row.timestamp, row.textTruncated ? 1 : 0)
       }
       db.exec('COMMIT')
     } catch (error) {
@@ -94,9 +87,7 @@ export class SessionSearchWriteBuffer {
   *rows(): Generator<TranscriptMessage> {
     if (this.spilled) {
       for (const row of this.spilled
-        .prepare(
-          'SELECT role, text, ts, text_truncated, message_anchor FROM messages ORDER BY rowid'
-        )
+        .prepare('SELECT role, text, ts, text_truncated FROM messages ORDER BY rowid')
         .iterate()) {
         if (
           (row.role !== 'user' && row.role !== 'assistant' && row.role !== 'tool') ||
@@ -110,9 +101,6 @@ export class SessionSearchWriteBuffer {
           role: row.role,
           text: row.text,
           timestamp: row.ts,
-          ...(typeof row.message_anchor === 'number' || typeof row.message_anchor === 'string'
-            ? { messageAnchor: row.message_anchor }
-            : {}),
           ...(row.text_truncated === 1 ? { textTruncated: true as const } : {})
         }
       }

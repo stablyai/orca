@@ -14,7 +14,7 @@ import { NativeChatFindDocumentBudget } from './native-chat-find-document-budget
 import { NativeChatFindIndex, type OrderedFindDocument } from './native-chat-find-index'
 
 /** A message find can match: its id and the words it draws, in chat order. */
-export type NativeChatFindSource = { entryId: string; recordOffset: number; text: string }
+export type NativeChatFindSource = { entryId: string; text: string }
 const KEPT_SOURCES_MAX = 65_536
 const KEPT_TEXT_MAX = 8 * 1024 * 1024
 
@@ -175,7 +175,7 @@ export class NativeChatTranscriptFindScan {
     if (!message || text === null) {
       return null
     }
-    return { entryId: message.id, recordOffset: this.lineStart, text }
+    return { entryId: message.id, text }
   }
 
   private decodeLine(): void {
@@ -226,12 +226,11 @@ export function countNativeChatFindSources(
 }
 
 function countSource(
-  { entryId, recordOffset, text }: NativeChatFindSource,
+  { entryId, text }: NativeChatFindSource,
   folded: string
 ): NativeChatFindDocument {
   return {
     entryId,
-    recordOffset,
     count: nativeChatFindSourceMayMatch(text, folded)
       ? countNativeChatFindSegments(nativeChatFindSegments(text), folded)
       : 0

@@ -65,10 +65,7 @@ export function createSessionSearchService({
                   : {
                       snippet: evidence.snippet,
                       role: evidence.role,
-                      timestamp: evidence.timestamp,
-                      ...(evidence.messageAnchor !== undefined
-                        ? { messageAnchor: evidence.messageAnchor }
-                        : {})
+                      timestamp: evidence.timestamp
                     },
               ...(source === 'present' ? { resumeCommand } : {})
             })

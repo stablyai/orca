@@ -26,10 +26,6 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { StructuredAgentLaunchSettlement } from '@/lib/agent-session/launch/continuation/structured-agent-launch-settlement'
 import type { NativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import {
-  openNativeChatFindAtMessage,
-  type NativeChatOpenFind
-} from '@/components/native-chat/viewport/find/native-chat-open-find'
 
 /** A chat the resumed one takes the place of: it opens right after that tab. */
 export type AiVaultChatReplacement = {
@@ -56,8 +52,7 @@ export async function resumeAiVaultSessionInNewChat(
   rowAgent: CliConversationRowAgent,
   worktreeId: string,
   requestId: string,
-  replacing?: AiVaultChatReplacement,
-  find?: NativeChatOpenFind
+  replacing?: AiVaultChatReplacement
 ): Promise<void> {
   try {
     const recordingHost = parseRoutableExecutionHostId(session.executionHostId)
@@ -85,11 +80,9 @@ export async function resumeAiVaultSessionInNewChat(
     })
     const selection = useAppStore.getState()
     const waitForCreate = workspaceHasSleepingAgentSessions(selection, worktreeId)
-    const findTab = find ? Promise.withResolvers<string | null>() : undefined
     const launch = beginStructuredAgentSessionProvisionalLaunch({
       plan,
       hooks: {},
-      ...(findTab ? { onTabOpenSettled: findTab.resolve } : {}),
       ...(replacing
         ? { afterTabId: replacing.afterTabId, focusIntent: replacing.focusIntent }
         : {}),
@@ -127,13 +120,6 @@ export async function resumeAiVaultSessionInNewChat(
         activateAiVaultResumeWorkspace(worktreeId, executionHostId)
       }
       const handled = replacing?.onSettled(settlement) === true
-      if (settlement.kind === 'structured' && find && findTab) {
-        void findTab.promise.then((tabId) => {
-          if (tabId) {
-            openNativeChatFindAtMessage({ tabId, worktreeId }, find)
-          }
-        })
-      }
       if (settlement.kind === 'failed' && !settlement.notified && !handled) {
         notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
       }

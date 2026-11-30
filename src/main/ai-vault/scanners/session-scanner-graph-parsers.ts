@@ -256,9 +256,7 @@ function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: stri
       accumulator.model = extractString(message?.model) ?? accumulator.model
       accumulator.totalTokens += tokenTotal(message?.usage)
     }
-    addSessionContent(accumulator, role, message?.content, record.timestamp, {
-      messageId: accumulator.agent === 'omp' ? extractString(record.id) : undefined
-    })
+    addSessionContent(accumulator, role, message?.content, record.timestamp)
   }
 }
 

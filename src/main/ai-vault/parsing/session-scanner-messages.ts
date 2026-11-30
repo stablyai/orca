@@ -18,11 +18,7 @@ import {
 
 export const SESSION_PREVIEW_MESSAGE_LIMIT = 5
 
-type SessionMessageOptions = {
-  seedFirstUserPrompt?: boolean
-  previewScanLimit?: number
-  messageId?: string | null
-}
+type SessionMessageOptions = { seedFirstUserPrompt?: boolean; previewScanLimit?: number }
 
 export function addSessionContent(
   accumulator: SessionAccumulator,
@@ -66,11 +62,7 @@ export function addDecodedSessionMessage(
     accumulator.firstUserPrompt = extractFullFirstUserPromptText(textParts)
   }
   if (accumulator.messages.active) {
-    const messageId = options?.messageId
     for (const transcript of transcriptMessagesFromDecodedMessage(message)) {
-      if (messageId && messageId.length <= 512) {
-        transcript.messageAnchor = messageId
-      }
       accumulator.messages.push(transcript)
     }
   }

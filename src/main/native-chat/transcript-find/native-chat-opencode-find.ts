@@ -75,8 +75,7 @@ export async function findInOpenCodeTranscript(
   if (
     warm?.version === version &&
     warm.query === input.query &&
-    (input.start === undefined || warm.index.has(input.start.entryId)) &&
-    input.messageAnchor === undefined
+    (input.start === undefined || warm.index.has(input.start.entryId))
   ) {
     remember(source, warm)
     return warm.index.select(input)

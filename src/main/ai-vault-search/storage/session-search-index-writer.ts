@@ -27,8 +27,6 @@ import {
   searchMessageRows
 } from './session-search-message-rows'
 import { recordSessionSearchDeletedRows } from './session-search-index-compaction'
-import { backfillSessionSearchMessageAnchors } from './session-search-message-anchor-backfill'
-import { isSessionSearchJumpAgent } from '../../../shared/ai-vault/search/ai-vault-search-jump'
 
 /** Chunk named reads at this decoded-text threshold; anonymous reads spill before atomic publication. */
 export const SESSION_SEARCH_COMMIT_CHARS = 32 * 1024 * 1024
@@ -83,13 +81,7 @@ export class SessionSearchIndexWriter {
     const path = candidate.file.path
     const cursor = this.records.cursor(path)
     if (mode === 'append') {
-      if (
-        cursor === undefined ||
-        cursor.byte_offset === PARTIAL_FILE_CURSOR ||
-        (cursor.session_row_id !== null &&
-          cursor.anchor_stamp === 0 &&
-          isSessionSearchJumpAgent(candidate.agent))
-      ) {
+      if (cursor === undefined || cursor.byte_offset === PARTIAL_FILE_CURSOR) {
         return null
       }
       if (cursor.byte_offset !== previousByteOffset) {
@@ -146,11 +138,6 @@ export class SessionSearchIndexWriter {
     // Recheck inside each transaction to prevent stale chunks resurrecting deleted or superseded rows.
     let expected = opened
     let session = opened?.session_row_id ?? null
-    const needsAnchors =
-      !append &&
-      session !== null &&
-      opened?.anchor_stamp === 0 &&
-      isSessionSearchJumpAgent(candidate.agent)
     let hash = append && session !== null ? this.records.contentHash(session) : EMPTY_CONTENT_HASH
     const lifetime = this.activeWrites.get(path) ?? { removed: false, readers: 0 }
     lifetime.readers++
@@ -182,8 +169,7 @@ export class SessionSearchIndexWriter {
       const row = this.records.cursor(path)
       return (
         row?.session_row_id === expected?.session_row_id &&
-        row?.byte_offset === expected?.byte_offset &&
-        row?.anchor_stamp === expected?.anchor_stamp
+        row?.byte_offset === expected?.byte_offset
       )
     }
 
@@ -202,10 +188,6 @@ export class SessionSearchIndexWriter {
               db.exec('ROLLBACK')
               return false
             }
-            const backfilled =
-              outcome && decoded && needsAnchors && session !== null
-                ? backfillSessionSearchMessageAnchors(db, session, () => buffer.rows())
-                : null
             // A sessionless cursor never indexed its prefix (a rejected text task run may grow into a chat).
             const unindexedPrefix = append && opened?.session_row_id === null && decoded !== null
             if (outcome && (!decoded || unindexedPrefix)) {
@@ -218,10 +200,6 @@ export class SessionSearchIndexWriter {
                 // Advance the cursor even without a decoded session to avoid rereading the same empty content.
                 this.records.upsertFile(candidate, outcome.byteOffset, null, outcome.prefixHash)
               }
-            } else if (outcome && decoded && backfilled !== null && session !== null) {
-              delta += backfilled
-              this.records.updateSession(decoded, session, hash)
-              this.records.upsertFile(candidate, outcome.byteOffset, session, outcome.prefixHash)
             } else {
               if (replaced) {
                 session ??= this.records.createSessionRow(candidate)
@@ -263,7 +241,10 @@ export class SessionSearchIndexWriter {
             orphaned = null
             this.onOrphanedRows(retired)
           }
-          expected = this.records.cursor(path)
+          expected = {
+            session_row_id: session,
+            byte_offset: outcome ? outcome.byteOffset : PARTIAL_FILE_CURSOR
+          }
           buffer.clear()
           return true
         },
@@ -281,9 +262,9 @@ export class SessionSearchIndexWriter {
           continue
         }
         const named = identity?.() ?? null
-        if ((!named || needsAnchors) && buffer.spillReady) {
+        if (!named && buffer.spillReady) {
           buffer.spill()
-        } else if (!needsAnchors && named && !write(null, named)) {
+        } else if (named && !write(null, named)) {
           fenced = true
           discard()
           return

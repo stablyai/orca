@@ -47,9 +47,9 @@ export type JsonlPrefixCheckpoints = {
 export async function consumeCompleteJsonlLines(args: {
   path: string
   start: number
-  onLine: (line: string, byteOffset: number) => void
+  onLine: (line: string) => void
   drain?: () => Promise<void>
-  onLineBytes?: (line: Buffer, byteOffset: number) => void
+  onLineBytes?: (line: Buffer) => void
   /** Covers [0, start); extended through each complete line and returned for the new end. */
   prefixHash?: Hash | null
   prefixCheckpoints?: JsonlPrefixCheckpoints
@@ -130,9 +130,9 @@ export async function consumeCompleteJsonlLines(args: {
           }
           const lineEnd = line.at(-1) === CARRIAGE_RETURN_BYTE ? line.length - 1 : line.length
           if (args.onLineBytes) {
-            args.onLineBytes(line.subarray(0, lineEnd), consumedThrough)
+            args.onLineBytes(line.subarray(0, lineEnd))
           } else {
-            args.onLine(line.toString('utf-8', 0, lineEnd), consumedThrough)
+            args.onLine(line.toString('utf-8', 0, lineEnd))
           }
         }
         consumedThrough = newlineOffset + 1

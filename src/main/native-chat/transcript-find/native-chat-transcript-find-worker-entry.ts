@@ -5,7 +5,6 @@ import {
   type NativeChatFindDocument
 } from '../../../shared/native-chat/find/native-chat-session-find'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { parseCodexFindAnchor } from '../../../shared/native-chat/find/codex-find-anchor'
 import { nativeChatLineDecoderForAgent } from '../transcript-decoding/native-chat-line-decoder'
 import { extendTranscriptBoundary } from '../transcript-watching/transcript-file-version'
 import { NativeChatFindIndex } from './native-chat-find-index'
@@ -28,7 +27,6 @@ type Scan = {
   input: NativeChatFindInput
   scan: NativeChatTranscriptFindScan
   boundary: Buffer
-  grok: boolean
 }
 let pending: Scan | null = null
 type Completed = {
@@ -47,30 +45,13 @@ function finish(
   id: number,
   input: NativeChatFindInput,
   completed: Completed,
-  boundary: Buffer,
-  grok: boolean
+  boundary: Buffer
 ): void {
   const { documents, index } = completed
-  let messageAnchor = input.messageAnchor
-  if (typeof messageAnchor === 'string') {
-    messageAnchor = parseCodexFindAnchor(messageAnchor)?.itemId ?? messageAnchor
-    if (grok) {
-      const ending = `:${messageAnchor}`
-      const matches = documents.filter((document) => document.entryId.endsWith(ending))
-      if (matches.length === 1) {
-        messageAnchor = matches[0]!.entryId
-      }
-    }
-  }
-  if (typeof messageAnchor === 'number' && index) {
-    messageAnchor =
-      documents.find((row) => row.recordOffset === messageAnchor)?.entryId ?? messageAnchor
-  }
-  const at = { ...input, messageAnchor }
   send({
     type: 'done',
     id,
-    result: index ? index.select(at) : selectNativeChatFindMatch(documents, at),
+    result: index ? index.select(input) : selectNativeChatFindMatch(documents, input),
     boundary: boundary.toString('base64')
   })
 }
@@ -81,7 +62,7 @@ function handle(command: NativeChatTranscriptFindCommand): void {
     const source = findSourceKey(command.agent, command.filePath)
     const previous = kept.get(source)
     if (previous?.version === version && previous.completed.query === input.query) {
-      finish(id, input, previous.completed, previous.boundary, previous.grok)
+      finish(id, input, previous.completed, previous.boundary)
       return
     }
     if (previous?.version === version && previous.sources) {
@@ -93,7 +74,7 @@ function handle(command: NativeChatTranscriptFindCommand): void {
           documents.map((row, sequence) => ({ ...row, sequence, sequenceIndex: 0 }))
         )
       }
-      finish(id, input, previous.completed, previous.boundary, previous.grok)
+      finish(id, input, previous.completed, previous.boundary)
       return
     }
     const decode = nativeChatLineDecoderForAgent(command.agent)
@@ -113,7 +94,6 @@ function handle(command: NativeChatTranscriptFindCommand): void {
       input,
       scan: append?.scan ?? new NativeChatTranscriptFindScan(command.filePath, decode, input.query),
       boundary: append?.boundary ?? Buffer.alloc(0),
-      grok: command.agent === 'grok',
       source
     }
     append?.scan.beginAppend()
@@ -148,7 +128,7 @@ function handle(command: NativeChatTranscriptFindCommand): void {
   ) {
     kept.delete(kept.keys().next().value!)
   }
-  finish(command.id, scan.input, completed, scan.boundary, scan.grok)
+  finish(command.id, scan.input, completed, scan.boundary)
 }
 
 function findSourceKey(agent: string, filePath: string): string {

@@ -61,13 +61,7 @@ export const AiVaultSearchEvidenceSchema = lazyZodSchema(() =>
   z.object({
     snippet: z.string(),
     role: z.enum(['user', 'assistant', 'tool', 'system', 'unknown']),
-    timestamp: z.string().nullable(),
-    messageAnchor: z
-      .union([
-        z.string().min(1).max(512),
-        z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-      ])
-      .optional()
+    timestamp: z.string().nullable()
   })
 )
 // Older hosts may omit attribution; the desktop stamps remote answers.

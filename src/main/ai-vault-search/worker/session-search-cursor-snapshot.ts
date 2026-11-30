@@ -32,11 +32,7 @@ export abstract class SessionSearchCursorSnapshot {
   indexedFile(path: string, identity: SessionSearchFileIdentity) {
     const row = this.row(path, identity)
     return row
-      ? {
-          byteOffset: row.needsAnchors ? null : row.byteOffset,
-          sizeBytes: row.sizeBytes,
-          mtimeMs: row.mtimeMs
-        }
+      ? { byteOffset: row.byteOffset, sizeBytes: row.sizeBytes, mtimeMs: row.mtimeMs }
       : null
   }
   coversTranscript(candidate: SessionFileCandidate): boolean {
@@ -45,7 +41,6 @@ export abstract class SessionSearchCursorSnapshot {
     return (
       this.acceptingReads &&
       !!row &&
-      !row.needsAnchors &&
       row.state === 'current' &&
       row.mtimeMs === file.mtimeMs &&
       typeof file.sizeBytes === 'number' &&
@@ -65,7 +60,6 @@ export abstract class SessionSearchCursorSnapshot {
         : null
     )
     return row &&
-      !row.needsAnchors &&
       row.state === 'current' &&
       row.prefixHash &&
       row.byteOffset !== null &&

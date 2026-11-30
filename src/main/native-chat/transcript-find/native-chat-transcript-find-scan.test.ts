@@ -52,22 +52,6 @@ it('counts the words a chat draws, not tool output or link targets', () => {
   ])
 })
 
-it('opens the indexed message even when several identical messages match', () => {
-  const documents = [
-    { entryId: 'first', recordOffset: 10, count: 2 },
-    { entryId: 'second', recordOffset: 60, count: 2 },
-    { entryId: 'third', recordOffset: 110, count: 0 }
-  ]
-  expect(selectNativeChatFindMatch(documents, { messageAnchor: 60 }).match).toEqual({
-    entryId: 'second',
-    occurrence: 0
-  })
-  expect(selectNativeChatFindMatch(documents, { messageAnchor: 110 })).toMatchObject({
-    match: null,
-    anchorEntryId: 'third'
-  })
-})
-
 it('selects from a start message and wraps when stepping past the ends', () => {
   const documents = [
     { entryId: 'a', count: 2 },

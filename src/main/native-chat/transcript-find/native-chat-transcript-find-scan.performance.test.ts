@@ -82,7 +82,7 @@ it('decodes only the appended records and returns a bounded match window at N an
     scan.push(appended)
     const result = scan.snapshot().index!.select({
       query: 'queue',
-      messageAnchor: 'new-message'
+      start: { entryId: 'new-message', occurrence: 0 }
     })
     expect(decode).toHaveBeenCalledTimes(1)
     expect(result.totalMatches).toBe(turns + 1)
@@ -103,14 +103,20 @@ it('retries a canceled append from the last verified offset at N and 10N', () =>
     scan.beginAppend()
     scan.push(Buffer.from(revised + appended))
     scan.cancelAppend()
-    const previous = scan.snapshot().index!.select({ query: 'queue', messageAnchor: 'u0' })
+    const previous = scan.snapshot().index!.select({
+      query: 'queue',
+      start: { entryId: 'u0', occurrence: 0 }
+    })
     expect(previous.totalMatches).toBe(turns)
     expect(previous.match).toEqual({ entryId: 'u0', occurrence: 0 })
 
     scan.beginAppend()
     scan.push(Buffer.from(revised + appended))
     scan.commitAppend()
-    const current = scan.snapshot().index!.select({ query: 'queue', messageAnchor: 'next' })
+    const current = scan.snapshot().index!.select({
+      query: 'queue',
+      start: { entryId: 'next', occurrence: 0 }
+    })
     expect(decode).toHaveBeenCalledTimes(4)
     expect(current.totalMatches).toBe(turns + 1)
     expect(current.match).toEqual({ entryId: 'next', occurrence: 0 })

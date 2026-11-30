@@ -18,7 +18,6 @@ import type { SessionContentHash } from '../storage/session-search-content-hash'
 
 export type SessionSearchSnapshotRow = SessionSearchFileRow & {
   byteOffset: number | null
-  needsAnchors?: true
   prefixHash: string | null
   agent: string | null
   contentHash: SessionContentHash
