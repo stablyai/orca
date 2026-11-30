@@ -7,6 +7,7 @@ import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-type
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
+import { gitRepoRootFor } from './runtime-git-repo-path'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { normalizeRuntimeRelativePath } from '../../files/paths/runtime-relative-paths'
 import {
@@ -28,6 +29,7 @@ export class RuntimeGitDiffCommands {
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
     oldPath?: string,
+    repoPath?: string,
     encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
@@ -36,7 +38,13 @@ export class RuntimeGitDiffCommands {
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, {
         diffContent: { ...encoding, maxContentBytes }
-      }).getDiff(target.worktree.path, relativePath, staged, compareAgainstHead, oldRelativePath),
+      }).getDiff(
+        gitRepoRootFor(target.worktree.path, repoPath),
+        relativePath,
+        staged,
+        compareAgainstHead,
+        oldRelativePath
+      ),
       maxContentBytes
     )
   }
@@ -54,10 +62,14 @@ export class RuntimeGitDiffCommands {
 
   async getRuntimeGitCommitCompare(
     worktreeSelector: string,
-    commitId: string
+    commitId: string,
+    repoPath?: string
   ): Promise<GitCommitCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    return requireRuntimeGitProvider(target).getCommitCompare(target.worktree.path, commitId)
+    return requireRuntimeGitProvider(target).getCommitCompare(
+      gitRepoRootFor(target.worktree.path, repoPath),
+      commitId
+    )
   }
 
   async getRuntimeGitBranchDiff(
@@ -96,6 +108,7 @@ export class RuntimeGitDiffCommands {
     worktreeSelector: string,
     args: { commitOid: string; parentOid?: string | null; filePath: string; oldPath?: string },
     maxContentBytes?: number,
+    repoPath?: string,
     encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
@@ -104,7 +117,7 @@ export class RuntimeGitDiffCommands {
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, {
         diffContent: { ...encoding, maxContentBytes }
-      }).getCommitDiff(target.worktree.path, {
+      }).getCommitDiff(gitRepoRootFor(target.worktree.path, repoPath), {
         commitOid: args.commitOid,
         parentOid: args.parentOid,
         filePath: relativePath,
