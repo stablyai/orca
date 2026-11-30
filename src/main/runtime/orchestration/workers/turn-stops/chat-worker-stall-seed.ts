@@ -1,19 +1,20 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
 
-/** The finished root tool call the rows end on, if nothing is open and its turn still runs: no root
- *  tool still running (a parallel call), no prompt waiting on a person, and no turn that ended or
- *  began after it. Turn and status rows are not output. */
-export function seedTool(rows: readonly AgentJournalRenderItem[]): AgentJournalRenderItem | null {
+export type ChatJournalTail = {
+  rows: readonly AgentJournalRenderItem[]
+  latestTurn: AgentSessionLatestTurn | null
+}
+
+/** The finished root tool call the rows end on, if nothing is open and its turn is the latest and
+ *  still runs: no root tool still running (a parallel call) and no prompt waiting on a person. Turn
+ *  and status rows are not output. */
+export function seedTool({ rows, latestTurn }: ChatJournalTail): AgentJournalRenderItem | null {
   let newest: AgentJournalRenderItem | null = null
-  let turn: AgentJournalRenderItem | null = null
   for (const row of rows) {
     const { body } = row
-    if (!isRootAgentJournalItem(row) || body.kind === 'status') {
-      continue
-    }
-    if (body.kind === 'turn') {
-      turn = !turn || journalRowAfter(row, turn) ? row : turn
+    if (!isRootAgentJournalItem(row) || body.kind === 'status' || body.kind === 'turn') {
       continue
     }
     if (
@@ -27,10 +28,13 @@ export function seedTool(rows: readonly AgentJournalRenderItem[]): AgentJournalR
       newest = row
     }
   }
-  if (newest?.body.kind !== 'tool-call' || !turn || turn.body.kind !== 'turn') {
-    return null
-  }
-  return turn.body.state === 'running' && journalRowAfter(newest, turn) ? newest : null
+  const scope = newest?.turnScope
+  return newest?.body.kind === 'tool-call' &&
+    latestTurn?.turn.state === 'running' &&
+    scope?.kind === 'turn' &&
+    scope.turnItemId === latestTurn.itemId
+    ? newest
+    : null
 }
 
 /** Journal order (where a row was created): its sequence, then its place in that batch. */

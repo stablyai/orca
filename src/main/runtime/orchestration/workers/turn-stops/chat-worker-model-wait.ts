@@ -7,7 +7,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { journalRowAfter, seedTool } from './chat-worker-stall-seed'
+import { journalRowAfter, seedTool, type ChatJournalTail } from './chat-worker-stall-seed'
 import {
   reportWorkerModelWait,
   WORKER_MODEL_WAIT_MS,
@@ -20,8 +20,8 @@ export type ChatModelWaitJournal = {
    *  (nothing seen before still holds); returns the unsubscribe. */
   observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-  /** The newest few root rows, so a watch begun after them (an app restart) starts from their time. */
-  tail: (sessionId: string) => Promise<readonly AgentJournalRenderItem[]>
+  /** The newest few root rows and the latest turn, for a watch begun after them (an app restart). */
+  tail: (sessionId: string) => Promise<ChatJournalTail>
 }
 
 const hostJournal: ChatModelWaitJournal = {
@@ -49,7 +49,10 @@ const hostJournal: ChatModelWaitJournal = {
   item: async (sessionId, itemId) =>
     (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
   tail: async (sessionId) =>
-    (await getStructuredAgentSessionHost()?.reads.rootTail(sessionId)) ?? []
+    (await getStructuredAgentSessionHost()?.reads.rootTail(sessionId)) ?? {
+      rows: [],
+      latestTurn: null
+    }
 }
 
 type Watch = {
@@ -154,8 +157,8 @@ export class ChatWorkerModelWait {
     const { generation } = watch
     void this.journal
       .tail(sessionId)
-      .then((rows) => {
-        const item = seedTool(rows)
+      .then((tail) => {
+        const item = seedTool(tail)
         // The stopwatch still runs from this watch's start: a row doesn't say when it was revised.
         if (
           item &&

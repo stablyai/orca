@@ -49,6 +49,10 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       return true
     }
     if (codex) {
+      // A hook during the looks started a new stretch: these looks describe the old one.
+      if (!wait.stillWaiting()) {
+        return true
+      }
       // A reply that streamed since the stretch began, and paused for these looks, is output.
       const screen = codexReplyScreen(after)
       if (wait.startScreen !== undefined && screen !== wait.startScreen) {
@@ -94,19 +98,29 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     if (!wait.stillWaiting() || !wait.transcriptPath) {
       return true
     }
-    // A told stall retires its stretch, so only a read that found none is kept. While the rollout
-    // is unchanged since then, there is nothing to read again.
+    // While the rollout is unchanged since a read parsed it, that read's answer stands: no reread.
     const stamp = await rolloutStamp(wait.transcriptPath)
-    if (stamp !== undefined && wait.toolReturn()?.stamp === stamp) {
-      return true
+    const kept = wait.toolReturn()
+    let at: number | null
+    if (stamp !== undefined && kept?.stamp === stamp) {
+      at = kept.at
+    } else {
+      let parsed = false
+      at = await readClaudeToolReturnWithoutRequest({
+        transcriptPath: wait.transcriptPath,
+        quietMs: 0,
+        stillWanted: wait.stillWaiting,
+        parse: (text) => {
+          parsed = true
+          return codexToolReturnWithoutReply(text)
+        },
+        tailBytes: CODEX_TAIL_BYTES
+      })
+      // A read that timed out or failed proves nothing: the next look reads again.
+      if (parsed && stamp !== undefined) {
+        wait.setToolReturn({ at, stamp })
+      }
     }
-    const at = await readClaudeToolReturnWithoutRequest({
-      transcriptPath: wait.transcriptPath,
-      quietMs: 0,
-      stillWanted: wait.stillWaiting,
-      parse: codexToolReturnWithoutReply,
-      tailBytes: CODEX_TAIL_BYTES
-    })
     // A call with no PostToolUse (it failed) can return well after the hook that started the
     // stopwatch: a return still too recent is looked at again next time, not kept as none.
     // The allowance: Codex writes a tool's output just after its PostToolUse hook.
@@ -114,10 +128,10 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       return true
     }
     if (at === null) {
-      wait.setToolReturn({ at, ...(stamp ? { stamp } : {}) })
       return true
     }
-    // Told: the stretch retires. A failed write tries again next look.
+    // Told: the stretch retires. One not written (a stop asked for, a failed write) is tried again
+    // next look, from the kept read.
     return !this.reportTerminalModelWait(handle, paneKey, wait, at)
   }
 

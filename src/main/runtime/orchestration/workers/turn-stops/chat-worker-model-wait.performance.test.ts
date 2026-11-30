@@ -65,7 +65,7 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
         answers.push(() => resolve({ itemId, body } as AgentJournalRenderItem))
       })
     },
-    tail: async () => []
+    tail: async () => ({ rows: [], latestTurn: null })
   }
   const watch = new ChatWorkerModelWait(
     { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
