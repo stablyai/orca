@@ -15,6 +15,11 @@ import type {
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-coalesce'
+import { structuredMailMessage } from '../structured-mail/structured-mail-source'
+import {
+  observeStructuredMailAttempt,
+  settleStructuredMailAttempt
+} from '../structured-mail/structured-mail-custody'
 
 const SESSION = '00000000-0000-4000-8000-000000000001'
 const MAILBOX = `orca_session_id:${SESSION}`
@@ -121,6 +126,37 @@ function lane(
     senderSnapshot: () => ({ name: 'peer', agent: null }),
     host: chat.host()
   })
+}
+
+/** An older build's restart: it settles each reservation on its own and resends each message alone
+ *  under its reservation's id. */
+async function olderBuild(db: OrchestrationDb, chat: Chat): Promise<void> {
+  const host = chat.host()
+  for (const row of db.getStructuredMailSends(MAILBOX)) {
+    const owed = () => 'owed' as const
+    const decision = settleStructuredMailAttempt(
+      db,
+      row,
+      await observeStructuredMailAttempt(host, row),
+      owed
+    )
+    const message = db.getMessageById(row.message_id)
+    if (decision.resend && message) {
+      const { body } = structuredMailMessage({
+        db,
+        mailboxHandle: MAILBOX,
+        dispatchId: null,
+        message,
+        cliCommand: 'orca',
+        senderSnapshot: () => ({ name: 'peer', agent: null }),
+        followUp: undefined,
+        sessionId: SESSION
+      })
+      const sent = { sessionId: SESSION, dispatchId: null, expectedRuntimeFence: 1 }
+      await host.send({ ...sent, operationId: row.operation_id, body, stillOwed: () => true })
+      settleStructuredMailAttempt(db, row, await observeStructuredMailAttempt(host, row), owed)
+    }
+  }
 }
 
 /** Let passes finish: fake timers, then a few real event-loop turns (each card yields one). */
@@ -314,11 +350,24 @@ describe('structured mail: one turn per wake', () => {
       chat.crash = null
       lane(db, chat).deliverForHandle(MAILBOX)
       await drain()
-      expect(chat.handed()).toEqual([ids])
+      // Never admitted: each goes again alone. Admitted: the card answers for every message.
+      expect(chat.handed()).toEqual(when === 'before' ? ids.map((id) => [id]) : [ids])
       expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
       expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
+
+  it('a crash before the chat admits a card, then an older build, delivers each message once', async () => {
+    chat.crash = 'before'
+    const ids = [send('a', 'question'), send('b'), send('c', 'escalation')]
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    chat.crash = null
+    await olderBuild(db, chat)
+    expect(chat.handed()).toEqual(ids.map((id) => [id]))
+    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
+    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+  })
 
   it('a check that takes part of a waiting card sends only the rest again, as one card', async () => {
     chat.queues = true

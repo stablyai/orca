@@ -3,6 +3,8 @@ import type { OrchestrationCliCommand } from '../../workers/launch/orchestration
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
+import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import { admittedCardMessageIds } from './structured-mail-whole'
 import {
   observeStructuredMailAttempt,
   settleStructuredMailAttempt,
@@ -36,9 +38,17 @@ export async function settleStructuredMailSends(input: {
       cards.set(key, [row])
     }
   }
-  for (const rows of cards.values()) {
-    const first = rows[0]!
-    let observation = await observeStructuredMailAttempt(host, first)
+  const observed = new Map<string, JournalMailObservation>()
+  for (const [key, rows] of cards) {
+    observed.set(key, await observeStructuredMailAttempt(host, rows[0]!))
+  }
+  joinAdmittedCards(db, cards, observed)
+  for (const [key, rows] of cards) {
+    const first = rows[0]
+    let observation = observed.get(key)
+    if (!first || !observation) {
+      continue
+    }
     // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
     if (
       observation.state.kind === 'waiting' &&
@@ -65,6 +75,45 @@ export async function settleStructuredMailSends(input: {
   }
   wake.forEach((sessionId) => host.wakeQueue(sessionId))
   return { outstanding, resend, released }
+}
+
+/** A message the chat never saw under its own id, carried by a card it has: the lane stopped between
+ *  the card's admission and moving its reservations under the card's id. It settles with that card. */
+function joinAdmittedCards(
+  db: OrchestrationDb,
+  cards: Map<string, StructuredMailSendRow[]>,
+  observed: ReadonlyMap<string, JournalMailObservation>
+): void {
+  const carriedBy = new Map<string, string>()
+  for (const [key, observation] of observed) {
+    if (observation.state.kind === 'accepted' || observation.state.kind === 'waiting') {
+      const session = key.slice(0, key.indexOf('\0'))
+      for (const id of admittedCardMessageIds(observation)) {
+        carriedBy.set(`${session}\0${id}`, key)
+      }
+    }
+  }
+  if (carriedBy.size === 0) {
+    return
+  }
+  for (const [key, rows] of cards) {
+    if (observed.get(key)?.state.kind !== 'absent') {
+      continue
+    }
+    cards.set(
+      key,
+      rows.filter((row) => {
+        const into = carriedBy.get(`${row.session_id}\0${row.message_id}`)
+        const card = into === undefined || into === key ? undefined : cards.get(into)
+        const joined = card?.[0] && { ...row, operation_id: card[0].operation_id }
+        if (!card || !joined || !db.reserveStructuredMailSend(joined, row.operation_id)) {
+          return true
+        }
+        card.push(joined)
+        return false
+      })
+    )
+  }
 }
 
 export type StructuredMailSettlement = {

@@ -39,7 +39,8 @@ function isResend(
   return input.length > 0 && 'row' in input[0]!
 }
 
-/** One card for these messages, each with its own reservation under the card's one operation id.
+/** One card for these messages, each with its own reservation, under the card's one operation id once
+ *  the chat has it.
  *  `again`: rows of an earlier card, made again. 'split' when they don't fit one card.
  *  A session whose agent is not running needs nothing first: an accepted send starts it. */
 export async function admitStructuredMailCard<TWaiter extends OrchestrationMessageWaiter>(
@@ -119,14 +120,15 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   const operationId = renew ? mintAgentSessionOperationId(Date.now()) : again[0]!.row.operation_id
   const mintedAt = renew ? Date.now() : again[0]!.row.minted_at_ms
   // Reserved before the send, with its delivered stamp, so a crash after it lands finds the card
-  // instead of sending twice. Only the pass whose reservation lands sends.
-  const attempts: StructuredMailSendRow[] = []
-  for (const message of members) {
+  // instead of sending twice. Only the pass whose reservation lands sends. Until the chat has the card,
+  // each later message holds its own id: a build that resends each message alone sends each once.
+  let attempts: StructuredMailSendRow[] = []
+  for (const [index, message] of members.entries()) {
     const attempt: StructuredMailSendRow = {
       mailbox_handle: mailboxHandle,
       message_id: message.id,
       session_id: sessionId,
-      operation_id: operationId,
+      operation_id: index === 0 ? operationId : mintAgentSessionOperationId(Date.now()),
       minted_at_ms: mintedAt
     }
     const previous = again?.find(({ row }) => row.message_id === message.id)?.row.operation_id
@@ -182,8 +184,10 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       }
       return last.owed === 'unavailable' ? 'park' : 'next'
     case 'queued':
+      joinCard(db, attempts, operationId)
       return 'next'
     case 'sent':
+      attempts = joinCard(db, attempts, operationId)
       // In doubt, including a resend the host answered from an earlier admission: never again.
       if (outcome.state === 'accepted' || outcome.state === 'unknown') {
         // One observation of the card answers for every message on it.
@@ -200,6 +204,22 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       // Pending or rejected: the record decides on a later pass.
       return 'next'
   }
+}
+
+/** The chat has the card: every message's reservation moves under the card's id, so each later
+ *  settlement, by this build or an older one, finds it there. A reservation another pass changed stays. */
+function joinCard(
+  db: OrchestrationDb,
+  attempts: readonly StructuredMailSendRow[],
+  operationId: string
+): StructuredMailSendRow[] {
+  return attempts.map((attempt) => {
+    if (attempt.operation_id === operationId) {
+      return attempt
+    }
+    const joined = { ...attempt, operation_id: operationId }
+    return db.reserveStructuredMailSend(joined, attempt.operation_id) ? joined : attempt
+  })
 }
 
 /** Item mail and mail with images go as their own card, as the chat shows them. */
