@@ -235,3 +235,22 @@ it('leaves every listener on the newest block, even when one records a block or 
     resetRolloutConfigForTests()
   }
 })
+
+it('delivers blocks recorded together once, as the newest', async () => {
+  resetRolloutConfigForTests()
+  const payload = (state: string) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': { state } } }
+  })
+  const seen: unknown[] = []
+  const stop = onRolloutConfigReceived((config) => seen.push(config))
+  try {
+    await recordRolloutPayload(payload('on'))
+    seen.length = 0
+    const both = [recordRolloutPayload(payload('off')), recordRolloutPayload(payload('on'))]
+    await Promise.all(both)
+    expect(seen).toEqual([{ 'journal-stored-output-writes': { state: 'on' } }])
+  } finally {
+    stop()
+    resetRolloutConfigForTests()
+  }
+})
