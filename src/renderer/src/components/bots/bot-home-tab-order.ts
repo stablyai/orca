@@ -1,25 +1,41 @@
 // Outside React: the order a group's tab bar shows, with the bot's pinned Home first.
 import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
+import { useAppStore } from '@/store'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import type { Bot } from '../../../../shared/bot-types'
+import type { HostlessChatsAreLocal } from '../../../../shared/bots/bot-home-tab'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { findBotByWorkspace } from './bot-workspace'
+import { findBotByWorkspace, findBotForChatTab } from './bot-workspace'
 import { withBotHomeFirstTabIds, type HomeBotLookup } from '../tab-bar/model/pinned-home-tab'
 
+const NO_HOSTLESS_CHATS: HostlessChatsAreLocal = () => false
+
 /**
- * The bot whose home `worktreeId` is, asked per tab host; null when no bot on any host calls it home, so the strip
+ * The bot whose home `worktreeId` is, asked per tab host as each row asks; a tab saved without a host has one only
+ * when `hostlessAreLocal` proves this app owns the workspace. Null when no bot on any host calls it home, so the strip
  * skips the Home search outright.
  */
-export function homeBotLookupFor(bots: readonly Bot[], worktreeId: string): HomeBotLookup | null {
+export function homeBotLookupFor(
+  bots: readonly Bot[],
+  worktreeId: string,
+  hostlessAreLocal: HostlessChatsAreLocal = NO_HOSTLESS_CHATS
+): HomeBotLookup | null {
   // Why the host-free lookup decides: every bot is indexed by its home alone as well as by host and home.
   if (findBotByWorkspace(bots, worktreeId) === null) {
     return null
   }
-  return (hostId) => findBotByWorkspace(bots, worktreeId, hostId)
+  return (hostId) => findBotForChatTab(bots, worktreeId, hostId, hostlessAreLocal)
 }
 
-/** `homeBotLookupFor` on the catalog, as the tab bar reads it; none with bots off. */
+/** `homeBotLookupFor` on the catalog and this app's records, as the tab bar reads them; none with bots off. */
 export function readHomeBotLookup(worktreeId: string): HomeBotLookup | null {
-  return readBotsEnabled() ? homeBotLookupFor(readBots(), worktreeId) : null
+  return readBotsEnabled()
+    ? homeBotLookupFor(
+        readBots(),
+        worktreeId,
+        hostlessChatsAreLocal(useAppStore.getState(), worktreeId)
+      )
+    : null
 }
 
 /**

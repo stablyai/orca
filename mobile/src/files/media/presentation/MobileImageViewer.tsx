@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType } from 'react'
+import { useEffect, useMemo, useRef, type ComponentType } from 'react'
 import {
   Animated,
   Easing,
@@ -74,6 +74,17 @@ export function MobileImageViewer({
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
   const { width, height } = useWindowDimensions()
+  const controlsTop = insets.top + spacing.sm
+  // The stage stays full-bleed and fit uses all of it; content is centered and panned clear of the notch, cutouts and control row.
+  const contentInsets = useMemo(
+    () => ({
+      top: controlsTop + BUTTON_SIZE + spacing.sm,
+      right: insets.right,
+      bottom: insets.bottom,
+      left: insets.left
+    }),
+    [controlsTop, insets.right, insets.bottom, insets.left]
+  )
   const { backdropStyle, stageStyle, chromeStyle, close, dismiss } = useViewerPresence(
     onClose,
     width,
@@ -95,6 +106,7 @@ export function MobileImageViewer({
             label={label}
             size={size}
             upscale={upscale}
+            insets={contentInsets}
             dismiss={dismiss}
           />
         </Animated.View>
@@ -104,14 +116,14 @@ export function MobileImageViewer({
               icon={ChevronLeft}
               label={t('chat.nativeChatImageViewer.previousImage', 'Previous image')}
               onPress={onPrevious ?? null}
-              style={{ top: insets.top + spacing.sm, left: insets.left + spacing.lg }}
+              style={{ top: controlsTop, left: insets.left + spacing.lg }}
             />
             <StepButton
               icon={ChevronRight}
               label={t('chat.nativeChatImageViewer.nextImage', 'Next image')}
               onPress={onNext ?? null}
               style={{
-                top: insets.top + spacing.sm,
+                top: controlsTop,
                 left: insets.left + spacing.lg + BUTTON_SIZE + spacing.sm
               }}
             />
@@ -121,7 +133,7 @@ export function MobileImageViewer({
           <Pressable
             style={({ pressed }) => [
               styles.close,
-              { top: insets.top + spacing.sm, right: insets.right + spacing.lg },
+              { top: controlsTop, right: insets.right + spacing.lg },
               pressed && { opacity: feedback.pressedOpacity }
             ]}
             onPress={close}
@@ -136,7 +148,7 @@ export function MobileImageViewer({
               buttonStyle={[
                 styles.close,
                 {
-                  top: insets.top + spacing.sm,
+                  top: controlsTop,
                   right: insets.right + spacing.lg + BUTTON_SIZE + spacing.sm
                 }
               ]}

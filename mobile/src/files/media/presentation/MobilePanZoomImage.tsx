@@ -1,5 +1,5 @@
 import { useState, type SyntheticEvent } from 'react'
-import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
+import type { PanZoomInsets, PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import { useMobilePanZoom, type MobilePanZoomDismiss } from './use-mobile-pan-zoom'
 
 type Props = {
@@ -9,8 +9,10 @@ type Props = {
   size?: PanZoomSize | null
   /** Let fit enlarge past natural size; vectors stay sharp. */
   upscale?: boolean
+  /** Keeps the fitted image clear of the notch, cutouts and the control row. */
+  insets?: PanZoomInsets
   onError?: () => void
-  /** Fitted vertical drags. Omitted for previews that should keep panning. */
+  /** Fitted drags in any direction. Omitted for previews that should keep panning. */
   dismiss?: MobilePanZoomDismiss | null
 }
 
@@ -20,12 +22,13 @@ export function MobilePanZoomImage({
   label,
   size = null,
   upscale = false,
+  insets,
   onError,
   dismiss = null
 }: Props) {
   const [loaded, setLoaded] = useState<{ uri: string; size: PanZoomSize } | null>(null)
   const content = size ?? (loaded?.uri === uri ? loaded.size : null)
-  const panZoom = useMobilePanZoom(content, upscale, dismiss)
+  const panZoom = useMobilePanZoom(content, upscale, dismiss, insets)
 
   const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget

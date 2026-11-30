@@ -29,6 +29,12 @@ file of at most 16 KiB, or 64 KiB for an icon theme.
 - Values must be colors: hex, a color function (`rgb`, `hsl`, `oklch`, …) or a color name.
   `transparent`, `currentColor`, CSS-wide keywords, lengths, `calc()`, `var()` and `url()` are
   refused.
+- Values must also look the same wherever Orca paints them. CSS system colors (`Canvas`,
+  `CanvasText`, `Field`, `Highlight`, `AccentColor`, legacy ones like `WindowText`, …),
+  `light-dark()`, relative colors (`rgb(from …)`), escapes and comments are refused:
+  `orca plugin validate` reports them, and an installed theme that uses one keeps Orca's
+  built-in color for that token (and for tokens derived from it) while the rest of the theme
+  still paints.
 - Each text/surface pair (for example `--background`/`--foreground`,
   `--primary`/`--primary-foreground`) must be opaque with at least 4.5:1 contrast; a pair that
   fails is dropped and keeps Orca's built-in colors. A pair you set only half of is checked

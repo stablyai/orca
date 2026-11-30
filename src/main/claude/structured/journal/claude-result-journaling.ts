@@ -82,7 +82,7 @@ export function journalClaudeResult(
   // A Stop changes only an unaborted error's reading; the writer decides it at its position.
   const stopCheck =
     turnId !== null && claudeResultOutcome(message) !== claudeResultOutcome(message, true)
-      ? { turnId, endedAt: observedAt }
+      ? { turnId, endedAt: observedAt, failure: true as const }
       : null
   // Retry owed prompt cancellations before a command result can return.
   if (settlesTurn) {
@@ -133,7 +133,13 @@ export function journalClaudeResult(
   const terminalFailure =
     notice || usageLimit || (authFailure && !authFailure.shown ? authFailure.row : null)
   if (command && commandResult?.row && !terminalFailure) {
-    sink.appendItem(command.resultIdentity, commandResult.row, { turnScope: endedTurnScope })
+    const identity =
+      commandResult.end.outcome === 'success' && command.compacted
+        ? command.compacted
+        : command.resultIdentity
+    sink.appendItem(identity, commandResult.row, {
+      turnScope: endedTurnScope
+    })
   } else if (command && commandResult?.row && stopCheck) {
     // Stopped, the command's own result row stands in for the failure.
     const { resultIdentity: identity } = command

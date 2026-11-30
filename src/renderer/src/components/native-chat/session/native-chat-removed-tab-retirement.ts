@@ -1,3 +1,7 @@
+import {
+  chatPaneAddressTabId,
+  chatPaneKey
+} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { forgetDirectlyOpenedChat } from '@/runtime/web-session-tabs-sync/tracking/directly-opened-chat-tabs'
@@ -5,13 +9,76 @@ import { retireNativeChatDraftPosition } from '../drafts/native-chat-composer-dr
 import { readNativeChatComposerDraft } from '../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
 import { retireNativeChatSubagentViews } from '../subagents/native-chat-open-subagent'
+import { releaseRemovedChatTabsLater } from './native-chat-removed-tab-releaser'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { disposeStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
+import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
+import { releaseRecordedStructuredAgentSessionSends } from './structured/delivery/structured-agent-session-pending-sends'
+import { chatTabsShowingConversation } from './status/structured-agent-session-tabs'
+import { releaseUnusedStructuredReadOwner } from './structured/read/structured-agent-session-read-owner-registry'
 
-/** A chat tab's death retires its pane-only UI: the draft's unsatisfied position (never the draft) and any open subagent view. */
-export function retireRemovedNativeChatTabs(before: readonly Tab[], after: readonly Tab[]): void {
-  if (before === after) {
+type TabsByWorktree = Record<string, Tab[]>
+
+/** Retires the tab's draft position and closes the sheet on loss of the last view. */
+export function retireNativeChatTab(
+  tab: Tab,
+  nextTabsByWorktree: TabsByWorktree,
+  /** Resolves an unstamped legacy tab's host the way its view registered it. */
+  ownerState: WorktreeRuntimeOwnerState
+): void {
+  const host = parseExecutionHostId(tab.executionHostId)
+  if (host?.kind === 'runtime') {
+    forgetDirectlyOpenedChat(host.environmentId, tab.worktreeId, tab.entityId, tab.id)
+  }
+  retireNativeChatDraftPosition(
+    readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(tab.entityId)),
+    tab.id
+  )
+  const showing = [...chatTabsShowingConversation(nextTabsByWorktree, chatPaneKey(tab.entityId))]
+  if (showing.length === 0) {
+    retireNativeChatSubagentViews(chatPaneAddressTabId(tab.entityId))
+    releaseRecordedStructuredAgentSessionSends(tab.entityId)
+  }
+  // Host-keyed registrations end once no tab shows the chat on this host, a tab re-stamped to another host included.
+  const target = structuredAgentSessionTargetForTab(ownerState, tab)
+  const targetHost = hostKey(target)
+  if (
+    showing.some(
+      (other) => hostKey(structuredAgentSessionTargetForTab(ownerState, other)) === targetHost
+    )
+  ) {
     return
   }
-  const remaining = new Map(after.map((tab) => [tab.id, tab]))
+  // A never-shown chat's owner has no holder to release it; a held one releases itself on unmount.
+  releaseUnusedStructuredReadOwner(tab.entityId, target, tab.executionHostId ?? '')
+  if (target) {
+    // Render-time registrations of a chat that may never have been shown, so no effect cleanup frees them.
+    if (tab.agentSessionAgent) {
+      disposeStructuredSessionSelection(target, tab.entityId, tab.agentSessionAgent)
+    }
+    disposeOrchestrationSessionWorkers(target, tab.entityId)
+  }
+}
+
+function hostKey(target: RuntimeClientTarget | null): string | null {
+  return target ? (target.kind === 'local' ? 'local' : target.environmentId) : null
+}
+
+export function retireRemovedNativeChatTabs(
+  previousTabsByWorktree: TabsByWorktree,
+  nextTabsByWorktree: TabsByWorktree,
+  worktreeId: string,
+  ownerState: WorktreeRuntimeOwnerState
+): void {
+  const before = previousTabsByWorktree[worktreeId]
+  const after = nextTabsByWorktree[worktreeId]
+  if (before === after || !before?.length) {
+    return
+  }
+  const remaining = new Map((after ?? []).map((tab) => [tab.id, tab]))
+  const removed: Tab[] = []
   for (const tab of before) {
     const next = remaining.get(tab.id)
     if (
@@ -20,15 +87,11 @@ export function retireRemovedNativeChatTabs(before: readonly Tab[], after: reado
         next.entityId !== tab.entityId ||
         next.executionHostId !== tab.executionHostId)
     ) {
-      const host = parseExecutionHostId(tab.executionHostId)
-      if (host?.kind === 'runtime') {
-        forgetDirectlyOpenedChat(host.environmentId, tab.worktreeId, tab.entityId, tab.id)
+      retireNativeChatTab(tab, nextTabsByWorktree, ownerState)
+      if (!next) {
+        removed.push(tab)
       }
-      retireNativeChatDraftPosition(
-        readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(tab.entityId)),
-        tab.id
-      )
-      retireNativeChatSubagentViews(tab.id)
     }
   }
+  releaseRemovedChatTabsLater(removed)
 }
