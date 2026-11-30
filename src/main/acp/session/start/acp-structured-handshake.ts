@@ -290,9 +290,10 @@ export async function initializeAcpStructuredSession(
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  acpStartWarningRows(launch, takeover, initialized, started.sessionId).forEach((row) =>
-    reading.apply([row])
-  )
+  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
+  if (warnings.length > 0) {
+    reading.apply(warnings)
+  }
   assertStarting()
   child.childStops = childStops
   child.lane = liveLane

@@ -36,7 +36,13 @@ export function acpChildRelayOpenWork(
 export function acpChildConfirmIdle(
   session: AcpStructuredChild | undefined
 ): Promise<AgentSessionIdleConfirmation> | undefined {
-  if (!session || session.connection.exited) {
+  if (
+    !session ||
+    session.ended ||
+    session.journalClosed !== null ||
+    session.connection.exited ||
+    session.connection.closed
+  ) {
     return undefined
   }
   // OMP cannot prove that a finished parent has no background work or pending results.
@@ -45,7 +51,8 @@ export function acpChildConfirmIdle(
   }
   // A call that outran its turn is hidden from child work, but stopping the agent can end it.
   const translator = session.lane?.translator
-  return translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask)
+  return translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask) ||
+    translator?.agentTurnCalls()?.running
     ? Promise.resolve('busy')
     : undefined
 }
