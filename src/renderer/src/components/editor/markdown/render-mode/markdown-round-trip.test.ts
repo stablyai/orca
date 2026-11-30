@@ -113,6 +113,13 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
+  it('preserves paragraph HTML that shares a reference destination', () => {
+    const source = 'prose\n[not-a-definition]: <span>\n\n[real]: <span>'
+    const saved = roundTripMarkdown(source)
+    expect(saved).toBe('prose\n\\[not-a-definition\\]: <span>')
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it.each([
     [
       'prose\n[guide]:./wrong.md\n\n[guide]:./first.md',

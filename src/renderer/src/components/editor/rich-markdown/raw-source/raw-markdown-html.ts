@@ -1,3 +1,6 @@
+import remarkGfm from 'remark-gfm'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import { createDetailsMatcher, isEditableDetailsHtmlBlock } from '../details/details-markdown-html'
 import {
   formatMarkdownDocLinkBody,
@@ -9,7 +12,7 @@ import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-s
 import { matchHtmlSuperscriptLinkSource } from '../citations/rich-markdown-html-superscript-link-source'
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
-const BLANK_LINE = /\n[ \t\r]*\n/y
+const angleDestinationParser = unified().use(remarkParse).use(remarkGfm)
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
@@ -43,12 +46,19 @@ function matchBlockHtml(content: string, start: number): string | null {
   return isLineOnlyHtml(line) ? line : null
 }
 
-function markdownDestinationMarker(content: string, start: number): number {
-  let marker = start - 1
-  while (content[marker] === ' ' || content[marker] === '\t') {
-    marker -= 1
+function collectAngleDestinationStarts(content: string): Set<number> {
+  const starts = new Set<number>()
+  // Micromark drops the initial BOM before assigning source offsets.
+  const bomOffset = Number(content.startsWith('\uFEFF'))
+  const record = (token: { start: { offset: number } }) => {
+    starts.add(token.start.offset + bomOffset)
   }
-  return content[marker - 1] === ']' && !isEscaped(content, marker - 1) ? marker : -1
+  angleDestinationParser()
+    .data('fromMarkdownExtensions', [
+      { enter: { resourceDestinationLiteral: record, definitionDestinationLiteral: record } }
+    ])
+    .parse(content)
+  return starts
 }
 
 export function encodeRawMarkdownHtmlForRichEditor(
@@ -60,35 +70,12 @@ export function encodeRawMarkdownHtmlForRichEditor(
   const matchDetails = createDetailsMatcher(normalizedContent)
   const lastCommentClose = normalizedContent.lastIndexOf('-->')
   const { transport } = codec
-  let referenceDestinations: Set<string> | undefined
-  const isAngleDestination = (raw: string, start: number): boolean => {
-    const marker = markdownDestinationMarker(normalizedContent, start)
-    if (normalizedContent[marker] === '(') {
-      const { tokenizer } = new codec.marked.Lexer().options
-      for (let label = marker - 2; label >= 0; label -= 1) {
-        if (normalizedContent[label] === '\n') {
-          BLANK_LINE.lastIndex = label
-          if (BLANK_LINE.test(normalizedContent)) {
-            break
-          }
-        }
-        if (normalizedContent[label] === '[' && !isEscaped(normalizedContent, label)) {
-          const token = tokenizer?.link(normalizedContent.slice(label))
-          if (token && label + token.raw.length >= start + raw.length) {
-            return true
-          }
-        }
-      }
-      return false
-    }
-    if (normalizedContent[marker] === ':') {
-      referenceDestinations ??= new Set(
-        Object.values(codec.marked.lexer(content).links).map(({ href }) => href)
-      )
-      return referenceDestinations.has(raw.slice(1, -1))
-    }
-    return false
-  }
+  let hasUnescapedBracket = false
+  let angleDestinationStarts: Set<number> | undefined
+  // Parse only when an HTML candidate could follow a Markdown label.
+  const isAngleDestination = (start: number): boolean =>
+    hasUnescapedBracket &&
+    (angleDestinationStarts ??= collectAngleDestinationStarts(normalizedContent)).has(start)
   let index = 0
   let nextDocLinkClose = 0
   let activeFence: '`' | '~' | null = null
@@ -100,6 +87,7 @@ export function encodeRawMarkdownHtmlForRichEditor(
   let fenceMatch: RegExpExecArray | null = null
 
   while (index < normalizedContent.length) {
+    hasUnescapedBracket ||= normalizedContent[index] === '[' && !isEscaped(normalizedContent, index)
     const isLineStart = index === 0 || normalizedContent[index - 1] === '\n'
     if (isLineStart) {
       // Reuse the lookahead across blank lines, preserving cross-line fence semantics.
@@ -177,7 +165,10 @@ export function encodeRawMarkdownHtmlForRichEditor(
       }
 
       const blockHtml = matchBlockHtml(normalizedContent, index)
-      if (blockHtml) {
+      if (
+        blockHtml &&
+        !isAngleDestination(index + blockHtml.length - blockHtml.trimStart().length)
+      ) {
         result += transport.create('block-html', blockHtml)
         index += blockHtml.length
         continue
@@ -211,7 +202,7 @@ export function encodeRawMarkdownHtmlForRichEditor(
           ? null
           : (normalizedContent.slice(index).match(INLINE_HTML_PATTERN)?.[0] ?? null)
       // A destination such as <with space.md> can look like a tag to the HTML matcher.
-      if (inlineHtml && (inlineHtml.startsWith('<!--') || !isAngleDestination(inlineHtml, index))) {
+      if (inlineHtml && !isAngleDestination(index)) {
         result += transport.create('inline-html', inlineHtml)
         index += inlineHtml.length
         continue
