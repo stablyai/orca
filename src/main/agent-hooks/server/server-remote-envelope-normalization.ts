@@ -27,6 +27,7 @@ export type RemoteAgentStatusEnvelope = {
   hostTurnRevision?: unknown
   hasExplicitPrompt?: boolean
   lateExplicitPrompt?: unknown
+  turnCompletionOnly?: unknown
   promptInteractionKey?: string
   agentPresence?: unknown
   hookEventName?: string
@@ -62,6 +63,7 @@ export type RemoteEnvelopeFields = {
   grokPromptBoundary?: true
   opensTurn?: true
   lateExplicitPrompt?: true
+  turnCompletionOnly?: true
   /** The execution host's turn-end facts, validated. */
   hostTurnEnd: HostTurnEndFacts
   compactTrigger?: 'manual' | 'auto'
@@ -82,6 +84,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   grokPromptBoundary?: unknown
   opensTurn?: unknown
   lateExplicitPrompt?: unknown
+  turnCompletionOnly?: unknown
   turnEndedAt?: unknown
   turnEndDisposition?: unknown
   compactTrigger?: unknown
@@ -116,6 +119,10 @@ export function normalizeRemoteEnvelopeFields(envelope: {
         : undefined,
     lateExplicitPrompt:
       source === 'claude' && envelope.lateExplicitPrompt === true && envelope.isReplay !== true
+        ? true
+        : undefined,
+    turnCompletionOnly:
+      source === 'claude' && envelope.turnCompletionOnly === true && envelope.isReplay !== true
         ? true
         : undefined,
     hostTurnEnd: {

@@ -71,6 +71,8 @@ export type AgentHookRelayEnvelope = {
   hasExplicitPrompt?: boolean
   /** A person's Claude prompt whose turn was already open: sent, but never a turn start. */
   lateExplicitPrompt?: true
+  /** A timer restatement whose only change is the turn's completion stamp. */
+  turnCompletionOnly?: true
   /** In-memory turn dedupe key; excluded from telemetry. */
   promptInteractionKey?: string
   /** Hook discriminator preserved for main-process transition rules. */

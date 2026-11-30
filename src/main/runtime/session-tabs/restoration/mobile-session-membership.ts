@@ -81,6 +81,24 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     this.scheduleMobileSessionTabsChanged(worktreeId)
   }
 
+  /** Republish after a change only the per-delivery projection reads (a turn's completion stamp):
+   *  same tabs, so skip reconciliation. The version still advances so a returning client takes the frame. */
+  advanceMobileSessionTabsVersionForWorktree(worktreeId: string): void {
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    if (!snapshot) {
+      return
+    }
+    this.mobileSessionTabsByWorktree.set(worktreeId, {
+      ...snapshot,
+      snapshotVersion: snapshot.snapshotVersion + 1
+    })
+    if (this.mobileSessionTabListeners.size === 0) {
+      return
+    }
+    this.mobileSessionTabsAgentStatusHeartbeat.observeWorktreeRefresh(worktreeId)
+    this.scheduleMobileSessionTabsChanged(worktreeId)
+  }
+
   scheduleMobileSessionTabsAgentStatusHeartbeatForWorktree(worktreeId: string): void {
     if (this.mobileSessionTabListeners.size === 0) {
       return

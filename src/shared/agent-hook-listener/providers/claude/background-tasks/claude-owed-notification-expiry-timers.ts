@@ -1,6 +1,7 @@
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
 import { mainAgentIdleSince } from '../../../main-agent-turn-state'
+import { structuralValuesEqualIgnoringUndefined } from '../../../../collections/structural-value-equality'
 import { claudeRowHasUnlistedLiveWork } from '../lifecycle/claude-pane-hold-evidence'
 import { buildClaudeCachedLeadStatusPayload } from '../lifecycle/claude-lifecycle-events'
 import {
@@ -13,6 +14,16 @@ import {
 } from './claude-owed-task-notifications'
 
 type PublishRow = (row: AgentHookEventPayload) => void
+
+function restatesAllButTurnCompletion(
+  before: AgentHookEventPayload['payload'],
+  after: AgentHookEventPayload['payload']
+): boolean {
+  return structuralValuesEqualIgnoringUndefined(
+    { ...before, turnCompletedAt: undefined },
+    { ...after, turnCompletedAt: undefined }
+  )
+}
 
 /** Wake the local/remote execution host when owed notifications expire, or a held turn end's prompt event never comes,
  * without another event. Re-read the pane so closed/moved leftovers are no-ops. */
@@ -99,13 +110,13 @@ export class ClaudeOwedNotificationExpiryTimers {
     // Read before the release, which can expire the debt it measures.
     const owedDeadline = this.owedDeadline(paneKey)
     // The turn's prompt event never arrived, so nothing says a task wakeup started it.
-    if (
-      lead &&
+    const released =
+      lead !== undefined &&
       heldDeadline !== undefined &&
       heldDeadline <= Date.now() &&
-      !releaseClaudeUnclassifiedTurnEnd(this.state, paneKey, lead) &&
-      (owedDeadline ?? Infinity) > Date.now()
-    ) {
+      releaseClaudeUnclassifiedTurnEnd(this.state, paneKey, lead)
+    const owedDue = (owedDeadline ?? Infinity) <= Date.now()
+    if (heldDeadline !== undefined && heldDeadline <= Date.now() && !released && !owedDue) {
       // Only private evidence retired: nothing public changed, so wait for the owed deadline, even one passed since.
       this.arm(paneKey, publish)
       return
@@ -116,13 +127,21 @@ export class ClaudeOwedNotificationExpiryTimers {
     if (!row || !payload) {
       return
     }
+    const claudeRunningNonAgentTask = claudeRowHasUnlistedLiveWork(this.state, paneKey)
     // Retain stored launch/owner fencing; timer restatement is neither a hook nor a new prompt.
     publish({
       ...row,
       hasExplicitPrompt: undefined,
       hookEventName: undefined,
-      claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(this.state, paneKey),
-      payload
+      claudeRunningNonAgentTask,
+      payload,
+      turnCompletionOnly: undefined,
+      ...(released &&
+      !owedDue &&
+      claudeRunningNonAgentTask === row.claudeRunningNonAgentTask &&
+      restatesAllButTurnCompletion(row.payload, payload)
+        ? { turnCompletionOnly: true as const }
+        : {})
     })
     this.rearmIfDue(paneKey, publish)
   }

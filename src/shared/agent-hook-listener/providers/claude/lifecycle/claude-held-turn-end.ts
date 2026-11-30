@@ -110,7 +110,12 @@ export function claudeLeadTurnStart(
   }
   const isPrompt = event.eventName === 'UserPromptSubmit'
   if (!isPrompt && !event.opensTurn) {
-    return {}
+    // A finished wakeup restored without its turn ids can't claim a later turn whose prompt event hasn't come.
+    return previousLead?.state === 'done' &&
+      previousLead.turnOrigin === 'task-wakeup' &&
+      isClaudeTurnStartUnclassified(state, paneKey)
+      ? { turnOrigin: undefined }
+      : {}
   }
   const own =
     previousLead?.waitingAgentId !== undefined ? previousLead.stateBeforeWait : previousLead

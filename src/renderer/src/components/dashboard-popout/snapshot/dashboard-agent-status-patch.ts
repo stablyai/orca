@@ -17,11 +17,6 @@ export type DashboardAgentStatusPatchResult = {
   snapshot: DashboardSnapshot
 }
 
-/** Live states whose `statusUpdatedAt` drives the stale-status refresh. */
-export function dashboardCardTracksFreshness(card: Pick<DashboardCard, 'dotState'>): boolean {
-  return card.dotState === 'working' || card.dotState === 'blocked' || card.dotState === 'waiting'
-}
-
 // Why: a patch replaces one slot, so the next cards array reuses the same pane index.
 const paneIndexByCards = new WeakMap<readonly DashboardCard[], Map<string, number>>()
 
@@ -37,43 +32,6 @@ function paneIndex(cards: readonly DashboardCard[]): Map<string, number> {
     paneIndexByCards.set(cards, index)
   }
   return index
-}
-
-function sameSubagents(
-  a: DashboardCardSubagent[] | undefined,
-  b: DashboardCardSubagent[] | undefined
-): boolean {
-  if (a === b) {
-    return true
-  }
-  if (!a || !b || a.length !== b.length) {
-    return false
-  }
-  return a.every(
-    (subagent, i) =>
-      subagent.id === b[i].id && subagent.name === b[i].name && subagent.dotState === b[i].dotState
-  )
-}
-
-/** A restatement of a card off the freshness clock changes nothing the pop-out shows. */
-function restatesCard(card: DashboardCard, next: DashboardCard): boolean {
-  return (
-    !dashboardCardTracksFreshness(next) &&
-    next.agentType === card.agentType &&
-    next.task === card.task &&
-    next.lastUserMessage === card.lastUserMessage &&
-    next.lastAgentMessage === card.lastAgentMessage &&
-    next.parentPaneKey === card.parentPaneKey &&
-    next.bucket === card.bucket &&
-    next.dotState === card.dotState &&
-    next.verdict === card.verdict &&
-    next.workingMode === card.workingMode &&
-    next.unseen === card.unseen &&
-    next.stateChangedAt === card.stateChangedAt &&
-    next.finishedAt === card.finishedAt &&
-    next.askSummary === card.askSummary &&
-    sameSubagents(next.subagents, card.subagents)
-  )
 }
 
 function patchedSubagents(
@@ -94,7 +52,8 @@ export function patchDashboardSnapshotFromAgentStatus(
   snapshot: DashboardSnapshot,
   event: AgentStatusIpcPayload
 ): DashboardAgentStatusPatchResult {
-  if (event.providerSessionOnly || event.programStatusOnly) {
+  // A turn's completion stamp alone changes nothing a card shows.
+  if (event.providerSessionOnly || event.programStatusOnly || event.turnCompletionOnly) {
     return { matched: true, snapshot }
   }
   const panes = paneIndex(snapshot.cards)
@@ -152,9 +111,6 @@ export function patchDashboardSnapshotFromAgentStatus(
           : card.askSummary
         : undefined,
     subagents: patchedSubagents(card, event)
-  }
-  if (restatesCard(card, nextCard)) {
-    return { matched: true, snapshot }
   }
   const cards = snapshot.cards.slice()
   cards[index] = nextCard

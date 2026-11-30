@@ -5,6 +5,7 @@ import type { AgentHookEventPayload } from '../listener-event'
 import { reduceHostTurnEnd } from '../state/agent-hook-turn-end-timing'
 import { makePaneKey } from '../../workspace-layout/stable-pane-id'
 import { seedLegacyAgentStatusForTests } from '../legacy-agent-status-test-seed'
+import { seedClaudeLeadTurnFromPersistedStatus } from '../providers/claude/lifecycle/claude-roster-state'
 import { ClaudeOwedNotificationExpiryTimers } from '../providers/claude/background-tasks/claude-owed-notification-expiry-timers'
 
 const PANE_KEY = makePaneKey('claude-late-prompt', '22222222-2222-4222-8222-222222222222')
@@ -513,6 +514,27 @@ describe('Claude prompt event arriving after its turn', () => {
     }
   })
 
+  it('never lends a restored finished wakeup its quiet to the next turn', () => {
+    seedClaudeLeadTurnFromPersistedStatus(state, PANE_KEY, {
+      claudeRunningNonAgentTask: false,
+      payload: {
+        agentType: 'claude',
+        state: 'done',
+        mainAgent: { state: 'done', taskWakeup: true, stateStartedAt: 1_000 }
+      }
+    } as unknown as Parameters<typeof seedClaudeLeadTurnFromPersistedStatus>[2])
+
+    claude({
+      hook_event_name: 'PreToolUse',
+      prompt_id: THIRD,
+      tool_name: 'Bash',
+      tool_use_id: 't2'
+    })
+    const end = claude({ hook_event_name: 'Stop', prompt_id: THIRD, background_tasks: [] })
+    expect(end?.state).toBe('done')
+    expect(end?.mainAgent?.taskWakeup).toBeUndefined()
+  })
+
   it('keeps a wakeup quiet when Claude repeats its Stop', () => {
     const second = { ...SHELL, id: 'c9second', command: 'sleep 20' }
     const done = `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`
@@ -542,7 +564,7 @@ describe('Claude prompt event arriving after its turn', () => {
   })
 
   describe('a turn whose Stop beats its prompt event while a shell runs', () => {
-    function startWatching(): number | undefined {
+    function startWatching(): AgentHookEventPayload['payload'] | undefined {
       claude({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'watch' })
       claude({
         hook_event_name: 'PostToolUse',
@@ -560,7 +582,7 @@ describe('Claude prompt event arriving after its turn', () => {
       })
       expect(wakeEnd).toMatchObject({ state: 'working', workingMode: 'monitoring' })
       expect(wakeEnd?.turnCompletedAt).toBeUndefined()
-      return first?.turnCompletedAt
+      return wakeEnd
     }
 
     it('never announces the wakeup as a finished turn', () => {
@@ -595,6 +617,29 @@ describe('Claude prompt event arriving after its turn', () => {
         expect(published).toEqual([])
         vi.advanceTimersByTime(1_000)
         expect(typeof published.at(-1)?.payload.turnCompletedAt).toBe('number')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('marks the release stamp-only only while it changes nothing but the stamp', () => {
+      vi.useFakeTimers()
+      try {
+        const shown = startWatching()
+        expect(shown).toBeDefined()
+        const stored = { paneKey: PANE_KEY, connectionId: null, payload: shown! }
+        seedLegacyAgentStatusForTests(state, stored)
+        const published: AgentHookEventPayload[] = []
+        new ClaudeOwedNotificationExpiryTimers(state).arm(PANE_KEY, (row) => published.push(row))
+
+        vi.advanceTimersByTime(5_000)
+        const release = published.at(-1)
+        expect(release?.turnCompletionOnly).toBe(true)
+        expect(typeof release?.payload.turnCompletedAt).toBe('number')
+        expect({ ...release?.payload, turnCompletedAt: undefined }).toEqual({
+          ...shown,
+          turnCompletedAt: undefined
+        })
       } finally {
         vi.useRealTimers()
       }

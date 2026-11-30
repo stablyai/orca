@@ -1,5 +1,8 @@
 import { isRecognizedAgentType } from '../../../../../shared/agent-status/process/agent-process-recognition'
-import { isQuietTaskWakeup } from '../../../../../shared/agent-status/lifecycle/main-agent-status'
+import {
+  isQuietTaskWakeup,
+  leadWorksPastStampedEnd
+} from '../../../../../shared/agent-status/lifecycle/main-agent-status'
 import type {
   AgentCompletionCoordinatorOptions,
   AgentCompletionStatusSnapshot
@@ -75,7 +78,7 @@ export function createAgentCompletionHookObserver({
   recordWorkingBoundary,
   dropPendingTitle
 }: HookObserverOptions) {
-  // Still live work: an end the person later joins arrives as a stamp on a working row and is its own turn.
+  // Still live work (a quiet wakeup, or a new turn carrying the last one's end): its own end is a later stamp.
   function openQuietWakeupTurn(): void {
     state.workingStatusObserved = true
     if (state.lastCompletedTurn === state.currentTurn) {
@@ -123,7 +126,7 @@ export function createAgentCompletionHookObserver({
         } else if (!state.workingStatusObserved) {
           rememberHandledTurnCompletedAt(turnCompletedAt)
         }
-        if (isQuietTaskWakeup(payload)) {
+        if (isQuietTaskWakeup(payload) || leadWorksPastStampedEnd(payload)) {
           openQuietWakeupTurn()
         }
         options.dispatchHookLifecycle?.(payload)

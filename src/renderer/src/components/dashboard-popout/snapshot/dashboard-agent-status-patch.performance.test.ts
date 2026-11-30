@@ -1,4 +1,5 @@
-// Perf contract for #45032: a completion-only status restatement must not copy or scan the pop-out's cards.
+// Perf contract for #45032: a completion-stamp-only release must not copy or scan the pop-out's cards, and a real change
+// must find its card by key.
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
@@ -62,20 +63,22 @@ function status(
 }
 
 describe('dashboard pop-out status patch work', () => {
-  it.each([100, 1_000])('restates a finished card without copying or scanning %i cards', (size) => {
-    const { snapshot, paneKeyReads } = countedSnapshot(size)
-    // The pane index is built once per relayed snapshot.
-    patchDashboardSnapshotFromAgentStatus(snapshot, status('tab-0:leaf', 3_000, 'done'))
-    const before = paneKeyReads()
+  it.each([100, 1_000])(
+    'skips a completion-stamp-only release on a working card without touching %i cards',
+    (size) => {
+      const { snapshot, paneKeyReads } = countedSnapshot(size)
 
-    const restated = patchDashboardSnapshotFromAgentStatus(
-      snapshot,
-      status('tab-7:leaf', 4_000, 'done')
-    )
+      const released = patchDashboardSnapshotFromAgentStatus(snapshot, {
+        ...status(`tab-${size - 1}:leaf`, 4_000, 'working'),
+        turnCompletedAt: 3_000,
+        turnCompletionOnly: true
+      })
 
-    expect(restated).toEqual({ matched: true, snapshot })
-    expect(paneKeyReads() - before).toBe(1)
-  })
+      expect(released.matched).toBe(true)
+      expect(released.snapshot).toBe(snapshot)
+      expect(paneKeyReads()).toBe(0)
+    }
+  )
 
   it.each([100, 1_000])('patches real changes by key across %i cards', (size) => {
     const { snapshot, paneKeyReads } = countedSnapshot(size)
@@ -87,12 +90,15 @@ describe('dashboard pop-out status patch work', () => {
 
     const second = patchDashboardSnapshotFromAgentStatus(
       first.snapshot,
-      status('tab-9:leaf', 4_000, 'working')
+      status(`tab-${size - 1}:leaf`, 4_000, 'working')
     )
 
     expect(paneKeyReads() - before).toBe(1)
     expect(second.snapshot.cards[3].dotState).toBe('working')
-    expect(second.snapshot.cards[9]).toMatchObject({ dotState: 'working', statusUpdatedAt: 4_000 })
+    expect(second.snapshot.cards[size - 1]).toMatchObject({
+      dotState: 'working',
+      statusUpdatedAt: 4_000
+    })
     expect(second.snapshot.cards[8]).toBe(snapshot.cards[8])
   })
 })

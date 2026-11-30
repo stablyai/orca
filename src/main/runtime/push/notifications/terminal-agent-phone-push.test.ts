@@ -251,6 +251,37 @@ describe('TerminalAgentPhonePush on a windowless host', () => {
     ])
   })
 
+  it('pushes the next turn that started carrying the last held finish', () => {
+    const host = windowlessHost()
+    const pane = 'tab-1:leaf-1'
+    const turn = { paneKey: pane, agentType: 'claude', connectionId: null } as const
+    function working(
+      prompt: string,
+      turnCompletedAt: number | undefined,
+      lead: 'working' | 'done'
+    ) {
+      host.hookRows.set(pane, {
+        ...turn,
+        prompt,
+        state: 'working',
+        receivedAt: host.now(),
+        stateStartedAt: 1_000,
+        ...(turnCompletedAt === undefined ? {} : { turnCompletedAt }),
+        mainAgent: { state: lead, stateStartedAt: host.now() }
+      })
+      host.push.observe({ kind: 'observed', paneKey: pane, workspace, phase: 'working', at: 0 })
+    }
+    working('a', undefined, 'working')
+    working('b', 2_000, 'working')
+    host.advance(5_000)
+    working('b', 4_000, 'done')
+    host.advance(5_000)
+    expect(host.sent.map((event) => event.source)).toEqual([
+      'agent-task-complete',
+      'agent-task-complete'
+    ])
+  })
+
   it("still pushes the person's finish when a quiet wakeup runs inside its quiet window", () => {
     const host = windowlessHost()
     const pane = 'tab-1:leaf-1'

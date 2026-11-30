@@ -57,3 +57,8 @@ export function mainAgentStatusEqual(
 export function isQuietTaskWakeup(row: { mainAgent?: AgentMainAgentStatus }): boolean {
   return row.mainAgent?.taskWakeup === true && row.mainAgent.outcome !== 'failure'
 }
+
+/** The lead already works again, so a turn-end stamp the row carries ended an earlier turn, not this one. */
+export function leadWorksPastStampedEnd(row: { mainAgent?: AgentMainAgentStatus }): boolean {
+  return row.mainAgent !== undefined && row.mainAgent.state !== 'done'
+}

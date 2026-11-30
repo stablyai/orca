@@ -269,6 +269,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     const {
       claudeRunningNonAgentTask: _unpaired,
       claudeSettledRequests: _settled,
+      turnCompletionOnly,
       ...unpairedPayload
     } = effectivePayload
     const runningNonAgentTask = pairedClaudeNonAgentWork(previous, effectivePayload)
@@ -301,20 +302,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     } else {
       this.runtimeObservedStatusPaneKeys.add(enriched.paneKey)
     }
-    if (!this.writeLegacyStatusRow(enriched)) {
-      return undefined
-    }
-    this.commitStatusRowMutation(rowBefore, enriched)
-    // Structured rows serialize nothing; skip the persistence walk for streaming chat updates.
-    if (!enriched.structuredHost) {
-      this.scheduleStatusPersist()
-    }
-    this.notifyStatusChangeListeners()
-    this.emitEnrichedStatus(
-      authorityRestartId && payload.isReplay !== true
-        ? { ...enriched, authorityRestartId }
-        : enriched
-    )
-    return enriched
+    const restarted = authorityRestartId && payload.isReplay !== true ? { authorityRestartId } : {}
+    const published = turnCompletionOnly ? { ...restarted, turnCompletionOnly } : restarted
+    return this.storeAndPublishStatus(rowBefore, enriched, published) ? enriched : undefined
   }
 }

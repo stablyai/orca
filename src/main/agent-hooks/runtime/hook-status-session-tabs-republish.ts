@@ -5,6 +5,7 @@ type SessionTabsRepublisher = {
   getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
   scheduleMobileSessionTabsAgentStatusHeartbeatForWorktree(worktreeId: string): void
   touchMobileSessionTabsForWorktree(worktreeId: string): void
+  advanceMobileSessionTabsVersionForWorktree(worktreeId: string): void
 }
 
 type StatusStore = Pick<AgentHookServer, 'subscribeStatusFreshness' | 'subscribeStatusRowMutations'>
@@ -40,7 +41,12 @@ export function installHookStatusSessionTabsRepublish(
       }
     }
     for (const worktreeId of worktreeIds) {
-      runtime.touchMobileSessionTabsForWorktree(worktreeId)
+      // A completion stamp alone leaves the tabs as they are; the delivered projection reads it from the row.
+      if (mutation.turnCompletionOnly) {
+        runtime.advanceMobileSessionTabsVersionForWorktree(worktreeId)
+      } else {
+        runtime.touchMobileSessionTabsForWorktree(worktreeId)
+      }
     }
   })
   const unsubscribeFreshness = statusStore.subscribeStatusFreshness((status) => {

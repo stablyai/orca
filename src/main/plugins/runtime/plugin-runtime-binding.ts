@@ -3,11 +3,6 @@ import type { AgentStatusOrchestrationContext } from '../../../shared/agent-stat
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
-import type { AgentStatusClearIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import {
-  pluginAgentStatusRestates,
-  type ForwardedPluginAgentStatus
-} from '../events/plugin-agent-status-event'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import type { PluginService } from '../plugin-service'
@@ -27,11 +22,6 @@ import {
   type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
-
-type PluginAgentStatusRows = {
-  subscribeStatusDrop(listener: (paneKey: string) => void): () => void
-  subscribePaneStatusClear(listener: (clear: AgentStatusClearIpcPayload) => void): () => void
-}
 
 type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown): void
@@ -137,25 +127,14 @@ async function listWorkspaceTerminals(
 /**
  * `agent.status.changed` with the pane's `terminalId` and title, in arrival order. The lookup runs
  * only while some plugin listens: events queued behind a slow lookup share one terminal listing per
- * workspace, and are dropped once the last listener goes away. A restatement of the pane's last
- * forwarded status is not a change, so it lists no terminals and emits nothing.
+ * workspace, and are dropped once the last listener goes away.
  */
 export function createPluginAgentStatusForwarder(
   delegate: PluginRuntimeDelegate,
-  events: PluginEvents,
-  statusRows: PluginAgentStatusRows
+  events: PluginEvents
 ): (payload: PluginAgentStatusChangedPayload, terminalHandle?: string) => void {
-  type Pending = ForwardedPluginAgentStatus
+  type Pending = { payload: PluginAgentStatusChangedPayload; terminalHandle?: string }
   const pending: Pending[] = []
-  const lastForwardedByPane = new Map<string, ForwardedPluginAgentStatus>()
-  statusRows.subscribeStatusDrop((paneKey) => lastForwardedByPane.delete(paneKey))
-  statusRows.subscribePaneStatusClear((clear) => {
-    if ('paneKey' in clear) {
-      lastForwardedByPane.delete(clear.paneKey)
-    } else {
-      lastForwardedByPane.clear()
-    }
-  })
   let draining = false
   const drain = async (): Promise<void> => {
     // Why: start a microtask later so a synchronous burst lands in one batch.
@@ -197,16 +176,9 @@ export function createPluginAgentStatusForwarder(
   }
   return (payload, terminalHandle) => {
     if (!events.wantsEvent('agent.status.changed')) {
-      // Why: a listener that returns must hear the pane's current status, not have it deduped away.
-      lastForwardedByPane.clear()
       return
     }
-    const forwarded = { payload, terminalHandle }
-    if (pluginAgentStatusRestates(lastForwardedByPane.get(payload.paneKey), forwarded)) {
-      return
-    }
-    lastForwardedByPane.set(payload.paneKey, forwarded)
-    pending.push(forwarded)
+    pending.push({ payload, terminalHandle })
     if (!draining) {
       draining = true
       void drain()
@@ -214,17 +186,21 @@ export function createPluginAgentStatusForwarder(
   }
 }
 
-/** Forward each enriched status the projection admits to interested plugins. */
+/** Forward each enriched status the projection admits to interested plugins. A turn's completion stamp alone
+ *  changes nothing plugins see, so it never reaches the forwarder or its terminal listing. */
 export function installPluginAgentStatusForwarding(
   delegate: PluginRuntimeDelegate,
   events: PluginEvents,
-  hookServer: PluginAgentStatusRows & {
+  hookServer: {
     subscribeEnrichedStatus(listener: (enriched: EnrichedAgentHookEventPayload) => void): () => void
   },
   project: (enriched: EnrichedAgentHookEventPayload) => PluginAgentStatusChangedPayload | null
 ): void {
-  const forward = createPluginAgentStatusForwarder(delegate, events, hookServer)
+  const forward = createPluginAgentStatusForwarder(delegate, events)
   hookServer.subscribeEnrichedStatus((enriched) => {
+    if (enriched.turnCompletionOnly) {
+      return
+    }
     const payload = project(enriched)
     if (payload) {
       forward(payload, enriched.terminalHandle)

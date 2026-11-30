@@ -1,7 +1,10 @@
 // Share desktop completion/input timing and hook rows; phone/connector listeners choose wording and transport.
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { mainAgentTurnInterrupted } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import { isQuietTaskWakeup } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import {
+  isQuietTaskWakeup,
+  leadWorksPastStampedEnd
+} from '../../../../shared/agent-status/lifecycle/main-agent-status'
 import { agentTurnEndedOnPurpose } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { AGENT_DONE_QUIET_MS } from '../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -170,10 +173,12 @@ export class TerminalAgentTurnNews<Prepared> {
       this.workingSeen.add(paneKey)
       return
     }
+    // A new turn carrying the last one's end is itself seen work whose own end comes later.
+    const liveTurn = leadWorksPastStampedEnd(row)
     // Announce the lead agent's turnCompletedAt once even while background work keeps the pane working.
     if (this.finishedTurnByPane.get(paneKey) === turnCompletedAt) {
       // A wakeup carrying that announced end is still live work the person may join.
-      if (this.deps.quietTaskWakeups === true && isQuietTaskWakeup(row)) {
+      if (liveTurn || (this.deps.quietTaskWakeups === true && isQuietTaskWakeup(row))) {
         this.workingSeen.add(paneKey)
       }
       return
@@ -181,12 +186,18 @@ export class TerminalAgentTurnNews<Prepared> {
     this.finishedTurnByPane.set(paneKey, turnCompletedAt)
     // Unseen work suppresses the alert but still marks the turn announced.
     if (!this.workingSeen.has(paneKey)) {
+      if (liveTurn) {
+        this.workingSeen.add(paneKey)
+      }
       return
     }
     this.workingSeen.delete(paneKey)
     this.cancelPending(paneKey)
     const finish = { ...row, state: 'done' as const, stateStartedAt: turnCompletedAt }
     this.announce(paneKey, worktreeId, finish, false)
+    if (liveTurn) {
+      this.workingSeen.add(paneKey)
+    }
   }
 
   // Seed restored rows like the window: working counts as seen, stamped completion as announced.

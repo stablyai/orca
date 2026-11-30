@@ -29,6 +29,25 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     return resumed
   }
 
+  /** Store an accepted row and tell every reader. `published` rides only this delivery, never the stored row. */
+  protected storeAndPublishStatus(
+    rowBefore: EnrichedAgentHookEventPayload | undefined,
+    enriched: EnrichedAgentHookEventPayload,
+    published: Pick<EnrichedAgentHookEventPayload, 'authorityRestartId' | 'turnCompletionOnly'>
+  ): boolean {
+    if (!this.writeLegacyStatusRow(enriched)) {
+      return false
+    }
+    this.commitStatusRowMutation(rowBefore, enriched, true, published.turnCompletionOnly)
+    // Structured rows serialize nothing; skip the persistence walk for streaming chat updates.
+    if (!enriched.structuredHost) {
+      this.scheduleStatusPersist()
+    }
+    this.notifyStatusChangeListeners()
+    this.emitEnrichedStatus({ ...enriched, ...published })
+    return true
+  }
+
   protected readonly claudeOwedNotificationExpiry = new ClaudeOwedNotificationExpiryTimers(
     this.state
   )
@@ -39,7 +58,8 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
   protected override commitStatusRowMutation(
     before: EnrichedAgentHookEventPayload | null | undefined,
     after: EnrichedAgentHookEventPayload | null | undefined,
-    emit = true
+    emit = true,
+    turnCompletionOnly?: true
   ): boolean {
     if (after) {
       this.claudeOwedNotificationExpiry.arm(after.paneKey, (row) => {
@@ -48,6 +68,6 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
         }
       })
     }
-    return super.commitStatusRowMutation(before, after, emit)
+    return super.commitStatusRowMutation(before, after, emit, turnCompletionOnly)
   }
 }

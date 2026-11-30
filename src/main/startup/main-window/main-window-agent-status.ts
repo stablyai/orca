@@ -38,6 +38,7 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       structuredHost,
       programStatus,
       programStatusOnly,
+      turnCompletionOnly,
       paneSleep,
       agentIdentity,
       identityOnly,
@@ -108,6 +109,7 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       ...(orchestration ? { orchestration } : {}),
       ...(programStatus ? { programStatus } : {}),
       ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
+      ...(turnCompletionOnly === true ? { turnCompletionOnly: true } : {}),
       ...(paneSleep ? { paneSleep } : {}),
       ...shared,
       ...(agentPresence?.session && !agentPresence.ended
