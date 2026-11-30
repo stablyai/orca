@@ -15,6 +15,7 @@ A plugin adds highlighting for a language through `contributes.syntaxes` in `orc
 ```
 
 - `path` is a TextMate grammar in JSON (at most 1 MiB) whose `scopeName` matches the entry.
+  A grammar's own `injections` are supported; their selectors are limited to 1,024 characters.
   Keys the TextMate engine does not use are dropped.
 - `include` may name `#repository` entries, `$self`, `$base`, or another `syntaxes` scope in the
   same plugin; those must resolve when the plugin is approved, or its card shows the error. An
