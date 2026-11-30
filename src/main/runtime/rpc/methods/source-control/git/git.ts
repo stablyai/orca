@@ -58,6 +58,7 @@ export const GIT_METHODS = [
         baseRef: params.baseRef,
         branchOnly: params.branchOnly,
         branchListOnly: params.branchListOnly,
+        includeStatistics: params.includeStatistics,
         refs: params.refs,
         historyToken: params.historyToken,
         skip: params.skip

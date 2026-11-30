@@ -18,6 +18,7 @@ const historyAnswer = (value: unknown) =>
       subject: string
       author?: string
       timestamp?: number
+      statistics?: { files: number; insertions: number; deletions: number }
       references?: { name?: string }[]
     }[]
     hasMore: boolean
@@ -59,6 +60,22 @@ const diffAnswer = (value: unknown) =>
     originalContent: string
     modifiedContent: string
   }
+
+/** Maps one runtime history page to the plugin answer; statistics are null when the host read none. */
+export function projectGitHistoryAnswer(answer: ReturnType<typeof historyAnswer>) {
+  return {
+    commits: answer.items.map((item) => ({
+      sha: item.id,
+      parents: item.parentIds,
+      author: item.author ?? null,
+      timestamp: item.timestamp ?? null,
+      subject: item.subject,
+      refs: (item.references ?? []).flatMap((ref) => (ref.name ? [ref.name] : [])),
+      statistics: item.statistics ?? null
+    })),
+    hasMore: answer.hasMore
+  }
+}
 
 /** The paired-server half of the route: absent where no relay runs (headless serve, tests). */
 export type PluginGitHostRelay =
@@ -118,22 +135,15 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
           limit: params.limit,
           ...(params.baseRef ? { baseRef: params.baseRef } : {}),
           ...(params.refs ? { refs: params.refs } : {}),
-          ...(params.skip === undefined ? {} : { skip: params.skip })
+          ...(params.skip === undefined ? {} : { skip: params.skip }),
+          ...(params.includeStatistics === undefined
+            ? {}
+            : { includeStatistics: params.includeStatistics })
         },
         ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
       })
     )
-    return {
-      commits: answer.items.map((item) => ({
-        sha: item.id,
-        parents: item.parentIds,
-        author: item.author ?? null,
-        timestamp: item.timestamp ?? null,
-        subject: item.subject,
-        refs: (item.references ?? []).flatMap((ref) => (ref.name ? [ref.name] : []))
-      })),
-      hasMore: answer.hasMore
-    }
+    return projectGitHistoryAnswer(answer)
   }),
   'git.refs': bind(api['git.refs'], async (params, ctx) => {
     const answer = refsAnswer(
