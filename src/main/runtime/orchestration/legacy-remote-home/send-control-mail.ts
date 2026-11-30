@@ -45,7 +45,9 @@ export function sendFederatedControlMail(args: {
     return undefined
   }
   if (params.interrupt) {
-    throw refuseWorkerInterrupt('This legacy paired-server Dispatch cannot be interrupted from here.')
+    throw refuseWorkerInterrupt(
+      'This legacy paired-server Dispatch cannot be interrupted from here.'
+    )
   }
   let state: string | undefined
   const refusal = federatedControlMailRefusal(

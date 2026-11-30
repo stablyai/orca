@@ -88,8 +88,7 @@ export async function stopCapturedChatChild(
           outcome: stopOutcome,
           feedbackId,
           operationId,
-          noteFence: () =>
-            context.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? ctx.fence,
+          noteFence: () => context.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? ctx.fence,
           waitsForProvider: false,
           stoppedAt: Date.now(),
           stopNote: structuredAgentSessionStopNoteIdentity(operationId)
