@@ -116,6 +116,8 @@ export type WorkerTurnStopReportDeps = {
   chatWaitsOnBackground?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
+  /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */
+  onBackgroundStopRequested?: (listener: (sessionId: string) => void) => () => void
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {

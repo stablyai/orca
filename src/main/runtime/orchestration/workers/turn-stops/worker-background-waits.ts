@@ -5,6 +5,7 @@ import {
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { rowsShowWait } from './worker-background-wait-rows'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -57,7 +58,20 @@ export class WorkerBackgroundWaits {
     { since: number; cancel: () => void; dispatchIds: readonly string[]; allowUnseeded?: true }
   >()
 
-  constructor(private readonly deps: WorkerBackgroundWaitsDeps) {}
+  constructor(private readonly deps: WorkerBackgroundWaitsDeps) {
+    deps.onBackgroundStopRequested?.((sessionId) => this.noteChatBackgroundStop(sessionId))
+  }
+
+  /** A Stop arrived while a fallback wake was pending: cancel it and settle the stored wait durably. */
+  private noteChatBackgroundStop(sessionId: string): void {
+    const paneKey = chatPaneKey(sessionId)
+    const pending = this.pendingFallbackWakes.get(paneKey)
+    if (!pending) {
+      return
+    }
+    this.cancelFallbackWake(paneKey)
+    this.deps.setTimer(() => this.reportChatFinish(paneKey, pending.since), AGENT_DONE_QUIET_MS)
+  }
 
   /** True while `paneKey` is still idle on the exact turn end whose fallback wake is pending. */
   hasPendingFallback(paneKey: string): boolean {
@@ -340,15 +354,20 @@ export class WorkerBackgroundWaits {
     dispatchIds: readonly string[],
     allowUnseeded: boolean
   ): void {
+    const existing = this.pendingFallbackWakes.get(paneKey)
+    const mergedDispatchIds =
+      existing && existing.since === wait.since
+        ? [...new Set([...existing.dispatchIds, ...dispatchIds])]
+        : dispatchIds
     this.cancelFallbackWake(paneKey, false)
     const timer = this.deps.setTimer(() => {
       this.pendingFallbackWakes.delete(paneKey)
-      this.fallbackWakeChat(paneKey, wait, allowUnseeded ? dispatchIds : undefined)
+      this.fallbackWakeChat(paneKey, wait, allowUnseeded ? mergedDispatchIds : undefined)
     }, SELF_WAKE_FALLBACK_MS)
     this.pendingFallbackWakes.set(paneKey, {
       since: wait.since,
       cancel: timer.cancel,
-      dispatchIds,
+      dispatchIds: mergedDispatchIds,
       ...(allowUnseeded ? { allowUnseeded: true as const } : {})
     })
   }
@@ -364,7 +383,18 @@ export class WorkerBackgroundWaits {
         if (!row.structuredHost || !heldTurnFinished(row, wait.since)) {
           return
         }
-        this.wakeOrReportChatFinish(paneKey, row, wait)
+        const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
+        const userStopped =
+          sessionId !== null &&
+          this.deps.backgroundStopRequestedSince?.(sessionId, wait.since) === true
+        if (userStopped) {
+          for (const worker of this.workersOf(paneKey, row)) {
+            if (worker.target.kind === 'local') {
+              settleWorkerRestUnreported(worker.db, worker.target.dispatch.id)
+            }
+          }
+        }
+        this.wakeOrReportChatFinish(paneKey, row, wait, userStopped)
         return
       }
       if (!unseededDispatchIds?.length) {

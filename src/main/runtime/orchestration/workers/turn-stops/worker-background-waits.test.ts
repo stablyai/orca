@@ -66,6 +66,7 @@ describe('a worker waiting on its own background task', () => {
   let timers: Timer[]
   let row: AgentStatusIpcPayload | null
   let stopRequestedSince: (sessionId: string, since: number) => boolean
+  let stopListeners: Set<(sessionId: string) => void>
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -88,6 +89,7 @@ describe('a worker waiting on its own background task', () => {
     timers = []
     row = null
     stopRequestedSince = () => false
+    stopListeners = new Set()
   })
 
   afterEach(() => {
@@ -102,6 +104,10 @@ describe('a worker waiting on its own background task', () => {
       isWaitingForMail: () => false,
       notify: () => {},
       backgroundStopRequestedSince: (sessionId, since) => stopRequestedSince(sessionId, since),
+      onBackgroundStopRequested: (listener) => {
+        stopListeners.add(listener)
+        return () => stopListeners.delete(listener)
+      },
       readHookRow: () => row,
       getHandle: () => HANDLE,
       getProcessIncarnation: () => incarnation,
@@ -630,6 +636,25 @@ describe('a worker waiting on its own background task', () => {
       stopRequestedSince = () => false
       const restarted = startOrca('incarnation_after_restart')
       restarted.arm(db, chatDispatch)
+      advanceTo(TURN_END + 2 * SELF_WAKE_FALLBACK_MS + 5_000)
+      expect(workerMail()).toEqual([])
+    })
+
+    it('durably settles a pending fallback when a delayed Stop arrives during the fallback window', () => {
+      const orca = endWait('antigravity')
+      expect(orca.hasPendingFallback(CHAT_PANE)).toBe(true)
+
+      stopRequestedSince = (sessionId, since) => sessionId === SESSION && since === TURN_END
+      for (const listener of stopListeners) {
+        listener(SESSION)
+      }
+      expect(orca.hasPendingFallback(CHAT_PANE)).toBe(false)
+
+      // Restart forgets in-memory stop suppression, but the settled fallback prevents a wake.
+      stopRequestedSince = () => false
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      advanceTo(TURN_END + 2 * SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
 
