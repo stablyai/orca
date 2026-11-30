@@ -303,8 +303,11 @@ export class CrewReadModel {
         this.host = sameShownBindings(read.before, read.after, this.relevance)
           ? refreshCrewStatuses(previous, read.statuses)
           : this.rebuilt(
-              // A rebuild re-reads every source, statuses too.
-              this.hosts.build('status-identity', { ...deps, records: previous.deps.records })
+              // With the statuses just read: the rebuild must not project the host again.
+              this.hosts.build(
+                'status-identity',
+                Object.assign(deps, { statuses: read.statuses, records: previous.deps.records })
+              )
             )
         if (this.skipped === 'status') {
           this.skipped = undefined

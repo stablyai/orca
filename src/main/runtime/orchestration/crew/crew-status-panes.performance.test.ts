@@ -13,6 +13,12 @@ it.each([2_000, 20_000])(
       expect(crew.projected.length).toBe(5 * crew.workers.length)
       // The crew's own panes and the skipped pane noted before them, whatever the host holds.
       expect(Math.max(...crew.projected)).toBeLessThanOrEqual(crew.workers.length + 2)
+      // A removed row changes a shown binding: the rebuild reuses the panes just read.
+      crew.projected.length = 0
+      await crew.removeWorkerRow(3)
+      expect(crew.projected.reduce((sum, rows) => sum + rows, 0)).toBeLessThanOrEqual(
+        crew.workers.length + 2
+      )
     } finally {
       crew.stop()
     }

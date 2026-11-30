@@ -105,6 +105,14 @@ export function crewOnBusyHost(fleet: number) {
     workers,
     round,
     observeWorker: (worker: number, state: string) => observe(workers[worker], worker, state),
+    /** The worker's hook row goes away: its shown binding changes and the host rebuilds. */
+    removeWorkerRow: async (worker: number) => {
+      rows.delete(workers[worker])
+      f.db.crewChanges.notify(
+        crewStatusRowChange({ before: { paneKey: workers[worker] }, after: null })
+      )
+      await Promise.resolve()
+    },
     refreshSilently,
     held,
     fullProjection: () => inputs().statuses,

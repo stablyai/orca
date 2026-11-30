@@ -244,9 +244,12 @@ export function readCrewRuntimeInputs(
     handleForPane: (pane) => runtime.getTerminalHandleForPaneKey(pane),
     paneForHandle: (handle) => runtime.getPaneKeyForTerminalHandle(handle),
     name,
-    // Once per read: a status read that turns into a rebuild must not project the host twice.
+    // Once per read; a status read that turns into a rebuild hands over what it already read.
     get statuses() {
       return (statuses ??= runtime.getOrchestrationFleetAgentStatusSnapshot(openContext()))
+    },
+    set statuses(read) {
+      statuses = read
     },
     statusesOfPanes: (panes) =>
       runtime.getOrchestrationFleetAgentStatusSnapshot(
