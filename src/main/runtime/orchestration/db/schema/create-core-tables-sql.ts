@@ -201,8 +201,6 @@ CREATE TABLE IF NOT EXISTS worker_terminal_resources (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner
   ON worker_terminal_resources(owner_dispatch_id);
-CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_handle
-  ON worker_terminal_resources(terminal_handle);
 CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_pane
   ON worker_terminal_resources(pane_key);
 CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_identity

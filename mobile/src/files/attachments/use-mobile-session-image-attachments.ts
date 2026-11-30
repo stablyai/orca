@@ -1,6 +1,5 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { MobileImageSource } from '../../platform/media-picking/media-picker-contract'
 import type {
   MobileNativeChatSendIntent,
   MobileNativeChatSendOutcome
@@ -23,6 +22,8 @@ type Args = {
   readonly client: RpcClient | null
   readonly activeHandle: string | null
   readonly activeHandleRef: CurrentRef<string | null>
+  readonly activeTabId: string | null
+  readonly activeTabIdRef: CurrentRef<string | null>
   readonly canSend: boolean
   readonly connState: ConnectionState
   readonly deviceTokenRef: CurrentRef<string | null>
@@ -57,6 +58,8 @@ export function useMobileSessionImageAttachments({
   agent,
   activeHandle,
   activeHandleRef,
+  activeTabId,
+  activeTabIdRef,
   canSend,
   connState,
   deviceTokenRef,
@@ -73,16 +76,17 @@ export function useMobileSessionImageAttachments({
   onNativeChatSendError,
   onSuccess,
   onError
-}: Args): {
-  attachImage: (source: MobileImageSource) => Promise<void>
-  isAttaching: boolean
+}: Args): ReturnType<typeof useMobileImageAttachment> & {
   nativeChatImages: MobileNativeChatImageAttachments
   nativeChatFiles: MobileNativeChatFileAttachments
 } {
-  const { attachImage, isAttaching } = useMobileImageAttachment({
+  const terminalAttachments = useMobileImageAttachment({
     client,
     agent,
     activeHandle,
+    activeHandleRef,
+    activeTabId,
+    activeTabIdRef,
     canSend,
     connState,
     deviceTokenRef,
@@ -120,5 +124,5 @@ export function useMobileSessionImageAttachments({
     onAttachSuccess: onSuccess,
     onError
   })
-  return { attachImage, isAttaching, nativeChatImages, nativeChatFiles }
+  return { ...terminalAttachments, nativeChatImages, nativeChatFiles }
 }

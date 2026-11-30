@@ -1,5 +1,6 @@
 import type { ProviderRelayKeepSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
+import type { KeptProviderRelay } from './provider-relay-launch-inventory'
 
 /** How a chat asks the daemon for its agent: a reattach of the kept one, or a new start. */
 export type ProviderRelayLaunch = {
@@ -15,4 +16,10 @@ export type ProviderRelayLaunch = {
   keep?: ProviderRelayKeepSpec
   /** The agent's reader drops longer lines, so the app never joins one whole. */
   maxLineChars?: number
+  /** An agent serving several chats: acks wait on all of theirs, not on one chat's journal. */
+  durable?: (force: boolean) => Promise<boolean>
+  /** Its chats work in folders other than its own cwd, so a folder probe can't vouch for them. */
+  servesManyFolders?: boolean
+  /** A shared agent kept from the last run: attached as is, with no chat's run gate (its chats own theirs). */
+  attach?: KeptProviderRelay
 }

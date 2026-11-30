@@ -21715,7 +21715,7 @@
         "staysDefault": "{{email}} が引き続き既定です"
       },
       "workerDock": {
-        "commandOutputPending": "コマンドの出力はまだありません。",
+        "commandOutputPending": "まだ出力はありません。",
         "notNow": "後で",
         "retry": "再試行",
         "dismiss": "閉じる",
@@ -22947,12 +22947,8 @@
           "updateFailed": "{{host}} の設定を更新できませんでした。",
           "recommended": "推奨",
           "unsupported": "この設定を使用するには、{{host}} の Orca を更新してください。",
-          "confirmTitle": "削除したワークスペースの Agent 履歴を削除しますか？",
-          "confirmDescription": "Orca は、存在しなくなったワークスペース（今日より前に削除したものを含む）の Orca、Claude Code、Codex のチャットを削除します。残っているワークスペースのチャットは保持されます。削除したチャットは復元できません。",
           "cancel": "キャンセル",
           "turnOn": "オンにする",
-          "title": "ワークスペースの削除時に Agent の履歴を削除",
-          "description": "削除したワークスペースの Orca、Claude Code、Codex のチャットを自動で削除し、ディスク容量を解放します。削除したチャットは復元できません。",
           "codexHistoryBadge": "Codex の履歴: {{size}}",
           "codexHistoryBadgeAtLeast": "Codex の履歴: {{size}} 以上",
           "codexHistoryTooltip": "{{host}} で Codex が自身のチャット履歴に使用している容量です（残っているワークスペースのチャットを含む）。",
@@ -22961,7 +22957,19 @@
           "transcripts": "トランスクリプト",
           "diskSpace": "ディスク容量",
           "cleanup": "クリーンアップ",
-          "chatHistory": "チャット履歴を削除"
+          "chatHistory": "チャット履歴を削除",
+          "orcaConfirmTitle": "削除したワークスペースの Orca のチャットを削除しますか？",
+          "orcaConfirmDescription": "Orca は、存在しなくなったワークスペース（今日より前に削除したものを含む）の Orca のチャットを削除します。残っているワークスペースのチャットは保持されます。削除したチャットは復元できません。",
+          "cliConfirmTitle": "削除したワークスペースの Claude Code と Codex の履歴を削除しますか？",
+          "cliConfirmDescription": "Orca は、存在しなくなったワークスペース（今日より前に削除したものを含む）の Claude Code と Codex のチャットを削除します。残っているワークスペースのチャットは保持されます。削除したチャットは復元できません。",
+          "cliTitle": "ワークスペースの削除時に Claude Code と Codex の履歴を削除",
+          "cliDescription": "削除したワークスペースの Claude Code と Codex のトランスクリプトを自動で削除し、ディスク容量を解放します。削除したものは復元できません。",
+          "orcaTitle": "ワークスペースの削除時に Orca のチャットを削除",
+          "orcaDescription": "削除したワークスペースの Orca のチャットを自動で削除し、ディスク容量を解放します。削除したチャットは復元できません。",
+          "legacyTitle": "ワークスペースの削除時に Agent の履歴を削除",
+          "legacyDescription": "削除したワークスペースの Orca、Claude Code、Codex のチャットを自動で削除し、ディスク容量を解放します。削除したチャットは復元できません。",
+          "legacyConfirmTitle": "削除したワークスペースの Agent 履歴を削除しますか？",
+          "legacyConfirmDescription": "Orca は、存在しなくなったワークスペース（今日より前に削除したものを含む）の Orca、Claude Code、Codex のチャットを削除します。残っているワークスペースのチャットは保持されます。削除したチャットは復元できません。"
         }
       },
       "notifications": {
@@ -30621,7 +30629,10 @@
     "manualSection": "手動",
     "toastFailedCount_other": "{{count}} 件の更新に失敗しました",
     "toastClose": "閉じる",
-    "queued": "キュー待ち"
+    "queued": "キュー待ち",
+    "unreadAfterUpdate": "更新後、Orca は {{location}} のバージョンを読み取れませんでした。",
+    "readsVersion": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。",
+    "readsBehindLatest": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。最新リリースは {{latest}} です。"
   },
   "backgroundWorkerPaused": {
     "title": "クラッシュが繰り返されたため、一部のバックグラウンド処理を一時停止しました",

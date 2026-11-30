@@ -22990,7 +22990,7 @@
         "staysDefault": "{{email}} varsayılan hesap olarak kalacak"
       },
       "workerDock": {
-        "commandOutputPending": "Komut çıktısı henüz kullanılamıyor.",
+        "commandOutputPending": "Henüz çıktı yok.",
         "notNow": "Şimdi değil",
         "retry": "Yeniden dene",
         "dismiss": "Kapat",
@@ -24218,12 +24218,8 @@
           "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
           "recommended": "Önerilen",
           "unsupported": "Bu ayarı {{host}} üzerinde kullanmak için o bilgisayarda Orca’yı güncelleyin.",
-          "confirmTitle": "Silinmiş çalışma alanlarına ait ajan geçmişi silinsin mi?",
-          "confirmDescription": "Orca, bugün ve daha önce silinenler dâhil, artık var olmayan çalışma alanlarına ait Orca, Claude Code ve Codex sohbetlerini silecek. Mevcut çalışma alanlarınızdaki sohbetler korunacak. Silinen sohbetler kurtarılamaz.",
           "cancel": "İptal",
           "turnOn": "Aç",
-          "title": "Çalışma alanı silindiğinde ajan geçmişini de sil",
-          "description": "Diskte yer açmak için silinen çalışma alanlarına ait Orca, Claude Code ve Codex sohbetleri otomatik olarak silinir. Bu sohbetler kurtarılamaz.",
           "codexHistoryBadge": "Codex geçmişi: {{size}}",
           "codexHistoryBadgeAtLeast": "Codex geçmişi: en az {{size}}",
           "codexHistoryTooltip": "Codex’in {{host}} üzerinde kendi sohbet geçmişi için kullandığı alan. Mevcut çalışma alanlarınızdaki sohbetler de bu değere dâhildir.",
@@ -24232,7 +24228,19 @@
           "transcripts": "dökümler",
           "diskSpace": "disk alanı",
           "cleanup": "temizlik",
-          "chatHistory": "sohbet geçmişini sil"
+          "chatHistory": "sohbet geçmişini sil",
+          "orcaConfirmTitle": "Silinmiş çalışma alanlarına ait Orca sohbetleri silinsin mi?",
+          "orcaConfirmDescription": "Orca, bugün ve daha önce silinenler dâhil, artık var olmayan çalışma alanlarına ait kendi sohbetlerini silecek. Mevcut çalışma alanlarınızdaki sohbetler korunacak. Silinen sohbetler kurtarılamaz.",
+          "cliConfirmTitle": "Silinmiş çalışma alanlarına ait Claude Code ve Codex geçmişi silinsin mi?",
+          "cliConfirmDescription": "Orca, bugün ve daha önce silinenler dâhil, artık var olmayan çalışma alanlarına ait Claude Code ve Codex sohbetlerini silecek. Mevcut çalışma alanlarınızdaki sohbetler korunacak. Silinen sohbetler kurtarılamaz.",
+          "cliTitle": "Çalışma alanı silindiğinde Claude Code ve Codex geçmişini de sil",
+          "cliDescription": "Diskte yer açmak için silinen çalışma alanlarına ait Claude Code ve Codex dökümleri otomatik olarak silinir. Bunlar kurtarılamaz.",
+          "orcaTitle": "Çalışma alanı silindiğinde Orca sohbetlerini de sil",
+          "orcaDescription": "Diskte yer açmak için silinen çalışma alanlarına ait Orca sohbetleri otomatik olarak silinir. Bu sohbetler kurtarılamaz.",
+          "legacyTitle": "Çalışma alanı silindiğinde ajan geçmişini de sil",
+          "legacyDescription": "Diskte yer açmak için silinen çalışma alanlarına ait Orca, Claude Code ve Codex sohbetleri otomatik olarak silinir. Bu sohbetler kurtarılamaz.",
+          "legacyConfirmTitle": "Silinmiş çalışma alanlarına ait ajan geçmişi silinsin mi?",
+          "legacyConfirmDescription": "Orca, bugün ve daha önce silinenler dâhil, artık var olmayan çalışma alanlarına ait Orca, Claude Code ve Codex sohbetlerini silecek. Mevcut çalışma alanlarınızdaki sohbetler korunacak. Silinen sohbetler kurtarılamaz."
         }
       },
       "notifications": {
@@ -31478,7 +31486,10 @@
     "toastFailedCount_one": "{{count}} güncelleme başarısız oldu",
     "toastFailedCount_other": "{{count}} güncelleme başarısız oldu",
     "toastClose": "Kapat",
-    "queued": "Kuyrukta"
+    "queued": "Kuyrukta",
+    "unreadAfterUpdate": "Orca, güncellemeden sonra {{location}} konumundaki programın sürümünü okuyamadı.",
+    "readsVersion": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor.",
+    "readsBehindLatest": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}."
   },
   "wslDriveProject": {
     "label": "Git",

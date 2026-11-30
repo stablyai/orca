@@ -151,7 +151,9 @@ describe('floating workspace default cohort', () => {
         floatingWorkspaceInSettings: settings.floatingWorkspaceInSettings,
         floatingTerminalEnabled: settings.floatingTerminalEnabled,
         claudeCodeThemeSync: settings.claudeCodeThemeSync,
-        claudeCodeThemeSyncOffer: settings.claudeCodeThemeSyncOffer
+        claudeCodeThemeSyncOffer: settings.claudeCodeThemeSyncOffer,
+        deleteOrcaChatsWithWorkspace: settings.deleteOrcaChatsWithWorkspace,
+        deleteAgentTranscriptsWithWorkspace: settings.deleteAgentTranscriptsWithWorkspace
       }
     }
 
@@ -170,7 +172,9 @@ describe('floating workspace default cohort', () => {
       floatingWorkspaceInSettings: false,
       floatingTerminalEnabled: false,
       claudeCodeThemeSync: false,
-      claudeCodeThemeSyncOffer: 'pending'
+      claudeCodeThemeSyncOffer: 'pending',
+      deleteOrcaChatsWithWorkspace: true,
+      deleteAgentTranscriptsWithWorkspace: false
     })
     rmSync(testState.dir, { recursive: true, force: true })
     writeDataFile(TELEMETRY_ONLY)

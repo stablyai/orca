@@ -42,8 +42,6 @@ export type RelayedProviderChildOptions = {
   ackFloor?: ProviderRelayAckFloor
   /** Re-keys items a cap-cut replay starts inside, so they never overwrite their saved rows. */
   continuation?: ProviderRelayItemContinuation
-  /** Longer lines reach the reader cut short, as its framer drops them (see the channel's sink). */
-  maxLineChars?: number
 }
 
 /**
@@ -61,7 +59,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       relayRecords: {
         claim: () => this.output.recordTaking.claim(),
         taken: () => this.output.recordTaking.taken(),
-        uncounted: () => this.output.recordTaking.uncounted()
+        uncounted: () => this.output.recordTaking.uncounted(),
+        seq: () => this.output.recordTaking.seq?.() ?? null
       }
     }
   )
@@ -155,7 +154,6 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.output.restartAt((this.attachedFrom = fromSeq))
     this.unbind = this.options.channel.bind(this.relayId, {
       line: (event, seq, line) => this.output.line(event, seq, line),
-      ...(this.options.maxLineChars ? { maxLineChars: this.options.maxLineChars } : {}),
       ackWanted: (seq) => void this.output.settle(true, seq),
       exit: (exit) => this.onExit(exit),
       disconnected: () => void this.reattach()
@@ -242,8 +240,12 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.output.restartAt()
   }
 
-  /** The agent keeps running under the daemon; this app stops seeing it. */
-  async detach(policy: ProviderRelayDetachPolicy, waitMs?: number): Promise<void> {
+  /** The agent keeps running under the daemon; this app stops seeing it. A policy given as a
+   *  function is read once nothing more is read, so its open work covers every line handled. */
+  async detach(
+    policy: ProviderRelayDetachPolicy | (() => ProviderRelayDetachPolicy),
+    waitMs?: number
+  ): Promise<void> {
     if (this.state === 'exited' || this.handedOff) {
       return
     }
@@ -254,7 +256,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.state = 'detached'
     this.output.stop()
     this.emit(RELAYED_CHILD_HANDED_OFF)
-    await this.options.channel.detach(this.relayId, policy)
+    await this.options.channel.detach(
+      this.relayId,
+      typeof policy === 'function' ? policy() : policy
+    )
   }
 
   private input(chunks: unknown[], callback: (error?: Error | null) => void): void {
