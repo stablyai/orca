@@ -852,12 +852,8 @@ it('reads a diff in their workspace over the view, as their devices read the Hom
   expect(answer, JSON.stringify(answer)).toMatchObject({ ok: true })
   expect(JSON.stringify(answer.result)).toContain('after')
   // A device of theirs names the Home and reads the same.
-  const device = await r.call('mate-desk', 'git.diff', {
-    worktree: `id:${r.workspace}`,
-    filePath: 'notes.md',
-    staged: false
-  })
-  expect(JSON.stringify(device)).toContain('after')
+  const params = { worktree: `id:${r.workspace}`, filePath: 'notes.md', staged: false }
+  expect(JSON.stringify(await r.call('mate-desk', 'git.diff', params))).toContain('after')
 })
 
 it('answers this computer’s own facts on a view as the window’s own runtime does, and nothing else of the owner’s', async () => {
@@ -874,10 +870,9 @@ it('answers this computer’s own facts on a view as the window’s own runtime 
     error: { code: 'forbidden' }
   })
   // A stream their device has no use of stays open and quiet, so nothing retries it.
-  const completions = await view.subscribe('agentSession.subscribeTurnCompletions', {
-    includePrompts: true
-  })
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  const completions = await view.subscribe('agentSession.subscribeTurnCompletions', {})
+  // A later call's answer orders after anything the stream would have said first.
+  await view.call('status.get')
   expect(completions.frames).toEqual([])
   expect(completions.closed()).toBe(false)
   completions.handle.unsubscribe()
