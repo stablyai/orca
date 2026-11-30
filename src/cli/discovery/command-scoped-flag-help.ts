@@ -25,14 +25,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item comment': { text: "--text <text>          The comment's text" },
   'bot item link': {
     ref: '--ref <ref>            A worker, PR, URL or file to link',
-    'allow-other-bot-item': 'Explicitly link your work to another bot’s item'
+    'allow-other-bot-item': '--allow-other-bot-item Link your work to another bot’s item'
   },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'orchestration worker-start': {
-    'allow-other-bot-item': 'Explicitly track this worker on another bot’s item'
+    'allow-other-bot-item': "--allow-other-bot-item Track this worker on another bot's item"
   },
   'orchestration send': {
-    'allow-other-bot-item': 'Explicitly track this follow-up on another bot’s item'
+    'allow-other-bot-item': "--allow-other-bot-item Track this follow-up on another bot's item"
   },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
