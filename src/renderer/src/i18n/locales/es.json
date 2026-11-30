@@ -17688,6 +17688,11 @@
           "docLinkAmbiguous": "El enlace al documento es ambiguo",
           "docLinkNotFound": "Documento no encontrado"
         },
+        "MarkdownImageCarousel": {
+          "label": "Carrusel de imágenes",
+          "roledescription": "carrusel",
+          "unavailable": "Imagen no disponible"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Sin encabezados",
           "bbe8369097": "Cerrar tabla de contenido",
@@ -21626,6 +21631,8 @@
         "historyItemTooLarge": "Esta parte del chat era demasiado grande para mostrarla.",
         "continuedOutside": "Continuado fuera de este chat.",
         "continuedOutsideRewound": "Continuado fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
+        "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.15. Un subagente en segundo plano puede detenerse cuando este chat queda inactivo, y es posible que un comando en segundo plano terminado no aparezca hasta tu siguiente mensaje. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
+        "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",
         "stoppedBeforeStart": "Detenido manualmente",
         "dismiss": "Descartar",
         "copyError": "Copiar error",
@@ -23774,6 +23781,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Texto en negrita con colores brillantes",
         "boldBrightDescription": "Dibuja el texto en negrita con la variante brillante de los ocho colores ANSI base. Desactívalo para mantener sus colores normales."
+      },
+      "terminalThemes": {
+        "serverDescription": "Temas de terminal usados por {{host}} para teléfonos y terminales sin interfaz.",
+        "serverLoadFailed": "No se pudieron cargar los temas de terminal desde {{host}}.",
+        "retry": "Reintentar"
       }
     },
     "onboarding": {

@@ -1,7 +1,17 @@
+import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalTurnBody } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLifecycleIdentityMutationInput } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
-import { isHistoricalProviderTimelineItem } from '../../native-chat/agent-session-timeline/provider-timeline-history'
+import {
+  HISTORICAL_FOLLOWUP_TURN_PREFIX,
+  isHistoricalProviderTimelineItem
+} from '../../native-chat/agent-session-timeline/provider-timeline-history'
+import {
+  createLegacyProviderTimelineIdentityScheme,
+  providerTimelineKeyPart
+} from '../../native-chat/agent-session-timeline/provider-timeline-identity'
+import { providerKey } from '../../native-chat/agent-session-timeline/provider-timeline-rows'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
   HISTORY_CATCH_UP_MAX_BYTES,
@@ -10,19 +20,101 @@ import {
   runHistoryCatchUp
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { AcpHistoryItem } from './acp-history-journal-overlay'
 import {
   acpHistoryTurns,
   type AcpIdentifiedHistoryTurn,
   type AcpLoadHistoryFrame
 } from './acp-history-replay'
 import { translateHistoryTurn, type AcpHistoryScope } from './acp-history-translation'
-import { matchAcpHistoryTurns, type AcpHistoryCandidate } from './acp-history-turn-matching'
+import { acpHistoryHasOutput } from './acp-history-turn-content'
+import {
+  acpAdoptedRecordIds,
+  matchAcpHistoryTurns,
+  type AcpHistoryCandidate,
+  type AcpHistoryReadJournal
+} from './acp-history-turn-matching'
 import {
   acpHistoryDividerKey,
   readAcpHistoryBodies,
   readAcpHistoryJournal
 } from './acp-history-journal-view'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
+
+// Only provider-keyed, turn-independent outputs agree in identity between live runs and replay.
+const FOLLOWUP_RECORD_PREFIXES = [
+  'message:',
+  'tool:',
+  'diff:',
+  'background-task:',
+  'subagent-result:'
+].map((prefix) => providerTimelineKeyPart(prefix))
+
+function nativeFollowupItems(
+  scope: AcpHistoryScope,
+  candidate: AcpHistoryCandidate,
+  journal: AcpHistoryReadJournal,
+  check: () => void
+): AcpHistoryItem[] {
+  if (
+    scope.identity !== 'user-message-id' ||
+    acpAdoptedRecordIds(candidate.source.messageIds).some((id) => journal.adopted.has(id))
+  ) {
+    return []
+  }
+  const ns = providerTimelineKeyPart(scope.providerSessionId)
+  const itemPrefix = `item:p:${ns}:${ns}/`
+  const missing: AcpHistoryItem[] = []
+  for (const item of candidate.items) {
+    check()
+    if (
+      !acpHistoryHasOutput(item.body) ||
+      item.identity.provider !== 'legacy' ||
+      !item.identity.recordId.startsWith(itemPrefix)
+    ) {
+      continue
+    }
+    const key = item.identity.recordId.slice(itemPrefix.length)
+    if (
+      FOLLOWUP_RECORD_PREFIXES.some((prefix) => key.startsWith(prefix)) &&
+      journal.placement(agentJournalItemKey(item.identity)) === null
+    ) {
+      missing.push(item)
+    }
+  }
+  const first = missing[0]
+  if (!first) {
+    return []
+  }
+  const digest = createHash('sha256')
+    .update(JSON.stringify([candidate.source.turn, agentJournalItemKey(first.identity)]))
+    .digest('hex')
+    .slice(0, 24)
+  const scheme = createLegacyProviderTimelineIdentityScheme({
+    agent: scope.agent,
+    sessionId: scope.sessionId
+  })
+  const address = {
+    namespace: scope.providerSessionId,
+    key: providerKey(`${HISTORICAL_FOLLOWUP_TURN_PREFIX}${digest}`)
+  }
+  const turnIdentity = scheme.turn(address)
+  const turnItemId = agentJournalItemKey(turnIdentity)
+  const turnMutation: AcpHistoryItem = {
+    kind: 'item',
+    identity: turnIdentity,
+    body: agentJournalTurnBody({
+      turnId: scheme.turnId(address),
+      state: 'completed',
+      userItemId: turnItemId
+    }),
+    turnScope: { kind: 'thread' as const }
+  }
+  return [
+    turnMutation,
+    ...missing.map((item) => ({ ...item, turnScope: { kind: 'turn' as const, turnItemId } }))
+  ]
+}
 
 export type AcpHistoryCatchUpInput = AcpHistoryScope & {
   frames: readonly AcpLoadHistoryFrame[]
@@ -64,18 +156,30 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
         check,
         baseline.covered
       )
+      const planned = candidates.map((candidate) => {
+        check()
+        const coverage = kind.get(candidate.source.turn)
+        if (coverage === 'adopted') {
+          return { source: candidate.source, items: [] }
+        }
+        if (coverage === 'native') {
+          return {
+            source: candidate.source,
+            items: nativeFollowupItems(input, candidate, baseline.journal, check)
+          }
+        }
+        return candidate
+      })
       const batch = createHistoryCatchUpBatch()
       // The rows written name the import, so a later open's additions settle under their own id.
       const written: string[] = []
-      // Only rows a plan may write need saved bodies: dividers, and turns no copy covers yet.
+      // Only rows a plan may write need saved bodies: dividers, uncovered turns, and missing follow-ups.
       const { read, canonical } = await readAcpHistoryBodies(
         history,
         baseline,
-        candidates.flatMap(({ source, items }) => [
+        planned.flatMap(({ source, items }) => [
           acpHistoryDividerKey(input, source.turn),
-          ...(kind.get(source.turn) === 'native' || kind.get(source.turn) === 'adopted'
-            ? []
-            : items.map((item) => agentJournalItemKey(item.identity)))
+          ...items.map((item) => agentJournalItemKey(item.identity))
         ])
       )
       const desired = new Map<
@@ -106,9 +210,8 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
         }
         desired.set(key, { mutation: final, saved: previous?.saved ?? read(key), bytes })
       }
-      for (const { source, items } of candidates) {
+      for (const { source, items } of planned) {
         check()
-        const coverage = kind.get(source.turn)
         const dividerIdentity = {
           provider: 'legacy',
           agent: input.agent,
@@ -120,7 +223,7 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
         if (savedDivider) {
           compose({ kind: 'tombstone', identity: dividerIdentity })
         }
-        if (coverage === 'native' || coverage === 'adopted') {
+        if (items.length === 0) {
           continue
         }
         for (const mutation of items) {
