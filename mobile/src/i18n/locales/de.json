@@ -5915,14 +5915,9 @@
         "invitedYou": "{{owner}} hat dich eingeladen",
         "view": "Einladung ansehen",
         "sharedWithYou": "{{owner}} hat ihn mit dir geteilt",
-        "runsOn": "Agent von {{owner}}. Er läuft auf dem Computer von {{owner}}.",
-        "chatFrom": "Du chattest mit ihm in deinem Orca und auf deinem Telefon.",
-        "ownChats": "Du siehst nur deine eigenen Chats.",
-        "ownerSees": "{{owner}} kann deine Chats mit ihm sehen.",
-        "actsAs": "Er kann auf dem Computer von {{owner}} handeln, mit den Konten von {{owner}}.",
-        "pauses": "Er pausiert, solange der Computer von {{owner}} aus ist.",
-        "messagesWait": "Nachrichten warten, bis er zurück ist.",
-        "leave": "Du kannst jederzeit austreten.",
+        "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
+        "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
+        "pausesThere": "Er pausiert, solange dieser Computer aus ist.",
         "uses": "Nutzt"
       },
       "original": {

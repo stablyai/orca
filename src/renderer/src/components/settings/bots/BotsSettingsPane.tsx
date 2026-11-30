@@ -53,6 +53,17 @@ export function BotsSettingsPane({
             updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
           }
         />
+        <SettingsSwitchRow
+          label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}
+          description={t(
+            'settings.bots.askRemoveAccessDescription',
+            'Confirm before someone you shared a bot with loses access.'
+          )}
+          checked={!settings.skipRemoveAccessConfirm}
+          onChange={() =>
+            updateSettings({ skipRemoveAccessConfirm: !settings.skipRemoveAccessConfirm })
+          }
+        />
       </div>
       <div className="space-y-6">
         {accounts.map((account) => (

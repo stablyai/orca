@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -11,11 +11,15 @@ import type { LinkRead } from '../sharing/use-bot-share-link'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingPage } from './BotSharingPage'
 
-const { removeBotTeamShare } = vi.hoisted(() => ({ removeBotTeamShare: vi.fn(async () => {}) }))
+const { addBotTeamShare, removeBotTeamShare, resendBotTeamShare } = vi.hoisted(() => ({
+  addBotTeamShare: vi.fn(async () => {}),
+  removeBotTeamShare: vi.fn(async () => {}),
+  resendBotTeamShare: vi.fn(async () => ({ emailed: true }))
+}))
 vi.mock('../team-share/bot-team-share-rpc', () => ({
-  addBotTeamShare: vi.fn(),
+  addBotTeamShare,
   removeBotTeamShare,
-  resendBotTeamShare: vi.fn()
+  resendBotTeamShare
 }))
 vi.mock('@/lib/bot-host-orca-account', () => ({
   useBotHostOrcaAccount: () => ({ state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo' })
@@ -75,10 +79,12 @@ afterEach(() => {
   linkRead.current = { kind: 'read', link: null }
   cleanup()
   removeBotTeamShare.mockClear()
+  addBotTeamShare.mockClear()
+  resendBotTeamShare.mockClear()
 })
 
 describe('Settings › Sharing and the Share dialog', () => {
-  it('draw one people list: same rows, and a remove on either reaches the same share', () => {
+  it('draw one people list: same rows, and a remove on either asks, then reaches the same share', async () => {
     const page = render(<BotSharingPage bot={bot} />, { wrapper: Providers })
     const pageRows = within(page.container)
       .getAllByRole('listitem')
@@ -88,6 +94,9 @@ describe('Settings › Sharing and the Share dialog', () => {
     expect(screen.queryByText('Not shared')).toBeNull()
     expect(screen.getByText('Create copy link')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Remove Dara' }))
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove access' }))
+    })
     cleanup()
 
     render(<BotTeamShareDialogHost bot={bot} onClose={() => {}} />, { wrapper: Providers })
@@ -98,10 +107,90 @@ describe('Settings › Sharing and the Share dialog', () => {
         .map((row) => row.textContent)
     ).toEqual(pageRows)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Dara' }))
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove access' }))
+    })
     expect(removeBotTeamShare.mock.calls).toEqual([
       [bot, 's1'],
       [bot, 's1']
     ])
+  })
+
+  it('asks Give access before Add shares, with the Share dialog’s words', async () => {
+    render(<BotSharingPage bot={bot} />, { wrapper: Providers })
+    const field = screen.getByRole('combobox')
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'priya@acme.co' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    })
+    expect(screen.getByText('Give priya@acme.co access to Ada on your computer?')).toBeTruthy()
+    expect(screen.getByText('They’ll have the same access you have on this computer.')).toBeTruthy()
+    expect(screen.getByText('Run commands and change any of your files')).toBeTruthy()
+    expect(screen.getByText('Use your accounts, like GitHub and Google')).toBeTruthy()
+    expect(screen.getByText('Read all of Ada’s chats, yours too')).toBeTruthy()
+    expect(addBotTeamShare).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
+    })
+    expect(addBotTeamShare).toHaveBeenCalledWith(bot, ['priya@acme.co'])
+  })
+
+  it('keeps a pick made while Add is still saving', async () => {
+    let settle!: () => void
+    addBotTeamShare.mockImplementationOnce(() => new Promise<void>((resolve) => (settle = resolve)))
+    render(<BotSharingPage bot={bot} />, { wrapper: Providers })
+    const field = screen.getByRole('combobox')
+    const pick = (email: string) => {
+      fireEvent.focus(field)
+      fireEvent.change(field, { target: { value: email } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+    }
+    pick('priya@acme.co')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
+    })
+    pick('lee@acme.co')
+    await act(async () => settle())
+    expect(screen.queryByRole('button', { name: 'Remove priya@acme.co' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove lee@acme.co' })).toBeTruthy()
+  })
+
+  it('asks Give access before Share again re-asks a declined person', async () => {
+    const declined = {
+      ...bot,
+      shares: BotSharesSchema.parse([
+        {
+          kind: 'account',
+          shareId: 's3',
+          accountId: 'a3',
+          name: 'Eli Ross',
+          email: 'eli@acme.co',
+          addedAt: 1,
+          declinedAt: 2
+        }
+      ])
+    }
+    render(<BotSharingPage bot={declined} />, { wrapper: Providers })
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Actions for Eli Ross' }), {
+        button: 0,
+        ctrlKey: false
+      })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Share again' }))
+    })
+    expect(screen.getByText('Give Eli Ross access to Ada on your computer?')).toBeTruthy()
+    expect(resendBotTeamShare).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
+    })
+    expect(resendBotTeamShare).toHaveBeenCalledWith(declined, 's3')
   })
 
   it('names a copied agent by where it was copied from', () => {

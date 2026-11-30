@@ -29,7 +29,6 @@ describe('share dialog rows', () => {
         key: 'c',
         name: 'cy@example.com',
         email: 'cy@example.com',
-        links: [],
         answer: 'accepted'
       }
     ])
