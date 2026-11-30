@@ -198,6 +198,7 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  resolveClaudeLaunchEnvironment?: () => Promise<Record<string, string>>
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */

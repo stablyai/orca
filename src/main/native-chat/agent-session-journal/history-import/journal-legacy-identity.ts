@@ -37,7 +37,7 @@ function claudeIdentity(
   return claudeLegacyIdentity(parseRecord(line), lineIndex, agent, sessionId)
 }
 
-function claudeLegacyIdentity(
+export function claudeLegacyIdentity(
   record: unknown,
   lineIndex: number,
   agent: AgentType,

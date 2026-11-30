@@ -10,27 +10,82 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentSessionAttachParams, AttachedJournal } from './structured-agent-session-attach'
 import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
 import { prepareLegacyTranscriptImport } from '../../agent-session-journal/history-import/journal-legacy-import'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
+import {
+  ADOPTED_DESTINATION_CHANGED,
+  ADOPTED_SOURCE_CHANGED,
+  type AdoptedHistoryInstall
+} from '../../agent-session-journal/history-import/journal-adopted-source-witness'
+import { claudeImportSnapshotDirectory } from '../../agent-session-journal/history-import/journal-claude-import-snapshot'
+import { prepareClaudeImport } from '../../agent-session-journal/history-import/journal-claude-import-worker'
+import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
+import { pickAllowedEnv } from '../../../ai-vault/scan-service/session-scanner-service-env'
+
+type TranscriptPreparationOptions = {
+  stateDirectory: string
+  launchEnv?: NodeJS.ProcessEnv
+  resolveClaudeLaunchEnvironment?: () => Promise<Record<string, string>>
+  signal?: AbortSignal
+}
+
+export type PreparedAdoptedTranscript = JournalReplacementItem[] | ClaudeAdoption | null
+
+type ClaudeAdoption = {
+  apply<T>(
+    journal: AttachedJournal['journal'],
+    write: (items: JournalReplacementItem[], proof: AdoptedHistoryInstall) => Promise<T>
+  ): Promise<T | undefined>
+  close(): Promise<void>
+}
 
 export async function prepareCreateTranscript(
   context: StructuredAgentSessionAttachContext,
-  params: AgentSessionAttachParams
+  params: AgentSessionAttachParams,
+  record: AgentSessionRecord
 ) {
+  if (!params.adopt || params.fork) {
+    return { ok: true as const, items: null, close: undefined }
+  }
+  const database = context.deps.journalDatabase
+  const sessionId = params.envelope.sessionId
+  if (params.agent === 'claude' && params.adopt && (await database.sessionEpoch(sessionId))) {
+    const head = await database.readers.point({ sessionId, operation: { kind: 'metadata' } })
+    if (head.kind === 'metadata' && head.cursor.sequence > 1) {
+      return { ok: true as const, items: null, close: undefined }
+    }
+  }
   const acquisition = context.runtimeState.acquireAborts.begin(params.envelope.sessionId)
-  try {
-    return await prepareAdoptedTranscript(params, acquisition.signal)
-  } finally {
+  const prepared = await prepareAdoptedTranscript(params, {
+    signal: acquisition.signal,
+    stateDirectory: database.stateDirectory,
+    launchEnv: record.launchEnv,
+    resolveClaudeLaunchEnvironment: context.deps.resolveClaudeLaunchEnvironment
+  })
+  if (!prepared.ok) {
     acquisition.end()
+    return prepared
+  }
+  return {
+    ...prepared,
+    async close() {
+      try {
+        await closeAdoptedTranscript(prepared.items)
+      } finally {
+        acquisition.end()
+      }
+    }
   }
 }
 
 export async function prepareAdoptedTranscript(
   params: AgentSessionAttachParams,
-  signal?: AbortSignal
+  options: TranscriptPreparationOptions
 ): Promise<
-  | { ok: true; items: JournalReplacementItem[] | null }
-  | { ok: false; refusal: AgentSessionWireRefusal }
+  { ok: true; items: PreparedAdoptedTranscript } | { ok: false; refusal: AgentSessionWireRefusal }
 > {
   if (params.fork) {
     return { ok: true, items: null }
@@ -38,8 +93,12 @@ export async function prepareAdoptedTranscript(
   if (!params.adopt) {
     return { ok: true, items: null }
   }
+  const { signal } = options
   try {
     throwIfSignalAborted(signal)
+    if (params.agent === 'claude') {
+      return { ok: true, items: await prepareClaudeAdoption(params.adopt, options) }
+    }
     const items = await readAdoptedTranscript(params, signal)
     throwIfSignalAborted(signal)
     return { ok: true, items }
@@ -54,6 +113,92 @@ export async function prepareAdoptedTranscript(
             error instanceof Error ? error.message : String(error)
           )
     }
+  }
+}
+
+export async function closeAdoptedTranscript(prepared: PreparedAdoptedTranscript): Promise<void> {
+  if (prepared && !Array.isArray(prepared)) {
+    await prepared.close()
+  }
+}
+
+function failureCode(error: unknown): unknown {
+  return error instanceof Error && 'code' in error ? error.code : undefined
+}
+
+async function prepareClaudeAdoption(
+  adopt: NonNullable<AgentSessionAttachParams['adopt']>,
+  options: TranscriptPreparationOptions
+): Promise<ClaudeAdoption> {
+  if (!adopt.transcriptPath) {
+    throw agentSessionRefusalError('agent_session_identity_required', {
+      reason: 'transcriptNotFound'
+    })
+  }
+  const flag = 'CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP'
+  const launchEnv = await waitForPromiseWithSignal(
+    options.resolveClaudeLaunchEnvironment?.() ?? Promise.resolve(options.launchEnv ?? {}),
+    options.signal
+  )
+  const input = {
+    path: adopt.transcriptPath,
+    directory: claudeImportSnapshotDirectory(options.stateDirectory),
+    sessionId: adopt.providerHandle.nativeId,
+    source: adopt.source,
+    precompactFlag: pickAllowedEnv([flag], launchEnv, process.platform)[flag]
+  }
+  const { signal } = options
+  let retry = true
+  async function captureWithRetry() {
+    while (true) {
+      try {
+        return await prepareClaudeImport(input, signal)
+      } catch (error) {
+        if (failureCode(error) !== ADOPTED_SOURCE_CHANGED || !retry) {
+          throw error
+        }
+        retry = false
+      }
+    }
+  }
+  let prepared = await captureWithRetry()
+  return {
+    async apply(journal, write) {
+      const cancelled = new Int32Array(new SharedArrayBuffer(4))
+      const abort = () => Atomics.store(cancelled, 0, 1)
+      signal?.addEventListener('abort', abort, { once: true })
+      try {
+        while (true) {
+          throwIfSignalAborted(signal)
+          const cursor = journal.cursor()
+          if (cursor.sequence > 1) {
+            return undefined
+          }
+          try {
+            const witness = await prepared.prove()
+            return await write(prepared.items, { witness, cursor, cancelled })
+          } catch (error) {
+            if (failureCode(error) === ADOPTED_DESTINATION_CHANGED) {
+              return undefined
+            }
+            if (failureCode(error) !== ADOPTED_SOURCE_CHANGED) {
+              throw error
+            }
+            if (!retry) {
+              throw agentSessionRefusalError('agent_session_identity_required', {
+                reason: 'transcriptUnreadable'
+              })
+            }
+            retry = false
+            await prepared.close()
+            prepared = await captureWithRetry()
+          }
+        }
+      } finally {
+        signal?.removeEventListener('abort', abort)
+      }
+    },
+    close: () => prepared.close()
   }
 }
 
@@ -92,8 +237,13 @@ export async function importAdoptedTranscript(
   params: AgentSessionAttachParams,
   attached: AttachedJournal,
   record: AgentSessionRecord,
-  prepared: JournalReplacementItem[] | null,
-  options: { uncommittedCreate?: true; store?: AgentSessionRecordStore } = {}
+  prepared: PreparedAdoptedTranscript,
+  options: {
+    uncommittedCreate?: true
+    store?: AgentSessionRecordStore
+    receipt?: JournalOperationReceipt
+    preparation?: TranscriptPreparationOptions
+  } = {}
 ): Promise<JournalForkInstall | undefined> {
   if (params.fork) {
     const installation = await attached.journal.stageFork(params.fork.prepared, {
@@ -128,6 +278,38 @@ export async function importAdoptedTranscript(
       }
     }
     return
+  }
+  if (params.adopt && attached.journal.cursor().sequence > 1) {
+    return
+  }
+  if (params.agent === 'claude' && params.adopt) {
+    let owned = prepared && !Array.isArray(prepared) ? prepared : undefined
+    if (!owned) {
+      if (!options.preparation) {
+        throw new Error('Adopted Claude history requires host preparation.')
+      }
+      owned = await prepareClaudeAdoption(params.adopt, options.preparation)
+    }
+    try {
+      await owned.apply(attached.journal, (items, adoptedHistory) =>
+        attached.journal.write(
+          {
+            kind: 'epoch-replace',
+            reason: 'legacy_import',
+            fence: record.lease.runtimeFence,
+            items,
+            adoptedHistory
+          },
+          options.receipt && (() => ({ receipt: options.receipt }))
+        )
+      )
+    } finally {
+      await owned.close()
+    }
+    return
+  }
+  if (prepared && !Array.isArray(prepared)) {
+    throw new Error('Claude history cannot be imported into another provider.')
   }
   if (options.uncommittedCreate) {
     // Rolled-back creates may leave unowned imported history.

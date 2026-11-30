@@ -39,8 +39,10 @@ import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent
 import { captureAttachedHydration } from './structured-agent-session-attach-hydration'
 import { acquireOwner } from './structured-agent-session-acquisition'
 import {
+  closeAdoptedTranscript,
   importAdoptedTranscript,
-  prepareAdoptedTranscript
+  prepareAdoptedTranscript,
+  type PreparedAdoptedTranscript
 } from './structured-agent-session-adopted-import'
 import {
   withAgentSessionCreatePhase,
@@ -48,7 +50,6 @@ import {
 } from '../../../observability/agent-session-instrumentation'
 import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
 import type { StructuredAgentSessionStartupProgress } from '../startup/structured-agent-session-startup-tracking'
-import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
@@ -71,6 +72,7 @@ export type AttachFlowInput = {
   recordPhase?: AgentSessionCreatePhaseRecorder
   /** Stop/close cancellation must not wait behind acquisition. */
   acquireSignal?: AbortSignal
+  resolveClaudeLaunchEnvironment?: () => Promise<Record<string, string>>
   /** Absent means the caller already holds serialization. */
   lock?: StructuredAgentSessionAttachLock
   /** Transient catalog used to validate new-chat choices. */
@@ -140,17 +142,27 @@ export async function performAttach(
   }
 
   const lock = input.lock ?? heldStructuredAgentSessionAttachLock(input.acquireSignal)
+  const preparation = {
+    stateDirectory: store.stateDirectory,
+    launchEnv: input.authority.launchEnv,
+    resolveClaudeLaunchEnvironment: input.resolveClaudeLaunchEnvironment,
+    signal: lock.signal
+  }
   const preparedTranscript = store.getRecord(sessionId)
     ? { ok: true as const, items: null }
-    : await prepareAdoptedTranscript(params, lock.signal)
+    : await prepareAdoptedTranscript(params, preparation)
   if (!preparedTranscript.ok) {
     return preparedTranscript
   }
-  return finishPreparedAttach(admitted.fingerprint, preparedTranscript.items)
+  try {
+    return await finishPreparedAttach(admitted.fingerprint, preparedTranscript.items)
+  } finally {
+    await closeAdoptedTranscript(preparedTranscript.items)
+  }
 
   async function finishPreparedAttach(
     fingerprint: string,
-    preparedItems: JournalReplacementItem[] | null
+    preparedItems: PreparedAdoptedTranscript
   ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
     let record: AgentSessionRecord
     let acquisitionGeneration: string | null = null
@@ -276,7 +288,10 @@ export async function performAttach(
           record: acquired,
           openConversation: input.openConversation
         })
-        await importAdoptedTranscript(params, journal, acquired, preparedItems, { store })
+        await importAdoptedTranscript(params, journal, acquired, preparedItems, {
+          store,
+          preparation
+        })
         await input.onAttached(journal, acquisitionGeneration, owner, launched)
         return journal
       })

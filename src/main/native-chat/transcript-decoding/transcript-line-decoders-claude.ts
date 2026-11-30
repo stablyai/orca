@@ -86,7 +86,7 @@ export function decodeClaudeTranscriptLine(
   return decodeClaudeTranscriptRecord(parsed, fallbackId)
 }
 
-function decodeClaudeTranscriptRecord(
+export function decodeClaudeTranscriptRecord(
   parsed: Record<string, unknown>,
   fallbackId: string
 ): NativeChatMessage | null {

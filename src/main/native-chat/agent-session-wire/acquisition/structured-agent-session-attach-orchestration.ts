@@ -214,6 +214,7 @@ async function runAttachUnderAbort(
       now: () => context.now(),
       recordPhase,
       acquireSignal: lock.signal,
+      resolveClaudeLaunchEnvironment: context.deps.resolveClaudeLaunchEnvironment,
       lock,
       ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
       onStartupAttempt: (startup) => {

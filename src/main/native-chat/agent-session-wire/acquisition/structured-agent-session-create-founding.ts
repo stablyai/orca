@@ -49,7 +49,10 @@ import {
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
 
-import { performSend } from '../operations/structured-agent-session-turns'
+import {
+  performSend,
+  type AgentSessionTurnContext
+} from '../operations/structured-agent-session-turns'
 
 import { observedReceipt } from '../operations/structured-agent-session-operation-settlement'
 
@@ -153,8 +156,8 @@ export async function foundConversation(
     }
   }
   const prepared = replayed
-    ? { ok: true as const, items: null }
-    : await prepareCreateTranscript(context, params)
+    ? { ok: true as const, items: null, close: undefined }
+    : await prepareCreateTranscript(context, params, candidate.record)
   if (!prepared.ok) {
     const { refusal } = prepared
     return {
@@ -164,6 +167,7 @@ export async function foundConversation(
         : refusal
     }
   }
+  const { items } = prepared
   if (!replayed) {
     await params.fork?.revalidate()
   }
@@ -173,7 +177,8 @@ export async function foundConversation(
     : await openStructuredAgentSessionConversationJournal(
         deps,
         agentSessionConversationView(candidate.record)
-      ).catch((error: unknown) => {
+      ).catch(async (error: unknown) => {
+        await prepared.close?.()
         deps.logger.warn('opening the journal of a new chat failed', {
           scope: 'create-journal-open',
           sessionId,
@@ -193,22 +198,31 @@ export async function foundConversation(
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {
     if (!replayed) {
-      installation = await importAdoptedTranscript(
-        params,
-        { journal: session.journal, unconfirmedClientMessageIds: [] },
-        candidate.record,
-        prepared.items,
-        { uncommittedCreate: true }
-      )
-      await params.fork?.revalidate()
       const first = options.firstMessage
+      const openingAdoption = first && items && !Array.isArray(items) ? items : null
+      if (!openingAdoption) {
+        installation = await importAdoptedTranscript(
+          params,
+          { journal: session.journal, unconfirmedClientMessageIds: [] },
+          candidate.record,
+          items,
+          {
+            uncommittedCreate: true,
+            ...(params.agent === 'claude' && params.adopt && !options.firstMessage
+              ? { receipt: store.founding.receipt(request) }
+              : {})
+          }
+        )
+      }
+      await params.fork?.revalidate()
       if (first) {
         await options.beforeFirstMessage?.()
-        const send = () =>
+        const send = (adoptedReplacement?: AgentSessionTurnContext['adoptedReplacement']) =>
           performSend(
             {
               sessionId,
               forkInstall: installation,
+              adoptedReplacement,
               journal: session.journal,
               fence,
               adapter: deps.adapter,
@@ -245,7 +259,11 @@ export async function foundConversation(
               refusal: openingMessageReceiptRefusal(error, first.clientMessageId, params.envelope)
             }
           })
-        const sent = await (params.fork ? params.fork.withAdmission(send) : send())
+        const sent = params.fork
+          ? await params.fork.withAdmission(() => send())
+          : ((await openingAdoption?.apply(session.journal, (items, adoptedHistory) =>
+              send({ items, adoptedHistory })
+            )) ?? (await send()))
         if (!sent.ok) {
           return sent
         }
@@ -258,7 +276,10 @@ export async function foundConversation(
               forkInstall: preparedFork
             }))
           )
-        } else {
+        } else if (
+          store.getOperationRow(callerKey, params.envelope.clientOperationId)?.outcome.status !==
+          'succeeded'
+        ) {
           await store.founding.commit(request)
         }
       }
@@ -306,6 +327,7 @@ export async function foundConversation(
     context.wakeDelivery?.(sessionId)
     return result
   } finally {
+    await prepared.close?.()
     await params.fork?.prepared.close()
     if (!committed && installation) {
       await session.journal.abortFork(installation)

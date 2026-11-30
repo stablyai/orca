@@ -10,6 +10,7 @@ import type {
   JournalStopEvent
 } from './durable-rows/journal-row-schema'
 import type { JournalReplacementItem } from './context-epochs/journal-epoch-replacement'
+import type { AdoptedHistoryInstall } from './history-import/journal-adopted-source-witness'
 import type { QueuedMessageHoldReason } from './queued-messages/queued-message-table'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { JournalSubmissionSelector } from './journal-submission-selector'
@@ -92,6 +93,10 @@ export type JournalWriterInputOperation =
   | {
       kind: 'submission'
       input: JournalSubmissionInput
+      adoptedReplacement?: {
+        items: readonly JournalReplacementItem[]
+        adoptedHistory: AdoptedHistoryInstall
+      }
       /** `owed` asks the host, after validation, whether mail is still owed at handover. */
       consume?: Omit<JournalSubmissionConsume, 'owed'> & { owed?: true }
     }
@@ -173,6 +178,7 @@ export type JournalWriterContextOperation =
       fence: number
       items: readonly JournalReplacementItem[]
       providerHandle?: JournalEpochRow['providerHandle']
+      adoptedHistory?: AdoptedHistoryInstall
     }
 
 export type JournalWriterSettlementOperation =

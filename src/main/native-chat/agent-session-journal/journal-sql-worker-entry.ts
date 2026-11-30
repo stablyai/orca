@@ -27,6 +27,10 @@ import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
+import {
+  claudeImportSnapshotDirectory,
+  removeEmptyClaudeImportRoots
+} from './history-import/journal-claude-import-snapshot'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -72,6 +76,7 @@ async function open(): Promise<void> {
     mkdirSync(dirname(workerData.filename), { recursive: true })
     if (workerData.filename === journalDomainDatabasePath(stateDirectory)) {
       await initializeJournalDomainDatabase(stateDirectory)
+      await removeEmptyClaudeImportRoots(claudeImportSnapshotDirectory(stateDirectory))
     }
     const opened = openJournalDomainDatabase(workerData.filename)
     db = opened.db

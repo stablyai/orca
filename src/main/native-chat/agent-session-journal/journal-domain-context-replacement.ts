@@ -33,6 +33,12 @@ import { queueClearRestatement, writeJournalDomainQueueClear } from './journal-d
 import { restoreRetainedFailures, retainedFailures } from './journal-domain-retained-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { readJournalStoredItem } from './journal-stored-output-rows'
+import {
+  ADOPTED_DESTINATION_CHANGED,
+  assertAdoptedImportActive,
+  assertAdoptedSourceWitness,
+  type AdoptedHistoryInstall
+} from './history-import/journal-adopted-source-witness'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -50,6 +56,7 @@ export type JournalDomainContextReplacement =
       providerHandle?: AgentSessionJournalProviderHandle
       fence: number
       items: readonly JournalReplacementItem[]
+      adoptedHistory?: AdoptedHistoryInstall
     }
 
 import type {
@@ -95,6 +102,18 @@ export function replaceJournalDomainContext(
     throw new Error('agent_session_rewind:stale-context')
   }
   assertJournalFence(operation.fence, head.highestFence)
+  const adoptedHistory = operation.kind === 'epoch-replace' ? operation.adoptedHistory : undefined
+  assertAdoptedImportActive(adoptedHistory)
+  if (
+    adoptedHistory &&
+    (head.lastSequence > 1 ||
+      head.lastSequence !== adoptedHistory.cursor.sequence ||
+      journalContextEpoch(target.epoch, head.contextBoundary) !== adoptedHistory.cursor.epoch)
+  ) {
+    throw Object.assign(new Error('The journal changed while its history was being imported.'), {
+      code: ADOPTED_DESTINATION_CHANGED
+    })
+  }
   const { fence } = operation
   const itemIds = operation.items.map((item) => agentJournalItemKey(item.identity))
   const current = db.prepare(`SELECT payload_json, ordinal, hidden, sequence, owner_fence,
@@ -108,6 +127,9 @@ export function replaceJournalDomainContext(
   const restatement = head.cleared ? queueClearRestatement(db, target) : null
   const retained = retainedFailures(db, target, itemIds, head.failureBoundary)
   const removalSequence = head.lastSequence + 1
+  if (adoptedHistory) {
+    assertAdoptedSourceWitness(adoptedHistory.witness)
+  }
   invalidateJournalDomainQueue(db, target, removalSequence)
   const coordinate = (
     kind: JournalDomainContextCoordinate['kind'],
