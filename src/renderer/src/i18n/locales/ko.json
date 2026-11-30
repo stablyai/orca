@@ -5381,13 +5381,10 @@
             "remoteAccounts": "계정"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "업데이트에 실패했습니다. 확장하려면 클릭하세요.",
             "2201df6987": "업데이트 실패 - 세부 정보를 보려면 클릭하세요.",
             "8533c12c3c": "업데이트 실패",
-            "962404f68e": "업데이트 설치 준비가 완료되었습니다. 확장하려면 클릭하세요.",
             "248ee5d8ef": "Orca v{{value0}} 다운로드 중… {{value1}}%",
             "57a29c3b0e": "업데이트 준비됨",
-            "fd1d3b3a1d": "업데이트 다운로드 중, {{value0}}퍼센트. 확장하려면 클릭하세요.",
             "9d13213a56": "Orca v{{value0}} 설치 준비 완료"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -5659,11 +5656,7 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "스킬 업데이트 중",
             "runningOne": "{{value0}} 업데이트 중…",
-            "runningAria": "스킬 업데이트 중입니다. 세부 정보를 열려면 클릭하세요.",
             "successLabel": "스킬 업데이트됨",
-            "successAria": "스킬이 업데이트되었습니다. 세부 정보를 열려면 클릭하세요.",
-            "attentionAria": "일부 스킬 업데이트를 건너뛰었습니다. 클릭하여 세부 정보를 여세요.",
-            "attentionLabel": "스킬 확인 필요",
             "attentionTooltip": "일부 스킬 업데이트를 건너뛰었습니다 — 클릭하여 세부 정보 보기",
             "runningSkills_one": "스킬 {{count}}개 업데이트 중…",
             "runningSkills_other": "스킬 {{count}}개 업데이트 중…"
@@ -5694,29 +5687,15 @@
             "server_replaced_explanation": "Orca가 다른 SSH 사용자로 호스트에 연결하거나 서버가 다시 설치되었습니다. 설정 › 원격 Orca 서버에서 이 서버의 ⋯ 메뉴를 열고 삭제…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요."
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "중단된 에이전트를 열어 재개할 수 있습니다.",
-            "failedTooltip": "다시 시작한 후 Orca가 재개하지 못한 에이전트. 자세히 보려면 클릭하세요.",
-            "checkTooltip": "다시 시작한 후 Orca가 재개하지 못했거나 재개했는지 확인하지 못한 에이전트. 자세히 보려면 클릭하세요.",
-            "resumingTooltip": "중단된 에이전트를 복원하고 계속하도록 요청하는 중…",
             "resumingProgressLabel": "에이전트 재개 중 {{value0}}/{{value1}}",
-            "resumingProgressAria": "에이전트 재개 중, {{value1}}개 중 {{value0}}개 완료. 자세히 보려면 클릭하세요.",
-            "resumedTooltip": "다시 시작한 후 Orca가 재개한 에이전트입니다. 클릭하여 확인하세요.",
             "chatsFailedLabel_one": "에이전트 {{count}}개 재개 실패",
             "chatsFailedLabel_other": "에이전트 {{count}}개 재개 실패",
-            "chatsFailedAria_one": "에이전트 {{count}}개를 재개하지 못했습니다. 클릭하면 자세한 내용을 볼 수 있습니다.",
-            "chatsFailedAria_other": "에이전트 {{count}}개를 재개하지 못했습니다. 자세한 내용을 보려면 클릭하세요.",
             "resumedLabelCount_one": "에이전트 {{count}}개 재개됨",
             "resumedLabelCount_other": "에이전트 {{count}}개 재개됨",
-            "resumedAriaCount_one": "에이전트 {{count}}개를 재개했습니다. 클릭하면 확인할 수 있습니다.",
-            "resumedAriaCount_other": "에이전트 {{count}}개가 재개되었습니다. 확인하려면 클릭하세요.",
-            "checkLabelCount_one": "확인할 에이전트 {{count}}개",
-            "checkLabelCount_other": "확인이 필요한 에이전트 {{count}}개",
-            "checkAriaCount_one": "재개 후 확인할 에이전트 {{count}}개. 클릭하면 자세한 내용을 볼 수 있습니다.",
-            "checkAriaCount_other": "재개 후 확인이 필요한 에이전트가 {{count}}개 있습니다. 자세한 내용을 보려면 클릭하세요.",
             "labelCount_one": "재개할 에이전트 {{count}}개",
             "labelCount_other": "재개할 에이전트 {{count}}개",
-            "ariaLabelCount_one": "재개할 수 있는 에이전트 {{count}}개",
-            "ariaLabelCount_other": "재개 가능한 에이전트 {{count}}개"
+            "checkLabelCount_one": "확인할 에이전트 {{count}}개",
+            "checkLabelCount_other": "확인이 필요한 에이전트 {{count}}개"
           },
           "provider": {
             "extra": {
@@ -26376,9 +26355,7 @@
       "serverGuidance": "시작한 터미널 또는 서비스에서 서버를 중지한 후 다시 시도하세요. 연결된 기기는 연결이 끊어집니다.",
       "mixedGuidance": "다른 Orca 창을 모두 닫고, 시작한 터미널 또는 서비스에서 서버를 중지하세요. 연결된 기기는 연결이 끊어집니다. 그런 다음 다시 시도하세요.",
       "instanceGuidance": "다른 Orca 인스턴스를 종료한 후 다시 시도하세요. 다운로드한 업데이트는 준비된 상태로 유지됩니다.",
-      "waitingAriaLabel": "다른 Orca 인스턴스를 기다리는 업데이트입니다. 클릭하여 펼치세요.",
       "preparingLabel": "업데이트 준비 중",
-      "preparingAriaLabel": "업데이트 준비 중입니다. 클릭하여 펼치세요.",
       "browserSummary": "백그라운드 Orca 서버의 브라우저가 아직 이 앱을 사용하고 있습니다.",
       "browserGuidance": "아래 프로세스를 종료한 후 다시 시도하세요. 서버는 브라우저 없이 계속 실행됩니다. 다른 컴퓨터가 이 Mac을 SSH 호스트로 사용하는 경우 해당 컴퓨터의 Orca를 업데이트하면 업데이트 시 브라우저가 자동으로 일시 중지됩니다."
     },
@@ -31393,17 +31370,11 @@
     "copyCommand": "복사",
     "manualHint": "터미널에서 실행:",
     "noOutput": "명령이 아무것도 출력하지 않았습니다.",
-    "heading_one": "CLI 업데이트 {{count}}개 사용 가능",
-    "heading_other": "CLI 업데이트 {{count}}개 사용 가능",
     "updateAll": "모두 업데이트",
     "thisComputer": "이 컴퓨터",
     "statusUpdating": "CLI 업데이트 중",
-    "statusUpdatingTooltip": "에이전트 CLI 업데이트가 실행 중입니다",
-    "statusFailed": "CLI 업데이트 실패",
-    "statusFailedTooltip": "열어서 문제를 확인하세요",
     "statusCount_one": "CLI 업데이트 {{count}}개",
     "statusCount_other": "CLI 업데이트 {{count}}개",
-    "statusTooltip": "에이전트 CLI의 새 버전이 나왔습니다",
     "failedButton": "업데이트 실패",
     "failedChip": "업데이트 실패",
     "failedChipLabel": "업데이트 실패: 오류 보기",

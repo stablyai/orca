@@ -5344,13 +5344,10 @@
             "remoteAccounts": "账户"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "更新失败，单击以展开",
             "2201df6987": "更新失败 — 点击查看详情",
             "8533c12c3c": "更新失败",
-            "962404f68e": "更新准备安装，单击以展开",
             "248ee5d8ef": "Orca v{{value0}} 正在下载... {{value1}}%",
             "57a29c3b0e": "更新准备就绪",
-            "fd1d3b3a1d": "更新下载，{{value0}}%，单击以展开",
             "9d13213a56": "Orca v{{value0}} 已准备好安装"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -5616,11 +5613,7 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "正在更新技能",
             "runningOne": "正在更新 {{value0}}…",
-            "runningAria": "技能正在更新，点击查看详情",
             "successLabel": "技能已更新",
-            "successAria": "技能已更新，点击查看详情",
-            "attentionAria": "已跳过部分技能更新。点击打开详情",
-            "attentionLabel": "技能需要处理",
             "attentionTooltip": "已跳过部分技能更新 — 点击查看详情",
             "runningSkills_other": "正在更新 {{count}} 个技能…"
           },
@@ -5650,21 +5643,11 @@
             "server_replaced_explanation": "Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在“设置”›“远程 Orca 服务器”中打开此服务器的 ⋯ 菜单并选择“遗忘…”，然后连接 SSH 主机以配对当前服务器"
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "打开可恢复的中断智能体",
-            "failedTooltip": "重启后 Orca 未能恢复的智能体，点击查看详情",
-            "checkTooltip": "重启后 Orca 未能恢复或未能确认已恢复的智能体，点击查看详情",
-            "resumingTooltip": "正在恢复中断的智能体并请它们继续…",
             "resumingProgressLabel": "正在恢复智能体 {{value0}}/{{value1}}",
-            "resumingProgressAria": "正在恢复智能体，已完成 {{value0}}/{{value1}}，点击查看详情",
-            "resumedTooltip": "重启后 Orca 恢复的智能体，点击查看",
             "chatsFailedLabel_other": "{{count}} 个智能体恢复失败",
-            "chatsFailedAria_other": "{{count}} 个智能体恢复失败。点击查看详情",
             "resumedLabelCount_other": "已恢复 {{count}} 个智能体",
-            "resumedAriaCount_other": "已恢复 {{count}} 个智能体。点击查看",
-            "checkLabelCount_other": "{{count}} 个智能体待检查",
-            "checkAriaCount_other": "{{count}} 个智能体恢复后需要检查。点击查看详情",
             "labelCount_other": "{{count}} 个智能体待恢复",
-            "ariaLabelCount_other": "{{count}} 个智能体可恢复"
+            "checkLabelCount_other": "{{count}} 个智能体待检查"
           },
           "provider": {
             "extra": {
@@ -26050,9 +26033,7 @@
       "serverGuidance": "请从启动服务器的终端或服务中停止它，然后重试，已连接的设备将断开连接",
       "mixedGuidance": "关闭所有其他 Orca 窗口，并从启动服务器的终端或服务中停止服务器，已连接的设备将断开连接，然后重试",
       "instanceGuidance": "退出其他 Orca 实例，然后重试，你下载的更新将保持就绪",
-      "waitingAriaLabel": "更新正在等待其他 Orca 实例，点击展开",
       "preparingLabel": "正在准备更新",
-      "preparingAriaLabel": "正在准备更新，点击展开",
       "browserGuidance": "结束下方进程后重试，其服务器在没有浏览器时仍会继续运行，如果有另一台电脑将这台 Mac 用作 SSH 主机，在那台电脑上更新 Orca 后，浏览器就能自行为更新暂停",
       "browserSummary": "后台 Orca 服务器的浏览器仍在使用此应用"
     },
@@ -31082,15 +31063,10 @@
     "copyCommand": "复制",
     "manualHint": "在终端中运行：",
     "noOutput": "该命令没有任何输出",
-    "heading_other": "有 {{count}} 个 CLI 更新可用",
     "updateAll": "全部更新",
     "thisComputer": "此电脑",
     "statusUpdating": "正在更新 CLI",
-    "statusUpdatingTooltip": "智能体 CLI 正在更新",
-    "statusFailed": "CLI 更新失败",
-    "statusFailedTooltip": "打开以查看出错原因",
     "statusCount_other": "{{count}} 个 CLI 更新",
-    "statusTooltip": "智能体 CLI 有新版本可用",
     "failedButton": "更新失败",
     "failedChip": "更新失败",
     "failedChipLabel": "更新失败：查看错误",

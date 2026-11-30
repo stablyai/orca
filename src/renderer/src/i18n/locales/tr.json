@@ -6140,23 +6140,16 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "Beceriler güncelleniyor",
             "runningOne": "{{value0}} güncelleniyor…",
-            "runningAria": "Beceriler güncelleniyor. Ayrıntıları açmak için tıklayın.",
             "successLabel": "Beceriler güncellendi",
-            "successAria": "Beceriler güncellendi. Ayrıntıları açmak için tıklayın.",
-            "attentionAria": "Bazı beceri güncellemeleri atlandı. Ayrıntıları açmak için tıklayın.",
-            "attentionLabel": "Becerilerin incelenmesi gerekiyor",
             "attentionTooltip": "Bazı beceri güncellemeleri atlandı — ayrıntıları görmek için tıklayın",
             "runningSkills_other": "{{count}} beceri güncelleniyor…",
             "runningSkills_one": "{{count}} beceri güncelleniyor…"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "Güncelleme başarısız oldu. Genişletmek için tıklayın.",
             "2201df6987": "Güncelleme başarısız oldu, ayrıntıları görmek için tıklayın",
             "8533c12c3c": "Güncelleme başarısız oldu",
-            "962404f68e": "Güncelleme kuruluma hazır. Genişletmek için tıklayın.",
             "248ee5d8ef": "Orca v{{value0}} indiriliyor… %{{value1}}",
             "57a29c3b0e": "Güncelleme hazır",
-            "fd1d3b3a1d": "Güncelleme indiriliyor, yüzde {{value0}}. Genişletmek için tıklayın.",
             "9d13213a56": "Orca v{{value0}} kuruluma hazır"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -6461,29 +6454,15 @@
             "server_replaced_explanation": "Orca ana makineye farklı bir SSH kullanıcısı olarak bağlanıyor veya sunucu yeniden yüklendi. Ayarlar › Uzak Orca Sunucuları bölümünde bu sunucunun ⋯ menüsünü açıp Unut… seçeneğini seçin, ardından mevcut sunucuyla eşleştirmek için SSH ana makinesine bağlanın."
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "Devam edilebilecek yarım kalmış ajanları aç",
-            "failedTooltip": "Orca'nın yeniden başlatma sonrasında devam edemediği ajanlar. Ayrıntılar için tıklayın.",
-            "checkTooltip": "Orca'nın yeniden başlatma sonrasında devam edemediği veya devam edildiğini doğrulayamadığı ajanlar. Ayrıntılar için tıklayın.",
-            "resumingTooltip": "Yarım kalan ajanlar geri yükleniyor ve devam etmeleri isteniyor…",
             "resumingProgressLabel": "Ajanlara devam ediliyor {{value0}}/{{value1}}",
-            "resumingProgressAria": "Ajanlara devam ediliyor, {{value1}} ajandan {{value0}} tanesi tamamlandı. Ayrıntıları açmak için tıklayın.",
-            "resumedTooltip": "Orca'nın yeniden başlatıldıktan sonra devam ettirdiği ajanlar. Görmek için tıklayın.",
             "chatsFailedLabel_other": "{{count}} ajan devam ettirilemedi",
             "chatsFailedLabel_one": "{{count}} ajan devam ettirilemedi",
-            "chatsFailedAria_other": "{{count}} ajan devam ettirilemedi. Ayrıntılar için tıklayın.",
-            "chatsFailedAria_one": "{{count}} ajan devam ettirilemedi. Ayrıntılar için tıklayın.",
             "resumedLabelCount_other": "{{count}} ajan devam ettirildi",
             "resumedLabelCount_one": "{{count}} ajan devam ettirildi",
-            "resumedAriaCount_other": "{{count}} ajan devam ettirildi. Görmek için tıklayın.",
-            "resumedAriaCount_one": "{{count}} ajan devam ettirildi. Görmek için tıklayın.",
-            "checkLabelCount_other": "Kontrol edilecek {{count}} ajan",
-            "checkLabelCount_one": "Kontrol edilecek {{count}} ajan",
-            "checkAriaCount_other": "Devam ettirdikten sonra kontrol edilecek {{count}} ajan var. Ayrıntılar için tıklayın.",
-            "checkAriaCount_one": "Devam ettirdikten sonra kontrol edilecek {{count}} ajan var. Ayrıntılar için tıklayın.",
             "labelCount_other": "Devam ettirilecek {{count}} ajan",
             "labelCount_one": "Devam ettirilecek {{count}} ajan",
-            "ariaLabelCount_other": "Devam ettirilebilecek {{count}} ajan",
-            "ariaLabelCount_one": "Devam ettirilebilecek {{count}} ajan"
+            "checkLabelCount_other": "Kontrol edilecek {{count}} ajan",
+            "checkLabelCount_one": "Kontrol edilecek {{count}} ajan"
           },
           "StatusBarUsageChangeNotices": {
             "compactTitle": "Kullanım görünümü artık kompakt",
@@ -26303,9 +26282,7 @@
       "serverGuidance": "Sunucuyu başlatıldığı terminalden veya hizmetten durdurup yeniden deneyin. Bağlı cihazların bağlantısı kesilecek.",
       "mixedGuidance": "Diğer Orca pencerelerini kapatın ve sunucuyu başlatıldığı terminalden veya hizmetten durdurun. Bağlı cihazların bağlantısı kesilecek. Ardından yeniden deneyin.",
       "instanceGuidance": "Diğer Orca örneklerini kapatıp yeniden deneyin. İndirdiğiniz güncelleme hazır tutulacak.",
-      "waitingAriaLabel": "Güncelleme diğer Orca örneklerini bekliyor. Genişletmek için tıklayın.",
-      "preparingLabel": "Güncelleme hazırlanıyor",
-      "preparingAriaLabel": "Güncelleme hazırlanıyor. Genişletmek için tıklayın."
+      "preparingLabel": "Güncelleme hazırlanıyor"
     },
     "wslMoveInstallHeld": "Bir proje WSL ana makinesine taşınıyor. Taşıma bittiğinde güncellemeyi yükleyin.",
     "wslMoveUndoInstallHeld": "Bir proje WSL ana makinesinden geri getiriliyor. Bu bittiğinde güncellemeyi yükleyin.",
@@ -31475,16 +31452,10 @@
     "copyCommand": "Kopyala",
     "manualHint": "Terminalde çalıştırın:",
     "noOutput": "Komut çıktı vermedi.",
-    "heading_one": "{{count}} CLI güncellemesi var",
-    "heading_other": "{{count}} CLI güncellemesi var",
     "updateAll": "Tümünü güncelle",
     "statusUpdating": "CLI'ler güncelleniyor",
-    "statusUpdatingTooltip": "Ajan CLI'leri güncelleniyor",
-    "statusFailed": "CLI güncellenemedi",
-    "statusFailedTooltip": "Sorunun nedenini görmek için açın",
     "statusCount_one": "{{count}} CLI güncellemesi",
     "statusCount_other": "{{count}} CLI güncellemesi",
-    "statusTooltip": "Ajan CLI'lerinin yeni sürümleri çıktı",
     "failedButton": "Güncellenemedi",
     "failedChip": "güncellenemedi",
     "failedChipLabel": "Güncellenemedi: hatayı görüntüle",
