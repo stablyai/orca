@@ -42,25 +42,26 @@ export async function initializeMainProcessAccountServices(
   })
   core.rateLimits = services.rateLimits
   core.codexRuntimeHome = services.codexRuntimeHome
-  const importSetting = () => {
-    const settings = store.getSettings()
-    return {
-      host: settings.codexSessionSourceHome?.host,
-      wsl: JSON.stringify(settings.codexSessionSourceHome?.wsl),
-      shared: settings.codexShareHistoryAcrossAccounts
+  let lastHistorySource = store.getSettings().codexSessionSourceHome
+  store.onSettingsChanged((updates, settings) => {
+    const sharedChanged = 'codexShareHistoryAcrossAccounts' in updates
+    const sourceChanged = 'codexSessionSourceHome' in updates
+    if (!sharedChanged && !sourceChanged) {
+      return
     }
-  }
-  let lastImportSetting = importSetting()
-  store.onSettingsChanged(() => {
-    const next = importSetting()
-    const sharedChanged = next.shared !== lastImportSetting.shared
-    if (sharedChanged || next.host !== lastImportSetting.host) {
+    const next = settings.codexSessionSourceHome
+    if (sharedChanged || next?.host !== lastHistorySource?.host) {
       services.codexRuntimeHome.importCodexHistoryInBackground({ settingChanged: true })
     }
-    if (sharedChanged || next.wsl !== lastImportSetting.wsl) {
+    if (
+      process.platform === 'win32' &&
+      (sharedChanged ||
+        (next?.wsl !== lastHistorySource?.wsl &&
+          JSON.stringify(next?.wsl) !== JSON.stringify(lastHistorySource?.wsl)))
+    ) {
       services.codexRuntimeHome.reconcileWslHistoryImportSettings()
     }
-    lastImportSetting = next
+    lastHistorySource = next
   })
   core.codexAccounts = services.codexAccounts
   core.claudeRuntimeAuth = services.claudeRuntimeAuth

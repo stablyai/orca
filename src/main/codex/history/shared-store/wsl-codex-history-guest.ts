@@ -4,18 +4,38 @@ import { posix } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import type {
-  runCancellableWslGuestNodeHelper,
-  runWslGuestNodeHelper
+import {
+  WslGuestProcessError,
+  type runCancellableWslGuestNodeHelper
 } from '../../../wsl/execution/wsl-guest-node-helper'
 
 export type WslHistoryStore = { distro: string; storeHome: string }
 export type WslHistoryHelperOutput = { result: string; pending: string[] }
 export type WslHistoryGuestDependencies = {
-  runHelper: typeof runWslGuestNodeHelper
   runCancellableHelper: typeof runCancellableWslGuestNodeHelper
   requireRunning: (distro: string) => Promise<void>
   hasMarkers: (target: WslHistoryStore) => Promise<boolean>
+}
+
+/** Retries only a launch pass whose missing executable could not have run any guest work. */
+export async function runWslAccountHistoryPass(
+  target: WslHistoryStore,
+  dependencies: WslHistoryGuestDependencies,
+  mode: 'share' | 'unshare',
+  accountHome: string,
+  signal: AbortSignal
+): Promise<string> {
+  const args = { ...historyGuestArgs(target, dependencies, mode, accountHome), signal }
+  const run = async (): Promise<string> => (await dependencies.runCancellableHelper(args)).result
+  try {
+    return await run()
+  } catch (error) {
+    if (!(error instanceof WslGuestProcessError) || error.code !== 127 || error.timedOut) {
+      throw error
+    }
+    signal.throwIfAborted()
+    return run()
+  }
 }
 
 const HELPER_TIMEOUT_MS = 10 * 60_000

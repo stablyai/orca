@@ -1,7 +1,6 @@
 import {
   runCancellableWslGuestNodeHelper,
-  runWslGuestNodeHelper,
-  WslGuestRunError
+  WslGuestProcessError
 } from '../../../wsl/execution/wsl-guest-node-helper'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
@@ -11,6 +10,7 @@ import {
   hasWslHistoryMarkers,
   historyGuestArgs,
   parseHistoryGuestOutput,
+  runWslAccountHistoryPass,
   type WslHistoryGuestDependencies,
   type WslHistoryStore
 } from './wsl-codex-history-guest'
@@ -25,7 +25,6 @@ export type WslCodexHistoryImportTarget = WslHistoryStore & { sourceHome: string
 export type WslAccountHistoryDependencies = WslHistoryGuestDependencies
 
 const defaultDependencies: WslAccountHistoryDependencies = {
-  runHelper: runWslGuestNodeHelper,
   runCancellableHelper: runCancellableWslGuestNodeHelper,
   requireRunning: (distro) => assertWslUncPathRunning('', distro),
   hasMarkers: hasWslHistoryMarkers
@@ -148,16 +147,13 @@ export class WslCodexAccountHistoryLaunches {
     const controller = new AbortController()
     work.passing = controller
     try {
-      const channel = await this.dependencies.runCancellableHelper({
-        ...historyGuestArgs(
-          target,
-          this.dependencies,
-          target.shared ? 'share' : 'unshare',
-          target.accountHome
-        ),
-        signal: controller.signal
-      })
-      const stdout = await channel.result
+      const stdout = await runWslAccountHistoryPass(
+        target,
+        this.dependencies,
+        target.shared ? 'share' : 'unshare',
+        target.accountHome,
+        controller.signal
+      )
       const output = parseHistoryGuestOutput(stdout)
       if (output?.result === (target.shared ? 'shared' : 'unshared')) {
         this.settled.set(key, target.shared)
@@ -170,7 +166,7 @@ export class WslCodexAccountHistoryLaunches {
       work.recover = true
       // A competing migration must not leave the launch in the opposite sharing mode.
       if (
-        error instanceof WslGuestRunError &&
+        error instanceof WslGuestProcessError &&
         (error.timedOut || error.code === PUBLICATION_BUSY_EXIT_CODE)
       ) {
         throw new Error('Codex history is busy in this WSL distro. Try launching again.', {
@@ -260,10 +256,11 @@ export class WslCodexAccountHistoryLaunches {
         work.recover = false
         return
       }
-      const stdout = await this.dependencies.runHelper({
+      const channel = await this.dependencies.runCancellableHelper({
         ...historyGuestArgs(work.target, this.dependencies, 'pending'),
         signal: controller.signal
       })
+      const stdout = await channel.result
       const found = parseHistoryGuestOutput(stdout)
       controller.signal.throwIfAborted()
       if (!found) {

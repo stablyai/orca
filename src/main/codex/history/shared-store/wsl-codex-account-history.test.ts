@@ -4,18 +4,12 @@ import {
   type WslAccountHistoryDependencies
 } from './wsl-codex-account-history'
 import { resolveWslCodexSessionSourceHome } from '../rollouts/codex-session-source-home'
+import { WslGuestProcessError } from '../../../wsl/execution/wsl-guest-node-helper'
 
 describe('WslCodexAccountHistoryLaunches', () => {
   it('imports a case-matched distro source only after its launch pass settles', async () => {
     const helperArgs: string[][] = []
     const dependencies: WslAccountHistoryDependencies = {
-      runHelper: async ({ helperArgs: args }) => {
-        helperArgs.push([...args])
-        return JSON.stringify({
-          result: args[0] === 'import' ? 'imported' : 'shared',
-          pendingDir: '/home/orca/.local/share/orca/codex-index-pending'
-        })
-      },
       runCancellableHelper: async ({ helperArgs: args }) => {
         helperArgs.push([...args])
         return {
@@ -67,10 +61,6 @@ describe('WslCodexAccountHistoryLaunches', () => {
     let finishSetup: () => void = () => {}
     const waiting = new Promise<void>((resolve) => (finishSetup = resolve))
     const dependencies: WslAccountHistoryDependencies = {
-      runHelper: async ({ helperArgs: args }) => {
-        helperArgs.push([...args])
-        return JSON.stringify({ result: 'shared', pendingDir: '/home/orca/.local/share/orca' })
-      },
       runCancellableHelper: async (args) => {
         if (args.helperArgs[0] === 'import') {
           signal = args.signal
@@ -104,5 +94,35 @@ describe('WslCodexAccountHistoryLaunches', () => {
     finishSetup()
     await history.run({ ...target, accountHome: '/home/orca/account', shared: false })
     expect(helperArgs).toEqual([['unshare', '/home/orca/account', target.storeHome]])
+  })
+
+  it('retries unsharing when the guest executable disappeared before the pass ran', async () => {
+    let starts = 0
+    const history = new WslCodexAccountHistoryLaunches({
+      runCancellableHelper: async () => {
+        starts += 1
+        return {
+          close: () => {},
+          write: async () => {},
+          ready: Promise.resolve(starts > 1),
+          result:
+            starts === 1
+              ? Promise.reject(new WslGuestProcessError('missing runtime', 127))
+              : Promise.resolve(JSON.stringify({ result: 'unshared' }))
+        }
+      },
+      requireRunning: async () => {},
+      hasMarkers: async () => false
+    })
+    const target = {
+      distro: 'Ubuntu',
+      accountHome: '/home/orca/account',
+      storeHome: '/home/orca/.codex',
+      shared: false
+    }
+    await history.run(target, { forLaunch: true })
+    expect(starts).toBe(2)
+    await history.run(target, { forLaunch: true })
+    expect(starts).toBe(2)
   })
 })

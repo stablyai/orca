@@ -35,11 +35,13 @@ async function clearMarkers(names: readonly unknown[]): Promise<void> {
   }
 }
 
-async function serveHealBatch(): Promise<void> {
+async function serveHealBatch(signal: AbortSignal): Promise<void> {
   const foreground = new CodexHistoryGuestLock(join(IMPORT_STATE, 'foreground.sqlite'))
   const lines = createInterface({ input: process.stdin })
   let check: ReturnType<typeof setInterval> | undefined
+  const stopChecking = (): void => clearInterval(check)
   try {
+    signal.throwIfAborted()
     if ((await foreground.run(async () => true)) === null) {
       process.stdout.write('preempt\n')
       return
@@ -56,6 +58,7 @@ async function serveHealBatch(): Promise<void> {
         process.stdout.write('preempt\n')
       })
     }, FOREGROUND_CHECK_MS)
+    signal.addEventListener('abort', stopChecking, { once: true })
     process.stdout.write('ready\n')
     for await (const line of lines) {
       const names: unknown = JSON.parse(line)
@@ -64,9 +67,9 @@ async function serveHealBatch(): Promise<void> {
       }
     }
   } finally {
-    clearInterval(check)
+    stopChecking()
+    signal.removeEventListener('abort', stopChecking)
     lines.close()
-    process.stdin.destroy()
     foreground.close()
   }
 }
@@ -76,10 +79,10 @@ async function runPublicationPass(
   mode: string | undefined,
   home: string,
   storeHome: string,
-  signal: AbortSignal | undefined
+  signal: AbortSignal
 ): Promise<void | null> {
   if (mode !== 'share' && mode !== 'unshare') {
-    return publication.run(() => runMetadataPass(mode, home, storeHome))
+    return publication.run(() => runMetadataPass(mode, home, storeHome, signal))
   }
   const foreground = new CodexHistoryGuestLock(
     join(IMPORT_STATE, 'foreground.sqlite'),
@@ -91,10 +94,10 @@ async function runPublicationPass(
       const result = await foreground.run(async () => {
         const applied = await publication.run(async () => {
           await nextIoTurn()
-          if (signal?.aborted) {
+          if (signal.aborted) {
             return false
           }
-          await runMetadataPass(mode, home, storeHome)
+          await runMetadataPass(mode, home, storeHome, signal)
           return true
         })
         return applied ?? false
@@ -103,7 +106,7 @@ async function runPublicationPass(
         return result ? undefined : null
       }
       await nextIoTurn()
-    } while (!signal?.aborted && Date.now() < expiresAt)
+    } while (!signal.aborted && Date.now() < expiresAt)
     return null
   } finally {
     foreground.close()
@@ -116,8 +119,7 @@ async function main(): Promise<void> {
   if (!home.startsWith('/') || !storeHome.startsWith('/')) {
     throw new Error('Codex account history needs absolute Linux homes')
   }
-  const owner =
-    mode === 'import' || mode === 'share' || mode === 'unshare' ? watchWslHistoryOwner() : null
+  const owner = watchWslHistoryOwner()
   try {
     await mkdir(IMPORT_STATE, { recursive: true })
     const publication = new CodexHistoryGuestLock(
@@ -125,10 +127,10 @@ async function main(): Promise<void> {
       mode === 'heal' || mode === 'pending' ? 0 : PUBLICATION_WAIT_MS
     )
     try {
-      if (mode === 'import' && owner) {
+      if (mode === 'import') {
         await importSource(home, storeHome, publication, owner.signal)
       } else {
-        const result = await runPublicationPass(publication, mode, home, storeHome, owner?.signal)
+        const result = await runPublicationPass(publication, mode, home, storeHome, owner.signal)
         if (result === null) {
           process.exitCode = 75
         }
@@ -137,15 +139,17 @@ async function main(): Promise<void> {
       publication.close()
     }
   } finally {
-    owner?.release()
+    owner.release()
   }
 }
 
 async function runMetadataPass(
   mode: string | undefined,
   home: string,
-  storeHome: string
+  storeHome: string,
+  signal: AbortSignal
 ): Promise<void> {
+  signal.throwIfAborted()
   const onWarning = (error: unknown): void => {
     console.error(error instanceof Error ? error.message : String(error))
   }
@@ -171,7 +175,7 @@ async function runMetadataPass(
       await printResult('pending')
       break
     case 'heal': {
-      await serveHealBatch()
+      await serveHealBatch(signal)
       break
     }
     default:
@@ -190,7 +194,10 @@ async function importSource(
   const importLock = new CodexHistoryGuestLock(join(IMPORT_STATE, 'import.sqlite'))
   try {
     const copied = await importLock.run(async () => {
-      const foreground = new CodexHistoryGuestLock(join(IMPORT_STATE, 'foreground.sqlite'))
+      const foreground = new CodexHistoryGuestLock(
+        join(IMPORT_STATE, 'foreground.sqlite'),
+        FOREGROUND_CHECK_MS
+      )
       const ledgerPath = join(IMPORT_STATE, 'import-ledger.json')
       const withPublication = <T>(job: () => Promise<T>): Promise<T | null> =>
         foreground.run(() => publication.run(job))

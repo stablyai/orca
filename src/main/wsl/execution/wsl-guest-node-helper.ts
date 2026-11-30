@@ -21,6 +21,8 @@ export class WslGuestRunError extends Error {
   }
 }
 
+export class WslGuestProcessError extends WslGuestRunError {}
+
 // `env` exits 127 if the cached pinned Node disappears.
 const COMMAND_NOT_FOUND_EXIT_CODE = 127
 const GUEST_BUSY_EXIT_CODE = 75
@@ -232,7 +234,11 @@ export async function runCancellableWslGuestNodeHelper(
           timedOut
         })
         reject(
-          new WslGuestRunError(`WSL ${args.distro}: ${args.helperLabel}: ${detail}`, code, timedOut)
+          new WslGuestProcessError(
+            `WSL ${args.distro}: ${args.helperLabel}: ${detail}`,
+            code,
+            timedOut
+          )
         )
       }
     })

@@ -113,7 +113,15 @@ export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
   }
 
   async write(checkpoint: ImportLedgerCheckpoint): Promise<void> {
-    this.transaction(() => this.writeChanges(checkpoint))
+    try {
+      this.transaction(() => this.writeChanges(checkpoint))
+    } catch (error) {
+      if (isSqliteCorruption(error)) {
+        this.close()
+        await quarantineProgressDatabase(this.path)
+      }
+      throw error
+    }
   }
 
   close(): void {
@@ -151,7 +159,9 @@ export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
       job()
       this.db.exec('COMMIT')
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
       throw error
     }
   }
