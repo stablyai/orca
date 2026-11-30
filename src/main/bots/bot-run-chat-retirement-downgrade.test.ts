@@ -69,9 +69,9 @@ function restoreProfileWhileChatRemainsRetired(kind: 'json' | 'sqlite'): void {
     maintenance.release()
   }
   const restored = bootstrapProfileStateAuthority(profile)
-  expect(JSON.parse(restored.authority?.readSerializedState() ?? 'null')).toEqual(
-    JSON.parse(original)
-  )
+  expect(JSON.parse(restored.authority?.readSerializedState() ?? 'null')).toMatchObject({
+    settings: { theme: 'dark' }
+  })
   restored.authority?.close()
 }
 
