@@ -1,55 +1,44 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
-import {
-  AGENT_CLI_UPDATE_AGENTS,
-  AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,
-  type AgentCliUpdateAgent,
-  type AgentCliUpdateCheckResult,
-  type AgentCliUpdateRunResult
+import type {
+  AgentCliUpdateAgent,
+  AgentCliUpdateRunResult
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
-  AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   AGENT_CLI_UPDATES_AT_ONCE,
-  agentCliUpdateRunAfter,
-  agentCliUpdateRunsAfterCheck,
   callAgentCliUpdateRun,
-  sameAgentCliUpdates,
   type AgentCliUpdateHost,
   type AgentCliUpdateRun
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../../../../shared/app-lifecycle/identity/app-version'
+import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 
-// Chat starts come in bursts; one ask per host in this window is enough.
-const CHECK_INTERVAL_MS = 10 * 60_000
-// Opening the update list checks sooner; a CLI updated in a terminal sends no finish event.
-const OPEN_CHECK_INTERVAL_MS = 10_000
+import { createAgentCliUpdateChecks } from './agent-cli-update-checks'
+import {
+  agentCliUpdateHostKey,
+  agentCliUpdateHostOnline,
+  agentCliUpdateHostVerifies
+} from './agent-cli-update-target'
 
+export {
+  agentCliUpdateHostCheckable,
+  agentCliUpdateHostFlagsKey,
+  parseAgentCliUpdateHostFlags,
+  agentCliUpdateHostKey,
+  agentCliUpdateHostOnline,
+  agentCliUpdateHostTarget,
+  agentCliUpdateCardHostEligible
+} from './agent-cli-update-target'
 export type { AgentCliUpdateHost, AgentCliUpdateRun }
 
-/** '' is this computer; otherwise the paired server's environment id. */
-export function agentCliUpdateHostKey(target: RuntimeClientTarget): string {
-  return target.kind === 'local' ? '' : target.environmentId
-}
-
-export function agentCliUpdateHostTarget(key: string): RuntimeClientTarget {
-  return key === '' ? { kind: 'local' } : { kind: 'environment', environmentId: key }
-}
-
 const EMPTY_HOST: AgentCliUpdateHost = { updates: [], runs: {} }
-const LOCAL_TARGET = { kind: 'local' } as const
-const checks = new Map<string, Promise<void>>()
-const checkedAt = new Map<string, number>()
-// Whether this window follows this computer's finished updates; paired hosts announce them as client events.
-let followsLocal = false
-// Hosts with a re-check already waiting on an answer in flight; more finished updates join it.
-const rechecking = new Set<string>()
-
 export type AgentCliUpdatesSlice = {
   agentCliUpdates: ReadonlyMap<string, AgentCliUpdateHost>
   /** Asks the host which of the user's own CLIs are behind; the host caches its answer. */
@@ -57,7 +46,7 @@ export type AgentCliUpdatesSlice = {
   /** Checks again now, after any answer already on its way, e.g. once an update finished on the host. */
   recheckAgentCliUpdates: (target: RuntimeClientTarget) => void
   /** Checks as `checkAgentCliUpdates` does, but past a much shorter interval, when the user opens the list. */
-  checkAgentCliUpdatesOnOpen: (target: RuntimeClientTarget) => Promise<void>
+  checkAgentCliUpdatesOnOpen: (target: RuntimeClientTarget, explicit?: boolean) => Promise<void>
   /** Drops the answers of paired hosts that were removed or re-paired; a disconnected host keeps its own. */
   forgetAgentCliUpdateHosts: (environmentIds: readonly string[]) => void
   /** Clears cached CLI update state when background agent CLI update checks are turned off. */
@@ -71,16 +60,24 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   get,
   store
 ) => {
+  const flights = new Map<string, Map<AgentCliUpdateAgent, Promise<boolean>>>()
+  let attemptSequence = 0
   const writeHost = (key: string, write: (host: AgentCliUpdateHost) => AgentCliUpdateHost) =>
     set((state) => {
       // A run result from a removed host must not list it again.
       if (state.removedRuntimeEnvironmentIds.has(key)) {
         return state
       }
+      const host = state.agentCliUpdates.get(key) ?? EMPTY_HOST
+      const updated = write(host)
+      if (updated === host) {
+        return state
+      }
       const next = new Map(state.agentCliUpdates)
-      next.set(key, write(state.agentCliUpdates.get(key) ?? EMPTY_HOST))
+      next.set(key, updated)
       return { agentCliUpdates: next }
     })
+  const { forget, clear, ...checks } = createAgentCliUpdateChecks(get, store, writeHost)
   const updateSlotsByHost = new Map<string, PrioritySemaphore>()
   const updateSlots = (key: string): PrioritySemaphore => {
     let slots = updateSlotsByHost.get(key)
@@ -92,134 +89,61 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   }
   const writeRun = (key: string, agent: AgentCliUpdateAgent, run: AgentCliUpdateRun) =>
     writeHost(key, (host) => ({ ...host, runs: { ...host.runs, [agent]: run } }))
-  /** Records a run's answer; returns the failed run it wrote, or null when the update landed. */
   const settleRun = (
     key: string,
     agent: AgentCliUpdateAgent,
-    result: AgentCliUpdateRunResult
-  ): AgentCliUpdateRun | null => {
-    const failed = agentCliUpdateRunAfter(result, Date.now())
-    if (failed) {
-      writeRun(key, agent, failed)
-      return failed
-    }
-    writeHost(key, (host) => {
-      const runs = { ...host.runs }
-      delete runs[agent]
-      return {
-        updates: host.updates.filter((update) => update.agent !== agent),
-        runs,
-        updated: { ...host.updated, [agent]: true }
-      }
-    })
-    return null
-  }
-  const hostAnswers = (target: RuntimeClientTarget): boolean =>
-    target.kind === 'local' ||
-    lastVerifiedRuntimeStatus(
-      runtimeStatusSubscriptionsFor(store).readStatuses().get(target.environmentId)
-    )?.capabilities?.includes(AGENT_CLI_UPDATE_RUNTIME_CAPABILITY) === true
-  // An update run from any window re-checks here at once, so this window drops its older answer.
-  const followLocal = (): void => {
-    if (followsLocal) {
-      return
-    }
-    followsLocal = true
-    const lose = (): void => {
-      followsLocal = false
-    }
-    subscribeRuntimeRpc(LOCAL_TARGET, 'agentCliUpdate.subscribe', null, {
-      onEvent: (result) => {
-        if (typeof result === 'object' && result !== null && 'agent' in result && result.agent) {
-          get().recheckAgentCliUpdates(LOCAL_TARGET)
-        }
-      },
-      onError: lose,
-      onClose: lose
-    }).catch(lose)
-  }
-  const checkPastInterval = (target: RuntimeClientTarget, interval: number): Promise<void> => {
-    if (get().settings?.checkAgentCliUpdates === false) {
-      return Promise.resolve()
-    }
-    const key = agentCliUpdateHostKey(target)
-    const last = checkedAt.get(key)
-    if (!hostAnswers(target)) {
-      return checks.get(key) ?? Promise.resolve()
-    }
-    if (target.kind === 'local') {
-      followLocal()
-    }
-    if (last !== undefined && Date.now() - last < interval) {
-      return checks.get(key) ?? Promise.resolve()
-    }
-    let check = checks.get(key)
-    if (!check) {
-      const sentAt = Date.now()
-      checkedAt.set(key, sentAt)
-      // A host forgotten meanwhile (removed or re-paired) must not get this answer or its failure.
-      const current = (): boolean => checks.get(key) === check
-      check = callRuntimeRpc<AgentCliUpdateCheckResult>(
-        target,
-        'agentCliUpdate.check',
-        { agents: AGENT_CLI_UPDATE_AGENTS },
-        { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
-      )
-        .then(({ updates, current: atLatest }) => {
-          const host = get().agentCliUpdates.get(key) ?? EMPTY_HOST
-          const runs = agentCliUpdateRunsAfterCheck(host.runs, atLatest, sentAt)
-          const staleUpdated =
-            host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
-          // An unchanged answer leaves the store alone, so the status bar doesn't re-render.
-          if (
-            current() &&
-            (runs !== host.runs || staleUpdated || !sameAgentCliUpdates(host.updates, updates))
-          ) {
-            writeHost(key, (fresh) => {
-              const nextUpdated = fresh.updated ? { ...fresh.updated } : undefined
-              if (nextUpdated) {
-                for (const update of updates) {
-                  delete nextUpdated[update.agent]
-                }
-              }
-              return {
-                updates,
-                runs,
-                ...(nextUpdated && Object.keys(nextUpdated).length > 0
-                  ? { updated: nextUpdated }
-                  : {})
-              }
-            })
+    attempt: number,
+    targetVersion: string | undefined,
+    result: AgentCliUpdateRunResult,
+    answered: boolean,
+    expectsVerification: boolean
+  ): AgentCliUpdateRun => {
+    const verified =
+      result.ok &&
+      result.verifiedVersion &&
+      isValidAppVersion(result.verifiedVersion) &&
+      (!targetVersion || compareAppVersions(result.verifiedVersion, targetVersion) >= 0)
+    const run: AgentCliUpdateRun = verified
+      ? { phase: 'verified', attempt, version: result.verifiedVersion }
+      : result.ok && !expectsVerification && result.verifiedVersion === undefined
+        ? { phase: 'legacy-complete', attempt }
+        : {
+            phase: 'failed',
+            output: result.ok ? '' : result.output,
+            finishedAt: Date.now(),
+            attempt,
+            ...(!answered || result.ok ? { unknown: true } : {}),
+            ...(targetVersion ? { targetVersion } : {}),
+            ...(!result.ok && result.blocked ? { blocked: true } : {}),
+            ...(!result.ok && result.command ? { command: result.command } : {})
           }
-        })
-        .catch((error: unknown) => {
-          // Still asked (so rechecks apply), but a failure must not hold off the next ask for the interval.
-          if (current()) {
-            checkedAt.set(key, 0)
-          }
-          console.warn('[agent-cli-update] check failed:', error)
-        })
-        .finally(() => {
-          if (current()) {
-            checks.delete(key)
-          }
-        })
-      checks.set(key, check)
-    }
-    return check
+    const completedVersion = run.phase === 'verified' ? run.version : targetVersion
+    const completed = run.phase === 'verified' || run.phase === 'legacy-complete'
+    writeHost(key, (host) => ({
+      ...host,
+      updates: completed
+        ? host.updates.filter(
+            (update) =>
+              update.agent !== agent ||
+              (completedVersion && compareAppVersions(update.latestVersion, completedVersion) > 0)
+          )
+        : host.updates,
+      runs: { ...host.runs, [agent]: run },
+      // This session's success, which the outdated agy notice reads; a later check that offers the agent again clears it.
+      ...(completed ? { updated: { ...host.updated, [agent]: true } } : {})
+    }))
+    return run
   }
-
   return {
     agentCliUpdates: new Map(),
 
-    checkAgentCliUpdates: (target) => checkPastInterval(target, CHECK_INTERVAL_MS),
-
-    checkAgentCliUpdatesOnOpen: (target) => checkPastInterval(target, OPEN_CHECK_INTERVAL_MS),
+    ...checks,
 
     forgetAgentCliUpdateHosts: (environmentIds) => {
       environmentIds.forEach((id) => {
-        checkedAt.delete(id)
-        checks.delete(id)
+        forget(id)
+        flights.delete(id)
+        updateSlotsByHost.delete(id)
       })
       set((state) => {
         const next = new Map(state.agentCliUpdates)
@@ -229,55 +153,137 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     },
 
     clearAgentCliUpdates: () => {
-      checkedAt.clear()
-      checks.clear()
-      rechecking.clear()
+      clear()
       set((state) => (state.agentCliUpdates.size === 0 ? state : { agentCliUpdates: new Map() }))
     },
 
-    recheckAgentCliUpdates: (target) => {
+    runAgentCliUpdate: (target, agent) => {
       const key = agentCliUpdateHostKey(target)
-      // Only a host this window has asked before; an answer still on its way may predate the update.
-      if (!checkedAt.has(key) || rechecking.has(key)) {
-        return
+      const registration = key ? getRuntimeEnvironmentRegistration(key) : undefined
+      if (!agentCliUpdateHostOnline(get(), key)) {
+        return Promise.resolve(false)
       }
-      rechecking.add(key)
-      void (checks.get(key) ?? Promise.resolve()).then(() => {
-        rechecking.delete(key)
-        // Past the interval, so this checks now, while the host stays one this window asked.
-        checkedAt.set(key, 0)
-        return get().checkAgentCliUpdates(target)
-      })
-    },
-
-    runAgentCliUpdate: async (target, agent) => {
-      const key = agentCliUpdateHostKey(target)
-      const phase = get().agentCliUpdates.get(key)?.runs[agent]?.phase
-      if (phase === 'running' || phase === 'queued') {
-        return false
+      let hostFlights = flights.get(key)
+      if (!hostFlights) {
+        hostFlights = new Map()
+        flights.set(key, hostFlights)
       }
-      writeRun(key, agent, { phase: 'queued' })
-      const release = await updateSlots(key).acquire(0)
-      writeRun(key, agent, { phase: 'running' })
-      const { result, late } = await callAgentCliUpdateRun(() =>
-        callRuntimeRpc<AgentCliUpdateRunResult>(
-          target,
-          'agentCliUpdate.run',
-          { agent },
-          { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
-        )
-      ).finally(release)
-      const settled = settleRun(key, agent, result)
-      if (late && settled) {
-        // A late answer from the host still decides the row, unless a newer run has replaced it; a
-        // drop after the ceiling says nothing new, and the host's finish event re-checks the CLI.
-        void late.then(({ result: answer, answered }) => {
-          if (answered && get().agentCliUpdates.get(key)?.runs[agent] === settled) {
-            settleRun(key, agent, answer)
+      const existing = hostFlights.get(agent)
+      if (existing) {
+        return existing
+      }
+      const targetVersion = get()
+        .agentCliUpdates.get(key)
+        ?.updates.find((update) => update.agent === agent)?.latestVersion
+      const expectsVerification = agentCliUpdateHostVerifies(get(), key)
+      const attempt = ++attemptSequence
+      const signal = AbortSignal.timeout(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
+      const current = (): boolean =>
+        (!key || getRuntimeEnvironmentRegistration(key) === registration) &&
+        flights.get(key) === hostFlights &&
+        get().agentCliUpdates.get(key)?.runs[agent]?.attempt === attempt
+      const request = (async () => {
+        let release: (() => void) | undefined
+        let sent = false
+        try {
+          release = await updateSlots(key).acquire(0, signal)
+          if (!current()) {
+            return false
           }
-        })
-      }
-      return result.ok
+          if (!agentCliUpdateHostOnline(get(), key)) {
+            settleRun(
+              key,
+              agent,
+              attempt,
+              targetVersion,
+              { ok: false, output: 'Host offline' },
+              true,
+              expectsVerification
+            )
+            return false
+          }
+          writeRun(key, agent, { phase: 'running', attempt })
+          const { result, answered, late } = await callAgentCliUpdateRun(() =>
+            callRuntimeRpc<AgentCliUpdateRunResult>(
+              target,
+              'agentCliUpdate.run',
+              { agent },
+              {
+                timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
+                signal,
+                expectedEnvironmentPairingRevision: registration?.revision,
+                beforeSend: () => {
+                  if (!current() || signal.aborted || !agentCliUpdateHostOnline(get(), key)) {
+                    throw new Error(
+                      'The update was not sent because its host changed or disconnected.'
+                    )
+                  }
+                  const offer = get()
+                    .agentCliUpdates.get(key)
+                    ?.updates.find((update) => update.agent === agent)
+                  if (offer?.runnable === false) {
+                    throw new Error('This installation now requires a manual update.')
+                  }
+                  sent = true
+                }
+              }
+            )
+          )
+          if (!current()) {
+            return false
+          }
+          const settled = settleRun(
+            key,
+            agent,
+            attempt,
+            targetVersion,
+            result,
+            answered || !sent,
+            expectsVerification
+          )
+          if (late) {
+            void late.then(({ result: answer, answered: didAnswer }) => {
+              if (
+                didAnswer &&
+                current() &&
+                get().agentCliUpdates.get(key)?.runs[agent] === settled
+              ) {
+                settleRun(key, agent, attempt, targetVersion, answer, true, expectsVerification)
+              }
+            })
+          }
+          if (
+            settled.phase === 'legacy-complete' ||
+            (settled.phase === 'failed' && settled.unknown)
+          ) {
+            get().recheckAgentCliUpdates(target)
+          }
+          return settled.phase === 'verified'
+        } catch (error) {
+          if (current()) {
+            settleRun(
+              key,
+              agent,
+              attempt,
+              targetVersion,
+              { ok: false, output: String(error) },
+              !sent,
+              expectsVerification
+            )
+          }
+          return false
+        } finally {
+          release?.()
+        }
+      })()
+      hostFlights.set(agent, request)
+      writeRun(key, agent, { phase: 'queued', attempt })
+      void request.finally(() => {
+        if (hostFlights.get(agent) === request) {
+          hostFlights.delete(agent)
+        }
+      })
+      return request
     }
   }
 }

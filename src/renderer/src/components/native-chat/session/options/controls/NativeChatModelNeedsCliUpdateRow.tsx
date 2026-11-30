@@ -32,7 +32,7 @@ export function NativeChatModelNeedsCliUpdateRow({
             <span className="min-w-0 flex-1 truncate py-0.5 text-muted-foreground">
               {model.name}
             </span>
-            {update.runnable ? (
+            {update.runnable || running || update.phase === 'failed' ? (
               update.phase === 'failed' ? (
                 // One control in the Update slot; the dialog it opens has Try again.
                 <Button

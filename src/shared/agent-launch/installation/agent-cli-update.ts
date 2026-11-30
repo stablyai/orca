@@ -1,5 +1,6 @@
 // The host answers agentCliUpdate.check and agentCliUpdate.run.
 export const AGENT_CLI_UPDATE_RUNTIME_CAPABILITY = 'agent-cli-update.v1' as const
+export const AGENT_CLI_UPDATE_VERIFICATION_CAPABILITY = 'agent-cli-update.verified.v1' as const
 // The host lets phones call agentCliUpdate.check and agentCliUpdate.run; older hosts refuse phones them.
 export const AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY = 'agent-cli-update.mobile.v1' as const
 
@@ -54,12 +55,16 @@ export type AgentCliUpdate = {
 }
 
 export type AgentCliUpdateRunResult =
-  | { ok: true }
+  | { ok: true; verifiedVersion?: string }
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
-  | { ok: false; output: string; command?: string }
+  | { ok: false; output: string; command?: string; blocked?: true }
 
-/** `agentCliUpdate.check`'s answer; `current` (absent from older hosts) names agents read at their latest release. */
+/**
+ * `agentCliUpdate.check`'s answer. `current` (absent from older hosts) names agents read at their latest
+ * release; `verifiedVersions` answers a `verify` request with versions read fresh after an update.
+ */
 export type AgentCliUpdateCheckResult = {
   updates: AgentCliUpdate[]
   current?: AgentCliUpdateAgent[]
+  verifiedVersions?: Partial<Record<AgentCliUpdateAgent, string>>
 }

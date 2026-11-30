@@ -16,10 +16,16 @@ export const AGENT_CLI_UPDATES_AT_ONCE = 3
 
 export type AgentCliUpdateRun =
   /** Waiting for one of the host's few update slots. */
-  | { phase: 'queued' }
-  | { phase: 'running' }
+  | { phase: 'queued'; attempt?: number }
+  | { phase: 'running'; attempt?: number }
+  | { phase: 'verified'; attempt?: number; version?: string }
+  | { phase: 'legacy-complete'; attempt?: number }
   | {
       phase: 'failed'
+      attempt?: number
+      unknown?: true
+      blocked?: true
+      targetVersion?: string
       /** Capped by the host, so the failure view can show all of it. */
       output: string
       /** What Orca ran; absent when nothing ran. */
@@ -73,6 +79,7 @@ export function agentCliUpdateRunAfter(
     phase: 'failed',
     output: result.output,
     ...(result.command ? { command: result.command } : {}),
+    ...(result.blocked ? { blocked: true } : {}),
     finishedAt
   }
 }
@@ -118,7 +125,8 @@ export function agentCliUpdateRunsAfterCheck(
 ): AgentCliUpdateHost['runs'] {
   const settled = (current ?? []).filter((agent) => {
     const run = runs[agent]
-    return run?.phase === 'failed' && run.finishedAt <= sentAt
+    // A blocked run's updater may still be running, so its restart guidance stays.
+    return run?.phase === 'failed' && !run.blocked && run.finishedAt <= sentAt
   })
   if (settled.length === 0) {
     return runs
@@ -131,7 +139,11 @@ export function agentCliUpdateRunsAfterCheck(
 /** Every update offered or run on a host, in the agent list's order. */
 export function agentCliUpdateHostRows(host: AgentCliUpdateHost): AgentCliUpdateHostRow[] {
   return AGENT_CLI_UPDATE_AGENTS.filter(
-    (agent) => host.runs[agent] || host.updates.some((update) => update.agent === agent)
+    (agent) =>
+      (host.runs[agent] &&
+        host.runs[agent]?.phase !== 'verified' &&
+        host.runs[agent]?.phase !== 'legacy-complete') ||
+      host.updates.some((update) => update.agent === agent)
   ).map((agent) => ({
     agent,
     update: host.updates.find((update) => update.agent === agent) ?? null,
@@ -145,5 +157,9 @@ export function agentCliUpdateBusy(row: Pick<AgentCliUpdateHostRow, 'run'>): boo
 
 /** Rows Update all may start: offered, runnable and not already queued or running. */
 export function agentCliUpdateStartable(row: AgentCliUpdateHostRow): boolean {
-  return row.update?.runnable === true && !agentCliUpdateBusy(row)
+  return (
+    row.update?.runnable === true &&
+    !agentCliUpdateBusy(row) &&
+    !(row.run?.phase === 'failed' && (row.run.blocked || row.run.unknown))
+  )
 }

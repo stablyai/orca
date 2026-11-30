@@ -31110,12 +31110,10 @@
     "manualSection": "需手动更新",
     "queued": "已排队",
     "unreadAfterUpdate": "更新后，Orca 无法读取 {{location}} 的版本",
-    "readsVersion": "Orca 从 {{location}} 读取到 {{agent}} {{version}}",
     "readsBehindLatest": "Orca 从 {{location}} 读取到 {{agent}} {{version}}；最新版本为 {{latest}}",
     "showList": "展开列表",
     "toastClose": "关闭",
     "toastDone_other": "已更新 {{count}} 个 CLI",
-    "toastFailedCount_other": "{{count}} 个更新失败",
     "toastRetry": "重试 {{failed}} 个",
     "toastUpdate": "更新 {{total}} 个",
     "toastUpdating_other": "正在更新第 {{current}} 个，共 {{count}} 个 CLI"

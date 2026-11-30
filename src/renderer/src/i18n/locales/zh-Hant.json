@@ -30651,11 +30651,9 @@
     "toastRetry": "重試 {{failed}} 個",
     "copied": "已複製",
     "manualSection": "手動",
-    "toastFailedCount_other": "{{count}} 個更新失敗",
     "toastClose": "關閉",
     "queued": "已排隊",
     "unreadAfterUpdate": "更新後，Orca 無法讀取 {{location}} 的版本。",
-    "readsVersion": "Orca 從 {{location}} 讀取到 {{agent}} {{version}}。",
     "readsBehindLatest": "Orca 從 {{location}} 讀取到 {{agent}} {{version}}；最新版本為 {{latest}}。"
   },
   "backgroundWorkerPaused": {

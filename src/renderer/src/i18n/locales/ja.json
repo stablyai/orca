@@ -30633,11 +30633,9 @@
     "toastRetry": "{{failed}} 件を再試行",
     "copied": "コピーしました",
     "manualSection": "手動",
-    "toastFailedCount_other": "{{count}} 件の更新に失敗しました",
     "toastClose": "閉じる",
     "queued": "キュー待ち",
     "unreadAfterUpdate": "更新後、Orca は {{location}} のバージョンを読み取れませんでした。",
-    "readsVersion": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。",
     "readsBehindLatest": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。最新リリースは {{latest}} です。"
   },
   "backgroundWorkerPaused": {

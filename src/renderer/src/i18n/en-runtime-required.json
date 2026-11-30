@@ -45,6 +45,8 @@
     "hermesProduct": "Hermes Agent",
     "kiloProduct": "Kilo CLI",
     "kimiProduct": "Kimi Code",
+    "manualCount_one": "{{count}} manual update",
+    "manualCount_other": "{{count}} manual updates",
     "mimoCodeProduct": "MiMo Code",
     "ompProduct": "OMP",
     "opencode2Product": "OpenCode 2",
@@ -54,8 +56,6 @@
     "statusCount_other": "{{count}} CLI updates",
     "toastDone_one": "{{count}} CLI updated",
     "toastDone_other": "{{count}} CLIs updated",
-    "toastFailedCount_one": "{{count}} update failed",
-    "toastFailedCount_other": "{{count}} updates failed",
     "toastUpdating_one": "Updating {{current}} of {{count}} CLI",
     "toastUpdating_other": "Updating {{current}} of {{count}} CLIs"
   },

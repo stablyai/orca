@@ -1,4 +1,7 @@
-import { Suspense, type JSX } from 'react'
+import { Suspense, useEffect, useState, type JSX } from 'react'
+import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import { agentCliUpdateCardHostEligible } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
@@ -29,8 +32,45 @@ const UnexpectedSignoutCard = lazy(() =>
   }))
 )
 
-// Temporarily disabled while fixing a bug where the card can stay stuck open.
-const AGENT_CLI_UPDATE_CARD_ENABLED = false
+const AGENT_CLI_UPDATE_CARD_ENABLED = true
+
+/** Whether any eligible host offers an update; rescans the offers only when they change. */
+function createAgentCliUpdateOfferSelector(): (state: AppState) => boolean {
+  let offers: AppState['agentCliUpdates'] | undefined
+  let offerHosts: string[] = []
+  return (state) => {
+    if (state.agentCliUpdates !== offers) {
+      offers = state.agentCliUpdates
+      offerHosts = [...offers].flatMap(([key, host]) =>
+        host.updates.some(({ runnable, command }) => runnable || command) ? [key] : []
+      )
+    }
+    return offerHosts.some((key) => agentCliUpdateCardHostEligible(state, key))
+  }
+}
+
+function AgentCliUpdateCardAdmission({
+  activeView
+}: {
+  activeView: TopLevelView
+}): JSX.Element | null {
+  const [admitted, setAdmitted] = useState(false)
+  const [hasOffer] = useState(createAgentCliUpdateOfferSelector)
+  // Once admitted the card watches offers itself; this stops scanning them.
+  const eligible = useAppStore((state) => admitted || hasOffer(state))
+  useEffect(() => {
+    if (eligible) {
+      setAdmitted(true)
+    }
+  }, [eligible])
+  return admitted ? (
+    <Suspense fallback={null}>
+      <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
+        <AgentCliUpdateCard />
+      </OverlayBoundary>
+    </Suspense>
+  ) : null
+}
 
 /** The bottom-right notification stack and every card that shares it. */
 export function AppNotificationCards({
@@ -54,11 +94,7 @@ export function AppNotificationCards({
         </Suspense>
       ) : null}
       {AGENT_CLI_UPDATE_CARD_ENABLED ? (
-        <Suspense fallback={null}>
-          <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
-            <AgentCliUpdateCard />
-          </OverlayBoundary>
-        </Suspense>
+        <AgentCliUpdateCardAdmission activeView={activeView} />
       ) : null}
       {shouldMountUpdateCard ? (
         <Suspense fallback={null}>

@@ -17,8 +17,15 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.check',
     permission: 'workspace',
     params: AgentCliUpdateCheckParams,
-    handler: ({ agents }, { runtime }) =>
-      checkAgentCliUpdates(runtime.requireStore().getSettings(), agents)
+    handler: async ({ agents, verify }, { runtime }) => {
+      const verifiedVersions: Partial<Record<NonNullable<typeof verify>[number], string>> = {}
+      const result = await checkAgentCliUpdates(
+        runtime.requireStore().getSettings(),
+        agents,
+        verify?.length ? { agents: new Set(verify), versions: verifiedVersions } : undefined
+      )
+      return { ...result, ...(verify?.length ? { verifiedVersions } : {}) }
+    }
   }),
   defineMethod({
     name: 'agentCliUpdate.run',

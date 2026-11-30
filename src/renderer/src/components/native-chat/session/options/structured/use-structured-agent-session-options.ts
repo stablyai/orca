@@ -165,7 +165,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
   const cliUpdateModels = cliUpdate?.update?.models
   const cliUpdateAgent = cliUpdateModels?.length ? cliUpdate?.update?.agent : undefined
-  const cliUpdateRunnable = cliUpdate?.update?.runnable === true
+  const cliUpdateRunnable = cliUpdate?.canStart === true
   const cliUpdateRunPhase = cliUpdate?.run?.phase ?? 'idle'
   // Waiting for an update slot reads as updating here.
   const cliUpdatePhase = cliUpdateRunPhase === 'queued' ? 'running' : cliUpdateRunPhase

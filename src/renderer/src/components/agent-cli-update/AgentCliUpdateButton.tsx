@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -32,26 +32,44 @@ export function AgentCliUpdateButton({
     () => (hostKey === null ? null : agentCliUpdateHostTarget(hostKey)),
     [hostKey]
   )
-  const { update, run, start, openFailure } = useAgentCliUpdate(target, agent)
+  const { update, run, start, openFailure, canStart, check } = useAgentCliUpdate(target, agent)
   const checkAgentCliUpdates = useAppStore((s) => s.checkAgentCliUpdates)
+  const [checking, setChecking] = useState(false)
   // Opening Settings on a host counts as using it; the host answers from its cache.
   useEffect(() => {
     if (target) {
       void checkAgentCliUpdates(target)
     }
   }, [checkAgentCliUpdates, target])
-  if (!update?.runnable) {
-    return null
-  }
   if (run?.phase === 'failed') {
     return (
       <span className="flex items-center gap-1.5">
         <AgentCliUpdateFailedChip onOpen={() => openFailure()} />
-        <Button type="button" variant="outline" size="xs" onClick={() => void start()}>
-          {t('agentCliUpdate.tryAgain', 'Try again')}
-        </Button>
+        {check ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={checking}
+            aria-busy={checking}
+            onClick={() => {
+              setChecking(true)
+              void check().finally(() => setChecking(false))
+            }}
+          >
+            {checking ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : null}
+            {t('agentCliUpdate.check', 'Check')}
+          </Button>
+        ) : canStart ? (
+          <Button type="button" variant="outline" size="xs" onClick={() => void start()}>
+            {t('agentCliUpdate.tryAgain', 'Try again')}
+          </Button>
+        ) : null}
       </span>
     )
+  }
+  if (!update?.runnable) {
+    return null
   }
   const running = run?.phase === 'running' || run?.phase === 'queued'
   return (
@@ -61,7 +79,7 @@ export function AgentCliUpdateButton({
           type="button"
           variant="outline"
           size="xs"
-          disabled={running}
+          disabled={!canStart}
           onClick={() => void start()}
         >
           {running ? <Loader2 className="animate-spin" /> : null}

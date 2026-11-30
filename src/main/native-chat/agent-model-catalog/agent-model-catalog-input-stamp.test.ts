@@ -1,3 +1,4 @@
+import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -24,6 +25,28 @@ it('invalidates the catalog stamp when the runnable CLI behind a same-named dire
     const updated = await agentModelCatalogInputStamp(input)
     expect(updated).not.toBe(previous)
     expect(updated).toBe(await agentModelCatalogInputStamp({ ...input, command: executable }))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('invalidates an unchanged Windows cmd wrapper when its backing package executable changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-catalog-cmd-backing-'))
+  try {
+    const command = join(root, 'copilot.cmd')
+    const wrapper = '@echo off\r\n"%~dp0node_modules\\@github\\copilot\\bin\\copilot.exe" %*\r\n'
+    const parsed = parseWindowsCmdShim(wrapper)
+    if (parsed?.kind !== 'direct') {
+      throw new Error('Expected the npm executable shim to resolve')
+    }
+    const backing = join(root, ...parsed.target.split('\\'))
+    await mkdir(join(root, 'node_modules', '@github', 'copilot', 'bin'), { recursive: true })
+    await writeFile(command, wrapper, { mode: 0o755 })
+    await writeFile(backing, 'fixture 1.0.0')
+    const input = { command, cwd: root, env: {}, configFiles: [backing] }
+    const before = await agentModelCatalogInputStamp(input)
+    await writeFile(backing, 'fixture 2.0.0 with replacement bytes')
+    expect(await agentModelCatalogInputStamp(input)).not.toBe(before)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

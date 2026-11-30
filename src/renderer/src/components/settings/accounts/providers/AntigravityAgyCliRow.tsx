@@ -28,7 +28,9 @@ export function AntigravityAgyCliRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const notInstalled = t('accounts.antigravity.agyNotInstalled', 'Not installed on this host.')
-  const { update } = useAgentCliUpdate(owner, 'antigravity')
+  const { update, run } = useAgentCliUpdate(owner, 'antigravity')
+  // A retained failure keeps its row, offer or not, so its details and Check stay reachable here.
+  const recovering = installed === true && run?.phase === 'failed'
   const checkAgentCliUpdates = useAppStore((s) => s.checkAgentCliUpdates)
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
   // Opening Settings on a host counts as using it; the host answers from its cache.
@@ -42,7 +44,7 @@ export function AntigravityAgyCliRow({
   const detectionTarget: AgentDetectionTarget = environmentId
     ? { kind: 'runtime', environmentId }
     : { kind: 'local' }
-  if (installed === null || (installed && !update?.runnable)) {
+  if (installed === null || (installed && !update?.runnable && !recovering)) {
     return null
   }
   return (
@@ -55,6 +57,8 @@ export function AntigravityAgyCliRow({
               installed: update.installedVersion,
               latest: update.latestVersion
             })
+          ) : recovering ? (
+            t('accounts.antigravity.agyInstalled', 'Installed on this host.')
           ) : (
             <>
               {notInstalled}
@@ -73,7 +77,7 @@ export function AntigravityAgyCliRow({
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {update ? (
+        {update || recovering ? (
           <AgentCliUpdateButton detectionTarget={detectionTarget} agent="antigravity" />
         ) : (
           <Button variant="outline" size="xs" disabled={checking} onClick={onCheckAgain}>

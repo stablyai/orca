@@ -165,6 +165,7 @@ function cliTooOld(
               install: null,
               update: {
                 update: null,
+                canStart: phase !== 'running',
                 run:
                   phase === 'running'
                     ? { phase }

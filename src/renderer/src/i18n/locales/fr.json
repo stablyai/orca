@@ -31511,13 +31511,9 @@
     "toastRetry": "Réessayer {{failed}}",
     "copied": "Copié",
     "manualSection": "Manuel",
-    "toastFailedCount_one": "{{count}} mise à jour a échoué",
-    "toastFailedCount_other": "{{count}} mises à jour ont échoué",
-    "toastFailedCount_many": "{{count}} mises à jour ont échoué",
     "toastClose": "Fermer",
     "queued": "En file d'attente",
     "unreadAfterUpdate": "Orca n'a pas pu lire la version de {{location}} après la mise à jour.",
-    "readsVersion": "Orca lit {{agent}} {{version}} depuis {{location}}.",
     "readsBehindLatest": "Orca lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}."
   },
   "backgroundWorkerPaused": {

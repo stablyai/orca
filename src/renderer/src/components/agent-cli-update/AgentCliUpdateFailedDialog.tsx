@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Trans } from 'react-i18next'
+import { Loader2 } from 'lucide-react'
 import { AgentCommandFailedDialog } from '@/components/agent-command-failure/AgentCommandFailedDialog'
 import { useStructuredAgentSessionHostPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ import { useAppStore } from '@/store/index'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliProductName } from './agent-cli-product-name'
 import {
+  isCurrentCliUpdateFailure,
   readAgentCliUpdateFailureRequest,
   type AgentCliUpdateFailureRequest
 } from './agent-cli-update-failure-modal'
@@ -25,9 +27,10 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
   const t = useTranslate()
   const closeModal = useAppStore((s) => s.closeModal)
   const target = useMemo(() => agentCliUpdateHostTarget(request.hostKey), [request.hostKey])
-  const { update, run } = useAgentCliUpdate(target, request.agent)
+  const { update, run, canStart, check } = useAgentCliUpdate(target, request.agent)
   const host = useStructuredAgentSessionHostPlace(target)
-  const failed = run?.phase === 'failed' ? run : null
+  const [checking, setChecking] = useState(false)
+  const failed = isCurrentCliUpdateFailure(request) && run?.phase === 'failed' ? run : null
   // Another window's retry or a later check can clear the failure this dialog explains.
   useEffect(() => {
     if (!failed) {
@@ -43,7 +46,13 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
       onOpenChange={(open) => !open && closeModal()}
       title={t('agentCliUpdate.failedTitle', "Couldn't update {{product}}", { product })}
       description={
-        failed?.command && update ? (
+        failed?.blocked ? (
+          target.kind === 'local' ? (
+            t('agentCliUpdate.blockedLocal', 'Restart this computer, then Check.')
+          ) : (
+            t('agentCliUpdate.blockedRemote', 'Restart {{host}}, then Check.', { host })
+          )
+        ) : failed?.command && update ? (
           <Trans
             i18n={i18n}
             defaults={t(
@@ -74,17 +83,39 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
       }
       error={failed?.output || t('agentCliUpdate.noOutput', 'The command printed nothing.')}
       detailsFinishedAt={failed?.finishedAt ?? null}
+      collapseDetails={failed?.blocked === true}
+      announcementPaused={failed?.blocked === true}
       action={
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => {
-            closeModal()
-            void request.tryAgain()
-          }}
-        >
-          {t('agentCliUpdate.tryAgain', 'Try again')}
-        </Button>
+        canStart ? (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              if (isCurrentCliUpdateFailure(request)) {
+                closeModal()
+                void request.tryAgain()
+              }
+            }}
+          >
+            {t('agentCliUpdate.tryAgain', 'Try again')}
+          </Button>
+        ) : check ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={checking}
+            aria-busy={checking}
+            onClick={() => {
+              if (!checking && isCurrentCliUpdateFailure(request)) {
+                setChecking(true)
+                void check().finally(() => setChecking(false))
+              }
+            }}
+          >
+            {checking ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : null}
+            {t('agentCliUpdate.check', 'Check')}
+          </Button>
+        ) : null
       }
     />
   )

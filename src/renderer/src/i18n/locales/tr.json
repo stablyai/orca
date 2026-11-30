@@ -31485,12 +31485,9 @@
     "toastRetry": "Yeniden dene ({{failed}})",
     "copied": "Kopyalandı",
     "manualSection": "Manuel güncelleme",
-    "toastFailedCount_one": "{{count}} güncelleme başarısız oldu",
-    "toastFailedCount_other": "{{count}} güncelleme başarısız oldu",
     "toastClose": "Kapat",
     "queued": "Kuyrukta",
     "unreadAfterUpdate": "Orca, güncellemeden sonra {{location}} konumundaki programın sürümünü okuyamadı.",
-    "readsVersion": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor.",
     "readsBehindLatest": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}."
   },
   "wslDriveProject": {

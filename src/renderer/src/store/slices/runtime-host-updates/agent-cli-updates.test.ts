@@ -8,6 +8,8 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { agentCliUpdateHostTarget } from './agent-cli-updates'
+import { agentCliUpdateHostCheckable } from './agent-cli-update-target'
+import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 
 const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
@@ -36,7 +38,6 @@ describe('checkAgentCliUpdatesOnOpen', () => {
   beforeEach(() => {
     callRuntimeRpc.mockReset()
     vi.useFakeTimers({ toFake: ['Date'] })
-    // Past any interval an earlier test started; the slice keeps its check times per module.
     hour += 1
     vi.setSystemTime(Date.now() + hour * 60 * 60_000)
   })
@@ -187,7 +188,7 @@ describe('runAgentCliUpdate', () => {
     let answer = (): void => {}
     callRuntimeRpc.mockReturnValue(
       new Promise((resolve) => {
-        answer = () => resolve({ ok: true })
+        answer = () => resolve({ ok: true, verifiedVersion: '2.0.0' })
       })
     )
     const store = createTestStore()
@@ -198,9 +199,9 @@ describe('runAgentCliUpdate', () => {
 
     answer()
     await vi.waitFor(() =>
-      expect(store.getState().agentCliUpdates.get('')).toEqual({
+      expect(store.getState().agentCliUpdates.get('')).toMatchObject({
         updates: [],
-        runs: {},
+        runs: { claude: { phase: 'verified' } },
         updated: { claude: true }
       })
     )
@@ -210,7 +211,10 @@ describe('runAgentCliUpdate', () => {
     callRuntimeRpc.mockReset()
     const answers: (() => void)[] = []
     callRuntimeRpc.mockImplementation(
-      () => new Promise((resolve) => answers.push(() => resolve({ ok: true })))
+      () =>
+        new Promise((resolve) =>
+          answers.push(() => resolve({ ok: true, verifiedVersion: '2.0.0' }))
+        )
     )
     const store = createTestStore()
     const agents = ['claude', 'codex', 'grok', 'opencode'] as const
@@ -254,5 +258,324 @@ describe('runAgentCliUpdate', () => {
 
     expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
     expect(store.getState().agentCliUpdates.get('settled')).toEqual({ updates: [], runs: {} })
+  })
+
+  it('does not dispatch a queued installer to a replacement peer under the same ID', async () => {
+    callRuntimeRpc.mockReset()
+    const replies: (() => void)[] = []
+    callRuntimeRpc.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          replies.push(() => resolve({ ok: true, verifiedVersion: '2.0.0' }))
+        )
+    )
+    const store = createTestStore()
+    const agents = ['claude', 'codex', 'copilot', 'opencode'] as const
+    const target = agentCliUpdateHostTarget('peer')
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'peer' })])
+    store.setState({
+      runtimeStatusByEnvironmentId: new Map([['peer', hostStatus()]]),
+      agentCliUpdates: new Map([
+        ['peer', { updates: agents.map((agent) => ({ ...stale, agent })), runs: {} }]
+      ])
+    })
+    const runs = agents.map((agent) => store.getState().runAgentCliUpdate(target, agent))
+    await vi.waitFor(() => expect(replies).toHaveLength(3))
+    expect(store.getState().agentCliUpdates.get('peer')?.runs.opencode?.phase).toBe('queued')
+
+    store
+      .getState()
+      .setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'peer', pairingRevision: 2 })])
+    store.setState({ runtimeStatusByEnvironmentId: new Map([['peer', hostStatus()]]) })
+    replies.forEach((reply) => reply())
+    expect(await Promise.all(runs)).toEqual([false, false, false, false])
+    expect(replies).toHaveLength(3)
+    expect(store.getState().agentCliUpdates.has('peer')).toBe(false)
+  })
+})
+
+describe('reconciling update results', () => {
+  beforeEach(() => callRuntimeRpc.mockReset())
+
+  it('clears a legacy completion on refresh without reporting verified success', async () => {
+    const store = createTestStore()
+    const target = agentCliUpdateHostTarget('legacy')
+    const old = hostStatus()
+    old.status!.capabilities = ['agent-cli-update.v1']
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'legacy' })])
+    store.setState({
+      agentCliUpdates: new Map([['legacy', listed]]),
+      runtimeStatusByEnvironmentId: new Map([['legacy', old]])
+    })
+    callRuntimeRpc.mockImplementation(async (_target, method, _params, options) => {
+      options?.beforeSend?.()
+      return method === 'agentCliUpdate.run' ? { ok: true } : { updates: [] }
+    })
+    const onVerified = vi.fn()
+    if (await store.getState().runAgentCliUpdate(target, 'claude')) {
+      onVerified()
+    }
+    await store.getState().checkAgentCliUpdatesOnOpen(target, true)
+    expect(store.getState().agentCliUpdates.get('legacy')).toMatchObject({
+      updates: [],
+      runs: { claude: { phase: 'legacy-complete' } }
+    })
+    expect(onVerified).not.toHaveBeenCalled()
+  })
+
+  it('supersedes a passive check with a wake-capable verification on the same peer', async () => {
+    const store = createTestStore()
+    const target = agentCliUpdateHostTarget('checking')
+    const status = createCompatibleRuntimeStatusResponse().result
+    status.capabilities = ['agent-cli-update.v1', 'agent-cli-update.verified.v1']
+    store
+      .getState()
+      .setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'checking', pairingRevision: 1 })])
+    store.setState({
+      runtimeStatusByEnvironmentId: new Map([['checking', { checkedAt: 1, status }]])
+    })
+    const earlier = Promise.withResolvers<unknown>()
+    callRuntimeRpc.mockReturnValueOnce(earlier.promise)
+    const passive = store.getState().checkAgentCliUpdatesOnOpen(target)
+    expect(callRuntimeRpc.mock.calls[0][3]).toMatchObject({ wake: false })
+    const failure = {
+      phase: 'failed',
+      attempt: 1,
+      output: '',
+      unknown: true,
+      targetVersion: '2.0.0',
+      finishedAt: 1
+    } as const
+    store.setState({
+      agentCliUpdates: new Map([['checking', { updates: [stale], runs: { claude: failure } }]]),
+      runtimeStatusByEnvironmentId: new Map([
+        [
+          'checking',
+          {
+            status: null,
+            checkedAt: 1,
+            snapshot: {
+              status,
+              environmentId: 'checking',
+              pairingRevision: 1,
+              sequence: 1,
+              checkedAt: 1,
+              verification: 'unavailable',
+              transport: 'disconnected'
+            }
+          }
+        ]
+      ])
+    })
+    await store.getState().checkAgentCliUpdatesOnOpen(target)
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+    callRuntimeRpc.mockResolvedValueOnce({
+      updates: [stale],
+      verifiedVersions: { claude: '2.0.0' }
+    })
+    await store.getState().checkAgentCliUpdatesOnOpen(target, true)
+    expect(callRuntimeRpc).toHaveBeenLastCalledWith(
+      target,
+      'agentCliUpdate.check',
+      { agents: AGENT_CLI_UPDATE_AGENTS, verify: ['claude'] },
+      expect.objectContaining({ wake: true, expectedEnvironmentPairingRevision: 1 })
+    )
+    earlier.resolve({ updates: [stale] })
+    await passive
+    expect(store.getState().agentCliUpdates.get('checking')).toMatchObject({
+      updates: [],
+      runs: { claude: { phase: 'verified', version: '2.0.0' } }
+    })
+    const newer = { ...stale, installedVersion: '2.0.0', latestVersion: '3.0.0' }
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [newer] })
+    await store.getState().checkAgentCliUpdatesOnOpen(target, true)
+    expect(store.getState().agentCliUpdates.get('checking')?.updates).toEqual([newer])
+  })
+
+  it('keeps Manual available on pre-send refusal and treats a lost sent reply as unknown', async () => {
+    const store = createTestStore()
+    const sent = vi.fn()
+    store.setState({ agentCliUpdates: new Map([['', listed]]) })
+    const manual = { ...stale, runnable: false }
+    callRuntimeRpc.mockImplementationOnce(async (_target, _method, _params, options) => {
+      const host = store.getState().agentCliUpdates.get('')!
+      store.setState({ agentCliUpdates: new Map([['', { ...host, updates: [manual] }]]) })
+      options.beforeSend()
+      sent()
+    })
+    expect(await store.getState().runAgentCliUpdate(LOCAL, 'claude')).toBe(false)
+    expect(sent).not.toHaveBeenCalled()
+    expect(store.getState().agentCliUpdates.get('')).toMatchObject({
+      updates: [manual],
+      runs: { claude: { phase: 'failed' } }
+    })
+    expect(store.getState().agentCliUpdates.get('')?.runs.claude).not.toHaveProperty('unknown')
+    store.setState({ agentCliUpdates: new Map([['', listed]]) })
+    callRuntimeRpc.mockImplementationOnce(async (_target, _method, _params, options) => {
+      options.beforeSend()
+      sent()
+      throw new Error('response lost')
+    })
+    expect(await store.getState().runAgentCliUpdate(LOCAL, 'claude')).toBe(false)
+    expect(sent).toHaveBeenCalledOnce()
+    expect(store.getState().agentCliUpdates.get('')?.runs.claude).toMatchObject({
+      phase: 'failed',
+      unknown: true
+    })
+  })
+
+  const legacyPeer = (id: string) => {
+    const store = createTestStore()
+    const status = hostStatus()
+    status.status!.capabilities = ['agent-cli-update.v1']
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id })])
+    store.setState({
+      agentCliUpdates: new Map([[id, listed]]),
+      runtimeStatusByEnvironmentId: new Map([[id, status]])
+    })
+    return store
+  }
+  const loseReply = async (store: ReturnType<typeof createTestStore>, id: string) => {
+    callRuntimeRpc.mockImplementationOnce(async (_target, _method, _params, options) => {
+      options.beforeSend()
+      throw new Error('response lost')
+    })
+    expect(await store.getState().runAgentCliUpdate(agentCliUpdateHostTarget(id), 'claude')).toBe(
+      false
+    )
+    expect(store.getState().agentCliUpdates.get(id)?.runs.claude).toMatchObject({
+      phase: 'failed',
+      unknown: true
+    })
+  }
+  const runs = () =>
+    callRuntimeRpc.mock.calls.filter(([, method]) => method === 'agentCliUpdate.run').length
+
+  it("opens Retry from a v1 host's lost reply once a Check still finds the offer", async () => {
+    const store = legacyPeer('lost-offered')
+    const target = agentCliUpdateHostTarget('lost-offered')
+    await loseReply(store, 'lost-offered')
+    // A passive check alone leaves the uncertainty in place.
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [stale] })
+    await store.getState().checkAgentCliUpdatesOnOpen(target)
+    expect(store.getState().agentCliUpdates.get('lost-offered')?.runs.claude).toMatchObject({
+      unknown: true
+    })
+
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [stale] })
+    await store.getState().checkAgentCliUpdatesOnOpen(target, true)
+
+    expect(callRuntimeRpc).toHaveBeenLastCalledWith(
+      target,
+      'agentCliUpdate.check',
+      { agents: AGENT_CLI_UPDATE_AGENTS },
+      expect.anything()
+    )
+    const host = store.getState().agentCliUpdates.get('lost-offered')!
+    expect(host.runs.claude).toMatchObject({ phase: 'failed', targetVersion: '2.0.0' })
+    expect(host.runs.claude).not.toHaveProperty('unknown')
+    expect(host.runs.claude).toMatchObject({
+      output: expect.stringContaining('may not have finished')
+    })
+    expect(
+      agentCliUpdateStartable({ agent: 'claude', update: stale, run: host.runs.claude ?? null })
+    ).toBe(true)
+    expect(runs()).toBe(1)
+  })
+
+  it("keeps a v1 host's lost reply unconfirmed when a Check finds no offer", async () => {
+    const store = legacyPeer('lost-absent')
+    const target = agentCliUpdateHostTarget('lost-absent')
+    await loseReply(store, 'lost-absent')
+    const onVerified = vi.fn()
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [] })
+    await store.getState().checkAgentCliUpdatesOnOpen(target, true)
+
+    const host = store.getState().agentCliUpdates.get('lost-absent')!
+    expect(host.updates).toEqual([])
+    expect(host.runs.claude).toMatchObject({
+      phase: 'failed',
+      unknown: true,
+      output: expect.stringContaining('does not confirm it finished')
+    })
+    if (host.runs.claude?.phase === 'verified') {
+      onVerified()
+    }
+    expect(onVerified).not.toHaveBeenCalled()
+    expect(runs()).toBe(1)
+  })
+
+  it("settles a v1 host's lost reply once a check reads the CLI at its latest release", async () => {
+    const store = legacyPeer('lost-current')
+    const target = agentCliUpdateHostTarget('lost-current')
+    await loseReply(store, 'lost-current')
+    const blocked = {
+      phase: 'failed',
+      attempt: 9,
+      blocked: true,
+      output: '',
+      finishedAt: 1
+    } as const
+    store.setState({
+      agentCliUpdates: new Map([
+        [
+          'lost-current',
+          {
+            ...store.getState().agentCliUpdates.get('lost-current')!,
+            runs: {
+              ...store.getState().agentCliUpdates.get('lost-current')!.runs,
+              codex: blocked
+            }
+          }
+        ]
+      ])
+    })
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [], current: ['claude', 'codex'] })
+    await store.getState().checkAgentCliUpdatesOnOpen(target, true)
+
+    const host = store.getState().agentCliUpdates.get('lost-current')!
+    // Read at its latest release: the row goes, without claiming the lost attempt was verified.
+    expect(host.runs.claude).toBeUndefined()
+    expect(host.updated).toBeUndefined()
+    // The updater behind a blocked run may still be running, so its restart guidance stays.
+    expect(host.runs.codex).toBe(blocked)
+    expect(runs()).toBe(1)
+  })
+
+  it('refuses Check on a contact-revoked peer and keeps it for an offline one', async () => {
+    const store = legacyPeer('revoked')
+    const target = agentCliUpdateHostTarget('revoked')
+    const status = createCompatibleRuntimeStatusResponse().result
+    status.capabilities = ['agent-cli-update.v1']
+    const snapshot = (verification: 'blocked' | 'unavailable') => ({
+      status: null,
+      checkedAt: 1,
+      snapshot: {
+        status,
+        environmentId: 'revoked',
+        pairingRevision: 1,
+        sequence: 1,
+        checkedAt: 1,
+        verification,
+        transport: 'disconnected' as const
+      }
+    })
+    store.setState({ runtimeStatusByEnvironmentId: new Map([['revoked', snapshot('blocked')]]) })
+    expect(agentCliUpdateHostCheckable(store.getState(), 'revoked')).toBe(false)
+    await store.getState().checkAgentCliUpdatesOnOpen(target, true)
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+
+    store.setState({
+      runtimeStatusByEnvironmentId: new Map([['revoked', snapshot('unavailable')]])
+    })
+    expect(agentCliUpdateHostCheckable(store.getState(), 'revoked')).toBe(true)
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [] })
+    await store.getState().checkAgentCliUpdatesOnOpen(target, true)
+    expect(callRuntimeRpc).toHaveBeenCalledWith(
+      target,
+      'agentCliUpdate.check',
+      expect.anything(),
+      expect.objectContaining({ wake: true })
+    )
   })
 })

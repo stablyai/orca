@@ -32010,14 +32010,13 @@
     "toastRetry": "Повторить {{failed}}",
     "copied": "Скопировано",
     "manualSection": "Вручную",
-    "toastFailedCount_one": "Неудачных обновлений: {{count}}",
-    "toastFailedCount_few": "Неудачных обновлений: {{count}}",
-    "toastFailedCount_many": "Неудачных обновлений: {{count}}",
-    "toastFailedCount_other": "Неудачных обновлений: {{count}}",
+    "toastNotUpdated": "Не обновлено: {{count}}",
+    "check": "Проверить",
+    "blockedLocal": "Перезапустите этот компьютер, затем нажмите «Проверить».",
+    "blockedRemote": "Перезапустите {{host}}, затем нажмите «Проверить».",
     "toastClose": "Закрыть",
     "queued": "В очереди",
     "unreadAfterUpdate": "После обновления Orca не удалось прочитать версию из {{location}}.",
-    "readsVersion": "Orca видит {{agent}} {{version}} в {{location}}.",
     "readsBehindLatest": "Orca видит {{agent}} {{version}} в {{location}}; последняя версия — {{latest}}."
   },
   "backgroundWorkerPaused": {

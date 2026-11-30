@@ -140,3 +140,55 @@ export const available8Manual = {
 export const narrowAvailable30 = toast('offer', 30, false, true, 343)
 export const narrowUpdating30 = toast('updating', 30, true, true, 343)
 export const narrowFailed30 = toast('failed', 30, true, true, 343)
+
+// A user's Check on an unconfirmed result: label kept, busy and disabled, the header spins.
+function checking(width: number, listOpen: boolean) {
+  const rows: AgentCliUpdateToastItem[] = [
+    {
+      key: 'lost',
+      hostLabel: null,
+      agent: 'codex',
+      from: '0.169.1-nightly.20261119.4c2a9e1f',
+      to: '0.172.0',
+      status: 'unknown',
+      manualCommand: null
+    },
+    {
+      key: 'blocked',
+      hostLabel: null,
+      agent: 'copilot',
+      from: '1.0.114',
+      to: '1.0.115',
+      status: 'blocked',
+      manualCommand: null,
+      onOpenFailure: () => {}
+    }
+  ]
+  return defineFixture({
+    width,
+    render: () => (
+      <Guides>
+        <AgentCliUpdateToast
+          view="failed"
+          total={2}
+          settled={2}
+          failed={2}
+          canUpdate={false}
+          retryCount={0}
+          canCheck
+          checking
+          items={() => rows}
+          listOpen={listOpen}
+          onToggleList={() => {}}
+          onClose={() => {}}
+          onUpdate={() => {}}
+          onRetry={() => {}}
+          onCheck={() => {}}
+        />
+      </Guides>
+    )
+  })
+}
+
+export const failedChecking = checking(360, true)
+export const narrowFailedChecking = checking(300, true)

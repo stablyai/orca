@@ -9,6 +9,7 @@ import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/inst
 import { requestSkillFreshnessUpdateDialog } from '../../skills/freshness/skill-freshness-update-dialog'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { runAgentCliUpdateRow, type AgentCliUpdateGroup } from '../updates/AgentCliUpdateList'
+import { setAgentCliUpdatePopoverOpen } from '@/components/agent-cli-update/agent-cli-update-popover-open'
 import {
   summarizeAttention,
   type AttentionHeadline,
@@ -188,6 +189,12 @@ function OpenablePill({
     input.hosts.filter((host) => refused.get(host.key) === host.revision).map((host) => host.key)
   )
   const lastFocused = useRef<HTMLElement | null>(null)
+  const showsClis = open && input.cliGroups.some((group) => group.rows.length > 0)
+  // The corner CLI update card steps aside while this popover lists the same rows.
+  useEffect(() => {
+    setAgentCliUpdatePopoverOpen(showsClis)
+    return () => setAgentCliUpdatePopoverOpen(false)
+  }, [showsClis])
   // A CLI failure dialog opened from a row closes back onto that row.
   const modalOpen = useAppStore((state) => state.activeModal !== 'none')
   // Runs after rows re-render, which may remove the focused button.

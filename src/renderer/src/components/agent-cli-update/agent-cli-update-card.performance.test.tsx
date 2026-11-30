@@ -6,6 +6,7 @@
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AgentCliUpdateHost } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import type { AppState } from '@/store/types'
 import { AGENT_CLI_UPDATE_AGENTS } from '../../../../shared/agent-launch/installation/agent-cli-update'
@@ -185,20 +186,23 @@ describe('agent CLI update card work', () => {
           manualCommand: null
         }))
       }
+      // Rows carry tooltips; the app root provides their provider.
       const toast = (listOpen: boolean): React.JSX.Element => (
-        <AgentCliUpdateToast
-          view="updating"
-          total={count}
-          settled={0}
-          failed={0}
-          canUpdate={false}
-          items={items}
-          listOpen={listOpen}
-          onToggleList={() => {}}
-          onClose={() => {}}
-          onUpdate={() => {}}
-          onRetry={() => {}}
-        />
+        <TooltipProvider>
+          <AgentCliUpdateToast
+            view="updating"
+            total={count}
+            settled={0}
+            failed={0}
+            canUpdate={false}
+            items={items}
+            listOpen={listOpen}
+            onToggleList={() => {}}
+            onClose={() => {}}
+            onUpdate={() => {}}
+            onRetry={() => {}}
+          />
+        </TooltipProvider>
       )
       const { container, rerender } = render(toast(false))
       expect(builds).toBe(0)

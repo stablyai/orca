@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Copy, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -6,7 +7,11 @@ import { useAppStore } from '@/store/index'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
 import { openAgentCliUpdateFailure } from '@/components/agent-cli-update/agent-cli-update-failure-modal'
-import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
+import {
+  agentCliUpdateHostCheckable,
+  agentCliUpdateHostOnline,
+  agentCliUpdateHostTarget
+} from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import {
   agentCliUpdateHostRows,
   agentCliUpdateStartable,
@@ -28,8 +33,28 @@ export type AgentCliUpdateGroup = {
   rows: readonly AgentCliUpdateRow[]
 }
 
-export function runAgentCliUpdateRow(row: AgentCliUpdateRow): void {
-  void useAppStore.getState().runAgentCliUpdate(agentCliUpdateHostTarget(row.hostKey), row.agent)
+export function runAgentCliUpdateRow(
+  row: Pick<AgentCliUpdateRow, 'hostKey' | 'agent'>
+): { update: NonNullable<AgentCliUpdateRow['update']>; attempt: number } | null {
+  const state = useAppStore.getState()
+  const host = state.agentCliUpdates.get(row.hostKey)
+  const update = host?.updates.find(({ agent }) => agent === row.agent) ?? null
+  const run = host?.runs[row.agent] ?? null
+  if (
+    !update ||
+    !agentCliUpdateHostOnline(state, row.hostKey) ||
+    !agentCliUpdateStartable({ agent: row.agent, update, run })
+  ) {
+    return null
+  }
+  void state.runAgentCliUpdate(agentCliUpdateHostTarget(row.hostKey), row.agent)
+  const next = useAppStore.getState().agentCliUpdates.get(row.hostKey)?.runs[row.agent]
+  return next &&
+    next !== run &&
+    next.attempt !== undefined &&
+    (next.phase === 'queued' || next.phase === 'running')
+    ? { update, attempt: next.attempt }
+    : null
 }
 
 /** For a CLI Orca can't update itself: the user runs its command in a terminal. Resolves whether it copied. */
@@ -53,6 +78,33 @@ export function copyAgentCliUpdateCommand(
   )
 }
 
+/** Read-only: asks the host again and starts nothing. Keeps its label while busy; the spinner shows it. */
+function CheckButton({ hostKey, label }: { hostKey: string; label: string }): React.JSX.Element {
+  const t = useTranslate()
+  const [checking, setChecking] = useState(false)
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      aria-label={label}
+      data-attention-row-action=""
+      disabled={checking}
+      aria-busy={checking}
+      onClick={() => {
+        setChecking(true)
+        void useAppStore
+          .getState()
+          .checkAgentCliUpdatesOnOpen(agentCliUpdateHostTarget(hostKey), true)
+          .finally(() => setChecking(false))
+      }}
+    >
+      {checking ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : null}
+      {t('agentCliUpdate.check', 'Check')}
+    </Button>
+  )
+}
+
 function AgentCliUpdateListRow({
   row,
   hostLabel,
@@ -65,7 +117,13 @@ function AgentCliUpdateListRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const { update, run } = row
-  const manual = update && !update.runnable ? update.command : null
+  const online = useAppStore((s) => agentCliUpdateHostOnline(s, row.hostKey))
+  // A refused or replaced peer gets no Check; an offline one under the same pairing keeps it.
+  const checkable = useAppStore((s) => agentCliUpdateHostCheckable(s, row.hostKey))
+  const manual =
+    online && update && !update.runnable && !(run?.phase === 'failed' && run.blocked)
+      ? update.command
+      : null
   const product = agentCliProductName(row.agent, t, 'short')
   // Repeated Update, Try again and Copy buttons name the CLI and computer they act on, after the
   // visible label so speech and voice control match what is shown.
@@ -116,16 +174,23 @@ function AgentCliUpdateListRow({
               >
                 {failed}
               </button>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                aria-label={named(tryAgain)}
-                data-attention-row-action=""
-                onClick={() => onUpdate(row)}
-              >
-                {tryAgain}
-              </Button>
+              {online && agentCliUpdateStartable(row) ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  aria-label={named(tryAgain)}
+                  data-attention-row-action=""
+                  onClick={() => onUpdate(row)}
+                >
+                  {tryAgain}
+                </Button>
+              ) : checkable && (run.unknown || run.blocked) ? (
+                <CheckButton
+                  hostKey={row.hostKey}
+                  label={named(t('agentCliUpdate.check', 'Check'))}
+                />
+              ) : null}
             </>
           ) : (
             <>
@@ -150,7 +215,7 @@ function AgentCliUpdateListRow({
                   <Copy />
                   {copyLabel}
                 </Button>
-              ) : (
+              ) : update?.runnable ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -161,7 +226,7 @@ function AgentCliUpdateListRow({
                 >
                   {updateLabel}
                 </Button>
-              )}
+              ) : null}
             </>
           )}
         </span>

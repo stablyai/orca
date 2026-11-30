@@ -1,6 +1,7 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
 import { realpath } from 'node:fs/promises'
+import { resolveWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join } from 'node:path'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -22,6 +23,7 @@ export type OwnAgentCli = {
   program: string
   /** The installed file behind any PATH link, which says how it was installed. */
   realPath: string
+  backingPaths?: readonly string[]
   env: Record<string, string>
   /** The command name the user types. */
   command: string
@@ -59,17 +61,33 @@ export async function findOwnAgentCli(
   if (!isAbsolute(program) || WINDOWS_DRIVE_MOUNT.test(program)) {
     return null
   }
-  const realPath = await realpath(program).catch(() => null)
+  const launcher = await realpath(program).catch(() => null)
+  const shim =
+    process.platform === 'win32' && /\.cmd$/i.test(program)
+      ? resolveWindowsCmdShim(program, env)
+      : null
+  const backingPaths = shim
+    ? await Promise.all(
+        [shim.program, ...shim.prefixArgs.filter(isAbsolute)].map((path) =>
+          realpath(path).catch(() => path)
+        )
+      )
+    : []
+  const realPath = backingPaths.at(-1) ?? launcher
   // Orca's own copies live in its data folder and update without asking.
   if (
+    !launcher ||
     !realPath ||
-    isPathInsideOrEqual(join(getProfileUserDataPath(), 'agent-runtimes'), realPath)
+    [launcher, ...backingPaths].some((path) =>
+      isPathInsideOrEqual(join(getProfileUserDataPath(), 'agent-runtimes'), path)
+    )
   ) {
     return null
   }
   return {
     program,
     realPath,
+    backingPaths,
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } }
