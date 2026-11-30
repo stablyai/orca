@@ -221,11 +221,18 @@ async function receiptMembers(
   )
 }
 
-/** File names a release's receipt lists, to recognise a process running one it can't inspect. */
-export async function releaseReceiptFileNames(folder: string): Promise<string[]> {
+/** A release's receipt, or null when it has none that parses. */
+export async function readReleaseReceipt(
+  folder: string
+): Promise<{ version: string; fileNames: string[] } | null> {
   const text = await readFile(join(folder, RUNTIME_RELEASE_RECEIPT), 'utf8').catch(() => 'null')
   const receipt = runtimeReleaseReceiptSchema.safeParse(parseJson(text))
-  return receipt.success ? receipt.data.members.map((member) => basename(member.path)) : []
+  return receipt.success
+    ? {
+        version: receipt.data.version,
+        fileNames: receipt.data.members.map((member) => basename(member.path))
+      }
+    : null
 }
 
 function readRelease(folder: string, version: string): ReleaseRead {

@@ -118,22 +118,21 @@ async function recordUser(
   await pruneExitedUsers(users, pid)
 }
 
-// Pids this process recorded, per users folder, oldest checked first.
-const recordedHere = new Map<string, number[]>()
+// Records this process wrote, oldest checked first, across every release.
+const recordedHere: { users: string; pid: number }[] = []
 const CHECKS_PER_WRITE = 2
 
 // Reclaim prunes too, but only at startup and installs. Checking two of this process's own records
-// per write drops exited ones at least as fast as launches add them, at constant cost per launch.
+// per write drops exited ones at least as fast as launches add them, at constant cost per launch,
+// so what this keeps is bounded by the processes still running.
 async function pruneExitedUsers(users: string, pid: number): Promise<void> {
-  const queue = recordedHere.get(users) ?? []
-  recordedHere.set(users, queue)
-  queue.push(pid)
-  for (let check = 0; check < CHECKS_PER_WRITE && queue.length > 1; check += 1) {
-    const oldest = queue.shift()!
-    if (processExists(oldest)) {
-      queue.push(oldest)
+  recordedHere.push({ users, pid })
+  for (let check = 0; check < CHECKS_PER_WRITE && recordedHere.length > 1; check += 1) {
+    const oldest = recordedHere.shift()!
+    if (processExists(oldest.pid)) {
+      recordedHere.push(oldest)
     } else {
-      await unlink(join(users, String(oldest))).catch(() => undefined)
+      await unlink(join(oldest.users, String(oldest.pid))).catch(() => undefined)
     }
   }
 }

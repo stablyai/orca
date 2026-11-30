@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, readdir, realpath, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { releaseReceiptFileNames } from './managed-runtime-release'
+import { readReleaseReceipt } from './managed-runtime-release'
 import { preRecordingRelease, runtimeReleasesUse } from './managed-runtime-release-liveness'
 import {
   releaseRootIsHostLocal,
@@ -50,7 +50,11 @@ export async function reclaimRuntimeReleases(
   const real = await realpath(root)
   const spellings = (name: string) => [...new Set([join(root, name), join(real, name)])]
   const fileNames = new Set(
-    (await Promise.all(unused.map((name) => releaseReceiptFileNames(join(root, name))))).flat()
+    (
+      await Promise.all(
+        unused.map(async (name) => (await readReleaseReceipt(join(root, name)))?.fileNames ?? [])
+      )
+    ).flat()
   )
   const running = await scanReleaseProcesses(unused.flatMap(spellings), fileNames)
   if (running === null) {
@@ -63,7 +67,7 @@ export async function reclaimRuntimeReleases(
     if (spellings(name).some((path) => running.has(path))) {
       continue
     }
-    const to = `${RETIRED}${randomUUID()}.${name}`
+    const to = `${RETIRED}${randomUUID()}`
     await rename(join(root, name), join(root, to)).then(
       () => retired.push({ name, to }),
       () => undefined
@@ -102,22 +106,21 @@ export async function reclaimRuntimeReleases(
   return retired.filter((_, index) => results[index]?.status === 'rejected').map(({ name }) => name)
 }
 
-const RETIRED = '.retired.'
-const RETIRED_NAME = /^\.retired\.[0-9a-f-]{36}\.(.+)$/
+const RETIRED = '.retired-'
 
 /**
- * Puts back releases a crash or a failed rename left retired, so a terminal whose PATH names one
- * finds it again; this pass then judges them under their own names.
+ * Puts back releases a crash or a failed rename left retired, under the version their receipt
+ * names, so a terminal whose PATH names one finds it again; this pass then judges them as usual.
  */
 async function restoreRetiredReleases(root: string, names: string[]): Promise<string[]> {
   const present = new Set(names)
-  for (const name of names) {
-    const original = RETIRED_NAME.exec(name)?.[1]
-    if (original && !present.has(original)) {
-      await rename(join(root, name), join(root, original)).then(
+  for (const name of names.filter((entry) => entry.startsWith(RETIRED))) {
+    const version = (await readReleaseReceipt(join(root, name)))?.version
+    if (version && !version.startsWith('.') && !/[\\/]/.test(version) && !present.has(version)) {
+      await rename(join(root, name), join(root, version)).then(
         () => {
           present.delete(name)
-          present.add(original)
+          present.add(version)
         },
         () => undefined
       )

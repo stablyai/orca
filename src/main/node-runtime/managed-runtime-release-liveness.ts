@@ -5,6 +5,7 @@ import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { loadWindowsNativeRegistry } from '../windows/windows-native-registry'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
   processExists,
@@ -100,12 +101,15 @@ async function currentBoot(): Promise<Boot> {
 
 let bootId: Promise<string | null> | undefined
 
-/** A per-boot id the clock can't move: Linux boot_id, macOS boot session UUID; null on Windows. */
+/** A per-boot id the clock can't move: Linux boot_id, macOS boot session UUID, Windows boot count. */
 async function readBootId(): Promise<string | null> {
   if (process.platform === 'linux') {
     return (
       (await readFile('/proc/sys/kernel/random/boot_id', 'utf8').catch(() => '')).trim() || null
     )
+  }
+  if (process.platform === 'win32') {
+    return windowsBootCount()
   }
   if (process.platform !== 'darwin') {
     return null
@@ -119,12 +123,28 @@ async function readBootId(): Promise<string | null> {
   return (result?.code === 0 && result.stdout.trim()) || null
 }
 
+function windowsBootCount(): string | null {
+  try {
+    const registry = loadWindowsNativeRegistry()
+    const key = registry.getRegistryKey(registry.HK.LM, WINDOWS_BOOT_COUNT_KEY)
+    const count = key?.BootId?.value
+    return typeof count === 'number' && Number.isSafeInteger(count) ? `boot-count:${count}` : null
+  } catch {
+    return null
+  }
+}
+
+// Windows counts boots here (the prefetcher's BootId), readable without elevation.
+const WINDOWS_BOOT_COUNT_KEY =
+  'SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters'
+
 function restartedSince(baseline: Boot, now: Boot): boolean {
   if (baseline.id && now.id) {
     return baseline.id !== now.id
   }
-  // Without a boot id: a boot after the baseline started at least its uptime later.
-  return now.uptimeMs < baseline.uptimeMs || now.startedAt - baseline.startedAt >= baseline.uptimeMs
+  // Without a boot id only uptime, which no clock change moves: it falls only across a restart.
+  // A restart that went unseen keeps the listed releases longer, never shorter.
+  return now.uptimeMs < baseline.uptimeMs
 }
 
 /** `runtime/release` names on disk; null when a folder can't be listed. */

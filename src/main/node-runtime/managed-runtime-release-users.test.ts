@@ -81,10 +81,20 @@ it('puts back a release a crash left retired while a process still uses it', asy
   const root = join(data, 'agent-runtimes', 'claude')
   await mkdir(root, { recursive: true })
   expect(await reclaimRuntimeReleases(root, ['2.0.0'])).toEqual([])
-  const retired = join(root, '.retired.0f8d2c4e-9b1a-4c3d-8e7f-6a5b4c3d2e1f.1.0.0')
-  for (const folder of [retired, join(root, '2.0.0')]) {
+  const retired = join(root, '.retired-0f8d2c4e-9b1a-4c3d-8e7f-6a5b4c3d2e1f')
+  for (const [folder, version] of [
+    [retired, '1.0.0'],
+    [join(root, '2.0.0'), '2.0.0']
+  ] as const) {
     await mkdir(join(folder, 'bin'), { recursive: true })
-    await writeFile(join(folder, RUNTIME_RELEASE_RECEIPT), '{}')
+    const receipt = {
+      releaseId: 'a'.repeat(64),
+      version,
+      platform: process.platform,
+      arch: process.arch,
+      members: [{ path: 'bin/claude', bytes: 1 }]
+    }
+    await writeFile(join(folder, RUNTIME_RELEASE_RECEIPT), JSON.stringify(receipt))
   }
   // A live terminal's record, moved along with the folder.
   await mkdir(join(retired, '.orca-users'), { recursive: true })
