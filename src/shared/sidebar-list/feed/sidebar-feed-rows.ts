@@ -1,5 +1,4 @@
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   normalizeExecutionHostOrder,
   parseExecutionHostId,
   type ExecutionHostId,
@@ -36,7 +35,11 @@ import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../hosts/host-filtering'
-import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
+import {
+  deferHostSectionCollapse,
+  scopeHostSectionCollapse,
+  usesHostScopedCollapse
+} from '../hosts/host-section-collapse'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import {
   addHostSectionRows,
@@ -255,10 +258,7 @@ export function planSidebarFeedRows(
       hostOptions,
       normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
     ),
-    hostScoped:
-      groupBy === 'host' ||
-      view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-      view.visibleWorkspaceHostIds !== null
+    hostScoped: usesHostScopedCollapse(view)
   }
 }
 

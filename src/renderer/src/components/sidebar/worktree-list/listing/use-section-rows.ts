@@ -29,7 +29,8 @@ import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-li
 import { useEmptyProjectPlaceholderRepoIds } from './use-empty-project-placeholders'
 import {
   deferHostSectionCollapse,
-  scopeHostSectionCollapse
+  scopeHostSectionCollapse,
+  usesHostScopedCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import {
@@ -148,8 +149,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const hostLabelById = selectHostLabels(hostOptions)
 
   const groupByHost = args.groupBy === 'host'
-  const hostScopedGroups =
-    groupByHost || args.workspaceHostScope !== 'all' || args.visibleWorkspaceHostIds !== null
+  const hostScopedGroups = usesHostScopedCollapse(args)
   const pinnedDisplayPolicy = getSectionPinnedDisplayPolicy(args.pinnedDisplayPolicy, args.groupBy)
   // Same-id registrations on two hosts: each row and project header needs its own host's.
   const repoOfWorktree = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])

@@ -72,6 +72,27 @@ function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId
   }
 }
 
+function getOnlyRowHostId(
+  rows: readonly Row[],
+  defaultHostId: ExecutionHostId
+): ExecutionHostId | undefined {
+  let only: ExecutionHostId | undefined
+  for (const row of rows) {
+    // A shared project header carries its anchor registration, which may be another host's.
+    if (row.type !== 'item' && row.type !== 'folder-workspace') {
+      continue
+    }
+    const hostId = getRowHostId(row, defaultHostId)
+    if (hostId && hostId !== only) {
+      if (only) {
+        return undefined
+      }
+      only = hostId
+    }
+  }
+  return only
+}
+
 function getFallbackHost(hostId: ExecutionHostId, localHostLabel: string): HostSectionOption {
   const isLocal = hostId === LOCAL_EXECUTION_HOST_ID
   return {
@@ -102,10 +123,16 @@ export function addHostSectionRows(args: {
     const visibleHostIds =
       args.visibleWorkspaceHostIds ??
       (args.workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE ? null : [args.workspaceHostScope])
-    // Rows that all belong to one shown host still name that host's registration.
-    return visibleHostIds?.length === 1
-      ? localizeRowsToHost(args.rows, visibleHostIds[0])
-      : [...args.rows]
+    if (!visibleHostIds) {
+      return [...args.rows]
+    }
+    // Rows that all belong to one shown host name that host's registration, so header actions act on it.
+    return localizeRowsToHost(
+      args.rows,
+      visibleHostIds.length === 1
+        ? visibleHostIds[0]
+        : getOnlyRowHostId(args.rows, args.defaultHostId)
+    )
   }
 
   const hostOptionsById = new Map(args.hostOptions.map((host) => [host.id, host]))
