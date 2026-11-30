@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import type { AgentSessionCancelResult } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -37,8 +38,10 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
   // Join in-flight repeats only on legacy hosts that cannot quietly answer repeated Stop.
   inFlight: Map<string, Promise<boolean>>
   onSendError: (message: string) => void
+  /** The chat's computer's shared update line, for a refusal only an update fixes. */
+  hostUpdate?: string
 }): Promise<boolean> {
-  const { client, enabled, inFlight, onSendError, sessionId, stateRef } = args
+  const { client, enabled, inFlight, onSendError, sessionId, stateRef, hostUpdate } = args
   const current = stateRef.current
   const turnId = runningStructuredAgentSessionTurnId(current)
   // Check the capability before fields enter the fingerprint.
@@ -59,7 +62,7 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
   const fields = unnamed ? {} : { ...(turnId ? { turnId } : {}), ...(prompt ? { prompt } : {}) }
   // Mint an id for each Stop so the ledger cannot replay an earlier press instead of stopping work.
   const fence = current.fence
-  const stop = () => sendStop({ client, sessionId, fence, fields, onSendError })
+  const stop = () => sendStop({ client, sessionId, fence, fields, onSendError, hostUpdate })
   if (
     args.hostAnswersRepeatedStops === true ||
     !structuredAgentSessionStopIsJoinable('agentSession.cancel', fields)
@@ -80,6 +83,7 @@ async function sendStop(input: {
   fence: number
   fields: Record<string, unknown>
   onSendError: (message: string) => void
+  hostUpdate: string | undefined
 }): Promise<boolean> {
   const result: StructuredAgentSessionMutationCallResult<AgentSessionCancelResult> =
     await requestStructuredAgentSessionMutation<AgentSessionCancelResult>({
@@ -88,7 +92,8 @@ async function sendStop(input: {
       fingerprintMethod: 'agentSession.cancel',
       sessionId: input.sessionId,
       expectedRuntimeFence: input.fence,
-      fields: input.fields
+      fields: input.fields,
+      ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
     })
   if (result.status === 'accepted') {
     return true
@@ -118,6 +123,7 @@ export function useMobileStructuredRequestCancel(args: {
   const hostStopsConversation = hostSupport?.conversationStop ?? null
   // Legacy hosts must join repeated Stop while the first turn cancel remains pending.
   const inFlightStopsRef = useRef(new Map<string, Promise<boolean>>())
+  const hostUpdate = useHostUpdateToast().message
   return useCallback(
     (prompt?: PromptIdentity): Promise<boolean> =>
       requestMobileStructuredAgentSessionCancel({
@@ -127,6 +133,7 @@ export function useMobileStructuredRequestCancel(args: {
         hostStopsConversation,
         inFlight: inFlightStopsRef.current,
         onSendError,
+        hostUpdate,
         prompt,
         promptCancelSupported,
         sessionId,
@@ -137,6 +144,7 @@ export function useMobileStructuredRequestCancel(args: {
       enabled,
       hostAnswersRepeatedStops,
       hostStopsConversation,
+      hostUpdate,
       onSendError,
       promptCancelSupported,
       sessionId,

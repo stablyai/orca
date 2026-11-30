@@ -23,6 +23,15 @@ export class ProviderRelayChatIndex<Relay extends { readonly chatKey: string }> 
     }
   }
 
+  /** The relays a list answers with: those `named` by id (skipping gone ones), else those of
+   *  `chatKeys`, else every relay in `all`. */
+  listed(all: Map<string, Relay>, named?: readonly string[], chatKeys?: unknown): Relay[] {
+    if (named) {
+      return named.flatMap((relayId) => all.get(relayId) ?? [])
+    }
+    return this.pick(chatKeys) ?? [...all.values()]
+  }
+
   clear(): void {
     this.byChat.clear()
   }

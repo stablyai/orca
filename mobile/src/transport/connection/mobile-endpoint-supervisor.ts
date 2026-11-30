@@ -31,6 +31,7 @@ export class MobileEndpointSupervisor {
   private replaceQueuedBehindRecovery = false
   private readonly nudgeRouter: MobileEndpointNudgeRouter
   private relayRotationPending = false
+  private lastDemandAt = Number.NEGATIVE_INFINITY
   private unsubscribeState: (() => void) | null = null
   private readonly hysteresis: MobileEndpointHysteresis
   private readonly relayReconnect: RelayReconnectController
@@ -52,7 +53,12 @@ export class MobileEndpointSupervisor {
   ) {
     this.hysteresis = new MobileEndpointHysteresis(dependencies.now())
     this.logRelay = createRelayRecoveryLog(dependencies.now, dependencies.onLog)
-    this.relayReconnect = new RelayReconnectController(dependencies, this.recoverRelay.bind(this))
+    this.relayReconnect = new RelayReconnectController(
+      dependencies,
+      this.recoverRelay.bind(this),
+      () =>
+        this.logRelay('retry paused until a screen opens this host, app resume, or network change')
+    )
     this.relayReconnect.reportRecoveryTo(logical)
     this.nudgeRouter = new MobileEndpointNudgeRouter({
       logical,
@@ -204,6 +210,19 @@ export class MobileEndpointSupervisor {
   }
 
   nudge = (reason: ForegroundNudgeReason): void => this.nudgeRouter.nudge(reason)
+
+  setHeld = (held: boolean): void => this.relayReconnect.setHeld(held)
+
+  demand = (): void => {
+    const now = this.dependencies.now()
+    // Row-level hooks remount on scroll; one demand per base backoff keeps that from spinning dials.
+    if (!this.isActive() || now - this.lastDemandAt < 5_000) {
+      return
+    }
+    if (this.relayReconnect.handleDemand(this.logical)) {
+      this.lastDemandAt = now
+    }
+  }
 
   stop(): void {
     this.stopped = true

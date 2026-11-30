@@ -5687,7 +5687,6 @@
             "946d9f94d0": "Annuler",
             "67c4ecda49": "Force la fermeture de ce terminal. Tout travail non enregistré dans le volet est perdu. Action irréversible.",
             "92924a14e3": "Nettoyer les espaces de travail",
-            "27a74f91f0": "Rien en cours d'exécution pour le moment",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nom",
             "e7cf14ec78": "Sessions de terminal indisponibles. La liste est peut-être obsolète.",
@@ -5715,16 +5714,9 @@
             "0f9e50eb07": "Autre",
             "d406915b78": "Renderer",
             "81cd37af99": "Main",
-            "fa6d36758d": "Tuer la session {{value0}}",
             "e9a5d3c2b1f0": "Tuer {{value0}} ?",
             "8a0472ab54": "Impossible de joindre {{value0}} ; ses ressources sont inconnues.",
-            "1ea066b73f": "Mettez à jour {{value0}} pour voir ses ressources.",
-            "endOrphanTerminals_one": "Terminer {{count}} terminal orphelin",
-            "endOrphanTerminals_other": "Terminer {{count}} terminaux orphelins",
-            "endOrphanTerminals_many": "Terminer {{count}} terminaux orphelins",
-            "orphanCount_one": "{{count}} orphelin",
-            "orphanCount_other": "{{count}} orphelins",
-            "orphanCount_many": "{{count}} orphelins"
+            "1ea066b73f": "Mettez à jour {{value0}} pour voir ses ressources."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Gérer les hôtes distants…",
@@ -5844,7 +5836,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Espace",
             "0582df6d2e": "Analyser",
-            "f5e1a84d79": "Actualiser",
             "2af2174d6d": "Annuler",
             "5691353a21": "Arrêt en cours",
             "0583c806ac": "L'espace disque des espaces de travail n'a pas été analysé.",
@@ -22587,7 +22578,8 @@
       "offerCard": {
         "notNow": "Pas maintenant",
         "dismiss": "Ignorer",
-        "notSent": "Impossible d’envoyer cela au bot. Réessayez."
+        "notSent": "Impossible d’envoyer cela au bot. Réessayez.",
+        "maybeSent": "Impossible de confirmer que le bot l’a reçu, mais il l’a peut-être déjà."
       },
       "tidyUp": {
         "tidiedMemory": "Mémoire rangée",
@@ -22847,7 +22839,7 @@
         "staysDefault": "{{email}} reste le compte par défaut"
       },
       "workerDock": {
-        "commandOutputPending": "La sortie de la commande n’est pas encore disponible.",
+        "commandOutputPending": "Pas encore de sortie.",
         "notNow": "Pas maintenant",
         "retry": "Réessayer",
         "dismiss": "Ignorer",
@@ -26343,8 +26335,6 @@
     "countUnavailable": "nombre de terminaux indisponible",
     "openToObserve": "Ouvrez Ressources pour observer les sessions de terminal.",
     "refresh": "Actualiser",
-    "restartLocal": "Redémarrer le daemon local",
-    "killAllLocal": "Terminer toutes les sessions locales",
     "killFailed": "Le terminal n’a pas pu être arrêté. Les sessions observées en dernier sont conservées.",
     "owner": {
       "orca": "Orca",
@@ -29162,6 +29152,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Réponse à : {{question}}. Aller à la question",
         "linked": "a lié {{links}}",
+        "setWait": "a défini l’attente {{name}}",
+        "waitWokeOn": "L’attente {{name}} s’est réveillée : {{event}}",
+        "waitWoke": "L’attente {{name}} s’est réveillée",
+        "waitWokeAtDeadline": "L’attente {{name}} s’est réveillée à son échéance",
+        "waitExpired": "L’attente {{name}} a expiré sans se réveiller",
+        "waitCancelled": "L’attente {{name}} a été annulée",
+        "openChat": "Ouvrir le chat",
+        "onPr": "sur la PR #{{number}}",
         "made": "· ajout de cet élément",
         "madeNeedsYou": "· ajout de cet élément au statut « À traiter »",
         "moved": "· passage au statut",
@@ -29332,7 +29330,7 @@
         "serverPr": "PR pas encore affichée pour le travail sur serveur",
         "automation": "Automatisation",
         "automationOn": "Réveillera l’agent pour cet élément",
-        "automationEnded": "Terminée"
+        "watchingPr": "Surveille la PR #{{number}}"
       },
       "menu": {
         "waiting": "En attente…"

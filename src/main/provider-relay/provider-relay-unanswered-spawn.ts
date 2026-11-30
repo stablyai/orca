@@ -19,9 +19,7 @@ const closing = new Set<string>()
  * Why its own request: a shared listing can be one taken before the spawn.
  */
 async function settle(channel: ProviderRelayChannel | null, chatKey: string): Promise<never> {
-  const listed = channel
-    ? await channel.list(undefined, { chatKeys: [chatKey] }).catch(() => null)
-    : null
+  const listed = channel ? await channel.listChats([chatKey]).catch(() => null) : null
   const orphan = listed?.relays.find(
     (info) => info.chatKey === chatKey && !info.attached && info.exit === null
   )

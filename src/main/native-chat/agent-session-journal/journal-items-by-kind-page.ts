@@ -2,6 +2,8 @@ import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { measureJournalStoredRow } from './journal-stored-output-rows'
+import { journalItemOutputPreview } from './journal-stored-output'
+import { hydrateJournalTextTail } from './journal-text-tail'
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
 
 /**
@@ -42,6 +44,10 @@ export function budgetItemsByKindPage(
   return { items, nextOrdinal }
 }
 
+const PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json', {
+  shortenColumn: 'payload_json'
+})
+
 /** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
  *  running, walking the unsettled-row index rather than every row of the kind. */
 export function itemsByKindHeadersSql(running: boolean): string {
@@ -57,8 +63,11 @@ export function itemsByKindHeadersSql(running: boolean): string {
 }
 
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
-export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${boundedStoredJsonSql('payload_json', 'payload_json', { shortenColumn: 'payload_json' })},
-  ordinal,output_blob FROM journal_items
+export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob FROM journal_items
+  WHERE session_id=? AND epoch=? AND item_id=?`
+
+// A preview page never reads a blob: compressed outputs stay as their previews.
+const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 /** Each chosen item's row, in order, read only as the page budget asks for it. */
@@ -74,22 +83,28 @@ export function* itemsByKindPayloads(
   }
 }
 
-/** One budgeted page of the chosen items, stored outputs restored and counted at full size. */
+/** One budgeted page of the chosen items, stored outputs restored and counted at full size, or as previews. */
 export function readItemsByKindPage(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
   chosen: readonly SqliteRow[],
-  nextOrdinal: number | null
+  nextOrdinal: number | null,
+  previews = false
 ): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
-  const payload = db.prepare(ITEMS_BY_KIND_PAYLOAD_SQL)
+  const payload = db.prepare(previews ? ITEMS_BY_KIND_PREVIEW_SQL : ITEMS_BY_KIND_PAYLOAD_SQL)
   return budgetItemsByKindPage(
     itemsByKindPayloads(chosen, (itemId) => payload.get(...prefix, itemId)),
     nextOrdinal,
     undefined,
-    (row) =>
-      measureJournalStoredRow(db, prefix, {
-        payload_json: boundedStoredJson(row, 'payload_json'),
-        output_blob: row.output_blob
-      })
+    (row) => {
+      const json = String(boundedStoredJson(row, 'payload_json'))
+      return previews
+        ? {
+            bytes: json.length,
+            item: () =>
+              journalItemOutputPreview(hydrateJournalTextTail(db, prefix, JSON.parse(json)))
+          }
+        : measureJournalStoredRow(db, prefix, { payload_json: json, output_blob: row.output_blob })
+    }
   )
 }

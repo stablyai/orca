@@ -22,7 +22,7 @@ async function listChatRelays(
   const found: ProviderRelayInfo[] = []
   for (let at = 0; at < chatKeys.length; at += MAX_LISTED_CHAT_KEYS) {
     const batch = chatKeys.slice(at, at + MAX_LISTED_CHAT_KEYS)
-    const listed = await channel.list(undefined, { chatKeys: batch }).catch(() => null)
+    const listed = await channel.listChats(batch).catch(() => null)
     if (!listed) {
       return null
     }

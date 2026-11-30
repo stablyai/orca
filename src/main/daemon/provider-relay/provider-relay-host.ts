@@ -263,10 +263,11 @@ export class ProviderRelayHost {
     await this.requireRelay(relayId).detach(clientId, readProviderRelayDetachPolicy(policy))
   }
 
-  /** `chatKeys`: only those chats' relays (an app from before the filter sends none). */
-  list(chatKeys?: unknown): ProviderRelayListResult {
+  /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows;
+   *  else `chatKeys`: only those chats' relays (an app from before either filter sends none). */
+  list(named?: readonly string[], chatKeys?: unknown): ProviderRelayListResult {
     return {
-      relays: (this.byChat.pick(chatKeys) ?? [...this.relays.values()]).map((relay) =>
+      relays: this.byChat.listed(this.relays, named, chatKeys).map((relay) =>
         // Its tools answer only through this start's front, which an older app can't serve.
         this.toolRelayFront?.kept.holds(relay.relayId)
           ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
