@@ -47,9 +47,10 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const now = useNow(60_000)
   const groups = useMemo(() => groupPRComments(details?.comments ?? []), [details])
   const unresolved = groups.filter(isUnresolvedThread)
-  const [filter, setFilter] = useState<CommentsFilter>(() =>
+  const [defaultFilter] = useState<CommentsFilter>(() =>
     unresolved.length > 0 ? 'unresolved' : 'all'
   )
+  const [filter, setFilter] = useState<CommentsFilter>(defaultFilter)
   const [hideBots, setHideBots] = useState(false)
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const filterRef = useRef<HostInstance>(null)
@@ -171,7 +172,8 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
         <NavBarButton
           ref={filterRef}
           icon={ListFilter}
-          active={hideBots}
+          // Lit whenever the list shows less or other than it opened with.
+          active={hideBots || filter !== defaultFilter}
           onPress={() => setFilterMenuOpen(true)}
           accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
         />
@@ -227,6 +229,14 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
               ? t('pullRequest.screens.noUnresolved', 'No unresolved threads.')
               : t('pullRequest.commentsSection.noComments', 'No comments yet.')
           }
+          action={
+            filter === 'unresolved' && groups.length > 0
+              ? {
+                  label: t('pullRequest.screens.showAll', 'Show all'),
+                  onPress: () => pickFilter('all')
+                }
+              : null
+          }
         />
       ) : (
         <ScrollView
@@ -265,6 +275,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 success={askNotice.success}
                 error={askNotice.error}
                 warning={askNotice.warning}
+                hostUpdate={askNotice.hostUpdate}
                 undeliveredPrompt={askNotice.undeliveredPrompt}
                 opens={askNotice.opens}
                 errorStyle={canAsk ? styles.error : styles.footnote}

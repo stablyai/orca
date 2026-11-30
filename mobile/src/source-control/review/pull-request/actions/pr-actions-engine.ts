@@ -168,9 +168,7 @@ export class PrActionsEngine {
     outcome: GitHubPrMutationOutcome,
     handlers: { onSuccess: () => void; onRevert: () => void }
   ): void {
-    if (!outcome.ok) {
-      haptics.triggerError()
-    }
+    // A PR switched away from says nothing, the buzz included.
     if (this.identity !== identity) {
       return
     }
@@ -178,6 +176,7 @@ export class PrActionsEngine {
       handlers.onSuccess()
       return
     }
+    haptics.triggerError()
     // Both failures revert optimism; permanent failures stay blocked without encouraging retry.
     handlers.onRevert()
     if (classifyPrSidebarFailure(outcome.error) === 'blocked') {
@@ -198,8 +197,8 @@ export class PrActionsEngine {
       this.settle(identity, outcome, { onSuccess: haptics.triggerSuccess, onRevert: () => {} })
       return outcome.ok
     } catch (err) {
-      haptics.triggerError()
       if (this.identity === identity) {
+        haptics.triggerError()
         this.setError(err instanceof Error ? err.message : mergeFailureMessage())
       }
       return false
