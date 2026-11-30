@@ -15,7 +15,7 @@ enum WatchScreen: String {
 
 struct WatchLaunch: Equatable {
   var screen: WatchScreen = .sessions
-  var reachable = true
+  var phoneIssue: WatchPhoneIssue?
   var outcome: String?
   var phase: String?
   var useMock = false
@@ -34,11 +34,9 @@ struct WatchLaunch: Equatable {
           launch.screenshot = true
         }
         index += 2
-      case "-OrcaWatchReachable":
-        if let next {
-          launch.reachable = next == "true"
-          launch.screenshot = true
-        }
+      case "-OrcaWatchPhoneIssue":
+        launch.phoneIssue = next.flatMap(WatchPhoneIssue.init(rawValue:))
+        launch.screenshot = true
         index += 2
       case "-OrcaWatchOutcome":
         if next == "sent" {

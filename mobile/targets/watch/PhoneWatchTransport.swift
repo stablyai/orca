@@ -3,7 +3,7 @@ import WatchConnectivity
 
 final class PhoneWatchTransport: NSObject, WCSessionDelegate {
   var onSnapshot: (@MainActor (WatchSnapshot) -> Void)?
-  var onReachable: (@MainActor (Bool) -> Void)?
+  var onSetupIssue: (@MainActor (WatchPhoneIssue?) -> Void)?
 
   func activate() {
     guard WCSession.isSupported() else {
@@ -17,7 +17,7 @@ final class PhoneWatchTransport: NSObject, WCSessionDelegate {
   func send(_ command: WatchCommand) async -> WatchReply {
     let payload = command.plist()
     let commandId = command.id
-    let mutates = command.type == "send" || command.type == "respond"
+    let mutates = ["send", "respond", "stop", "continue"].contains(command.type)
     let unconfirmed = WatchReply(v: 1, id: commandId, ok: false, reason: "unknown")
     return await withCheckedContinuation { continuation in
       let gate = ResumeOnce()
@@ -28,13 +28,16 @@ final class PhoneWatchTransport: NSObject, WCSessionDelegate {
         finish(WatchTransportFailure.reply(id: commandId))
         return
       }
-      // Allow the phone's 24-second deadline to settle before falling back locally.
-      if mutates {
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 28) {
-          finish(unconfirmed)
-        }
+      let session = WCSession.default
+      if session.activationState == .activated && !session.isCompanionAppInstalled {
+        finish(WatchTransportFailure.reply(id: commandId, issue: .appMissing))
+        return
       }
-      WCSession.default.sendMessage(payload, replyHandler: { message in
+      // Allow the phone's 24-second deadline to settle before falling back locally.
+      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + (mutates ? 28 : 12)) {
+        finish(WatchTransportFailure.reply(id: commandId, issue: .timedOut))
+      }
+      session.sendMessage(payload, replyHandler: { message in
         guard let reply = WatchReply.decode(message: message), reply.id == commandId else {
           finish(mutates ? unconfirmed : WatchReply(v: 1, id: commandId, ok: false, reason: "invalid"))
           return
@@ -42,9 +45,16 @@ final class PhoneWatchTransport: NSObject, WCSessionDelegate {
         finish(reply)
       }, errorHandler: { error in
         let code = (error as? WCError)?.code
-        let failedBeforeDelivery = code == .notReachable || code == .sessionNotActivated
-          || code == .deviceNotPaired || code == .companionAppNotInstalled
-        finish(mutates && !failedBeforeDelivery ? unconfirmed : WatchTransportFailure.reply(id: commandId))
+        let issue = Self.setupIssue(for: code)
+        if let issue {
+          finish(WatchTransportFailure.reply(id: commandId, issue: issue))
+        } else if code == .messageReplyTimedOut {
+          finish(WatchTransportFailure.reply(id: commandId, issue: .timedOut))
+        } else if mutates && code != .notReachable && code != .sessionNotActivated {
+          finish(unconfirmed)
+        } else {
+          finish(WatchTransportFailure.reply(id: commandId))
+        }
       })
     }
   }
@@ -54,31 +64,41 @@ final class PhoneWatchTransport: NSObject, WCSessionDelegate {
     activationDidCompleteWith activationState: WCSessionActivationState,
     error: Error?
   ) {
-    deliver(context: session.receivedApplicationContext, reachable: session.isReachable)
+    let issue = Self.setupIssue(for: (error as? WCError)?.code)
+    if activationState == .activated {
+      sessionCompanionAppInstalledDidChange(session)
+      deliver(context: session.receivedApplicationContext)
+    } else {
+      report(issue)
+    }
+  }
+
+  func sessionCompanionAppInstalledDidChange(_ session: WCSession) {
+    guard session.activationState == .activated else { return }
+    report(session.isCompanionAppInstalled ? nil : .appMissing)
   }
 
   func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-    deliver(context: applicationContext, reachable: session.isReachable)
+    deliver(context: applicationContext)
   }
 
-  func sessionReachabilityDidChange(_ session: WCSession) {
-    let reachable = session.isReachable
-    let report = onReachable
-    Task { @MainActor in
-      report?(reachable)
+  private static func setupIssue(for code: WCError.Code?) -> WatchPhoneIssue? {
+    switch code {
+    case .deviceNotPaired: .notPaired
+    case .companionAppNotInstalled: .appMissing
+    default: nil
     }
   }
 
-  private func deliver(context: [String: Any], reachable: Bool) {
-    let snapshot = WatchContext.snapshot(from: context)
+  private func report(_ issue: WatchPhoneIssue?) {
+    let callback = onSetupIssue
+    Task { @MainActor in callback?(issue) }
+  }
+
+  private func deliver(context: [String: Any]) {
+    guard let snapshot = WatchContext.snapshot(from: context) else { return }
     let reportSnapshot = onSnapshot
-    let reportReachable = onReachable
-    Task { @MainActor in
-      reportReachable?(reachable)
-      if let snapshot {
-        reportSnapshot?(snapshot)
-      }
-    }
+    Task { @MainActor in reportSnapshot?(snapshot) }
   }
 }
 

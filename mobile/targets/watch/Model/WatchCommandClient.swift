@@ -23,7 +23,7 @@ struct WatchCommandClient {
     var last = WatchReply(v: 1, id: command.id, ok: false, reason: "phone_unavailable")
     for delay in [0, 2.5, 3, 3.5, 4] {
       if delay > 0 {
-        onPhase("Waking iPhone…")
+        onPhase(WatchPhoneIssue.waiting.label)
         await pause(delay)
       }
       last = await send(command)
@@ -32,7 +32,7 @@ struct WatchCommandClient {
         return last
       }
     }
-    onPhase("Open Orca on iPhone")
+    onPhase(nil)
     return last
   }
 }

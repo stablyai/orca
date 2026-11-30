@@ -5,57 +5,41 @@ struct UpdatesView: View {
   @Environment(\.orcaPalette) private var palette
 
   var body: some View {
+    let lists = model.lists
+    let feed = lists.feed
     VStack(spacing: 0) {
-      StatusLine(updated: model.updatedLabel, reachability: model.reachabilityLabel, phase: model.phase)
-        .padding(.horizontal, 8)
-        .padding(.top, 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      if model.feed.isEmpty {
-        Text("No updates")
-          .foregroundStyle(palette.mutedForeground)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      WatchPageHeader(model: model, title: "Updates", symbol: "bell")
+      if feed.isEmpty {
+        WatchEmptyState(title: "No updates", symbol: "bell")
       } else {
-        ScrollView {
-          VStack(alignment: .leading, spacing: 6) {
-            ForEach(model.feed, id: \.id) { item in
-              VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                  Circle()
-                    .fill(color(for: item.kind))
-                    .frame(width: 8, height: 8)
-                  Text(item.title)
-                    .font(.headline)
-                    .foregroundStyle(palette.foreground)
-                    .lineLimit(1)
-                }
-                Text(item.body)
-                  .font(.caption2)
-                  .foregroundStyle(palette.foreground)
-                  .lineLimit(2)
-                Text(WatchAge.relative(from: item.at, now: model.now))
-                  .font(.caption2)
-                  .foregroundStyle(palette.mutedForeground)
-              }
-              .padding(6)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .background(palette.card, in: RoundedRectangle(cornerRadius: 10))
-            }
+        WatchOrderedList(rows: feed, id: \.id) { item in
+          let needsInput = lists.priority(for: item) == .needsInput
+          if let key = item.sessionKey, model.session(key) != nil {
+            NavigationLink(value: key) {
+              row(item, needsInput: needsInput)
+            }.buttonStyle(.plain)
+          } else {
+            NavigationLink {
+              WatchNoticeView(model: model, hostId: item.hostId, title: item.title, detail: item.body)
+            } label: { row(item, needsInput: needsInput) }
+              .buttonStyle(.plain)
           }
-          .padding(.horizontal, 4)
         }
       }
     }
     .background(palette.background)
   }
 
-  private func color(for kind: WatchFeedKind) -> Color {
-    switch kind {
-    case .needsInput:
-      return palette.warning
-    case .finished:
-      return palette.success
-    case .bell, .other:
-      return palette.mutedForeground
+  private func row(_ item: WatchFeedItem, needsInput: Bool) -> some View {
+    WatchRow(symbol: item.kind == .finished ? "checkmark.circle" : "bell",
+             tint: item.kind == .finished ? palette.success : palette.mutedForeground,
+             navigates: true, needsInput: needsInput) {
+      Text(item.title).font(.footnote.weight(.semibold)).lineLimit(2)
+      Text(item.body).font(.caption2).lineLimit(2)
+      Text(WatchAge.relative(from: item.at, now: model.now))
+        .font(.caption2).foregroundStyle(palette.mutedForeground)
     }
+    .privacySensitive()
   }
+
 }

@@ -109,6 +109,66 @@ describe('buildWatchSnapshot', () => {
     ])
   })
 
+  it('orders bots, threads, inbox and updates by current attention before applying row limits', () => {
+    const key = (id: string) => `host-1|chat|${id}`
+    const snapshot = buildWatchSnapshot({
+      now: 100,
+      hosts: [HOST],
+      chats: [
+        chat({ sessionId: 'idle', updatedAt: 90 }),
+        chat({ sessionId: 'working', projectedStatus: 'working', updatedAt: 30 }),
+        chat({ sessionId: 'ask', projectedStatus: 'attention', updatedAt: 20 }),
+        chat({ sessionId: 'permission', updatedAt: 10 })
+      ],
+      terminals: [],
+      prompts: [prompt(key('permission'))],
+      bots: [
+        { hostId: HOST.hostId, botId: 'recent', name: 'Recent', status: 'idle', updatedAt: 90 },
+        {
+          hostId: HOST.hostId,
+          botId: 'active',
+          name: 'Active',
+          status: 'idle',
+          updatedAt: 30,
+          threadKeys: [key('working')]
+        },
+        {
+          hostId: HOST.hostId,
+          botId: 'attention',
+          name: 'Attention',
+          status: 'idle',
+          updatedAt: 20,
+          threadKeys: [key('idle'), key('working'), key('permission'), key('ask')]
+        }
+      ],
+      needsYou: [{ hostId: HOST.hostId, key: 'item:ask', title: 'Choose', updatedAt: 60 }],
+      feed: [
+        ...Array.from({ length: 20 }, (_, index) => feed(`recent-${index}`, index + 70)),
+        { ...feed('active', 30), sessionKey: key('working') },
+        { ...feed('ask', 20), sessionKey: key('ask') },
+        { ...feed('permission', 10), sessionKey: key('permission') },
+        { ...feed('resolved', 69), sessionKey: key('idle'), kind: 'needs-input' }
+      ]
+    })
+
+    expect(snapshot.bots?.map(({ botId }) => botId)).toEqual(['attention', 'active', 'recent'])
+    expect(snapshot.bots?.[0]?.threadKeys).toEqual(
+      ['ask', 'permission', 'working', 'idle'].map(key)
+    )
+    expect(snapshot.needsYou?.map(({ key }) => key)).toEqual([
+      'item:ask',
+      'prompt:prompt-1',
+      'session:host-1|chat|ask'
+    ])
+    expect(snapshot.feed.slice(0, 4).map(({ id }) => id)).toEqual([
+      'ask',
+      'permission',
+      'active',
+      'recent-19'
+    ])
+    expect(snapshot.feed).toHaveLength(20)
+  })
+
   it('trims latest lines and keeps the 20 newest feed items', () => {
     const snapshot = buildWatchSnapshot({
       now: 100,
@@ -272,7 +332,6 @@ describe('buildWatchSnapshot', () => {
     expect(snapshot.prompts[0]?.options[0]?.label).toHaveLength(19_800)
     expect(snapshot.bots).toEqual([])
     expect(snapshot.usage).toEqual([])
-    expect(snapshot.needsYou?.[0]?.promptId).toBe('prompt-1')
     expect(JSON.stringify(snapshot)).not.toContain('\\ud83d')
   })
 })

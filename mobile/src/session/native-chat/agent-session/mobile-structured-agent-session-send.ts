@@ -37,6 +37,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   deadline?: number
   clientMessageId: string
   onError: MobileNativeChatSendErrorReporter
+  onStaleTarget?: () => void
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
 }): Promise<MobileNativeChatSendOutcome> {
   const timeoutMs = timeoutForDeadline(input.deadline)
@@ -71,6 +72,9 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     clientOperationId: input.clientMessageId,
     timeoutMs
   })
+  if (result.status === 'refused' && result.code === 'agent_session_checkpoint_stale') {
+    input.onStaleTarget?.()
+  }
   const outcome = mobileStructuredSendDelivery(result)
   if (outcome.error !== null) {
     input.onError(outcome.error)

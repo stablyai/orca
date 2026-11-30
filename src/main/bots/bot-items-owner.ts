@@ -53,7 +53,7 @@ export class BotItemsOwner extends BotItemsWrites {
     images: readonly BotItemCommentImage[] = [],
     now = Date.now(),
     requestId?: string,
-    /** The question event a quick reply answers: refused once the agent is asking another. */
+    /** The question event a quick reply answers: it must still be open. */
     questionEventId?: number,
     /** A comment of its own: it answers no question, so a Needs you item keeps waiting on it. */
     plain = false,
@@ -80,14 +80,15 @@ export class BotItemsOwner extends BotItemsWrites {
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
       const asking = question !== null || waitingAsk !== null
       if (
-        asking &&
         questionEventId !== undefined &&
         question?.id !== questionEventId &&
         waitingAsk !== questionEventId
       ) {
         throw new BotItemError(
           'item_changed',
-          `Item ${item.number} has a new question. Read it, then reply.`
+          asking
+            ? `Item ${item.number} has a new question. Read it, then reply.`
+            : `Item ${item.number} no longer has an open question.`
         )
       }
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick

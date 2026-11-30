@@ -54,7 +54,5 @@ export function buildWatchNeeds(
       add(row)
     }
   }
-  return [...rows.values()].sort(
-    (a, b) => Number(!!b.promptId) - Number(!!a.promptId) || b.updatedAt - a.updatedAt
-  )
+  return [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt)
 }

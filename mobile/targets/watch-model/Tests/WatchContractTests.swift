@@ -79,7 +79,18 @@ final class WatchContractTests: XCTestCase {
     XCTAssertEqual(glance["v"] as? Int, 1)
     XCTAssertEqual(glance["generatedAt"] as? Int64, 1762272010000)
     XCTAssertEqual(glance["needsYouCount"] as? Int, 1)
+    XCTAssertEqual(glance["firstActivity"] as? [String: String],
+                   ["title": "Choose a release date", "status": "needs-input"])
     XCTAssertEqual((glance["usage"] as? [[String: Any]])?.first?["usedPercent"] as? Double, 0.5)
+    var changed = activity
+    changed.needsYou?[0].title = "Choose a rollout time"
+    XCTAssertEqual(cache.write(changed), ["OrcaNeedsInput"])
+    changed.needsYou = []
+    changed.sessions = snapshot.sessions.filter { $0.status != .needsInput }
+    XCTAssertEqual(cache.write(changed), ["OrcaNeedsInput"])
+    let fallbackData = try XCTUnwrap(defaults.data(forKey: "orcaWatchGlanceV1"))
+    let fallback = try XCTUnwrap(JSONSerialization.jsonObject(with: fallbackData) as? [String: Any])
+    XCTAssertEqual((fallback["firstActivity"] as? [String: String])?["status"], "working")
   }
 
   func testContextSnapshotAndTransportFailure() throws {
@@ -94,6 +105,6 @@ final class WatchContractTests: XCTestCase {
     let failure = WatchTransportFailure.reply(id: "cmd-1")
     XCTAssertEqual(failure.reason, "phone_unavailable")
     XCTAssertEqual(failure.ok, false)
-    XCTAssertEqual(WatchOutcomeCopy.text(for: failure), "Open Orca on iPhone")
+    XCTAssertEqual(WatchOutcomeCopy.text(for: failure), "Waiting for iPhone…")
   }
 }

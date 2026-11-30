@@ -22,13 +22,13 @@ final class WatchLaunchTests: XCTestCase {
     let launch = WatchLaunch.parse([
       "OrcaWatch",
       "-OrcaWatchScreen", "sessions",
-      "-OrcaWatchReachable", "false",
+      "-OrcaWatchPhoneIssue", "phone_app_missing",
       "-OrcaWatchOutcome", "stale",
       "-OrcaWatchPhase", "waking"
     ])
     XCTAssertEqual(launch.screenshot, true)
     XCTAssertEqual(launch.screen, .sessions)
-    XCTAssertEqual(launch.reachable, false)
+    XCTAssertEqual(launch.phoneIssue, .appMissing)
     XCTAssertEqual(launch.useMock, false)
     XCTAssertEqual(watchUsesPhoneTransport(launch, release: false), true)
   }

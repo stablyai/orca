@@ -20,12 +20,12 @@ final class WatchCommandClientTests: XCTestCase {
     XCTAssertEqual(transport.sent.map(\.id), ["cmd-1", "cmd-1", "cmd-1"])
     XCTAssertEqual(transport.sent.map(\.type), ["refresh", "refresh", "refresh"])
     XCTAssertEqual(pauses, [2.5, 3])
-    XCTAssertEqual(phases, ["Waking iPhone…", "Waking iPhone…", nil])
+    XCTAssertEqual(phases, ["Waiting for iPhone…", "Waiting for iPhone…", nil])
     XCTAssertEqual(reply.ok, true)
     XCTAssertEqual(reply.id, "cmd-1")
   }
 
-  func testShowsOpenOrcaAfterTheWakeWindow() async {
+  func testStopsRetryingAfterTheWakeWindow() async {
     let unavailable = WatchReply(v: 1, id: "cmd-1", ok: false, reason: "phone_unavailable")
     let transport = MockWatchTransport(replies: Array(repeating: unavailable, count: 5))
     var phases: [String?] = []
@@ -40,7 +40,7 @@ final class WatchCommandClientTests: XCTestCase {
     XCTAssertEqual(transport.sent.map(\.id), ["cmd-1", "cmd-1", "cmd-1", "cmd-1", "cmd-1"])
     XCTAssertEqual(transport.sent.map(\.optionId), ["deny", "deny", "deny", "deny", "deny"])
     XCTAssertEqual(pauses, [2.5, 3, 3.5, 4])
-    XCTAssertEqual(phases, ["Waking iPhone…", "Waking iPhone…", "Waking iPhone…", "Waking iPhone…", "Open Orca on iPhone"])
+    XCTAssertEqual(phases, ["Waiting for iPhone…", "Waiting for iPhone…", "Waiting for iPhone…", "Waiting for iPhone…", nil])
     XCTAssertEqual(reply.ok, false)
     XCTAssertEqual(reply.reason, "phone_unavailable")
   }

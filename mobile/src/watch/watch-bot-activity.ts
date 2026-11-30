@@ -1,3 +1,4 @@
+import { watchBotChatId } from './watch-chat-address'
 import { botHasConnector } from '../../../src/shared/bot-types'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
@@ -21,15 +22,61 @@ import {
 } from '../session/native-chat/input/prompts/use-mobile-paired-server-asks'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { WatchBot, WatchNeed } from './watch-contract'
-import { watchSessionKey } from './watch-snapshot'
+import { watchSessionKey, type WatchSnapshotChat, type WatchSnapshotItem } from './watch-snapshot'
+import { compareWatchSessions } from './watch-snapshot-order'
+import { watchItemSuggestedAsk } from './watch-item-suggestions'
 
-type Activity = { bots: WatchBot[]; needsYou: WatchNeed[] }
+type Activity = {
+  bots: WatchBot[]
+  needsYou: WatchNeed[]
+  chats: WatchSnapshotChat[]
+  items: WatchSnapshotItem[]
+}
 
-function chatSessionKey(hostId: string, chat: BotChatTreeChat): string | undefined {
+function chatSessionKey(hostId: string, botId: string, chat: BotChatTreeChat): string | undefined {
   if (!chat.run) {
-    return watchSessionKey(hostId, 'chat', chat.liveSessionId ?? chat.chatId)
+    return watchSessionKey(hostId, 'chat', watchBotChatId(botChatAddress(botId, chat)))
   }
   return chat.run.paneKey ? watchSessionKey(hostId, 'term', chat.run.paneKey) : undefined
+}
+
+function botChatAddress(botId: string, chat: BotChatTreeChat) {
+  return { botId, chatId: chat.origin === 'home' ? null : chat.chatId }
+}
+
+export async function readWatchBotChat(
+  client: RpcClient,
+  address: { botId: string; chatId: string | null },
+  timeoutMs: number
+): Promise<{ kind: 'live'; sessionId: string } | { kind: 'missing' | 'unavailable' }> {
+  try {
+    const response = await botChatTreeRead.request(
+      client,
+      { botId: address.botId },
+      {
+        timeoutMs,
+        budgetSpansConnect: true
+      }
+    )
+    if (!response.ok && response.error.message === 'bot_not_found') {
+      return { kind: 'missing' }
+    }
+    const tree = readHostMethodReply(response, botChatTreeRead.interpret)
+    if (tree.kind !== 'answered') {
+      return { kind: 'unavailable' }
+    }
+    const chat = tree.value.chats.find(
+      (row) =>
+        !row.closed &&
+        !row.run &&
+        (address.chatId === null ? row.origin === 'home' : row.chatId === address.chatId)
+    )
+    return chat
+      ? { kind: 'live', sessionId: chat.liveSessionId ?? chat.chatId }
+      : { kind: 'missing' }
+  } catch {
+    return { kind: 'unavailable' }
+  }
 }
 
 async function readBotActivity(
@@ -40,7 +87,12 @@ async function readBotActivity(
   pairedAsks: readonly PairedServerAskCard[],
   connectorSignIn: boolean,
   now: number
-): Promise<{ bot: WatchBot; needsYou: WatchNeed[] }> {
+): Promise<{
+  bot: WatchBot
+  needsYou: WatchNeed[]
+  chats: WatchSnapshotChat[]
+  items: WatchSnapshotItem[]
+}> {
   const [tree, read] = await Promise.all([
     botChatTreeRead.request(client, { botId: bot.id }).then(
       (reply) => readHostMethodReply(reply, botChatTreeRead.interpret),
@@ -53,6 +105,9 @@ async function readBotActivity(
   const byDispatch = botItemsByDispatch(items)
   const matchedItems = new Set<string>()
   const needsYou: WatchNeed[] = []
+  const threadKeys: string[] = []
+  const watchChats: WatchSnapshotChat[] = []
+  const watchItems: WatchSnapshotItem[] = []
   const add = (key: string, title: string, updatedAt: number, sessionKey?: string) =>
     needsYou.push({
       hostId,
@@ -69,13 +124,32 @@ async function readBotActivity(
     if (chat.closed) {
       continue
     }
+    const sessionKey = chatSessionKey(hostId, bot.id, chat)
+    if (sessionKey) {
+      threadKeys.push(sessionKey)
+      if (!chat.run) {
+        watchChats.push({
+          hostId,
+          sessionId: chat.liveSessionId ?? chat.chatId,
+          botChat: botChatAddress(bot.id, chat),
+          workspaceId: bot.folderWorkspaceId,
+          workspaceName: bot.name,
+          agent: bot.agent,
+          conversationName: chat.title,
+          lastAssistantMessage: chat.preview,
+          projectedStatus:
+            chat.live === 'replying' ? 'working' : chat.live === 'needs-you' ? 'attention' : 'idle',
+          updatedAt: chat.lastActiveAt
+        })
+      }
+    }
     working ||= chat.live === 'replying'
     if (chat.live === 'needs-you' && !(chat.origin === 'home' && pairedAsks.length > 0)) {
       add(
         `chat:${JSON.stringify([bot.id, chat.chatId])}`,
         chat.title,
         chat.lastActiveAt,
-        chatSessionKey(hostId, chat)
+        sessionKey
       )
     }
     for (const worker of chat.running) {
@@ -88,23 +162,56 @@ async function readBotActivity(
         matchedItems.add(item.uid)
       }
       // A server's pane key names a terminal on that server, never on the host that listed it.
-      const sessionKey =
-        worker.paneKey && worker.host !== 'remote' && !worker.hostId
-          ? watchSessionKey(hostId, 'term', worker.paneKey)
-          : undefined
+      const workerKey =
+        item?.status === 'needs_you'
+          ? watchSessionKey(hostId, 'item', item.uid)
+          : worker.paneKey && worker.host !== 'remote' && !worker.hostId
+            ? watchSessionKey(hostId, 'term', worker.paneKey)
+            : item
+              ? watchSessionKey(hostId, 'item', item.uid)
+              : undefined
       add(
         `worker:${worker.dispatchId ?? worker.key}`,
         item?.title ?? worker.title,
         item?.lastActivityAt ?? worker.startedAt,
-        sessionKey
+        workerKey
       )
     }
   }
   const staleDays = botItemStaleDays(bot.itemsStale)
-  for (const item of items) {
-    if (!matchedItems.has(item.uid) && botItemGroupOf(item, staleDays, now) === 'needs_you') {
-      add(`item:${item.uid}`, item.title, item.lastActivityAt)
+  const orderedItems = items
+    .map((item) => {
+      const group = botItemGroupOf(item, staleDays, now)
+      const status =
+        group === 'needs_you' ? 'needs-input' : group === 'working' ? 'working' : 'idle'
+      return { item, status, updatedAt: item.lastActivityAt } as const
+    })
+    .sort(compareWatchSessions)
+  for (const { item, status, updatedAt } of orderedItems.slice(0, 12)) {
+    const key = watchSessionKey(hostId, 'item', item.uid)
+    const needs = status === 'needs-input'
+    const suggestedAsk = needs
+      ? (watchItemSuggestedAsk(item) ??
+        (item.question || item.waitingAsk
+          ? { id: item.waitingAsk ?? item.question?.eventId ?? key, groups: [] }
+          : null))
+      : null
+    if (needs && !matchedItems.has(item.uid)) {
+      add(`item:${item.uid}`, item.title, item.lastActivityAt, key)
     }
+    watchItems.push({
+      key,
+      hostId,
+      title: item.title,
+      workspace: bot.name,
+      workspaceId: bot.folderWorkspaceId,
+      agent: bot.name,
+      status,
+      updatedAt,
+      canSend: true,
+      ...(suggestedAsk ? { suggestedAsk } : {})
+    })
+    threadKeys.push(key)
   }
   for (const request of access) {
     add(
@@ -136,9 +243,12 @@ async function readBotActivity(
       name: bot.name.trim() || bot.folder || bot.id,
       status:
         needsYou.length > 0 ? 'needs-you' : bot.paused ? 'paused' : working ? 'working' : 'idle',
-      updatedAt: Math.trunc(Math.max(0, lastActivityAt))
+      updatedAt: Math.trunc(Math.max(0, lastActivityAt)),
+      threadKeys: [...new Set(threadKeys)]
     },
-    needsYou
+    needsYou,
+    chats: watchChats,
+    items: watchItems
   }
 }
 
@@ -152,7 +262,7 @@ export async function readWatchBotActivity(
   if (!current() || listing.kind === 'unreadable') {
     return null
   }
-  const activity: Activity = { bots: [], needsYou: [] }
+  const activity: Activity = { bots: [], needsYou: [], chats: [], items: [] }
   if (listing.kind !== 'bots' || listing.bots.length === 0) {
     return activity
   }
@@ -178,6 +288,8 @@ export async function readWatchBotActivity(
     for (const row of batch) {
       activity.bots.push(row.bot)
       activity.needsYou.push(...row.needsYou)
+      activity.chats.push(...row.chats)
+      activity.items.push(...row.items)
     }
   }
   return current() ? activity : null

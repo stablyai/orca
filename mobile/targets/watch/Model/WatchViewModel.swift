@@ -24,10 +24,36 @@ enum WatchAge {
   }
 }
 
-enum WatchReachabilityCopy {
-  /// Connected is the normal case, so the status line stays quiet until the phone is unreachable.
-  static func label(reachable: Bool) -> String? {
-    reachable ? nil : "iPhone not reachable"
+enum WatchPhoneIssue: String {
+  case waiting = "phone_unavailable"
+  case timedOut = "phone_timeout"
+  case notPaired = "phone_not_paired"
+  case appMissing = "phone_app_missing"
+
+  var label: String {
+    switch self {
+    case .waiting, .timedOut: "Waiting for iPhone…"
+    case .notPaired: "Pair this watch with an iPhone"
+    case .appMissing: "Install Orca on iPhone"
+    }
+  }
+}
+
+struct WatchPhoneStatus {
+  private(set) var setupIssue: WatchPhoneIssue?
+  private(set) var requestIssue: WatchPhoneIssue?
+
+  var label: String? { (setupIssue ?? requestIssue)?.label }
+
+  mutating func recordSetup(_ issue: WatchPhoneIssue?) {
+    setupIssue = issue
+    if issue == nil && (requestIssue == .appMissing || requestIssue == .notPaired) {
+      requestIssue = nil
+    }
+  }
+
+  mutating func record(_ reply: WatchReply) {
+    requestIssue = reply.ok ? nil : reply.reason.flatMap(WatchPhoneIssue.init(rawValue:))
   }
 }
 
@@ -36,11 +62,14 @@ enum WatchOutcomeCopy {
     if reply.ok {
       return "Sent ✓"
     }
-    if reply.reason == "unknown" {
+    if reply.reason == "unknown" || reply.reason == WatchPhoneIssue.timedOut.rawValue {
       return "Delivery unconfirmed. Check the chat before sending again."
     }
     if let detail = reply.detail, !detail.isEmpty {
       return detail
+    }
+    if let reason = reply.reason, let issue = WatchPhoneIssue(rawValue: reason) {
+      return issue.label
     }
     switch reply.reason {
     case "stale":
@@ -51,8 +80,6 @@ enum WatchOutcomeCopy {
       return "Rejected"
     case "unavailable":
       return "Unavailable"
-    case "phone_unavailable":
-      return "Open Orca on iPhone"
     case "invalid":
       return "Invalid"
     default:
@@ -64,7 +91,7 @@ enum WatchOutcomeCopy {
 enum WatchDetailCopy {
   /// The row can leave the snapshot before the reply is readable. Keep the outcome.
   static func missingSession(_ outcome: String?) -> String {
-    outcome ?? "Session ended"
+    outcome ?? "Conversation unavailable"
   }
 }
 
@@ -81,22 +108,107 @@ enum WatchSections {
       return "Idle"
     }
   }
+}
 
-  static func grouped(_ sessions: [WatchSession]) -> [(title: String, sessions: [WatchSession])] {
-    let order: [WatchSessionStatus] = [.needsInput, .working, .done, .idle]
-    return order.compactMap { status in
-      let rows = sessions.filter { $0.status == status }.sorted { $0.updatedAt > $1.updatedAt }
-      if rows.isEmpty {
-        return nil
-      }
-      return (title(status), rows)
+enum WatchPriority: Int {
+  case needsInput, working, other
+
+  init(_ status: String) {
+    switch status {
+    case "needs-input", "needs-you": self = .needsInput
+    case "working": self = .working
+    default: self = .other
     }
+  }
+
+  static func precedes(
+    _ lhs: WatchPriority, at lhsTime: Int64, _ rhs: WatchPriority, at rhsTime: Int64
+  ) -> Bool {
+    lhs == rhs ? lhsTime > rhsTime : lhs.rawValue < rhs.rawValue
   }
 }
 
-enum WatchFeedList {
-  static func newest(_ feed: [WatchFeedItem]) -> [WatchFeedItem] {
-    Array(feed.sorted { $0.at > $1.at }.prefix(20))
+struct WatchLists {
+  private let snapshot: WatchSnapshot?
+  private let priorities: [String: WatchPriority]
+
+  init(_ snapshot: WatchSnapshot?) {
+    self.snapshot = snapshot
+    var priorities: [String: WatchPriority] = [:]
+    for session in snapshot?.sessions ?? [] {
+      priorities[session.key] = session.pendingPromptId == nil ? WatchPriority(session.status.rawValue) : .needsInput
+    }
+    for prompt in snapshot?.prompts ?? [] {
+      priorities[prompt.sessionKey] = .needsInput
+    }
+    for need in snapshot?.needsYou ?? [] {
+      if let key = need.sessionKey { priorities[key] = .needsInput }
+    }
+    self.priorities = priorities
+  }
+
+  var sessions: [WatchSession] {
+    (snapshot?.sessions ?? []).map { session in
+      var row = session
+      if priorities[row.key] == .needsInput { row.status = .needsInput }
+      return row
+    }.sorted {
+      WatchPriority.precedes(WatchPriority($0.status.rawValue), at: $0.updatedAt,
+                             WatchPriority($1.status.rawValue), at: $1.updatedAt)
+    }
+  }
+
+  var needs: [WatchNeed] {
+    guard let snapshot else { return [] }
+    if let needs = snapshot.needsYou {
+      return needs.sorted { $0.updatedAt > $1.updatedAt }
+    }
+    var rows = snapshot.prompts.map { prompt in
+      WatchNeed(hostId: prompt.hostId, key: "prompt:\(prompt.promptId)", title: prompt.title,
+                sessionKey: prompt.sessionKey, promptId: prompt.promptId, updatedAt: prompt.createdAt)
+    }
+    let representedSessions = Set(rows.compactMap(\.sessionKey))
+    for session in sessions where session.status == .needsInput && !representedSessions.contains(session.key) {
+      rows.append(WatchNeed(hostId: session.hostId, key: "session:\(session.key)", title: session.title,
+                            sessionKey: session.key, updatedAt: session.updatedAt))
+    }
+    return rows.sorted { $0.updatedAt > $1.updatedAt }
+  }
+
+  var bots: [WatchBot] {
+    let pendingBots = Set((snapshot?.needsYou ?? []).compactMap { row in
+      row.botId.map { [row.hostId, $0] }
+    })
+    return (snapshot?.bots ?? []).map { bot in
+      var row = bot
+      let childRanks = (bot.threadKeys ?? []).compactMap { priorities[$0] }
+      if row.status == "needs-you" || pendingBots.contains([row.hostId, row.botId]) || childRanks.contains(.needsInput) {
+        row.status = "needs-you"
+      } else if childRanks.contains(.working) {
+        row.status = "working"
+      }
+      return row
+    }.sorted {
+      WatchPriority.precedes(WatchPriority($0.status), at: $0.updatedAt,
+                             WatchPriority($1.status), at: $1.updatedAt)
+    }
+  }
+
+  func threads(for bot: WatchBot) -> [WatchSession] {
+    let keys = Set(bot.threadKeys ?? needs.compactMap {
+      $0.hostId == bot.hostId && $0.botId == bot.botId ? $0.sessionKey : nil
+    })
+    return sessions.filter { keys.contains($0.key) }
+  }
+
+  func priority(for item: WatchFeedItem) -> WatchPriority {
+    item.sessionKey.flatMap { priorities[$0] } ?? WatchPriority(item.kind.rawValue)
+  }
+
+  var feed: [WatchFeedItem] {
+    Array((snapshot?.feed ?? []).sorted {
+      WatchPriority.precedes(priority(for: $0), at: $0.at, priority(for: $1), at: $1.at)
+    }.prefix(20))
   }
 }
 
@@ -138,6 +250,7 @@ enum WatchActions {
     }
     var next = snapshot
     next.prompts.removeAll { $0.hostId == hostId && $0.promptId == promptId }
+    next.needsYou?.removeAll { $0.hostId == hostId && $0.promptId == promptId }
     next.sessions = next.sessions.map { session in
       guard session.hostId == hostId && session.pendingPromptId == promptId else {
         return session
