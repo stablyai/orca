@@ -37,12 +37,21 @@ export function botRequestNotStartedText(
     : `${couldnt} Orca hands it over on that chat's next turn that starts, so don't send it again. To prompt one, send a short status follow-up to that chat.`
 }
 
-/** A failure's words are written for the chat's owner, and many end by telling them to send or try
- *  again. Quoted to a sender told not to send it again, those sentences contradict the notice, so
- *  only the sentences that say what went wrong are kept. */
+/** A failure's words are written for the chat's owner, and many end by telling them to send, try
+ *  or run it again. Quoted to a sender told not to send it again, that advice contradicts the
+ *  notice, so those sentences are dropped and the ones saying what went wrong are kept. */
 function withoutResendAdvice(reason: string): string {
   return reason
     .split(/(?<=[.!?])\s+/)
-    .filter((sentence) => !/\b(again|once more|resend)\b/i.test(sentence))
+    .filter((sentence) => !isResendAdvice(sentence))
     .join(' ')
+}
+
+/** Quoted words (a command, its output) and paths describe the failure, never advise: they are
+ *  read past, so a program named `again` doesn't hide why it failed. */
+const QUOTED_OR_PATH = /`[^`]*`|"[^"]*"|“[^”]*”|(?<!\w)'[^']*'(?!\w)|\S*[/\\]\S*/g
+const SEND_AGAIN = /\b(send|try|run)\b.*\b(again|once more)\b/i
+
+function isResendAdvice(sentence: string): boolean {
+  return SEND_AGAIN.test(sentence.replace(QUOTED_OR_PATH, ''))
 }

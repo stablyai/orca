@@ -88,7 +88,7 @@ it('the not-started notice names its request and never says it ended', () => {
 
 // The reason is the chat owner's failure words; quoted to a sender told not to send it again, it
 // must not tell them to send or try again.
-const RESEND_ADVICE = /\bagain\b|\bonce more\b|\bresend\b|\bsend (your|it)\b|\btry\b/i
+const RESEND_ADVICE = /\b(send|try|run)\b[^.]*\b(again|once more)\b|\bsend (your|it)\b/i
 
 /** The reason a not-started notice quotes, or '' when it quotes none. */
 function quotedReason(reason: string): string {
@@ -137,4 +137,12 @@ it('quotes no failure sentence Orca writes with its advice to send or try again'
     'The agent is not signed in.'
   )
   expect(quotedReason('Send your message to try again.')).toBe('')
+})
+
+it('keeps a failure whose command, path or output only mentions again', () => {
+  const ran = "Claude couldn't start: '/opt/run-again/claude' exited with \"try again later\"."
+  const path = "Claude's Command /Users/me/send/again/claude isn't a program Orca can find."
+  for (const failure of [ran, path]) {
+    expect(quotedReason(`${failure} Send your message to try again.`)).toBe(failure)
+  }
 })
