@@ -104,7 +104,7 @@ export type NativeChatComposerProps = {
   notices?: readonly NativeChatComposerNotice[]
   /** The conversation Up/Down recalls prompts from. */
   recallSource?: NativeChatRecallSource
-  /** What a send reaches beyond the pane: the terminal agent's session, or a group room's revision. A change ends an automatic send. */
+  /** What a send reaches beyond the pane: the terminal agent's session, or a group room's audience. A change ends an automatic send. */
   conversationId?: string | null
 }
 

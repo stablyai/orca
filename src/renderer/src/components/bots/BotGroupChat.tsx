@@ -374,7 +374,7 @@ export function BotGroupChat({
           canSend={Boolean(group)}
           onStop={() => stop()}
           notices={error ? [{ key: 'bot-group-error', kind: 'error', text: error }] : []}
-          conversationId={group ? botGroupSendTarget(group.id, threadId, group.revision) : null}
+          conversationId={group ? botGroupSendTarget(group.id, threadId, group, bots) : null}
         />
       </NativeChatSurface>
     </NativeChatPaneFileDropSurface>
