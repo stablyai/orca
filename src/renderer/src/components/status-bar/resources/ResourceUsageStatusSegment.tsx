@@ -1,7 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Badge } from '@/components/ui/badge'
 import { Activity, Terminal } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel } from './pty/ResourcePtyPanel'
 import React from 'react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
@@ -11,9 +10,8 @@ import { useResourceUsageStatusController } from './use-resource-usage-status-co
 import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
 import {
   renderDaemonUnreachableBanner,
-  renderResourceUsagePopoverHeader,
-  renderResourceUsageSummary,
-  renderSessionsOnlyErrorBanner
+  renderResourceUsagePopoverHeaderActions,
+  renderResourceUsageSummary
 } from './popover/resource-usage-popover-summary'
 import {
   renderResourceUsagePopoverBody,
@@ -24,6 +22,7 @@ import { WorkspaceSpaceCompactPanel } from '../workspace-storage/WorkspaceSpaceC
 
 export function ResourceUsageStatusSegment(): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const controller = useResourceUsageStatusController()
   const {
     open,
@@ -55,7 +54,6 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
     sessionsOnlyError,
     resourceManagerTooltipLines,
     resourceManagerAriaLabel,
-    appMemoryLabel,
     toggleRepo,
     toggleWorktree,
     navigateToWorktree,
@@ -90,8 +88,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
           commitToneClass,
           triggerSessionCount,
           orphanCount,
-          resourceManagerTooltipLines,
-          appMemoryLabel
+          resourceManagerTooltipLines
         },
         t
       )}
@@ -116,111 +113,126 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
           }
         }}
       >
-        {renderResourceUsagePopoverHeader(
-          {
-            daemonActions,
-            onRefresh:
-              controller.selectedTab === 'ptys'
-                ? () => void controller.localPtyInventory.refreshSessions()
-                : controller.refreshResources
-          },
-          t
-        )}
         <Tabs
           value={controller.selectedTab}
           onValueChange={controller.setSelectedTab}
           className="min-h-0 flex-1"
         >
-          <div className="shrink-0 px-3 pt-1 pb-1">
-            <TabsList variant="line" size="sm">
-              <TabsTrigger value="resources">
-                <Activity aria-hidden="true" className="size-3" />
-                {t('resourceManager.resources', 'Resources')}
-              </TabsTrigger>
-              <TabsTrigger value="ptys">
-                <Terminal aria-hidden="true" className="size-3" />
-                {t('resourceManager.ptys', 'PTYs')}
-                {controller.localPtyInventory.observedAt !== null && (
-                  <Badge variant="secondary">
-                    {controller.localPtyInventory.sessionInventory.count}
-                  </Badge>
-                )}
-              </TabsTrigger>
-            </TabsList>
-          </div>
-          <TabsContent
-            value="resources"
-            className="flex min-h-0 flex-col data-[state=inactive]:hidden"
-          >
-            {controller.actionError && (
-              <p role="alert" className="px-3 py-2 text-xs text-destructive">
-                {controller.actionError}
-              </p>
-            )}
-            {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-            {!daemonUnreachable && sessionsOnlyError && renderSessionsOnlyErrorBanner(t)}
-            {ownerSplit && (
-              <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
-                {renderResourceUsageSummary(
+          {/* Why: one child, so the header row sits flush on the content; the tabs are the header, with no separate title bar. */}
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex h-10 shrink-0 items-stretch gap-4 border-b border-border px-3">
+              <TabsList variant="line" size="header">
+                <TabsTrigger value="resources">
+                  <Activity aria-hidden="true" className="size-3" />
+                  {t('resourceManager.resources', 'Resources')}
+                </TabsTrigger>
+                <TabsTrigger value="ptys">
+                  <Terminal aria-hidden="true" className="size-3" />
+                  {t('resourceManager.ptys', 'PTYs')}
+                  {controller.localPtyInventory.observedAt !== null && (
+                    <span className="font-normal text-muted-foreground tabular-nums">
+                      {controller.localPtyInventory.sessionInventory.count}
+                    </span>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+              <div className="min-w-0 flex-1" />
+              <div className="flex items-center">
+                {renderResourceUsagePopoverHeaderActions(
                   {
-                    ownerSplit,
-                    commitBadgeLabel,
-                    commitToneClass,
-                    orphanCount
+                    daemonActions,
+                    stale:
+                      controller.selectedTab === 'resources' &&
+                      !daemonUnreachable &&
+                      sessionsOnlyError,
+                    staleSince:
+                      controller.resourcesObservedAt === null
+                        ? null
+                        : new Date(controller.resourcesObservedAt).toLocaleTimeString(intlLocale),
+                    onRefresh:
+                      controller.selectedTab === 'ptys'
+                        ? () => void controller.localPtyInventory.refreshSessions()
+                        : controller.refreshResources
                   },
                   t
                 )}
               </div>
-            )}
-            {renderResourceUsagePopoverBody(
-              {
-                setPopoverBodyNode,
-                unifiedRepos,
-                resourceSnapshot,
-                sortOption,
-                setSortOption,
-                memoryMetricCopy,
-                collapsedRepos,
-                toggleRepo,
-                collapsedWorktrees,
-                activeWorktreeId,
-                toggleWorktree,
-                navigateToWorktree,
-                navigateToTab,
-                openChat,
-                sharedAgentUsage,
-                deleteWorktree,
-                handleKillSession,
-                appCollapsed,
-                setAppCollapsed,
-                daemonUnreachable,
-                runtimeHostNotices
-              },
-              t
-            )}
-            {renderResourceUsagePopoverFooter(
-              {
-                handleOpenWorkspaceCleanup,
-                orphanCount,
-                handleKillOrphans
-              },
-              t
-            )}
-            <WorkspaceSpaceCompactPanel onOpenFullPage={openSpaceResults} />
-          </TabsContent>
-          <TabsContent value="ptys" className="min-h-0 data-[state=inactive]:hidden">
-            <ResourcePtyPanel
-              active={controller.ptyViewActive}
-              inventory={controller.localPtyInventory}
-              actions={controller.ptyActions}
-              bindings={controller.resourceSessionBindings}
-              worktrees={controller.allWorktrees}
-              repos={controller.repos}
-              projectGroups={controller.projectGroups}
-              runtimePaneTitlesByTabId={controller.runtimePaneTitlesByTabId}
-              onNavigate={navigateToTab}
-            />
-          </TabsContent>
+            </div>
+            <TabsContent
+              value="resources"
+              className="flex min-h-0 flex-col data-[state=inactive]:hidden"
+            >
+              {controller.actionError && (
+                <p role="alert" className="px-3 py-2 text-xs text-destructive">
+                  {controller.actionError}
+                </p>
+              )}
+              {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
+              {ownerSplit && (
+                <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
+                  {renderResourceUsageSummary(
+                    {
+                      ownerSplit,
+                      hostTotalMemory: resourceSnapshot?.host.totalMemory,
+                      commitBadgeLabel,
+                      commitToneClass
+                    },
+                    t
+                  )}
+                </div>
+              )}
+              {renderResourceUsagePopoverBody(
+                {
+                  setPopoverBodyNode,
+                  unifiedRepos,
+                  resourceSnapshot,
+                  sortOption,
+                  setSortOption,
+                  memoryMetricCopy,
+                  collapsedRepos,
+                  toggleRepo,
+                  collapsedWorktrees,
+                  activeWorktreeId,
+                  toggleWorktree,
+                  navigateToWorktree,
+                  navigateToTab,
+                  openChat,
+                  sharedAgentUsage,
+                  deleteWorktree,
+                  handleKillSession,
+                  appCollapsed,
+                  setAppCollapsed,
+                  daemonUnreachable,
+                  runtimeHostNotices
+                },
+                t
+              )}
+              <div className="shrink-0 border-t border-border p-1">
+                {renderResourceUsagePopoverFooter(
+                  {
+                    handleOpenWorkspaceCleanup,
+                    orphanCount,
+                    handleKillOrphans
+                  },
+                  t
+                )}
+                <WorkspaceSpaceCompactPanel onOpenFullPage={openSpaceResults} />
+              </div>
+            </TabsContent>
+            <TabsContent value="ptys" className="min-h-0 data-[state=inactive]:hidden">
+              <ResourcePtyPanel
+                active={controller.ptyViewActive}
+                inventory={controller.localPtyInventory}
+                actions={controller.ptyActions}
+                bindings={controller.resourceSessionBindings}
+                worktrees={controller.allWorktrees}
+                repos={controller.repos}
+                projectGroups={controller.projectGroups}
+                runtimePaneTitlesByTabId={controller.runtimePaneTitlesByTabId}
+                onNavigate={navigateToTab}
+              />
+            </TabsContent>
+          </div>
         </Tabs>
       </PopoverContent>
       {/* Why: hoisted to a sibling of PopoverContent — nested, the Dialog unmounts with the popover mid-interaction and the kill-confirm flow disappears. */}

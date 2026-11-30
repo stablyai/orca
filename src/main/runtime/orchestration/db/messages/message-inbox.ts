@@ -47,6 +47,18 @@ function runBatchedMessageMutation(
   }
 }
 
+export function hasUnreadMessages(this: OrchestrationDb, toHandle: string): boolean {
+  return (
+    this.db
+      .prepare(
+        `SELECT 1 FROM messages
+         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
+         LIMIT 1`
+      )
+      .get(toHandle) !== undefined
+  )
+}
+
 export function getUnreadMessages(
   this: OrchestrationDb,
   toHandle: string,
@@ -281,6 +293,7 @@ export function getThreadMessagesFor(
 }
 
 export type MessageInboxMethods = {
+  hasUnreadMessages: typeof hasUnreadMessages
   getUnreadMessages: typeof getUnreadMessages
   convertLifecycleMessageToRejection: typeof convertLifecycleMessageToRejection
   getUndeliveredUnreadSequence: typeof getUndeliveredUnreadSequence
@@ -300,6 +313,7 @@ export type MessageInboxMethods = {
 
 export function attachMessageInbox(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    hasUnreadMessages,
     getUnreadMessages,
     convertLifecycleMessageToRejection,
     getUndeliveredUnreadSequence,

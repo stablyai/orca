@@ -25,7 +25,8 @@ import { SessionMcpTools, type SessionHostMcpServers } from './session-mcp-tools
 // it is restarts (its digest names the grant, never a token refresh or a lost sign-in).
 onMcpHostListSignInChanged(() => advanceBotToolsEpoch(mcpHostListFolder()))
 
-type LaunchRecord = { provider: string; location: { workspaceId: string } }
+/** `sessionId`: a chat's, whose agent may keep its tools across a restart (absent: a check's). */
+type LaunchRecord = { sessionId?: string; provider: string; location: { workspaceId: string } }
 type HostWorkspace = { key: string | null } | 'any'
 
 /** What a launch read of the host list: the server set this session resolved, and how to read it again. */
@@ -88,23 +89,56 @@ export async function sessionMcpLaunchTools(
   bot: Pick<Bot, 'id' | 'hostMcpServers'> | null,
   record: LaunchRecord,
   launchDirectory: string,
-  deps: { relay?: Pick<BotToolRelay, 'grant'>; hostFolder?: string } = {}
+  deps: {
+    relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
+    hostFolder?: string
+    relays?: boolean
+    /** The launch attempt the tools are for; its front pin is its own. */
+    spawnToken?: string
+    /** Live check for whether the bot is still opted in to host MCP right before granting. */
+    isHostMcpEnabled?: () => boolean
+  } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
+  // Only an agent the terminal daemon runs may outlive the app, so only its tools reach a front.
+  const keep =
+    deps.relays && record.sessionId
+      ? {
+          keepFor: {
+            chatKey: record.sessionId,
+            cwd: launchDirectory,
+            ...(deps.spawnToken ? { spawnToken: deps.spawnToken } : {})
+          }
+        }
+      : {}
   if (bot) {
+    const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
-    // A bot's home isn't one of the user's workspaces: it takes every server on for its agent.
+    // A bot's home isn't one of the user's workspaces: it follows the "later" workspace default.
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, 'any', deps.hostFolder)
+      ? await hostServersFor(record.provider, { key: null }, deps.hostFolder)
       : undefined
+    // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
+    const stillEnabled =
+      bot.hostMcpServers === true &&
+      (deps.isHostMcpEnabled ? deps.isHostMcpEnabled() : true) &&
+      (hostGen === undefined || relay.hostRevocationGeneration?.(bot.id) === hostGen)
     // A list it can't read keeps the token's reach, so the bot's running chats keep theirs.
-    const host = read?.host ?? botHostMcpAccess(bot.hostMcpServers === true, deps.hostFolder)
+    const host = stillEnabled ? (read?.host ?? botHostMcpAccess(true, deps.hostFolder)) : undefined
     const tools = await SessionMcpTools.for(
       relay,
-      { bot: { botId: bot.id, folder: launchDirectory }, agent: record.provider },
+      {
+        bot: { botId: bot.id, folder: launchDirectory },
+        agent: record.provider,
+        ...keep,
+        ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })
+      },
       { own: own.servers, ...(host ? { host } : {}) }
     )
-    return { tools, launched: { bot: own.launched, host: read?.launched ?? null } }
+    return {
+      tools,
+      launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
+    }
   }
   const key = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   const read = await hostServersFor(record.provider, { key }, deps.hostFolder)
@@ -114,7 +148,15 @@ export async function sessionMcpLaunchTools(
   // Recorded even with no server on, so turning one on reaches the session's next turn.
   const tools =
     read.host.servers.length > 0
-      ? await SessionMcpTools.for(relay, { bot: null, agent: record.provider }, { host: read.host })
+      ? await SessionMcpTools.for(
+          relay,
+          {
+            bot: null,
+            agent: record.provider,
+            ...keep
+          },
+          { host: read.host }
+        )
       : SessionMcpTools.none
   return { tools, launched: { bot: null, host: read.launched } }
 }

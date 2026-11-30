@@ -4,11 +4,7 @@ import { pluginMcpServerTool } from '../../../shared/plugins/contributions/plugi
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
 import { isMcpServersFeatureEnabled } from '../../mcp-servers/mcp-servers-feature'
 import type { PluginActivationState } from '../../../shared/plugins/approval/plugin-consent-state'
-import {
-  pluginMcpServersVersion,
-  syncPluginMcpServers,
-  type PluginMcpServers
-} from '../../mcp-servers/mcp-plugin-server-sync'
+import type { PluginMcpServers } from '../../mcp-servers/mcp-plugin-server-sync'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
@@ -78,6 +74,8 @@ export function installPluginMcpServerSync(
       settled = null
       return
     }
+    const { pluginMcpServersVersion, syncPluginMcpServers } =
+      await import('../../mcp-servers/mcp-plugin-server-sync')
     if (retry) {
       clearTimeout(retry)
       retry = null
@@ -105,8 +103,15 @@ export function installPluginMcpServerSync(
           if (result.wrote) {
             changed()
           }
-          settled = result.settled ? version : null
-          failures = 0
+          if (result.settled) {
+            settled = version
+            failures = 0
+          } else {
+            settled = null
+            if (!run.signal.aborted) {
+              failures += 1
+            }
+          }
         } catch (error) {
           log(`[mcp-servers] could not sync plugin servers: ${String(error)}`)
           failures += 1

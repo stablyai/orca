@@ -50,6 +50,15 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
           value.beforeMessageRowId >= 0))
     )
   }
+  if (value.kind === 'stored-session-ids') {
+    return (
+      'dbPath' in value &&
+      typeof value.dbPath === 'string' &&
+      'sessionIds' in value &&
+      Array.isArray(value.sessionIds) &&
+      value.sessionIds.every((id) => typeof id === 'string')
+    )
+  }
   if (value.kind === 'list') {
     return (
       'dbPaths' in value &&
