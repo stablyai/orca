@@ -61,6 +61,16 @@ it('puts each PR in the one lane that says what it waits on', () => {
       'needs_attention'
     ],
     [
+      {
+        ...mine,
+        reviewDecision: 'REVIEW_REQUIRED',
+        mergeStateStatus: 'BEHIND',
+        checksSummary: summary('success')
+      },
+      me,
+      'needs_attention'
+    ],
+    [
       { ...mine, reviewDecision: 'REVIEW_REQUIRED', checksSummary: summary('success') },
       me,
       'waiting'

@@ -74,6 +74,7 @@ function resolveAuthorLane(pr: GitHubPRLaneInput): GitHubPRLane {
   if (
     AUTHOR_ATTENTION_KINDS.has(kind) ||
     pr.mergeable === 'CONFLICTING' ||
+    pr.mergeStateStatus === 'BEHIND' ||
     checks === 'failure' ||
     checks === 'cancelled'
   ) {

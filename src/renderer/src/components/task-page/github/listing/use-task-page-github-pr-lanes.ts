@@ -77,8 +77,12 @@ export function useTaskPageGitHubPRLanes(args: {
     const authorsAreViewer = isOnlyMeAuthor(query)
     const reviewRequestedFromViewer = query.reviewRequested?.trim().toLowerCase() === '@me'
     return items.map((item) => {
-      const sourceContext = getTaskPageRepoSourceContext(getWorkItemRepo(repos, item), 'github')
-      const login = shouldSkipLocalViewerQualifiers(sourceContext) ? null : viewerLogin
+      const repo = getWorkItemRepo(repos, item)
+      const sourceContext = getTaskPageRepoSourceContext(repo, 'github')
+      // A repo bound to its own GitHub account reads as that login, not the global `gh` one.
+      const login = shouldSkipLocalViewerQualifiers(sourceContext)
+        ? null
+        : (repo?.ghAccount?.user ?? viewerLogin)
       return {
         item,
         lane: resolveGitHubPRLane(item, { login, authorsAreViewer, reviewRequestedFromViewer })
