@@ -1,7 +1,9 @@
 // Connection-migration and CLI timeout retries reuse clientMutationId to avoid duplicate workspaces.
 import { createHash } from 'node:crypto'
+import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
 
-export const WORKTREE_CREATE_RESULT_TTL_MS = 5 * 60_000
+// Exceed the 10-minute client create timeout with a 10-minute retry margin even after an early lost reply.
+export const WORKTREE_CREATE_RESULT_TTL_MS = 20 * 60_000
 export const MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES = 256
 
 type LedgerEntry = {
@@ -57,18 +59,42 @@ function worktreeCreateMutationScope(
   return `${pairedDeviceId ? `device:${pairedDeviceId}` : 'local'}:${operation}`
 }
 
-/** Exclude ephemeral caller-shell metadata so retrying from another terminal still matches. */
+/** Drop refreshed display titles from linked references so remote title edits never block a retry. */
+function stripVolatileLinkedTitle(item: unknown): unknown {
+  if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+    return item
+  }
+  const { title: _title, ...identity } = Object.fromEntries(Object.entries(item))
+  return identity
+}
+
+/** Exclude ephemeral shell/inference metadata and refreshed link titles so retries from another shell match. */
 function worktreeCreateFingerprintPayload(
   params: Record<string, unknown>
 ): Record<string, unknown> {
   const {
     clientMutationId: _mutationId,
+    clientMutationReplayOnly: _replayOnly,
     creationId: _creationId,
     cliProvenanceRequest: _cliProvenance,
     callerTerminalHandle: _callerTerminalHandle,
     callerAgentSessionId: _callerAgentSessionId,
+    envParentWorkspace: _envParentWorkspace,
+    cwdParentWorktree: _cwdParentWorktree,
+    cwdParentAmbiguous: _cwdParentAmbiguous,
+    crossStoreParentInferredFrom,
+    noParent: _noParent,
     ...semantic
   } = params
+  if (crossStoreParentInferredFrom !== undefined) {
+    delete semantic.crossStoreParent
+  }
+  if (Array.isArray(semantic.linkedItems)) {
+    semantic.linkedItems = semantic.linkedItems.map(stripVolatileLinkedTitle)
+  }
+  if (semantic.linkedWorkItem !== undefined) {
+    semantic.linkedWorkItem = stripVolatileLinkedTitle(semantic.linkedWorkItem)
+  }
   return semantic
 }
 
@@ -76,16 +102,21 @@ export type WorktreeCreateDedupeOptions = {
   scope: string
   clientMutationId: string | undefined
   payload: unknown
+  replayOnly?: boolean
 }
 
 export function worktreeCreateDedupeOptions(
-  params: Record<string, unknown> & { clientMutationId?: string },
+  params: Record<string, unknown> & {
+    clientMutationId?: string
+    clientMutationReplayOnly?: boolean
+  },
   pairedDeviceId?: string
 ): WorktreeCreateDedupeOptions {
   return {
     scope: worktreeCreateMutationScope('worktree.create', pairedDeviceId),
     clientMutationId: params.clientMutationId,
-    payload: worktreeCreateFingerprintPayload(params)
+    payload: worktreeCreateFingerprintPayload(params),
+    replayOnly: params.clientMutationReplayOnly === true
   }
 }
 
@@ -124,7 +155,7 @@ export class WorktreeCreateIdempotencyLedger {
   }
 
   run<T>(options: WorktreeCreateDedupeOptions, create: () => Promise<T>): Promise<T> {
-    const { scope, clientMutationId, payload } = options
+    const { scope, clientMutationId, payload, replayOnly = false } = options
     if (!clientMutationId) {
       return create()
     }
@@ -143,6 +174,15 @@ export class WorktreeCreateIdempotencyLedger {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Key scopes each operation type, so matching keys share result type T.
       return existing.promise as Promise<T>
+    }
+    if (replayOnly) {
+      return Promise.reject(
+        createCodedError(
+          RETRY_NOT_REPLAYABLE_CODE,
+          `Worktree create request ${clientMutationId} is no longer in this host's active or recent create ledger (it may have expired, been evicted, or the host may have restarted). Nothing was created by this retry; inspect worktree ps before deciding whether to start a new create without --retry-request.`,
+          { effectsApplied: false, requestId: clientMutationId, reason: 'receipt_absent' }
+        )
+      )
     }
     if (!this.ensureCapacity()) {
       return Promise.reject(

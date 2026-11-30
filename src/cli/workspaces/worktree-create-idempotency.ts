@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeWorktreeCreateResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { renderCommand } from '../orchestration/recovery/orchestration-mutation-recovery'
 import {
@@ -11,7 +11,6 @@ import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-fl
 import type { RuntimeClient } from '../runtime/client'
 import { isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 
@@ -21,6 +20,22 @@ const AMBIGUOUS_WORKTREE_CREATE_CODES = new Set([
   'remote_runtime_unavailable',
   'invalid_runtime_response'
 ])
+
+function readStatusCapabilities(raw: unknown): readonly string[] | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null
+  }
+  if (!('capabilities' in raw) || raw.capabilities === undefined) {
+    return []
+  }
+  if (
+    !Array.isArray(raw.capabilities) ||
+    !raw.capabilities.every((item): item is string => typeof item === 'string')
+  ) {
+    return null
+  }
+  return raw.capabilities
+}
 
 export function readWorktreeCreateRetryRequestFlag(
   flags: Map<string, string | boolean>,
@@ -36,38 +51,6 @@ export function readWorktreeCreateRetryRequestFlag(
   return retryRequestId
 }
 
-/** Refuse explicit --retry-request before sending to an older host that would strip clientMutationId and create a duplicate. */
-async function verifyWorktreeCreateRetrySupport(client: RuntimeClient): Promise<string | null> {
-  const status = await readReachableCliStatus(client)
-  const cli = resolveOrchestrationCliExecutable()
-  if (!status.result.runtime.reachable) {
-    throw new RuntimeClientError(
-      'runtime_unavailable',
-      `Orca could not verify worktree-create retry support, so no worktree was created. Wait for the host to become reachable and retry, or check \`${cli} worktree ps --json\` first.`,
-      { effectsApplied: false, requestSent: false }
-    )
-  }
-  if (
-    status.result.runtime.capabilities?.includes(WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY) !==
-    true
-  ) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      `This Orca host cannot deduplicate --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${cli} worktree ps --json\` before deciding whether to create a new worktree.`,
-      {
-        effectsApplied: false,
-        requestSent: false,
-        requires: WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
-        nextSteps: [
-          `Check whether the earlier worktree was created with \`${cli} worktree ps --json\`.`,
-          'Update Orca on the execution host before relying on --retry-request for worktree create.'
-        ]
-      }
-    )
-  }
-  return status.result.runtime.runtimeId
-}
-
 export async function createWorktreeIdempotently(args: {
   client: RuntimeClient
   create: Record<string, unknown>
@@ -76,17 +59,60 @@ export async function createWorktreeIdempotently(args: {
   rawArgs?: readonly string[]
   retryRequestId?: string
 }): Promise<RuntimeRpcSuccess<RuntimeWorktreeCreateResult>> {
-  const preflightRuntimeId = args.retryRequestId
-    ? await verifyWorktreeCreateRetrySupport(args.client)
-    : undefined
   const clientMutationId = args.retryRequestId ?? randomUUID()
+  const payload = {
+    ...args.create,
+    clientMutationId,
+    ...(args.retryRequestId ? { clientMutationReplayOnly: true as const } : {})
+  }
+  let dispatched = args.retryRequestId === undefined
+  const callOptions = args.retryRequestId
+    ? {
+        // Gate replay-only support on the same socket/WebSocket so a restarted or older host never runs a fresh create.
+        requestSelection: {
+          paramsForStatus: (raw: unknown) => {
+            const capabilities = readStatusCapabilities(raw)
+            if (capabilities === null) {
+              throw new RuntimeClientError(
+                'invalid_runtime_response',
+                'The Orca host returned an invalid status response.',
+                { effectsApplied: false, requestSent: false }
+              )
+            }
+            if (!capabilities.includes(WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY)) {
+              const cli = resolveOrchestrationCliExecutable()
+              throw new RuntimeClientError(
+                'incompatible_runtime',
+                `This Orca host cannot enforce replay-only --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${cli} worktree ps --json\` before deciding whether to create a new worktree.`,
+                {
+                  effectsApplied: false,
+                  requestSent: false,
+                  requires: WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
+                  nextSteps: [
+                    `Check whether the earlier worktree was created with \`${cli} worktree ps --json\`.`,
+                    'Update Orca on the execution host before relying on --retry-request for worktree create.'
+                  ]
+                }
+              )
+            }
+            return payload
+          },
+          onDispatch: () => {
+            dispatched = true
+          }
+        }
+      }
+    : undefined
   return withSetupDecisionRecovery(
     callNamingParentEnvironment<RuntimeWorktreeCreateResult>(
       args.client,
       'worktree.create',
-      { ...args.create, clientMutationId },
-      preflightRuntimeId ? { preflightRuntimeId } : undefined
+      payload,
+      callOptions
     ).catch((error: unknown) => {
+      if (!dispatched) {
+        throw error
+      }
       throw attachWorktreeCreateRecovery(error, {
         requestId: clientMutationId,
         name: args.name,
@@ -127,13 +153,13 @@ export function attachWorktreeCreateRecovery(
     ? undefined
     : [executable, 'worktree', 'ps', ...envArgs, '--json']
   const nextSteps = [
-    `Worktree "${name}" may still finish being created on the host; do not retry without --retry-request ${requestId}.`,
+    `Worktree "${name}" may still finish being created on the host; do not start a fresh create without checking first.`,
     checkCommand
       ? `Check whether it already exists with: ${renderCommand(checkCommand)}`
       : `Check whether it already exists with \`${executable} worktree ps --json\` against the same host.`,
     retryCommand
-      ? `To join the in-flight create or reuse its result without creating a duplicate, rerun: ${renderCommand(retryCommand)}`
-      : `To join the in-flight create or reuse its result without creating a duplicate, rerun the exact same command with --retry-request ${requestId}.`
+      ? `To join the in-flight create or replay its result without creating a duplicate, rerun: ${renderCommand(retryCommand)} (if it reports retry_not_replayable, check worktree ps before starting a fresh create).`
+      : `To join the in-flight create or replay its result without creating a duplicate, rerun the exact same command with --retry-request ${requestId} (if it reports retry_not_replayable, check worktree ps before starting a fresh create).`
   ]
   const baseMessage = error.message
     .replace(/\s*Restart Orca and try again\./g, '')
@@ -154,6 +180,7 @@ export function attachWorktreeCreateRecovery(
       recovery: {
         requestId,
         disposition: 'outcome_unknown',
+        replayOnly: true,
         ...(checkCommand ? { checkCommand } : {}),
         ...(retryCommand ? { retryCommand } : {})
       },
