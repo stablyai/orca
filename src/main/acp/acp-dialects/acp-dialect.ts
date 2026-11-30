@@ -241,6 +241,8 @@ export type AcpDialect = {
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
+  /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
+  modeChangeBusy?(error: AcpAgentError): boolean
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined

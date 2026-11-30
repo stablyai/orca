@@ -29,12 +29,16 @@ import { acpProcessEnvironment } from '../launch/acp-structured-launch-resolutio
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { acpSharedToolLaunch } from './acp-shared-tool-launch'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { acpRunRequests, acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
 import { withAcpUrlElicitation } from '../requests/acp-url-elicitation'
 import { AcpLoadHistory } from '../history/acp-history-replay'
 import { asReattachHistory } from '../history/acp-reattach-history'
-import { reportsAcpOptions, routeAcpSessionEvent } from '../timeline/acp-session-event-routing'
+import {
+  reportAcpReadySessionUpdate,
+  routeAcpSessionEvent
+} from '../timeline/acp-session-event-routing'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -170,20 +174,8 @@ export async function acquireAcpStructuredSession(input: {
           events?.publish()
         }
       }
-      if (
-        childState.isAcpReadySession(session) &&
-        !session.ended &&
-        event.kind === 'known' &&
-        reportsAcpOptions(event.notification.update)
-      ) {
-        deps.onEvent?.({
-          type: 'options-reported',
-          sessionId,
-          fence: acquire.fence,
-          acquisitionGeneration: generation,
-          reportedOptions: options.observedCurrent(launchPermission.permissionModes),
-          catalogListing: { models: options.read().models }
-        })
+      if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
+        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
       }
     })
   )
@@ -302,6 +294,7 @@ export async function acquireAcpStructuredSession(input: {
         .then((opened) => sharedTools?.publishFor(opened) ?? opened)
         .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal)),
     dispose: () => {
+      disposeAcpPermissionMode(child)
       child.historyCatchUp?.abort()
       slot.lane?.dispose()
       early.length = 0

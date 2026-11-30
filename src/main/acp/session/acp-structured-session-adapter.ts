@@ -23,11 +23,8 @@ import {
   type AcpStructuredSessionAdapterDeps
 } from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
-import {
-  acpPermissionWritesSettled,
-  acpRunningPermission,
-  applyAcpLivePermissionMode
-} from '../options/acp-live-permission-mode'
+import { acpRunningPermission } from '../options/acp-live-permission-mode'
+import * as perm from '../options/acp-deferred-permission-mode'
 import { acpControlsSettled, writeAcpSessionOption } from '../options/acp-session-option-write'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
 import {
@@ -155,8 +152,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         return rejectedAcpDispatch(session)
       }
       await acpControlsSettled(session, signal)
-      // A mode picked before this send must reach the agent before the prompt does.
-      await acpPermissionWritesSettled(session)
+      // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.
+      await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
@@ -204,33 +201,45 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
 
+  private readonly live = (sessionId: string): AcpStructuredSession => {
+    const session = this.children.sessions.get(sessionId)
+    if (!session || !childState.isAcpReadySession(session) || session.journalClosed !== null) {
+      throw new Error(`no live ${this.deps.spec.agent} child owns ${sessionId}`)
+    }
+    return session
+  }
+
   awaitStoppedRequestEnd = stop.requestEndWait((id) => this.children.sessions.get(id), this.graceMs)
 
-  settlePermissionTransition = stop.acpPermissionTransition((id) => this.live(id), this.graceMs)
+  settlePermissionTransition = stop.acpPermissionTransition(
+    this.live,
+    this.graceMs,
+    () => this.deps
+  )
 
   launchAccountKey = (): string | null => this.deps.spec.launchAccount?.target() ?? null
 
   permissionModeRequiresAcquisition: NonNullable<
     SessionAdapter['permissionModeRequiresAcquisition']
-  > = (sessionId, mode) => {
-    const session = this.children.sessions.get(sessionId)
-    return childState.isAcpReadySession(session)
-      ? acpRunningPermission(session) !== mode
+  > = (id, mode) => {
+    const s = this.children.sessions.get(id)
+    return childState.isAcpReadySession(s)
+      ? perm.acpPermissionModeRequiresAcquisition(s, mode)
       : undefined
   }
 
-  runningPermissionMode: NonNullable<SessionAdapter['runningPermissionMode']> = (sessionId) => {
-    const session = this.children.sessions.get(sessionId)
-    return childState.isAcpReadySession(session)
-      ? (acpRunningPermission(session) ?? undefined)
-      : undefined
+  runningPermissionMode: NonNullable<SessionAdapter['runningPermissionMode']> = (id) => {
+    const s = this.children.sessions.get(id)
+    return childState.isAcpReadySession(s) ? (acpRunningPermission(s) ?? undefined) : undefined
   }
 
   applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async (input) => {
-    const session = this.live(input.sessionId)
-    if (session.fence === input.fence) {
-      await applyAcpLivePermissionMode(session, input.mode, this.writeBound(session))
+    const s = this.live(input.sessionId)
+    if (s.fence !== input.fence) {
+      return
     }
+    const hooks = perm.acpDeferredPermissionHooks(s, this.deps)
+    await perm.applyAcpPermissionModeWithDeferral(s, input.mode, this.writeBound(s), hooks)
   }
 
   answerPrompt: SessionAdapter['answerPrompt'] = (input) =>
@@ -342,14 +351,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       this.copies.closeAll(),
       this.textTasks.closeAll()
     ])
-  }
-
-  private live(sessionId: string): AcpStructuredSession {
-    const session = this.children.sessions.get(sessionId)
-    if (!session || !childState.isAcpReadySession(session) || session.journalClosed !== null) {
-      throw new Error(`no live ${this.deps.spec.agent} child owns ${sessionId}`)
-    }
-    return session
   }
 
   private readonly now = (): number => (this.deps.now ?? Date.now)()

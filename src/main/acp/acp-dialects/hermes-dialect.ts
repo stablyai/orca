@@ -18,6 +18,8 @@ const COMPRESSION_SKIPPED =
 const COMPRESSION_FAILED = /^(?:\u274C |\u26A0\uFE0F )?Compression (?:aborted|failed)\b/u
 // Questions and model-switch confirmations arrive as permission requests; only the person answers.
 const DECISION_REQUEST = /^(?:clarify|model-confirm)-/u
+// Hermes's _idle_control refuses edit-policy mutations with -32603 while a turn is running.
+const MODE_CHANGE_BUSY = /\bwhen the session is idle\b/iu
 
 function textBlock(block: ToolCallContent): string | undefined {
   return block.type === 'content' && block.content.type === 'text' ? block.content.text : undefined
@@ -100,5 +102,6 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   withheldCommands: ['compress', 'reset'],
   compactionReply,
   request: decisionRequest,
-  reopenMovesSession: true
+  reopenMovesSession: true,
+  modeChangeBusy: (error) => error.code === -32603 && MODE_CHANGE_BUSY.test(error.message)
 }
