@@ -91,6 +91,15 @@ it("rebuilds a helper's commands that ended while no app was attached onto their
   // A helper's turns have no rows of their own in the chat's timeline.
   expect(items.filter((item) => item.body.kind === 'turn')).toEqual([])
   expect(items.find((item) => JSON.stringify(item.body).includes('next'))?.agentId).toBe('helper-a')
+
+  // A later reopen that only adds to a helper's turn writes it, never taken for the last import.
+  const message = (id: string, text: string) => ({ type: 'agentMessage', id, text })
+  await rebuild('helper-c', [turn('c-1', 'inProgress', [message('m-c1', 'commentary')])])
+  await rebuild('helper-c', [
+    turn('c-1', 'inProgress', [message('m-c1', 'commentary'), message('m-c2', 'final answer')])
+  ])
+  const later = await readTestJournalItems(c.journal)
+  expect(later.some((item) => JSON.stringify(item.body).includes('final answer'))).toBe(true)
 })
 
 it('claims and rebuilds every helper of the tree, each under the parent that spawned it', async () => {

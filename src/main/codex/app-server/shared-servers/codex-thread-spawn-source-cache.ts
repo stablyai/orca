@@ -15,7 +15,8 @@ export class CodexThreadSpawnSourceCache implements CodexThreadSpawnSources {
 
   read(
     threadId: string,
-    load: () => Promise<CodexThreadSpawnSource>
+    until: number,
+    load: (remainingMs: number) => Promise<CodexThreadSpawnSource>
   ): Promise<CodexThreadSpawnSource | undefined> {
     const known = this.known.get(threadId)
     if (known !== undefined) {
@@ -23,11 +24,18 @@ export class CodexThreadSpawnSourceCache implements CodexThreadSpawnSources {
     }
     const pending = this.reading.get(threadId)
     if (pending) {
-      // The chat that asked first may have left (its read refused): this one reads for itself.
-      return pending.then((source) => (source === undefined ? this.read(threadId, load) : source))
+      // The chat that asked first may have left (its read refused): this one reads for itself,
+      // within its own deadline.
+      return pending.then((source) =>
+        source === undefined && Date.now() < until ? this.read(threadId, until, load) : source
+      )
+    }
+    const remainingMs = until - Date.now()
+    if (remainingMs <= 0) {
+      return Promise.resolve(undefined)
     }
     // A failed read is not kept: the next reopen asks again.
-    const read = load()
+    const read = load(remainingMs)
       .then(
         (source) => {
           this.known.set(threadId, source)

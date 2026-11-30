@@ -256,15 +256,15 @@ async function loadedSources(
   unread.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
   const deadline = Date.now() + LOADED_SOURCE_BUDGET_MS
   const read = await readBounded(unread, LOADED_SOURCE_CONCURRENCY, deadline, (id, ms) => {
-    const load = () =>
-      readSource(connection, id, Math.min(SOFT_READ_TIMEOUT_MS, ms)).then(
+    const load = (remainingMs: number) =>
+      readSource(connection, id, Math.min(SOFT_READ_TIMEOUT_MS, remainingMs)).then(
         (child): CodexThreadSpawnSource =>
           child.spawned && child.parentThreadId
             ? { parentThreadId: child.parentThreadId, label: child.label }
             : null
       )
     // Another chat reopening at once may be reading it already: that read is shared.
-    return known ? known.read(id, load) : load().catch(() => undefined)
+    return known ? known.read(id, deadline, load) : load(ms).catch(() => undefined)
   })
   read.forEach((source, at) => {
     if (source) {

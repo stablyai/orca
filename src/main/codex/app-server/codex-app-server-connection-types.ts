@@ -75,9 +75,11 @@ import type { ProviderProcessCloseResult } from '../../provider-process/provider
 export type CodexThreadSpawnSource = { parentThreadId: string; label: string | null } | null
 export type CodexThreadSpawnSources = {
   get: (threadId: string) => CodexThreadSpawnSource | undefined
-  /** The known source, else the read in flight for it, else `load`'s; undefined when that failed. */
+  /** The known source, else the read in flight for it, else `load`'s (given the ms left before
+   *  `until`); undefined when that failed. */
   read: (
     threadId: string,
-    load: () => Promise<CodexThreadSpawnSource>
+    until: number,
+    load: (remainingMs: number) => Promise<CodexThreadSpawnSource>
   ) => Promise<CodexThreadSpawnSource | undefined>
 }

@@ -282,8 +282,11 @@ export function createCodexHistoryImportPlan(input: {
       if (!batch.size && !helperIds.size) {
         return null
       }
+      // A helper has no turn row to revise: its content names the commit, so later adds aren't skipped.
+      const digestOf = [input.epoch, input.threadId, turnIds]
+      const named = helper ? [...digestOf, batch.contentDigest()] : digestOf
       return {
-        ...batch.finish('codex-history-import', [input.epoch, input.threadId, turnIds]),
+        ...batch.finish('codex-history-import', named),
         turnIds
       }
     },
