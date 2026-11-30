@@ -43,7 +43,8 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--worktree-sidebar-foreground` | Text on `--worktree-sidebar` | no | same as `--sidebar-foreground` |
 | `--worktree-sidebar-accent` | Hover and multi-selected rows in the workspace sidebar | no | same as `--sidebar-accent` |
 | `--worktree-sidebar-accent-foreground` | Text on `--worktree-sidebar-accent` | no | same as `--sidebar-accent-foreground` |
-| `--worktree-sidebar-border` | Workspace sidebar borders | no | same as `--sidebar-border` |
+| `--worktree-sidebar-border` | Workspace sidebar borders, including its edge beside the workspace | no | same as `--sidebar-border` |
+| `--worktree-sidebar-section-divider` | Line between Bots and Projects in the workspace sidebar | no | Orca's built-in color |
 | `--worktree-sidebar-ring` | Focus rings in the workspace sidebar | no | same as `--sidebar-ring` |
 | `--worktree-sidebar-active` | The current workspace row; may be translucent, it paints over `--worktree-sidebar` | no | light: `--worktree-sidebar-foreground` at 8% opacity; dark: `--worktree-sidebar-foreground` at 10% opacity |
 | `--worktree-sidebar-active-border` | Border of the current workspace row | no | a mix of `--worktree-sidebar-border` |
@@ -62,6 +63,7 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--chat-muted-foreground` | Secondary chat text: tool rows, status lines, timestamps and hunk headers | no | `--muted-foreground` as chat paints it |
 | `--chat-inline-code` | Inline code in chat; may be translucent, it paints over the chat | no | `--foreground` mixed lightly into the chat background |
 | `--chat-inline-code-foreground` | Inline code text in chat | no | `--foreground` mixed 85% into the chat background |
+| `--chat-inline-code-border` | Border around inline code in chat; `transparent` removes it | no | `--foreground` at 9% light and 8% dark over the chat |
 | `--chat-code-block` | Code blocks, tool output and diffs in chat; may be translucent, it paints over the chat | no | `--foreground` mixed lightly into the chat background |
 | `--chat-selection` | Selected text in chat; may be translucent, it paints over the chat | no | `--text-link` (else Orca's link blue) mixed into the chat background, up to 30% light and 40% dark, as deep as keeps selected text 4.5:1 (never under 15%) |
 | `--chat-selection-foreground` | Text inside a chat selection | no | same as `--foreground` |
