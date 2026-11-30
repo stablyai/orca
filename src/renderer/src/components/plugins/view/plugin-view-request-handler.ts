@@ -38,6 +38,7 @@ import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
   openFolderWorkspace,
+  openWorkspaceDiff,
   openWorkspaceFile,
   pluginEditorOpened,
   runBuiltInAction
@@ -240,6 +241,8 @@ export async function handlePluginViewRequest(
         return await captureChrome(request)
       case 'open-file':
         return await openWorkspaceFile(request)
+      case 'open-diff':
+        return openWorkspaceDiff(request)
       case 'run-action':
         return runBuiltInAction(request)
       case 'open-folder-workspace':

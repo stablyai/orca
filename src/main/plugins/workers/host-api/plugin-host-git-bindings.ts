@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-git'
 import { bind } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
-import { pluginHostRpc } from './plugin-host-runtime-call'
+import { pluginHostRenderer, pluginHostRpc } from './plugin-host-runtime-call'
 import { callGitOnWorkspace, type PluginGitHostDeps } from './plugin-git-host-router'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-relay/paired-worktree-lookup'
@@ -58,7 +58,14 @@ type RuntimeStatusAnswer = {
   }
 }
 type RuntimeCompareAnswer = {
-  summary: { commitOid: string; parentOid: string | null; status: string }
+  /** The commit pair the entries were read against; `git.commitFiles` ignores it. */
+  summary: {
+    commitOid: string
+    parentOid: string | null
+    compareRef: string
+    baseRef: string
+    status: string
+  }
   entries: { path: string; status: string; oldPath?: string; added?: number; removed?: number }[]
 }
 type RuntimeDiffAnswer = {
@@ -255,6 +262,54 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         removed: entry.removed ?? null
       }))
     }
+  }),
+  'editor.openDiff': bind(api['editor.openDiff'], async (params, ctx) => {
+    ctx.scope.assertActive()
+    if (params.target === 'WIP') {
+      // Why no Git read: the plugin already knows the row's staged side from `git.status`.
+      await pluginHostRenderer(ctx.services).openDiff({
+        kind: 'open-diff',
+        workspaceId: params.workspaceId,
+        repo: params.repo,
+        path: params.path,
+        source: { kind: 'worktree', staged: params.staged === true }
+      })
+      return { opened: true as const }
+    }
+    const answer = await callGitOnWorkspace<RuntimeCompareAnswer>(gitHostDeps(ctx), {
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      method: 'git.commitCompare',
+      params: { commitId: params.target },
+      ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+    })
+    if (answer.summary.status !== 'ready') {
+      throw new PluginHostCallError('action_failed', `commit ${params.target} cannot be compared`)
+    }
+    const entry = answer.entries.find((item) => item.path === params.path)
+    if (!entry) {
+      throw new PluginHostCallError(
+        'action_failed',
+        `${params.path} is not part of commit ${params.target}`
+      )
+    }
+    await pluginHostRenderer(ctx.services).openDiff({
+      kind: 'open-diff',
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      path: params.path,
+      source: {
+        kind: 'commit',
+        compare: {
+          commitOid: answer.summary.commitOid,
+          parentOid: answer.summary.parentOid,
+          compareRef: answer.summary.compareRef,
+          baseRef: answer.summary.baseRef
+        },
+        entry
+      }
+    })
+    return { opened: true as const }
   }),
   'git.diff': bind(api['git.diff'], async (params, ctx) => {
     const signal = ctx.scope.signal
