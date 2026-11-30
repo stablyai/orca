@@ -78,6 +78,9 @@ export function structuredMailOwed(input: {
 }
 
 /** Whether a session may be handed mail now, from the mailbox's durable facts. Read only. */
+/** Past this many, a lane forgets the pointers it sent again for mail since read. */
+const REPOINTED_HELD = 1024
+
 export class StructuredMailAuthority {
   private readonly repointed = new Set<string>()
 
@@ -135,9 +138,15 @@ export class StructuredMailAuthority {
     if (this.repointed.has(key)) {
       return false
     }
-    // In doubt is rare; the bound keeps a long-running lane's memory flat.
-    if (this.repointed.size >= 1024) {
-      this.repointed.clear()
+    // Only mail still waiting is remembered: what was read since can never be in doubt again.
+    if (this.repointed.size >= REPOINTED_HELD) {
+      const db = this.deps.getDb()
+      for (const held of this.repointed) {
+        const [mailbox, id] = held.split('\0')
+        if (!db || !id || !mailbox || !db.areUnreadMessages(mailbox, [id])) {
+          this.repointed.delete(held)
+        }
+      }
     }
     this.repointed.add(key)
     return true
@@ -189,7 +198,8 @@ export function settleStructuredMailAttempt(
   row: StructuredMailSendRow,
   observation: JournalMailObservation,
   currentOwed: () => QueuedMessageOwed,
-  /** Whether a pointer in doubt may be sent once more; without it, it ends where it is. */
+  /** Given by a settling pass: mail in doubt gets a pointer, and a pointer in doubt may get one more.
+   *  Without it (a send's own answer, a check) mail in doubt is left for `check`. */
   repoint?: (row: StructuredMailSendRow) => boolean
 ) {
   const decision = { outstanding: false, released: false, resend: false, renew: false, wake: false }
@@ -245,17 +255,16 @@ export function settleStructuredMailAttempt(
       break
     }
     case 'unknown':
-      // In doubt whether the agent got it: point it at the mail, with its whole offer kept, so the next
-      // card names it and `check` reads it, never the content again. A pointer in doubt is sent once
-      // more, bounded by the caller.
+      // In doubt at a settling pass (a restart's recovery among them) whether the agent got it: point
+      // it at the mail, its whole offer kept, so the next card names it and `check` reads it, never the
+      // content again. A pointer in doubt is sent once more, as the caller bounds it.
       if (
+        repoint &&
         owed === 'owed' &&
         (db.getMessageById(row.message_id)?.whole_offer_operation_id === row.operation_id ||
-          repoint?.(row) === true)
+          repoint(row))
       ) {
-        retire(false)
-        db.markAsUndelivered([row.message_id])
-        decision.released = true
+        decision.released = db.releaseStructuredMailSend(row, true)
         break
       }
       retireUnconsumed()

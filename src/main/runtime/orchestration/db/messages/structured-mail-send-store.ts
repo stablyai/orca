@@ -180,33 +180,41 @@ export function reserveStructuredMailSend(
   })
 }
 
-/** The chat has the card: move each message's current attempt under its id, in one write. Returns
+/** The chat has the card: move each message's current attempt under its id. One statement moves
+ *  them all; the whole offers follow, and one left behind only makes a later card a pointer. Returns
  *  the attempts as they now stand; one another pass changed stays as it was. */
 export function moveStructuredMailSends(
   this: OrchestrationDb,
   rows: readonly StructuredMailSendRow[],
   operationId: string
 ): StructuredMailSendRow[] {
-  return runLifecycleWriteTransaction(this.db, 'move_structured_mail_sends', () => {
-    const move = this.db.prepare(
+  const moving = rows.filter((row) => row.operation_id !== operationId)
+  const first = moving[0]
+  if (!first) {
+    return [...rows]
+  }
+  const marks = moving.map(() => '?').join(',')
+  const ids = moving.map((row) => row.message_id)
+  const from = moving.map((row) => row.operation_id)
+  this.db
+    .prepare(
       `UPDATE structured_mail_sends SET operation_id = ?
-        WHERE mailbox_handle = ? AND message_id = ? AND operation_id = ?`
+        WHERE mailbox_handle = ? AND session_id = ? AND message_id IN (${marks})
+          AND operation_id IN (${marks})`
     )
-    // The send a message was offered whole under moves with it.
-    const marker = this.db.prepare(
-      'UPDATE messages SET whole_offer_operation_id = ? WHERE id = ? AND whole_offer_operation_id = ?'
+    .run(operationId, first.mailbox_handle, first.session_id, ...ids, ...from)
+  this.db
+    .prepare(
+      `UPDATE messages SET whole_offer_operation_id = ?
+        WHERE id IN (${marks}) AND whole_offer_operation_id IN (${marks})`
     )
-    return rows.map((row) => {
-      if (
-        row.operation_id === operationId ||
-        move.run(operationId, row.mailbox_handle, row.message_id, row.operation_id).changes !== 1
-      ) {
-        return row
-      }
-      marker.run(operationId, row.message_id, row.operation_id)
-      return { ...row, operation_id: operationId }
-    })
-  })
+    .run(operationId, ...ids, ...from)
+  return rows.map((row) =>
+    row.operation_id !== operationId &&
+    this.getStructuredMailSend(row.mailbox_handle, row.message_id)?.operation_id === operationId
+      ? { ...row, operation_id: operationId }
+      : row
+  )
 }
 
 function deleteCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): boolean {
@@ -227,12 +235,16 @@ function deleteCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): 
  *  selected again by whoever owns the mailbox then. A newer attempt is left alone. */
 export function releaseStructuredMailSend(
   this: OrchestrationDb,
-  row: StructuredMailSendRow
+  row: StructuredMailSendRow,
+  /** The send may have reached the agent: its whole offer stays, so the next card only points. */
+  keepWholeOffer = false
 ): boolean {
   return runLifecycleWriteTransaction(this.db, 'release_structured_mail_send', () => {
     const released = deleteCurrentAttempt(this, row)
     if (released) {
       this.markAsUndelivered([row.message_id])
+    }
+    if (released && !keepWholeOffer) {
       this.db
         .prepare(
           `UPDATE messages SET whole_offer_operation_id = NULL

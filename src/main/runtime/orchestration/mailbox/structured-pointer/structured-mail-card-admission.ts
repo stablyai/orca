@@ -204,12 +204,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         // One observation of the card answers for every message on it.
         const observed = await mailCustody.observeStructuredMailAttempt(ctx.deps.host, attempts[0]!)
         for (const attempt of attempts) {
-          const settled = mailCustody.settleStructuredMailAttempt(
-            db,
-            attempt,
-            observed,
-            () => ctx.authority.owedTo(sessionId, mailboxHandle, [attempt.message_id]),
-            (row) => ctx.authority.repointOnce(row)
+          const settled = mailCustody.settleStructuredMailAttempt(db, attempt, observed, () =>
+            ctx.authority.owedTo(sessionId, mailboxHandle, [attempt.message_id])
           )
           if (settled.released) {
             queueMicrotask(() => ctx.redeliver(mailboxHandle))
@@ -272,7 +268,15 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         fold = await idle().catch(() => false)
       }
       let end = at + 1
-      while (fold && end < batch.length && !solo(batch[end]!) && ready(batch[end]!.id)) {
+      // Mail already offered whole is only pointed at: it folds with its own kind.
+      const offered = (message: MessageRow) => message.whole_offer_operation_id != null
+      while (
+        fold &&
+        end < batch.length &&
+        !solo(batch[end]!) &&
+        offered(batch[end]!) === offered(head) &&
+        ready(batch[end]!.id)
+      ) {
         end++
       }
       const card = batch.slice(at, end)
