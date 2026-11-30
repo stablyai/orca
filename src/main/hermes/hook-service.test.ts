@@ -178,6 +178,7 @@ describe('HermesHookService', () => {
         client_env_passthrough: expect.arrayContaining([
           'ORCA_AGENT_PANE',
           'ORCA_TERMINAL_HANDLE',
+          'ORCA_STRUCTURED_SESSION',
           'ORCA_CLI_COMMAND',
           'ORCA_CLI_BIN_DIR',
           'ORCA_USER_DATA_PATH'

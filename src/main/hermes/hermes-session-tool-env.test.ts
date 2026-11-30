@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 import {
   getPluginInitSource,
+  HERMES_CLIENT_ENV_PASSTHROUGH,
   HERMES_PLUGIN_GENERATION,
   HERMES_SESSION_ENV_NAMES
 } from './hermes-managed-plugin-source'
@@ -105,13 +106,15 @@ describe('publishHermesSessionToolEnv', () => {
     const harness = [
       'import importlib.util, json, os, sys, types',
       'plugin_path = sys.argv[1]',
+      'passthrough = set(json.loads(sys.argv[2]))',
       'def load_plugin(client_env, chat_id, with_gateway=True):',
       '    for name in ("agent", "agent.session_client_env", "gateway", "gateway.session_context"):',
       '        sys.modules.pop(name, None)',
       '    if with_gateway:',
+      '        filtered = None if client_env is None else {k: v for k, v in client_env.items() if k in passthrough}',
       '        agent_pkg = types.ModuleType("agent")',
       '        sce = types.ModuleType("agent.session_client_env")',
-      '        sce.bound_client_env = lambda: client_env',
+      '        sce.bound_client_env = lambda: filtered',
       '        sys.modules["agent"] = agent_pkg',
       '        sys.modules["agent.session_client_env"] = sce',
       '    gw_pkg = types.ModuleType("gateway")',
@@ -130,6 +133,8 @@ describe('publishHermesSessionToolEnv', () => {
       'out["workerWithoutCli"] = m._session_env("worker-session")',
       'm = load_plugin({}, "bot-chat")',
       'out["delegatedChat"] = m._session_env("subagent-session")',
+      'm = load_plugin({"ORCA_TERMINAL_HANDLE": "term_worker", "ORCA_STRUCTURED_SESSION": "1", "ORCA_CLI_COMMAND": "/pane/orca"}, "bot-chat")',
+      'out["structuredGatewayChat"] = m._session_env("subagent-session")',
       'os.environ["ORCA_TERMINAL_HANDLE"] = "term_stale"',
       'os.environ["ORCA_STRUCTURED_SESSION"] = "1"',
       'm = load_plugin(None, "bot-chat", with_gateway=False)',
@@ -139,7 +144,7 @@ describe('publishHermesSessionToolEnv', () => {
     const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
     const result = await runProcess({
       program: python,
-      args: ['-c', harness, pluginPath],
+      args: ['-c', harness, pluginPath, JSON.stringify(HERMES_CLIENT_ENV_PASSTHROUGH)],
       timeoutMs: 10_000
     })
     expect(result.code).toBe(0)
@@ -153,6 +158,10 @@ describe('publishHermesSessionToolEnv', () => {
         ORCA_CLI_COMMAND: null
       },
       delegatedChat: {
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'bot-token',
+        ORCA_CLI_COMMAND: '/chat/orca'
+      },
+      structuredGatewayChat: {
         ORCA_AGENT_SESSION_TOOL_TOKEN: 'bot-token',
         ORCA_CLI_COMMAND: '/chat/orca'
       },
