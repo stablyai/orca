@@ -28,16 +28,10 @@ import {
   type BotItem,
   type BotItemEvent
 } from '../../../../src/shared/bots/bot-items'
-import {
-  botItemPendingCommentSendingSince,
-  type BotItemPendingComments
-} from '../../../../src/shared/bots/bot-item-pending-comments'
+import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
-import { botItemPendingWordsBesideAnswers } from '../../../../src/shared/bots/bot-item-sent-answers'
-import {
-  isBotItemSentComment,
-  type BotItemSentAnswers
-} from '../../../../src/shared/bots/use-bot-item-question-steps'
+import { botItemPendingCommentRow } from '../../../../src/shared/bots/bot-item-pending-comment-row'
+import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
 import {
   mobileBotItemCommentWords,
   type MobileBotItemAttachmentSource
@@ -353,29 +347,20 @@ export function MobileBotItemActivity({
           </View>
         )
       )}
-      {pending.shown.map((sending) => {
-        const { event, failed, mayHaveArrived, intent } = sending
-        // Answers posted as one comment show on their lines already: only the owner's words beside them.
-        const onLines = isBotItemSentComment({ failed, intent }, sent)
-        const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
-        return onLines && beside === null ? null : (
+      {pending.shown.map((comment) => {
+        const row = botItemPendingCommentRow(comment, { sent })
+        return row ? (
           <MobileBotItemCommentCard
-            key={event.id}
+            key={comment.event.id}
             item={item}
-            entry={beside === null ? { event, waiting: false } : { event, waiting: false, beside }}
+            entry={row.entry}
             attachments={attachments}
             botAvatar={botAvatar}
-            sendingSince={botItemPendingCommentSendingSince(sending)}
-            failed={
-              failed
-                ? {
-                    retry: mayHaveArrived ? null : () => pending.retry(event.id),
-                    discard: () => pending.discard(event.id)
-                  }
-                : undefined
-            }
+            notice={row.notice}
+            onRetry={() => pending.retry(comment.event.id)}
+            onDiscard={() => pending.discard(comment.event.id)}
           />
-        )
+        ) : null
       })}
       {entries.length > 0 || pending.shown.length > 0 ? null : (
         <Text style={[styles.line, styles.none]}>

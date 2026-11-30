@@ -15,7 +15,10 @@ import {
   type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
-import { BOT_ITEM_SENDING_NOTE_AFTER_MS } from '../../../../../shared/bots/bot-item-pending-comments'
+import {
+  createBotItemSendingCueHook,
+  type BotItemPendingCommentNotice
+} from '../../../../../shared/bots/bot-item-pending-comment-row'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel
@@ -82,8 +85,9 @@ export function BotItemCommentCard({
   entry,
   onJump,
   liveAskId,
-  sendingSince = null,
-  failed,
+  notice,
+  onRetry,
+  onDiscard,
   quickReplies
 }: {
   bot: Bot
@@ -93,10 +97,9 @@ export function BotItemCommentCard({
   onJump?: (eventId: string) => void
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
-  /** A comment sent from the box, still on its way to the host: when this attempt went. */
-  sendingSince?: number | null
-  /** A comment sent from the box that the host refused. */
-  failed?: { retry: () => void; discard: () => void }
+  notice?: BotItemPendingCommentNotice | null
+  onRetry?: () => void
+  onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
 }): React.JSX.Element {
@@ -279,18 +282,22 @@ export function BotItemCommentCard({
               className={rows ? '' : undefined}
             />
           ) : null}
-          {sendingSince !== null ? <SendingNote key={sendingSince} sentAt={sendingSince} /> : null}
-          {failed ? (
+          {notice?.kind === 'sending' ? (
+            <SendingNote key={notice.showAt} showAt={notice.showAt} />
+          ) : null}
+          {notice?.kind === 'failure' ? (
             <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
               <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
-              <button
-                type="button"
-                className="font-medium text-foreground hover:underline"
-                onClick={failed.retry}
-              >
-                {t('bots.items.activity.retry', 'Retry')}
-              </button>
-              <button type="button" className="hover:underline" onClick={failed.discard}>
+              {notice.canRetry ? (
+                <button
+                  type="button"
+                  className="font-medium text-foreground hover:underline"
+                  onClick={onRetry}
+                >
+                  {t('bots.items.activity.retry', 'Retry')}
+                </button>
+              ) : null}
+              <button type="button" className="hover:underline" onClick={onDiscard}>
                 {t('bots.items.activity.discard', 'Discard')}
               </button>
             </div>
@@ -301,21 +308,11 @@ export function BotItemCommentCard({
   )
 }
 
-/** Shown once a send takes a moment (at once if it already has, as after reopening the item). */
-function SendingNote({ sentAt }: { sentAt: number }): React.JSX.Element | null {
+const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
+
+function SendingNote({ showAt }: { showAt: number }): React.JSX.Element | null {
   const t = useTranslate()
-  const [shown, setShown] = useState(() => Date.now() - sentAt >= BOT_ITEM_SENDING_NOTE_AFTER_MS)
-  useEffect(() => {
-    if (shown) {
-      return
-    }
-    const timer = setTimeout(
-      () => setShown(true),
-      sentAt + BOT_ITEM_SENDING_NOTE_AFTER_MS - Date.now()
-    )
-    return () => clearTimeout(timer)
-  }, [shown, sentAt])
-  return shown ? (
+  return useBotItemSendingCue(showAt) ? (
     <p role="status" className="mt-1.5 text-xs text-muted-foreground">
       {t('bots.items.ask.sending', 'Sending…')}
     </p>

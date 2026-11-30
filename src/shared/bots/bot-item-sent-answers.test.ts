@@ -36,7 +36,6 @@ function entry(
     requestId: null,
     questionId: null,
     plain: false,
-    attemptAt: 1,
     failed,
     ...(intent ? { intent } : {})
   }

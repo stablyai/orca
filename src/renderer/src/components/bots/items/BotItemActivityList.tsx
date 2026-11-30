@@ -36,14 +36,8 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import {
-  botItemPendingCommentSendingSince,
-  type BotItemPendingComments
-} from '../../../../../shared/bots/bot-item-pending-comments'
-import {
-  botItemPendingAnswersOnly,
-  botItemPendingWordsBesideAnswers
-} from '../../../../../shared/bots/bot-item-sent-answers'
+import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
+import { botItemPendingCommentRow } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 const ACTOR = 'font-medium text-foreground/80'
@@ -347,48 +341,22 @@ export function BotItemActivityList({
           <BotItemWaitCard text={item.wait.text} at={item.wait.at} />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map((sending) => {
-          const { event, failed, intent } = sending
-          // Answers on their way show on their question's lines already; words or files beyond them
-          // show here.
-          const shown = intent && quickReplies?.sent?.get(intent.askId)
-          const ask = intent
-            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
-            : undefined
-          const onLines =
-            intent &&
-            shown &&
-            ask?.kind === 'comment' &&
-            !ask.onAsk &&
-            ask.answers &&
-            intent.answers.every(
-              (words, index) =>
-                !words ||
-                (shown[index] === words &&
-                  (!ask.answers?.[index] ||
-                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-            )
-          if (onLines && botItemPendingAnswersOnly(sending)) {
-            return null
-          }
-          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
-          return (
+        {pending?.shown.map((comment) => {
+          const row = botItemPendingCommentRow(comment, {
+            entries,
+            shownAnswers: quickReplies?.sent
+          })
+          return row ? (
             <BotItemCommentCard
-              key={event.id}
+              key={comment.event.id}
               bot={bot}
               item={item}
-              entry={beside === null ? { event } : { event, beside }}
-              sendingSince={botItemPendingCommentSendingSince(sending)}
-              failed={
-                failed
-                  ? {
-                      retry: () => pending.retry(event.id),
-                      discard: () => pending.discard(event.id)
-                    }
-                  : undefined
-              }
+              entry={row.entry}
+              notice={row.notice}
+              onRetry={() => pending.retry(comment.event.id)}
+              onDiscard={() => pending.discard(comment.event.id)}
             />
-          )
+          ) : null
         })}
       </div>
       {entries.some((entry) => entry.kind !== 'worker' && entry.kind !== 'event') ||

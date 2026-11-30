@@ -9,7 +9,10 @@ import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-nam
 import { botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import { botInitial } from '../../../../src/shared/bots/bot-avatar-fallback'
-import { BOT_ITEM_SENDING_NOTE_AFTER_MS } from '../../../../src/shared/bots/bot-item-pending-comments'
+import {
+  createBotItemSendingCueHook,
+  type BotItemPendingCommentNotice
+} from '../../../../src/shared/bots/bot-item-pending-comment-row'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
 import { PrCommentAvatar } from '../../source-control/review/pull-request/comments/PrCommentAvatar'
 import { MobileBotAvatar } from '../MobileBotAvatar'
@@ -70,8 +73,9 @@ export function MobileBotItemCommentCard({
   entry,
   attachments,
   botAvatar,
-  sendingSince = null,
-  failed,
+  notice,
+  onRetry,
+  onDiscard,
   ref,
   onShowQuestion,
   onShowLive,
@@ -90,10 +94,9 @@ export function MobileBotItemCommentCard({
   attachments: MobileBotItemAttachmentSource
   /** The item's bot's picture, beside its own comments. */
   botAvatar: MobileBotAvatarSource
-  /** A comment sent from the box, still on its way to the host: when this attempt went. */
-  sendingSince?: number | null
-  /** A comment sent from the box that didn't reach the host; no Retry when it may have. */
-  failed?: { retry: (() => void) | null; discard: () => void }
+  notice?: BotItemPendingCommentNotice | null
+  onRetry?: () => void
+  onDiscard?: () => void
   ref?: Ref<HostInstance>
   /** Its quote's tap; null while the question isn't in the Activity read so far. */
   onShowQuestion?: (() => void) | null
@@ -166,23 +169,25 @@ export function MobileBotItemCommentCard({
             asking={asking}
           />
         ) : null}
-        {sendingSince !== null ? <SendingNote key={sendingSince} sentAt={sendingSince} /> : null}
-        {failed ? (
+        {notice?.kind === 'sending' ? (
+          <SendingNote key={notice.showAt} showAt={notice.showAt} />
+        ) : null}
+        {notice?.kind === 'failure' ? (
           <View style={styles.failed}>
             <CircleAlert size={ICON} color={colors.statusRed} />
             <Text style={[styles.line, styles.notSent]}>
-              {failed.retry
+              {notice.canRetry
                 ? t('bots.items.activity.notSent', 'Not sent.')
                 : t('bots.items.activity.mayHaveArrived', 'May have arrived.')}
             </Text>
-            {failed.retry ? (
-              <Pressable onPress={failed.retry} accessibilityRole="button" hitSlop={8}>
+            {notice.canRetry ? (
+              <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={8}>
                 <Text style={[styles.line, styles.retry]}>
                   {t('bots.items.activity.retry', 'Retry')}
                 </Text>
               </Pressable>
             ) : null}
-            <Pressable onPress={failed.discard} accessibilityRole="button" hitSlop={8}>
+            <Pressable onPress={onDiscard} accessibilityRole="button" hitSlop={8}>
               <Text style={styles.line}>{t('bots.items.activity.discard', 'Discard')}</Text>
             </Pressable>
           </View>
@@ -192,22 +197,12 @@ export function MobileBotItemCommentCard({
   )
 }
 
-/** Shown once a send takes a moment (at once if it already has, as after reopening the item). */
-function SendingNote({ sentAt }: { sentAt: number }) {
+const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
+
+function SendingNote({ showAt }: { showAt: number }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [shown, setShown] = useState(() => Date.now() - sentAt >= BOT_ITEM_SENDING_NOTE_AFTER_MS)
-  useEffect(() => {
-    if (shown) {
-      return
-    }
-    const timer = setTimeout(
-      () => setShown(true),
-      sentAt + BOT_ITEM_SENDING_NOTE_AFTER_MS - Date.now()
-    )
-    return () => clearTimeout(timer)
-  }, [shown, sentAt])
-  return shown ? (
+  return useBotItemSendingCue(showAt) ? (
     <Text style={styles.line} accessibilityLiveRegion="polite">
       {t('bots.items.ask.sending', 'Sending…')}
     </Text>
