@@ -268,12 +268,20 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
   senderSnapshot: SenderSnapshotResolver
 ): Promise<StructuredMailAdmitStep> {
   const ctx = withItemReads(base)
-  const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
-  for (const again of resend) {
-    if (again.row.session_id !== target.sessionId) {
-      continue
+  const mine = resend.filter((again) => again.row.session_id === target.sessionId)
+  // Only the sequences, to order the cards; each card reads its own messages when it is made.
+  const sequences = new Map<string, number>()
+  for (let at = 0; at < mine.length; at += 256) {
+    const ids = mine.slice(at, at + 256).map(({ row }) => row.message_id)
+    for (const row of db.db
+      .prepare(`SELECT id, sequence FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
+      .all(...ids)) {
+      sequences.set(String(row.id), Number(row.sequence))
     }
-    const sequence = db.getMessageById(again.row.message_id)?.sequence ?? Number.MAX_SAFE_INTEGER
+  }
+  const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
+  for (const again of mine) {
+    const sequence = sequences.get(again.row.message_id) ?? Number.MAX_SAFE_INTEGER
     const card = cards.get(again.row.operation_id) ?? { first: sequence, rows: [] }
     card.first = Math.min(card.first, sequence)
     card.rows.push(again)
