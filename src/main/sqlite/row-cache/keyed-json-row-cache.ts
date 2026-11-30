@@ -192,7 +192,7 @@ export class KeyedJsonRowCache {
       this.maxSeq = plan.maxSeq
       this.dataVersion = version
     } catch (error) {
-      if (db.inTransaction) {
+      if (db.isTransaction) {
         try {
           db.exec('ROLLBACK')
         } catch {

@@ -313,7 +313,7 @@ export class HistoryManager {
   private sessionDir = (sessionId: string): string =>
     join(this.basePath, getHistorySessionDirName(sessionId))
 
-private requireRecoveryFreeze(
+  private requireRecoveryFreeze(
     sessionId: string,
     recoveryFreeze: HistoryRecoveryFreeze
   ): ActiveHistoryRecoveryFreeze {
