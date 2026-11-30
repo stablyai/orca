@@ -13,6 +13,8 @@ const MORE_MAIL = 'More mail is waiting: run check again.'
 const AWAIT_WORKER_REPORTS =
   'Orca wakes you when a worker reports. Once every worker you need is started, end your turn. Do not poll.'
 export const WORKER_DONE_RECORDED_NEXT = 'Recorded. End your turn.'
+// From the request, queue time included; the reader's own timeout starts only once a read runs.
+const WORKER_REPORT_WAIT_READ_DEADLINE_MS = 3_000
 
 const ReadyWorkerStart = lazyZodSchema(() =>
   z.looseObject({
@@ -81,12 +83,24 @@ async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): 
   const db = runtime.getOrchestrationDb()
   const workers: Awaited<ReturnType<typeof projectWorkerListFleet>>['workers'] = []
   // Settled history projects to no action, so a long Run's past workers are never projected here.
-  // The seed reads the whole fleet's unsettled rows, so it runs off main; a failed read only drops the hint.
-  let slices: WorkerTerminalListRow[][]
+  // The seed reads the whole fleet's unsettled rows, so it runs off main. The hint is optional: a failed
+  // read, or one still queued behind other reads at the deadline, returns the check without it.
+  let slices: WorkerTerminalListRow[][] | undefined
+  let deadline: ReturnType<typeof setTimeout> | undefined
   try {
-    slices = await orchestrationReader().read(db, 'workerReportWaitRows', { runId })
+    slices = await Promise.race([
+      orchestrationReader().read(db, 'workerReportWaitRows', { runId }),
+      new Promise<undefined>((resolve) => {
+        deadline = setTimeout(resolve, WORKER_REPORT_WAIT_READ_DEADLINE_MS)
+      })
+    ])
   } catch (error) {
     console.warn('[orchestration] worker report wait read failed:', error)
+    return false
+  } finally {
+    clearTimeout(deadline)
+  }
+  if (!slices) {
     return false
   }
   for (const rows of slices) {

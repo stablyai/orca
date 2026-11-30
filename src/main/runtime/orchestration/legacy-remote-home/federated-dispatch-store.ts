@@ -43,7 +43,7 @@ export function listActiveFederatedDispatches(
   const order = `WHERE wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
        ORDER BY fd.rowid`
   return (
-    runId === undefined
+    runId == null
       ? this.db.prepare(`${live} ${order}`).all()
       : this.db.prepare(`${live} AND dc.run_id = ? ${order}`).all(runId)
   ) as FederatedDispatchRow[]

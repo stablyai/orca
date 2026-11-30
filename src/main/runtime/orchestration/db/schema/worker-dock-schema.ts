@@ -54,6 +54,8 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
     CREATE INDEX IF NOT EXISTS worker_dock_source_state_time ON worker_dock_facts(source, state, changed_at);
     CREATE INDEX IF NOT EXISTS worker_dock_eligible ON worker_dock_facts(source)
       WHERE state <> 'succeeded' OR report_id IS NULL;
+    -- worker_dock_report_deleted finds a deleted message's fact by it; without it every delete scans all facts.
+    CREATE INDEX IF NOT EXISTS worker_dock_report ON worker_dock_facts(report_id) WHERE report_id IS NOT NULL;
     CREATE TABLE IF NOT EXISTS worker_dock_acknowledgments (
       source TEXT NOT NULL, dispatch_id TEXT NOT NULL, settlement TEXT NOT NULL,
       PRIMARY KEY(source, dispatch_id, settlement)

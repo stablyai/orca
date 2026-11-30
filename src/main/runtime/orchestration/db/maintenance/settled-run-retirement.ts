@@ -39,7 +39,7 @@ const RUN_CHILD_DELETES: readonly { table: string; where: string; pageRows?: num
   { table: 'deliveries', where: 'run_id = ?1' },
   { table: 'dispatch_contexts', where: 'run_id = ?1' },
   // Each message row updates about 17 indexes.
-  { table: 'messages', where: 'run_id = ?1', pageRows: 8 },
+  { table: 'messages', where: 'run_id = ?1', pageRows: 64 },
   { table: 'tasks', where: 'run_id = ?1' },
   { table: 'structured_pointer_operations', where: "mailbox_handle = 'run:' || ?1" },
   // The deletes above record each Task, Dispatch and worker row; the Run's own delete would drop all.
