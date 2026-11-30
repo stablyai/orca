@@ -32,8 +32,6 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
     setShowHeaderMoreActions,
     showAgentSessionHistoryAction,
     openAgentSessionHistory,
-    canSplitTerminals,
-    terminalSplitActive,
     setShowTerminalLayout,
     setTextSizeSheet,
     showNativeChat,
@@ -82,17 +80,14 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
       ? 'terminal'
       : null
   const view: ActionSheetAction[] = [
-    ...(canSplitTerminals || terminalSplitActive
-      ? [
-          {
-            id: 'terminalLayout',
-            label: t('session.header.terminalLayout', 'Terminal layout'),
-            icon: Columns2,
-            closeBeforePress: true,
-            onPress: () => setShowTerminalLayout(true)
-          }
-        ]
-      : []),
+    // Always offered: the sheet is where a first-timer learns a second terminal is what splits.
+    {
+      id: 'terminalLayout',
+      label: t('session.header.terminalLayout', 'Terminal layout'),
+      icon: Columns2,
+      closeBeforePress: true,
+      onPress: () => setShowTerminalLayout(true)
+    },
     ...(textSizeSheet
       ? [
           {

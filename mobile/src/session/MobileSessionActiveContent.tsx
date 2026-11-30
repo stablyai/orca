@@ -4,8 +4,8 @@ import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-run
 import { useCallback, useMemo, useState } from 'react'
 import { computeActiveTerminalKeyboardLift } from '../terminal/keyboard/terminal-keyboard-avoidance-lift'
 import {
-  terminalPaneDirection,
-  terminalPaneKeyboardLayout
+  terminalPaneKeyboardLayout,
+  terminalPaneRect
 } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { useWindowDimensions, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
@@ -49,12 +49,7 @@ export function MobileSessionActiveContent(props: {
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
   const [paneFrame, setPaneFrame] = useState({ width: 0, height: 0 })
-  const windowWidth = useWindowDimensions().width
-  const paneDirection = terminalPaneDirection(
-    paneFrame,
-    controller.terminalSplitLayout,
-    windowWidth
-  )
+  const window = useWindowDimensions()
   const {
     hostId,
     worktreeId,
@@ -124,6 +119,14 @@ export function MobileSessionActiveContent(props: {
   } = controller
   const { keyboardLift, activeTerminalKeyboardLift, toastAnimatedStyle } =
     useMobileSessionContentKeyboardLift(controller)
+  const paneRect = (handle: string) =>
+    terminalPaneRect(
+      visibleTerminalHandles.indexOf(handle),
+      visibleTerminalHandles.length,
+      paneFrame,
+      controller.terminalSplitLayout,
+      window
+    )
   const openUrlInOrca = useOpenUrlInOrca(controller)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
   const hostProfile = useHostProfile(hostId)
@@ -272,65 +275,62 @@ export function MobileSessionActiveContent(props: {
     ) : (
       <View style={styles.terminalFrame}>
         <MountedTerminalPanes terminals={terminals} visibleHandles={visibleTerminalHandles}>
-          {(terminal) => (
-            <TerminalPaneView
-              key={terminal.handle}
-              handle={terminal.handle}
-              active={terminal.handle === activeHandle}
-              visible={visibleTerminalHandles.includes(terminal.handle)}
-              splitIndex={
-                terminalSplitActive && visibleTerminalHandles.includes(terminal.handle)
-                  ? visibleTerminalHandles.indexOf(terminal.handle)
-                  : undefined
-              }
-              splitDirection={paneDirection}
-              splitFrame={paneFrame}
-              keyboardInset={keyboardLift}
-              title={terminal.title}
-              onFrame={notifyTerminalPaneFrame}
-              keyboardLift={
-                terminal.handle !== activeHandle &&
-                !(terminalSplitActive && visibleTerminalHandles.includes(terminal.handle))
-                  ? 0
-                  : terminalSplitActive
-                    ? computeActiveTerminalKeyboardLift({
-                        keyboardLift: terminalPaneKeyboardLayout(
-                          paneFrame,
-                          paneDirection,
-                          visibleTerminalHandles.indexOf(terminal.handle),
-                          keyboardLift
-                        ).occlusion,
-                        metrics: controller.terminalKeyboardMetrics.get(terminal.handle),
-                        terminalFrameHeight:
-                          controller.getTerminalPaneViewport(terminal.handle).terminalFrameRef
-                            .current?.height ?? 0
-                      })
-                    : activeTerminalKeyboardLift
-              }
-              terminalTheme={terminal.terminalTheme}
-              hostSettings={controller.terminalHostSettings}
-              textScale={terminalTextScale}
-              fontStyle={terminalFontStyle}
-              onTextScaleChange={commitPinchedTextScale}
-              onRef={setTerminalWebViewRef}
-              onDocumentReleased={releaseTerminalDocument}
-              onWebReady={handleTerminalWebReady}
-              onCellBoxChange={notifyTerminalCellBoxChange}
-              onSelectionMode={handleSelectionMode}
-              onSelectionCopy={handleSelectionCopy}
-              onSelectionEvicted={handleSelectionEvicted}
-              onClipboardWrite={handleClipboardWrite}
-              onModesChanged={handleModesChanged}
-              onKeyboardAvoidanceMetrics={handleKeyboardAvoidanceMetrics}
-              onHaptic={handleHaptic}
-              onTerminalInput={handleTerminalInput}
-              onTerminalQueryReply={handleTerminalQueryReply}
-              onTerminalInteraction={handleTerminalInteraction}
-              onTerminalTap={handleTerminalTap}
-              onFileTap={handleFileTap}
-              onOpenUrl={terminalLinks.handleTerminalOpenUrl}
-            />
-          )}
+          {(terminal) => {
+            const rect =
+              terminalSplitActive && visibleTerminalHandles.includes(terminal.handle)
+                ? paneRect(terminal.handle)
+                : undefined
+            return (
+              <TerminalPaneView
+                key={terminal.handle}
+                handle={terminal.handle}
+                active={terminal.handle === activeHandle}
+                visible={visibleTerminalHandles.includes(terminal.handle)}
+                splitRect={rect}
+                splitFrame={paneFrame}
+                keyboardInset={keyboardLift}
+                title={terminal.title}
+                paneIndex={rect ? visibleTerminalHandles.indexOf(terminal.handle) : null}
+                onFrame={notifyTerminalPaneFrame}
+                keyboardLift={
+                  terminal.handle !== activeHandle && !rect
+                    ? 0
+                    : terminalSplitActive && rect
+                      ? computeActiveTerminalKeyboardLift({
+                          keyboardLift: terminalPaneKeyboardLayout(paneFrame, rect, keyboardLift)
+                            .occlusion,
+                          metrics: controller.terminalKeyboardMetrics.get(terminal.handle),
+                          terminalFrameHeight:
+                            controller.getTerminalPaneViewport(terminal.handle).terminalFrameRef
+                              .current?.height ?? 0
+                        })
+                      : activeTerminalKeyboardLift
+                }
+                terminalTheme={terminal.terminalTheme}
+                hostSettings={controller.terminalHostSettings}
+                textScale={terminalTextScale}
+                fontStyle={terminalFontStyle}
+                onTextScaleChange={commitPinchedTextScale}
+                onRef={setTerminalWebViewRef}
+                onDocumentReleased={releaseTerminalDocument}
+                onWebReady={handleTerminalWebReady}
+                onCellBoxChange={notifyTerminalCellBoxChange}
+                onSelectionMode={handleSelectionMode}
+                onSelectionCopy={handleSelectionCopy}
+                onSelectionEvicted={handleSelectionEvicted}
+                onClipboardWrite={handleClipboardWrite}
+                onModesChanged={handleModesChanged}
+                onKeyboardAvoidanceMetrics={handleKeyboardAvoidanceMetrics}
+                onHaptic={handleHaptic}
+                onTerminalInput={handleTerminalInput}
+                onTerminalQueryReply={handleTerminalQueryReply}
+                onTerminalInteraction={handleTerminalInteraction}
+                onTerminalTap={handleTerminalTap}
+                onFileTap={handleFileTap}
+                onOpenUrl={terminalLinks.handleTerminalOpenUrl}
+              />
+            )
+          }}
         </MountedTerminalPanes>
         <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
           <MobileAgentMessageProvider
