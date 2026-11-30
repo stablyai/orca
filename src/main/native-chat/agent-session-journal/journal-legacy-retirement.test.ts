@@ -1,4 +1,4 @@
-import { existsSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { journalDomainImportState } from './journal-domain-import-rows'
@@ -15,6 +15,7 @@ import {
 import { JournalLegacyIneligibleError } from './journal-legacy-retention-error'
 import { setLegacyJournalRetirementHost } from './journal-legacy-retirement-outcome'
 import { readLegacyProofSessions } from './journal-legacy-content-proof'
+import { removeLeftoverLegacyCompanions } from './journal-legacy-retirement-files'
 
 function rename(filename: string, sessionId: string, name: string) {
   const db = new Database(filename)
@@ -718,6 +719,21 @@ it('a kill switch that lands after the lock is taken keeps the original', async 
 
   expect(errors).toEqual([])
   expect(existsSync(filename)).toBe(true)
+})
+
+it('a kill switch that lands after companion lstat keeps the leftover WAL and SHM', async () => {
+  const { filename } = await profile()
+  unlinkSync(filename)
+  writeFileSync(`${filename}-wal`, '')
+  writeFileSync(`${filename}-shm`, 'index')
+  let admitted = true
+
+  await removeLeftoverLegacyCompanions(filename, undefined, () => {
+    admitted = false
+    return admitted
+  })
+
+  expect(companions(filename)).toEqual([`${filename}-wal`, `${filename}-shm`])
 })
 
 it('a launch whose cohort kept the original deletes it once the rollout block admits it', async () => {

@@ -9,7 +9,7 @@ import {
   legacyDestinationIdentity,
   legacyFilePresent,
   legacyCompanionsPresent,
-  removeLeftoverLegacyCompanions
+  removeLeftoverLegacyCompanions as removeLeftovers
 } from './journal-legacy-retirement-files'
 import type { LegacySourceHeld, LegacySourceRetiring } from './journal-legacy-retirement-state'
 import {
@@ -147,7 +147,6 @@ export class JournalLegacyRetirement {
       this.done = this.kept = false
     }
     if (this.done && !this.stopped.signal.aborted) {
-      // Rides the maintenance tick: a report the usage client refused goes once it would take it.
       return this.reporter.resendUnsent()
     }
     if (this.done || this.stopped.signal.aborted || performance.now() < this.retryAt) {
@@ -174,7 +173,7 @@ export class JournalLegacyRetirement {
           return this.outcome({ outcome: 'deferred', defer: 'leftover_files' })
         }
         this.leftovers = true
-        await removeLeftoverLegacyCompanions(this.filename, absorbedWal(retirement))
+        await removeLeftovers(this.filename, absorbedWal(retirement), this.resolveDeletes)
         // A WAL this store never proved absorbed stays, so the file isn't fully gone.
         if (await legacyCompanionsPresent(this.filename)) {
           this.done = true
