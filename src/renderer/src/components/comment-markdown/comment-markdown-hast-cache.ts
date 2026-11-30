@@ -14,8 +14,8 @@ type RehypePlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
 type MarkdownOptionKeyTarget = CommentMarkdownExtension | FileLinkExists
 
-const MAX_CACHED_HAST_ENTRIES = 512
-const MAX_CACHED_HAST_BYTES = 4 * 1024 * 1024
+const MAX_CACHED_HAST_ENTRIES = 256
+const MAX_CACHED_HAST_BYTES = 1024 * 1024
 export const MAX_CACHED_HAST_SOURCE_LENGTH = 32_768
 
 const URL_PROPERTIES = ['href', 'src', 'cite', 'action', 'formAction'] as const
