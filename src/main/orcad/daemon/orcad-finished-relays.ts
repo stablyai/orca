@@ -53,6 +53,8 @@ async function outstanding(): Promise<(info: ProviderRelayInfo) => boolean> {
   // output a repaired start would replay, so it's kept, never judged finished.
   return (info) =>
     keptProviderRelayOutstanding(info) ||
+    // Exited, but its last output may still be reaching the spool (or the daemon can't say).
+    info.outputEnded !== true ||
     (keptProviderRelayUnread(info) &&
       (info.agent === null || !providerRelayAgentReattachable(info.agent)))
 }

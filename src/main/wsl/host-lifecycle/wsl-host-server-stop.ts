@@ -135,7 +135,12 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
 /** Use saved environment pairing and routed RPC for removal, never the bridge's raw pairing offer. */
 export type WslHostRuntimeAccess = {
   isReady?: (environmentId: string) => boolean | Promise<boolean>
-  call: (environmentId: string, method: string, params: unknown) => Promise<unknown>
+  call: (
+    environmentId: string,
+    method: string,
+    params: unknown,
+    timeoutMs?: number
+  ) => Promise<unknown>
   census: (environmentId: string) => Promise<OrcadTerminalCensus>
 }
 
@@ -152,6 +157,9 @@ const TerminalHandlesSchema = lazyZodSchema(
 const StatusCapabilitiesSchema = lazyZodSchema(() =>
   z.looseObject({ capabilities: z.array(z.string()).optional() })
 )
+
+/** The host waits up to 20 seconds for its chats to reattach, then closes them a few at a time. */
+const END_HOST_CHATS_TIMEOUT_MS = 120_000
 
 const RuntimeIdSchema = lazyZodSchema(() => z.object({ runtimeId: z.string().min(1) }))
 
@@ -172,7 +180,12 @@ export function wslHostRuntimeStopSteps(
       )
       // An orcad from before chats outlived it ends them with itself; the census still decides.
       if (status.capabilities?.includes(ORCAD_END_HOST_CHATS_RUNTIME_CAPABILITY)) {
-        await access.call(environmentId, ORCAD_END_HOST_CHATS_METHOD, undefined)
+        await access.call(
+          environmentId,
+          ORCAD_END_HOST_CHATS_METHOD,
+          undefined,
+          END_HOST_CHATS_TIMEOUT_MS
+        )
       }
     },
     endTerminals: async () => {

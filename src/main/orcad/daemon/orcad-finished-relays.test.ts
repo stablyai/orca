@@ -1,6 +1,6 @@
-// Data-loss invariant: an ended agent's unread output survives an idle host's cleanup until an
-// integration this run registered says its chat can't show it; a start whose chats failed to load
-// (no integrations registered) keeps it for a repaired start to replay.
+// Data-loss invariant: an ended agent's output survives an idle host's cleanup until its daemon
+// says all of it reached the spool and an integration this run registered says its chat can't
+// show it. A start whose chats failed to load (none registered) keeps it for a repaired start.
 import { expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
@@ -15,10 +15,11 @@ const unreadEnded: ProviderRelayInfo = {
   exit: { code: 0, signal: null },
   nextSeq: 5,
   ackedSeq: 1,
-  pendingCount: 3
+  pendingCount: 3,
+  outputEnded: true
 }
 
-async function host(registered: boolean) {
+async function host(registered: boolean, relay: ProviderRelayInfo = unreadEnded) {
   vi.resetModules()
   const route = await import('../../provider-relay/provider-relay-route')
   const inventory = await import('../../provider-relay/provider-relay-launch-inventory')
@@ -31,7 +32,7 @@ async function host(registered: boolean) {
     onEvent: () => () => {},
     request: async (type: string, params?: { relayId: string }) => {
       if (type === 'relayList') {
-        return { relays: [unreadEnded] }
+        return { relays: [relay] }
       }
       closed.push(params!.relayId)
       return {}
@@ -59,4 +60,11 @@ it('keeps unread output of an agent no integration registered', async () => {
   expect(await registered.finished.countOutstandingRelays()).toBe(0)
   await registered.finished.closeFinishedRelays()
   expect(registered.closed).toEqual(['relay-unread'])
+
+  // Exited, but its last output may still be reaching the spool: never cut off.
+  const { outputEnded: _, ...draining } = unreadEnded
+  const stillDraining = await host(true, draining)
+  expect(await stillDraining.finished.countOutstandingRelays()).toBe(1)
+  await stillDraining.finished.closeFinishedRelays()
+  expect(stillDraining.closed).toEqual([])
 })
