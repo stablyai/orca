@@ -31,18 +31,19 @@ export function AntigravityUsageNoticeRow({
           data-antigravity-usage-info=""
           aria-labelledby={`${nameId} ${noteId}`}
           onSelect={(event) => event.preventDefault()}
-          className="-m-0.5 size-5 shrink-0 justify-center rounded-full p-0"
+          className="-m-0.5 size-5 shrink-0 justify-center"
         >
           <Info className="size-3" />
         </DropdownMenuItem>
       </TooltipTrigger>
-      {/* Why end-aligned and plain wrap: the menu opens at the window's edge, and a balanced box leaves empty space. */}
+      {/* Why end-aligned: the menu opens at the window's edge. */}
       <TooltipContent
         side="top"
         align="end"
         sideOffset={6}
         collisionPadding={8}
-        className="max-w-60 text-wrap"
+        wrap="normal"
+        className="max-w-60"
       >
         {t(
           'auto.components.status.bar.AntigravityUsageNoticeRow.why',
