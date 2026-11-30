@@ -232,7 +232,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
 
   const bot = useNativeChatBotHome(session, controller, transport, ownerWorktreeId, hostExecution)
 
-  const { setup, notices } = useNativeChatStructuredPaneNotices({
+  const {
+    setup,
+    notices,
+    dock: usageDock
+  } = useNativeChatStructuredPaneNotices({
     props,
     ownerWorktreeId,
     provisionalLaunch,
@@ -248,16 +252,14 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     install,
     hostSendGate,
     hostNotice: botServerDown ? null : hostNotice,
-    kickoffSignIn: bot.signInOwed
-  })
-  const usageDock = {
-    shown: !readFailure?.final,
+    kickoffSignIn: bot.signInOwed,
+    rootRef: surface.rootRef,
     composerShown,
     answerablePrompt: prompt !== null && !promptsUnanswerable,
-    rootRef: surface.rootRef,
     questionAnswerInputRef,
-    focusComposer
-  }
+    focusComposer,
+    stopping: bot.stopControls.stopping
+  })
   const usageProviderProps = {
     recovery: controller,
     pane: props,

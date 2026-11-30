@@ -12,6 +12,7 @@ import {
   running
 } from '../tools/tasks/dock/worker-dock-stack-fixture'
 import { NativeChatUsageLimitDock } from '../usage/NativeChatUsageLimitDock'
+import type { NativeChatSignInDockView } from '../pane/dock/NativeChatDockJoinedCardHost'
 import {
   UsageLimitFixtureProviders,
   usageLimitFixtureMessages,
@@ -25,11 +26,13 @@ type Scene = {
   open?: boolean
   /** A question card stands in for the composer, as a chat's does. */
   question?: boolean
-  /** Only the composer and the usage-limit card: every other neighbour off. */
+  /** Only the composer and the joined card: every other neighbour off. */
   bare?: boolean
   usage: UsageLimitFixtureState
   /** False: the chat continued, so no stop is current. */
   stopped?: boolean
+  /** Optional sign-in dock card (takes priority 1 over usage-limit). */
+  signIn?: NativeChatSignInDockView | null
   /** The chat's own approval, or its question folded to a strip, in place of the composer. */
   prompt?: 'approval' | 'folded'
   /** Chinese copy, whose times read in 24-hour form. */
@@ -140,18 +143,28 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
 
 function scene(
   width: number,
-  { open = false, question = false, bare = false, usage, stopped = true, prompt, zh = false }: Scene
+  {
+    open = false,
+    question = false,
+    bare = false,
+    usage,
+    stopped = true,
+    signIn = null,
+    prompt,
+    zh = false
+  }: Scene
 ) {
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
       <div style={{ width }}>
-        <UsageLimitFixtureProviders state={usage} active={stopped}>
+        <UsageLimitFixtureProviders state={usage} active={stopped && signIn === null}>
           {(block) => (
             <NativeChatUsageLimitDock
               messages={usageLimitFixtureMessages(block)}
               agentName={usage.agent}
               joinTo={question || prompt ? 'prompt' : 'composer'}
+              signInDock={signIn}
             >
               {workerDockFixturePane(
                 bare ? null : <Tray open={open} rows={running} />,
@@ -220,3 +233,98 @@ export const zhQuestion390 = scene(390, { question: true, usage: back, zh: true 
 export const zhHantLimit320 = scene(320, { usage: limitHit, zh: 'zh-Hant' })
 export const backScheduled390 = scene(390, { usage: backScheduled })
 export const unknownScheduled390 = scene(390, { usage: noResetScheduled })
+
+const SIGN_IN_BTN = {
+  label: 'Sign in',
+  busy: false,
+  description: 'Opens a terminal and runs `codex login`.',
+  onClick: () => {}
+}
+const SIGN_IN_BTN_ZH = {
+  label: '登录',
+  busy: false,
+  description: '打开终端并运行 `codex login`。',
+  onClick: () => {}
+}
+const SEND_HELD = {
+  kind: 'steerHeldCard' as const,
+  messageId: 'm1',
+  disabled: false,
+  disabledReason: null
+}
+const RAW_DIAG =
+  'Authorization: Bearer sk-ant-secret1234567890abcd\nCookie: sid=topsecret\nError at /Users/alice/.codex/auth.json?token=xyz&ok=1'
+
+function signInDockFor(
+  state: 'signedOut' | 'unconfirmed' | 'signedIn',
+  opts: { agent?: string; slash?: string; send?: boolean; details?: boolean; zh?: boolean } = {}
+): NativeChatSignInDockView {
+  return {
+    owner: 'dock',
+    announcement: null,
+    card: {
+      agentName: opts.agent ?? 'Codex',
+      state,
+      signInButton: state === 'signedIn' ? null : opts.zh ? SIGN_IN_BTN_ZH : SIGN_IN_BTN,
+      slashCommandStep: opts.slash,
+      sendTarget: opts.send ? SEND_HELD : null,
+      onSendTarget: opts.send ? () => {} : undefined,
+      diagnostic: RAW_DIAG,
+      defaultDetailsOpen: opts.details
+    }
+  }
+}
+
+const signInSignedOut = signInDockFor('signedOut')
+const signInUnconfirmed = signInDockFor('unconfirmed', { send: true })
+const signInUnconfirmedNoSend = signInDockFor('unconfirmed')
+const signInSignedIn = signInDockFor('signedIn', { send: true })
+const signInPi = signInDockFor('unconfirmed', {
+  agent: 'Pi',
+  slash: 'Then type /login',
+  send: true
+})
+const signInDetails = signInDockFor('signedOut', { details: true })
+
+export const signInSignedOut320 = scene(320, { usage: limitHit, signIn: signInSignedOut })
+export const signInSignedOut390 = scene(390, { usage: limitHit, signIn: signInSignedOut })
+export const signInSignedOut720 = scene(720, { usage: limitHit, signIn: signInSignedOut })
+export const signInUnconfirmed300 = scene(334, { usage: limitHit, signIn: signInUnconfirmed })
+export const signInUnconfirmed301 = scene(335, { usage: limitHit, signIn: signInUnconfirmed })
+export const signInUnconfirmed390 = scene(390, { usage: limitHit, signIn: signInUnconfirmed })
+export const signInUnconfirmed720 = scene(720, { usage: limitHit, signIn: signInUnconfirmed })
+export const signInUnconfirmedNoSend390 = scene(390, {
+  usage: limitHit,
+  signIn: signInUnconfirmedNoSend
+})
+export const signInSignedIn320 = scene(320, { usage: limitHit, signIn: signInSignedIn })
+export const signInSignedIn390 = scene(390, { usage: limitHit, signIn: signInSignedIn })
+export const signInSignedIn720 = scene(720, { usage: limitHit, signIn: signInSignedIn })
+export const signInPi320 = scene(320, { usage: limitHit, signIn: signInPi })
+export const signInPi390 = scene(390, { usage: limitHit, signIn: signInPi })
+export const signInQuestion390 = scene(390, {
+  question: true,
+  usage: limitHit,
+  signIn: signInUnconfirmed
+})
+export const signInApproval390 = scene(390, {
+  prompt: 'approval',
+  usage: limitHit,
+  signIn: signInSignedOut
+})
+export const signInFolded390 = scene(390, {
+  prompt: 'folded',
+  usage: limitHit,
+  signIn: signInSignedIn
+})
+export const signInDetails390 = scene(390, { usage: limitHit, signIn: signInDetails })
+export const zhSignInSignedOut320 = scene(320, {
+  usage: limitHit,
+  signIn: signInDockFor('signedOut', { zh: true }),
+  zh: true
+})
+export const zhSignInUnconfirmed390 = scene(390, {
+  usage: limitHit,
+  signIn: signInDockFor('unconfirmed', { send: true, zh: true }),
+  zh: true
+})

@@ -22614,7 +22614,6 @@
         "failed": "失敗"
       },
       "signInNotice": {
-        "signedIn": "已登入。請重新傳送。",
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
         "opensAntigravitySettings": "開啟「設定 → 帳戶 → Antigravity」",
@@ -22623,6 +22622,18 @@
         "runsCommand": "在終端機中執行 {{command}}",
         "thenSlashCommand": "登入後，輸入 {{slashCommand}}。",
         "signsInAgy": "在你的瀏覽器中以 Google 登入 agy"
+      },
+      "signInCard": {
+        "notSignedIn": "{{agent}} 未登入",
+        "finishSigningIn": "完成 {{agent}} 登入",
+        "signedIn": "{{agent}} 已登入",
+        "thenTypeSlashCommand": "然後輸入 {{slashCommand}}",
+        "send": "傳送",
+        "sendHeldMessage": "傳送暫存訊息",
+        "sendRetryFailedStart": "傳送 — 重試失敗的啟動",
+        "retryFailedStart": "重試失敗的啟動",
+        "hideDetails": "隱藏詳細資料",
+        "openFailed": "無法啟動登入，請再試一次。"
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity 以 {{method}} 登入。變更",

@@ -22781,7 +22781,6 @@
         "failed": "Échec"
       },
       "signInNotice": {
-        "signedIn": "Connecté. Renvoyez votre message.",
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",

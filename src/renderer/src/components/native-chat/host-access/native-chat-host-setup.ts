@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
-import { useManagedClaudeSignIn } from './native-chat-managed-claude-sign-in'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -8,17 +7,12 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
-import {
-  agentSessionInstallCommand,
-  agentSessionSignInCommand,
-  agentSessionSignInEnv
-} from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { isNativeChatSignInFailureKind as isSignInFailureKind } from '../../../../../shared/native-chat/sign-in/native-chat-sign-in-state'
 import {
   useNativeChatHostCommandTerminal,
   type NativeChatHostCommandTerminal
@@ -26,24 +20,19 @@ import {
 import type { AgentCliUpdateView } from '@/components/agent-cli-update/use-agent-cli-update'
 import { useNativeChatCliUpdate } from './native-chat-cli-update'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
-import { useNativeChatAgySignIn } from './native-chat-agy-sign-in'
 import { useNativeChatUnresolvedFailureRows } from './use-native-chat-unresolved-failure-rows'
+import { useNativeChatSignInAction } from './use-native-chat-sign-in-action'
+import type {
+  NativeChatSignInOwner,
+  NativeChatSignInVisibilityStore
+} from './native-chat-sign-in-visibility'
 
-const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
-  'notSignedIn',
-  'claudeAccountFolderMissing'
-])
-
-function isNativeChatSignInFailureKind(
+/** Failure kinds a host sign-in step can fix (re-exported for shared and renderer callers). */
+export function isNativeChatSignInFailureKind(
   kind: string | undefined,
-  signIn?: NativeChatSignIn | null
+  signIn?: Pick<NativeChatSignIn, 'loginCommand'> | null
 ): boolean {
-  // The current no-model producer names /login; recheck this if another dialect adopts the kind.
-  return (
-    kind !== undefined &&
-    (SIGN_IN_FAILURE_KINDS.has(kind) ||
-      (kind === 'modelNotSelected' && Boolean(signIn?.loginCommand)))
-  )
+  return isSignInFailureKind(kind, Boolean(signIn?.loginCommand))
 }
 
 /** Failure kinds a host setup step can fix; rows check this before subscribing to the setup context. */
@@ -63,8 +52,10 @@ export function isNativeChatFailureRowResolved(
 
 export type NativeChatSignIn = {
   signingIn: boolean
-  /** Signed in since this failure; nothing to press until the user sends again. */
-  signedIn?: boolean
+  /** PR 3a neutral path: true once the user launched a sign-in flow without affirmative confirmation. */
+  unconfirmed?: boolean
+  /** Monotonic counter incremented when launching sign-in explicitly fails (live-region trigger). */
+  attemptFailedEventId?: number
   signIn: () => void
   loginCommand?: string
 }
@@ -79,14 +70,15 @@ type NativeChatInstall = {
 export type NativeChatHostSetup = {
   signIn: NativeChatSignIn | null
   install: NativeChatInstall | null
-  /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
-  /** The chat's host, so setup links open Settings on it. */
   host?: RuntimeClientTarget
-  /** Rows whose failure no later successful turn resolved; absent when the transcript is unknown. */
   unresolvedFailureRows?: ReadonlySet<string>
-  /** The composer's notice shows Sign in, so transcript rows only say what wasn't sent. */
   signInInComposer?: boolean
+  signInVisibility?: NativeChatSignInVisibilityStore
+  signInOwner?: NativeChatSignInOwner
+  signInOwnerKey?: string | null
+  onInlineSignInFocus?: (surfaceKey: string, target: EventTarget | null) => void
+  onExternalSignInHandoff?: () => void
 }
 
 export const NativeChatHostSetupContext = createContext<NativeChatHostSetup | null>(null)
@@ -102,7 +94,7 @@ export function nativeChatSetupAction(
   t: Translate = translate
 ): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
   const signIn = setup?.signIn
-  if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
+  if (signIn && isNativeChatSignInFailureKind(kind, signIn)) {
     return {
       label: signIn.signingIn
         ? t('components.native-chat.claudeSignIn.signingIn', 'Signing in…')
@@ -139,68 +131,9 @@ type NativeChatHostSetupInput = {
   failure: unknown
   startFailures: readonly { kind: string }[]
   journalItems: readonly AgentJournalRenderItem[]
-  /** After a recheck reads the host's agents, so the chat can retry what the install fixed. */
+  refusalResetKey?: string
+  onExternalSignInHandoff?: () => void
   onRechecked: () => void
-}
-
-function useNativeChatSignIn(
-  input: NativeChatHostSetupInput,
-  terminal: NativeChatHostCommandTerminal | null
-): NativeChatSignIn | null {
-  // Why local only: the hidden sign-in runs on this device, and Claude chats run on its host.
-  const accountId = useAppStore((s) =>
-    input.agent === 'claude' && input.target.kind === 'local' && input.account !== 'system'
-      ? (s.settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
-        s.settings?.activeClaudeManagedAccountId ??
-        null)
-      : null
-  )
-  const managed = useManagedClaudeSignIn(
-    accountId,
-    input.failure,
-    input.startFailures.filter((fact) => isNativeChatSignInFailureKind(fact.kind)).length
-  )
-  const shell = useAppStoreWithHostStatuses((s, statuses) => {
-    const status =
-      input.target.kind === 'environment'
-        ? lastVerifiedRuntimeStatus(statuses.get(input.target.environmentId))
-        : null
-    const platform = input.target.kind === 'local' ? getRendererAppPlatform() : status?.hostPlatform
-    if (!platform) {
-      return null
-    }
-    return (
-      resolveHostAgentStartupShell({
-        platform,
-        isRemote: input.target.kind !== 'local',
-        hostTerminalWindowsShell:
-          input.target.kind === 'local'
-            ? s.settings?.terminalWindowsShell
-            : status?.terminalWindowsShell
-      }) ?? (platform === 'win32' ? null : 'posix')
-    )
-  })
-  // agy signs in from Orca, so its terminal command (`system`) never runs from here.
-  const antigravity = useNativeChatAgySignIn(input.agent, input.account, input.target)
-  const command = agentSessionSignInCommand(input.agent, {
-    account: input.account,
-    remote: input.target.kind !== 'local',
-    shell
-  })
-  const { agent } = input
-  const viaTerminal = useMemo(
-    () =>
-      command && terminal
-        ? {
-            signingIn: terminal.opening,
-            signIn: () => void terminal.open(command, agentSessionSignInEnv(agent)),
-            loginCommand: command
-          }
-        : null,
-    [agent, command, terminal]
-  )
-  // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
-  return accountId ? managed : (antigravity ?? viaTerminal)
 }
 
 function useNativeChatInstall(
@@ -233,7 +166,6 @@ function useNativeChatInstall(
         : state.refreshDetectedAgents(worktreeId, { wakeWslDistro: true, userInitiated: true })
     )
       .then(() => {
-        // Refreshes can resolve with cached agents after failure; check their explicit outcome.
         const inventory = readAgentInventoryForTarget(
           useAppStore.getState(),
           environmentId
@@ -260,7 +192,7 @@ function useNativeChatInstall(
               ? recheck
               : () => {
                   void terminal.open(command).then((didOpen) => {
-                    if (didOpen) {
+                    if (didOpen !== null) {
                       setOpened(true)
                     }
                   })
@@ -273,12 +205,11 @@ function useNativeChatInstall(
 
 /** Sign-in and install for a chat's own host; each is null where that host can't run it. */
 export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeChatHostSetup {
-  // One terminal for both, so a double press across them can't open two.
   const terminal = useNativeChatHostCommandTerminal(input)
-  const signIn = useNativeChatSignIn(input, terminal)
+  const signIn = useNativeChatSignInAction(input, terminal)
   const install = useNativeChatInstall(input, terminal)
   const update = useNativeChatCliUpdate(input.target, input.agent, input.onRechecked)
-  const { target } = input
+  const { target, onExternalSignInHandoff } = input
   const unresolvedFailureRows = useNativeChatUnresolvedFailureRows(input.journalItems)
   return useMemo(
     () => ({
@@ -286,8 +217,9 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       install,
       update,
       host: target,
-      unresolvedFailureRows
+      unresolvedFailureRows,
+      onExternalSignInHandoff
     }),
-    [signIn, install, update, target, unresolvedFailureRows]
+    [signIn, install, update, target, unresolvedFailureRows, onExternalSignInHandoff]
   )
 }

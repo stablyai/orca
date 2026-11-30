@@ -126,6 +126,7 @@ export type UsageLimitMoreItem = {
   key: string
   label: string
   disabled?: boolean
+  className?: string
   onSelect: () => void
 }
 
@@ -133,12 +134,15 @@ export function UsageLimitMoreMenu({
   triggerRef,
   items,
   closing = false,
+  suppressCloseAutoFocus = false,
   portalOwnerId
 }: {
   triggerRef: Ref<HTMLButtonElement>
   items: readonly UsageLimitMoreItem[]
   /** True while the card is leaving: closes any open menu and suppresses Radix return-focus. */
   closing?: boolean
+  /** Suppresses Radix return-focus during synchronous card/owner swaps. */
+  suppressCloseAutoFocus?: boolean
   /** Stamps the portalled menu with its card instance id so multi-pane focus recovery stays scoped. */
   portalOwnerId?: string
 }): React.JSX.Element {
@@ -170,17 +174,22 @@ export function UsageLimitMoreMenu({
       </Tooltip>
       <DropdownMenuContent
         align="end"
-        data-usage-limit-portal={portalOwnerId ?? ''}
+        data-native-chat-joined-card-portal={portalOwnerId ?? ''}
         // A pointer close leaves no keyboard ring on More; keyboard closes still return focus
-        // unless the card itself is leaving (parent handles focus recovery).
+        // unless the card itself is leaving or swapping (parent handles focus recovery).
         onCloseAutoFocus={(event) => {
-          if (closing || !isKeyboardOrVirtualFocus()) {
+          if (closing || suppressCloseAutoFocus || !isKeyboardOrVirtualFocus()) {
             event.preventDefault()
           }
         }}
       >
         {items.map((item) => (
-          <DropdownMenuItem key={item.key} disabled={item.disabled} onSelect={item.onSelect}>
+          <DropdownMenuItem
+            key={item.key}
+            disabled={item.disabled}
+            className={item.className}
+            onSelect={item.onSelect}
+          >
             {item.label}
           </DropdownMenuItem>
         ))}

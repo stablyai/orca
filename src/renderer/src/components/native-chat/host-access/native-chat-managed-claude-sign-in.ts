@@ -8,12 +8,17 @@ import {
 } from './claude-account-sign-in-pending'
 import type { NativeChatSignIn } from './native-chat-host-setup'
 
+export type ManagedClaudeSignIn = NativeChatSignIn & {
+  /** Legacy managed-Claude confirmation flag; stripped by the PR 3a adapter until PR 3b adds fenced confirmation. */
+  signedIn?: boolean
+}
+
 /** Offer selected-account sign-in until successful, then report signed in until the failure or failure-row count changes. */
 export function useManagedClaudeSignIn(
   accountId: string | null,
   failure: unknown,
   failureRows: number
-): NativeChatSignIn | null {
+): ManagedClaudeSignIn | null {
   // Per account, read synchronously: the notice and a transcript row both sign in, and a second press from any
   // view, a remounted one included, would cancel the first login.
   const signingIn = useClaudeAccountSigningIn(accountId)

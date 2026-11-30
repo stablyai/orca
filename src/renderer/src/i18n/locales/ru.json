@@ -23625,7 +23625,6 @@
         "failed": "Сбой"
       },
       "signInNotice": {
-        "signedIn": "Вход выполнен. Отправьте снова.",
         "notSent": "Не отправлено: вход в {{agent}} не выполнен.",
         "notSignedIn": "Вход в {{agent}} не выполнен.",
         "opensAntigravitySettings": "Открывает «Настройки → Учётные записи → Antigravity»",

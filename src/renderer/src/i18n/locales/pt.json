@@ -23962,7 +23962,6 @@
         "failed": "Falhou"
       },
       "signInNotice": {
-        "signedIn": "Login feito. Envie novamente.",
         "notSent": "Não enviada: o {{agent}} não está conectado à conta.",
         "notSignedIn": "O {{agent}} não está conectado à conta.",
         "opensAntigravitySettings": "Abre Configurações → Contas → Antigravity",

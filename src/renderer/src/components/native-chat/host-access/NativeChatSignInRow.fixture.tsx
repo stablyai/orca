@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from '../appearance/native-chat-appearance-style'
 import { NativeChatComposerNotices } from '../composer/controls/NativeChatComposerNotices'
+import { NativeChatSignInCard } from './NativeChatSignInCard'
 import { structuredSessionNotices } from '../messages/notices/native-chat-structured-session-notices'
 import { NativeChatNoticeRow } from '../messages/notices/NativeChatNoticeRow'
 import { MessageRow } from '../messages/rows/NativeChatMessageRow'
@@ -9,7 +10,7 @@ import { NativeChatHostSetupContext, type NativeChatHostSetup } from './native-c
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 
 type FixtureAgent = 'antigravity' | 'claude' | 'codex' | 'opencode' | 'pi' | 'omp'
-type FixtureState = 'signedOut' | 'signingIn' | 'signedIn'
+type FixtureState = 'signedOut' | 'signingIn' | 'unconfirmed'
 
 const AGENTS: Record<
   FixtureAgent,
@@ -32,7 +33,7 @@ const AGENTS: Record<
   claude: {
     label: 'Claude',
     account: 'managed',
-    states: ['signedOut', 'signingIn', 'signedIn'],
+    states: ['signedOut', 'signingIn', 'unconfirmed'],
     oldSentence: "This Claude account isn't signed in. Sign in again in Claude Accounts settings."
   },
   codex: {
@@ -81,7 +82,7 @@ function setupFor(agent: FixtureAgent, state: FixtureState): NativeChatHostSetup
         ? null
         : {
             signingIn: state === 'signingIn',
-            signedIn: state === 'signedIn',
+            unconfirmed: state === 'unconfirmed',
             signIn: () => {},
             ...(loginCommand ? { loginCommand } : {})
           },
@@ -93,7 +94,7 @@ function setupFor(agent: FixtureAgent, state: FixtureState): NativeChatHostSetup
 // Built once: a context value made during render would be a new object every time.
 const SETUPS = new Map(
   AGENT_IDS.flatMap((agent) =>
-    (['signedOut', 'signingIn', 'signedIn'] as const).map((state) => {
+    (['signedOut', 'signingIn', 'unconfirmed'] as const).map((state) => {
       const setup = setupFor(agent, state)
       return [
         `${agent}:${state}`,
@@ -125,25 +126,39 @@ function Composer({
   causeText?: string
 }) {
   const { label, account } = AGENTS[agent]
+  const allNotices = structuredSessionNotices({
+    launch: {
+      lifecycle: 'failed',
+      failure: {
+        kind: 'refused',
+        code: 'agent_session_operation_invalid',
+        details: { reason: 'notSignedIn', ...(account ? { account } : {}) },
+        ...(causeText ? { causeText } : {})
+      },
+      retry: () => {}
+    },
+    agentLabel: label,
+    sessionError,
+    composerError: null,
+    setup
+  })
+  const signInNotice = allNotices.find((notice) => notice.signIn !== undefined)
+  const otherNotices = allNotices.filter((notice) => notice.signIn === undefined)
   return (
-    <NativeChatComposerNotices
-      notices={structuredSessionNotices({
-        launch: {
-          lifecycle: 'failed',
-          failure: {
-            kind: 'refused',
-            code: 'agent_session_operation_invalid',
-            details: { reason: 'notSignedIn', ...(account ? { account } : {}) },
-            ...(causeText ? { causeText } : {})
-          },
-          retry: () => {}
-        },
-        agentLabel: label,
-        sessionError,
-        composerError: null,
-        setup
-      })}
-    />
+    <div className="space-y-2">
+      {otherNotices.length > 0 ? <NativeChatComposerNotices notices={otherNotices} /> : null}
+      {signInNotice?.signIn ? (
+        <div className="[&_[data-native-chat-joined-card]]:rounded-lg [&_[data-native-chat-joined-card]]:border-b">
+          <NativeChatSignInCard
+            agentName={label}
+            state={signInNotice.signIn.unconfirmed ? 'unconfirmed' : 'signedOut'}
+            signInButton={signInNotice.signIn.button}
+            slashCommandStep={signInNotice.signIn.slashCommandStep}
+            diagnostic={signInNotice.signInDetails}
+          />
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -318,7 +333,7 @@ const UNRELATED_ERROR = "Your draft couldn't be saved. Copy it before closing th
 function WithSessionError() {
   return (
     <div className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} space-y-5 p-3`}>
-      {(['signedOut', 'signedIn'] as const).map((state) => (
+      {(['signedOut', 'unconfirmed'] as const).map((state) => (
         <section key={state} className="space-y-2">
           <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
             {`Claude · ${state} · with an unrelated error`}

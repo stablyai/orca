@@ -21982,7 +21982,6 @@
         "failed": "失败"
       },
       "signInNotice": {
-        "signedIn": "已登录，请重新发送",
         "notSent": "未发送：{{agent}} 尚未登录",
         "notSignedIn": "{{agent}} 尚未登录",
         "opensAntigravitySettings": "打开设置 → 账户 → Antigravity",
@@ -21991,6 +21990,18 @@
         "runsCommand": "在终端中运行 {{command}}",
         "thenSlashCommand": "请先登录，然后输入 {{slashCommand}}",
         "signsInAgy": "在浏览器中使用 Google 登录 agy"
+      },
+      "signInCard": {
+        "notSignedIn": "{{agent}} 未登录",
+        "finishSigningIn": "完成 {{agent}} 登录",
+        "signedIn": "{{agent}} 已登录",
+        "thenTypeSlashCommand": "然后输入 {{slashCommand}}",
+        "send": "发送",
+        "sendHeldMessage": "发送暂存消息",
+        "sendRetryFailedStart": "发送 — 重试失败的启动",
+        "retryFailedStart": "重试失败的启动",
+        "hideDetails": "隐藏详情",
+        "openFailed": "无法启动登录，请重试。"
       },
       "antigravityAuth": {
         "chipLabel": "更改 Antigravity 登录方式（当前：{{method}}）",

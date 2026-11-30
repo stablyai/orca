@@ -23128,7 +23128,6 @@
         "failed": "Failed"
       },
       "signInNotice": {
-        "signedIn": "Signed in. Send again.",
         "notSent": "Not sent: {{agent}} isn't signed in.",
         "notSignedIn": "{{agent}} isn't signed in.",
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
@@ -23137,6 +23136,18 @@
         "runsCommand": "Runs {{command}} in a terminal",
         "thenSlashCommand": "Sign in, then type {{slashCommand}}.",
         "signsInAgy": "Signs agy in with Google in your browser"
+      },
+      "signInCard": {
+        "notSignedIn": "{{agent}} isn't signed in",
+        "finishSigningIn": "Finish signing in to {{agent}}",
+        "signedIn": "{{agent}} is signed in",
+        "thenTypeSlashCommand": "Then type {{slashCommand}}",
+        "send": "Send",
+        "sendHeldMessage": "Send held message",
+        "sendRetryFailedStart": "Send — retry failed start",
+        "retryFailedStart": "Retry failed start",
+        "hideDetails": "Hide details",
+        "openFailed": "Could not start sign-in. Try again."
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity signs in with {{method}}. Change",

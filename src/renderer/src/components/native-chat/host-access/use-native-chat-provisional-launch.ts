@@ -106,6 +106,11 @@ export function useNativeChatProvisionalLaunch(
     }
   }, [worktreeId, sessionId, retainedInput])
   const failure = useStructuredAgentSessionLaunchFailure(worktreeId ?? '', sessionId)
+  const hasFirstMessage = useSyncExternalStore(
+    subscribeStructuredAgentLaunchStatus,
+    () => Boolean(getStructuredLaunchStateBySessionId(sessionId)?.intent.params.firstMessage),
+    () => false
+  )
   const launch = useLaunchView(sessionId, worktreeId, lifecycle !== null && !retainedInput)
   const retry = useCallback(() => {
     if (worktreeId) {
@@ -142,6 +147,7 @@ export function useNativeChatProvisionalLaunch(
     lifecycle,
     launch,
     failure,
+    hasFirstMessage,
     retry,
     starting,
     sendThroughLaunch,

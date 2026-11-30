@@ -360,6 +360,7 @@ export function NativeChatUsageLimitCard({
             triggerRef={moreRef}
             items={moreItems}
             closing={closing}
+            suppressCloseAutoFocus={closing}
             portalOwnerId={portalOwnerId}
           />
         </div>

@@ -11,8 +11,13 @@ below it, must consider every component around it:
 - question card (replaces the composer; the goal banner hides while it shows)
 - queued messages
 - the composer itself (`editor/NativeChatComposerField.tsx`)
-- the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`), joined to the top of the composer or of the
-  question card standing in for it (`../pane/dock/native-chat-dock-joined-card.tsx`)
+- the joined dock card (`../pane/dock/NativeChatDockJoinedCardHost.tsx`, using `../pane/dock/native-chat-dock-joined-card.tsx`),
+  joined to the top of the composer or of the question card standing in for it (standalone with an 8px gap
+  above approval cards and folded question strips), hosting:
+  - the sign-in recovery card (`../host-access/NativeChatSignInCard.tsx`, priority 1; two-surface
+    ownership with transcript sign-in rows via `../host-access/native-chat-sign-in-visibility.ts`)
+  - the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`, priority 2; shares the single
+    joined-card polite live region and focus recovery controller)
 
 For each change, check:
 

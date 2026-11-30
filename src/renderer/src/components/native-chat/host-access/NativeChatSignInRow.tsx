@@ -1,4 +1,5 @@
-import { AlertCircle, CircleCheck } from 'lucide-react'
+import { useEffect, useId, useRef } from 'react'
+import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -11,6 +12,7 @@ import {
   useNativeChatHostSetupView
 } from './native-chat-host-setup'
 import {
+  nativeChatFinishSignInCardTitle,
   nativeChatNotSignedInSentence,
   nativeChatSignInNoticeView,
   type NativeChatSignInButton,
@@ -19,46 +21,51 @@ import {
 
 const TEXT = 'min-w-0 flex-1 select-text py-px leading-5 [overflow-wrap:anywhere]'
 
-/** One line: what's wrong and the one button that fixes it; once signed in, what to do next. */
+/** One line: what's wrong and the one button that fixes it (PR 3a neutral unconfirmed path only). */
 export function NativeChatSignInRow({
   view,
   sentence,
+  agentName,
   surface,
+  onSignInFocus,
   className
 }: {
   view: NativeChatSignInNoticeView
   sentence: string
+  agentName?: string
   /** The composer's notice is a card; a transcript row is a plain line in the chat's colors. */
   surface: 'composer' | 'transcript'
+  onSignInFocus?: (target: EventTarget | null) => void
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const Icon = view.signedIn ? CircleCheck : AlertCircle
+  const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
+  const line = view.unconfirmed
+    ? nativeChatFinishSignInCardTitle(agent, t)
+    : (view.steps ?? sentence)
   return (
     <div className={cn('flex min-w-0 items-center gap-2 text-xs', className)}>
-      <Icon
-        aria-hidden
-        className={cn(
-          'size-3.5 shrink-0',
-          view.signedIn ? 'text-status-success' : 'text-status-warning-foreground'
-        )}
-      />
+      <AlertCircle aria-hidden className="size-3.5 shrink-0 text-status-warning-foreground" />
       <p
         className={cn(
           TEXT,
           surface === 'composer' ? 'text-foreground' : 'text-chat-foreground-faint'
         )}
       >
-        {view.signedIn
-          ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
-          : (view.steps ?? sentence)}
+        {line}
       </p>
-      {view.button && !view.signedIn ? <SignInButton button={view.button} /> : null}
+      {view.button ? <SignInButton button={view.button} onFocus={onSignInFocus} /> : null}
     </div>
   )
 }
 
-function SignInButton({ button }: { button: NativeChatSignInButton }): React.JSX.Element {
+function SignInButton({
+  button,
+  onFocus
+}: {
+  button: NativeChatSignInButton
+  onFocus?: (target: EventTarget | null) => void
+}): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -66,8 +73,10 @@ function SignInButton({ button }: { button: NativeChatSignInButton }): React.JSX
           type="button"
           size="xs"
           variant="outline-strong"
+          data-native-chat-inline-sign-in=""
           disabled={button.busy}
           aria-description={button.description}
+          onFocus={(event) => onFocus?.(event.target)}
           onClick={button.onClick}
         >
           {button.busy ? <LoadingSpinner className="size-3" /> : null}
@@ -79,7 +88,8 @@ function SignInButton({ button }: { button: NativeChatSignInButton }): React.JSX
   )
 }
 
-/** A transcript row for a not-signed-in failure: plain when the composer's notice owns Sign in. */
+/** A transcript row for a not-signed-in failure: registers with the pane's two-surface visibility
+ *  store so Sign in shows here ONLY when this row is fully contained and owns Sign in. */
 export function NativeChatTranscriptSignInNotice({
   agentName,
   account,
@@ -103,22 +113,50 @@ export function NativeChatTranscriptSignInNotice({
 }): React.ReactNode {
   const t = useTranslate()
   const setup = useNativeChatHostSetupView()
+  const fallbackId = useId()
+  const surfaceKey = rowId ?? fallbackId
+  const rowRef = useRef<HTMLDivElement>(null)
   const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
-  // A resolved failure is history, and the composer's Sign in already fixes a current one.
-  const plain = setup?.signInInComposer || isNativeChatFailureRowResolved(setup, rowId)
-  const view = plain
+  const resolved = isNativeChatFailureRowResolved(setup, rowId)
+  const candidateView = resolved
     ? null
     : nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, account, setup }, t)
-  if (!plain && !view) {
+  const canOwnSignIn = Boolean(candidateView && !setup?.signInInComposer)
+  const visibilityStore = setup?.signInVisibility
+
+  useEffect(() => {
+    const element = rowRef.current
+    if (!canOwnSignIn || !visibilityStore || !element) {
+      return undefined
+    }
+    return visibilityStore.observeTranscriptRow(surfaceKey, element)
+  }, [canOwnSignIn, visibilityStore, surfaceKey])
+
+  // When a visibility store is present, render inline Sign in ONLY when this row is the active owner.
+  const ownsSignIn =
+    canOwnSignIn &&
+    (!visibilityStore ||
+      (setup?.signInOwner === 'transcript' && setup.signInOwnerKey === surfaceKey))
+
+  if (!resolved && !setup?.signInInComposer && !candidateView) {
     return fallback(false)
   }
+  const onInlineSignInFocus = setup?.onInlineSignInFocus
   return (
-    <div className={cn('min-w-0 space-y-2', className)}>
-      {view ? (
+    <div
+      ref={rowRef}
+      data-native-chat-transcript-sign-in={surfaceKey}
+      className={cn('min-w-0 space-y-2', className)}
+    >
+      {ownsSignIn && candidateView ? (
         <NativeChatSignInRow
-          view={view}
+          view={candidateView}
           sentence={nativeChatNotSignedInSentence(agent, t)}
+          agentName={agent}
           surface="transcript"
+          onSignInFocus={
+            onInlineSignInFocus ? (target) => onInlineSignInFocus(surfaceKey, target) : undefined
+          }
         />
       ) : (
         <div className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint">

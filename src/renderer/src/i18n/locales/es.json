@@ -22413,7 +22413,6 @@
         "failed": "Fallido"
       },
       "signInNotice": {
-        "signedIn": "Sesión iniciada. Vuelve a enviarlo.",
         "notSent": "No se envió: {{agent}} no ha iniciado sesión.",
         "notSignedIn": "{{agent}} no ha iniciado sesión.",
         "opensAntigravitySettings": "Abre Ajustes → Cuentas → Antigravity",

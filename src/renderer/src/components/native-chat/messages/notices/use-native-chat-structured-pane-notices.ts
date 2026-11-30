@@ -1,5 +1,5 @@
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import {
@@ -11,6 +11,11 @@ import {
   nativeChatAgySignedOutBeforeSend,
   nativeChatSignInAccount
 } from '../../host-access/native-chat-sign-in-account'
+import { useNativeChatSignInVisibilityStore } from '../../host-access/use-native-chat-sign-in-visibility'
+import {
+  useNativeChatSignInDock,
+  useNativeChatSignInRefusalState
+} from '../../host-access/use-native-chat-sign-in-dock'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
 import { isAntigravityGoogleMethod } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
 import { useNativeChatAvailabilityNotice } from './use-native-chat-availability-notice'
@@ -27,8 +32,10 @@ import type { useNativeChatInstallSlot } from '../../host-access/NativeChatInsta
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import type { AgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import { useStructuredUsageLimitDockBinding } from '../../usage/native-chat-usage-limit-dock-focus'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { agentSessionSignInCommand } from '../../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 
 export function useNativeChatStructuredPaneNotices({
   props,
@@ -46,7 +53,13 @@ export function useNativeChatStructuredPaneNotices({
   install,
   hostSendGate,
   hostNotice,
-  kickoffSignIn
+  kickoffSignIn,
+  rootRef,
+  composerShown,
+  answerablePrompt,
+  questionAnswerInputRef,
+  focusComposer,
+  stopping
 }: {
   props: Omit<NativeChatStructuredViewProps, 'mode'>
   ownerWorktreeId: string | null
@@ -65,8 +78,23 @@ export function useNativeChatStructuredPaneNotices({
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
   hostNotice: NativeChatComposerNotice | null
+  rootRef: RefObject<HTMLDivElement | null>
+  composerShown: boolean
+  answerablePrompt: boolean
+  questionAnswerInputRef: RefObject<HTMLTextAreaElement | null>
+  focusComposer: () => void
+  stopping: boolean
 }) {
   const t = useTranslate()
+  const { scopeKey, focusController } = useStructuredUsageLimitDockBinding(
+    props,
+    controller.epoch,
+    composerShown,
+    answerablePrompt,
+    rootRef,
+    questionAnswerInputRef,
+    focusComposer
+  )
   const launch = { ...provisionalLaunch, retry: submits.retryLaunch }
   const kickoffOwed = kickoffSignIn != null
   const details = provisionalLaunch.failure?.details
@@ -89,14 +117,10 @@ export function useNativeChatStructuredPaneNotices({
       retryLaunch()
     }
   }, [demandModelCatalog, launchFailed, retryLaunch])
-  // A Google-method Antigravity chat hears agy is signed out before its first send; advisory, as
-  // the host's other verdicts: Send isn't held, since a login agy gets elsewhere isn't seen at once.
   const detection = useAntigravityChatAuthDetection(install.antigravityAuth?.host ?? null)
   const agySignedOut = isAntigravityGoogleMethod(detection?.method) && detection?.agySignedOut
   const unavailable =
     controller.unavailable ?? nativeChatAgySignedOutBeforeSend(agySignedOut, controller.submissions)
-  // The host names which account is signed out; a managed-account sign-in can't fix the system one.
-  // Failures are status and turn rows, so a streamed reply's text revision keeps the last walk.
   const structureRows = rowsBesideStreamedText(controller.journalItems)
   const account = useMemo(
     () =>
@@ -109,6 +133,18 @@ export function useNativeChatStructuredPaneNotices({
       }),
     [unavailable, details, structureRows, controller.submissions, kickoffSignIn]
   )
+  const hasLoginCommand = Boolean(
+    agentSessionSignInCommand(props.agent, { account, remote: props.target.kind !== 'local' })
+  )
+  const refusal = useNativeChatSignInRefusalState({
+    scopeKey,
+    structureRows,
+    submissions: controller.submissions,
+    provisionalLaunch,
+    submits,
+    unavailable: installing || install.signIn ? null : unavailable,
+    hasLoginCommand
+  })
   const setup = useNativeChatHostSetup({
     ...props,
     worktreeId: ownerWorktreeId,
@@ -116,10 +152,11 @@ export function useNativeChatStructuredPaneNotices({
     failure: provisionalLaunch.failure,
     startFailures,
     journalItems: controller.journalItems,
+    refusalResetKey: refusal.refusalResetKey,
+    onExternalSignInHandoff: focusController.releaseForExternalHandoff,
     onRechecked
   })
   const availability = useNativeChatAvailabilityNotice({
-    // While Install or the sign-in strip shows, it already says what is missing and offers the fix.
     unavailable: installing || install.signIn ? null : unavailable,
     setup,
     agent: props.agent,
@@ -133,7 +170,6 @@ export function useNativeChatStructuredPaneNotices({
     useShallow((s) => readWslHostChatOfferForLaunch(s, provisionalLaunch, ownerWorktreeId))
   )
   const wslHostOfferSettingUp = useWslHostChatOfferSettingUp(wslHostOffer?.distro)
-  // While Install shows, it says what to do; a start failure's "send again" or Retry can't help.
   const notices = structuredSessionNotices(
     {
       launch: installing ? { ...launch, lifecycle: null } : launch,
@@ -143,7 +179,6 @@ export function useNativeChatStructuredPaneNotices({
         continuation.view.hostLabel,
         t
       ),
-      // Said once: on the pane when the failure took it, else in the composer's notices.
       sessionError:
         viewState.kind === 'error' || !readFailure ? controller.error : readFailure.text,
       readRefusal: viewState.kind !== 'error' && readFailure ? controller.readRefusal : undefined,
@@ -159,12 +194,62 @@ export function useNativeChatStructuredPaneNotices({
   if (hostNotice) {
     notices.push(hostNotice)
   }
-  // One Sign in on screen: while the composer's notice or Antigravity's sign-in strip has it,
-  // transcript rows only say what wasn't sent.
-  const signInInComposer =
-    install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
-  // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
-  const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
-  const rowSetup = useMemo(() => ({ ...setup, signInInComposer }), [setup, signInInComposer])
-  return { setup: rowSetup, notices: shown }
+
+  // Two-surface ownership (`dock` vs `transcript`): Install strip, Antigravity inline strip, and
+  // new-bot kickoffSignIn still suppress both the sign-in dock card and transcript Sign in.
+  const signInSuppressed = installing || install.signIn !== null || kickoffOwed
+  const visibility = useNativeChatSignInVisibilityStore(rootRef, props.isVisible)
+  const signInNotices = notices.filter((notice) => notice.signIn !== undefined)
+  // Sign-in notices now live in the joined dock card, never in NativeChatComposerNotices.
+  const composerNotices = notices.filter((notice) => notice.signIn === undefined)
+
+  const sendBlockedReason = hostSendGate.sendBlockedReason ?? install.sendBlockedReason
+  const signInDock = useNativeChatSignInDock({
+    agent: props.agent,
+    agentLabel,
+    account,
+    suppressed: signInSuppressed,
+    owner: visibility.snapshot.owner,
+    setup,
+    signInNotices,
+    refusal,
+    provisionalLaunch,
+    submits,
+    hasWslHostOffer: wslHostOffer !== null,
+    sendBlockedReason,
+    stopping
+  })
+
+  const rowSetup = useMemo(
+    () => ({
+      ...setup,
+      signInInComposer: signInSuppressed,
+      signInVisibility: visibility.store,
+      signInOwner: visibility.snapshot.owner,
+      signInOwnerKey: visibility.snapshot.ownerKey,
+      onInlineSignInFocus: focusController.markInlineSurfaceFocused
+    }),
+    [
+      setup,
+      signInSuppressed,
+      visibility.store,
+      visibility.snapshot.owner,
+      visibility.snapshot.ownerKey,
+      focusController.markInlineSurfaceFocused
+    ]
+  )
+  return {
+    setup: rowSetup,
+    notices: composerNotices,
+    dock: {
+      shown: !readFailure?.final,
+      composerShown,
+      answerablePrompt,
+      rootRef,
+      questionAnswerInputRef,
+      focusComposer,
+      focusController,
+      signInDock
+    }
+  }
 }

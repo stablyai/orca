@@ -22194,7 +22194,6 @@
         "failed": "실패"
       },
       "signInNotice": {
-        "signedIn": "로그인했습니다. 다시 보내세요.",
         "notSent": "보내지 않음: {{agent}}에 로그인하지 않았습니다.",
         "notSignedIn": "{{agent}}에 로그인하지 않았습니다.",
         "opensAntigravitySettings": "설정 → 계정 → Antigravity를 엽니다",

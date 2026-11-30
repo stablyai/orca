@@ -4,8 +4,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatActionButton } from './NativeChatActionButton'
-import { NativeChatSignInRow } from '../../host-access/NativeChatSignInRow'
-import { NativeChatDetailsDisclosure } from '../../messages/diagnostics/NativeChatProviderDetails'
 import type { NativeChatComposerNotice } from './native-chat-composer-notice'
 
 /** Keep the live region mounted so screen readers announce the first notice; show errors first. */
@@ -16,18 +14,18 @@ export function NativeChatComposerNotices({
   notices: readonly NativeChatComposerNotice[]
   className?: string
 }): React.JSX.Element {
-  if (notices.length === 0) {
+  // Sign-in recovery moved to the joined dock card; omit any legacy sign-in notices here.
+  const shown = notices.filter((notice) => notice.signIn === undefined)
+  if (shown.length === 0) {
     return <ul aria-live="polite" />
   }
-  const ordered = [...notices].sort(
-    (a, b) => Number(b.kind === 'error') - Number(a.kind === 'error')
-  )
+  const ordered = [...shown].sort((a, b) => Number(b.kind === 'error') - Number(a.kind === 'error'))
   return (
     <ul
       aria-live="polite"
       className={cn(
         'divide-y divide-border overflow-hidden rounded-md border border-border bg-card text-xs text-card-foreground',
-        ordered[0]?.kind === 'error' && !ordered[0].signIn && 'border-destructive/30',
+        ordered[0]?.kind === 'error' && 'border-destructive/30',
         className
       )}
     >
@@ -70,27 +68,6 @@ function NoticeAction({
 
 function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.Element {
   const t = useTranslate()
-  if (notice.signIn) {
-    return (
-      <li data-notice-kind={notice.kind}>
-        <NativeChatSignInRow
-          view={notice.signIn}
-          sentence={notice.text}
-          surface="composer"
-          className="px-2.5 py-1.5"
-        />
-        {notice.signInDetails ? (
-          <div className="px-2.5 pb-1.5">
-            <NativeChatDetailsDisclosure
-              summary={t('components.native-chat.notices.details', 'Details')}
-            >
-              {notice.signInDetails}
-            </NativeChatDetailsDisclosure>
-          </div>
-        ) : null}
-      </li>
-    )
-  }
   const isError = notice.kind === 'error'
   const isHostWarning = notice.kind === 'host' && notice.tone === 'warning'
   const Icon =

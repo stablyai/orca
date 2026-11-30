@@ -5,7 +5,11 @@ import { agentSessionSetupFor } from '../../../../../shared/agent-session/lifecy
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { NativeChatHostSetup, NativeChatSignIn } from './native-chat-host-setup'
+import {
+  isNativeChatSignInFailureKind,
+  type NativeChatHostSetup,
+  type NativeChatSignIn
+} from './native-chat-host-setup'
 
 export type NativeChatSignInButton = {
   label: string
@@ -16,14 +20,43 @@ export type NativeChatSignInButton = {
 }
 
 export type NativeChatSignInNoticeView = {
-  signedIn: boolean
+  /** PR 3a neutral state after a sign-in flow was started without affirmative confirmation. */
+  unconfirmed: boolean
   button: NativeChatSignInButton | null
-  /** Replaces the sentence where Sign in needs a step it can't do itself, so the step never hides in a tooltip. */
+  /** Replaces the sentence where Sign in needs a step it can't do itself (transcript row). */
   steps?: string
+  /** Muted inline subline for the joined dock card (e.g. Pi/OMP `/login` step). */
+  slashCommandStep?: string
+  /** Monotonic event counter for failed sign-in launches (live-region announcement trigger). */
+  attemptFailedEventId?: number
 }
 
 export function nativeChatNotSignedInSentence(agentName: string, t: Translate = translate): string {
   return t('components.native-chat.signInNotice.notSignedIn', "{{agent}} isn't signed in.", {
+    agent: agentName
+  })
+}
+
+export function nativeChatNotSignedInCardTitle(
+  agentName: string,
+  t: Translate = translate
+): string {
+  return t('components.native-chat.signInCard.notSignedIn', "{{agent}} isn't signed in", {
+    agent: agentName
+  })
+}
+
+export function nativeChatFinishSignInCardTitle(
+  agentName: string,
+  t: Translate = translate
+): string {
+  return t('components.native-chat.signInCard.finishSigningIn', 'Finish signing in to {{agent}}', {
+    agent: agentName
+  })
+}
+
+export function nativeChatSignedInCardTitle(agentName: string, t: Translate = translate): string {
+  return t('components.native-chat.signInCard.signedIn', '{{agent}} is signed in', {
     agent: agentName
   })
 }
@@ -48,7 +81,7 @@ export function nativeChatSignInHostWords(
   return standard.includes(words) ? undefined : words
 }
 
-/** The one-line sign-in notice, or null where this chat has no Sign in, so the notice keeps the sentence that says how. */
+/** The sign-in view for a sign-in failure, or null where this chat has no Sign in action. */
 export function nativeChatSignInNoticeView(
   input: {
     kind: string | undefined
@@ -59,7 +92,7 @@ export function nativeChatSignInNoticeView(
   },
   t: Translate = translate
 ): NativeChatSignInNoticeView | null {
-  if (input.kind !== 'notSignedIn') {
+  if (!isNativeChatSignInFailureKind(input.kind, input.setup?.signIn)) {
     return null
   }
   const entry = agentSessionSetupFor(input.agent)
@@ -67,8 +100,9 @@ export function nativeChatSignInNoticeView(
   // Settings has the saved method: a key, gcloud or Enterprise's project.
   if (entry?.agent === 'antigravity' && !input.setup?.signIn) {
     const host = input.setup?.host
+    const onHandoff = input.setup?.onExternalSignInHandoff
     return {
-      signedIn: false,
+      unconfirmed: false,
       button: {
         label: t('accounts.antigravity.signInEllipsis', 'Sign in…'),
         description: t(
@@ -76,7 +110,10 @@ export function nativeChatSignInNoticeView(
           'Opens Settings → Accounts → Antigravity'
         ),
         busy: false,
-        onClick: () => openAntigravitySignInSettings(host)
+        onClick: () => {
+          onHandoff?.()
+          openAntigravitySignInSettings(host)
+        }
       }
     }
   }
@@ -84,14 +121,12 @@ export function nativeChatSignInNoticeView(
   if (!signIn) {
     return null
   }
-  if (signIn.signedIn) {
-    return { signedIn: true, button: null }
-  }
   // Pi and OMP open their CLI; the user still types its login command there.
   const slashCommand =
     signIn.loginCommand && entry && 'slashCommand' in entry ? entry.slashCommand : null
   return {
-    signedIn: false,
+    unconfirmed: Boolean(signIn.unconfirmed),
+    attemptFailedEventId: signIn.attemptFailedEventId,
     button: {
       label: signIn.signingIn
         ? t('components.native-chat.claudeSignIn.signingIn', 'Signing in…')
@@ -102,10 +137,14 @@ export function nativeChatSignInNoticeView(
     },
     ...(slashCommand
       ? {
-          // The icon and button say it isn't signed in; one line must fit at the narrowest chat.
           steps: t(
             'components.native-chat.signInNotice.thenSlashCommand',
             'Sign in, then type {{slashCommand}}.',
+            { slashCommand }
+          ),
+          slashCommandStep: t(
+            'components.native-chat.signInCard.thenTypeSlashCommand',
+            'Then type {{slashCommand}}',
             { slashCommand }
           )
         }

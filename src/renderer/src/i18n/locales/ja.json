@@ -22014,7 +22014,6 @@
         "failed": "失敗"
       },
       "signInNotice": {
-        "signedIn": "サインインしました。もう一度送信してください。",
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
         "opensAntigravitySettings": "設定 → アカウント → Antigravity を開きます",
