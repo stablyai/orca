@@ -10,7 +10,9 @@ export class RelayGateReprobe {
     private readonly timer: RelayRetryTimer,
     private readonly delays: RelayRetryDelays,
     private readonly gated: () => boolean,
-    private readonly onRetry: () => void
+    private readonly onRetry: () => void,
+    // A director Retry-After (booked in the controller's next attempt) is a floor for reprobes too.
+    private readonly floorAt: () => number
   ) {}
 
   delayMs = (): number => this.delays.gateReprobeDelayMs(this.streak)
@@ -39,7 +41,7 @@ export class RelayGateReprobe {
   }
 
   scheduleTick(delay: number, mintPass: boolean): void {
-    this.timer.scheduleTick(delay, () => {
+    this.timer.scheduleTick(Math.max(delay, this.floorAt() - this.timer.now()), () => {
       // Advance cadence once per fired tick, not on repeated arm attempts.
       this.streak = Math.min(this.streak + 1, 8)
       // Mint only while a gate holds so a later gate cannot spend a stale pass.

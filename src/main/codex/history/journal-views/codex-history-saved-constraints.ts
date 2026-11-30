@@ -1,12 +1,17 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalBoundedPayload,
+  AgentJournalRenderItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   codexItemBody,
   codexMessageBlocks
 } from '../../structured/items/codex-structured-item-translation'
 import { codexCommandOutput, mcpToolOutput } from '../../structured/items/codex-item-result-readers'
+import { isWholeOfCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+import { readCodexCollabStates } from '../../structured/items/codex-collab-agent-tool-call'
 import { historyInvocationFields } from './codex-history-source-facts'
 
 /** Saved presentation supplies only the constraints and sparse payload it actually retains. */
@@ -170,6 +175,22 @@ export function constrainSavedHistoryItem(
           : item.type === 'mcpToolCall'
             ? mcpToolOutput(item)
             : null
+      if (body.output?.truncated && output !== null && isWholeOfCutOutput(output, body.output)) {
+        // Hold the saved cut copy, not the whole provider output, so catch-up memory stays bounded.
+        if (item.type === 'commandExecution') {
+          item.aggregatedOutput = body.output.head
+        }
+        if (item.type === 'mcpToolCall') {
+          if (item.error == null) {
+            item.result = { content: [{ type: 'text', text: body.output.head }] }
+          } else {
+            item.error = { ...readRecord(item.error), message: body.output.head }
+          }
+        }
+      }
+      if (item.type === 'collabAgentToolCall' && body.output?.truncated) {
+        holdCutHelperMessage(item, body.output)
+      }
       if (body.output && !body.output.truncated) {
         if (body.state !== 'running' && output !== null && output !== body.output.head) {
           return null
@@ -186,4 +207,25 @@ export function constrainSavedHistoryItem(
     }
   }
   return item
+}
+
+/** A helper call whose one message ends the saved cut output holds that message's part of the cut copy. */
+function holdCutHelperMessage(item: CodexThreadItem, saved: AgentJournalBoundedPayload): void {
+  const reported = readCodexCollabStates(item).filter((state) => state.message)
+  const message = reported.length === 1 ? reported[0].message : null
+  const rebuilt = codexItemBody(item)
+  const whole = rebuilt?.kind === 'tool-call' ? rebuilt.output?.head : undefined
+  if (!message || whole === undefined || !whole.endsWith(message)) {
+    return
+  }
+  const prefix = whole.slice(0, whole.length - message.length)
+  if (!saved.head.startsWith(prefix) || !isWholeOfCutOutput(whole, saved)) {
+    return
+  }
+  const snapshots = readRecord(item.agentsStates)
+  const { threadId } = reported[0]
+  item.agentsStates = {
+    ...snapshots,
+    [threadId]: { ...readRecord(snapshots[threadId]), message: saved.head.slice(prefix.length) }
+  }
 }

@@ -29,6 +29,8 @@ export type HangWatchdogToMainMessage = {
   tier: 'stall' | 'hang'
   unresponsiveMs: number
   endedAt: number
+  /** The redacted sync call main was inside when the stall was detected. */
+  blockingCall?: string
 }
 
 export function isHangWatchdogWorkerData(value: unknown): value is HangWatchdogWorkerData {

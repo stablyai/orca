@@ -267,21 +267,24 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   ): Promise<AdmitStep> {
     const sessionId = target.sessionId
     // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
-    const reportItem = this.deps.reportItem
-      ? await this.deps.reportItem(db, message).catch(() => null)
-      : null
+    const reportItem = (await this.deps.reportItem?.(db, message).catch(() => null)) ?? null
     const fence = this.deps.host.currentFence(sessionId)
     if (fence === null) {
       return 'park'
     }
-    const { body } = structuredMailMessage({
+    // Re-read after the await above: the message could have moved and been offered whole elsewhere.
+    const current = db.getMessageById(message.id) ?? message
+    const { body, whole } = structuredMailMessage({
       db,
       mailboxHandle,
       ...target,
-      message,
+      message: current,
+      allowWhole:
+        current.whole_offer_operation_id == null ||
+        again?.row.operation_id === current.whole_offer_operation_id,
       cliCommand: this.deps.getCliCommand(),
       senderSnapshot,
-      followUp: this.replyFollowUp(db, message, sessionId),
+      followUp: this.replyFollowUp(db, current, sessionId),
       reportItem,
       conversationPlace: (from) => this.deps.conversationPlace?.(sessionId, from) ?? null
     })
@@ -295,7 +298,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     }
     // Reserved before the send, with its delivered stamp, so a crash after it lands finds the card
     // instead of sending twice. Only the pass whose reservation lands sends.
-    if (!db.reserveStructuredMailSend(attempt, again?.row.operation_id)) {
+    if (!db.reserveStructuredMailSend(attempt, again?.row.operation_id, whole)) {
       return 'next'
     }
     // The host's last answer, set inside its own check: a holder, so the read after the send sees it.

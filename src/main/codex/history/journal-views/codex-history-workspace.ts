@@ -24,10 +24,8 @@ export function savedTurnFacts(saved: AgentJournalRenderItem | null): Record<str
 /** Count newly retained semantics/metadata; an existing saved payload remains journal-owned. */
 export function retainedSize(value: unknown, saved: AgentJournalRenderItem | null): number {
   const body = saved?.body
-  const borrowed =
-    body?.kind === 'tool-call' && body.output && !body.output.truncated
-      ? body.output.head
-      : undefined
+  // The journal's own text, whole or the cut copy catch-up holds in place of a whole output.
+  const borrowed = body?.kind === 'tool-call' && body.output ? body.output.head : undefined
   const savedValues = new Set<unknown>()
   if (body?.kind === 'tool-call') {
     savedValues.add(body.input)
@@ -49,7 +47,12 @@ export function retainedSize(value: unknown, saved: AgentJournalRenderItem | nul
     if (entry === undefined) {
       return 0
     }
-    if (entry === borrowed && borrowed !== undefined) {
+    if (
+      borrowed !== undefined &&
+      (entry === borrowed ||
+        // A helper's message held as its part of the cut copy, which ends the saved text.
+        (typeof entry === 'string' && entry.length > 1024 && borrowed.endsWith(entry)))
+    ) {
       return 8
     }
     if (savedValues.has(entry)) {

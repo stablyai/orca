@@ -26,6 +26,8 @@ export class RelayRetryTimer {
 
   isPaused = (): boolean => this.paused
 
+  now = (): number => this.dependencies.now()
+
   remainingTickMs = (): number => Math.max(0, this.tickDueAt - this.dependencies.now())
 
   setHeld(held: boolean, gated: boolean): void {
