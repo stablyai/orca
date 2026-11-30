@@ -71,7 +71,9 @@ function reportSignInFailure(error: unknown): void {
 
 /** Asks the chat's host to run the agent's own login as its chat would. `terminal`: the host
  *  can't, so the caller types the login command as before. */
-export async function signInOnChatHost(input: HostSignInInput): Promise<'started' | 'terminal' | 'failed'> {
+export async function signInOnChatHost(
+  input: HostSignInInput
+): Promise<'started' | 'terminal' | 'failed'> {
   const { target, worktreeId } = input
   const params = {
     worktree: `id:${worktreeId}`,
@@ -91,7 +93,10 @@ export async function signInOnChatHost(input: HostSignInInput): Promise<'started
       return 'failed'
     }
     const intentOwner = captureWebSessionIntentOwner(environmentId)
-    const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
+    const callEnvironment = captureRuntimeEnvironmentCall(
+      environmentId,
+      intentOwner.pairingRevision
+    )
     const request = async (retry: boolean): Promise<HostSignInResult> =>
       parseHostSignInResult(
         unwrapRuntimeRpcResult(

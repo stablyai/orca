@@ -1,4 +1,7 @@
-import { AgentSignInPanes, type AgentSignInCompleted } from '../../../agent-sign-in/agent-sign-in-panes'
+import {
+  AgentSignInPanes,
+  type AgentSignInCompleted
+} from '../../../agent-sign-in/agent-sign-in-panes'
 import type { AgentSignInRequest } from '../../../../shared/agent-session/lifecycle/launch/agent-sign-in-contract'
 import { freshProgramSpawnOwner } from '../../../daemon/providers/lifecycle/daemon-program-spawn-owner'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'

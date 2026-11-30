@@ -1,7 +1,10 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { AgentSessionAccountKind } from '../../../../src/shared/agent-session/failures/agent-session-availability'
-import { AGENT_SIGN_IN_ERRORS, agentSignInErrorCopy } from '../../../../src/shared/agent-session/lifecycle/launch/agent-sign-in-contract'
+import {
+  AGENT_SIGN_IN_ERRORS,
+  agentSignInErrorCopy
+} from '../../../../src/shared/agent-session/lifecycle/launch/agent-sign-in-contract'
 
 export type MobileHostSignIn =
   | { outcome: 'pane'; tabId: string; leafId: string }
@@ -26,7 +29,8 @@ function readReply(value: unknown): MobileHostSignIn {
   }
   return {
     outcome: 'failed',
-    message: agentSignInErrorCopy(AGENT_SIGN_IN_ERRORS.unsupported) ?? AGENT_SIGN_IN_ERRORS.unsupported
+    message:
+      agentSignInErrorCopy(AGENT_SIGN_IN_ERRORS.unsupported) ?? AGENT_SIGN_IN_ERRORS.unsupported
   }
 }
 

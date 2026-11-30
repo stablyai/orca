@@ -294,7 +294,9 @@ export function peekPersistedWindowsPathCache() {
   return {
     readAt: persistedWindowsPathCache?.readAt ?? null,
     segments: [...(persistedWindowsPathCache?.segments ?? [])],
-    lastGoodByHive: WINDOWS_PATH_REGISTRY_KEYS.map((_, i) => windowsPathRegistryFallback.lastGood(i))
+    lastGoodByHive: WINDOWS_PATH_REGISTRY_KEYS.map((_, i) =>
+      windowsPathRegistryFallback.lastGood(i)
+    )
   }
 }
 

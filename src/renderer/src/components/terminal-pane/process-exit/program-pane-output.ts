@@ -49,7 +49,9 @@ export async function readProgramPaneOutput(
   ptyId: string
 ): Promise<AgentSignInOutput | null> {
   try {
-    return parseOutput(await callRuntimeRpc<unknown>(target, 'terminal.signInAgentOutput', { ptyId }))
+    return parseOutput(
+      await callRuntimeRpc<unknown>(target, 'terminal.signInAgentOutput', { ptyId })
+    )
   } catch {
     return null
   }

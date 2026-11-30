@@ -12,7 +12,10 @@ export const SIGN_IN_PREPARATION_DEADLINE_MS = 5_000
 export class SignInPreparationSlot {
   private held = false
 
-  async run<T>(callerSignal: AbortSignal | undefined, prepare: (op: SignInPreparation) => Promise<T>): Promise<T> {
+  async run<T>(
+    callerSignal: AbortSignal | undefined,
+    prepare: (op: SignInPreparation) => Promise<T>
+  ): Promise<T> {
     if (this.held) {
       throw new Error(AGENT_SIGN_IN_ERRORS.busy)
     }

@@ -206,7 +206,6 @@ export type LoginShellEnvironmentPeek = {
   last?: LoginShellEnvironmentCapture
   lastStartedAt: number
   attemptedAt: number
-  runningStartedAt?: number
 }
 
 /** The cache entry the default capture would read, without creating, evicting or starting anything. */
@@ -214,20 +213,15 @@ export function peekLoginShellEnvironment(): LoginShellEnvironmentPeek {
   const shell = resolveProfileLoadingShell()
   const fallback = resolveProfileLoadingFallbackShell()
   const env = processEnvironment()
-  const fromLaunchPath = process.platform !== 'win32'
-  if (!shell) {
-    return { shell, fallback, env, fromLaunchPath, lastStartedAt: -Infinity, attemptedAt: -Infinity }
-  }
-  const entry = environmentCache.get(environmentCacheKey(shell, fallback, env, false))
+  const entry = shell ? environmentCache.get(environmentCacheKey(shell, fallback, env, false)) : null
   return {
     shell,
     fallback,
     env,
-    fromLaunchPath,
+    fromLaunchPath: process.platform !== 'win32',
     ...(entry?.last ? { last: entry.last } : {}),
     lastStartedAt: entry?.lastStartedAt ?? -Infinity,
-    attemptedAt: entry?.attemptedAt ?? -Infinity,
-    ...(entry?.running ? { runningStartedAt: entry.running.startedAt } : {})
+    attemptedAt: entry?.attemptedAt ?? -Infinity
   }
 }
 

@@ -58,7 +58,10 @@ export type AgentSignInHost = {
     envToDelete: string[]
   }): Promise<{ ptyId: string; tabId: string }>
   /** Shows an existing pane (live or finished) in the caller's view. */
-  revealPane(record: { worktreeId: string; tabId: string; leafId: string; ptyId: string; title: string }, focused: boolean): Promise<void>
+  revealPane(
+    record: { worktreeId: string; tabId: string; leafId: string; ptyId: string; title: string },
+    focused: boolean
+  ): Promise<void>
   /** The tab is in a viewer's layout, or its process still runs while that layout catches up;
    *  false once the pane runs another process (Restart opened a shell there). */
   paneExists(pane: { worktreeId: string; tabId: string; leafId: string; ptyId: string }): boolean
@@ -173,7 +176,10 @@ export class AgentSignInPanes {
         })
       )
       const sameAccount = [...this.byKey.values()].find(
-        (other) => other !== record && other.accountIdentity === recipe.accountIdentity && this.isCurrent(other)
+        (other) =>
+          other !== record &&
+          other.accountIdentity === recipe.accountIdentity &&
+          this.isCurrent(other)
       )
       if (sameAccount) {
         this.forget(record)
@@ -263,7 +269,10 @@ export class AgentSignInPanes {
       const created = await record.creation
       return { ...created, outcome: 'revealed' }
     }
-    await this.host.revealPane({ ...record, title: signInTitle(record.key.split('\0')[0] ?? '') }, focused)
+    await this.host.revealPane(
+      { ...record, title: signInTitle(record.key.split('\0')[0] ?? '') },
+      focused
+    )
     return {
       outcome: 'revealed',
       worktreeId: record.worktreeId,
@@ -280,10 +289,7 @@ export class AgentSignInPanes {
 
   /** A committed pane is current while its tab is open; closing the tab ends it for every viewer. */
   private isCurrent(record: PaneRecord): boolean {
-    if (
-      !record.committed ||
-      this.host.paneExists(record)
-    ) {
+    if (!record.committed || this.host.paneExists(record)) {
       return true
     }
     this.forget(record)

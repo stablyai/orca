@@ -114,4 +114,3 @@ export async function signInPersistedWindowsPath(
   }
   return resolved.flat()
 }
-

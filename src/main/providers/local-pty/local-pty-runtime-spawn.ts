@@ -35,7 +35,12 @@ export async function loadLocalPtyRuntimeSpawn(): Promise<LocalPtySpawn> {
   return ({ program, ...params }) =>
     program
       ? {
-          process: spawnPtyExecutable({ ...params, file: program.file, args: program.args, ptySpawn }),
+          process: spawnPtyExecutable({
+            ...params,
+            file: program.file,
+            args: program.args,
+            ptySpawn
+          }),
           shellPath: program.file
         }
       : spawnShellWithFallback({ ...params, ptySpawn })

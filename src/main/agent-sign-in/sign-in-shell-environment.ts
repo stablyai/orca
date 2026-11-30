@@ -58,7 +58,10 @@ export class FramedBody {
 
   private pushBody(data: Buffer): void {
     const at = data.indexOf(this.end)
-    const body = at === -1 ? data.subarray(0, Math.max(0, data.length - (this.end.length - 1))) : data.subarray(0, at)
+    const body =
+      at === -1
+        ? data.subarray(0, Math.max(0, data.length - (this.end.length - 1)))
+        : data.subarray(0, at)
     this.bytes += body.length
     if (this.bytes > this.limit) {
       this.state = 'overflow'
@@ -187,7 +190,10 @@ export async function signInHostShellEnvironment(
   let env: NodeJS.ProcessEnv
   if (!peek.shell) {
     env = peek.env
-  } else if (peek.last && (!refreshShell || peek.lastStartedAt > (afterMiss?.askedAt ?? Infinity))) {
+  } else if (
+    peek.last &&
+    (!refreshShell || peek.lastStartedAt > (afterMiss?.askedAt ?? Infinity))
+  ) {
     // Chat serves the prior map while a stale one refreshes; sign-in uses it and skips that refresh.
     env = peek.last.env
   } else if (click.captured && !refreshShell) {

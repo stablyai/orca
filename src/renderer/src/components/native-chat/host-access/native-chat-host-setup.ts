@@ -193,9 +193,9 @@ function useNativeChatSignIn(
   const hostSignsIn = useAppStoreWithHostStatuses((_s, statuses) =>
     input.target.kind === 'local'
       ? true
-      : (lastVerifiedRuntimeStatus(statuses.get(input.target.environmentId))?.capabilities?.includes(
-          AGENT_SIGN_IN_RUNTIME_CAPABILITY
-        ) ?? false)
+      : (lastVerifiedRuntimeStatus(
+          statuses.get(input.target.environmentId)
+        )?.capabilities?.includes(AGENT_SIGN_IN_RUNTIME_CAPABILITY) ?? false)
   )
   const [hostSigningIn, setHostSigningIn] = useState(false)
   const { agent, target, worktreeId, groupId, account } = input
@@ -213,7 +213,13 @@ function useNativeChatSignIn(
                 return
               }
               setHostSigningIn(true)
-              void signInOnChatHost({ target, worktreeId, agent, account, ...(groupId ? { groupId } : {}) })
+              void signInOnChatHost({
+                target,
+                worktreeId,
+                agent,
+                account,
+                ...(groupId ? { groupId } : {})
+              })
                 .then((outcome) => {
                   if (outcome === 'terminal') {
                     void terminal.open(command, agentSessionSignInEnv(agent))

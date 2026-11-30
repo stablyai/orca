@@ -1,11 +1,7 @@
-import { access, constants, lstat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
+import type { PtyProgramLaunch } from '../../shared/terminal/pty/launch/pty-program-launch'
+import { exactProgram } from './agent-sign-in-program'
 import { isAbsolute } from 'node:path'
-import {
-  buildWindowsCmdShimCommandLine,
-  isCmdInterpretedProgram,
-  quoteWindowsArgumentLikeLibuv
-} from '@orca/process-host/windows-command-line'
-import { resolveWindowsCmdShimAsync } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { AgentSessionAccountKind } from '../../shared/agent-session/failures/agent-session-availability'
 import {
   type AgentSessionAccountHome,
@@ -20,7 +16,6 @@ import { AGENT_SIGN_IN_ERRORS } from '../../shared/agent-session/lifecycle/launc
 import { resolveWithAsyncCliFsReads } from '../../shared/shell/command-resolution/cli-fs-reads'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
 import { nativeChatShellEnvironmentPolicy } from '../../shared/native-chat/settings/native-chat-shell-environment'
-import type { PtyProgramLaunch } from '../../shared/terminal/pty/launch/pty-program-launch'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { claudeConfigDirEnvPatch } from '../claude/structured/launch/claude-config-dir-pin'
@@ -32,7 +27,6 @@ import {
   isAgentSessionPreSpawnError
 } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentCommandSettings } from '../native-chat/agent-launch/structured-agent-command-resolution'
-import { resolveProviderExecPath } from '../provider-process/provider-exec-path'
 import { resolveStructuredCodexAccountKind } from '../runtime/agent-session/environment/structured-agent-account-home'
 import { structuredAgentSettingsEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { structuredAgentBaseEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
@@ -53,7 +47,9 @@ export type AgentSignInSettings = LaunchEnvironmentSettings &
   Partial<
     Pick<
       GlobalSettings,
-      'codexManagedAccounts' | 'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'
+      | 'codexManagedAccounts'
+      | 'activeCodexManagedAccountId'
+      | 'activeCodexManagedAccountIdsByRuntime'
     >
   >
 
@@ -92,7 +88,10 @@ function chatLaunchEnvironment(
   settings: AgentSignInSettings
 ): Record<string, string> {
   return overlayEnvironmentVariables(
-    structuredAgentBaseEnvironment({ shellEnv, policy: nativeChatShellEnvironmentPolicy(settings) }),
+    structuredAgentBaseEnvironment({
+      shellEnv,
+      policy: nativeChatShellEnvironmentPolicy(settings)
+    }),
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )
@@ -149,10 +148,7 @@ async function resolveChatProgram(
   return again
 }
 
-async function accountHomePath(
-  input: AgentSignInRecipeInput,
-  agent: string
-): Promise<string> {
+async function accountHomePath(input: AgentSignInRecipeInput, agent: string): Promise<string> {
   return requireLegacyAgentSessionAccountHome(await trackedAccountHome(input, agent)).path
 }
 
@@ -162,7 +158,12 @@ function trackedAccountHome(
   agent: string
 ): Promise<AgentSessionAccountHome> {
   const read = input.resolveAccountHome(agent)
-  input.operation.track(read.then(() => undefined, () => undefined))
+  input.operation.track(
+    read.then(
+      () => undefined,
+      () => undefined
+    )
+  )
   return waitForPromiseWithSignal(read, input.operation.signal)
 }
 
@@ -182,7 +183,11 @@ async function applyAccount(
       if (!profile || !stats?.isDirectory()) {
         throw claudeProfileMissing()
       }
-      return { env: { ...env, CLAUDE_CONFIG_DIR: profile.home }, envToDelete: [], identity: profile.home }
+      return {
+        env: { ...env, CLAUDE_CONFIG_DIR: profile.home },
+        envToDelete: [],
+        identity: profile.home
+      }
     }
     if (account === 'system') {
       const next = { ...env }
@@ -236,64 +241,6 @@ async function applyAccount(
     envToDelete,
     identity: 'path' in home ? home.path : JSON.stringify(home)
   }
-}
-
-/** The PTY program: exact exec on POSIX (no PATH search, no ENOEXEC shell), Windows spawn rules. */
-async function exactProgram(
-  command: string,
-  args: string[],
-  env: Record<string, string>,
-  operation: SignInPreparation
-): Promise<{ program: PtyProgramLaunch; launchedPaths: string[]; env: Record<string, string> }> {
-  if (process.platform !== 'win32') {
-    const helper = resolveProviderExecPath()
-    // The packaged helper execve()s the file itself; without it sign-in can't promise that.
-    if (!(await access(helper, constants.X_OK).then(() => true, () => false))) {
-      throw unsupported()
-    }
-    operation.signal.throwIfAborted()
-    return {
-      program: { file: helper, args: ['--exec-exact', '--', command, ...args] },
-      launchedPaths: [command],
-      env
-    }
-  }
-  const lower = command.toLowerCase()
-  if (lower.endsWith('.ps1')) {
-    throw unsupported()
-  }
-  if (isCmdInterpretedProgram(command)) {
-    const shim = await resolveWindowsCmdShimAsync(command, env, operation.signal)
-    if (shim) {
-      const argv = [...shim.prefixArgs, ...args]
-      return {
-        program: { file: shim.program, args: argv.map(quoteWindowsArgumentLikeLibuv).join(' ') },
-        launchedPaths: [shim.program, ...shim.prefixArgs.slice(0, 1)],
-        env: shim.env ? { ...env, ...definedEnv(shim.env) } : env
-      }
-    }
-    const comSpec = env.ComSpec ?? process.env.ComSpec ?? 'cmd.exe'
-    return {
-      program: { file: comSpec, args: buildWindowsCmdShimCommandLine(command, args) },
-      launchedPaths: [comSpec, command],
-      env
-    }
-  }
-  return {
-    program: { file: command, args: args.map(quoteWindowsArgumentLikeLibuv).join(' ') },
-    launchedPaths: [command],
-    env
-  }
-}
-
-function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  const defined: Record<string, string> = {}
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined) {
-      defined[key] = value
-    }
-  }
-  return defined
 }
 
 /** Exactly the program and account env a native chat of `agent` launches, with only the login

@@ -21,4 +21,3 @@ export function remainingMs(operation: SignInPreparation): number {
   }
   return remaining
 }
-

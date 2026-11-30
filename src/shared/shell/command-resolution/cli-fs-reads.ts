@@ -114,7 +114,10 @@ export function runCliFsReadsSync<T>(reads: CliFsReads<T>): T {
   return step.value
 }
 
-export async function runCliFsReadsAsync<T>(reads: CliFsReads<T>, signal?: AbortSignal): Promise<T> {
+export async function runCliFsReadsAsync<T>(
+  reads: CliFsReads<T>,
+  signal?: AbortSignal
+): Promise<T> {
   let step = reads.next()
   while (!step.done) {
     signal?.throwIfAborted()
@@ -126,7 +129,9 @@ export async function runCliFsReadsAsync<T>(reads: CliFsReads<T>, signal?: Abort
 const MAX_REPLAY_PASSES = 64
 
 function cliFsReadKey(read: CliFsRead): string {
-  return read.kind === 'runnable' ? `runnable\0${read.platform}\0${read.path}` : `${read.kind}\0${read.path}`
+  return read.kind === 'runnable'
+    ? `runnable\0${read.platform}\0${read.path}`
+    : `${read.kind}\0${read.path}`
 }
 
 // A read not yet answered is assumed to miss; the pass is then rerun with its real answer.

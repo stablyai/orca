@@ -30,7 +30,8 @@ export function jsonEscapedUtf8ByteLength(text: string): number {
     if (unit === 0x22 || unit === 0x5c) {
       bytes += 2
     } else if (unit < 0x20) {
-      bytes += unit === 0x08 || unit === 0x09 || unit === 0x0a || unit === 0x0c || unit === 0x0d ? 2 : 6
+      bytes +=
+        unit === 0x08 || unit === 0x09 || unit === 0x0a || unit === 0x0c || unit === 0x0d ? 2 : 6
     } else {
       const codePoint = readUtf8CodePointAt(text, index)
       bytes += getUtf8ByteLengthForCodePoint(codePoint)
@@ -49,7 +50,9 @@ function fits(text: string): boolean {
 /** Fewer history rows first, cut on the serializer's own boundaries; a viewport that still doesn't
  *  fit keeps its newest text. Never empty when the screen had text. */
 export async function fitCompletedOutput(
-  read: (scrollbackRows: number) => CompletedOutputScreen | null | Promise<CompletedOutputScreen | null>,
+  read: (
+    scrollbackRows: number
+  ) => CompletedOutputScreen | null | Promise<CompletedOutputScreen | null>,
   dropped = false
 ): Promise<TerminalCompletedOutput | null> {
   let rows = COMPLETED_OUTPUT_SCROLLBACK_ROWS

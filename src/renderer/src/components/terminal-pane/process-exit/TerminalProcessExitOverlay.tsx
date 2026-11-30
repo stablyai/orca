@@ -18,25 +18,25 @@ export function TerminalProcessExitOverlay({
   const title = programExited
     ? t('auto.components.terminal.pane.TerminalProcessExitOverlay.signInTitle', 'Sign-in finished')
     : capacityError
-    ? t(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.capacityTitle',
-        'Git Bash console limit reached'
-      )
-    : t('auto.components.terminal.pane.TerminalProcessExitOverlay.failedTitle', 'Terminal exited')
+      ? t(
+          'auto.components.terminal.pane.TerminalProcessExitOverlay.capacityTitle',
+          'Git Bash console limit reached'
+        )
+      : t('auto.components.terminal.pane.TerminalProcessExitOverlay.failedTitle', 'Terminal exited')
   const detail = programExited
     ? t(
         'auto.components.terminal.pane.TerminalProcessExitOverlay.signInDetail',
         'The sign-in ended with exit code {{code}}. Its output is kept until you close this tab; restarting opens a shell here.'
       ).replace('{{code}}', String(processExit.exitCode))
     : capacityError
-    ? t(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.capacityDetail',
-        'Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.'
-      )
-    : t(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.failedDetail',
-        'The shell process ended with exit code {{code}}. Its output is preserved.'
-      ).replace('{{code}}', String(processExit.exitCode))
+      ? t(
+          'auto.components.terminal.pane.TerminalProcessExitOverlay.capacityDetail',
+          'Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.'
+        )
+      : t(
+          'auto.components.terminal.pane.TerminalProcessExitOverlay.failedDetail',
+          'The shell process ended with exit code {{code}}. Its output is preserved.'
+        ).replace('{{code}}', String(processExit.exitCode))
 
   return (
     <div className="pointer-events-none absolute inset-0 z-40 flex items-end justify-center p-4">

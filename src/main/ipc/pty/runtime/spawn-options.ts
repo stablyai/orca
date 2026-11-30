@@ -125,7 +125,9 @@ async function buildRuntimeProgramSpawnOptions(
     cols: args.cols,
     rows: args.rows,
     cwd: ctx.cwd,
-    ...(ctx.prevalidatedCwd && !ctx.isDaemonHostSpawn ? { prevalidatedCwd: ctx.prevalidatedCwd } : {}),
+    ...(ctx.prevalidatedCwd && !ctx.isDaemonHostSpawn
+      ? { prevalidatedCwd: ctx.prevalidatedCwd }
+      : {}),
     env: ctx.env ?? {},
     envToDelete: [...(args.envToDelete ?? [])],
     program,

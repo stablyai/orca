@@ -27,7 +27,9 @@ export function parsePtyProgramLaunch(value: unknown): PtyProgramLaunch | null {
   if (
     !Array.isArray(args) ||
     args.length > MAX_PROGRAM_ARGS ||
-    !args.every((arg): arg is string => typeof arg === 'string' && arg.length <= MAX_PROGRAM_FIELD_LENGTH)
+    !args.every(
+      (arg): arg is string => typeof arg === 'string' && arg.length <= MAX_PROGRAM_FIELD_LENGTH
+    )
   ) {
     return null
   }
