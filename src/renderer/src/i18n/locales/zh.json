@@ -20977,11 +20977,7 @@
         "stateUnverifiableCount": "{{value0}} 状态不可用",
         "stateWaitingCount": "{{value0}} 等待",
         "stateWorkingCount": "{{value0}} 处理中",
-        "openAgent": "打开 {{value0}}",
-        "needsAttention_other": "{{count}} 个需要处理",
-        "workerBadge": "工作者",
-        "subagentBadge": "子智能体",
-        "nameInMessage": "将 {{name}} 添加到消息中"
+        "openAgent": "打开 {{value0}}"
       },
       "railLabel": "你的消息",
       "railImageMessage": "图片附件",
@@ -23529,39 +23525,10 @@
       }
     },
     "orchestrationCrew": {
-      "mentionAll": "全部提及",
-      "mentionAgent": "提及 {{name}}：",
-      "mentionInMessage": "在消息中提及",
-      "mentionRejected": "终端未接受该智能体引用，请重试",
-      "title": "编排",
-      "sendingUnavailable": "无法发送",
-      "workers_other": "{{count}} 个工作者",
-      "managedBy": "管理者",
-      "managing": "管理对象",
-      "talkingWith": "交流对象",
-      "collapse": "收起编排面板",
-      "show": "显示编排：{{counts}}",
-      "summary": "编排：{{counts}}",
-      "needsYou_other": "{{count}} 个需要你",
-      "waitingPrefix": "等待你回复 · ",
-      "noTask": "无共享任务",
-      "open": "打开 {{name}}",
-      "more": "{{name}} 的更多操作",
-      "openChat": "打开其聊天",
-      "copiedAddress": "已复制 {{name}} 的地址",
-      "copyAddress": "复制地址",
-      "showDetails": "显示 {{name}} 的任务和回复",
-      "task": "任务",
       "openFailed": "{{name}}：{{detail}}",
       "terminalExited": "此终端已退出",
       "openOnHost": "请在 {{host}} 上打开此智能体",
-      "cannotLocate": "此主机找不到此智能体，请重试",
-      "reply": "回复",
-      "noReply": "暂无回复",
-      "taskFailed": "失败",
-      "youPreview": "你：{{preview}}",
-      "composerUnavailable": "消息框暂时无法添加提及",
-      "mentionTip": "提及 {{name}}"
+      "cannotLocate": "此主机找不到此智能体，请重试"
     },
     "link": {
       "routing": {

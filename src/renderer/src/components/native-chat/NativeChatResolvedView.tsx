@@ -1,7 +1,5 @@
 import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
-import { NativeChatCrewFrame } from '../orchestration-crew/NativeChatCrewPanel'
-import { TerminalChatCrewPanel } from '../orchestration-crew/TerminalChatCrewPanel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import { useNativeChatLaunchDraftSignal } from './drafts/use-native-chat-launch-draft-adoption'
@@ -284,37 +282,28 @@ export function NativeChatResolvedView({
     // Relative: a subagent sheet slides up over this pane.
     <NativeChatSurface surface={surface} working={isWorking} className="relative">
       <NativeChatSubagentSheetLayer paneKey={paneKey} sessionKey={`${agent}:${sessionId ?? ''}`}>
-        <NativeChatCrewFrame
-          panel={
-            <TerminalChatCrewPanel
-              {...{ terminalTabId, paneKey, targetPtyId, isVisible, composerRef }}
-              canMention={composerReady}
-            />
-          }
-        >
-          <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
-          {viewState.kind === 'loading' ? (
-            <NativeChatEmptyState kind="loading" />
-          ) : viewState.kind === 'error' ? (
-            <NativeChatEmptyState kind="error" message={viewState.message} />
-          ) : viewState.kind === 'empty' ? (
-            <NativeChatEmptyState kind="empty" agent={agent} />
-          ) : (
-            <NativeChatSubagentTranscripts
-              find={surface.find}
-              paneKey={paneKey}
-              ref={messageListRef}
-              session={sessionWithPending}
-              isVisible={isVisible}
-              isWorking={turnActive}
-              expandSignal={false}
-              {...turnTiming}
-              awaitingInput={awaitingInput}
-              deliveryNotices={deliveryNotices}
-              runtimeContext={imageRuntimeContext}
-            />
-          )}
-        </NativeChatCrewFrame>
+        <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
+        {viewState.kind === 'loading' ? (
+          <NativeChatEmptyState kind="loading" />
+        ) : viewState.kind === 'error' ? (
+          <NativeChatEmptyState kind="error" message={viewState.message} />
+        ) : viewState.kind === 'empty' ? (
+          <NativeChatEmptyState kind="empty" agent={agent} />
+        ) : (
+          <NativeChatSubagentTranscripts
+            find={surface.find}
+            paneKey={paneKey}
+            ref={messageListRef}
+            session={sessionWithPending}
+            isVisible={isVisible}
+            isWorking={turnActive}
+            expandSignal={false}
+            {...turnTiming}
+            awaitingInput={awaitingInput}
+            deliveryNotices={deliveryNotices}
+            runtimeContext={imageRuntimeContext}
+          />
+        )}
         {/* A collapsed card stays mounted but hidden, so a partly answered question survives. */}
         {mountedPromptCard ? (
           <div hidden={collapsedCard !== null} inert={collapsedCard !== null} className="contents">

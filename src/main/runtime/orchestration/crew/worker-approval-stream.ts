@@ -1,6 +1,6 @@
 import type { CrewInvalidation } from './crew-changes'
+import type { WorkerApprovalReportRow } from './crew-query'
 import type {
-  OrchestrationCrewRow,
   OrchestrationWorkerApprovalEntry,
   OrchestrationWorkerApprovalsFrame
 } from '../../../../shared/orchestration/orchestration-crew'
@@ -9,14 +9,14 @@ export type WorkerApprovalStreamSources = {
   /** The mailboxes the party's workers report to; re-read only when topology changes. */
   mailboxes: () => string[]
   /** The approval rows in those mailboxes, compared to tell whether anything changed. */
-  approvals: (mailboxes: string[]) => unknown[]
-  /** The party's workers, each with its approvals; read only once the approval rows changed. */
-  workers: () => readonly OrchestrationCrewRow[]
+  approvals: (mailboxes: string[]) => WorkerApprovalReportRow[]
+  /** Build approval entries with worker metadata; called only once the approval rows changed. */
+  entries: (rows: readonly WorkerApprovalReportRow[]) => OrchestrationWorkerApprovalEntry[]
   watch: (wake: (facets: CrewInvalidation) => void) => () => void
 }
 
 /** A chat's worker approvals: woken by its own mail and Run changes, never by agent status, so an
- *  agent's turn costs a chat nothing; the crew is read only when the approvals themselves change. */
+ *  agent's turn costs a chat nothing; worker details are read only when the approvals themselves change. */
 export function subscribeWorkerApprovals(
   sources: WorkerApprovalStreamSources,
   emit: (frame: OrchestrationWorkerApprovalsFrame) => void
@@ -49,7 +49,7 @@ export function subscribeWorkerApprovals(
         return
       }
       previous = serialized
-      entries = rows.length ? approvalEntries(sources.workers()) : []
+      entries = rows.length ? sources.entries(rows) : []
     } catch {
       // Read again on the next change rather than show a partial list.
       mailboxes = undefined
@@ -91,12 +91,4 @@ export function subscribeWorkerApprovals(
     alive = false
     unwatch()
   }
-}
-
-function approvalEntries(
-  workers: readonly OrchestrationCrewRow[]
-): OrchestrationWorkerApprovalEntry[] {
-  return workers
-    .flatMap(({ approvals, ...worker }) => (approvals ?? []).map((entry) => ({ ...entry, worker })))
-    .sort((a, b) => (a.askedAt ?? a.at).localeCompare(b.askedAt ?? b.at))
 }

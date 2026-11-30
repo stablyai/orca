@@ -1,4 +1,3 @@
-import { watchHookRowsForCrews } from '../orchestration/crew/crew-changes'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import { worktreesUnderHomes } from '../../bots/bot-handed-workspaces'
 import { forgetPairedReads } from '../../bots/bot-paired-handed-agents'
@@ -291,17 +290,13 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     // Attach connector watches at hook-store startup, before any connector call.
     this.externalConversations.current()
     const detachTransitions = this.agentTransitions.attach(store)
-    const detachCrew = watchHookRowsForCrews(store, this.crewChanges, this.crewStatusFreshness)
-    this.crewChanges.notify(new Set(['status', 'names']))
     const detachRows = store.subscribeStatusRowMutations(() => this.worktreeRowsChanges?.changed())
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
       : () => {}
     return () => {
-      detachCrew()
       detachRows()
-      this.crewChanges.notify(new Set(['status', 'names']))
       detachTitles()
       detachTransitions()
     }

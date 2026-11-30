@@ -459,7 +459,6 @@
 5 src/main/runtime/rpc/transports/unix-socket-transport.ts
 3 src/main/runtime/rpc/transports/websocket/ws-fallback-port-store.ts
 2 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
-1 src/main/runtime/workspaces/persisted-surfaces/crew-operations.ts
 1 src/main/server/serve-pairing-output.ts
 2 src/main/speech/model-cache-path.ts
 7 src/main/speech/model-manager.ts

@@ -1,4 +1,3 @@
-import { scopedCrewChange } from '../../orchestration/crew/crew-changes'
 import { RuntimeWorkspaceRepoScanRefresh } from '../../workspaces/catalog/workspace-repo-scan-refresh'
 import {
   awaitReattachedTerminalPaint,
@@ -85,7 +84,6 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       state = withoutPaneClaim(state)
     }
     let pty = this.ptysById.get(ptyId)
-    const previousTitle = pty?.title
     if (!pty) {
       const titleObservedAt = state.title ? this.nextTitleObservationSequence() : null
       const connectionId = state.connectionId ?? parseAppSshPtyId(ptyId)?.connectionId ?? null
@@ -263,14 +261,6 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     advertisedUrlWatcher.bindPty(ptyId, worktreeId)
     if (prior !== null) {
       noteMainPaneRecordChange(this, prior, pty)
-    }
-    if (previousTitle !== pty.title) {
-      // Agent CLIs retitle about once a second; only a crew showing this pane rereads names.
-      this.crewChanges.notify(
-        pty.paneKey
-          ? scopedCrewChange(['names'], { paneKeys: new Set([pty.paneKey]) })
-          : new Set(['names'])
-      )
     }
     return pty
   }

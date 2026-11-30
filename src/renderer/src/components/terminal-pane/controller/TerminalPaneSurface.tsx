@@ -1,7 +1,6 @@
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
-import { TerminalCrewPortals } from '../../orchestration-crew/TerminalCrewPortals'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
 import { TerminalPaneFileDropOwners } from '../input/file-drop/TerminalPaneFileDropOwner'
 import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
@@ -176,7 +175,6 @@ export function TerminalPaneSurface({
       />
       {terminalMountPhase === 'host' && <TerminalRestoringPlaceholder />}
       <TerminalPaneFileDropOwners controller={controller} />
-      <TerminalCrewPortals controller={controller} />
       <TerminalPaneCodexRestartPortals controller={controller} />
       <AgentLaunchPaneNoticePortal
         refusal={visibleLaunchRefusal}

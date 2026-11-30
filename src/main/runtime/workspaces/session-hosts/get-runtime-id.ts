@@ -1,5 +1,3 @@
-import { crewWorkspaceNames } from '../../orchestration/crew/crew-workspace-names'
-import { isDeepStrictEqual } from 'node:util'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -52,25 +50,7 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends TerminalListHostScope 
   }
 
   setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void {
-    // Only a mounted crew reads names, and a write changes only this worktree's partition.
-    const watched = this.crewChanges.hasListeners()
-    // A crew kept with nobody reading refreshes names on its next read instead of comparing every write.
-    const compared = watched && this.crewChanges.hasActiveListeners()
-    const scope = { worktreeId }
-    const before = compared
-      ? crewWorkspaceNames(this.workspaceSessions.get(worktreeId), scope)
-      : null
     this.workspaceSessions.setForWorktree(worktreeId, session)
-    if (
-      watched &&
-      (!compared ||
-        !isDeepStrictEqual(
-          before,
-          crewWorkspaceNames(this.workspaceSessions.get(worktreeId), scope)
-        ))
-    ) {
-      this.crewChanges.notify(new Set(['names']))
-    }
   }
 
   /** This host's own saved sleeping-agent records, folder workspaces included: terminal agent

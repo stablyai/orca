@@ -244,7 +244,6 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           this.onStructuredIdleProviderDeathForMail(death),
         onStructuredUserClosedProviderForMail: (closed) =>
           this.onStructuredUserClosedProviderForMail(closed),
-        notifyCrewChanges: (change) => this.crewChanges.notify(change),
         onStructuredSessionStatusForMail: (summary) =>
           this.onStructuredSessionStatusForMail(summary),
         observeWorkerAutoReleaseChat: (summary) =>

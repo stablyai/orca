@@ -1,31 +1,19 @@
-import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
-import type { CrewRuntimeReaders } from '../../orchestration/crew/crew-runtime-watch'
-import { existsSync } from 'node:fs'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { CrewChanges } from '../../orchestration/crew/crew-changes'
+import type { RuntimeOrchestrationSenderNames } from '../../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { OrcaRuntimeWithWebhookOperations } from './webhook-operations'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { watchWorkerDockBackfillHost } from '../../orchestration/dock/worker-dock-delegation-wake'
 import { workerDockSourceSessions } from '../../orchestration/dock/worker-dock-source'
 
 export type RuntimeCrewReadModelHost = {
-  crewRuntimeReaders: () => CrewRuntimeReaders
   getOrchestrationDb: () => OrchestrationDb | null
-  hasUnboundOrchestrationDbFile: () => boolean
   runtimeId: string
-  getStore: () => RuntimeStore | null
-  crewChanges: Pick<CrewChanges, 'subscribeWithIdle'>
-  crewStatusFreshness: Pick<CrewChanges, 'subscribe'>
   orchestrationDbChanges: Pick<CrewChanges, 'subscribe'>
-  agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
-  onClientEvent: (listener: (event: RuntimeClientEvent) => void) => () => void
+  orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'captureCrewInputs'>
 }
 
 export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebhookOperations {
-  abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
-
   private unwatchCrewDb: (() => void) | undefined
   // Not a field initializer: a base constructor can bind the database before this class's fields run.
   declare private orchestrationDbChangesSlot: CrewChanges | undefined
@@ -102,7 +90,6 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       unwatchDb()
       unwatchBackfill()
       if (notify) {
-        // Invalidate any retained CrewReadModel host so it cannot query a closed SQLite handle.
         this.orchestrationDbChanges.notify()
         this.crewChanges.notify()
       }
@@ -116,18 +103,10 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
 
   getCrewReadModelHost(): RuntimeCrewReadModelHost {
     return {
-      crewRuntimeReaders: () => this.crewRuntimeReaders(),
       getOrchestrationDb: () => this._orchestrationDb,
-      // Read only while no database is bound: a status wake must not stat the disk.
-      hasUnboundOrchestrationDbFile: () =>
-        !this._orchestrationDb && existsSync(this.orchestrationDbPath()),
       runtimeId: this.runtimeId,
-      getStore: () => this.store,
-      crewChanges: this.crewChanges,
-      crewStatusFreshness: this.crewStatusFreshness,
       orchestrationDbChanges: this.orchestrationDbChanges,
-      agentTransitions: this.agentTransitions,
-      onClientEvent: (listener) => this.onClientEvent(listener)
+      orchestrationSenderNames: this.orchestrationSenderNames
     }
   }
 }

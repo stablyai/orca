@@ -32,7 +32,7 @@ import {
 } from '../../addressing/session-lineage/structured-session-lineage'
 import { terminalHostConnectionMatches } from '../../workers/transcripts/worker-provider-session'
 import type { RuntimeWorktreeAgentSource } from '../../../workspaces/process-listing/runtime-worktree-agent-source'
-import type { CrewNamingAssignment } from '../../crew/crew-read-dependencies'
+type CrewNamingAssignment = { dispatchId: string; taskTitle?: string }
 import { savedChatTabFinder } from '../../../session-tabs/chat/structured-conversation-tab-namer'
 
 type SavedChatTab = NonNullable<MirroredTabs['unifiedTabs']>[string][number]

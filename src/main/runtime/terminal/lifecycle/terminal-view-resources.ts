@@ -4,8 +4,7 @@ import type {
   TerminalIdentityRawInputs,
   TerminalIdentityReadContext
 } from '../query/terminal-identity-read-context'
-import type { CrewRuntimeReaders } from '../../orchestration/crew/crew-runtime-watch'
-import { createCrewNotifiedTerminalIdentity } from '../identity/terminal-identity-crew-notice'
+import { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import type { WaitBlockedCheckState } from '../wait/wait-blocked-check-state'
 import { OrcaRuntimeWithStopRequestedPtyIds } from '../../construction/runtime-service-state'
 import { RuntimeSubscriptionRegistry } from '../../client/runtime-subscription-registry'
@@ -31,7 +30,7 @@ import {
 import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
-  protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
+  protected readonly terminalIdentity = new TerminalIdentitySource(() => {})
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
   protected readonly handleByLeafKey = this.terminalIdentity.leafHandles
@@ -67,25 +66,6 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   abstract getNestedWorkerMaxDepth(): number
   abstract readAgentStatusOfPanes(paneKeys: readonly string[]): AgentStatusIpcPayload[]
-
-  protected crewRuntimeReaders(): CrewRuntimeReaders {
-    return {
-      getNestedWorkerMaxDepth: this.getNestedWorkerMaxDepth.bind(this),
-      getOrchestrationDispatchAuthority: this.getOrchestrationDispatchAuthority.bind(this),
-      getLiveTerminalPaneKey: this.getLiveTerminalPaneKey.bind(this),
-      getTerminalWorktreeIdForHandle: this.getTerminalWorktreeIdForHandle.bind(this),
-      getTerminalProcessIncarnation: this.getTerminalProcessIncarnation.bind(this),
-      getTerminalHandleForPaneKey: this.getTerminalHandleForPaneKey.bind(this),
-      getPaneKeyForTerminalHandle: this.getPaneKeyForTerminalHandle.bind(this),
-      getTerminalPaneKey: this.getTerminalPaneKey.bind(this),
-      getOrchestrationFleetAgentStatusSnapshot:
-        this.getOrchestrationFleetAgentStatusSnapshot.bind(this),
-      readAgentStatusOfPanes: (paneKeys) => this.readAgentStatusOfPanes(paneKeys),
-      createTerminalIdentityRawInputs: this.createTerminalIdentityRawInputs.bind(this),
-      createTerminalIdentityReadContext: this.createTerminalIdentityReadContext.bind(this),
-      orchestrationSenderNames: this.orchestrationSenderNames
-    }
-  }
 
   protected abstract notifyRemoteTerminalViewPresenceChanged(ptyId: string): void
 
