@@ -34,6 +34,8 @@ function rpcId(value: unknown): string | null {
 /** Past these the agent's output pauses until answers come in; a held request is never dropped. */
 const MAX_PENDING_REQUESTS = 256
 const MAX_PENDING_CHARS = 8 * 1024 * 1024
+/** In a dialog envelope, as many asks as the app shows at once. */
+const MAX_HELD_DIALOGS = 64
 /** Codex resolves a server request elsewhere (another client, a timeout) and says so with this. */
 const RESOLVED_METHOD = 'serverRequest/resolved'
 const RESOLVED_METHOD_ESCAPED = 'serverRequest\\/resolved'
@@ -175,6 +177,10 @@ export class ProviderRelayPendingRequests {
     if (this.kept.dialogs && !isProviderRelayDialogAsk(this.kept.dialogs, message)) {
       return
     }
+    // An agent's own asks may expire without a word (Pi's timeouts): the oldest makes room.
+    if (this.kept.dialogs && this.pending.size >= MAX_HELD_DIALOGS) {
+      this.release(this.pending.keys().next().value ?? '')
+    }
     if (method === RESOLVED_METHOD) {
       const key = isObject(message.params) ? rpcId(message.params.requestId) : null
       if (key) {
@@ -218,11 +224,6 @@ export class ProviderRelayPendingRequests {
 
   /** False for a line the envelope alone shows is none of those, which is nearly every line. */
   private mayClassify(line: string): boolean {
-    // Only a line naming the agent's dialog envelope can be one of its asks; it leads with it.
-    if (this.kept.dialogs) {
-      const head = line.slice(0, ENVELOPE_SCAN_CHARS)
-      return head.includes(`"${this.kept.dialogs.request}"`) || mayHideKey(head)
-    }
     const start = line.search(NON_SPACE)
     if (start === -1 || line[start] !== '{') {
       return false

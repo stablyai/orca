@@ -68,19 +68,24 @@ export function piRelayKeep(note: string): ProviderRelayKeepSpec {
   }
 }
 
-/** What a relayed chat's agent holds open at a quit's hand-off, keyed as the markers key them. */
+/**
+ * What a relayed chat's agent holds open at a quit's hand-off, keyed as the markers key them. No
+ * Pi line ends a subagent or bridge-reported background work, so with either the work is unknown
+ * (null): the daemon keeps the agent until its detached cap rather than track work it can't see end.
+ */
 export function piSessionRelayOpenWork(
   session: Pick<PiRpcSession, 'relayed' | 'turns' | 'dialogs'> | undefined,
   turn: boolean
 ): Record<string, string[][]> | null {
-  if (!session?.relayed) {
+  if (
+    !session?.relayed ||
+    session.dialogs.liveSubagents().length > 0 ||
+    session.dialogs.backgroundWork.heldWork
+  ) {
     return null
   }
   return {
     turn: turn ? [[]] : [],
-    compaction: session.turns.compaction.running ? [[]] : [],
-    // No Pi line ends these, so a chat handed off with one is kept until the daemon's detached cap.
-    subagent: session.dialogs.liveSubagents().map((id) => [id]),
-    background: session.dialogs.backgroundWork.heldWork ? [['bridge']] : []
+    compaction: session.turns.compaction.running ? [[]] : []
   }
 }
