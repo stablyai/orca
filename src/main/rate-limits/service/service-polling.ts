@@ -53,21 +53,6 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
   }
 
-  protected shouldBackgroundPoll(): boolean {
-    // Poll only while someone watches: a paired client's stream, or the focused desktop window.
-    if (this.usageViewers > 0) {
-      return true
-    }
-    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
-      return false
-    }
-    // UI-only polling pauses while inactive to save CLI/API budget; activation refreshes it.
-    if (!this.mainWindow.isVisible() || this.mainWindow.isMinimized()) {
-      return false
-    }
-    return this.mainWindow.isFocused()
-  }
-
   protected getActiveProviderState(): ActiveProviderState[] {
     // Exhaustive provider keys prevent new providers from silently missing startup-error recovery.
     const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {

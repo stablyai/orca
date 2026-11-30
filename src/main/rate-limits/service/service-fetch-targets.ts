@@ -20,6 +20,7 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ApiKeyFileUnreadableError } from '../../credentials/api-key-file-unreadable-error'
+import { settleSiblingProviderResult } from './service-sibling-provider-result'
 
 const CODEX_RESET_REFRESH_RETRIES = 3
 const CODEX_RESET_REFRESH_DELAY_MS = 250
@@ -87,6 +88,18 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     }
     const reading = await fetchKimiRateLimits({ home, signal })
     return signal.aborted ? null : reading
+  }
+
+  protected currentKimiReading(
+    result: PromiseSettledResult<ProviderRateLimits | null>,
+    usageSignal: AbortSignal
+  ): ProviderRateLimits | null {
+    if (usageSignal.aborted) {
+      return null
+    }
+    return result.status === 'fulfilled'
+      ? result.value
+      : settleSiblingProviderResult('kimi', result)
   }
 
   protected isSameCodexTarget(

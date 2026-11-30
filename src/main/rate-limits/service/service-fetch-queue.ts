@@ -52,6 +52,17 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     return this.runFetchQueue((signal) => this.runFetchGrokOnlyCycle(signal))
   }
 
+  protected async fetchKimiAfterEnable(): Promise<void> {
+    if (!this.shouldBackgroundPoll()) {
+      return
+    }
+    if (this.isFetching) {
+      this.kimiEnableFetchQueued = true
+      return
+    }
+    return this.runFetchQueue((signal) => this.runKimiEnableFetch(signal))
+  }
+
   private async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
     try {
@@ -87,6 +98,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
       return (signal) => this.runFetchGrokOnlyCycle(signal)
+    }
+    if (this.kimiEnableFetchQueued) {
+      this.kimiEnableFetchQueued = false
+      // A full cycle already in progress can supply the reading after Kimi is enabled.
+      if (this.state.kimi === null && this.shouldBackgroundPoll()) {
+        return (signal) => this.runKimiEnableFetch(signal)
+      }
     }
     return null
   }

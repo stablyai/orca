@@ -220,6 +220,9 @@ it('skips disabled Kimi usage and cancels a running read without stopping other 
     })
 
     const releaseViewer = service.addUsageViewer()
+    vi.mocked(fetchCodexRateLimits)
+      .mockImplementationOnce(async () => reading('codex', 36))
+      .mockImplementation(async () => reading('codex', 90))
     fetchKimi.mockImplementationOnce(async () => reading('kimi', 52))
     enabled = true
     service.reconcileKimiUsage()
@@ -233,6 +236,45 @@ it('skips disabled Kimi usage and cancels a running read without stopping other 
       releaseViewer()
     }
   } finally {
+    service.stop()
+  }
+})
+
+it('uses the Kimi reading from a full refresh that was already preparing when Kimi was enabled', async () => {
+  const service = new RateLimitService()
+  let enabled = false
+  service.setKimiUsageEnabledResolver(() => enabled)
+  const releaseViewer = service.addUsageViewer()
+  const codexHome = { kind: 'ready' as const, codexHomePath: null }
+  const preparingHome = Promise.withResolvers<void>()
+  const homePrepared = Promise.withResolvers<typeof codexHome>()
+  service.setCodexHomePathResolver(
+    vi
+      .fn(async () => codexHome)
+      .mockImplementationOnce(async () => {
+        preparingHome.resolve()
+        return homePrepared.promise
+      })
+  )
+  vi.mocked(fetchKimiRateLimits)
+    .mockImplementationOnce(async () => reading('kimi', 52))
+    .mockImplementation(async () => reading('kimi', 95))
+  vi.mocked(fetchCodexRateLimits)
+    .mockImplementationOnce(async () => reading('codex', 36))
+    .mockImplementation(async () => reading('codex', 90))
+
+  try {
+    const pending = service.refresh()
+    await preparingHome.promise
+    enabled = true
+    service.reconcileKimiUsage()
+    homePrepared.resolve(codexHome)
+    expect(await pending).toMatchObject({
+      kimi: { session: { usedPercent: 52 } },
+      codex: { session: { usedPercent: 36 } }
+    })
+  } finally {
+    releaseViewer()
     service.stop()
   }
 })

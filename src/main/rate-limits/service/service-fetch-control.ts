@@ -1,13 +1,29 @@
 import { RateLimitServiceState } from './service-state'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServiceState {
+  protected shouldBackgroundPoll(): boolean {
+    // Poll only while someone watches: a paired client's stream, or the focused desktop window.
+    if (this.usageViewers > 0) {
+      return true
+    }
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return false
+    }
+    // UI-only polling pauses while inactive to save CLI/API budget; activation refreshes it.
+    if (!this.mainWindow.isVisible() || this.mainWindow.isMinimized()) {
+      return false
+    }
+    return this.mainWindow.isFocused()
+  }
+
   protected waitForFetchIdle(): Promise<void> {
     if (
       !this.isFetching &&
       !this.fullFetchQueued &&
       !this.codexOnlyFetchQueued &&
       !this.claudeOnlyFetchQueued &&
-      !this.grokOnlyFetchQueued
+      !this.grokOnlyFetchQueued &&
+      !this.kimiEnableFetchQueued
     ) {
       return Promise.resolve()
     }
@@ -23,7 +39,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       this.fullFetchQueued ||
       this.codexOnlyFetchQueued ||
       this.claudeOnlyFetchQueued ||
-      this.grokOnlyFetchQueued
+      this.grokOnlyFetchQueued ||
+      this.kimiEnableFetchQueued
     ) {
       return
     }
@@ -68,6 +85,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
+    this.kimiEnableFetchQueued = false
   }
 
   protected resolveAndClearFetchIdleWaiters(): void {

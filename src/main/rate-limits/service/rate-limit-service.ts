@@ -73,13 +73,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       return
     }
     this.updateState({ ...this.state, kimi: null })
-    if (this.shouldBackgroundPoll()) {
-      if (this.isFetching) {
-        this.fullFetchQueued ??= { force: false }
-      } else {
-        void this.refreshIfWatched()
-      }
-    }
+    void this.fetchKimiAfterEnable()
   }
 
   setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {

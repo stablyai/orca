@@ -153,20 +153,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       this.trackActiveFailureStreak('opencode-go', opencodeGo)
     }
     const kimiEnabled = this.isKimiUsageEnabled()
-    const kimi =
-      !kimiEnabled || prepared.kimiUsageSignal.aborted
-        ? null
-        : kimiResult.status === 'fulfilled'
-          ? kimiResult.value
-          : ({
-              provider: 'kimi',
-              session: null,
-              weekly: null,
-              updatedAt: Date.now(),
-              error:
-                kimiResult.reason instanceof Error ? kimiResult.reason.message : 'Unknown error',
-              status: 'error'
-            } satisfies ProviderRateLimits)
+    const kimi = kimiEnabled ? this.currentKimiReading(kimiResult, prepared.kimiUsageSignal) : null
     if (kimi) {
       this.trackActiveFailureStreak('kimi', kimi)
     }
