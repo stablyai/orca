@@ -183,7 +183,8 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
           queuedImages.queuedImageHistoryReader(ctx),
           clientSupportsSnapshotCatchUp(ctx) && clientReadsCurrentRequests(ctx)
         ),
-        botItemOwnerDepsForRuntime(ctx.runtime)
+        botItemOwnerDepsForRuntime(ctx.runtime),
+        params.sessionId
       )
       return projectReceiptDeviceHistory(
         projectTurnItemHistory(

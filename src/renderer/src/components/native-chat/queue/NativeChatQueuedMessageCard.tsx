@@ -27,8 +27,6 @@ import {
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { NativeChatAgentMessageSenders } from '@/components/native-chat/messages/agent-senders/NativeChatAgentMessageSenders'
-import { useBotItemOwnerName } from '@/lib/bot-catalog'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
 import { NativeChatTypedByQueuedLine } from '@/components/native-chat/NativeChatTypedByTag'
 import { NativeChatPendingIcon } from '@/components/native-chat/queue/NativeChatPendingIcon'
 import type { QueuedMessagesPendingAction } from '@/components/native-chat/queue/use-structured-agent-session-queued-messages'
@@ -172,11 +170,15 @@ export function NativeChatQueuedMessageCard({
   const [expanded, setExpanded] = useState(false)
   const [clipped, measureLine] = useNativeChatClippedLine(false)
   const textId = useId()
-  const sender = card.from ? (
-    <NativeChatAgentMessageSenders from={card.from} chatWorktreeId={chatWorktreeId} queued />
-  ) : card.itemOwner ? (
-    <QueuedItemOwnerLine owner={card.itemOwner} />
-  ) : card.typedByOther ? (
+  const sender =
+    card.from || card.itemOwner ? (
+      <NativeChatAgentMessageSenders
+        from={card.from}
+        itemOwner={card.itemOwner}
+        chatWorktreeId={chatWorktreeId}
+        queued
+      />
+    ) : card.typedByOther ? (
     <NativeChatTypedByQueuedLine typist={card.typedByOther} />
   ) : null
   if (editor) {
@@ -386,22 +388,6 @@ export function NativeChatQueuedMessageCard({
 // Steer's glyphs start with their own blank edge: pulled in to the icon buttons' inset (from the
 // button's 6px), the gap before them matches the row's other gaps.
 const STEER_GLYPH = 'size-3 ml-[calc(var(--queued-row-inset)-var(--spacing)*1.5)]'
-
-function QueuedItemOwnerLine({ owner }: { owner: BotItemOwner }): React.JSX.Element | null {
-  const t = useTranslate()
-  const ownerName = useBotItemOwnerName(owner)
-  if (!ownerName) {
-    return null
-  }
-  return (
-    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1 text-xs text-chat-foreground-faint">
-      <span className="shrink-0">{t('bots.items.chat.forBotLead', 'For')}</span>
-      <span className="min-w-0 truncate font-medium text-foreground" title={ownerName}>
-        {ownerName}
-      </span>
-    </div>
-  )
-}
 
 function QueuedMessageExpandToggle({
   expanded,

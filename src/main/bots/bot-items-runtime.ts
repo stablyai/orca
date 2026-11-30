@@ -115,13 +115,8 @@ export class BotItemsHost {
   async existingStore(): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
     const opened = this.stores.get(path)
-    if (opened) {
-      return opened.remote
-    }
-    const exists = await access(path).then(
-      () => true,
-      () => false
-    )
+    if (opened) return opened.remote
+    const exists = await access(path).then(() => true, () => false)
     return exists ? this.store(false) : null
   }
 

@@ -175,10 +175,7 @@ function QuietLine({
   const hiddenChips = line.items.length - chips.length
   const end = lineEnd(line)
   const ownerBadge = ownerName ? (
-    <Text style={[styles.text, type]}>
-      {`· ${t('bots.items.chat.forBotLead', 'For')} `}
-      <Text style={styles.ownerName}>{ownerName}</Text>
-    </Text>
+    <Text style={[styles.text, type]}>{`· ${t('bots.items.chat.forBotLead', 'For')} `}<Text style={styles.ownerName}>{ownerName}</Text></Text>
   ) : null
   // A detail's colon stays on the chip's line when the rest wraps.
   const glued = !line.tail && line.detail ? ':' : null
@@ -266,10 +263,7 @@ function CommentLine({
         </Text>
         <ItemChip item={line.item} fontScale={fontScale} open={open} />
         {ownerName ? (
-          <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>
-            {`· ${t('bots.items.chat.forBotLead', 'For')} `}
-            <Text style={styles.ownerName}>{ownerName}</Text>
-          </Text>
+          <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>{`· ${t('bots.items.chat.forBotLead', 'For')} `}<Text style={styles.ownerName}>{ownerName}</Text></Text>
         ) : null}
       </View>
       <Prose block={{ type: 'text', text }} text={text} userMessage fontScale={fontScale} />

@@ -59,7 +59,12 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
         projectBotItemOwnerSubscribeEvent(event, botItemOwnerDeps, signal),
       projectQueuePublication: async (publication, signal) =>
         queuedImages.projectQueuedImageCardPublication(
-          await projectBotItemOwnerQueuePublication(publication, botItemOwnerDeps, signal),
+          await projectBotItemOwnerQueuePublication(
+            publication,
+            botItemOwnerDeps,
+            params.sessionId,
+            signal
+          ),
           ctx
         ),
       emit: (event) =>

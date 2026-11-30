@@ -58,8 +58,6 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
-import { resolveBotItemOwnerName, type BotItemOwner } from '../../../shared/bots/bot-item-owner'
-import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { requestNativeChatComposerFocus } from '../components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '../components/native-chat/drafts/native-chat-draft-scope'
 
@@ -137,35 +135,6 @@ export function useCardBot(botId: string): { bot: Bot | null; ref: BotRef } {
   const bot = useBots().find((entry) => entry.id === botId && entry.hostId === hostId) ?? null
   const ref = useMemo(() => ({ hostId, id: botId }), [hostId, botId])
   return { bot, ref }
-}
-
-const hostBotNamesByList = new WeakMap<readonly Bot[], Map<string, string>>()
-
-function hostBotName(hostId: ExecutionHostId, botId: string): string | undefined {
-  const list = readHostBots(hostId)
-  let index = hostBotNamesByList.get(list)
-  if (!index) {
-    index = new Map(list.map((entry) => [entry.id, entry.name]))
-    hostBotNamesByList.set(list, index)
-  }
-  return index.get(botId)
-}
-
-/**
- * The current display name of an item's owning bot on the chat's host, falling back to the saved
- * snapshot name when the catalog does not hold that bot. Selects only that bot's primitive name so
- * unrelated bot-catalog changes never re-render the row.
- */
-export function useBotItemOwnerName(
-  owner: BotItemOwner | null | undefined,
-  target?: RuntimeClientTarget
-): string | null {
-  const contextTarget = useContext(NativeChatVisualOwnerContext)?.target
-  const resolvedTarget = target ?? contextTarget
-  const hostId = resolvedTarget ? getRuntimeTargetHostId(resolvedTarget) : ownBotHost().hostId
-  const read = (): string | null =>
-    owner ? resolveBotItemOwnerName(owner, hostBotName(hostId, owner.botId)) : null
-  return useSyncExternalStore(owner ? subscribe : subscribeToNothing, read, read)
 }
 
 /** `readHasBot`, or null while `enabled` is false. */

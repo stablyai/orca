@@ -10,6 +10,7 @@ import {
   projectBotItemOwnerHistory,
   projectBotItemOwnerQueuePublication,
   projectBotItemOwnerSubscribeEvent,
+  resolveLegacyItemMailOwner,
   type BotItemOwnerProjectionDeps
 } from './bot-item-owner-projection'
 import type {
@@ -307,17 +308,16 @@ describe('bot item owner codecs and projections', () => {
         : null
     ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
 
-    // >100 legacy queued cards make forward progress across publications instead of stranding #101.
+    // >100 legacy queued cards all resolve on the first publication without stranding #101.
     const pub = { queuedMessages: cards, queuePause: null, nextQueuedMessageId: null }
-    await projectBotItemOwnerQueuePublication(pub, deps)
-    const secondPub = await projectBotItemOwnerQueuePublication(pub, deps)
-    const lastFrom = secondPub.queuedMessages[100]?.body.from
+    const firstPub = await projectBotItemOwnerQueuePublication(pub, deps, 'sess-101')
+    const lastFrom = firstPub.queuedMessages[100]?.body.from
     expect(
       lastFrom?.orchestration?.message === 'mail-notice' ? lastFrom.orchestration.itemOwner : null
     ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
   })
 
-  it('preserves itemOwner when saving a human edit to a queued item-mail card', () => {
+  it('preserves itemOwner when saving a human edit to a new or legacy queued item-mail card', async () => {
     const card = makeQueuedItemMail('msg_item_e10', { botId: 'bot-review', name: 'Review Bot' })
     const fingerprint = agentSessionSendBodyFingerprint('sess-1', card.body)
     const decision = queuedMessageUpdateDecision(
@@ -346,6 +346,46 @@ describe('bot item owner codecs and projections', () => {
       expect(decision.body.from).toBeUndefined()
       expect(decision.body.itemOwner).toEqual({ botId: 'bot-review', name: 'Review Bot' })
       expect(decision.fingerprint).toBe(agentSessionSendBodyFingerprint('sess-1', decision.body))
+    }
+
+    // Legacy card without stored itemOwner recovers owner on edit and keeps fingerprint invariant.
+    const legacyCard = makeQueuedItemMail('msg_item_e10')
+    const { deps } = makeDeps({
+      ownerByUid: { 'item-1': 'bot-review' },
+      bots: [{ id: 'bot-review', name: 'Review Bot' }],
+      messages: { msg_item_e10: makeMessageRow({ id: 'msg_item_e10' }) }
+    })
+    const recovered = await resolveLegacyItemMailOwner(legacyCard.body.from, deps)
+    expect(recovered).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+    const legacyFp = agentSessionSendBodyFingerprint('sess-1', legacyCard.body)
+    const legacyDecision = queuedMessageUpdateDecision(
+      {
+        messageId: legacyCard.messageId,
+        position: 0,
+        body: legacyCard.body,
+        fingerprint: legacyFp,
+        state: 'returned',
+        deliveryMode: 'queue',
+        unattended: false,
+        holdReason: null,
+        returnedReason: 'failed',
+        returnedRejection: null,
+        createdAt: 1000
+      },
+      'sess-1',
+      {
+        messageId: legacyCard.messageId,
+        expectedBodyFingerprint: legacyFp,
+        text: 'Edited legacy answer',
+        itemOwner: recovered ?? undefined
+      }
+    )
+    expect(legacyDecision.status).toBe('ready')
+    if (legacyDecision.status === 'ready') {
+      expect(legacyDecision.body.itemOwner).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+      expect(legacyDecision.fingerprint).toBe(
+        agentSessionSendBodyFingerprint('sess-1', legacyDecision.body)
+      )
     }
   })
 
@@ -419,11 +459,10 @@ describe('bot item owner codecs and projections', () => {
     expect(ownerCalls).toBe(callsBeforeAbort)
   })
 
-  it('memoizes resolved legacy card bodies across >2000 fleet records and stops work when aborted during store open', async () => {
+  it('memoizes resolved legacy queues per session across fresh rows >2000 fleet records and stops work when aborted during store open', async () => {
     const messages: Record<string, MessageRow> = {}
     const ownerByUid: Record<string, string> = {}
-    const chatQueues: AgentSessionQueuedMessage[][] = []
-    for (let chat = 0; chat < 100; chat++) {
+    const makeChatQueue = (chat: number): AgentSessionQueuedMessage[] => {
       const queue: AgentSessionQueuedMessage[] = []
       for (let i = 0; i < 25; i++) {
         const id = `msg_item_fleet_${chat}_${i}`
@@ -435,7 +474,10 @@ describe('bot item owner codecs and projections', () => {
         ownerByUid[uid] = 'bot-review'
         queue.push(makeQueuedItemMail(id))
       }
-      chatQueues.push(queue)
+      return queue
+    }
+    for (let chat = 0; chat < 100; chat++) {
+      makeChatQueue(chat)
     }
     const { deps, counts } = makeDeps({
       ownerByUid,
@@ -444,18 +486,20 @@ describe('bot item owner codecs and projections', () => {
     })
 
     // Warm up all 100 chats (2,500 legacy cards, exceeding the 2,000 global LRU).
-    for (const queuedMessages of chatQueues) {
+    for (let chat = 0; chat < 100; chat++) {
       await projectBotItemOwnerQueuePublication(
-        { queuedMessages, queuePause: null, nextQueuedMessageId: null },
-        deps
+        { queuedMessages: makeChatQueue(chat), queuePause: null, nextQueuedMessageId: null },
+        deps,
+        `sess-fleet-${chat}`
       )
     }
     const afterWarmup = counts()
-    // Subsequent cycles over the same live card bodies perform zero DB reads and zero worker calls.
-    for (const queuedMessages of chatQueues) {
+    // Subsequent cycles with freshly deserialized card objects perform zero DB reads and zero worker calls.
+    for (let chat = 0; chat < 100; chat++) {
       const projected = await projectBotItemOwnerQueuePublication(
-        { queuedMessages, queuePause: null, nextQueuedMessageId: null },
-        deps
+        { queuedMessages: makeChatQueue(chat), queuePause: null, nextQueuedMessageId: null },
+        deps,
+        `sess-fleet-${chat}`
       )
       const firstFrom = projected.queuedMessages[0]?.body.from
       expect(
