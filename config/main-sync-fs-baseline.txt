@@ -518,6 +518,7 @@
 1 src/main/webhooks/webhook-host-newer-agent-hooks.ts # one read of the small newer-agent hooks file per signed-in account, next to the ledger's own read (STA-16837)
 1 src/main/window/desktop-integration/custom-app-icon.ts
 3 src/main/window/desktop-integration/macos-press-and-hold-default.ts
+4 src/main/window/desktop-integration/profile-desktop-entries.ts # one-shot sync at startup and after creating a profile, writing/pruning .desktop launchers; not a hot path
 1 src/main/windows/windows-administrator-restart.ts
 1 src/main/windows/windows-command-paths.ts
 1 src/main/windows/windows-process-table.ts
