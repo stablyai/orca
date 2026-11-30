@@ -5,7 +5,7 @@ import {
 import { listEveryDaemonGeneration } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { countOutstandingRelays } from '../daemon/orcad-finished-relays'
+import { anyRelayRunning, countOutstandingRelays } from '../daemon/orcad-finished-relays'
 
 /** One daemon generation's live terminals and the chat agents it keeps, from one atomic reply. */
 export type OrcadDaemonGenerationCensus = {
@@ -83,10 +83,14 @@ export async function collectOrcadTerminalCensus(
   }
 }
 
+const ENDED_ONLY_REUSE_MS = 10 * 60_000
+let endedOnly: { recorded: number; at: number; outstanding: number | null } | null = null
+
 /** Daemon terminals plus the kept chats still running or holding output; null if one can't say. */
 export async function countLiveOrcadDaemonWork(
   listGenerations: () => Promise<OrcadDaemonGenerationCensus[] | null> = listDaemonGenerations,
-  countOutstanding: () => Promise<number | null> = countOutstandingRelays
+  countOutstanding: () => Promise<number | null> = countOutstandingRelays,
+  running: () => Promise<boolean | null> = anyRelayRunning
 ): Promise<number | null> {
   const generations = await listGenerations()
   if (!generations) {
@@ -94,6 +98,22 @@ export async function countLiveOrcadDaemonWork(
   }
   const sessions = generations.reduce((sum, generation) => sum + generation.sessions.length, 0)
   const recorded = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
-  const outstanding = recorded > 0 ? await countOutstanding().catch(() => null) : 0
+  // Idle checks poll this: a live terminal or a running agent already answers busy, so only a
+  // daemon holding nothing but ended records is listed to tell unread output from finished.
+  if (sessions > 0 || recorded === 0 || (await running().catch(() => null)) !== false) {
+    return sessions + recorded
+  }
+  // Ended records alone change only when one goes (or new work starts, which runs): reuse the
+  // last answer for the same records a while, so a host held by unread output isn't re-listed
+  // every check.
+  const now = Date.now()
+  if (
+    endedOnly?.recorded !== recorded ||
+    now - endedOnly.at >= ENDED_ONLY_REUSE_MS ||
+    endedOnly.outstanding === null
+  ) {
+    endedOnly = { recorded, at: now, outstanding: await countOutstanding().catch(() => null) }
+  }
+  const { outstanding } = endedOnly
   return sessions + (outstanding === null ? recorded : Math.min(recorded, outstanding))
 }

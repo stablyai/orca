@@ -31,6 +31,30 @@ async function outstanding(): Promise<(info: ProviderRelayInfo) => boolean> {
   return keptProviderRelayOutstanding
 }
 
+/**
+ * Whether any daemon start reports a chat agent running, from its session census reply (no relay
+ * rows); null when a start can't say (one from before that count).
+ */
+export async function anyRelayRunning(): Promise<boolean | null> {
+  const { providerRelayRoute } = await import('../../provider-relay/provider-relay-route')
+  const route = providerRelayRoute()
+  if (!route) {
+    return null
+  }
+  const counts = await Promise.all(
+    (await route.all()).map((client) =>
+      client
+        .request<{ runningRelays?: number }>('listSessions', undefined)
+        .then((reply) => (typeof reply.runningRelays === 'number' ? reply.runningRelays : null))
+        .catch(() => null)
+    )
+  )
+  if (counts.some((count) => count !== null && count > 0)) {
+    return true
+  }
+  return counts.every((count) => count === 0) ? false : null
+}
+
 /** Chat agents still running or holding output, across every daemon start; null if one can't say. */
 export async function countOutstandingRelays(): Promise<number | null> {
   const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
