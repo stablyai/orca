@@ -1,3 +1,4 @@
+import { AGENT_SIGN_IN_RUNTIME_CAPABILITY } from '../lifecycle/launch/agent-sign-in-contract'
 import { AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES } from '../view/agent-session-attention-capabilities'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../background-tasks/agent-session-background-task-child-views-capability'
 import {
@@ -163,6 +164,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
     AGENT_SESSION_RESTORE_SOURCE_PANE_RUNTIME_CAPABILITY,
     AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY,
+    AGENT_SIGN_IN_RUNTIME_CAPABILITY,
     ...AGENT_SESSION_STOP_RUNTIME_CAPABILITIES,
     ...AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES,
     AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,

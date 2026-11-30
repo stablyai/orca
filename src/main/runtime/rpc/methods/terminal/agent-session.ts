@@ -10,6 +10,10 @@ import {
   CreateAgentSessionParams,
   EnsureAgentSessionParams
 } from '../../../../../shared/rpc-contract/terminal/agent-session-params'
+import {
+  SignInAgentOutputParams,
+  SignInAgentParams
+} from '../../../../../shared/rpc-contract/terminal/agent-sign-in-params'
 
 function callerContext(context: RpcContext): RuntimeAgentSessionRpcCaller {
   const { pairedDeviceId, clientId, clientKind, signal } = context
@@ -41,6 +45,30 @@ function assertOperationTimestampWithinFutureSkew(clientOperationId: string): vo
 }
 
 export const AGENT_SESSION_METHODS = [
+  defineMethod({
+    name: 'terminal.signInAgent',
+    permission: 'workspace',
+    params: SignInAgentParams,
+    handler: (params, context) => {
+      const { worktree, ...request } = params
+      const { pairedDeviceId, clientId, clientKind, signal } = context
+      const caller = pairedDeviceId ?? clientId
+      return context.runtime.signInAgent(worktree, request, {
+        ...(caller !== undefined ? { clientId: caller } : {}),
+        ...(signal ? { signal } : {}),
+        // A paired viewer focuses its own mirror; the host's window gets the tab in the background.
+        focused: clientKind === undefined
+      })
+    }
+  }),
+  defineMethod({
+    name: 'terminal.signInAgentOutput',
+    permission: 'workspace',
+    params: SignInAgentOutputParams,
+    handler: (params, context) => ({
+      output: context.runtime.agentSignInCompletedOutput(params.ptyId)
+    })
+  }),
   defineMethod({
     name: 'terminal.ensureAgentSession',
     requires: ensureAgentSessionFeatureRequirement,

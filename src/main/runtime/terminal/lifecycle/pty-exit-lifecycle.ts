@@ -36,6 +36,14 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
   /** Its process ended on its own: no close, kill, sleep or restart, nor a lost host or replayed exit. */
   protected notePtyEndedOnItsOwn(_pty: RuntimePtyWorktreeRecord): void {}
 
+  /** Told each exit of these PTYs, registered or not, before their models are released. */
+  protected readonly programPaneExitObservers = new Map<string, (exitCode: number) => void>()
+
+  /** A program pane whose tab stays open after its process ends, showing what it printed. */
+  protected keepsPaneAfterExit(_ptyId: string): boolean {
+    return false
+  }
+
   async onPtyExit(
     ptyId: string,
     exitCode: number,
@@ -60,6 +68,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       return
     }
     pending?.exitedIncarnations.add(exitIncarnationId ?? candidateIncarnation ?? null)
+    this.programPaneExitObservers.get(ptyId)?.(exitCode)
     // A stop's cleanup can report the exit again, after its stop request is spent.
     const priorExit = this.getPtyLivenessVerdict(ptyId)
     this.invalidatePtyControllerInventoryForLifecycle(ptyId, pty?.connectionId)
@@ -260,7 +269,8 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       if (
         preservesIntentionallyStoppedSurface ||
         preservesAbnormalSshSurface ||
-        options.hostLost === true
+        options.hostLost === true ||
+        this.keepsPaneAfterExit(ptyId)
       ) {
         // Why: relay loss is recoverable; keep the HUB-owned pane addressable through the bounded reconnect grace.
         this.touchMobileSessionSnapshotsForPty(ptyId, { immediate: true })
