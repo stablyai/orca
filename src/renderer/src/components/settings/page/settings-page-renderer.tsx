@@ -29,6 +29,7 @@ import {
   renderSharedLinksSettingsSection,
   renderWorkspaceCleanupSettingsSection
 } from './settings-setup-workflow-section-renderers'
+import { renderProfilesSettingsSection } from './settings-profiles-section-renderer'
 import {
   renderGitSettingsSection,
   renderTasksSettingsSection
@@ -182,6 +183,7 @@ export function renderSettingsPage(
                   {renderLinearSettingsSection(context, t)}
                   {renderDesktopCapabilitySettingsSections(context, t)}
                   {renderOrcaAccountSettingsSection(context, t)}
+                  {renderProfilesSettingsSection(context, t)}
                   {renderSetupGuideSettingsSection(context, t)}
                   {renderGeneralSettingsSection(context, t)}
                   {renderWorkspaceCleanupSettingsSection(context, t)}

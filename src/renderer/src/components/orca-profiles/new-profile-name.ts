@@ -1,8 +1,8 @@
 const NEW_PROFILE_NAME_PATTERN = /^New Profile(?: (\d+))?$/
 
 /**
- * No rename action exists yet; a numbered default at least keeps new profiles tellable apart in the
- * switcher, instead of every one reading "New Profile".
+ * The switcher's "New profile" creates without asking for a name; a numbered default keeps those
+ * profiles tellable apart until they are renamed, instead of every one reading "New Profile".
  */
 export function nextNewProfileName(existingNames: readonly string[]): string {
   const highestTaken = existingNames.reduce((highest, name) => {

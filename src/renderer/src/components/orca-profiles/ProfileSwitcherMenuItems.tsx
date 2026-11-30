@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Loader2, Plus } from 'lucide-react'
+import { Loader2, Plus, UserRoundCog } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -73,6 +73,16 @@ export function ProfileSwitcherMenuItems(): React.JSX.Element {
       <DropdownMenuItem disabled={creating || switching} onSelect={handleCreate}>
         {creating ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
         {t('orcaProfiles.switcher.new', 'New profile')}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => {
+          const state = useAppStore.getState()
+          state.openSettingsTarget({ pane: 'profiles', repoId: null })
+          state.openSettingsPage()
+        }}
+      >
+        <UserRoundCog className="size-3.5" />
+        {t('orcaProfiles.switcher.manage', 'Manage profiles…')}
       </DropdownMenuItem>
     </>
   )

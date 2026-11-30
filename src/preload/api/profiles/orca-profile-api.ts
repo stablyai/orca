@@ -9,6 +9,7 @@ import type {
   FindOrcaProfileProjectsByPathResult,
   OrcaProfileAuthStatus,
   OrcaProfileListResult,
+  OrcaProfileListState,
   OrcaProfileOrgInviteRevokeArgs,
   OrcaProfileOrgMemberChangeRoleArgs,
   OrcaProfileOrgMemberInviteArgs,
@@ -26,6 +27,10 @@ import type {
   TransferOrcaProfileProjectResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import type {
+  DeleteOrcaProfileArgs,
+  RenameOrcaProfileArgs
+} from '../../../shared/orca-profiles/orca-profile-edits'
+import type {
   OrcaCloudConsoleOpenArgs,
   OrcaCloudConsoleOpenResult
 } from '../../../shared/orca-cloud-console'
@@ -39,6 +44,9 @@ export type OrcaProfileApi = {
   createCloudLinked: (
     args?: CreateCloudLinkedOrcaProfileArgs
   ) => Promise<CreateCloudLinkedOrcaProfileResult>
+  renameProfile: (args: RenameOrcaProfileArgs) => Promise<OrcaProfileListState>
+  /** Rejects for a profile that is active, the default, signed in, or was open during this run. */
+  deleteProfile: (args: DeleteOrcaProfileArgs) => Promise<OrcaProfileListState>
   switchProfile: (args: SwitchOrcaProfileArgs) => Promise<SwitchOrcaProfileResult>
   /** Fires in every window once an in-process switch committed; each window reloads itself on receipt. */
   onProfileSwitched: (callback: () => void) => () => void

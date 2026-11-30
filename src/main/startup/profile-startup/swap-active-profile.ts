@@ -9,6 +9,7 @@ import {
   getOrcaProfileStateDatabaseFile,
   getProfileUserDataPath
 } from '../../orca-profiles/profile-storage-paths'
+import { markOrcaProfileOpenedThisRun } from '../../orca-profiles/profiles-opened-this-run'
 import { initializeBrowserClientHostId } from '../../browser/client-hosts/lifecycle/browser-client-host-id'
 import { initSshHostKeyStoreFile } from '../../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orcad-held-fence-tokens'
@@ -54,9 +55,20 @@ export async function swapActiveProfile(
   newProfileId: string,
   options: SwapActiveProfileOptions = {}
 ): Promise<void> {
-  const run = swapChain.then(() => doSwap(newProfileId, options))
+  return runExclusiveOfProfileSwap(() => doSwap(newProfileId, options))
+}
+
+/**
+ * Runs after any switch in flight and holds later ones until it settles: for work that must not
+ * see the active profile change under it.
+ */
+export function runExclusiveOfProfileSwap<T>(task: () => Promise<T>): Promise<T> {
+  const run = swapChain.then(task)
   // Keep the chain alive even if this attempt fails, so the next queued call still runs.
-  swapChain = run.catch(() => undefined)
+  swapChain = run.then(
+    () => undefined,
+    () => undefined
+  )
   return run
 }
 
@@ -95,6 +107,10 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
   // the live store still belong to the outgoing profile, so there is nothing
   // to roll back.
   const userDataPath = getProfileUserDataPath()
+  // From here this process holds state of both: the outgoing one's terminals and browser sessions
+  // stay alive, and the incoming one's database is opened below even if the switch then fails.
+  markOrcaProfileOpenedThisRun(activeProfileId)
+  markOrcaProfileOpenedThisRun(newProfileId)
   const newProfileState = await createProfileStateStoreForStartup({
     userDataPath,
     dataFile: getOrcaProfileDataFile(newProfileId, userDataPath),

@@ -17,6 +17,7 @@ import {
   type OrcaProfileListState,
   type OrcaProfileSummary
 } from '../../shared/orca-profiles/orca-profiles'
+import { orcaProfileInitial } from '../../shared/orca-profiles/orca-profile-edits'
 import {
   getOrcaProfileDataFile,
   getOrcaProfileDirectory,
@@ -242,9 +243,7 @@ export function createLocalOrcaProfile(
     name,
     avatar: {
       kind: 'initials',
-      initials: (
-        name.match(/[A-Za-z0-9]/)?.[0] ?? DEFAULT_LOCAL_ORCA_PROFILE_NAME[0]
-      ).toUpperCase(),
+      initials: orcaProfileInitial(name, DEFAULT_LOCAL_ORCA_PROFILE_NAME[0]),
       color: 'neutral'
     },
     kind: 'local',

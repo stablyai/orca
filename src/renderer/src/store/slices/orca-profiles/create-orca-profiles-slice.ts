@@ -23,9 +23,13 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfilesMultiProfileUi: boolean
   orcaProfilesLoading: boolean
   orcaProfileSwitching: boolean
+  /** Profiles this run has had open; deleting one of them needs a restart first. */
+  orcaProfilesOpenedThisRun: string[]
   fetchOrcaProfiles: () => Promise<void>
   fetchOrcaProfileAuthStatus: () => Promise<OrcaProfileAuthStatus | null>
   createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
+  renameOrcaProfile: (profileId: string, name: string) => Promise<boolean>
+  deleteOrcaProfile: (profileId: string) => Promise<boolean>
   switchOrcaProfile: (profileId: string) => Promise<SwitchOrcaProfileResult | null>
   transferOrcaProfileProject: (
     args: TransferOrcaProfileProjectArgs
@@ -44,6 +48,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   orcaProfilesMultiProfileUi: false,
   orcaProfilesLoading: false,
   orcaProfileSwitching: false,
+  orcaProfilesOpenedThisRun: [],
 
   fetchOrcaProfiles: async () => {
     set({ orcaProfilesLoading: true })
@@ -56,6 +61,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
         activeOrcaProfileId: state.activeProfileId,
         orcaProfiles: state.profiles,
         orcaProfilesMultiProfileUi: state.multiProfileUi,
+        orcaProfilesOpenedThisRun: state.openedThisRunProfileIds,
         orcaProfileAuthStatus: authStatus,
         orcaProfilesLoading: false
       })
@@ -94,6 +100,34 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
         }
       )
       return null
+    }
+  },
+
+  renameOrcaProfile: async (profileId, name) => {
+    try {
+      const state = await window.api.orcaProfiles.renameProfile({ profileId, name })
+      set({ activeOrcaProfileId: state.activeProfileId, orcaProfiles: state.profiles })
+      return true
+    } catch (err) {
+      console.error('Failed to rename Orca profile:', err)
+      toast.error(translate('orcaProfiles.manage.renameFailed', 'Failed to rename profile'), {
+        description: err instanceof Error ? err.message : String(err)
+      })
+      return false
+    }
+  },
+
+  deleteOrcaProfile: async (profileId) => {
+    try {
+      const state = await window.api.orcaProfiles.deleteProfile({ profileId })
+      set({ activeOrcaProfileId: state.activeProfileId, orcaProfiles: state.profiles })
+      return true
+    } catch (err) {
+      console.error('Failed to delete Orca profile:', err)
+      toast.error(translate('orcaProfiles.manage.deleteFailed', 'Failed to delete profile'), {
+        description: err instanceof Error ? err.message : String(err)
+      })
+      return false
     }
   },
 

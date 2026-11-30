@@ -30,6 +30,8 @@ export const orcaProfilesApi = {
   },
   createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
   createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),
+  renameProfile: (args) => ipcRenderer.invoke('orcaProfiles:rename', args),
+  deleteProfile: (args) => ipcRenderer.invoke('orcaProfiles:delete', args),
   switchProfile: async (args) => {
     // Prep (beforeunload save + durability checkpoint) must complete BEFORE
     // invoking the switch: main commits the store swap inside invoke(), so
