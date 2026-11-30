@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { withTeammateTabListChangedAt } from '../../persistence/loading-store/workspace-sessions/teammate-tab-list-stamp'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
@@ -50,9 +51,27 @@ it('bumps a teammate’s list time on a close, keeps it across a restart, and ne
   probe.close()
   expect(r.profile.getWorkspaceSession().tabListChangedAtByWorktree).toBeUndefined()
 
+  // Closing the teammate's last tab empties their saved tab maps and must bump, not delete, the stamp.
+  vi.spyOn(Date, 'now').mockReturnValue(4_000)
+  await r.closeMine(C)
+  await chatTabCommandsSettled()
+  expect(r.mineSaved()).toEqual([])
+  expect(stampOf()).toBe(4_000)
+  expect(
+    (await r.list('owner-desk', undefined, { accountId: TEAMMATE.accountId })).tabListChangedAt
+  ).toBe(4_000)
+
   vi.restoreAllMocks()
   const fresh = await rig({ opened: await physicalReload(r) })
-  expect(stampOf(fresh.profile)).toBe(2_000)
+  expect(stampOf(fresh.profile)).toBe(4_000)
+
+  // Real workspace removal clears the stamp (even when removing a non-empty list) without re-stamping it.
+  await fresh.reveal('mate-desk', B)
+  await chatTabCommandsSettled()
+  fresh.profile.removeWorkspaceSessionStateForWorktree(
+    hostWorktreeTarget({ id: fresh.listOf(), hostId: 'local' })
+  )
+  expect(stampOf(fresh.profile)).toBeUndefined()
 })
 
 it('bumps a teammate’s list time when they open a page, which only their page rows record', async () => {

@@ -44,13 +44,15 @@ export function withTeammateTabListStamps(
   const stamps: Record<string, number> = {
     ...(next.tabListChangedAtByWorktree ?? prior?.tabListChangedAtByWorktree)
   }
-  const listed = listedWorkspaces(next)
+  const candidates = new Set([
+    ...listedWorkspaces(next),
+    ...(prior ? listedWorkspaces(prior) : []),
+    ...Object.keys(stamps)
+  ])
   let changed = false
-  for (const worktreeId of new Set([...listed, ...Object.keys(stamps)])) {
-    if (!listed.has(worktreeId)) {
-      delete stamps[worktreeId]
-      changed = true
-    } else if (tabIdsOf(prior, worktreeId) !== tabIdsOf(next, worktreeId)) {
+  for (const worktreeId of candidates) {
+    // Emptying a list is still a tab-list change; only workspace removal clears the stamp.
+    if (tabIdsOf(prior, worktreeId) !== tabIdsOf(next, worktreeId)) {
       stamps[worktreeId] = now
       changed = true
     }
