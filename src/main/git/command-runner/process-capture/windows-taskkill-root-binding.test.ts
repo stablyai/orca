@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { ChildProcess } from 'node:child_process'
 import type * as ChildProcessModule from 'node:child_process'
 import type * as CodexCommandModule from '../../../codex-cli/command'
 import type * as WorkerThreadChildProcessModule from '../../../worker-thread-child-process/worker-thread-child-process'
@@ -169,13 +170,13 @@ describe('Windows teardowns bound to their child', () => {
     const taskkill = workerSpawn.mock.calls.find(([spec]) => spec.args.includes('/t'))
     expect(taskkill?.[0].withdrawWhenSet).toBeInstanceOf(Int32Array)
   }
-  const nativeChild = () =>
-    Object.assign(liveRoot(), {
-      pid: 4242,
-      kill: () => true,
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough()
+  // Never spawned, so its kill() reaches no process.
+  const nativeChild = (): ChildProcess =>
+    Object.defineProperties(new ChildProcess(), {
+      pid: { value: 4242 },
+      stdin: { value: new PassThrough(), writable: true },
+      stdout: { value: new PassThrough(), writable: true },
+      stderr: { value: new PassThrough(), writable: true }
     })
 
   it('queues the Codex rate-limit probe tree kill on the probe worker', async () => {
@@ -204,7 +205,7 @@ describe('Windows teardowns bound to their child', () => {
     const child = nativeChild()
     const managed = spawnManagedProviderProcess(
       { command: 'agent', args: [], cwd: tmpdir() },
-      { site: 'test', platform: 'win32', allowHost: false, spawnImpl: () => child as never }
+      { site: 'test', platform: 'win32', allowHost: false, spawnImpl: () => child }
     )
 
     void managed.terminateTree()
@@ -214,7 +215,7 @@ describe('Windows teardowns bound to their child', () => {
   it('queues the Windows backfill recovery tree kill on the worker, bound to its child', async () => {
     const child = nativeChild()
 
-    void stopCodexBackfillRecoveryProcess(child as never, false)
+    void stopCodexBackfillRecoveryProcess(child, false)
     await vi.advanceTimersByTimeAsync(CODEX_PROBE_SHUTDOWN_DRAIN_MS)
     await vi.waitFor(taskkillRequested)
   })
