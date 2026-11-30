@@ -42,9 +42,19 @@ async function listRelaysByStart(): Promise<
 }
 
 async function outstanding(): Promise<(info: ProviderRelayInfo) => boolean> {
-  const { keptProviderRelayOutstanding } =
-    await import('../../provider-relay/provider-relay-launch-inventory')
-  return keptProviderRelayOutstanding
+  const [
+    { keptProviderRelayOutstanding, providerRelayAgentReattachable },
+    { keptProviderRelayUnread }
+  ] = await Promise.all([
+    import('../../provider-relay/provider-relay-launch-inventory'),
+    import('../../provider-relay/provider-relay-launch-listing')
+  ])
+  // An agent no integration registered this run (its chats failed to load) may still own unread
+  // output a repaired start would replay, so it's kept, never judged finished.
+  return (info) =>
+    keptProviderRelayOutstanding(info) ||
+    (keptProviderRelayUnread(info) &&
+      (info.agent === null || !providerRelayAgentReattachable(info.agent)))
 }
 
 /** Chat agents still running or holding output, across every daemon start; null if one can't say. */
