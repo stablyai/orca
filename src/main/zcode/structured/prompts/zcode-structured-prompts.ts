@@ -13,6 +13,8 @@ import { zcodeInteractionPresentation } from './zcode-structured-interactions'
 
 type OpenRequest = {
   key: string
+  /** The journal row's own item id, bound by the writer once the row lands. */
+  journalItemId: string | null
   /** zcode's own correlation id, shared by every reannounce of this request. */
   requestId: string | null
   /** Every frame this request announced under; the answer replies on all of them. */
@@ -68,35 +70,40 @@ export class ZcodeStructuredPrompts {
       return Promise.resolve(reply)
     }
     const key = `${method}:${JSON.stringify(frameId)}`
+    const entry: OpenRequest = {
+      key,
+      journalItemId: null,
+      requestId: presentation.requestId,
+      frameIds: [frameId],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: zcode app-server frames and provider responses own these payload shapes.
+      reply: presentation.reply as (response: AgentSessionPromptResponse | null) => unknown,
+      claimed: false,
+      withdrawing: false,
+      settlers: [],
+      settle: (reply) => {
+        if (this.open.get(key) === entry) {
+          this.open.delete(key)
+        }
+        for (const settle of entry.settlers.splice(0)) {
+          settle(reply)
+        }
+      }
+    }
     const events: ProviderTimelineEvent[] = [
       {
         type: 'request.open',
         request: key,
         body: presentation.body,
         join: { thread: lane.translator.providerSessionId },
-        outlivesTurn: true
+        outlivesTurn: true,
+        bound: (itemId) => {
+          entry.journalItemId = itemId
+        }
       }
     ]
     lane.apply(events)
     return new Promise((resolve) => {
-      const entry: OpenRequest = {
-        key,
-        requestId: presentation.requestId,
-        frameIds: [frameId],
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: zcode app-server frames and provider responses own these payload shapes.
-        reply: presentation.reply as (response: AgentSessionPromptResponse | null) => unknown,
-        claimed: false,
-        withdrawing: false,
-        settlers: [resolve],
-        settle: (reply) => {
-          if (this.open.get(key) === entry) {
-            this.open.delete(key)
-          }
-          for (const settle of entry.settlers.splice(0)) {
-            settle(reply)
-          }
-        }
-      }
+      entry.settlers.push(resolve)
       this.open.set(key, entry)
     })
   }
@@ -162,7 +169,7 @@ export class ZcodeStructuredPrompts {
 
   private findByItemId(itemId: string): OpenRequest | null {
     for (const entry of this.open.values()) {
-      if (!entry.claimed && entry.key === itemId) {
+      if (!entry.claimed && (entry.key === itemId || entry.journalItemId === itemId)) {
         return entry
       }
     }

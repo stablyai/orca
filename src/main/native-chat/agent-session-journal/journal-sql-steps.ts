@@ -104,6 +104,7 @@ function writeStep(
   step: JournalWriterStep,
   savedAt: number
 ): { commit?: JournalDomainLifecycleCommit; outcome: JournalStepOutcome } {
+  let itemId: string | undefined
   const { target } = command
   if (step.kind === 'lifecycle') {
     if (Buffer.byteLength(JSON.stringify(step.input), 'utf8') + 512 > step.reservedBytes) {
@@ -199,7 +200,10 @@ function writeStep(
       savedAt,
       command.facts?.stopSettle
     )
-    return { commit, outcome: { kind: 'committed', wrote: commit.coordinates.length > 0 } }
+    return {
+      commit,
+      outcome: { kind: 'committed', wrote: commit.coordinates.length > 0, itemId }
+    }
   }
   let identity
   let body
@@ -232,6 +236,7 @@ function writeStep(
     }
     identity = resolved.item.identity
     body = resolved.item.body
+    itemId = agentJournalItemKey(identity)
     options = { ...options, turnScope: resolved.item.turnScope ?? options.turnScope }
     stopped = resolved.stopped
   } else {
