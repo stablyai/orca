@@ -40,6 +40,8 @@ export const linuxProc = {
         .split('\0')
         .includes(entry)
     ),
+  /** The path with every symlink resolved, as /proc reports an executable, or null when it doesn't exist. */
+  realpath: (path) => readOrNull(() => fs.realpathSync(path)),
   /** Proportional set size plus swapped share in MB, or null once the process is gone. */
   pssMb: (pid) =>
     readOrNull(() => {
@@ -181,7 +183,10 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
   const listed = new Set(metrics.map(({ pid }) => pid))
   let processes
   try {
-    const found = census.discover({ mainPid, listed, providerExe, home })
+    // /proc reports an executable's resolved path, so a symlink on the way to the launch path must be resolved too;
+    // a missing file can't be running, so its unresolved path is kept.
+    const resolvedProviderExe = proc.realpath(providerExe) ?? providerExe
+    const found = census.discover({ mainPid, listed, providerExe: resolvedProviderExe, home })
     processes = [
       ...metrics.map(({ pid, type }) => ({ pid, type, start: proc.stat(pid)?.start })),
       ...found

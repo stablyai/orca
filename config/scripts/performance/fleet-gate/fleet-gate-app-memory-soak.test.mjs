@@ -45,6 +45,8 @@ function fakeProc() {
         : null
     },
     exe: (pid) => row(pid, 'exe')?.exe ?? null,
+    links: new Map(),
+    realpath: (path) => proc.links.get(path) ?? path,
     hasEnv: (pid, entry) => {
       const found = row(pid, 'env')
       return found ? entry === `HOME=${String(found.home)}` : null
@@ -164,6 +166,20 @@ describe('measureSample', () => {
     const result = measureSample({ proc, census: new LinuxOrcaCensus(proc), ...state, metrics })
     expect(result.sample).toBeUndefined()
     expect(result.dropped).toMatch(/30/)
+  })
+
+  it('counts provider processes when a directory on the launch path is a symlink', () => {
+    const proc = fakeProc()
+    const linked = '/home/me/orca-link/native/provider-exec/.build/orca-provider-exec'
+    proc.links.set(linked, PROVIDER_EXEC)
+    const result = measureSample({
+      proc,
+      census: new LinuxOrcaCensus(proc),
+      ...state,
+      providerExe: linked,
+      metrics
+    })
+    expect(result.sample?.totalMb).toBe(300 + 200 + 100 + 5 + 5)
   })
 
   it('drops the sample when a pid is freed and reused by another process between finding it and reading it', () => {
