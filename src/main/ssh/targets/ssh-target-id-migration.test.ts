@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { migrateProjectGroupingOverridesSshTargetId } from '../../../shared/project/grouping/project-grouping-settings'
 import {
-  migrateProjectGroupingOverrideSshTargetId,
   migrateUiHostScopeSshTargetId,
   migrateWorkspaceSessionSshTargetId
 } from './ssh-target-id-migration'
@@ -102,17 +102,14 @@ describe('migrateUiHostScopeSshTargetId', () => {
   })
 })
 
-describe('migrateProjectGroupingOverrideSshTargetId', () => {
+describe('migrateProjectGroupingOverridesSshTargetId', () => {
   it('re-keys overrides from the old target to the new one', () => {
-    const settings = {
-      projectGroupingOverrides: {
-        [`ssh:${OLD_ID}\0/home/me/orca`]: 'separate' as const,
-        'local\0/Users/me/orca': 'repository' as const
-      }
+    const overrides = {
+      [`ssh:${OLD_ID}\0/home/me/orca`]: 'separate' as const,
+      'local\0/Users/me/orca': 'repository' as const
     }
 
-    expect(migrateProjectGroupingOverrideSshTargetId(settings, OLD_ID, NEW_ID)).toBe(true)
-    expect(settings.projectGroupingOverrides).toEqual({
+    expect(migrateProjectGroupingOverridesSshTargetId(overrides, OLD_ID, NEW_ID)).toEqual({
       [`ssh:${NEW_ID}\0/home/me/orca`]: 'separate',
       'local\0/Users/me/orca': 'repository'
     })

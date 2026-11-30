@@ -52,7 +52,6 @@ const SSH_TARGET_REASSIGNMENT_DOMAINS = [
   ...WORKTREE_METADATA_DOMAINS,
   ...WORKSPACE_SESSION_DOMAINS,
   'ui',
-  'settings',
   'retiredWorktreeNamesByNamespace',
   'folderWorkspaces',
   'projectGroups',
