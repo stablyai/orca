@@ -33,22 +33,10 @@ export function interruptAcpTurn(
     return
   }
   session.prompts.withdrawAll()
-  const cancel = session.connection.cancel()
+  void session.connection.cancel().catch(() => undefined)
   if (!workerInterrupt) {
     session.lane.agentTurn.end('cancelled')
-  } else if (!session.turns.running) {
-    // Agent-originated activity has no prompt response to settle it.
-    const turnId = session.lane.openTurnId
-    void cancel
-      .then(() => {
-        if (turnId !== null && session.lane.openTurnId === turnId) {
-          session.lane.agentTurn.end('cancelled')
-        }
-      })
-      .catch(() => undefined)
-    return
   }
-  void cancel.catch(() => undefined)
 }
 
 /** Wait for turn completion or grace expiry using the Date.now clock. */
