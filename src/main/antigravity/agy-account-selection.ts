@@ -179,6 +179,11 @@ export class AgyAccountSelection {
               this.ended(process)
             }
           }
+          // One held while this round was out was never asked about: it gets its own round.
+          const askedChats = new Set(asked.map(([chat]) => chat))
+          if ([...this.unproven.keys()].some((chat) => !askedChats.has(chat))) {
+            this.recheckHeld()
+          }
         })
     }, wait)
     this.recheck.unref?.()

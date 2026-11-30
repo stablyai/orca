@@ -1,4 +1,8 @@
 import type { ProviderRelayChannel } from './provider-relay-channel'
+import {
+  DaemonConnectionLostError,
+  DaemonRequestTimeoutError
+} from '../daemon/protocol/daemon-errors'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
@@ -55,6 +59,16 @@ export async function settleUnansweredSpawn(
   }
 }
 
+/** Only a reply lost on the way (a timeout, or the connection dropping after the request went
+ *  out) can hide a started agent; the daemon refuses before anything starts. */
+function spawnMayHaveStarted(error: unknown): boolean {
+  return (
+    error instanceof DaemonRequestTimeoutError ||
+    // `request` throws this before sending anything when there is no socket.
+    (error instanceof DaemonConnectionLostError && error.message !== 'Not connected')
+  )
+}
+
 /** A spawn whose reply is lost refuses the chat's starts until its window ends; see `settle`. */
 export async function spawnSettlingUnanswered(
   channel: ProviderRelayChannel,
@@ -63,7 +77,11 @@ export async function spawnSettlingUnanswered(
 ): Promise<Spawned> {
   try {
     return await spawn()
-  } catch {
+  } catch (error) {
+    // A daemon's own refusal, or a request never sent, started nothing: the chat starts as before.
+    if (!spawnMayHaveStarted(error)) {
+      return { refused: 'unavailable' }
+    }
     // Moved to the back, keeping the map in deadline order.
     unresolved.delete(chatKey)
     unresolved.set(chatKey, Date.now() + UNANSWERED_SPAWN_ENDED_MS)
