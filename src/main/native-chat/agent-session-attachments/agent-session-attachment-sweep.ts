@@ -41,7 +41,17 @@ export async function sweepAgentSessionAttachments(
     facts.onUploadRemoved?.(uploadDir)
   }
   for (const uploadId of await facts.listBeingSwept()) {
-    await remove(join(store.rootDir, uploadId))
+    const uploadDir = join(store.rootDir, uploadId)
+    if (fittedAttachmentOriginalId(uploadId)) {
+      if (
+        store.isUploadInFlight(uploadId) ||
+        !(await store.fittedImages.sweep(uploadId, () => removeQuietly(uploadDir)))
+      ) {
+        continue
+      }
+    } else {
+      await remove(uploadDir)
+    }
     await facts.finishSweep(uploadId)
   }
   for (const uploadId of await listDirectories(store.rootDir)) {

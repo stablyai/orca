@@ -150,6 +150,27 @@ async function seedUpload(
   return join(uploadDir, file)
 }
 
+it('respects a live fitted-copy read when resuming a sweep marked by an older host', async () => {
+  const uploadId = `fitted-${SENT}`
+  const copy = await seedUpload(uploadId, OLD)
+  const release = store.fittedImages.hold(copy)
+  expect(release).toBeDefined()
+  const finishSweep = vi.fn()
+  const onUploadRemoved = vi.fn()
+  const olderHostMark = facts({ listBeingSwept: () => [uploadId], finishSweep, onUploadRemoved })
+  try {
+    await sweepAgentSessionAttachments(store, olderHostMark, NOW)
+    expect(await readFile(copy, 'utf8')).toBe('bytes')
+    expect(finishSweep).not.toHaveBeenCalled()
+  } finally {
+    release?.()
+  }
+  await sweepAgentSessionAttachments(store, olderHostMark, NOW)
+  await expect(readFile(copy)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(finishSweep).toHaveBeenCalledWith(uploadId)
+  expect(onUploadRemoved).not.toHaveBeenCalled()
+})
+
 function claim(sessionId: string, path: string, required = true): void {
   const body: AgentJournalMessageItem = {
     kind: 'message',
