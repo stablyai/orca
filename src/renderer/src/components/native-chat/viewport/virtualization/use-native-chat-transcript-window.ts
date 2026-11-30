@@ -25,7 +25,7 @@ import { useNativeChatViewMemory } from '../../pane/ownership/native-chat-view-m
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
 
 const FALLBACK_ROW_PX = 48
-const KEPT_ROW_SIZE_SETS = 2
+const KEPT_ROW_SIZE_SETS = 1
 type KeptRowSizes = { width: number | undefined; rows: VirtualItem[] }
 
 export type NativeChatTranscriptWindow = {
