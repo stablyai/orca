@@ -8,7 +8,9 @@ import {
 } from '../../filesystem/sidecar-snapshot-file'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
-const RECORDS_VERSION = 1
+// Version 2 carries `root`; older builds read only version 1, so they never resume a record without the check it needs.
+const RECORDS_VERSION = 2
+const READABLE_RECORDS_VERSIONS: readonly unknown[] = [1, RECORDS_VERSION]
 
 /** Accepted choices needed to resume this host's removal after a restart. */
 export type WorktreeRemovalRecord = {
@@ -109,7 +111,11 @@ export async function readWorktreeRemovalRecords(
   directory: string
 ): Promise<WorktreeRemovalRecord[]> {
   const parsed = await readSidecarSnapshot(worktreeRemovalRecordsFile(directory))
-  if (!isRecord(parsed) || parsed.version !== RECORDS_VERSION || !Array.isArray(parsed.removals)) {
+  if (
+    !isRecord(parsed) ||
+    !READABLE_RECORDS_VERSIONS.includes(parsed.version) ||
+    !Array.isArray(parsed.removals)
+  ) {
     return []
   }
   return parsed.removals.flatMap((entry) => parseRecord(entry) ?? [])
