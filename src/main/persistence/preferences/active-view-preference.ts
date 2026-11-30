@@ -175,16 +175,8 @@ export class ActiveViewPreference {
     }
     mkdirSync(dirname(this.file), { recursive: true })
     const tmpFile = `${this.file}.${process.pid}.${this.writeGeneration}.tmp`
-    try {
-      writeFileSync(tmpFile, serializeActiveView(this.activeView), 'utf-8')
-      renameSync(tmpFile, this.file)
-    } catch (error) {
-      // Why: the name carries pid and generation, so a failed publish's temp file is never reused.
-      try {
-        unlinkSync(tmpFile)
-      } catch {}
-      throw error
-    }
+    writeFileSync(tmpFile, serializeActiveView(this.activeView), 'utf-8')
+    renameSync(tmpFile, this.file)
     this.persistedActiveView = this.activeView
   }
 
