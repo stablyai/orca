@@ -206,7 +206,8 @@ export async function readActingSender(
 ): Promise<ActingSender | null> {
   if (
     receiving &&
-    (callerSessionId || runtime.bots.enabled()) &&
+    // A helper with no identity: not a bot's worker, which mails as that bot.
+    (callerSessionId || (runtime.bots.enabled() && !creatorSession(db, mail.sender).dispatchId)) &&
     isOwnBackgroundWake(mail, receiving, callerSessionId)
   ) {
     return null
