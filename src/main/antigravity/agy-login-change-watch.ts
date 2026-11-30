@@ -3,6 +3,7 @@ import { performance } from 'node:perf_hooks'
 import { stat } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
 import { getAntigravityWindowsHome } from './native-windows-credentials'
 import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
 import { forcesAntigravityFileStore } from './native-file-credentials'
@@ -243,8 +244,14 @@ function watchFolder(
   // A folder on the way to the store appeared, or the watched folder was removed or replaced: watch
   // from the nearest folder that exists, and read once in case agy wrote its login meanwhile.
   const moveOn = () => rewatch(store, home, watcher)
+  // Older Windows libuv reports the watched folder's removal by its full path, not its name.
+  const deleted = watchedDirectoryDeletionCheck(target)
   try {
     watcher = watch(target, { persistent: false }, (event, name) => {
+      if (deleted(event, name ? name.toString() : null)) {
+        moveOn()
+        return
+      }
       const toStore = !name || name.toString() === next
       if (toStore) {
         if (target === dir) {
