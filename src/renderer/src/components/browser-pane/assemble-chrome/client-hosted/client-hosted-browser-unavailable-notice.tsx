@@ -23,6 +23,8 @@ import {
 } from '../../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
+import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
 
 /** No guest exists here to retry; offer reopening on a capable server when hosting is unavailable or belongs to another desktop. */
 export function ClientHostedBrowserUnavailableNotice({
@@ -67,6 +69,16 @@ export function ClientHostedBrowserUnavailableNotice({
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
   }, [onOtherDesktop, runtimeEnvironmentId])
+  const teammateName = useViewedTeammateName(worktreeId)
+  // A viewed teammate's page is on their computer, by design; the server never takes it back.
+  if (teammateName !== null && onOtherDesktop) {
+    return (
+      <ClientHostedBrowserHostRowPane
+        row={{ url: reopenUrl, hostAbsent: false, hostDeviceName: null }}
+        teammate={{ name: teammateName }}
+      />
+    )
+  }
   const description = onOtherDesktop
     ? t(
         'browser.clientHosted.unavailableOtherDesktopDescription',
@@ -90,7 +102,7 @@ export function ClientHostedBrowserUnavailableNotice({
           {t('browser.clientHosted.unavailableTitle', 'Client-hosted browser unavailable')}
         </div>
         <div className="text-xs leading-5 text-muted-foreground">{description}</div>
-        {runtimeCanHostPage ? (
+        {runtimeCanHostPage && teammateName === null ? (
           <>
             <div className="text-xs leading-5 text-muted-foreground">{reopenOnServerCaveat(t)}</div>
             <ReopenBrowserPageOnServerButton
