@@ -60,13 +60,14 @@ type AcpHandshakeInput = {
   }
   onSettled: AcpStructuredTurnsDeps['settle']
   onSessionLost: AcpStructuredTurnsDeps['sessionLost']
+  poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
 }
 
 export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
-  const { spec } = launch
+  const { spec, cwd, env, resume } = launch
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
@@ -86,17 +87,12 @@ export async function initializeAcpStructuredSession(
   }
   const sessionMeta = sessionMetaRefused ? undefined : launch.sessionMeta
   options.adoptInitialize(initialized)
-  const meta = await spec.resolveSessionMeta?.({
-    initialized,
-    cwd: launch.cwd,
-    env: launch.env,
-    signal: input.signal
-  })
+  const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
   assertStarting()
   // Choose authentication using the execution host's launch environment.
   const authMethodId = spec.authMethod?.({
     advertised: (initialized.authMethods ?? []).map((method) => method.id),
-    env: launch.env,
+    env,
     antigravityChatAuth: launch.antigravityChatAuth
   })
   const setup = {
@@ -104,7 +100,6 @@ export async function initializeAcpStructuredSession(
     authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
     resumePreference: spec.resumePreference
   }
-  const resume = launch.resume
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
@@ -117,7 +112,14 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
-  if (resume) {
+  if (resume && input.poisoned?.has(resume.sessionId)) {
+    deps.logger?.warn(ACP_REOPEN_FAILED, {
+      scope: 'acp-restore-failed',
+      error: 'poisoned',
+      sessionId
+    })
+    takeover = { replaces: { key: resume.key, reason: 'restore-failed', replacedAt: now() } }
+  } else if (resume) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -262,28 +264,23 @@ export async function initializeAcpStructuredSession(
     ...takeover
   }
   const reading = liveLane
-  const unbind = acquire.events?.bindReadingControl?.({
+  child.unbindReadingControl = acquire.events?.bindReadingControl?.({
     pauseReading: () => connection.pauseReading(),
     resumeReading: () => {
       connection.resumeReading()
       reading.retry()
     }
   })
-  if (unbind) {
-    child.unbindReadingControl = unbind
-  }
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
   // Include warning rows missed by earlier failed starts.
-  const lost = [
-    ...(launch.resume?.lossKeys ?? []),
-    ...(takeover?.replaces ? [takeover.replaces.key] : [])
-  ]
+  const lost = [...(resume?.lossKeys ?? []), ...(takeover?.replaces ? [takeover.replaces.key] : [])]
   for (const key of lost) {
     liveLane.apply(acpSessionNotRestoredRow(key, started.sessionId, agentName))
   }
   assertStarting()
+  child.resumed = started.kind !== 'new'
   child.childStops = childStops
   child.lane = liveLane
   child.turns = new AcpStructuredTurns({
@@ -300,6 +297,9 @@ export async function initializeAcpStructuredSession(
   })
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
+  }
+  if (takeover && resume) {
+    input.poisoned?.clear(resume.sessionId)
   }
   return {
     link,
