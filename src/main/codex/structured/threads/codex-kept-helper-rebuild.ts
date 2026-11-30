@@ -1,4 +1,7 @@
-import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import type {
+  CodexAppServerConnection,
+  CodexThreadSpawnSource
+} from '../../app-server/codex-app-server-connection-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -15,8 +18,7 @@ import {
   MAX_SNAPSHOT_THREADS,
   readBounded,
   readSource,
-  SOFT_READ_TIMEOUT_MS,
-  type ChildSource
+  SOFT_READ_TIMEOUT_MS
 } from './codex-kept-loaded-threads'
 import { parentsFirst, spawnOf } from './codex-kept-spawns'
 import type { KeptCodexSpawn, KeptCodexTurn } from './codex-kept-turn-ordinals'
@@ -32,13 +34,14 @@ const LOADED_SOURCE_BUDGET_MS = 5_000
 const REBUILD_BUDGET_MS = 15_000
 
 type Connection = Pick<CodexAppServerConnection, 'request' | 'relay'>
+type SpawnSource = NonNullable<CodexThreadSpawnSource>
 
-/** One helper's rebuild: the chat's own catch-up, run on its thread. */
+/** One helper's rebuild: the chat's own catch-up, run on its thread. False: it was skipped. */
 export type CodexHelperCatchUp = (
   threadId: string,
   helper: CodexHistoryHelper,
   onSpawn: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
-) => Promise<void>
+) => Promise<boolean>
 
 /**
  * A kept chat's helpers on a shared server, rebuilt from Codex's history as its own thread is.
@@ -59,8 +62,6 @@ export async function rebuildKeptCodexHelpers(input: {
   followed: readonly KeptCodexSpawn[]
   /** Subagents whose saved card reads working, by saved parent (null: the chat's agent). */
   working: ReadonlyMap<string, string | null>
-  /** The chat ever ran a subagent, so a loaded thread may be one only its metadata names. */
-  hadHelpers?: boolean
   executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
   catchUp: CodexHelperCatchUp
   onError: (threadId: string, error: unknown) => void
@@ -105,7 +106,7 @@ export async function rebuildKeptCodexHelpers(input: {
   const relay = input.connection.relay
   const rebuildUntil = Date.now() + REBUILD_BUDGET_MS
   const rebuilt: string[] = []
-  /** Claimed but not caught up (past the budget, or its catch-up failed). */
+  /** Claimed but not caught up (past the budget, or its catch-up failed or was skipped). */
   const unrebuilt = new Set<string>()
   const rebuild = async (threadId: string) => {
     // Another chat's helper stays with it; a closing chat claims none.
@@ -123,10 +124,15 @@ export async function rebuildKeptCodexHelpers(input: {
       turnScope: rootTurnScope(threadId),
       linkage: (turnId) => helperLinkage(threadId, turnId)
     }
-    await input.catchUp(threadId, helper, spawnItem(threadId)).catch((error: unknown) => {
+    const caughtUp = await input
+      .catchUp(threadId, helper, spawnItem(threadId))
+      .catch((error: unknown) => {
+        input.onError(threadId, error)
+        return false
+      })
+    if (!caughtUp) {
       unrebuilt.add(threadId)
-      input.onError(threadId, error)
-    })
+    }
   }
   const helperLinkage = (threadId: string, turnId: string): AgentJournalProducerLinkage => {
     const parent = parentOf.get(threadId)
@@ -190,15 +196,15 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   await drain()
   // Loaded threads nothing named: one whose metadata names a parent in the tree is its helper.
-  // Only a chat with helpers has any, and only while the cap leaves room for them.
-  const room = (tree.size > 1 || input.hadHelpers === true) && tree.size < MAX_SNAPSHOT_THREADS
+  // Only a chat with helpers found has any, and only while the cap leaves room for them.
+  const room = tree.size > 1 && tree.size < MAX_SNAPSHOT_THREADS
   const sources = room
     ? await loadedSources(input.connection, tree, input.onError)
-    : new Map<string, ChildSource>()
+    : new Map<string, SpawnSource>()
   for (let found = true; found;) {
     found = false
     for (const [threadId, source] of sources) {
-      if (source.parentThreadId && tree.has(source.parentThreadId)) {
+      if (tree.has(source.parentThreadId)) {
         sources.delete(threadId)
         labels.set(threadId, source.label)
         add(threadId, source.parentThreadId)
@@ -219,28 +225,49 @@ export async function rebuildKeptCodexHelpers(input: {
   return { helpers: rebuilt, spawns: parentsFirst(registered, primary), unrebuilt }
 }
 
-/** Loaded spawned threads no chat here owns and the tree doesn't hold, by their metadata. */
+/** Loaded spawned threads no chat here owns and the tree doesn't hold, by their metadata; each
+ *  thread's is read once per server, as it never changes. */
 async function loadedSources(
   connection: Connection,
   tree: ReadonlySet<string>,
   onError: (threadId: string, error: unknown) => void
-): Promise<Map<string, ChildSource>> {
+): Promise<Map<string, SpawnSource>> {
   const ids = await loadedThreadIds(connection, SOFT_READ_TIMEOUT_MS).catch((error: unknown) => {
     onError('', error)
     return []
   })
-  const candidates = ids
-    .filter((id) => !tree.has(id) && connection.relay?.heldByOther?.(id) !== true)
-    // Newest first (ids are time-ordered): a helper of this reopen's chat is likeliest among them.
-    .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+  const known = connection.relay?.spawnSources
+  const sources = new Map<string, SpawnSource>()
+  const unread: string[] = []
+  for (const id of ids) {
+    if (tree.has(id) || connection.relay?.heldByOther?.(id) === true) {
+      continue
+    }
+    const source = known?.get(id)
+    if (source === undefined) {
+      unread.push(id)
+    } else if (source) {
+      sources.set(id, source)
+    }
+  }
+  // Newest first (ids are time-ordered): a helper of this reopen's chat is likeliest among them.
+  unread.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
   const deadline = Date.now() + LOADED_SOURCE_BUDGET_MS
-  const read = await readBounded(candidates, LOADED_SOURCE_CONCURRENCY, deadline, (id, ms) =>
-    readSource(connection, id, Math.min(SOFT_READ_TIMEOUT_MS, ms)).catch(() => null)
+  const read = await readBounded(unread, LOADED_SOURCE_CONCURRENCY, deadline, (id, ms) =>
+    readSource(connection, id, Math.min(SOFT_READ_TIMEOUT_MS, ms)).catch(() => undefined)
   )
-  const sources = new Map<string, ChildSource>()
-  read.forEach((source, at) => {
-    if (source?.spawned && source.parentThreadId) {
-      sources.set(candidates[at]!, source)
+  read.forEach((read, at) => {
+    if (!read) {
+      return
+    }
+    const id = unread[at]!
+    const source =
+      read.spawned && read.parentThreadId
+        ? { parentThreadId: read.parentThreadId, label: read.label }
+        : null
+    known?.set(id, source)
+    if (source) {
+      sources.set(id, source)
     }
   })
   return sources

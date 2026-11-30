@@ -19,8 +19,6 @@ import {
 export type KeptCodexHelperLeads = {
   spawned: Map<string, KeptCodexSpawn>
   working: ReadonlyMap<string, string | null>
-  /** The chat ever ran a subagent: loaded threads may hold one nothing else names. */
-  hadHelpers?: boolean
 }
 
 /**
@@ -65,7 +63,6 @@ export async function reopenKeptCodexState(input: {
     spawned: helpers.leads.spawned,
     followed: kept.spawns,
     working: helpers.leads.working,
-    hadHelpers: helpers.leads.hadHelpers === true,
     ...(helpers.executions ? { executions: helpers.executions } : {}),
     catchUp: helpers.catchUp,
     onError: input.onError

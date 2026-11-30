@@ -5,8 +5,12 @@ import {
   providerRelayQuitting,
   trackProviderRelayQuitWork
 } from '../../../provider-relay/app-provider-relays'
-import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
+import type {
+  CodexAppServerConnection,
+  CodexThreadSpawnSource
+} from '../codex-app-server-connection-types'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import type { CodexSharedLeaseRelay } from './codex-shared-lease-host'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
@@ -82,6 +86,9 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     this.endedChats.add(sessionId)
     void endProviderRelayPooledRunPart(sessionId, workload)
   }
+
+  /** Loaded threads' spawn sources, read once for every chat's reopen on this server. */
+  readonly spawnSources = new BoundedMap<string, CodexThreadSpawnSource>({ maxEntries: 4_096 })
 
   /** Every metadata read on this server (hand-offs, close's turn reads) shares these permits. */
   private readonly readPermits = new PrioritySemaphore(CODEX_SHARED_METADATA_READS)

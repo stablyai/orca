@@ -30,7 +30,7 @@ import {
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
 
-/** Catch-up failures do not fail open; abandoned invocations cannot write. */
+/** Catch-up failures do not fail open; abandoned invocations cannot write. False: it was skipped. */
 export async function catchUpCodexThread(input: {
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string
@@ -43,7 +43,7 @@ export async function catchUpCodexThread(input: {
   /** Each spawn the imported turns announce, with the thread that announced it. */
   onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
   /** Subagents whose saved card still reads working (the chat's own view only). */
-  onWorkingHelpers?: (helpers: ReadonlyMap<string, string | null>, hadHelpers: boolean) => void
+  onWorkingHelpers?: (helpers: ReadonlyMap<string, string | null>) => void
   subagentExecutions?: CodexSubagentExecutions
   sessionId: string
   sink: StructuredAgentSessionEventSink
@@ -55,7 +55,7 @@ export async function catchUpCodexThread(input: {
     clientMessageId: string,
     providerIdentity: AgentJournalItemIdentity
   ) => void | Promise<void>
-}): Promise<void> {
+}): Promise<boolean> {
   let restoreHelpers: (() => void) | undefined
   let discardHelpers: (() => void) | undefined
   const outcome = await runHistoryCatchUp({
@@ -68,11 +68,17 @@ export async function catchUpCodexThread(input: {
     timeoutMs: input.timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
     readView: (history, signal) =>
-      readCodexHistoryJournalView(history, input.threadId, signal, input.helper !== undefined),
+      readCodexHistoryJournalView(
+        history,
+        input.threadId,
+        signal,
+        input.helper !== undefined,
+        input.onWorkingHelpers !== undefined
+      ),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn }) => {
       const view = await readView()
       if (view.workingHelpers) {
-        input.onWorkingHelpers?.(view.workingHelpers, view.hadHelpers === true)
+        input.onWorkingHelpers?.(view.workingHelpers)
       }
       const read = {
         connection: input.connection,
@@ -235,6 +241,7 @@ export async function catchUpCodexThread(input: {
   } finally {
     discardHelpers?.()
   }
+  return outcome !== 'skipped'
 }
 
 type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]
@@ -252,7 +259,7 @@ export function codexOpenCatchUps(
     sink: CodexCatchUpInput['sink'],
     threadId: string,
     options: Partial<CodexCatchUpInput>
-  ): Promise<void> =>
+  ): Promise<boolean> =>
     withStructuredHistoryInvocation(owner, signal, (invocation) =>
       catchUpCodexThread({ ...shared, threadId, sink, signal: invocation, ...options })
     )

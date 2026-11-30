@@ -63,8 +63,17 @@ export type CodexAppServerConnection = {
     claimHelper?: (threadId: string) => boolean
     /** Whether another chat on the shared server owns this thread. */
     heldByOther?: (threadId: string) => boolean
+    /** What each thread read here was spawned by (null: not a spawned agent), shared by every chat
+     *  on the server; it never changes once Codex starts the thread. */
+    spawnSources?: CodexThreadSpawnSources
     /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
     replayThrough?: () => number
   }
 }
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
+
+export type CodexThreadSpawnSource = { parentThreadId: string; label: string | null } | null
+export type CodexThreadSpawnSources = {
+  get: (threadId: string) => CodexThreadSpawnSource | undefined
+  set: (threadId: string, source: CodexThreadSpawnSource) => void
+}

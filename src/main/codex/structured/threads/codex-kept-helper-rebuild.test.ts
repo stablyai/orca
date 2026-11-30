@@ -124,7 +124,7 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
       heldByOther: (threadId: string) => threadId === 'other-chat'
     }
   }
-  const { helpers, spawns } = await rebuildKeptCodexHelpers({
+  const { helpers, spawns, unrebuilt } = await rebuildKeptCodexHelpers({
     connection,
     sessionId: SESSION,
     primaryThreadId: THREAD,
@@ -137,6 +137,8 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
       if (threadId === 'helper-a') {
         onSpawn('helper-nested', 'ta-1', spawn('helper-nested'))
       }
+      // Its import was skipped (timed out): it still needs the snapshot's settle.
+      return threadId !== 'helper-old'
     },
     onError: () => {}
   })
@@ -149,6 +151,7 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
     { threadId: 'helper-nested', parent: 'helper-a' },
     { threadId: 'helper-old', parent: undefined }
   ])
+  expect([...unrebuilt]).toEqual(['helper-old'])
   expect(spawns.map(({ threadId, item }) => [threadId, item.receiverThreadIds])).toEqual([
     [THREAD, ['helper-a']],
     [THREAD, ['helper-old']],
