@@ -14,6 +14,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 export type PRFilterChange = {
   authors?: string[]
   assignee?: string | null
+  issueType?: string | null
   reviewer?: { kind: 'requested' | 'reviewed-by'; login: string } | null
   labels?: string[]
   selection?: { qualifier: 'authors' | 'labels'; value: string; selected: boolean }
@@ -21,7 +22,7 @@ export type PRFilterChange = {
   draft?: boolean
 }
 
-export type SectionKey = 'author' | 'label' | 'reviewer' | 'assignee'
+export type SectionKey = 'author' | 'label' | 'type' | 'reviewer' | 'assignee'
 
 export function filterStateLabel(
   state: 'open' | 'closed' | 'merged',
@@ -51,13 +52,28 @@ function UserOptionRow({ option }: { option: PickerOption }): React.JSX.Element 
   )
 }
 
+type SectionRow = { key: SectionKey; label: string; value: string | null }
+
 export function buildSectionRows(
   parsed: ParsedTaskQuery,
   kind: 'prs' | 'issues',
   reviewerActive: string | null,
   reviewerKind: 'requested' | 'reviewed-by',
   t: Translate
-): { key: SectionKey; label: string; value: string | null }[] {
+): SectionRow[] {
+  const typeRow: SectionRow = {
+    key: 'type',
+    label: t('auto.components.github.PRFilterSections.issueType', 'Type'),
+    value: parsed.issueType
+  }
+  const reviewerRow: SectionRow = {
+    key: 'reviewer',
+    label:
+      reviewerKind === 'reviewed-by'
+        ? t('auto.components.github.PRFilterDropdowns.7f1ba66c3e', 'Reviewed by')
+        : t('auto.components.github.PRFilterDropdowns.b27b7e526c', 'Review from'),
+    value: reviewerActive
+  }
   return [
     {
       key: 'author',
@@ -69,18 +85,7 @@ export function buildSectionRows(
       label: t('auto.components.github.PRFilterSections.b1d9fdea08', 'Label'),
       value: filterLabelsValue(parsed.labels, t)
     },
-    ...(kind === 'prs'
-      ? [
-          {
-            key: 'reviewer' as SectionKey,
-            label:
-              reviewerKind === 'reviewed-by'
-                ? t('auto.components.github.PRFilterDropdowns.7f1ba66c3e', 'Reviewed by')
-                : t('auto.components.github.PRFilterDropdowns.b27b7e526c', 'Review from'),
-            value: reviewerActive
-          }
-        ]
-      : []),
+    ...(kind === 'issues' ? [typeRow] : [reviewerRow]),
     {
       key: 'assignee',
       label: t('auto.components.github.PRFilterSections.ea3416d646', 'Assignee'),
@@ -151,6 +156,9 @@ export function SectionDetail({
   labelOpts,
   labelsLoading,
   labelsError,
+  typeOpts,
+  typesLoading,
+  typesError,
   usersLoading,
   usersError,
   reviewerMode,
@@ -165,6 +173,9 @@ export function SectionDetail({
   labelOpts: PickerOption[]
   labelsLoading: boolean
   labelsError: string | null
+  typeOpts: PickerOption[]
+  typesLoading: boolean
+  typesError: string | null
   usersLoading: boolean
   usersError: string | null
   reviewerMode: 'requested' | 'reviewed-by'
@@ -217,6 +228,20 @@ export function SectionDetail({
           allowCustomValue
           renderOption={(opt) => <UserOptionRow option={opt} />}
           onSelect={(value) => onSelect({ assignee: value })}
+        />
+      ) : null}
+      {section === 'type' ? (
+        <SingleSelectList
+          options={typeOpts}
+          activeValue={parsed.issueType}
+          loading={typesLoading}
+          error={typesError}
+          searchPlaceholder={t(
+            'auto.components.github.PRFilterSections.filterTypes',
+            'Filter types...'
+          )}
+          emptyText={t('auto.components.github.PRFilterSections.noTypes', 'No issue types')}
+          onSelect={(value) => onSelect({ issueType: value })}
         />
       ) : null}
       {section === 'label' ? (

@@ -3,6 +3,7 @@ export type ParsedTaskQuery = {
   state: 'open' | 'closed' | 'all' | 'merged' | null
   draft: boolean
   assignee: string | null
+  issueType: string | null
   authors: string[]
   reviewRequested: string | null
   reviewedBy: string | null
@@ -69,6 +70,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     state: null,
     draft: false,
     assignee: null,
+    issueType: null,
     authors: [],
     reviewRequested: null,
     reviewedBy: null,
@@ -126,8 +128,14 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       query.assignee = value
       continue
     }
-    if (key === 'author') {
-      query.authors.push(value)
+    const listKey = key === 'author' ? 'authors' : key === 'label' ? 'labels' : null
+    if (listKey) {
+      query[listKey].push(value)
+      continue
+    }
+    // Why: type:pr/issue is GitHub's legacy kind qualifier and a repeated type: has no slot; both stay free text so re-serializing drops nothing.
+    if (key === 'type' && query.issueType === null && !/^(?:pr|issue)$/i.test(value)) {
+      query.issueType = value
       continue
     }
     if (key === 'review-requested') {
@@ -138,10 +146,6 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     if (key === 'reviewed-by') {
       query.scope = 'pr'
       query.reviewedBy = value
-      continue
-    }
-    if (key === 'label') {
-      query.labels.push(value)
       continue
     }
     const normalizedValue = value.toLowerCase()
@@ -198,6 +202,9 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
   if (q.draft) {
     parts.push('is:draft')
   }
+  if (q.issueType) {
+    parts.push(`type:${quoteIfNeeded(q.issueType)}`)
+  }
   for (const author of q.authors) {
     parts.push(`author:${quoteIfNeeded(author)}`)
   }
@@ -222,6 +229,7 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
 export type TaskQueryFilterKey =
   | 'authors'
   | 'assignee'
+  | 'issueType'
   | 'reviewRequested'
   | 'reviewedBy'
   | 'labels'
@@ -241,6 +249,9 @@ export function withQualifier(
       break
     case 'assignee':
       parsed.assignee = typeof value === 'string' ? value : null
+      break
+    case 'issueType':
+      parsed.issueType = typeof value === 'string' ? value : null
       break
     case 'reviewRequested':
       parsed.reviewRequested = typeof value === 'string' ? value : null

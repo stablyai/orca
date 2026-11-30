@@ -23,3 +23,16 @@ it('removes repo filters without turning quoted search text into filters', () =>
   expect(mixedQuery).toBe(mixedQuotes)
   expect(parseTaskQuery(mixedQuery)).toMatchObject({ state: null, labels: ['x" is:merged "y'] })
 })
+
+it('round-trips the issue type qualifier and clears it', () => {
+  const query = withQualifier('is:issue is:open', 'issueType', 'Good first')
+  expect(query).toBe('is:issue is:open type:"Good first"')
+  expect(parseTaskQuery(query)).toMatchObject({ issueType: 'Good first', freeText: '' })
+  expect(withQualifier(query, 'issueType', null)).toBe('is:issue is:open')
+})
+
+it('keeps the legacy kind and repeated type tokens when re-serializing', () => {
+  expect(withQualifier('is:issue type:Bug type:Task type:pr', 'assignee', '@me')).toBe(
+    'is:issue type:Bug assignee:@me type:Task type:pr'
+  )
+})

@@ -8,10 +8,12 @@ const DEFAULT_QUERY = 'is:open'
 
 function PRFilterFixture({
   initialQuery = DEFAULT_QUERY,
-  activeCount = 0
+  activeCount = 0,
+  kind = 'prs'
 }: {
   initialQuery?: string
   activeCount?: number
+  kind?: 'prs' | 'issues'
 }): React.JSX.Element {
   const [query, setQuery] = useState(initialQuery)
   const parsed = parseTaskQuery(query)
@@ -25,9 +27,9 @@ function PRFilterFixture({
         parsed={parsed}
         defaultFilters={defaultFilters}
         activeCount={activeCount}
-        kind="prs"
+        kind={kind}
         authorLogins={['octocat', 'very-long-organization-maintainer-username-2026']}
-        primarySlug={null}
+        primarySlug={kind === 'issues' ? { owner: 'novee', repo: 'novee' } : null}
         onChange={handleChange}
       />
     </div>
@@ -113,4 +115,40 @@ export const authorDrillIn = defineFixture({
     authorRow?.click()
     await new Promise((resolve) => setTimeout(resolve, 60))
   }
+})
+
+const ISSUE_TYPES = ['Bug', 'Feature', 'Task'].map((name) => ({
+  id: name,
+  name,
+  color: null,
+  description: null
+}))
+
+function stubIssueTypes(): void {
+  window.api.gh.listIssueTypesBySlug = async () => ({ ok: true, types: ISSUE_TYPES })
+}
+
+async function openIssueTypePicker(frame: HTMLElement): Promise<void> {
+  await openFilterMenu(frame)
+  const row = Array.from(document.querySelectorAll<HTMLElement>('button')).find((el) =>
+    el.textContent?.trim().startsWith('Type')
+  )
+  row?.click()
+  await new Promise((resolve) => setTimeout(resolve, 120))
+}
+
+export const issuesTypeRow = defineFixture({
+  width: 360,
+  setup: stubIssueTypes,
+  render: () => <PRFilterFixture kind="issues" initialQuery="is:issue is:open" />,
+  interact: openFilterMenu
+})
+
+export const issuesTypePicker = defineFixture({
+  width: 360,
+  setup: stubIssueTypes,
+  render: () => (
+    <PRFilterFixture kind="issues" initialQuery="is:issue is:open type:Bug" activeCount={1} />
+  ),
+  interact: openIssueTypePicker
 })
