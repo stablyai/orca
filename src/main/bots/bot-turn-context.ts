@@ -78,8 +78,15 @@ export function createBotTurnContext(
       given.set(sessionId, { ...entry, ...fields })
     }
   }
+  // What the chat had before a resume: an instruction repair compares against it (see configure),
+  // while a turn without one sends the resumed agent its files again.
+  const resumedFrom = new Map<string, Pick<Given, 'soul' | 'memory' | 'memoryText'>>()
   const instructions = createBotInstructionDelivery(
-    (sessionId) => given.get(sessionId),
+    (sessionId) => {
+      const entry = given.get(sessionId)
+      const prior = resumedFrom.get(sessionId)
+      return entry && prior ? { ...entry, ...prior } : entry
+    },
     update,
     fingerprint
   )
@@ -106,7 +113,10 @@ export function createBotTurnContext(
     })
   }
   return {
-    configureInstructions: instructions.configure,
+    configureInstructions: (sessionId, snapshot, files) => {
+      instructions.configure(sessionId, snapshot, files)
+      resumedFrom.delete(sessionId)
+    },
     instructionSnapshot: instructions.snapshot,
     instructionsAccepted: instructions.accepted,
     instructionBaseline: (sessionId) => {
@@ -124,6 +134,12 @@ export function createBotTurnContext(
       const launch = Symbol()
       launches.set(sessionId, launch)
       const prior = given.get(sessionId)
+      if (!delivered && prior?.botId === botId && prior.folder === folder) {
+        const { soul, memory, memoryText } = prior
+        resumedFrom.set(sessionId, { soul, memory, memoryText })
+      } else {
+        resumedFrom.delete(sessionId)
+      }
       instructions.forget(sessionId)
       record.started(botId, files.memory)
       given.set(

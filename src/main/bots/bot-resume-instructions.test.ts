@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { botContextNoteOf } from '../../shared/bots/bot-context-note'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
 import { makeTestBot } from './bot.test-fixture'
@@ -97,4 +98,45 @@ describe('bot instructions for a provider thread opened without them', () => {
     expect(owner?.providerInstructions).toBeUndefined()
     expect(automation?.providerInstructions).toBeUndefined()
   })
+
+  it.each([
+    ['an owner edit made while idle', ['soul']],
+    ['no edit', []]
+  ] as const)(
+    'names %s once after the same Codex chat resumes and repairs its instructions',
+    async (_case, named) => {
+      const { bot, fs, context, files } = home('codex')
+      const record = {
+        sessionId: 'release-chat',
+        provider: 'codex' as const,
+        location: { workspaceId: `folder:${bot.folderWorkspaceId}` },
+        instructionsEachStart: false
+      }
+      await botSessionInstructions(
+        context,
+        [bot],
+        { ...record, providerHandleChain: [] },
+        FOLDER,
+        null,
+        fs
+      )
+      if (named.length > 0) {
+        files.set(join(FOLDER, 'SOUL.md'), 'Write release notes and thank contributors.')
+      }
+      await botSessionInstructions(
+        context,
+        [bot],
+        { ...record, providerHandleChain: [{ id: 'thread-without-bot-instructions' }] },
+        FOLDER,
+        null,
+        fs
+      )
+      const snapshot = context.instructionSnapshot?.('release-chat')
+      expect(snapshot).toBeTruthy()
+      context.instructionsAccepted?.('release-chat', snapshot!.digest, true, snapshot!.baseline)
+
+      const plan = await context.plan('release-chat', OWNER)
+      expect(plan?.note ? (botContextNoteOf(plan.note)?.changed ?? []) : []).toEqual(named)
+    }
+  )
 })
