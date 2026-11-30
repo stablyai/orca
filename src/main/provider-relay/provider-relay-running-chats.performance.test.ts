@@ -8,7 +8,8 @@ vi.mock('../daemon/providers/routing/daemon-newer-protocol-relay-clients', () =>
   isNewerDaemonRelayClient: (client: { newer?: boolean }) => client.newer === true
 }))
 
-const { providerRelayRunningChats } = await import('./provider-relay-running-chats')
+const { providerRelayRunningChats, providerRelayRunningRelays } =
+  await import('./provider-relay-running-chats')
 const { installProviderRelayRoute } = await import('./provider-relay-route')
 
 const relay = (index: number): ProviderRelayInfo => ({
@@ -29,6 +30,7 @@ function relayIdDaemon(relays: number, options: { newer?: true; connected?: bool
   const all = Array.from({ length: relays }, (_, index) => relay(index))
   const requests: unknown[] = []
   const daemon = {
+    all,
     rows: 0,
     connects: 0,
     requests,
@@ -74,6 +76,27 @@ describe('running chats', () => {
       expect(daemon.requests).toEqual([{ relayIds: ['relay-7'] }])
     }
   )
+
+  it('groups a chat running many relays without copying its relay ids per relay', async () => {
+    // Array iterations during one lookup: the same at 100 and 1,000 relays of one chat, where a
+    // copy per relay would grow with them.
+    const iterations = async (relays: number) => {
+      const daemon = relayIdDaemon(relays)
+      daemon.all.forEach((info, index) => {
+        info.chatKey = 'shared'
+        info.exit = index === 0 ? { code: 0, signal: null } : null
+      })
+      route(daemon)
+      const iterate = vi.spyOn(Array.prototype, Symbol.iterator)
+      const running = await providerRelayRunningRelays([{ chatKey: 'shared' }])
+      const count = iterate.mock.calls.length
+      iterate.mockRestore()
+      // Every running relay, the exited one left out.
+      expect(running?.get('shared')).toEqual(daemon.all.slice(1).map((info) => info.relayId))
+      return count
+    }
+    expect(await iterations(1_000)).toBe(await iterations(100))
+  })
 
   it("leaves a newer Orca's unconnected daemon unknown without connecting it", async () => {
     const newer = relayIdDaemon(10, { newer: true, connected: false })

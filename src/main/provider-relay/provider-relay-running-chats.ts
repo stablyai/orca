@@ -102,7 +102,9 @@ export async function providerRelayRunningRelays(
     }
     for (const info of listed) {
       if (info.exit === null) {
-        running.set(info.chatKey, [...(running.get(info.chatKey) ?? []), info.relayId])
+        const relays = running.get(info.chatKey) ?? []
+        relays.push(info.relayId)
+        running.set(info.chatKey, relays)
       }
     }
   }
