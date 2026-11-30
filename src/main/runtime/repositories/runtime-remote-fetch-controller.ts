@@ -10,7 +10,6 @@ import {
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { setBoundedMapEntry } from './remote-fetch-cache'
-import { listCachedRemoteNames } from '../../git/remotes/remote-name-listing'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 
 export type RemoteFetchResult = { ok: true } | { ok: false; errorKind: 'git_error' }
@@ -278,8 +277,19 @@ export class RuntimeRemoteFetchController {
     if (shortBaseBranch.indexOf('/') <= 0 || shortBaseBranch.endsWith('/')) {
       return null
     }
-    const remotes = await listCachedRemoteNames(repoPath, null, gitOptions)
-    if (!remotes) {
+    let remotes: string[]
+    try {
+      const { stdout } = await withRepositoryGitCause(
+        repoPath,
+        gitOptions,
+        { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+        () => gitExecFileAsync(['remote'], { cwd: repoPath, ...gitOptions })
+      )
+      remotes = stdout
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+    } catch {
       return null
     }
     const remote = remotes

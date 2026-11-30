@@ -8,7 +8,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../command-runner/git-exec-file'
 import * as gitConfigSignature from '../../github/repositories/local-git-config-signature'
-import { RuntimeRemoteFetchController } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import { resolveOriginWithStandIn } from './origin-stand-in-remote'
 import { _resetRemoteNameListingCache } from './remote-name-listing'
 import { readRemoteUrl } from './remote-url-probe'
@@ -168,22 +167,12 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(calls).toBe(2)
   })
 
-  it('coalesces and caches getReviewHeadRemoteComponent and resolveRemoteTrackingBase', async () => {
+  // Perf contract for #52404: review-head lookups reuse the signed remote URL cache.
+  it('coalesces and caches getReviewHeadRemoteComponent', async () => {
     const repoPath = await createRepo()
     git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
 
-    const original = gitRunner.gitExecFileAsync
-    let getUrlCount = 0
-    let remoteListCount = 0
-    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
-      if (args[0] === 'remote' && args[1] === 'get-url') {
-        getUrlCount += 1
-      } else if (args.length === 1 && args[0] === 'remote') {
-        remoteListCount += 1
-      }
-      return original(args, options)
-    })
-
+    const spawns = spyRemoteSpawns()
     const [c1, c2] = await Promise.all([
       getReviewHeadRemoteComponent('origin', { cwd: repoPath }),
       getReviewHeadRemoteComponent('origin', { cwd: repoPath })
@@ -191,16 +180,10 @@ describe('signed remote URL and stand-in probe caching', () => {
     const c3 = await getReviewHeadRemoteComponent('origin', { cwd: repoPath })
     expect(c1).toBe(c2)
     expect(c2).toBe(c3)
-    expect(getUrlCount).toBe(1)
-
-    const controller = new RuntimeRemoteFetchController()
-    const base1 = await controller.resolveRemoteTrackingBase(repoPath, 'origin/main')
-    const base2 = await controller.resolveRemoteTrackingBase(repoPath, 'origin/main')
-    expect(base1).toMatchObject({ remote: 'origin', branch: 'main' })
-    expect(base2).toEqual(base1)
-    expect(remoteListCount).toBe(1)
+    expect(spawns.getUrlCount()).toBe(1)
   })
 
+  // Perf contract for #52404: unsigned (WSL/UNC) probes share one in-flight Git read.
   it('coalesces concurrent unsigned remote URL and stand-in probes without caching them', async () => {
     const repoPath = await createRepo()
     git(repoPath, ['remote', 'add', 'github', 'https://github.com/stablyai/orca.git'])

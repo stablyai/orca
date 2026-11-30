@@ -14,7 +14,7 @@ import {
   patchMatchingCatalogEntries,
   publishWorktreeCatalogObservation,
   releaseWorktreeObservationWitness,
-  type PendingWorktreeHeadPatch,
+  type PendingWorktreeHeadPatches,
   type WorktreeCatalogOutcome,
   type WorktreeCatalogObservation,
   type WorktreeCatalogFlightPlan,
@@ -35,7 +35,7 @@ import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
 type Flight = {
   revision: number
   generation: number
-  pendingHeadPatches: PendingWorktreeHeadPatch[]
+  pendingHeadPatches: PendingWorktreeHeadPatches
   promise: Promise<WorktreeCatalogObservation>
 }
 
@@ -134,7 +134,7 @@ function startFlight(
   const startedAt = Date.now()
   const probe = pendingProbe ?? requirement.verifier?.probe() ?? null
   const witness = plan.captureWitness?.()
-  const pendingHeadPatches: PendingWorktreeHeadPatch[] = []
+  const pendingHeadPatches: PendingWorktreeHeadPatches = new Map()
   const run = (adminFingerprint: string | null): Promise<WorktreeCatalogObservation> =>
     plan
       .scan()

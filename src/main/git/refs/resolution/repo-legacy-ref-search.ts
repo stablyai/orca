@@ -10,8 +10,9 @@ import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstr
 import { isRemoteHeadRef } from '../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { runSearchBaseRefsGit } from './repo-ref-search-command'
 
-import type { LocalGitExecOptions } from './repo-default-base-ref'
-import { listCachedRemoteNames } from '../../remotes/remote-name-listing'
+import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../../repository-git-cause'
 import { isQualifiedBaseRef, resolveBaseRefSearchSelector } from './base-ref-search-selector'
 
 type RefSearchPatternGroup = 'all' | 'segmented' | 'branchRoot'
@@ -82,7 +83,20 @@ export async function listRemoteNames(
   path: string,
   options: LocalGitExecOptions = {}
 ): Promise<string[]> {
-  return (await listCachedRemoteNames(path, null, options)) ?? []
+  try {
+    const { stdout } = await withRepositoryGitCause(
+      path,
+      options,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () => gitExecFileAsync(['remote'], gitExecOptions(path, options))
+    )
+    return stdout
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+  } catch {
+    return []
+  }
 }
 
 export function parseAndFilterSearchRefDetails(
@@ -133,7 +147,13 @@ export async function searchLegacyRemoteRefPage(
   query: string,
   limit: number
 ): Promise<{ refDetails: BaseRefSearchResult[]; truncated: boolean }> {
-  const remoteNames = await listRemoteNames(path)
+  const { stdout } = await withRepositoryGitCause(
+    path,
+    {},
+    { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+    () => gitExecFileAsync(['remote'], { cwd: path })
+  )
+  const remoteNames = stdout.split('\n').filter(Boolean)
   const normalized = normalizeRefSearchQuery(query)
   const groups: ('segmented' | 'branchRoot' | 'all')[] =
     normalized.split('/').filter(Boolean).length > 1 ? ['segmented', 'branchRoot'] : ['all']

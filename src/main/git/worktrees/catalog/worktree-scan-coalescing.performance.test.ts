@@ -15,6 +15,10 @@ vi.mock('./worktree-list-reader', () => ({
   readTranslatedWorktreeGraph
 }))
 
+vi.mock('../../../ipc/worktrees/worktree-remote', () => ({
+  notifyWorktreesChanged: vi.fn()
+}))
+
 vi.mock('./worktree-listing', async (importOriginal) => {
   const actual = await importOriginal<typeof WorktreeListing>()
   return {
@@ -40,6 +44,10 @@ import {
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
+import {
+  notifyWatchedWorktreeHeadsPatched,
+  setWorktreeCatalogRemoteClientNotifier
+} from '../../../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import {
   claimWorktreeCatalogHygiene,
   needsWorktreeCatalogHygieneClaim,
@@ -204,6 +212,79 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
 
       expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(preparations * 2)
       expect(catalogScans).toBe(1)
+    }
+  )
+
+  // Perf contract for #52404: a watcher head patch tells clients to refetch but keeps the patched
+  // catalog authoritative, so N and 10N HEAD moves still cost the one initial scan.
+  it.each([10, 100])(
+    'keeps the catalog at one scan across %i watcher head patches',
+    async (moves) => {
+      const repo: Repo = {
+        id: `head-patch-notify-${moves}`,
+        path: `/repos/head-patch-notify-${moves}`,
+        displayName: 'head-patch-notify',
+        badgeColor: 'blue',
+        addedAt: 0,
+        kind: 'git'
+      }
+      invalidateWorktreeCatalogForRepo(repo.id)
+      let clientRefetches = 0
+      setWorktreeCatalogRemoteClientNotifier({
+        // Mirrors the runtime: a structural catalog change invalidates the shared owner.
+        notifyWorktreeCatalogChangedForRemoteClients: (repoId) =>
+          invalidateWorktreeCatalogForRepo(repoId),
+        notifyWorktreeHeadsPatchedForRemoteClients: () => {
+          clientRefetches += 1
+        },
+        notifyGitStatusChangedForRemoteClients: () => {}
+      })
+      let scans = 0
+      const read = () =>
+        readWorktreeCatalog(
+          repo,
+          'local:default',
+          { kind: 'runtime', maxAgeMs: 60_000 },
+          {
+            scan: async () => {
+              scans += 1
+              return {
+                kind: 'rows' as const,
+                worktrees: [
+                  {
+                    path: repo.path,
+                    head: '0'.repeat(40),
+                    branch: 'refs/heads/main',
+                    isBare: false,
+                    isMainWorktree: true
+                  }
+                ]
+              }
+            }
+          }
+        )
+      try {
+        await read()
+        let last = await read()
+        for (let i = 0; i < moves; i++) {
+          const head = (i % 2 === 0 ? 'a' : 'b').repeat(40)
+          expect(
+            patchWorktreeCatalogHeads(repo.id, [
+              { worktreePath: repo.path, head, branch: `refs/heads/move-${i}` }
+            ])
+          ).toBe(true)
+          notifyWatchedWorktreeHeadsPatched(repo.id)
+          last = await read()
+        }
+        expect(scans).toBe(1)
+        expect(clientRefetches).toBe(moves)
+        expect(last.observation?.outcome).toMatchObject({
+          kind: 'rows',
+          worktrees: [{ branch: `refs/heads/move-${moves - 1}` }]
+        })
+      } finally {
+        setWorktreeCatalogRemoteClientNotifier(null)
+      }
     }
   )
 

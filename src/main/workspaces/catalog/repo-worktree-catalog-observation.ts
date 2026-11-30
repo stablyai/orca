@@ -140,9 +140,28 @@ export function patchWorktreeObservationHeads(
   }
 }
 
-export type PendingWorktreeHeadPatch = {
-  readonly changed: readonly WorktreeHeadIdentity[]
-  readonly fresh: readonly WorktreeHeadIdentity[]
+/** HEAD patches queued during a scan flight, merged by path so replay costs one row walk. */
+export type PendingWorktreeHeadPatches = Map<
+  string,
+  { identity: WorktreeHeadIdentity; required: boolean }
+>
+
+export function queueWorktreeHeadPatch(
+  pending: PendingWorktreeHeadPatches,
+  changed: readonly WorktreeHeadIdentity[],
+  fresh: readonly WorktreeHeadIdentity[]
+): void {
+  for (const identity of changed) {
+    const key = canonicalWorktreePath(identity.worktreePath)
+    const required =
+      (pending.get(key)?.required ?? false) ||
+      parseWorktreePreparationPathOwnerPid(identity.worktreePath) === null
+    pending.set(key, { identity, required })
+  }
+  for (const identity of fresh) {
+    const key = canonicalWorktreePath(identity.worktreePath)
+    pending.set(key, { identity, required: pending.get(key)?.required ?? false })
+  }
 }
 
 const headsPatchedListeners = new Set<(repoId: string) => void>()
@@ -176,23 +195,28 @@ export function notifyWorktreeCatalogHeadPatchMismatch(repoId: string): void {
  */
 export function applyPendingFlightHeadPatches(
   observation: WorktreeCatalogObservation,
-  patches: readonly PendingWorktreeHeadPatch[],
+  pending: PendingWorktreeHeadPatches,
   isCurrentObservation: boolean,
   onMismatch: () => void
 ): { observation: WorktreeCatalogObservation; patched: boolean } {
-  if (patches.length === 0 || !isCurrentObservation) {
+  if (pending.size === 0 || !isCurrentObservation) {
     return { observation, patched: false }
   }
-  let current = observation
-  for (const patch of patches) {
-    const next = patchWorktreeObservationHeads(current, patch.changed, patch.fresh)
-    if (!next) {
-      onMismatch()
-      return { observation, patched: false }
+  const changed: WorktreeHeadIdentity[] = []
+  const fresh: WorktreeHeadIdentity[] = []
+  for (const { identity, required } of pending.values()) {
+    if (required) {
+      changed.push(identity)
+    } else {
+      fresh.push(identity)
     }
-    current = next
   }
-  return { observation: current, patched: current !== observation }
+  const next = patchWorktreeObservationHeads(observation, changed, fresh)
+  if (!next) {
+    onMismatch()
+    return { observation, patched: false }
+  }
+  return { observation: next, patched: next !== observation }
 }
 
 export function releaseWorktreeObservationWitness(
@@ -262,13 +286,16 @@ export function publishWorktreeCatalogObservation(
 export function patchMatchingCatalogEntries<
   TEntry extends {
     repoId: string
-    flight: { pendingHeadPatches: PendingWorktreeHeadPatch[] } | null
+    flight: { pendingHeadPatches: PendingWorktreeHeadPatches } | null
     success: WorktreeCatalogObservation | null
   }
 >(
   entries: Iterable<TEntry>,
   repoId: string,
-  { changed, fresh }: PendingWorktreeHeadPatch,
+  {
+    changed,
+    fresh
+  }: { changed: readonly WorktreeHeadIdentity[]; fresh: readonly WorktreeHeadIdentity[] },
   isLiveEntry: (entry: TEntry) => boolean,
   isCurrentEntry: (entry: TEntry, observation: WorktreeCatalogObservation) => boolean,
   isCurrentFlight: (entry: TEntry) => boolean,
@@ -278,7 +305,7 @@ export function patchMatchingCatalogEntries<
     return true
   }
   const pending: [TEntry, WorktreeCatalogObservation][] = []
-  const pendingFlights: { pendingHeadPatches: PendingWorktreeHeadPatch[] }[] = []
+  const pendingFlights: { pendingHeadPatches: PendingWorktreeHeadPatches }[] = []
   for (const entry of entries) {
     if (entry.repoId !== repoId || !isLiveEntry(entry)) {
       continue
@@ -304,7 +331,7 @@ export function patchMatchingCatalogEntries<
     }
   }
   for (const flight of pendingFlights) {
-    flight.pendingHeadPatches.push({ changed, fresh })
+    queueWorktreeHeadPatch(flight.pendingHeadPatches, changed, fresh)
   }
   for (const [entry, patched] of pending) {
     if (entry.success) {
