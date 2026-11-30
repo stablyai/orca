@@ -114,6 +114,9 @@ export function normalizeMarkdownReferenceLinks(content: string, parser: typeof 
   if (!content.includes(']:')) {
     return content
   }
-  const { links } = parser.lexer(content)
+  const lexer = new parser.Lexer()
+  // Definitions are collected during block tokenization. Only lex() drains the inline queue.
+  lexer.blockTokens(content.replace(/\r\n?/g, '\n'), lexer.tokens)
+  const { links } = lexer.tokens
   return Object.keys(links).length ? replaceReferenceLinks(content, links) : content
 }

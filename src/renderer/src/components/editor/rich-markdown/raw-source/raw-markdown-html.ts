@@ -13,7 +13,14 @@ import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-s
 import { matchHtmlSuperscriptLinkSource } from '../citations/rich-markdown-html-superscript-link-source'
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
-const angleDestinationParser = unified().use(remarkParse).use(remarkGfm)
+const gfm = unified().use(remarkGfm).freeze().data()
+const angleDestinationExtensions = (gfm.fromMarkdownExtensions ?? []).flat().map((extension) =>
+  // Keep GFM syntax, but positions do not need the autolink extension's AST rewrite.
+  extension.enter?.literalAutolinkHttp ? { ...extension, transforms: [] } : extension
+)
+const angleDestinationParser = unified()
+  .use(remarkParse)
+  .data('micromarkExtensions', gfm.micromarkExtensions ?? [])
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
@@ -61,6 +68,7 @@ function collectAngleDestinationStarts(content: string): Set<number> {
   }
   angleDestinationParser()
     .data('fromMarkdownExtensions', [
+      ...angleDestinationExtensions,
       { enter: { resourceDestinationLiteral: record, definitionDestinationLiteral: record } }
     ])
     .parse(content)
