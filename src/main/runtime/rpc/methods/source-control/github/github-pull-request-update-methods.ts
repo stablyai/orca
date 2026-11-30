@@ -8,6 +8,7 @@ import {
   RemovePrReviewers,
   RequestPrReviewers,
   SetPrAutoMerge,
+  SubmitPrReview,
   UpdatePr,
   UpdatePrState,
   UpdatePrTitle
@@ -112,6 +113,19 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
         params.reviewers,
         params.prRepo ?? null
       )
+  }),
+  defineMethod({
+    name: 'github.submitPRReview',
+    permission: 'workspace',
+    params: SubmitPrReview,
+    handler: async (params, { runtime }) =>
+      runtime.submitRepoPRReview(params.repo, {
+        prNumber: params.prNumber,
+        event: params.reviewEvent,
+        body: params.body,
+        commitId: params.commitId ?? null,
+        prRepo: params.prRepo ?? null
+      })
   }),
   defineMethod({
     name: 'github.addPRReviewComment',
