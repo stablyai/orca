@@ -16,6 +16,7 @@ import { openJournalDomainDatabase } from './database/journal-domain-database'
 import { applyJournalSqlStepCommand } from './journal-sql-step-command'
 import { applyJournalSqlItemCommand } from './journal-sql-item-command'
 import { budgetItemsByKindPage, ITEMS_BY_KIND_PAGE_JSON_BUDGET } from './journal-items-by-kind-page'
+import { readJournalStoredItem } from './journal-stored-output-rows'
 
 const cleanup: (() => void)[] = []
 
@@ -118,18 +119,21 @@ describe('journal worker send size bounds performance contract', () => {
     // Publication must not retain an internal `value` copy from `...result`.
     expect('value' in (stepCommit.publication ?? {})).toBe(false)
 
-    // SQLite still stores the full un-shortened completed tool output.
+    // SQLite still stores the full un-shortened completed tool output, compressed or inline.
     const stored = db
       .prepare(
-        'SELECT payload_json FROM journal_items WHERE session_id = ? AND epoch = ? AND item_id = ?'
+        'SELECT payload_json, output_blob FROM journal_items WHERE session_id = ? AND epoch = ? AND item_id = ?'
       )
       .get(target.sessionId, target.epoch, stepCommit.items[0]!.itemId)
     expect(stored).toBeDefined()
-    const parsed: { body?: { kind?: string; output?: { head?: string } } } = JSON.parse(
-      String(stored?.payload_json)
+    const parsed = readJournalStoredItem(
+      db,
+      [target.sessionId, target.epoch],
+      stored?.payload_json,
+      stored?.output_blob
     )
-    expect(parsed.body?.kind).toBe('tool-call')
-    expect(parsed.body?.output?.head?.length).toBe(largeBytes)
+    expect(parsed.body.kind).toBe('tool-call')
+    expect(parsed.body.kind === 'tool-call' && parsed.body.output?.head.length).toBe(largeBytes)
   })
 
   it('keeps items-by-kind pages below the 4 MiB truncated worker-send threshold', () => {
