@@ -62,13 +62,17 @@ export class PiHistoryCapture {
     const activity = deps.activity()
     this.queue = this.queue
       .then(() => this.capture(deps, anchor, activity))
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
+        // A history too large to read stays too large: asking again each turn only re-reads it.
+        if (error instanceof Error && error.name === 'JsonlRpcReplyTooLargeError') {
+          this.anchor = this.anchor === anchor ? undefined : this.anchor
+        }
         deps.logger.warn('Pi turn was not recorded for catch-up', {
           scope: 'pi-history-capture',
           sessionId: deps.sessionId,
           error
         })
-      )
+      })
   }
 
   private async capture(
