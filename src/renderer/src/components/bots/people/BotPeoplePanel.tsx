@@ -22,8 +22,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
-  homeOfPersonWorkspace,
-  isPersonWorkspaceKey,
+  parsePersonWorkspaceKey,
   personWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -95,11 +94,9 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const teammates = useTeammates(bot)
   const changes = useTeammateTabChanges(useMemo(() => teammates.map(({ key }) => key), [teammates]))
-  const home = folderWorkspaceKey(bot.folderWorkspaceId)
   const viewed = useAppStore((s) =>
     s.activeWorktreeId &&
-    isPersonWorkspaceKey(s.activeWorktreeId) &&
-    homeOfPersonWorkspace(s.activeWorktreeId) === home
+    parsePersonWorkspaceKey(s.activeWorktreeId)?.folderWorkspaceId === bot.folderWorkspaceId
       ? s.activeWorktreeId
       : undefined
   )
