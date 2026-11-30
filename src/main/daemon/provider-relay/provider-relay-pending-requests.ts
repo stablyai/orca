@@ -135,7 +135,7 @@ export class ProviderRelayPendingRequests {
   private hold(key: string, record: ProviderRelayRecord, method?: string, params?: unknown): void {
     // Re-sent under its id: an answer once being written (maybe failed) is not this one's.
     this.writing.delete(key)
-    this.release(key)
+    this.release(key, true)
     this.pending.set(key, record)
     this.pendingChars += record.line.length
     if (method !== undefined) {
@@ -150,7 +150,11 @@ export class ProviderRelayPendingRequests {
     )
   }
 
-  private release(key: string): void {
+  /** `keepDeadline`: the ask is held again under its id, with the deadline it was just given. */
+  private release(key: string, keepDeadline = false): void {
+    if (!keepDeadline) {
+      this.dialogAsks.forget(key)
+    }
     const held = this.pending.get(key)
     if (held) {
       this.pending.delete(key)

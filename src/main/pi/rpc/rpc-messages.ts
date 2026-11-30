@@ -105,6 +105,8 @@ export class PiRpcMessages {
   private readonly tools = new Map<string, AgentJournalToolCallItem>()
   // Closing events take these latest full fields; running journal rows retain only previews.
   private readonly whole = new Map<string, { input?: unknown; output?: string }>()
+  /** Calls whose start a cut replay lacked: their saved row's input stands. */
+  private readonly unseen = new Set<string>()
 
   constructor(
     private readonly generation: string,
@@ -119,6 +121,7 @@ export class PiRpcMessages {
     this.streamed = -1
     this.tools.clear()
     this.whole.clear()
+    this.unseen.clear()
   }
 
   message(value: unknown, at: number): ProviderTimelineEvent[] {
@@ -204,6 +207,10 @@ export class PiRpcMessages {
     const event = parsed.data
     const previous = this.tools.get(event.toolCallId)
     const held = this.whole.get(event.toolCallId)
+    if (this.replays && !previous && event.type !== 'tool_execution_start') {
+      this.unseen.add(event.toolCallId)
+    }
+    const unseen = this.unseen.has(event.toolCallId)
     const result = event.result ?? event.partialResult
     const content = resultSchema.safeParse(result)
     const output =
@@ -247,12 +254,14 @@ export class PiRpcMessages {
     } else {
       this.tools.delete(event.toolCallId)
       this.whole.delete(event.toolCallId)
+      this.unseen.delete(event.toolCallId)
     }
     return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${event.toolCallId}`,
-        body: (state === 'completed' && fileChange(event.toolName, input, result)) || body
+        body: (state === 'completed' && fileChange(event.toolName, input, result)) || body,
+        ...(unseen ? { keepsSavedCall: true as const } : {})
       }
     ]
   }

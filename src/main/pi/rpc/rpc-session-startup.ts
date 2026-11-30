@@ -66,8 +66,9 @@ export class PiRpcSessionStartup {
     // Replacement sessions cannot inherit the prior conversation's history claim.
     const continued = launch.sessionFile !== undefined || launch.forkFile !== undefined
     const claim = continued ? decodePiHistoryClaim(launch.previous?.handle.resumeCursor) : null
+    // The kept agent is the process the claim was read from, and its replay fills the journal.
     const history = kept
-      ? { claim, current: false }
+      ? { claim, current: claim !== null }
       : await this.wait(
           catchUpPiSession({
             connection: this.connection,

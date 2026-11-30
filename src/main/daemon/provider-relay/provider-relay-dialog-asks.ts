@@ -17,6 +17,8 @@ export function rpcId(value: unknown): string | null {
 export class ProviderRelayDialogAsks {
   private readonly deadlines = new Map<string, number>()
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** The earliest deadline, so output before it never visits the asks. */
+  private next = Number.POSITIVE_INFINITY
 
   /** `held`: the relay's held requests, `release` lets one go; `onExpire`: an ask's deadline passed
    *  (and it was let go), so a reader paused on the full table reads it again. */
@@ -32,6 +34,13 @@ export class ProviderRelayDialogAsks {
     this.arm()
   }
 
+  /** A held ask was answered or let go: its deadline no longer runs. */
+  forget(key: string): void {
+    if (this.deadlines.delete(key)) {
+      this.arm()
+    }
+  }
+
   /** One timer per relay, for its earliest deadline. */
   private arm(now = Date.now()): void {
     if (this.timer) {
@@ -39,18 +48,20 @@ export class ProviderRelayDialogAsks {
       this.timer = null
     }
     if (this.deadlines.size === 0) {
+      this.next = Number.POSITIVE_INFINITY
       return
     }
-    const next = Math.min(...this.deadlines.values())
+    this.next = Math.min(...this.deadlines.values())
     this.timer = setTimeout(
       () => {
         this.timer = null
-        // Let go first, so the next timer is for a deadline still ahead.
         this.prune()
         this.onExpire()
-        this.arm()
+        if (!this.timer) {
+          this.arm()
+        }
       },
-      Math.max(0, next - now)
+      Math.max(0, this.next - now)
     )
     this.timer.unref?.()
   }
@@ -71,20 +82,24 @@ export class ProviderRelayDialogAsks {
       this.deadlines.set(held, now + (timeout > MAX_TIMER_DELAY_MS ? 1 : timeout))
       this.arm(now)
     } else if (held) {
-      this.deadlines.delete(held)
+      this.forget(held)
     }
     return true
   }
 
-  /** Lets go of held asks whose timeout has passed; deadlines of asks no longer held are dropped. */
+  /** Lets go of held asks whose timeout has passed. */
   prune(now = Date.now()): void {
+    if (now < this.next) {
+      return
+    }
     for (const [key, at] of this.deadlines) {
-      if (!this.held.has(key) || at <= now) {
+      if (at <= now) {
         this.deadlines.delete(key)
         if (this.held.has(key)) {
           this.release(key)
         }
       }
     }
+    this.arm(now)
   }
 }

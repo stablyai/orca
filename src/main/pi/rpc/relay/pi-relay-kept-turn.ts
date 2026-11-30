@@ -64,6 +64,7 @@ export async function carryOnKeptPi(
       session.dialogs.restore(frame)
     }
   }
+  child.kept.drop()
   const work = await deps.keptWork?.(session.input.identity.sessionId).catch(() => null)
   const turnId = work?.turnId ?? null
   const turn = turnId === null ? null : keptRunTurn(turnId)

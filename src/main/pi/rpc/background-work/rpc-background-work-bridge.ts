@@ -25,7 +25,7 @@ export async function ensurePiBackgroundWorkBridge(
     directory ??= join(getAppEnvironment().getPath('userData'), 'pi-native-chat')
     const path = await writePiExtensionFile(directory, PI_BACKGROUND_WORK_BRIDGE_FILE, source)
     const probes = join(directory, 'probes')
-    await reclaimAbandonedProbeFolders(probes)
+    void reclaimAbandonedProbeFolders(probes).catch(() => {})
     return { extension: path, directory: join(probes, `${process.pid}-${randomUUID()}`) }
   } catch (error) {
     onFailed(error)
@@ -45,28 +45,26 @@ async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
     return
   }
   reclaimed = true
-  const names = await readdir(probes).catch(() => [])
-  await Promise.all(
-    names.map(async (name) => {
-      if (name.startsWith(PI_KEPT_PROBE_FOLDER_PREFIX)) {
-        const modified = await stat(join(probes, name)).then(
-          (info) => info.mtimeMs,
-          () => null
-        )
-        if (modified !== null && Date.now() - modified > KEPT_PROBE_FOLDER_MAX_AGE_MS) {
-          await rm(join(probes, name), { recursive: true, force: true }).catch(() => {})
-        }
-        return
+  // One folder at a time, so a large backlog never floods the file system queue at launch.
+  for (const name of await readdir(probes).catch(() => [])) {
+    const folder = join(probes, name)
+    if (name.startsWith(PI_KEPT_PROBE_FOLDER_PREFIX)) {
+      const modified = await stat(folder).then(
+        (info) => info.mtimeMs,
+        () => null
+      )
+      if (modified !== null && Date.now() - modified > KEPT_PROBE_FOLDER_MAX_AGE_MS) {
+        await rm(folder, { recursive: true, force: true }).catch(() => {})
       }
-      const owner = Number(name.split('-')[0])
-      if (
-        !Number.isInteger(owner) ||
-        owner === process.pid ||
-        inspectProcessLiveness(owner).status !== 'exited'
-      ) {
-        return
-      }
-      await rm(join(probes, name), { recursive: true, force: true }).catch(() => {})
-    })
-  )
+      continue
+    }
+    const owner = Number(name.split('-')[0])
+    if (
+      Number.isInteger(owner) &&
+      owner !== process.pid &&
+      inspectProcessLiveness(owner).status === 'exited'
+    ) {
+      await rm(folder, { recursive: true, force: true }).catch(() => {})
+    }
+  }
 }

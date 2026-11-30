@@ -63,10 +63,8 @@ async function launchRelayedPi(
   if (!route) {
     return null
   }
-  // Only a daemon that holds Pi's dialogs apart from its notices may start one; any daemon that
-  // kept one already does, so a reattach is always asked for.
-  const current = await route.current().catch(() => null)
-  const spawns = !input.appBound && current?.getDaemonIdentity()?.providerRelayDialogs === true
+  // Any daemon that kept a Pi already holds its dialogs, so a reattach is always asked for.
+  const spawns = !input.appBound && (await piRelaySpawns())
   const idScope = jsonlRpcIdScope()
   let holding = true
   const note: PiRelayNote = {
@@ -109,6 +107,15 @@ async function launchRelayedPi(
  * bridge folder is named apart, so no app run's exit reclaims it); `relayed` null spawns it here.
  * `relays` false: a test's own connection runs it.
  */
+/** Only a daemon that holds Pi's dialogs apart from its notices may start one; bot tools are
+ *  served through the daemon only for a Pi it starts. */
+export async function piRelaySpawns(): Promise<boolean> {
+  const current = await providerRelayRoute()
+    ?.current()
+    .catch(() => null)
+  return current?.getDaemonIdentity()?.providerRelayDialogs === true
+}
+
 export async function preparePiLaunch(
   chatKey: string,
   resolved: PiRpcResolvedLaunch,

@@ -10,6 +10,7 @@ import {
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { piRelaySpawns } from '../relay/pi-relay-launch'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import {
   checkAgentCliVersion,
@@ -219,7 +220,7 @@ export function piRpcLaunchPart(
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', {
       env,
       cwd,
-      relays: true
+      relays: await piRelaySpawns()
     })
     const botServers = piBotToolsConfig(botTools)
     // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
