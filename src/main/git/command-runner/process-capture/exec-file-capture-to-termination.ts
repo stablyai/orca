@@ -5,7 +5,11 @@ import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-p
 import type { WslProcessGroupTermination } from './wsl-process-group-termination'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
 import { createAbortError } from './abort-error'
-import { launchProcessSpecOnWindowsWorker } from './process-spec-worker-launch'
+import {
+  spawnWorkerReadyNow,
+  whenSpawnWorkerReady
+} from '../../../worker-thread-child-process/worker-thread-child-process'
+import { launchProcessSpecOnWorkerThread } from './process-spec-worker-launch'
 import type { ExecFileCaptureOptions } from './exec-file-capture'
 
 const GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS = 2_147_000_000
@@ -46,6 +50,21 @@ export async function execFileCaptureToTermination(
   const barrier = termination
     ? { ...termination, force: (child: ChildProcess) => (guestForce ??= termination.force(child)) }
     : (options.terminationBarrier ?? true)
+  // Stay off main when a caller opts in and the POSIX worker is cold (startup or after idle teardown).
+  if (
+    process.platform !== 'win32' &&
+    options.spawnOnWorkerThread === true &&
+    !termination &&
+    (barrier === false || barrier === true) &&
+    !options.signal?.aborted &&
+    !spawnWorkerReadyNow()
+  ) {
+    await whenSpawnWorkerReady()
+    if (options.signal?.aborted || options.canStart?.() === false) {
+      reportTerminated()
+      throw createAbortError()
+    }
+  }
   const pending = runProcess({
     program,
     args,
@@ -62,7 +81,7 @@ export async function execFileCaptureToTermination(
       ? {}
       : {
           launch: (spec: ProcessSpec) =>
-            launchProcessSpecOnWindowsWorker(
+            launchProcessSpecOnWorkerThread(
               spec,
               options.onWorkerLost,
               reportTerminated,

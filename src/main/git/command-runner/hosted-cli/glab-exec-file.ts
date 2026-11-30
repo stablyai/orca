@@ -71,6 +71,7 @@ export async function glabExecFileAsync(
           timeout: timeoutMs,
           env,
           signal: options.signal,
+          spawnOnWorkerThread: options.spawnOnWorkerThread ?? true,
           onDeadlineKill: () => logHostedCliDeadlineKill('glab', resolved.binary, args, timeoutMs)
         },
         resolved.termination

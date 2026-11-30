@@ -206,6 +206,7 @@ export async function ghExecFileWithScopeAsync(
           stdin: options.stdin,
           onChildTerminated: reportChildEnded,
           workerLossEndsLifetime: true,
+          spawnOnWorkerThread: options.spawnOnWorkerThread ?? true,
           onDeadlineKill: () => logHostedCliDeadlineKill('gh', resolved.binary, args, timeoutMs)
         },
         resolved.termination

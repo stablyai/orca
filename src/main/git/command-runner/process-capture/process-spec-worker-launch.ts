@@ -28,6 +28,46 @@ function isPlainPiped(spec: ProcessSpec): boolean {
   return piped && !spec.detached && !spec.windowsVerbatimArguments && !spec.serialization
 }
 
+/** runProcess `launch` for execFileCaptureToTermination across platforms:
+ * Windows uses the worker for plain piped specs (#27362); POSIX uses the warm worker for plain/boolean-barrier specs
+ * (including gh/glab) while falling back to main for cold workers, wait-for-posix-group, or custom barriers. */
+export function launchProcessSpecOnWorkerThread(
+  spec: ProcessSpec,
+  onWorkerLost: (() => void) | undefined,
+  onTerminated: () => void,
+  /** The caller holds no mutation fence: worker loss ends its lifetime without proof. */
+  lifetimeEndsOnLoss = false,
+  outputCapture: 'head' | 'tail' = 'head'
+): LaunchedProcess | null {
+  if (process.platform === 'win32') {
+    return launchProcessSpecOnWindowsWorker(
+      spec,
+      onWorkerLost,
+      onTerminated,
+      lifetimeEndsOnLoss,
+      outputCapture
+    )
+  }
+  const supportedBarrier =
+    spec.terminationBarrier === undefined ||
+    spec.terminationBarrier === false ||
+    spec.terminationBarrier === true
+  if (!supportedBarrier || !spawnWorkerReadyNow()) {
+    return null
+  }
+  // Without an owned group, an abandoned POSIX child has no deferred exit proof for a mutation fence.
+  if (spec.terminationBarrier !== true && spec.onChildTerminated && !lifetimeEndsOnLoss) {
+    return null
+  }
+  return launchProcessSpecOnWorker(
+    spec,
+    onWorkerLost,
+    onTerminated,
+    lifetimeEndsOnLoss,
+    outputCapture
+  )
+}
+
 /** runProcess `launch` for Windows, where CreateProcessW blocks its calling thread (#27362): a plain piped spec starts on the process worker. */
 export function launchProcessSpecOnWindowsWorker(
   spec: ProcessSpec,

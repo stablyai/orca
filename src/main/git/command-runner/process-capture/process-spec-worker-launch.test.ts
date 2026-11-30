@@ -6,7 +6,11 @@ import type * as WorkerChildModule from '../../../worker-thread-child-process/wo
 import { WorkerThreadChildProcessHost } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { serveWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-server'
 import type { WorkerRequestTransport } from '../../../worker-threads/worker-thread-transport'
-import { launchPlainProcessSpecOnPosixWorker } from './process-spec-worker-launch'
+import {
+  launchPlainProcessSpecOnPosixWorker,
+  launchProcessSpecOnWorkerThread
+} from './process-spec-worker-launch'
+import { execFileCaptureToTermination } from './exec-file-capture-to-termination'
 
 const workerMock: {
   readyNow: boolean
@@ -302,5 +306,96 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
     expect(result).toMatchObject({ code: 0, stdout: 'ok' })
     expect(specLauncher).toHaveBeenCalledTimes(1)
     expect(defaultLauncher).not.toHaveBeenCalled()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('launchProcessSpecOnWorkerThread', () => {
+  let closeHost: (() => void) | null = null
+
+  afterEach(() => {
+    workerMock.readyNow = false
+    workerMock.host = null
+    workerMock.lastChild = null
+    closeHost?.()
+    closeHost = null
+  })
+
+  it('routes execFileCaptureToTermination through the warm POSIX worker with identical output and child-only env', async () => {
+    const script =
+      'process.stdout.write(process.env.ORCA_TEST_CHILD_TOKEN || ""); process.stderr.write("warn")'
+    const env = { ...process.env, ORCA_TEST_CHILD_TOKEN: 'child-secret-token' }
+
+    workerMock.readyNow = false
+    const mainTerminated = vi.fn()
+    const mainResult = await execFileCaptureToTermination(process.execPath, ['-e', script], {
+      env,
+      onChildTerminated: mainTerminated,
+      workerLossEndsLifetime: true
+    })
+
+    const setup = createInProcessWorkerHost()
+    closeHost = setup.close
+    workerMock.host = setup.host
+    workerMock.readyNow = true
+    expect(await setup.host.whenReady()).toBe(true)
+
+    const workerTerminated = vi.fn()
+    const workerResult = await execFileCaptureToTermination(process.execPath, ['-e', script], {
+      env,
+      onChildTerminated: workerTerminated,
+      workerLossEndsLifetime: true
+    })
+
+    expect(workerMock.lastChild).not.toBeNull()
+    expect(workerResult).toEqual(mainResult)
+    expect(workerResult).toEqual({ stdout: 'child-secret-token', stderr: 'warn' })
+    expect(process.env.ORCA_TEST_CHILD_TOKEN).toBeUndefined()
+    expect(mainTerminated).toHaveBeenCalledTimes(1)
+    expect(workerTerminated).toHaveBeenCalledTimes(1)
+  })
+
+  it('declines wait-for-posix-group and unfenced non-barrier specs with onChildTerminated', () => {
+    workerMock.readyNow = true
+    expect(
+      launchProcessSpecOnWorkerThread(
+        { program: process.execPath, terminationBarrier: 'wait-for-posix-group' },
+        undefined,
+        () => {},
+        true
+      )
+    ).toBeNull()
+    expect(
+      launchProcessSpecOnWorkerThread(
+        { program: process.execPath, terminationBarrier: false, onChildTerminated: () => {} },
+        undefined,
+        () => {},
+        false
+      )
+    ).toBeNull()
+  })
+
+  it('terminates the POSIX group and reports onChildTerminated when the worker is lost', async () => {
+    const setup = createInProcessWorkerHost()
+    closeHost = setup.close
+    workerMock.host = setup.host
+    workerMock.readyNow = true
+    expect(await setup.host.whenReady()).toBe(true)
+
+    const onChildTerminated = vi.fn()
+    const run = execFileCaptureToTermination(
+      process.execPath,
+      ['-e', 'setInterval(() => {}, 1000)'],
+      {
+        onChildTerminated,
+        workerLossEndsLifetime: true,
+        timeout: 30_000
+      }
+    )
+
+    await vi.waitFor(() => expect(workerMock.lastChild).not.toBeNull(), { timeout: 5_000 })
+    setup.loseWorker()
+
+    await expect(run).rejects.toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
+    expect(onChildTerminated).toHaveBeenCalledTimes(1)
   })
 })
