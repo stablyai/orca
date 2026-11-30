@@ -1,6 +1,7 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { readFile } from 'node:fs/promises'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
@@ -122,6 +123,7 @@ export function keptProviderRelayAttachable(
 async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRelayInfo[]) {
   // A newer Orca's daemon keeps its own integrations' agents for that Orca, not for this build to end.
   const newer = isNewerDaemonRelayClient(channel.client)
+  const ending: ProviderRelayInfo[] = []
   for (const info of relays) {
     // A daemon from before agents were named lists none (undefined): its relays stay listed.
     if (
@@ -130,7 +132,9 @@ async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRela
       typeof info.agent === 'string' &&
       !reattachableAgents.has(info.agent)
     ) {
-      await channel.close(info.relayId).catch(() => {})
+      if (!endingRelays.has(info.relayId)) {
+        ending.push(info)
+      }
       continue
     }
     // A shared server's key names no chat: only a chat's own agent marks it idle-stopped.
@@ -143,6 +147,45 @@ async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRela
       idleStoppedThisRun.add(info.chatKey)
     }
   }
+  endUnsupported(channel, ending)
+}
+
+/** Relays being ended for an agent this build can't reattach, by relay id, then by chat. */
+const endingRelays = new Set<string>()
+const endingChats = new Map<string, Promise<void>>()
+const END_CONCURRENCY = 8
+
+/**
+ * Ends them beside the listing, a few at a time, so the chats this build does reattach never wait
+ * on them. Each chat's own next launch waits for its old agent's end instead: never two agents.
+ */
+function endUnsupported(channel: ProviderRelayChannel, ending: readonly ProviderRelayInfo[]): void {
+  if (ending.length === 0) {
+    return
+  }
+  const settle = new Map<string, () => void>()
+  for (const info of ending) {
+    endingRelays.add(info.relayId)
+    const ended = new Promise<void>((resolve) => settle.set(info.relayId, resolve))
+    const before = endingChats.get(info.chatKey)
+    const chat = before ? Promise.all([before, ended]).then(() => {}) : ended
+    endingChats.set(info.chatKey, chat)
+    void chat.then(() => {
+      if (endingChats.get(info.chatKey) === chat) {
+        endingChats.delete(info.chatKey)
+      }
+    })
+  }
+  void mapWithConcurrency(ending, END_CONCURRENCY, async (info) => {
+    await channel.close(info.relayId).catch(() => {})
+    endingRelays.delete(info.relayId)
+    settle.get(info.relayId)?.()
+  })
+}
+
+/** Settles once this chat's agent from an integration this build can't reattach has ended. */
+export function unsupportedProviderRelayEnded(chatKey: string): Promise<void> | undefined {
+  return endingChats.get(chatKey)
 }
 
 installProviderRelayListingCleanup(keep)

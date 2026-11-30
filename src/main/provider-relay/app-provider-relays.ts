@@ -19,6 +19,7 @@ import {
   keptProviderRelay,
   listKeptProviderRelays,
   providerRelayMayKeep,
+  unsupportedProviderRelayEnded,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
@@ -279,6 +280,8 @@ async function launchRelayed(
   if (!installed) {
     return null
   }
+  // An old agent of this chat that this build can't reattach is still ending: never start beside it.
+  await unsupportedProviderRelayEnded(relay.chatKey)
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(relay.chatKey, 'gone')
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.

@@ -9,6 +9,7 @@ import {
   countOutstandingRelays,
   outstandingRelaysByProtocol
 } from '../daemon/orcad-finished-relays'
+import { providerRelayActivityRevision } from '../../provider-relay/provider-relay-channel'
 
 /** One daemon generation's live terminals and the chat agents it keeps, from one atomic reply. */
 export type OrcadDaemonGenerationCensus = {
@@ -102,13 +103,14 @@ export async function collectOrcadTerminalCensus(
   }
 }
 
-const ENDED_ONLY_REUSE_MS = 10 * 60_000
-let endedOnly: { recorded: number; at: number; outstanding: number | null } | null = null
+/** The last ended-only answer, for the same daemon records and no relay request since. */
+let endedOnly: { records: string; revision: number; outstanding: number } | null = null
 
 /** Daemon terminals plus the kept chats still running or holding output; null if one can't say. */
 export async function countLiveOrcadDaemonWork(
   listGenerations: () => Promise<OrcadDaemonGenerationCensus[] | null> = listDaemonGenerations,
-  countOutstanding: () => Promise<number | null> = countOutstandingRelays
+  countOutstanding: () => Promise<number | null> = countOutstandingRelays,
+  activityRevision: () => number = providerRelayActivityRevision
 ): Promise<number | null> {
   const generations = await listGenerations()
   if (!generations) {
@@ -125,17 +127,19 @@ export async function countLiveOrcadDaemonWork(
   if (sessions > 0 || recorded === 0 || !endedOnlyRecords) {
     return sessions + recorded
   }
-  // Ended records alone change only when one goes (or new work starts, which runs): reuse the
-  // last answer for the same records a while, so a host held by unread output isn't re-listed
-  // every check.
-  const now = Date.now()
-  if (
-    endedOnly?.recorded !== recorded ||
-    now - endedOnly.at >= ENDED_ONLY_REUSE_MS ||
-    endedOnly.outstanding === null
-  ) {
-    endedOnly = { recorded, at: now, outstanding: await countOutstanding().catch(() => null) }
+  // Ended records change only when the daemon's counts do or a request (an attach reading their
+  // output, an ack, a close) reaches it: until then the last answer stands, so a host held by
+  // unread output isn't re-listed every check. An unanswered listing is asked again.
+  const records = generations
+    .map((generation) => `${generation.protocolVersion}:${generation.liveRelays}`)
+    .join(',')
+  const revision = activityRevision()
+  let outstanding: number | null = null
+  if (endedOnly?.records === records && endedOnly.revision === revision) {
+    outstanding = endedOnly.outstanding
+  } else {
+    outstanding = await countOutstanding().catch(() => null)
+    endedOnly = outstanding === null ? null : { records, revision, outstanding }
   }
-  const { outstanding } = endedOnly
   return sessions + (outstanding === null ? recorded : Math.min(recorded, outstanding))
 }

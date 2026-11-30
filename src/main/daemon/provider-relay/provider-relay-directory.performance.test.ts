@@ -7,11 +7,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const gate = vi.hoisted(() => ({
-  held: [] as (() => void)[],
-  inFlight: 0,
-  peak: 0
-}))
+const gate = vi.hoisted(() => {
+  const held: (() => void)[] = []
+  return { held, inFlight: 0, peak: 0 }
+})
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fsPromises>()
