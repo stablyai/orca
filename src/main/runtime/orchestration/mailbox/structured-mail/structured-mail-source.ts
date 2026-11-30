@@ -145,7 +145,8 @@ export function structuredMailSource(input: {
       messages: input.batch.map((message) => ({
         messageId: message.id,
         runId: message.run_id,
-        from: message.from_handle
+        from: message.from_handle,
+        type: message.type
       }))
     }
   }

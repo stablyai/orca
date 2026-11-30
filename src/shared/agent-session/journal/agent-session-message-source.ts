@@ -44,6 +44,8 @@ export type OrchestrationMailMessage = Readonly<{
   messageId: string
   runId: string
   from: string
+  /** The mail's type (question, handoff, status, worker_done, ...); absent from older hosts. */
+  type?: string
   /** Exact field ranges in the canonical text; avoids duplicating large messages in bounded frames. */
   content?: OrchestrationMailContent
 }>
@@ -123,6 +125,7 @@ const mailNoticeSchema = lazyZodSchema(() =>
         messageId: z.string(),
         runId: z.string(),
         from: z.string(),
+        type: salvagedOptional('type', z.string().min(1).max(40)),
         content: salvagedOptional('content', mailContentSchema)
       })
     )

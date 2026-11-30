@@ -1,4 +1,5 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
+import { recordStructuredDelivery } from '../../delivery-receipts/delivery-receipt-host'
 
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import {
@@ -249,6 +250,7 @@ async function dispatchSafely(
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
   try {
+    await recordStructuredDelivery(ctx, clientMessageId, requestedAt, body)
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
