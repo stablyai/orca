@@ -17,7 +17,7 @@ import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 const wipes = new Map<string, Promise<void>>()
 /** A chat's run folders start with this much of its scratch folder name, then `-`. */
-const CHAT_TAG_CHARS = 8
+const CHAT_TAG_CHARS = 10
 const UNTAGGED = 'run'
 // Why: agent children bind sockets under TMPDIR; reported MCP proxy names run 43-46 bytes.
 const SOCKET_UNDER_RUN_FOLDER = `/${'x'.repeat(CHAT_TAG_CHARS)}-xxxxxx/${'x'.repeat(56)}`
@@ -97,9 +97,12 @@ async function clearEarlierRuns(root: string, logger?: StructuredAgentSessionLog
     return false
   }
   const tags = new Set(listed.flatMap((name) => tagOf(name) ?? []))
-  const routed = providerRelayRoute() !== null
-  const live = tags.size === 0 ? new Set<string>() : await liveRelayedChats(tags, chatTag)
-  const known = live !== null && (routed || tags.size === 0)
+  // The route is installed before any chat launches; without one (Windows, serve) nothing is kept.
+  const live =
+    tags.size === 0 || providerRelayRoute() === null
+      ? new Set<string>()
+      : await liveRelayedChats(tags, chatTag)
+  const known = live !== null
   const made = madeThisRun.get(root)
   const kept = new Map<string, Set<string>>()
   const gone: string[] = []
@@ -160,6 +163,12 @@ async function makeRunFolder(root: string, sessionId: string | undefined) {
   }
 }
 
+/** The kept agent's own folder as its note names it, when it is one of this chat's. */
+function keptFolderOf(sessionId: string, note: string | undefined): string | null {
+  const name = acpKeptLaunchTemp(note)
+  return name !== null && new RegExp(`^${chatTag(sessionId)}-[0-9a-f]{6}$`).test(name) ? name : null
+}
+
 /** The chat's earlier folders a clear kept, but `except` (the one its kept agent still runs in). */
 function removeKeptEarlier(
   root: string,
@@ -203,7 +212,7 @@ export async function acpPrivateTempConnect<
   const dataRoot = join(deps.dataDirectory, 'acp-temp', deps.spec.agent)
   const root = acpTempRoot(dataRoot, deps.logger)
   // Why: runs from before the /tmp root left their folders (about 1 GB each) in the data root.
-  await Promise.all([...new Set([dataRoot, root])].map((at) => clearRoot(at, deps.logger)))
+  await Promise.all([...new Set([dataRoot, root])].map(async (at) => clearRoot(at, deps.logger)))
   const name = await makeRunFolder(root, sessionId).catch((error: unknown) => {
     throw launchPreparationFailure(error)
   })
@@ -225,7 +234,7 @@ export async function acpPrivateTempConnect<
       // The reattached kept agent's chat, and its own folder from the note its spawn left (null: a
       // build that didn't say).
       const keptChat = relayed?.reattached === true ? sessionId : undefined
-      const kept = keptChat ? acpKeptLaunchTemp(relayed?.child.attachResult?.launchNote) : null
+      const kept = keptChat ? keptFolderOf(keptChat, relayed?.child.attachResult?.launchNote) : null
       try {
         closedBeforeSpawn()
         const connection = deps.connect({ ...launch, env: { ...launch.env, ...env } }, options)
@@ -234,6 +243,9 @@ export async function acpPrivateTempConnect<
           if (kept !== null) {
             removeKeptEarlier(root, keptChat, kept, deps.logger)
           }
+        } else if (sessionId !== undefined) {
+          // A fresh agent spawns only once the chat's last one is gone, so its folders go too.
+          removeKeptEarlier(root, sessionId, null, deps.logger)
         }
         connection.onExit((exit) => {
           // An exit the host couldn't prove leaves the folder to a later run's clear.
@@ -251,7 +263,11 @@ export async function acpPrivateTempConnect<
         })
         return connection
       } catch (error) {
-        remove()
+        // An agent the host already spawned for this launch may outlive a failed close: its
+        // folder is left to a later run's clear.
+        if (!relayed) {
+          remove()
+        }
         throw error
       }
     }

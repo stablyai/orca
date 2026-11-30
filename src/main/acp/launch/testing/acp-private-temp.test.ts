@@ -27,7 +27,7 @@ vi.mock('../../../runtime/agent-session/records/agent-session-record-store-slot'
 
 const { acpPrivateTempConnect } = await import('../acp-private-temp')
 
-const tag = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 8)
+const tag = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 10)
 
 describe('ACP private temp folders', () => {
   it('keeps the folder a kept agent still runs in and clears every other earlier run', async () => {

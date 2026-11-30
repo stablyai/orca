@@ -25,6 +25,9 @@ export class AgyAccountSelection {
   private readVault: (() => Promise<unknown>) | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
+  /** A chat's agy whose exit the host couldn't prove: counted until that chat's next agy spawns. */
+  private readonly unproven = new Map<string, Process>()
+  private readonly chats = new Map<Process, string>()
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
   // The selection the latest preparation failed to put agy's login on, until one reaches it or
@@ -99,16 +102,23 @@ export class AgyAccountSelection {
   readonly started = (process: Process): void => {
     this.processes.set(process, this.current() ?? NONE)
     process.onExit((exit) => {
+      const chat = this.chats.get(process)
+      this.chats.delete(process)
       // Still counted as running: no restore of the selected login is trusted over it.
-      if (exit?.outcomeLost) {
+      if (exit?.outcomeLost && chat !== undefined && this.processes.has(process)) {
+        this.unproven.set(chat, process)
         return
       }
-      const key = this.processes.get(process)
-      this.processes.delete(process)
-      if (key !== undefined && key !== this.current() && !this.otherAccountRunning()) {
-        this.oldLoginsGone.forEach((listener) => listener())
-      }
+      this.ended(process)
     })
+  }
+
+  private ended(process: Process): void {
+    const key = this.processes.get(process)
+    this.processes.delete(process)
+    if (key !== undefined && key !== this.current() && !this.otherAccountRunning()) {
+      this.oldLoginsGone.forEach((listener) => listener())
+    }
   }
 
   /** A chat's agy spawned on `key`; one whose preparation failed says so in that chat. */
@@ -116,11 +126,18 @@ export class AgyAccountSelection {
     process: Process,
     chat: { sessionId: string; key?: string; prepared?: AgyPreparedLogin }
   ): void => {
+    // The chat's agy again: one before it whose exit went unproven is gone now.
+    const earlier = this.unproven.get(chat.sessionId)
+    this.unproven.delete(chat.sessionId)
+    this.chats.set(process, chat.sessionId)
     // One on a login no saved account names (another home or store, a key) writes none of theirs back.
     if (chat.key === undefined) {
       this.processes.delete(process)
     } else if (this.processes.has(process)) {
       this.processes.set(process, chat.key)
+    }
+    if (earlier && earlier !== process) {
+      this.ended(earlier)
     }
     const { prepared } = chat
     if (prepared?.failure !== undefined) {
