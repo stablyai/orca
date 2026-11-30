@@ -53,6 +53,22 @@ async function clipboardImageSaveArgs(
   return { ok: true, args: { runtimeEnvironmentId: environmentId, agentSessionAttachment } }
 }
 
+/** Save the paste event's picture, not a clipboard that may have changed since. */
+async function clipboardEventImageArgs(eventImage: Blob | undefined) {
+  if (!eventImage) {
+    return {}
+  }
+  if (isWebClientLocation()) {
+    return { eventImage }
+  }
+  // Electron IPC cannot clone a Blob, and main decodes only PNG and JPEG; other types re-read the clipboard.
+  if (eventImage.type !== 'image/png' && eventImage.type !== 'image/jpeg') {
+    return {}
+  }
+  assertClipboardImageByteLengthWithinLimit(eventImage.size)
+  return { eventImageBytes: new Uint8Array(await eventImage.arrayBuffer()) }
+}
+
 /** `serverTooOld`: the chat's paired server keeps no attachments, so it could never take one. */
 export type NativeChatClipboardImageFailureCause = 'serverTooOld' | 'failed'
 
@@ -83,18 +99,9 @@ export async function saveNativeChatClipboardImage(
       return { status: 'failed' }
     }
     report.ready?.()
-    const eventImage = report.eventImage
-    if (eventImage) {
-      assertClipboardImageByteLengthWithinLimit(eventImage.size)
-    }
-    const eventImageArgs = eventImage
-      ? isWebClientLocation()
-        ? { eventImage }
-        : { eventImageBytes: new Uint8Array(await eventImage.arrayBuffer()) }
-      : {}
     const tempPath = await window.api.ui.saveClipboardImageAsTempFile({
       ...target.args,
-      ...eventImageArgs
+      ...(await clipboardEventImageArgs(report.eventImage))
     })
     return tempPath ? { status: 'saved', tempPath } : { status: 'empty' }
   } catch (error) {

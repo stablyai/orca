@@ -1,3 +1,4 @@
+import { open } from 'node:fs/promises'
 import { nativeImage, type NativeImage } from 'electron'
 import type { ClipboardFormatReader } from './clipboard-formats'
 import {
@@ -5,6 +6,10 @@ import {
   assertClipboardImageDimensionsWithinLimit
 } from '../../../shared/clipboard/clipboard-image'
 import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
+import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
+import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
+import { readClipboardImageSource } from './clipboard-image-source'
+import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
 
 function decodeClipboardImageBuffer(buffer: Buffer): NativeImage {
   assertClipboardImageByteLengthWithinLimit(buffer.length)
@@ -19,7 +24,8 @@ function decodeClipboardImageBuffer(buffer: Buffer): NativeImage {
   return image
 }
 
-export function decodeClipboardImageBytes(bytes?: Uint8Array): NativeImage | null {
+/** A paste event's image arrives as untrusted IPC data; only bounded PNG/JPEG reaches the decoder. */
+export async function capturedClipboardImagePng(bytes: unknown): Promise<Buffer | null> {
   if (bytes === undefined) {
     return null
   }
@@ -27,11 +33,18 @@ export function decodeClipboardImageBytes(bytes?: Uint8Array): NativeImage | nul
     throw new Error('Clipboard image must be binary data')
   }
   assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
-  const image = decodeClipboardImageBuffer(Buffer.from(bytes))
-  if (image.isEmpty()) {
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const mimeType = detectImageFileSignature(buffer)?.mimeType
+  // nativeImage decodes only PNG and JPEG; unreadable dimensions could not be bounded before decoding.
+  const decodable =
+    (mimeType === 'image/png' || mimeType === 'image/jpeg') &&
+    readRasterImageDimensions(buffer) !== null
+  const image = decodable ? decodeClipboardImageBuffer(buffer) : null
+  if (!image || image.isEmpty()) {
     throw new Error('Clipboard image could not be decoded')
   }
-  return image
+  // A decoded PNG within both caps is already publishable; re-encoding costs an image-sized pass on main.
+  return mimeType === 'image/png' ? buffer : encodeClipboardNativeImagePng(image)
 }
 
 export async function readClipboardNativeImage(
@@ -58,4 +71,22 @@ export async function readClipboardNativeImage(
     }
   }
   return nativeImage.createEmpty()
+}
+
+/** The clipboard's picture as PNG, or null when it holds none. */
+export async function readClipboardImagePng(reader: ClipboardFormatReader): Promise<Buffer | null> {
+  const source = await readClipboardImageSource(reader)
+  if (!source) {
+    return null
+  }
+  const image = await readClipboardNativeImage(reader)
+  if (!image.isEmpty()) {
+    return encodeClipboardNativeImagePng(image)
+  }
+  return source.windowsFileFormats
+    ? readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
+        createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
+        openFile: (filePath) => open(filePath, 'r')
+      })
+    : null
 }
