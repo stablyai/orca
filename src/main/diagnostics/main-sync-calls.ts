@@ -1,6 +1,11 @@
 // The synchronous disk call that ran longest into the stall probe's next gap, so a long gap can name it.
 // Scalars hold references to existing strings: recording allocates nothing.
+import { clearMainBlockingCall, publishMainBlockingCall } from './main-blocking-call-slot'
+
+const TIME_ORIGIN = performance.timeOrigin
 let recording = false
+/** Only the outermost call is published: it is the one the watchdog's stall started in. */
+let depth = 0
 let longestSource = ''
 let longestLabel = ''
 let longestStartedAt = 0
@@ -22,12 +27,20 @@ export function recordSyncCallsOnThisThread(enabled: boolean): void {
   recording = enabled
 }
 
-/** Returns the start time for exitSyncCall; -1 when not recording. */
-export function enterSyncCall(): number {
-  return recording ? performance.now() : -1
+/** Returns the start time for exitSyncCall; -1 when not recording. Always pair with exitSyncCall. */
+export function enterSyncCall(source: string, label: string): number {
+  const now = performance.now()
+  if (depth++ === 0) {
+    // Wall clock from one monotonic read: the watchdog thread has its own performance origin.
+    publishMainBlockingCall(source, label, TIME_ORIGIN + now)
+  }
+  return recording ? now : -1
 }
 
 export function exitSyncCall(startedAt: number, source: string, label: string): void {
+  if (--depth === 0) {
+    clearMainBlockingCall()
+  }
   if (startedAt >= 0) {
     recordSyncCall(source, label, startedAt, performance.now())
   }
@@ -69,7 +82,20 @@ export function resetSyncCalls(nextTickDueAtMs = 0): void {
   countFrom = nextTickDueAtMs
 }
 
+/** Paths keep their last two segments, statements lose their literals: both may leave the machine. */
+export function describeSyncCall(source: string, label: string, maxChars: number): string {
+  const text = isPathSource(source)
+    ? label.split(/[\\/]/).filter(Boolean).slice(-2).join('/')
+    : label.replace(/'(?:[^']|'')*'/g, "'?'")
+  return `${source}: ${text.slice(0, maxChars)}`
+}
+
+function isPathSource(source: string): boolean {
+  return source === 'fsync' || source.startsWith('fs.')
+}
+
 export function resetSyncCallsForTests(): void {
+  depth = 0
   resetSyncCalls()
   recording = false
 }

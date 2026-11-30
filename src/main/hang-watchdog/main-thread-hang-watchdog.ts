@@ -8,6 +8,8 @@ import { resolveHangWatchdogWorkerPath } from './hang-watchdog-worker-path'
 import { getTraceFilePath, resolveObservabilityConsent } from '../observability'
 import { nativeHangCaptureDirectory } from './native-hang-capture-store'
 import { recordRecoveredMainThreadStall } from './recovered-stall-trace'
+import { ensureMainBlockingCallSlot } from '../diagnostics/main-blocking-call-slot'
+import { annotateMainThreadSyncFs } from '../diagnostics/main-sync-fs-annotation'
 import {
   HANG_WATCHDOG_CHECK_INTERVAL_MS,
   HANG_WATCHDOG_HEARTBEAT_INTERVAL_MS,
@@ -65,6 +67,9 @@ export function installMainThreadHangWatchdog(options: {
       HANG_WATCHDOG_CHECK_INTERVAL_MS
     )
   }
+  // Before the spawn: the worker inherits the slot, and sync fs calls start naming themselves in it.
+  ensureMainBlockingCallSlot()
+  annotateMainThreadSyncFs()
   let worker: Worker
   try {
     worker = spawnWorkerThread(workerPath, {

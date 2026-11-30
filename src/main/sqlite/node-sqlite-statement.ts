@@ -45,7 +45,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   all(...parameters: SqliteBindings): SqliteRow[] {
-    const call = enterSyncCall()
+    const call = enterSyncCall(this.database, this.sql)
     let rows: SqliteRow[]
     try {
       rows = this.execution(parameters).all(...parameters)
@@ -61,7 +61,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   get(...parameters: SqliteBindings): SqliteRow | undefined {
-    const call = enterSyncCall()
+    const call = enterSyncCall(this.database, this.sql)
     let row: SqliteRow | undefined
     try {
       row = this.execution(parameters).get(...parameters)
@@ -72,7 +72,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   run(...parameters: SqliteBindings): StatementResultingChanges {
-    const call = enterSyncCall()
+    const call = enterSyncCall(this.database, this.sql)
     try {
       return this.integers.result(this.execution(parameters).run(...parameters))
     } finally {
