@@ -44,7 +44,11 @@ import {
 } from './MobileBotCardFrame'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNewBotAgentChoices } from '../../../../bots/MobileNewBotPickers'
-import { readOfferAgentChoices, type NewBotAgentChoices } from '../../../../bots/new-bot-host-reads'
+import {
+  forgetOfferAgentChoices,
+  readOfferAgentChoices,
+  type NewBotAgentChoices
+} from '../../../../bots/new-bot-host-reads'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
 import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
@@ -253,6 +257,9 @@ export function MobileBotCreateOfferCard({
       onToggle={() => {
         setOpen(!open)
         if (runs?.create === 'unavailable') {
+          if (client && choices?.unavailable?.[runs.agent] === 'check-failed') {
+            forgetOfferAgentChoices(client)
+          }
           setAskedAgain(askedAgain + 1)
         }
       }}

@@ -46,8 +46,7 @@ function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswe
         }),
         () => null
       ),
-    // A failed read, or one where the host couldn't check an agent in time, is asked again.
-    (answer) => answer !== null && !Object.values(answer.unavailable).includes('check-failed')
+    (answer) => answer !== null
   )
 }
 
@@ -112,8 +111,15 @@ export function useBotOfferAgentCheck(
       live = false
     }
   }, [hostId, key, asked])
-  const recheck = (): void => setAsked((count) => count + 1)
-  return { check: availability(agent, key, answer), recheck }
+  const check = availability(agent, key, answer)
+  const recheck = (): void => {
+    // The computer couldn't check this agent in time: its kept answer says nothing new.
+    if (check.kind === 'unavailable' && check.reason === 'check-failed') {
+      reads.delete(key)
+    }
+    setAsked((count) => count + 1)
+  }
+  return { check, recheck }
 }
 
 function availability(

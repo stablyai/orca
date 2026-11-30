@@ -102,7 +102,7 @@ export function useBotAgentSetup(
   const followed = choices.includes(own.agent) ? own : { agent: fallback ?? own.agent }
   // Until the owner picks, `initialAgent` on this computer: kept, or swapped for its own as it lacks it.
   const initial =
-    ownPick || !initialAgent || choices.length === 0
+    ownPick || !initialAgent || !runnable || choices.length === 0
       ? null
       : initialHere
         ? ('kept' as const)

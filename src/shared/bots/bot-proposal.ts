@@ -218,10 +218,8 @@ export function botCreateOfferText(offer: BotCreateOffer, botName: string): stri
   return `${botName} suggests a new bot, ${name}: ${purpose}${takes}${runs} Create it from New bot in Orca.`
 }
 
-// A card that names its agent goes under its own key: a build before it reads only `botCreateOffer`,
-// drops the agent and would make the bot on its proposer's, so it shows the line instead.
-const BOT_CREATE_OFFER_KEYS = ['botCreateOffer', 'botCreateOfferWithAgent'] as const
-
+/** A card that names its agent goes under its own key: a build before it reads only `botCreateOffer`,
+ *  drops the agent and would make the bot on its proposer's, so it shows the line instead. */
 export function botCreateOfferBody(
   offer: BotCreateOffer,
   botName: string
@@ -237,14 +235,13 @@ export function botCreateOfferBody(
 
 /** The offer on a journal item, or null when it carries none or one this build can't read. */
 export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | null {
-  const keyed: { botCreateOffer?: unknown; botCreateOfferWithAgent?: unknown } = body
-  for (const key of BOT_CREATE_OFFER_KEYS) {
-    if (key in body) {
-      const parsed = BotCreateOfferSchema.safeParse(keyed[key])
-      return parsed.success ? parsed.data : null
-    }
-  }
-  return null
+  const offer =
+    'botCreateOffer' in body
+      ? BotCreateOfferSchema.safeParse(body.botCreateOffer)
+      : 'botCreateOfferWithAgent' in body
+        ? BotCreateOfferSchema.safeParse(body.botCreateOfferWithAgent)
+        : null
+  return offer?.success ? offer.data : null
 }
 
 /** Where the card stands: accepted (by its id, on the proposing bot's record, so a rename or an edited

@@ -73,10 +73,13 @@ export function readOfferAgentChoices(client: RpcClient): Promise<NewBotAgentCho
     offerChoiceReads,
     client,
     () => readNewBotAgentChoices(client),
-    // A failed read, or one where the host couldn't check an agent in time, is asked again.
-    (choices) =>
-      !choices.failed && !Object.values(choices.unavailable ?? {}).includes('check-failed')
+    (choices) => !choices.failed
   )
+}
+
+/** Drops the kept answer, for a card whose agent the computer couldn't check in time. */
+export function forgetOfferAgentChoices(client: RpcClient): void {
+  offerChoiceReads.delete(client)
 }
 
 export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {
