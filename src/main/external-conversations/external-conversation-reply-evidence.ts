@@ -22,6 +22,7 @@ import {
 import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
+import type { ConnectorRetryCause } from './external-conversation-reply-retry'
 
 // What the journal proves about reply outbox rows (Phase 1): which cut a row is in, what its claim's
 // continuation became, and the verdict a turn carries, derived ones included.
@@ -155,6 +156,8 @@ export async function readReplyEvidence(
     turnOpenedBy,
     cutOpener,
     claimVerdict,
+    /** A cut's turn row, by its provider turn id or its item id. */
+    turnRowOf,
     // Only turns that could have answered a row still unfilled.
     turns: () => {
       const placed = rows.map((row) => messageOf(row)?.sequence ?? 0).filter((at) => at > 0)
@@ -223,14 +226,32 @@ const names = (stamps: readonly AgentJournalConnectorDelivery[]) => (row: Unfill
       (stamp.deliveryId === row.deliveryId || stamp.carried?.includes(row.deliveryId) === true)
   )
 
+/** Whether a retry is owed for what would end this row (it then stays owed); absent: none is. */
+export type RowRetry = (row: Unfilled, cause: ConnectorRetryCause) => boolean
+
+type View = Awaited<ReturnType<typeof readReplyEvidence>>
+
+// When a cut's turn ended, which starts its retry's clock; its row's own placement otherwise.
+const cutSince = (view: View, row: Unfilled, cutTurnId: string): number => {
+  const turn = view.turnRowOf(cutTurnId)
+  return (
+    (turn && readAgentJournalTurn(turn.body)?.completedAt) ??
+    turn?.observedAt ??
+    view.messageOf(row)?.observedAt ??
+    0
+  )
+}
+
 /** Each row by the journal's own evidence; nothing by position (Phase 1 §1.8). cut / unresolved:
  *  the stamps of cut turns and of turns with no verdict yet; settled: this start's continuations
  *  of restart cuts settled. null leaves the row owed. */
 export function rowVerdict(
   row: Unfilled,
   facts: {
-    view: Awaited<ReturnType<typeof readReplyEvidence>>
+    view: View
     cut: readonly AgentJournalConnectorDelivery[]
+    /** The turn that cut a row the cut stamps name. */
+    cutTurnOf?: (row: Unfilled) => string | undefined
     unresolved: readonly AgentJournalConnectorDelivery[]
     settled: boolean
     /** Usage-limit cuts whose scheduler will send no continue (disposition ended). */
@@ -240,12 +261,26 @@ export function rowVerdict(
     /** When this host process started: a send accepted before it was cut off by a restart. */
     startedAt: number
     rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure }
+    /** A failed turn's reason, as its own fill would carry it. */
+    turnFailureOf?: (turn: AgentJournalRenderItem) => ConnectorFailure | undefined
+    retry?: RowRetry
   }
 ): ReplyRecoveryVerdict | null {
   const { view, cut, unresolved, settled, endedCuts, idle, lastEnded, startedAt, rejectionOf } =
     facts
+  // A restart cut no continuation answered: owed while a retry is.
+  const cutEnds = (cutTurnId: string | undefined, verdict: ReplyRecoveryVerdict) =>
+    cutTurnId !== undefined &&
+    facts.retry?.(row, { kind: 'cut', cutTurnId, since: cutSince(view, row, cutTurnId) })
+      ? null
+      : verdict
   if (row.claimMessageId !== undefined) {
-    return settled ? view.claimVerdict(row.claimMessageId) : null
+    const claim = row.claimMessageId
+    const verdict = settled ? view.claimVerdict(claim) : null
+    // A continuation cut again or refused is continued again; one that may have run is not.
+    return verdict && row.cut?.kind === 'restart' && verdict.failure?.category !== 'unconfirmed'
+      ? cutEnds(view.turnOpenedBy(claim)?.row.itemId ?? claim, verdict)
+      : verdict
   }
   if (row.cut?.kind === 'usage_limit') {
     // Its scheduler's to close: once no continue will come, it fails with the limit it hit.
@@ -254,10 +289,10 @@ export function rowVerdict(
       : null
   }
   if (row.cut) {
-    return settled ? { outcome: 'interrupted' } : null
+    return settled ? cutEnds(row.cut.turnId, { outcome: 'interrupted' }) : null
   }
   if (names(cut)(row)) {
-    return settled ? { outcome: 'interrupted' } : null
+    return settled ? cutEnds(facts.cutTurnOf?.(row), { outcome: 'interrupted' }) : null
   }
   if (names(unresolved)(row)) {
     return null
@@ -265,7 +300,9 @@ export function rowVerdict(
   const submission = view.submissionOf(row)
   if (submission && !submission.answeredInTurn) {
     if (submission.dispatchState === 'rejected') {
-      return { outcome: 'failed', ...rejectionOf(submission) }
+      return facts.retry?.(row, { kind: 'rejected', submission })
+        ? null
+        : { outcome: 'failed', ...rejectionOf(submission) }
     }
     if (
       submission.dispatchState === 'unknown' &&
@@ -275,15 +312,49 @@ export function rowVerdict(
       return { outcome: 'interrupted' }
     }
   }
+  const queued = submission?.handoverRecorded === true && submission.handedOverAt === undefined
+  // Handed into a running turn (Claude records no steer): the turn its message joined answers it,
+  // however long ago that turn ended and whatever restarted since.
+  const joined = queued ? undefined : joinedTurnVerdict(view, row, facts.turnFailureOf)
+  if (joined !== undefined) {
+    return joined && 'cut' in joined
+      ? settled
+        ? cutEnds(joined.cut, { outcome: 'interrupted' })
+        : null
+      : joined
+  }
   // Delivered, no turn proves it took it, and a turn after it ended with the chat idle. Accepted
   // before a restart: the machine lost track of it. Accepted in this process: a send handed into
-  // a running turn (Claude records no steer), answered together with it. Still queued: owed.
+  // a running turn, answered together with it. Still queued: owed.
   const at = view.messageOf(row)?.sequence ?? 0
-  const queued = submission?.handoverRecorded === true && submission.handedOverAt === undefined
   if (queued || !(settled && idle && at > 0 && at < lastEnded)) {
     return null
   }
   return (submission?.submittedAt ?? 0) < startedAt
     ? { outcome: 'interrupted', failure: UNCONFIRMED }
     : { outcome: 'unattributed' }
+}
+
+/** The verdict of the turn a steered message was placed in (its turn scope names that turn), or
+ *  undefined when it names none or that turn has no verdict yet. `cut`: a restart cut that turn. */
+function joinedTurnVerdict(
+  view: View,
+  row: Unfilled,
+  turnFailureOf: ((turn: AgentJournalRenderItem) => ConnectorFailure | undefined) | undefined
+): ReplyRecoveryVerdict | { cut: string } | undefined {
+  const scope = view.messageOf(row)?.turnScope
+  const turn = scope?.kind === 'turn' ? view.turnRowOf(scope.turnItemId) : undefined
+  if (!turn || turn.itemId !== (scope?.kind === 'turn' ? scope.turnItemId : undefined)) {
+    return undefined
+  }
+  const outcome = readAgentJournalTurnOutcome(readAgentJournalTurn(turn.body))
+  if (outcome === 'success') {
+    return { outcome: 'unattributed' }
+  }
+  if (outcome === 'failure') {
+    const failure = turnFailureOf?.(turn)
+    return { outcome: 'failed', ...(failure ? { failure } : {}) }
+  }
+  const verdict = turnVerdictOf(turn)
+  return verdict === 'interruption' || verdict === 'unconfirmed' ? { cut: turn.itemId } : undefined
 }

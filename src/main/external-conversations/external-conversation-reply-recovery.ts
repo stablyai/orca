@@ -18,6 +18,8 @@ import type {
 } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import { fillRecoveredTurn } from './external-conversation-reply-turn-fill'
+import { structuredAgentSessionTurnFailure } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import { ConnectorReplyRetries, type ConnectorRetryDeps } from './external-conversation-reply-retries'
 import {
   claimCut,
   expectOf,
@@ -56,6 +58,7 @@ export class ConnectorReplyRecovery {
   // Until this start's own continuations of restart cuts settled, a cut may still be claimed.
   private continuationsSettled: boolean
   private readonly startedAt = Date.now()
+  private readonly retries: ConnectorReplyRetries | null
 
   constructor(
     private readonly deps: {
@@ -74,8 +77,17 @@ export class ConnectorReplyRecovery {
       usageLimitDisposition?: (sessionId: string, turnItemId: string) => Promise<string | undefined>
       /** Settles once this start continued what the last run cut, or left it to a person. */
       continuationsSettled?: Promise<unknown>
+      /** Bounded automatic retries of transient ends; none: every end is final at once. */
+      retry?: ConnectorRetryDeps
     }
   ) {
+    this.retries = deps.retry
+      ? new ConnectorReplyRetries(
+          deps.retry,
+          (sessionId, cut) => this.claimFor(sessionId, cut),
+          (sessionId) => this.later(sessionId)
+        )
+      : null
     this.continuationsSettled = deps.continuationsSettled === undefined
     void deps.continuationsSettled?.then(
       () => this.settleCuts(),
@@ -117,6 +129,7 @@ export class ConnectorReplyRecovery {
     this.timers.forEach((timer) => clearTimeout(timer))
     this.timers.clear()
     this.paused.clear()
+    this.retries?.dispose()
   }
 
   /** A request was admitted to this chat: its journal is watched from now on, subscribed before the
@@ -183,9 +196,17 @@ export class ConnectorReplyRecovery {
     // a cut turn claims: owed to a continuation until this start's own continuations settled.
     const unresolved: AgentJournalConnectorDelivery[] = []
     const cut: AgentJournalConnectorDelivery[] = []
+    const cutTurns = new Map<string, string>()
     for (const turn of turns) {
       const verdict = await fillRecoveredTurn(chat, sessionId, snapshot, turn, this.deps)
       ;(verdict.kind === 'cut' ? cut : unresolved).push(...verdict.stamps)
+      if (verdict.kind === 'cut') {
+        for (const stamp of verdict.stamps) {
+          for (const deliveryId of [stamp.deliveryId, ...(stamp.carried ?? [])]) {
+            cutTurns.set(`${stamp.account}\0${deliveryId}`, turn.itemId)
+          }
+        }
+      }
     }
     const idle = !turns.some((turn) => readAgentJournalTurn(turn.body)?.state === 'running')
     const lastEnded = Math.max(
@@ -205,10 +226,18 @@ export class ConnectorReplyRecovery {
         endedCuts.add(turnItemId)
       }
     }
+    const retries = this.retries?.pass(sessionId, snapshot)
     const evidence = (row: Unfilled) =>
       rowVerdict(row, {
         view,
         cut,
+        cutTurnOf: (owed) => cutTurns.get(`${owed.account}\0${owed.deliveryId}`),
+        turnFailureOf: (turn) =>
+          connectorFailure(
+            structuredAgentSessionTurnFailure(snapshot.items, turn.itemId),
+            this.deps.agentOf(sessionId)
+          ),
+        ...(retries ? { retry: retries.retry } : {}),
         unresolved,
         settled,
         endedCuts,
@@ -231,6 +260,8 @@ export class ConnectorReplyRecovery {
         ...(verdict.failure ? { failure: verdict.failure } : {})
       }))
     )
+    // Only rows the fills above left owed can still be retried; the sends' own turns fill them.
+    await retries?.run()
     const owed = (await journal.read(sessionId)).filter((row) => !row.fill)
     if (owed.length > 0) {
       this.watch(chat, sessionId)
