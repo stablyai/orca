@@ -202,6 +202,11 @@ export class AgyAccountSelection {
     if (earlier && earlier !== process) {
       this.ended(earlier)
     }
+    // Nothing left to prove gone: no list round for it.
+    if (this.recheck && ![...this.unproven.values()].some((held) => this.relayed.has(held))) {
+      clearTimeout(this.recheck)
+      this.recheck = null
+    }
     if (this.lostBeforeSpawned.delete(process) && this.processes.has(process)) {
       this.holdUnproven(chat.sessionId, process)
     }

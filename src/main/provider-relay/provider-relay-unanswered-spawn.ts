@@ -38,15 +38,16 @@ export async function settleUnansweredSpawn(
   channel: ProviderRelayChannel | null,
   chatKey: string
 ): Promise<void> {
-  const until = unresolved.get(chatKey)
-  if (until === undefined) {
-    return
+  // Every launch reclaims the expired ones, so at most the last two minutes' failures are held.
+  const now = Date.now()
+  for (const [chat, until] of unresolved) {
+    if (now >= until) {
+      unresolved.delete(chat)
+    }
   }
-  if (Date.now() >= until) {
-    unresolved.delete(chatKey)
-    return
+  if (unresolved.has(chatKey)) {
+    await settle(channel, chatKey)
   }
-  await settle(channel, chatKey)
 }
 
 /** A spawn whose reply is lost is settled from the daemon's list before anything else starts. */

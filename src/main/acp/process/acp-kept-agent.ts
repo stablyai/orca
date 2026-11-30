@@ -207,22 +207,23 @@ export function restorableAcpSession(
   )
 }
 
-/** Where agy reads its sign-in from: Orca's saved key, project and location, and the shell's. */
-const AGY_SIGN_IN_ENV = /^(GEMINI_|GOOGLE_|CLOUDSDK_)/
+/** Where agy reads its sign-in from: Orca's saved key, project and location, the shell's, and a
+ *  gateway or ADC sign-in on agy's own home. */
+const AGY_SIGN_IN_ENV = /^(GEMINI_|GOOGLE_|CLOUDSDK_|AGY_LLM_GATEWAY_|AGY_ADC_AUTH$|AGY_ACCOUNT$)/
 
 /** A short digest of the sign-in a launch hands agy (its setting and the variables carrying the
  *  key and project); it says nothing of the key itself. */
 function acpLaunchAuthDigest(
-  launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth' | 'env' | 'envToDelete'>
+  launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth' | 'env' | 'envToDelete' | 'spec'>
 ): string | undefined {
-  if (!launch.antigravityChatAuth) {
+  if (launch.spec.agent !== 'antigravity') {
     return undefined
   }
   const signIn = Object.entries(launch.env)
     .filter(([key]) => AGY_SIGN_IN_ENV.test(key) && !launch.envToDelete.includes(key))
     .sort(([a], [b]) => (a < b ? -1 : 1))
   return createHash('sha256')
-    .update(JSON.stringify([launch.antigravityChatAuth, signIn]))
+    .update(JSON.stringify([launch.antigravityChatAuth ?? null, signIn]))
     .digest('hex')
     .slice(0, 12)
 }

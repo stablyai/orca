@@ -1,16 +1,19 @@
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
+import { listProviderRelayInstance } from './provider-relay-launch-inventory'
 import { providerRelayRoute } from './provider-relay-route'
 
 type ListedRelay = { channel: ProviderRelayChannel; info: ProviderRelayInfo }
 
-/** Every relay every daemon lists: empty where nothing can be kept (no relay route), null when a
- *  daemon didn't answer or this app holds no daemon of its own (an earlier one it never reached
- *  may still run agents). */
+/** Every relay every daemon lists: empty where nothing can be kept (Windows), null when a daemon
+ *  didn't answer or this app holds no daemon of its own (an earlier one it never reached may still
+ *  run agents). */
 async function listEveryProviderRelay(): Promise<ListedRelay[] | null> {
   const route = providerRelayRoute()
   if (!route) {
-    return []
+    // Why: `orca serve` installs no route but shares the desktop app's data, whose daemon may
+    // still run kept agents; only Windows keeps none.
+    return process.platform === 'win32' ? [] : null
   }
   const [current, clients] = await Promise.all([
     route.current().catch(() => null),
@@ -27,10 +30,9 @@ async function listEveryProviderRelay(): Promise<ListedRelay[] | null> {
         return identity === null ? null : []
       }
       const channel = providerRelayChannel(client)
-      return channel.list().then(
-        (listed) => listed.relays.map((info) => ({ channel, info })),
-        () => null
-      )
+      // Shares the launch inventory's listing (one in flight, or one under 2 s old) and only reads.
+      const listed = await listProviderRelayInstance(client, identity.launchNonce, false, true)
+      return listed && [...listed.values()].map((info) => ({ channel, info }))
     })
   )
   return lists.some((listed) => listed === null) ? null : lists.flatMap((listed) => listed ?? [])

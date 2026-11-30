@@ -1,0 +1,99 @@
+// Guards PR #52840: the daemon inventories that kept agy chats ask for stay a fixed number per
+// period, however many chats, holds or launches there are.
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
+
+const runningChats = vi.fn(async (): Promise<ReadonlySet<string> | null> => new Set())
+vi.mock('../provider-relay/provider-relay-running-chats', () => ({
+  providerRelayRunningChats: () => runningChats()
+}))
+
+const { AgyAccountSelection } = await import('./agy-account-selection')
+const { acpPrivateTempConnect } = await import('../acp/launch/acp-private-temp')
+
+const MINUTE = 60_000
+
+function lostAgy() {
+  const exits: ((exit?: { outcomeLost?: true }) => void)[] = []
+  return {
+    onExit: (listener: (exit?: { outcomeLost?: true }) => void) => void exits.push(listener),
+    lose: () => exits.forEach((exit) => exit({ outcomeLost: true }))
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  runningChats.mockReset()
+})
+
+describe('unproven agy exits', () => {
+  it.each([10, 100])(
+    'ask the daemons once per recheck for %i held chats, and never once none is held',
+    async (chats) => {
+      vi.useFakeTimers()
+      const selection = new AgyAccountSelection()
+      selection.note({ selectedAccountId: 'a', accounts: [{ id: 'a', email: null }] })
+      const ids = Array.from({ length: chats }, (_, index) => `chat-${index}`)
+      // Every held chat still runs, so every hold stays.
+      runningChats.mockImplementation(async () => new Set(ids))
+      for (const sessionId of ids) {
+        const agy = lostAgy()
+        selection.started(agy)
+        selection.spawned(agy, { sessionId, key: 'a', relayed: true })
+        agy.lose()
+      }
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      expect(runningChats).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      expect(runningChats).toHaveBeenCalledTimes(2)
+      // Each chat's next agy ends its hold; the last one stops the rechecks.
+      for (const sessionId of ids) {
+        const next = lostAgy()
+        selection.started(next)
+        selection.spawned(next, { sessionId, key: 'a', relayed: true })
+      }
+      await vi.advanceTimersByTimeAsync(20 * MINUTE)
+      expect(runningChats).toHaveBeenCalledTimes(2)
+    }
+  )
+})
+
+describe('chat temp folder sweeps', () => {
+  it.each([10, 100])(
+    'ask the daemons once per 5 minutes across %i launches while an earlier agent runs',
+    async (launches) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const data = await mkdtemp(join(tmpdir(), 'agy-sweep-'))
+      const dataRoot = join(data, 'acp-temp', 'antigravity')
+      // An earlier run's agent the daemons still list keeps a sweep from finishing.
+      await mkdir(join(dataRoot, nativeChatScratchFolderName('kept-chat').slice(0, 16)), {
+        recursive: true
+      })
+      runningChats.mockImplementation(async () => new Set(['kept-chat']))
+      const launch = (sessionId: string) =>
+        acpPrivateTempConnect(
+          { spec: { agent: 'antigravity' }, dataDirectory: data, connect: () => ({ onExit() {} }) },
+          () => {},
+          sessionId
+        )
+      // Only the root holding chat folders asks; a short-path root of its own holds none.
+      const first = await launch(`launch-${launches}-0`)
+      await vi.waitFor(() => expect(runningChats).toHaveBeenCalledTimes(1))
+      for (let index = 1; index < launches; index++) {
+        await launch(`launch-${launches}-${index}`)
+      }
+      expect(runningChats).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(Date.now() + 5 * MINUTE + 1)
+      await launch(`launch-${launches}-late`)
+      await vi.waitFor(() => expect(runningChats).toHaveBeenCalledTimes(2))
+      await rm(data, { recursive: true, force: true })
+      const root = dirname(first.env.TMPDIR)
+      if (!root.startsWith(data)) {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
+})
