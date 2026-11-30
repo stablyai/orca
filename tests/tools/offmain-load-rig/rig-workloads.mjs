@@ -244,18 +244,22 @@ export async function typeIntoFocused(page, { ptyId, durationMs, gapMs = 100 }) 
 export async function timeTerminalCreates(page, { count, offset }) {
   const worktrees = (await rigWorktrees(page)).slice(offset, offset + count)
   return page.evaluate(
-    async (ids) => {
+    async ({ ids, shell }) => {
       const calls = []
       for (const id of ids) {
         const started = performance.now()
         const response = await window.api.runtime.call({
           method: 'terminal.create',
-          params: { worktree: `id:${id}`, clientMutationId: crypto.randomUUID() }
+          params: {
+            worktree: `id:${id}`,
+            clientMutationId: crypto.randomUUID(),
+            ...(shell ? { shell } : {})
+          }
         })
         calls.push({ ms: performance.now() - started, ok: Boolean(response.ok) })
       }
       return calls
     },
-    worktrees.map((worktree) => worktree.id)
+    { ids: worktrees.map((worktree) => worktree.id), shell: windowsShell }
   )
 }
