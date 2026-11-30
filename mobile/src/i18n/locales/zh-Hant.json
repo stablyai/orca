@@ -560,9 +560,6 @@
     "queuedMessages": {
       "deleteAll": "全部刪除",
       "editMessage": "編輯訊息",
-      "showLess": "收合",
-      "moreCount_one": "還有 {{count}} 則",
-      "moreCount_other": "還有 {{count}} 則",
       "deleteMessage": "刪除訊息",
       "queuedCount_one": "{{count}} 則排隊中的訊息",
       "queuedCount_other": "{{count}} 則排隊中的訊息",
@@ -570,7 +567,9 @@
       "pausedState": "已暫停",
       "queuedState": "已排隊",
       "resume": "繼續",
-      "resumeSending": "繼續傳送排隊的訊息"
+      "resumeSending": "繼續傳送排隊的訊息",
+      "foldedNextFrom": "{{summary}}，下一則來自 {{sender}}：{{message}}",
+      "foldedNext": "{{summary}}，下一則：{{message}}"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",
@@ -3579,11 +3578,9 @@
       "images_other": "{{count}} 張圖片",
       "moreActions": "更多操作",
       "you": "你",
-      "send": "傳送",
       "sendAgainHint": "再次傳送此訊息",
-      "sendHint": "傳送此訊息",
-      "steer": "引導",
-      "steerHint": "提交且不中斷模型"
+      "steerHint": "提交且不中斷模型",
+      "sendNow": "立即傳送"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "無法將命令儲存在排隊中的訊息內。",

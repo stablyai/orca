@@ -64,6 +64,8 @@ export type BrowserGuestDiscardApi = {
 export type BrowserGuestIdleDiscardToken = {
   rendererId: number
   generation: number
+  /** Which request of this visibility episode; a late acknowledgment must not settle a newer one. */
+  attempt?: number
 }
 export type BrowserGuestVisibilityReport = {
   browserPageId: string
