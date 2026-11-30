@@ -38,7 +38,10 @@ import {
   interruptedCodexItemBody,
   withItemLifecycle
 } from '../items/codex-unfinished-item-body'
-import { endedJournalReasoning } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
+import {
+  endedJournalReasoning,
+  type JournalReasoningLifecycle
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { codexFileChangeApprovalDetail } from '../prompts/codex-file-change-approval-detail'
 
