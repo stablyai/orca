@@ -31620,6 +31620,12 @@
     "accessContextExpires": "Access request · {{source}} · Expires in {{left}}",
     "toDo": "To do"
   },
+  "orchestration": {
+    "progressNote": {
+      "earlierSuffix": "(earlier note)",
+      "fromSuffix": "(note from {{clock}})"
+    }
+  },
   "statusBar": {
     "attention": {
       "agents": "Agents",
