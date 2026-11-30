@@ -61,13 +61,43 @@ function stripOptionalOwnerFromItems(items: unknown): boolean {
   return changed
 }
 
-/** Only runs on already-oversize remote RPC replies (>4 MiB): drops display-only itemOwner/owner before staging or refusing. */
-function trimOptionalItemOwnerFromOversizeReply(response: string): string | null {
-  if (
-    !response.includes('"itemOwner":{') &&
-    !(response.includes('"kind":"bot-item-note"') && response.includes('"owner":{'))
-  ) {
+const MAX_BYTES_PER_OWNER_FIELD = 1024
+
+function countMarkerOccurrences(text: string, marker: string, maxNeeded: number): number {
+  let count = 0
+  let pos = 0
+  while (count < maxNeeded) {
+    const idx = text.indexOf(marker, pos)
+    if (idx === -1) {
+      break
+    }
+    count++
+    pos = idx + marker.length
+  }
+  return count
+}
+
+/** Only runs when an oversize remote RPC reply (>4 MiB) could not be staged: drops display-only itemOwner/owner before retrying or refusing. */
+function trimOptionalItemOwnerFromOversizeReply(
+  response: string,
+  minBytesToSave: number
+): string | null {
+  const hasItemOwner = response.includes('"itemOwner":{')
+  const hasNoteOwner = response.includes('"kind":"bot-item-note"') && response.includes('"owner":{')
+  if (!hasItemOwner && !hasNoteOwner) {
     return null
+  }
+  if (minBytesToSave > 0) {
+    const minMarkersNeeded = Math.ceil(minBytesToSave / MAX_BYTES_PER_OWNER_FIELD)
+    const itemMarkers = hasItemOwner
+      ? countMarkerOccurrences(response, '"itemOwner":{', minMarkersNeeded)
+      : 0
+    const remaining = minMarkersNeeded - itemMarkers
+    const noteMarkers =
+      remaining > 0 && hasNoteOwner ? countMarkerOccurrences(response, '"owner":{', remaining) : 0
+    if (itemMarkers + noteMarkers < minMarkersNeeded) {
+      return null
+    }
   }
   let parsed: unknown
   try {
@@ -128,12 +158,24 @@ export function limitRuntimeRpcReplySize(
       reply(JSON.stringify(staged))
       return
     }
-    const trimmed = mayTrimBotItemOwners ? trimOptionalItemOwnerFromOversizeReply(response) : null
+    const trimmed = mayTrimBotItemOwners
+      ? trimOptionalItemOwnerFromOversizeReply(
+          response,
+          stageReply ? 0 : bytes - REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
+        )
+      : null
     if (trimmed && isMobileE2EETextPayloadWithinLimit(trimmed)) {
       reply(trimmed)
       return
     }
     const finalBytes = trimmed ? Buffer.byteLength(trimmed, 'utf8') : bytes
+    if (trimmed && stageReply) {
+      const stagedTrimmed = stageReply(trimmed, finalBytes)
+      if (stagedTrimmed) {
+        reply(JSON.stringify(stagedTrimmed))
+        return
+      }
+    }
     reply(
       JSON.stringify(
         buildError(

@@ -17,6 +17,10 @@ import {
   measureHistoryItem,
   submissionBytesByItemId
 } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
+import {
+  optionalRowOwnerBytes,
+  stripOptionalRowOwner
+} from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import type { RpcContext } from '../../../core'
 import { structuredCallerFor } from '../creation/structured-agent-session-gate'
 
@@ -48,28 +52,6 @@ export function projectReceiptDeviceItem(
   return { ...item, body: { ...body, resolution: { ...body.resolution, resolvedByDevice } } }
 }
 
-function stripOptionalItemOwner(item: AgentJournalRenderItem): AgentJournalRenderItem {
-  if (item.body.kind === 'bot-item-note' && item.body.owner !== undefined) {
-    const { owner: _owner, ...rest } = item.body
-    return { ...item, body: rest }
-  }
-  if (item.body.kind === 'message') {
-    const from = item.body.from
-    const hasNoticeOwner =
-      from?.orchestration?.message === 'mail-notice' && from.orchestration.itemOwner !== undefined
-    if (item.body.itemOwner === undefined && !hasNoticeOwner) {
-      return item
-    }
-    const { itemOwner: _bodyOwner, ...bodyRest } = item.body
-    if (!hasNoticeOwner || !from || from.orchestration?.message !== 'mail-notice') {
-      return { ...item, body: bodyRest }
-    }
-    const { itemOwner: _noticeOwner, ...orchRest } = from.orchestration
-    return { ...item, body: { ...bodyRest, from: { ...from, orchestration: orchRest } } }
-  }
-  return item
-}
-
 function projectItems(
   content: Pick<AgentSessionHistoryPage, 'items' | 'submissions' | 'removedItemIds'>,
   ctx: ReceiptReader,
@@ -87,14 +69,19 @@ function projectItems(
     return items
   }
   // Drop optional bot-item owner metadata before ever suppressing existing question/approval receipt labels,
-  // re-measuring only the modified rows.
+  // subtracting exact owner-field bytes without re-serializing row text.
   let strippedAny = false
   const strippedMeasured = measured.slice()
   const withoutOwners = items.map((item, index) => {
-    const stripped = stripOptionalItemOwner(item)
-    if (stripped !== item) {
-      strippedAny = true
-      strippedMeasured[index] = measureHistoryItem(stripped)
+    const ownerBytes = optionalRowOwnerBytes(item)
+    if (ownerBytes === 0) {
+      return item
+    }
+    const stripped = stripOptionalRowOwner(item)
+    strippedAny = true
+    strippedMeasured[index] = {
+      item: stripped,
+      bytes: Math.max(0, measured[index]!.bytes - ownerBytes)
     }
     return stripped
   })
