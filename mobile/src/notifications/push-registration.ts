@@ -5,7 +5,7 @@ import {
   type HostPushState,
   type HostPushSupportCompletion
 } from './push-registration/host-push-registration-state'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { startMobilePushLeaseRenewal } from './push-registration/mobile-push-lease-renewal'
 import {
   loadNotificationDeliveryPreferences,
@@ -295,11 +295,11 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
 // Provider token rollover invalidates delivery, so refresh every connected host immediately.
 export function startPushTokenSync(): () => void {
   // Opening or returning to the app resets the iOS icon badge so handled or stale counts clear.
-  if (AppState.currentState === 'active') {
+  if (Platform.OS === 'ios' && AppState.currentState === 'active') {
     clearAppIconBadge()
   }
   const appStateSub = AppState.addEventListener('change', (state) => {
-    if (state === 'active') {
+    if (Platform.OS === 'ios' && state === 'active') {
       clearAppIconBadge()
     }
   })

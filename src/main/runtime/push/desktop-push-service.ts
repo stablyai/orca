@@ -184,6 +184,7 @@ export class DesktopPushService {
     if (this.stopped) {
       return { registered: false, reason: 'gateway_unreachable' }
     }
+    const previous = this.registry.getDevice(input.deviceId)?.pushRegistration
     const result = await this.client.registerDevice(input)
     if (!result.ok) {
       return {
@@ -198,7 +199,7 @@ export class DesktopPushService {
     }
     void this.flushUnregisterOutbox()
     if (!failure) {
-      this.badgeSync.noteRegistered(result.registrationId)
+      this.badgeSync.noteRegistered(result.registrationId, input, previous)
     }
     return failure
       ? { registered: false, reason: failure }

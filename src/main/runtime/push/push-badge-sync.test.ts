@@ -1,20 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
 import { PushBadgeSync } from './push-badge-sync'
+import { mobilePushTokenDigest } from './push-token-digest'
 
 afterEach(() => {
   vi.useRealTimers()
 })
 
 describe('PushBadgeSync', () => {
-  it('sends one badge per phone token, and moves to the remaining row when the newest goes', async () => {
+  it('sends one badge per phone token and resends when a live registration is replaced', async () => {
     vi.useFakeTimers()
     const later = Date.now() + 60_000
+    const iosInput = {
+      deviceId: 'phone-tailscale',
+      platform: 'ios',
+      token: 'phone',
+      filter: { badge: true }
+    } as const
     const registration = (registrationId: string, expiresAt: number): MobilePushRegistration => ({
       registrationId,
       filter: { badge: true },
       expiresAt,
-      tokenDigest: 'phone'
+      tokenDigest: mobilePushTokenDigest(iosInput)
     })
     let devices = [
       { deviceId: 'phone-lan', pushRegistration: registration('lan', later) },
@@ -46,10 +53,18 @@ describe('PushBadgeSync', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     expect(sent).toEqual([['tailscale']])
 
+    sync.noteRegistered('tailscale', iosInput, registration('tailscale', later))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toEqual([['tailscale']])
+
+    sync.noteRegistered('tailscale', iosInput, registration('tailscale', Date.now() - 1))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toEqual([['tailscale'], ['tailscale']])
+
     devices = devices.filter((device) => device.deviceId !== 'phone-tailscale')
     sync.request()
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(sent).toEqual([['tailscale'], ['lan']])
+    expect(sent).toEqual([['tailscale'], ['tailscale'], ['lan']])
     sync.stop()
   })
 })

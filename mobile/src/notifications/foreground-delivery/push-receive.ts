@@ -7,6 +7,7 @@ import { loadHostCatalog } from '../../host-catalog/host-store'
 import { resolveHostIdForFingerprint } from '../payload-identity/push-host-fingerprint'
 import { readOrcaPushPayload, type OrcaPushPayload } from '../payload-identity/push-payload'
 import type { NotificationBehavior } from 'expo-notifications'
+import { Platform } from 'react-native'
 import { readNativeNotificationData } from '../payload-identity/native-notification-data'
 import {
   loadNotificationDeliveryPreferences,
@@ -50,7 +51,7 @@ const BADGE_ONLY_BEHAVIOR: NotificationBehavior = {
   shouldShowBanner: false,
   shouldShowList: false,
   shouldPlaySound: false,
-  shouldSetBadge: true
+  shouldSetBadge: Platform.OS !== 'ios'
 }
 
 export async function foregroundNotificationBehavior(notification: {
@@ -75,8 +76,8 @@ export async function foregroundNotificationBehavior(notification: {
     shouldShowBanner: !suppressed,
     shouldShowList: !suppressed,
     shouldPlaySound: !suppressed && preferences.sound,
-    // The gateway puts the phone's total across hosts on each push.
-    shouldSetBadge: true
+    // iOS clears the badge on open, including when a push arrives while it is open.
+    shouldSetBadge: Platform.OS !== 'ios'
   }
 }
 
