@@ -18,6 +18,8 @@ import { PLUGIN_INSTALL_CANDIDATE_CHANGED } from './plugin-install-publication'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { teamAllowsPluginInstallSource } from './plugin-team-install-policy'
 import {
+  disposeGitUpdateCandidate,
+  gitUpdateReviewPayload,
   identifyGitUpdate,
   matchesGitUpdateCandidate,
   stageGitUpdateCandidate,
@@ -106,16 +108,20 @@ export class PluginGitSelfUpdater {
           return { status: 'check-failed' as const, currentVersion, lastUpdate }
         }
       )
-      if (candidate && 'status' in candidate) {
-        return candidate
-      }
-      if (!candidate) {
+      if (!candidate || 'status' in candidate) {
+        // Why: Settings or the CLI can replace the install while Git runs, outside this queue.
+        if (!(await this.matchesInstalled(entry, owner))) {
+          return busy
+        }
+        if (candidate) {
+          return candidate
+        }
         this.tickets.delete(pluginKey)
         return { status: 'up-to-date', currentVersion, lastUpdate }
       }
       try {
         if (!(await this.matchesInstalled(entry, owner))) {
-          return { status: 'unsupported' }
+          return busy
         }
         const identity = identifyGitUpdate(candidate)
         const existing = this.tickets.get(pluginKey)
@@ -142,7 +148,7 @@ export class PluginGitSelfUpdater {
           lastUpdate
         }
       } finally {
-        await candidate.dispose()
+        await disposeGitUpdateCandidate(candidate)
       }
     })
   }
@@ -159,7 +165,11 @@ export class PluginGitSelfUpdater {
         return changed
       }
       const review = this.reviews.get(pluginKey)
-      if (review && this.isLive(review.ticket)) {
+      if (
+        review &&
+        this.isLive(review.ticket) &&
+        (await this.matchesInstalled(review.ticket.previous, owner))
+      ) {
         if (review.ticket.candidateId !== candidateId) {
           return busy
         }
@@ -180,7 +190,7 @@ export class PluginGitSelfUpdater {
       if (review.payload.reviewId === reviewId && review.ticket.owner === owner) {
         return this.run(pluginKey, async () => {
           this.reviews.delete(pluginKey)
-          this.tickets.delete(pluginKey)
+          this.dropTicket(review.ticket)
           return this.receipts.settle(review.ticket, async () =>
             approve ? this.apply(review.ticket) : { status: 'cancelled' as const }
           )
@@ -197,7 +207,7 @@ export class PluginGitSelfUpdater {
     const { previous, owner } = ticket
     const { pluginKey } = previous
     if (!this.isLive(ticket) || !(await this.matchesInstalled(previous, owner))) {
-      this.tickets.delete(pluginKey)
+      this.dropTicket(ticket)
       return changed
     }
     const candidate = await stageGitUpdateCandidate(
@@ -206,7 +216,7 @@ export class PluginGitSelfUpdater {
       ticket.candidate
     )
     if (!candidate) {
-      this.tickets.delete(pluginKey)
+      this.dropTicket(ticket)
       return changed
     }
     try {
@@ -215,30 +225,17 @@ export class PluginGitSelfUpdater {
         return changed
       }
       const growth = await readPreviewAccessGrowth(installed, candidate)
-      if (!(await this.matchesInstalled(previous, owner))) {
+      if (!(await this.matchesInstalled(previous, owner)) || !this.isLive(ticket)) {
         return changed
       }
       if (openReview && pluginUpdateGrowsAccess(growth)) {
-        const payload: PluginGitUpdateReview = {
-          reviewId: randomUUID(),
-          installedHash: previous.contentHash,
-          installedManifest: installed.manifest,
-          preview: {
-            pluginKey,
-            manifest: candidate.manifest,
-            source: { kind: 'git', url: previous.source.url, ref: candidate.source.ref },
-            resolvedCommit: candidate.resolvedCommit,
-            accessGrowth: growth,
-            official: false,
-            bundled: false
-          }
-        }
+        const payload = gitUpdateReviewPayload(previous, installed.manifest, candidate, growth)
         openReview(payload)
         this.reviews.set(pluginKey, { ticket, payload })
         return { status: 'review-required' }
       }
 
-      this.tickets.delete(pluginKey)
+      this.dropTicket(ticket)
       const { service, approve } = this.options
       const priorConsent = service.options.getPluginConsents()[pluginKey]
       const approveCandidate = (key: string, fingerprint: string): Promise<void> =>
@@ -280,7 +277,14 @@ export class PluginGitSelfUpdater {
         ...(outcome.needsReview === false ? {} : { needsReview: true })
       }
     } finally {
-      await candidate.dispose()
+      await disposeGitUpdateCandidate(candidate)
+    }
+  }
+
+  /** A decision on an older review must not drop a ticket a later check issued. */
+  private dropTicket(ticket: GitUpdateTicket): void {
+    if (this.tickets.get(ticket.previous.pluginKey) === ticket) {
+      this.tickets.delete(ticket.previous.pluginKey)
     }
   }
 

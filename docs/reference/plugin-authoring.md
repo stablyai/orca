@@ -139,8 +139,8 @@ The host checks the panel's own install and Git source. When
 `updated` means that version was installed. If the result includes `needsReview: true`,
 the installed version needs approval in Settings → Plugins. `review-required` means Orca opened its
 own review and the old version stays active while the user decides. On `changed`, clear the
-candidate and offer to check again. `busy` means an operation is already in progress. After a
-successful update, Orca may replace the panel before its JavaScript receives the result.
+candidate and offer to check again. `busy` means an operation is already in progress, or the
+plugin was replaced while Orca checked; check again later. After a successful update, Orca may replace the panel before its JavaScript receives the result.
 
 A panel that only updates from a specific repository and its version tags can pass
 `{ requireSource: { origin: 'https://example.com/group/plugin.git', refKind: 'version-tag' } }`.
