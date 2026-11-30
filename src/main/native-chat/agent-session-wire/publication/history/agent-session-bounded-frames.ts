@@ -6,8 +6,7 @@ import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agen
 import {
   boundedFrameItem,
   boundProjectedRows,
-  optionalRowOwnerBytes,
-  stripOptionalRowOwner
+  stripOptionalRowOwnersFromItems
 } from './agent-session-bounded-frame-item'
 import { boundedQueuePublication } from '../subscribers/agent-session-bounded-queue'
 import { emptyAgentSessionBatch } from '../subscribers/agent-session-empty-batch'
@@ -259,15 +258,9 @@ export function boundedFrames(
     if (batchBytes > BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
       let activeBatch = event.batch
       if (!ownerStripped) {
-        let savedBytes = 0
-        const strippedItems = event.batch.items.map((item) => {
-          const ownerBytes = optionalRowOwnerBytes(item)
-          if (ownerBytes === 0) {
-            return item
-          }
-          savedBytes += ownerBytes
-          return stripOptionalRowOwner(item)
-        })
+        const { items: strippedItems, savedBytes } = stripOptionalRowOwnersFromItems(
+          event.batch.items
+        )
         if (savedBytes > 0) {
           activeBatch = { ...event.batch, items: strippedItems }
           if (batchBytes - savedBytes <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
@@ -300,6 +293,12 @@ export function boundedFrames(
           ),
           ...boundedFrames(half(false), side, previousCursor, true)
         ]
+      }
+      if (items.length === 1) {
+        const fitted = boundedFrameItem({ item: items[0], bytes: jsonBytes(items[0]) }).item
+        if (fitted !== items[0]) {
+          activeBatch = { ...activeBatch, items: [fitted] }
+        }
       }
       if (activeBatch !== event.batch) {
         frameEvent = { ...event, batch: activeBatch }

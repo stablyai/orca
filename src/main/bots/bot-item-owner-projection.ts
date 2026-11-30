@@ -22,18 +22,25 @@ import {
   type BotItemOwnerProjectionDeps
 } from './bot-item-owner-mail-lookup'
 import {
-  applyQueuedItemOwners,
+  coalesceNoteItemsProjection,
   coalesceQueueProjection,
-  collectLegacyNoteUids,
   hasActiveQueueProjection,
+  readProjectedNoteItemsMemo,
+  readProjectedQueueMemo,
+  writeProjectedNoteItemsMemo,
+  writeProjectedQueueMemo
+} from './bot-item-owner-projection-cache'
+import {
+  applyNoteOwners,
+  applyQueuedItemOwners,
+  collectLegacyNoteUids,
+  finalizeNoteOwnerBotIds,
   isLegacyNoteMissingOwner,
   knownItemMailOwnerBotId,
+  knownSingleItemMailOwnerBotId,
   readOwnerByUid,
-  readProjectedQueueMemo,
   resolveCatalogOwners,
-  singleOwnerBotIdForUids,
-  singleOwnerForUids,
-  writeProjectedQueueMemo
+  singleOwnerForUids
 } from './bot-item-owner-store-lookup'
 
 export { botItemOwnerDepsForRuntime, type BotItemOwnerMailReader, type BotItemOwnerProjectionDeps }
@@ -84,6 +91,12 @@ export async function resolveLegacyItemMailOwner(
   if (!ids) {
     return null
   }
+  const rememberedBotId = knownSingleItemMailOwnerBotId(ids)
+  if (rememberedBotId !== undefined) {
+    return rememberedBotId
+      ? (resolveCatalogOwners(deps.bots, [rememberedBotId]).get(rememberedBotId) ?? null)
+      : null
+  }
   const db = deps.getOrchestrationDb()
   if (!db) {
     return null
@@ -107,50 +120,6 @@ export async function resolveLegacyItemMailOwner(
         deps.bots
       )
     : null
-}
-
-function finalizeNoteOwnerBotIds(
-  items: readonly AgentJournalRenderItem[],
-  ownerByUid: ReadonlyMap<string, string | null> | null
-): Map<AgentJournalRenderItem['body'], string | null> {
-  const resolved = new Map<AgentJournalRenderItem['body'], string | null>()
-  if (!ownerByUid) {
-    return resolved
-  }
-  for (const item of items) {
-    if (!isLegacyNoteMissingOwner(item) || item.body.kind !== 'bot-item-note') {
-      continue
-    }
-    const uniqueUids = [...new Set(item.body.entries.map((entry) => entry.uid))]
-    if (uniqueUids.every((uid) => ownerByUid.has(uid))) {
-      resolved.set(item.body, singleOwnerBotIdForUids(uniqueUids, ownerByUid))
-    }
-  }
-  return resolved
-}
-
-function applyNoteOwners(
-  items: readonly AgentJournalRenderItem[],
-  noteBotIds: ReadonlyMap<AgentJournalRenderItem['body'], string | null>,
-  catalog: ReadonlyMap<string, BotItemOwner>
-): AgentJournalRenderItem[] | null {
-  if (catalog.size === 0) {
-    return null
-  }
-  let changed = false
-  const next = items.map((item) => {
-    if (!isLegacyNoteMissingOwner(item) || item.body.kind !== 'bot-item-note') {
-      return item
-    }
-    const botId = noteBotIds.get(item.body)
-    const owner = botId ? catalog.get(botId) : undefined
-    if (!owner) {
-      return item
-    }
-    changed = true
-    return { ...item, body: { ...item.body, owner } }
-  })
-  return changed ? next : null
 }
 
 /** Enrich legacy queued item mail and legacy passive item notes on a history page without mutating storage. */
@@ -290,28 +259,58 @@ export async function projectBotItemOwnerSubscribeEvent(
       : event.type === 'batch'
         ? event.batch.items
         : null
-  if (!items || !items.some(isLegacyNoteMissingOwner)) {
+  if (!items) {
     return event
   }
-  const uids = new Set<string>()
-  collectLegacyNoteUids(items, uids)
-  const ownerByUid =
-    uids.size > 0 ? await readOwnerByUid(deps.existingStore, [...uids], signal) : null
-  if (signal?.aborted) {
+  const currentBots = deps.bots()
+  const memoized = readProjectedNoteItemsMemo(items, currentBots)
+  if (memoized) {
+    if (memoized === items) {
+      return event
+    }
+    return event.type === 'batch'
+      ? { ...event, batch: { ...event.batch, items: [...memoized] } }
+      : event.type === 'snapshot' || event.type === 'reset'
+        ? { ...event, page: { ...event.page, items: [...memoized] } }
+        : event
+  }
+  if (!items.some(isLegacyNoteMissingOwner)) {
     return event
   }
-  const noteBotIds = finalizeNoteOwnerBotIds(items, ownerByUid)
-  const nextItems = applyNoteOwners(
+  const projectedItems = await coalesceNoteItemsProjection(
     items,
-    noteBotIds,
-    resolveCatalogOwners(deps.bots, noteBotIds.values())
+    currentBots,
+    async (sharedSignal) => {
+      const uids = new Set<string>()
+      collectLegacyNoteUids(items, uids)
+      const ownerByUid =
+        uids.size > 0 ? await readOwnerByUid(deps.existingStore, [...uids], sharedSignal) : null
+      if (sharedSignal.aborted) {
+        return items
+      }
+      const noteBotIds = finalizeNoteOwnerBotIds(items, ownerByUid)
+      const nextItems = applyNoteOwners(
+        items,
+        noteBotIds,
+        resolveCatalogOwners(deps.bots, noteBotIds.values())
+      )
+      const result = nextItems ?? items
+      const allResolved = items.every(
+        (item) => !isLegacyNoteMissingOwner(item) || noteBotIds.has(item.body)
+      )
+      if (allResolved) {
+        writeProjectedNoteItemsMemo(items, deps.bots(), result)
+      }
+      return result
+    },
+    signal
   )
-  if (!nextItems) {
+  if (projectedItems === items) {
     return event
   }
   return event.type === 'batch'
-    ? { ...event, batch: { ...event.batch, items: nextItems } }
+    ? { ...event, batch: { ...event.batch, items: [...projectedItems] } }
     : event.type === 'snapshot' || event.type === 'reset'
-      ? { ...event, page: { ...event.page, items: nextItems } }
+      ? { ...event, page: { ...event.page, items: [...projectedItems] } }
       : event
 }

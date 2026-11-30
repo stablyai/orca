@@ -103,6 +103,22 @@ export function boundProjectedRows(
   return keptOriginal ? { items: boundedItems, changed: true } : { items: after, changed: false }
 }
 
+export function stripOptionalRowOwnersFromItems(items: readonly AgentJournalRenderItem[]): {
+  items: AgentJournalRenderItem[]
+  savedBytes: number
+} {
+  let savedBytes = 0
+  const stripped = items.map((item) => {
+    const ownerBytes = optionalRowOwnerBytes(item)
+    if (ownerBytes === 0) {
+      return item
+    }
+    savedBytes += ownerBytes
+    return stripOptionalRowOwner(item)
+  })
+  return { items: stripped, savedBytes }
+}
+
 export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
   const { item, bytes } = formed
   let result = bounded.get(item)

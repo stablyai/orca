@@ -3,10 +3,8 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { QueuePublication } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
 import type { BotItemsRemote } from './bot-items-ops'
 import {
-  awaitWithAbort,
   createCoalescedBatchState,
   lruGet,
   lruSet,
@@ -28,81 +26,6 @@ const catalogOwnersByList = new WeakMap<
 >()
 const recentItemMailOwnerBotId = new Map<string, string>()
 
-const projectedQueueByPublication = new WeakMap<
-  QueuePublication,
-  { botsList: readonly Pick<Bot, 'id' | 'name'>[]; projected: QueuePublication }
->()
-
-const inFlightQueueProjection = new WeakMap<
-  QueuePublication,
-  {
-    botsList: readonly Pick<Bot, 'id' | 'name'>[]
-    promise: Promise<QueuePublication>
-    abort: AbortController
-    waiters: number
-  }
->()
-
-export function readProjectedQueueMemo(
-  publication: QueuePublication,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[]
-): QueuePublication | null {
-  const entry = projectedQueueByPublication.get(publication)
-  return entry && entry.botsList === botsList ? entry.projected : null
-}
-
-export function writeProjectedQueueMemo(
-  publication: QueuePublication,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[],
-  projected: QueuePublication
-): void {
-  projectedQueueByPublication.set(publication, { botsList, projected })
-}
-
-export function hasActiveQueueProjection(
-  publication: QueuePublication,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[]
-): boolean {
-  const entry = inFlightQueueProjection.get(publication)
-  return Boolean(entry && entry.botsList === botsList && !entry.abort.signal.aborted)
-}
-
-/** Coalesce concurrent cold subscribers projecting the exact same canonical QueuePublication. */
-export async function coalesceQueueProjection(
-  publication: QueuePublication,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[],
-  compute: (signal: AbortSignal) => Promise<QueuePublication>,
-  signal?: AbortSignal
-): Promise<QueuePublication> {
-  let entry = inFlightQueueProjection.get(publication)
-  if (!entry || entry.botsList !== botsList || entry.abort.signal.aborted) {
-    const abort = new AbortController()
-    const created = {
-      botsList,
-      abort,
-      waiters: 0,
-      promise: Promise.resolve(publication)
-    }
-    created.promise = compute(abort.signal).finally(() => {
-      if (inFlightQueueProjection.get(publication) === created) {
-        inFlightQueueProjection.delete(publication)
-      }
-    })
-    inFlightQueueProjection.set(publication, created)
-    entry = created
-  }
-  entry.waiters++
-  try {
-    const settled = signal ? await awaitWithAbort(entry.promise, signal) : await entry.promise
-    return settled ?? publication
-  } finally {
-    entry.waiters = Math.max(0, entry.waiters - 1)
-    if (entry.waiters === 0) {
-      entry.abort.abort()
-    }
-  }
-}
-
 export function applyQueuedItemOwners(
   cards: readonly AgentSessionQueuedMessage[],
   cardBotIds: ReadonlyMap<string, string | null>,
@@ -118,6 +41,9 @@ export function applyQueuedItemOwners(
     const from = card.body.from
     if (!owner || !from || from.orchestration?.message !== 'mail-notice') {
       return card
+    }
+    for (const id of from.orchestration.ids) {
+      rememberItemMailOwnerBotId(id, owner.botId)
     }
     changed = true
     return {
@@ -140,6 +66,23 @@ export function rememberItemMailOwnerBotId(messageId: string, ownerBotId: string
 
 export function knownItemMailOwnerBotId(messageId: string): string | null {
   return lruGet(recentItemMailOwnerBotId, messageId) ?? null
+}
+
+/** Return the single remembered owner bot ID when every mail ID is already known and agrees. */
+export function knownSingleItemMailOwnerBotId(ids: readonly string[]): string | null | undefined {
+  let ownerBotId: string | null = null
+  for (const id of ids) {
+    const known = knownItemMailOwnerBotId(id)
+    if (!known) {
+      return undefined
+    }
+    if (ownerBotId === null) {
+      ownerBotId = known
+    } else if (ownerBotId !== known) {
+      return null
+    }
+  }
+  return ownerBotId ?? undefined
 }
 
 function storeLookupStateFor(store: OwnerLookupStore): CoalescedBatchState<string | null> {
@@ -281,4 +224,48 @@ export function collectLegacyNoteUids(
       }
     }
   }
+}
+
+export function finalizeNoteOwnerBotIds(
+  items: readonly AgentJournalRenderItem[],
+  ownerByUid: ReadonlyMap<string, string | null> | null
+): Map<AgentJournalRenderItem['body'], string | null> {
+  const resolved = new Map<AgentJournalRenderItem['body'], string | null>()
+  if (!ownerByUid) {
+    return resolved
+  }
+  for (const item of items) {
+    if (!isLegacyNoteMissingOwner(item) || item.body.kind !== 'bot-item-note') {
+      continue
+    }
+    const uniqueUids = [...new Set(item.body.entries.map((entry) => entry.uid))]
+    if (uniqueUids.every((uid) => ownerByUid.has(uid))) {
+      resolved.set(item.body, singleOwnerBotIdForUids(uniqueUids, ownerByUid))
+    }
+  }
+  return resolved
+}
+
+export function applyNoteOwners(
+  items: readonly AgentJournalRenderItem[],
+  noteBotIds: ReadonlyMap<AgentJournalRenderItem['body'], string | null>,
+  catalog: ReadonlyMap<string, BotItemOwner>
+): AgentJournalRenderItem[] | null {
+  if (catalog.size === 0) {
+    return null
+  }
+  let changed = false
+  const next = items.map((item) => {
+    if (!isLegacyNoteMissingOwner(item) || item.body.kind !== 'bot-item-note') {
+      return item
+    }
+    const botId = noteBotIds.get(item.body)
+    const owner = botId ? catalog.get(botId) : undefined
+    if (!owner) {
+      return item
+    }
+    changed = true
+    return { ...item, body: { ...item.body, owner } }
+  })
+  return changed ? next : null
 }

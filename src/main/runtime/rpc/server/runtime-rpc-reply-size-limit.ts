@@ -11,165 +11,137 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function stripOptionalItemOwnerFromBody(body: unknown): boolean {
+function stripOptionalItemOwnerFromBody(body: unknown): Record<string, unknown> | null {
   if (!isRecord(body)) {
-    return false
+    return null
   }
-  let changed = false
-  if ('itemOwner' in body) {
-    delete body.itemOwner
-    changed = true
-  }
+  let nextFrom: Record<string, unknown> | null = null
   if (isRecord(body.from) && isRecord(body.from.orchestration)) {
     const orch = body.from.orchestration
     if (orch.message === 'mail-notice' && 'itemOwner' in orch) {
-      delete orch.itemOwner
-      changed = true
+      const { itemOwner: _drop, ...restOrch } = orch
+      nextFrom = { ...body.from, orchestration: restOrch }
     }
   }
-  return changed
+  if (!('itemOwner' in body) && !nextFrom) {
+    return null
+  }
+  const { itemOwner: _drop, ...restBody } = body
+  return nextFrom ? { ...restBody, from: nextFrom } : restBody
 }
 
-function stripOptionalItemOwnerFromCard(card: unknown): boolean {
+function stripOptionalItemOwnerFromCard(card: unknown): Record<string, unknown> | null {
   if (!isRecord(card)) {
-    return false
+    return null
   }
-  let changed = false
-  if ('itemOwner' in card) {
-    delete card.itemOwner
-    changed = true
+  const nextBody = stripOptionalItemOwnerFromBody(card.body)
+  if (!('itemOwner' in card) && !nextBody) {
+    return null
   }
-  return stripOptionalItemOwnerFromBody(card.body) || changed
+  const { itemOwner: _drop, ...restCard } = card
+  return nextBody ? { ...restCard, body: nextBody } : restCard
 }
 
-function stripOptionalOwnerFromItems(items: unknown): boolean {
-  if (!Array.isArray(items)) {
-    return false
+function stripOptionalOwnerFromCards(cards: unknown): unknown[] | null {
+  if (!Array.isArray(cards)) {
+    return null
   }
-  let changed = false
-  for (const item of items) {
+  let next: unknown[] | null = null
+  for (let i = 0; i < cards.length; i++) {
+    const stripped = stripOptionalItemOwnerFromCard(cards[i])
+    if (stripped) {
+      if (!next) {
+        next = cards.slice()
+      }
+      next[i] = stripped
+    }
+  }
+  return next
+}
+
+function stripOptionalOwnerFromItems(items: unknown): unknown[] | null {
+  if (!Array.isArray(items)) {
+    return null
+  }
+  let next: unknown[] | null = null
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
     if (!isRecord(item) || !isRecord(item.body)) {
       continue
     }
+    let nextBody: Record<string, unknown> | null = null
     if (item.body.kind === 'bot-item-note' && 'owner' in item.body) {
-      delete item.body.owner
-      changed = true
+      const { owner: _drop, ...restBody } = item.body
+      nextBody = restBody
     } else if (item.body.kind === 'message') {
-      changed = stripOptionalItemOwnerFromBody(item.body) || changed
+      nextBody = stripOptionalItemOwnerFromBody(item.body)
+    }
+    if (nextBody) {
+      if (!next) {
+        next = items.slice()
+      }
+      next[i] = { ...item, body: nextBody }
     }
   }
-  return changed
+  return next
 }
 
-/** Measure exact UTF-8 bytes of `marker...}` JSON objects (plus leading comma) up to `targetBytes`, starting from `firstStart`. */
-function measureMarkerObjectBytes(
-  text: string,
-  marker: string,
-  targetBytes: number,
-  firstStart: number
-): number {
-  let saved = 0
-  let start = firstStart
-  while (saved < targetBytes && start !== -1) {
-    let i = start + marker.length
-    let inString = false
-    let depth = 1
-    while (i < text.length && depth > 0) {
-      const ch = text.charCodeAt(i)
-      if (inString) {
-        if (ch === 92) {
-          i += 2
-          continue
-        }
-        if (ch === 34) {
-          inString = false
-        }
-      } else if (ch === 34) {
-        inString = true
-      } else if (ch === 123) {
-        depth++
-      } else if (ch === 125) {
-        depth--
-      }
-      i++
-    }
-    if (depth === 0) {
-      saved += Buffer.byteLength(text.slice(start, i), 'utf8') + 1
-    }
-    if (saved >= targetBytes) {
-      break
-    }
-    start = text.indexOf(marker, i)
+function stripOptionalOwnerFromPage(page: unknown): Record<string, unknown> | null {
+  if (!isRecord(page)) {
+    return null
   }
-  return saved
+  const nextCards = stripOptionalOwnerFromCards(page.queuedMessages)
+  const nextItems = stripOptionalOwnerFromItems(page.items)
+  if (!nextCards && !nextItems) {
+    return null
+  }
+  return {
+    ...page,
+    ...(nextCards ? { queuedMessages: nextCards } : {}),
+    ...(nextItems ? { items: nextItems } : {})
+  }
 }
 
-/** Only runs when an oversize remote RPC reply (>4 MiB) could not be staged: drops display-only itemOwner/owner before retrying or refusing. */
-function trimOptionalItemOwnerFromOversizeReply(
-  response: string,
-  minBytesToSave: number
-): string | null {
-  const firstItemOwner = response.indexOf('"itemOwner":{')
-  let itemBytes = 0
-  if (minBytesToSave > 0 && firstItemOwner !== -1) {
-    itemBytes = measureMarkerObjectBytes(response, '"itemOwner":{', minBytesToSave, firstItemOwner)
-  }
-  const needMore = minBytesToSave === 0 ? firstItemOwner === -1 : itemBytes < minBytesToSave
-  let firstNoteOwner = -1
-  let noteBytes = 0
-  if (needMore && response.includes('"kind":"bot-item-note"')) {
-    firstNoteOwner = response.indexOf('"owner":{')
-    if (minBytesToSave > 0 && firstNoteOwner !== -1) {
-      noteBytes = measureMarkerObjectBytes(
-        response,
-        '"owner":{',
-        minBytesToSave - itemBytes,
-        firstNoteOwner
-      )
-    }
-  }
-  if (firstItemOwner === -1 && firstNoteOwner === -1) {
+/** Only runs when an oversize remote RPC reply (>4 MiB) could not be staged: drops display-only itemOwner/owner directly from the in-memory response without scanning or parsing the 4 MiB string. */
+function trimOptionalItemOwnerFromResponseObject(response: RpcResponse): string | null {
+  if (!response.ok || !isRecord(response.result)) {
     return null
   }
-  if (minBytesToSave > 0 && itemBytes + noteBytes < minBytesToSave) {
+  const target = response.result
+  const nextQueued = stripOptionalOwnerFromCards(target.queuedMessages)
+  const nextPage = stripOptionalOwnerFromPage(target.page)
+  const nextValuePage = isRecord(target.value)
+    ? stripOptionalOwnerFromPage(target.value.page)
+    : null
+  const nextBatchItems = isRecord(target.batch)
+    ? stripOptionalOwnerFromItems(target.batch.items)
+    : null
+  if (!nextQueued && !nextPage && !nextValuePage && !nextBatchItems) {
     return null
   }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(response)
-  } catch {
-    return null
+  const nextResult: Record<string, unknown> = {
+    ...target,
+    ...(nextQueued ? { queuedMessages: nextQueued } : {}),
+    ...(nextPage ? { page: nextPage } : {}),
+    ...(nextValuePage && isRecord(target.value)
+      ? { value: { ...target.value, page: nextValuePage } }
+      : {}),
+    ...(nextBatchItems && isRecord(target.batch)
+      ? { batch: { ...target.batch, items: nextBatchItems } }
+      : {})
   }
-  if (!isRecord(parsed) || !isRecord(parsed.result)) {
-    return null
-  }
-  const target = parsed.result
-  let changed = false
-  if (Array.isArray(target.queuedMessages)) {
-    for (const card of target.queuedMessages) {
-      changed = stripOptionalItemOwnerFromCard(card) || changed
-    }
-  }
-  if (isRecord(target.page)) {
-    if (Array.isArray(target.page.queuedMessages)) {
-      for (const card of target.page.queuedMessages) {
-        changed = stripOptionalItemOwnerFromCard(card) || changed
-      }
-    }
-    changed = stripOptionalOwnerFromItems(target.page.items) || changed
-  }
-  if (isRecord(target.value) && isRecord(target.value.page)) {
-    if (Array.isArray(target.value.page.queuedMessages)) {
-      for (const card of target.value.page.queuedMessages) {
-        changed = stripOptionalItemOwnerFromCard(card) || changed
-      }
-    }
-    changed = stripOptionalOwnerFromItems(target.value.page.items) || changed
-  }
-  if (isRecord(target.batch)) {
-    changed = stripOptionalOwnerFromItems(target.batch.items) || changed
-  }
-  return changed ? JSON.stringify(parsed) : null
+  return JSON.stringify({ ...response, result: nextResult })
+}
+
+const BOT_ITEM_OWNER_TRIM_METHODS = new Set([
+  'agentSession.history',
+  'agentSession.subscribe',
+  'agentSession.ensure',
+  'agentSession.create'
+])
+
+export function isBotItemOwnerTrimMethod(method: string): boolean {
+  return BOT_ITEM_OWNER_TRIM_METHODS.has(method)
 }
 
 /** Return a per-request oversize error before encrypted-channel 1013 would close the socket and every sibling RPC. */
@@ -183,8 +155,8 @@ export function limitRuntimeRpcReplySize(
   },
   /** Only agent-session chat methods can carry display-only bot-item owner metadata. */
   mayTrimBotItemOwners = false
-): (response: string) => void {
-  return (response) => {
+): (response: string, responseObject?: RpcResponse) => void {
+  return (response, responseObject) => {
     if (isMobileE2EETextPayloadWithinLimit(response)) {
       reply(response)
       return
@@ -195,13 +167,10 @@ export function limitRuntimeRpcReplySize(
       reply(JSON.stringify(staged))
       return
     }
-    const targetLimit = Math.max(
-      REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES,
-      stageReply?.maxBytes?.() ?? 0
-    )
-    const trimmed = mayTrimBotItemOwners
-      ? trimOptionalItemOwnerFromOversizeReply(response, Math.max(0, bytes - targetLimit))
-      : null
+    const trimmed =
+      mayTrimBotItemOwners && responseObject
+        ? trimOptionalItemOwnerFromResponseObject(responseObject)
+        : null
     if (trimmed && isMobileE2EETextPayloadWithinLimit(trimmed)) {
       reply(trimmed)
       return
