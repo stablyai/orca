@@ -26,9 +26,13 @@ async function listChatRelays(
     if (!listed) {
       return null
     }
-    // A daemon from before the filter lists every relay: only the asked-for chats count.
-    const wanted = new Set(batch)
+    // A daemon from before the filter lists every relay: that one answer covers every chat asked.
+    const complete = listed.listsChats !== true
+    const wanted = new Set(complete ? chatKeys : batch)
     found.push(...listed.relays.filter((info) => wanted.has(info.chatKey)))
+    if (complete) {
+      break
+    }
   }
   return found
 }
@@ -58,13 +62,16 @@ export async function providerRelayRunningChats(
   if (!current || !clients) {
     return null
   }
-  const lists = await Promise.all(clients.map((client) => listChatRelays(client, chatKeys)))
-  if (lists.some((listed) => listed === null)) {
-    return null
+  // One daemon at a time, so a round never has more than one list in flight.
+  const lists: ProviderRelayInfo[][] = []
+  for (const client of clients) {
+    const listed = await listChatRelays(client, chatKeys)
+    if (!listed) {
+      return null
+    }
+    lists.push(listed)
   }
   return new Set(
-    lists.flatMap((listed) =>
-      (listed ?? []).flatMap((info) => (info.exit === null ? [info.chatKey] : []))
-    )
+    lists.flatMap((listed) => listed.flatMap((info) => (info.exit === null ? [info.chatKey] : [])))
   )
 }

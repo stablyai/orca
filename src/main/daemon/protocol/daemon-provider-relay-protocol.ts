@@ -340,6 +340,8 @@ export function providerRelayRequirementsMet(
 export type ProviderRelayListResult = {
   relays: ProviderRelayInfo[]
   daemonInstance?: string
+  /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
+  listsChats?: true
   /** Its relays carry `outputEnded`; an older daemon's exited relays may still be draining. */
   reportsOutputEnded?: true
 }
