@@ -7,15 +7,16 @@ import {
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import {
   PushBurstSlots,
+  pushBurstHolder,
   pushBurstSubject,
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 import type { DesktopPushPrompt } from './desktop-push-prompt'
 import {
+  buildPushAlertNotification,
   capturePushPrompt,
-  notificationForSound,
-  notificationWithAgentPrompt
+  notificationForSound
 } from './push-dispatcher-prompt'
 import { PushOutcomeCounters } from './push-outcome-counters'
 import {
@@ -34,7 +35,7 @@ export type PushDispatcherRegistry = {
 }
 
 type PushDispatcherOptions = {
-  client: PushGatewayClient
+  client: Pick<PushGatewayClient, 'send'>
   registry: PushDispatcherRegistry
   deliveryMode?: MobilePushDeliveryMode
   /** Test seam: lets a suite drive the single retry without real time. */
@@ -60,7 +61,7 @@ export class PushDispatcher {
   private readonly slots = new PushBurstSlots()
   private readonly outcomes = new PushOutcomeCounters()
   private stopped = false
-  private readonly client: PushGatewayClient
+  private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
@@ -98,16 +99,13 @@ export class PushDispatcher {
     // Before the coverage wait, so a newer prompt in this pane cannot replace the one that raised the alert.
     capturePushPrompt(event, this.prompt)
     const executionHost = event.type === 'notification' ? event.executionHost : undefined
-    const tokenDigests = this.registry
-      .listDevices()
-      .flatMap(({ pushRegistration: registration }) =>
-        executionHost &&
-        registration?.tokenDigest &&
-        registration.expiresAt > Date.now() &&
-        allowsMobilePushDelivery(registration.filter, event)
-          ? [registration.tokenDigest]
-          : []
-      )
+    const tokenDigests = executionHost
+      ? livePushTargets(this.registry.listDevices(), Date.now()).flatMap(({ registration }) =>
+          registration.tokenDigest && allowsMobilePushDelivery(registration.filter, event)
+            ? [registration.tokenDigest]
+            : []
+        )
+      : []
     if (!this.coverage || event.type !== 'notification' || !executionHost || !tokenDigests.length) {
       this.send(event, NO_COVERAGE)
       return
@@ -176,13 +174,8 @@ export class PushDispatcher {
       if (target.notificationSeq === undefined || !target.notificationEpoch) {
         return null
       }
-      const targets = this.registry
-        .listDevices()
-        .flatMap(({ deviceId, pushRegistration: registration }) =>
-          registration && registration.expiresAt > Date.now() ? [{ deviceId, registration }] : []
-        )
       return {
-        targets,
+        targets: livePushTargets(this.registry.listDevices(), Date.now()),
         notification: {
           kind: 'dismiss',
           expiresAt: Date.now() + 300_000,
@@ -201,37 +194,25 @@ export class PushDispatcher {
     if (!content) {
       return null
     }
-    const targets = this.registry.listDevices().flatMap((device) => {
-      const registration = device.pushRegistration
+    const targets = livePushTargets(this.registry.listDevices(), Date.now()).flatMap((target) => {
+      const { deviceId, registration } = target
       if (
-        !registration ||
-        registration.expiresAt <= Date.now() ||
         !allowsMobilePushDelivery(registration.filter, event) ||
         (registration.tokenDigest !== undefined && covered.has(registration.tokenDigest))
       ) {
         return []
       }
       if (event.emittedAt === undefined) {
-        return [{ deviceId: device.deviceId, registration }]
+        return [target]
       }
-      const slot = this.slots.reserve(device.deviceId, pushBurstSubject(event), event.emittedAt)
-      return slot ? [{ deviceId: device.deviceId, registration, slot }] : []
+      const holder = pushBurstHolder(deviceId, registration.tokenDigest)
+      const slot = this.slots.reserve(holder, pushBurstSubject(event), event.emittedAt)
+      return slot ? [{ ...target, slot }] : []
     })
     if (targets.length === 0) {
       return null
     }
-    const notification: PushSendNotification = {
-      expiresAt: Date.now() + 300_000,
-      ...(event.notificationId ? { notificationId: event.notificationId } : {}),
-      ...content,
-      ...(event.worktreeId ? { worktreeId: event.worktreeId } : {}),
-      ...(event.paneKey ? { paneKey: event.paneKey } : {}),
-      ...(event.executionHost ? { executionHost: event.executionHost } : {})
-    }
-    return {
-      targets,
-      notification: notificationWithAgentPrompt(notification, event, this.prompt)
-    }
+    return { targets, notification: buildPushAlertNotification(event, content, this.prompt) }
   }
 
   private async deliver(
@@ -288,6 +269,32 @@ export class PushDispatcher {
     }
     return NOTHING_QUEUED
   }
+}
+
+/** One target per phone token: re-pairing a phone leaves a row per pairing, and each would push. */
+export function livePushTargets(
+  devices: ReturnType<PushDispatcherRegistry['listDevices']>,
+  now: number
+): PushTarget[] {
+  const targets: PushTarget[] = []
+  const indexByDigest = new Map<string, number>()
+  for (const { deviceId, pushRegistration: registration } of devices) {
+    if (!registration || registration.expiresAt <= now) {
+      continue
+    }
+    const digest = registration.tokenDigest
+    const index = digest === undefined ? undefined : indexByDigest.get(digest)
+    if (index === undefined) {
+      if (digest !== undefined) {
+        indexByDigest.set(digest, targets.length)
+      }
+      targets.push({ deviceId, registration })
+    } else if (registration.expiresAt > targets[index].registration.expiresAt) {
+      // The newest registration carries the phone's current filter.
+      targets[index] = { deviceId, registration }
+    }
+  }
+  return targets
 }
 
 /** Forgets registrations the gateway reports dead, unless the device re-registered since. */

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
 import type { ScrollViewInstance } from 'react-native'
 import { ScrollView, Text, View } from 'react-native'
 import {
@@ -240,7 +241,9 @@ function DetailNavBar({
 function PageError({ model }: { model: ConnectionPresentationModel }) {
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  return model.error ? (
+  return isTasksGitHubUpdateRefusal(model.error) ? (
+    <TasksGitHubUpdateNotice message={model.error} model={model} />
+  ) : model.error ? (
     <View style={legacyStyles.errorBanner}>
       <Text style={legacyStyles.errorText}>{describeLoadError(model.error, t).message}</Text>
     </View>

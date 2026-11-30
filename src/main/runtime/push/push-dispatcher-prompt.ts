@@ -2,12 +2,29 @@ import {
   attachMobilePushPrompt,
   MOBILE_PUSH_NOTIFICATION_MAX_BYTES
 } from '../../../shared/mobile-push-prompt'
+import type { mobilePushAlertContent } from '../../../shared/notifications/mobile-push-alert'
 import type { MobilePushPrompt } from '../../../shared/notifications/mobile-push-contract'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import type { DesktopPushPrompt } from './desktop-push-prompt'
 import type { PushSendNotification } from './push-gateway-client'
 
 const capturedPrompts = new WeakMap<MobileNotificationEvent, MobilePushPrompt | null>()
+
+export function buildPushAlertNotification(
+  event: Extract<MobileNotificationEvent, { type: 'notification' }>,
+  content: NonNullable<ReturnType<typeof mobilePushAlertContent>>,
+  prompt: DesktopPushPrompt | undefined
+): PushSendNotification {
+  const notification: PushSendNotification = {
+    expiresAt: Date.now() + 300_000,
+    ...(event.notificationId ? { notificationId: event.notificationId } : {}),
+    ...content,
+    ...(event.worktreeId ? { worktreeId: event.worktreeId } : {}),
+    ...(event.paneKey ? { paneKey: event.paneKey } : {}),
+    ...(event.executionHost ? { executionHost: event.executionHost } : {})
+  }
+  return notificationWithAgentPrompt(notification, event, prompt)
+}
 
 function jsonBytes(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength
