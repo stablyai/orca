@@ -5344,13 +5344,10 @@
             "remoteAccounts": "账户"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "更新失败，单击以展开",
             "2201df6987": "更新失败 — 点击查看详情",
             "8533c12c3c": "更新失败",
-            "962404f68e": "更新准备安装，单击以展开",
             "248ee5d8ef": "Orca v{{value0}} 正在下载... {{value1}}%",
             "57a29c3b0e": "更新准备就绪",
-            "fd1d3b3a1d": "更新下载，{{value0}}%，单击以展开",
             "9d13213a56": "Orca v{{value0}} 已准备好安装"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -5616,11 +5613,7 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "正在更新技能",
             "runningOne": "正在更新 {{value0}}…",
-            "runningAria": "技能正在更新，点击查看详情",
             "successLabel": "技能已更新",
-            "successAria": "技能已更新，点击查看详情",
-            "attentionAria": "已跳过部分技能更新。点击打开详情",
-            "attentionLabel": "技能需要处理",
             "attentionTooltip": "已跳过部分技能更新 — 点击查看详情",
             "runningSkills_other": "正在更新 {{count}} 个技能…"
           },
@@ -5650,21 +5643,11 @@
             "server_replaced_explanation": "Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在“设置”›“远程 Orca 服务器”中打开此服务器的 ⋯ 菜单并选择“遗忘…”，然后连接 SSH 主机以配对当前服务器"
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "打开可恢复的中断智能体",
-            "failedTooltip": "重启后 Orca 未能恢复的智能体，点击查看详情",
-            "checkTooltip": "重启后 Orca 未能恢复或未能确认已恢复的智能体，点击查看详情",
-            "resumingTooltip": "正在恢复中断的智能体并请它们继续…",
             "resumingProgressLabel": "正在恢复智能体 {{value0}}/{{value1}}",
-            "resumingProgressAria": "正在恢复智能体，已完成 {{value0}}/{{value1}}，点击查看详情",
-            "resumedTooltip": "重启后 Orca 恢复的智能体，点击查看",
             "chatsFailedLabel_other": "{{count}} 个智能体恢复失败",
-            "chatsFailedAria_other": "{{count}} 个智能体恢复失败。点击查看详情",
             "resumedLabelCount_other": "已恢复 {{count}} 个智能体",
-            "resumedAriaCount_other": "已恢复 {{count}} 个智能体。点击查看",
-            "checkLabelCount_other": "{{count}} 个智能体待检查",
-            "checkAriaCount_other": "{{count}} 个智能体恢复后需要检查。点击查看详情",
             "labelCount_other": "{{count}} 个智能体待恢复",
-            "ariaLabelCount_other": "{{count}} 个智能体可恢复"
+            "checkLabelCount_other": "{{count}} 个智能体待检查"
           },
           "provider": {
             "extra": {
@@ -21568,7 +21551,7 @@
         "staysDefault": "{{email}} 仍为默认账户"
       },
       "workerDock": {
-        "commandOutputPending": "命令输出暂不可用",
+        "commandOutputPending": "暂无输出。",
         "notNow": "暂不",
         "retry": "重试",
         "dismiss": "关闭",
@@ -22674,7 +22657,10 @@
           "bottom": "底部",
           "scrollback": "回滚",
           "snap": "吸附",
-          "position": "位置"
+          "position": "位置",
+          "bold": "粗体",
+          "bright": "亮色",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "此计算机上的 Claude Code 会使用你的终端配色，并实时跟随主题变化（包括在 Orca 之外），关闭后将恢复你之前的 Claude Code 主题，在 Claude Code 中选择主题会停止同步",
@@ -23191,12 +23177,8 @@
           "updateFailed": "无法更新 {{host}} 上的设置",
           "recommended": "推荐",
           "unsupported": "请更新 {{host}} 上的 Orca 以在那里使用此设置",
-          "confirmTitle": "要删除已删除工作区的智能体历史记录吗？",
-          "confirmDescription": "Orca 将删除已不存在的工作区中的 Orca、Claude Code 和 Codex 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复",
           "cancel": "取消",
           "turnOn": "开启",
-          "title": "删除工作区时一并删除智能体历史记录",
-          "description": "已删除工作区中的 Orca、Claude Code 和 Codex 聊天会被自动移除，以释放磁盘空间。移除后无法恢复",
           "codexHistoryBadge": "Codex 历史记录：{{size}}",
           "codexHistoryBadgeAtLeast": "Codex 历史记录：{{size}}+",
           "codexHistoryTooltip": "Codex 在 {{host}} 上用于存储自身聊天记录的空间，包括你现有工作区中的聊天",
@@ -23205,7 +23187,19 @@
           "transcripts": "对话记录",
           "diskSpace": "磁盘空间",
           "cleanup": "清理",
-          "chatHistory": "删除聊天记录"
+          "chatHistory": "删除聊天记录",
+          "orcaConfirmTitle": "要删除已删除工作区的 Orca 聊天吗？",
+          "orcaConfirmDescription": "Orca 将删除已不存在的工作区中的 Orca 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复。",
+          "cliConfirmTitle": "要删除已删除工作区的 Claude Code 和 Codex 历史记录吗？",
+          "cliConfirmDescription": "Orca 将删除已不存在的工作区中的 Claude Code 和 Codex 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复。",
+          "cliTitle": "删除工作区时一并删除 Claude Code 和 Codex 历史记录",
+          "cliDescription": "已删除工作区中的 Claude Code 和 Codex 对话记录会被自动移除，以释放磁盘空间。移除后无法恢复。",
+          "orcaTitle": "删除工作区时一并删除 Orca 聊天",
+          "orcaDescription": "已删除工作区中的 Orca 聊天会被自动移除，以释放磁盘空间。移除后无法恢复。",
+          "legacyTitle": "删除工作区时一并删除智能体历史记录",
+          "legacyDescription": "已删除工作区中的 Orca、Claude Code 和 Codex 聊天会被自动移除，以释放磁盘空间。移除后无法恢复",
+          "legacyConfirmTitle": "要删除已删除工作区的智能体历史记录吗？",
+          "legacyConfirmDescription": "Orca 将删除已不存在的工作区中的 Orca、Claude Code 和 Codex 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复"
         }
       },
       "notifications": {
@@ -23232,6 +23226,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} 上的 Git 用户名"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "以亮色绘制粗体文本",
+        "boldBrightDescription": "使用八种基础 ANSI 颜色的明亮变体绘制粗体文本。关闭后保持其常规颜色。"
       }
     },
     "agentChildRow": {
@@ -25207,6 +25205,15 @@
       "currentLogin": "当前 agy 登录账户",
       "currentNotSaved": "当前 agy 登录账户 · 未保存",
       "noEmailNotSaved": "agy 未提供邮箱 · 未保存",
+      "adcAuth": "已设置 AGY_ADC_AUTH，因此 agy 和聊天使用 gcloud · 取消设置即可使用 Google 账号",
+      "adcAuthTerminal": "已设置 AGY_ADC_AUTH，因此终端中的 agy 使用 gcloud · 取消设置即可使用 Google 账号",
+      "adcTitle": "gcloud 凭据",
+      "environment": "环境变量",
+      "googleLogin": "Google 登录",
+      "expired": "已过期",
+      "expiredUnused": "已于 {{date}} 过期 · 未保存",
+      "expiredOn": "已于 {{date}} 过期",
+      "signInAgain": "重新登录",
       "saveShort": "保存",
       "chatTitle": "Antigravity 聊天",
       "terminalTitle": "终端中的 agy",
@@ -26034,9 +26041,7 @@
       "serverGuidance": "请从启动服务器的终端或服务中停止它，然后重试，已连接的设备将断开连接",
       "mixedGuidance": "关闭所有其他 Orca 窗口，并从启动服务器的终端或服务中停止服务器，已连接的设备将断开连接，然后重试",
       "instanceGuidance": "退出其他 Orca 实例，然后重试，你下载的更新将保持就绪",
-      "waitingAriaLabel": "更新正在等待其他 Orca 实例，点击展开",
       "preparingLabel": "正在准备更新",
-      "preparingAriaLabel": "正在准备更新，点击展开",
       "browserGuidance": "结束下方进程后重试，其服务器在没有浏览器时仍会继续运行，如果有另一台电脑将这台 Mac 用作 SSH 主机，在那台电脑上更新 Orca 后，浏览器就能自行为更新暂停",
       "browserSummary": "后台 Orca 服务器的浏览器仍在使用此应用"
     },
@@ -31066,15 +31071,10 @@
     "copyCommand": "复制",
     "manualHint": "在终端中运行：",
     "noOutput": "该命令没有任何输出",
-    "heading_other": "有 {{count}} 个 CLI 更新可用",
     "updateAll": "全部更新",
     "thisComputer": "此电脑",
     "statusUpdating": "正在更新 CLI",
-    "statusUpdatingTooltip": "智能体 CLI 正在更新",
-    "statusFailed": "CLI 更新失败",
-    "statusFailedTooltip": "打开以查看出错原因",
     "statusCount_other": "{{count}} 个 CLI 更新",
-    "statusTooltip": "智能体 CLI 有新版本可用",
     "failedButton": "更新失败",
     "failedChip": "更新失败",
     "failedChipLabel": "更新失败：查看错误",
@@ -31088,6 +31088,9 @@
     "hideList": "收起列表",
     "manualSection": "需手动更新",
     "queued": "已排队",
+    "unreadAfterUpdate": "更新后，Orca 无法读取 {{location}} 的版本",
+    "readsVersion": "Orca 从 {{location}} 读取到 {{agent}} {{version}}",
+    "readsBehindLatest": "Orca 从 {{location}} 读取到 {{agent}} {{version}}；最新版本为 {{latest}}",
     "showList": "展开列表",
     "toastClose": "关闭",
     "toastDone_other": "已更新 {{count}} 个 CLI",
