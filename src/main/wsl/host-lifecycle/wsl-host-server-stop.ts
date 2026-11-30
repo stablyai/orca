@@ -4,7 +4,10 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { OrcadDecommissionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-decommission'
 import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  describeOrcadLiveWork,
+  type OrcadTerminalCensus
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { RuntimeTerminalListResult } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslHostServerStop } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -99,7 +102,7 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
     problems.push(
       census.liveSessions === null
         ? 'The terminal daemon did not answer a session count.'
-        : `${census.liveSessions} terminal session${census.liveSessions === 1 ? '' : 's'} kept running.`
+        : `${describeOrcadLiveWork(census.liveSessions, census.liveRelays)} kept running.`
     )
   }
   // Decommission still verifies/refuses live sessions; retain its evidence.

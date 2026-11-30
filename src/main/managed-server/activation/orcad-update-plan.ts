@@ -1,5 +1,6 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import {
+  describeOrcadLiveWork,
   isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
@@ -52,16 +53,6 @@ export type OrcadUpdateDeferCode =
   | 'orcad_update_daemon_protocol_unverifiable'
   | 'orcad_update_ends_in_process_terminals'
 
-/** Live terminals and the chats a daemon keeps both survive on it; names both, e.g. "2 live terminals". */
-function describeLiveWork(liveSessions: number, liveRelays: number | undefined | null): string {
-  const chats = Math.min(liveRelays ?? 0, liveSessions)
-  const terminals = liveSessions - chats
-  return [
-    ...(terminals > 0 ? [`${terminals} live terminal${terminals === 1 ? '' : 's'}`] : []),
-    ...(chats > 0 ? [`${chats} live chat${chats === 1 ? '' : 's'}`] : [])
-  ].join(' and ')
-}
-
 /** Defer live-session mixed-build pairs unless the operator chooses force; force cannot authorize an unsupported daemon protocol. */
 export function planOrcadUpdate(input: {
   record: OrcadActivationRecord
@@ -93,12 +84,10 @@ export function planOrcadUpdate(input: {
         'then update.'
     }
   }
-  // Kept chats live in the daemon like terminals, so the plan keeps that daemon for them too, and
-  // a candidate that can't attach to it would strand them the same way.
-  const terminals = input.census.liveSessions
-  const liveSessions = terminals === null ? null : terminals + (input.census.liveRelays ?? 0)
+  // Kept chats count in liveSessions like terminals, so a candidate that can't attach strands them too.
+  const { liveSessions } = input.census
   const crossing = assessOrcadLiveDaemonCrossing(
-    { ...input.census, liveSessions },
+    input.census,
     input.candidateDaemonProtocol,
     input.hostDaemonProtocols
   )
@@ -186,7 +175,7 @@ export function planOrcadUpdate(input: {
       action: 'defer',
       code: 'orcad_update_terminals_running',
       reason:
-        `This host has ${describeLiveWork(liveSessions, input.census.liveRelays)}. ` +
+        `This host has ${describeOrcadLiveWork(liveSessions, input.census.liveRelays)}. ` +
         'The restart would not kill them — the daemon is preserved — but the host would run ' +
         `orcad ${input.candidateVersion} against a daemon forked from ` +
         `${input.record.active ?? 'the previous build'} until they all exit. Update when the ` +
@@ -198,7 +187,7 @@ export function planOrcadUpdate(input: {
       action: 'proceed',
       preservesLiveDaemon: true,
       notes: [
-        `Forced with ${describeLiveWork(liveSessions, input.census.liveRelays)}. They survive ` +
+        `Forced with ${describeOrcadLiveWork(liveSessions, input.census.liveRelays)}. They survive ` +
           'the restart on the existing daemon; the outgoing version directory stays pinned ' +
           'against GC because that daemon was forked from it.'
       ]

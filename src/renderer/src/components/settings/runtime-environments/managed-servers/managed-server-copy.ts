@@ -64,7 +64,8 @@ export function terminalCensusLabel(
   return t(
     'auto.components.settings.managedServers.terminals.count',
     'Running terminals: {{count}}',
-    { count: terminals.liveSessions }
+    // The count also holds chats the daemon keeps; this line names terminals alone.
+    { count: terminals.liveSessions - Math.min(terminals.liveRelays ?? 0, terminals.liveSessions) }
   )
 }
 

@@ -10,19 +10,12 @@ async function retireLazily(): Promise<OrcadDaemonRetirement> {
   return retireOrcadDaemonIfIdle()
 }
 
-/** A stop that retires the daemon ends the host's chats first, so their daemon can retire. */
-async function endChatsLazily(): Promise<void> {
-  const { endOrcadKeptChats } = await import('../../daemon/orcad-kept-chat-ending')
-  await endOrcadKeptChats()
-}
-
 /** Record managed-stop outcomes without vetoing the stop. */
 export async function prepareOrcadManagedStop(
   request: OrcadManagedStopRequest,
   retire: () => Promise<OrcadDaemonRetirement> = retireLazily,
   stopAutomations: () => void = stopOrcadAutomationScheduler,
-  holdTerminalAdmission: () => void = holdOrcadTerminalAdmissionUntilExit,
-  endChats: () => Promise<void> = endChatsLazily
+  holdTerminalAdmission: () => void = holdOrcadTerminalAdmissionUntilExit
 ): Promise<void> {
   // Fence spawns before potentially slow daemon retirement.
   holdTerminalAdmission()
@@ -31,9 +24,6 @@ export async function prepareOrcadManagedStop(
   if (!request.retireIdleDaemon) {
     return
   }
-  await endChats().catch((error: unknown) => {
-    console.error('[orcad] could not end chats before daemon retirement:', error)
-  })
   const outcome = await retire().catch((error: unknown): OrcadDaemonRetirement => ({
     retirement: 'unverifiable',
     liveSessions: null,
