@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '../../..')
+const { version: appVersion } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const cargoEnv = {
+  ...process.env,
+  ORCA_HOOK_BUILD_VERSION: process.env.ORCA_HOOK_BUILD_VERSION ?? appVersion,
+  ORCA_LAUNCHER_VERSION: process.env.ORCA_LAUNCHER_VERSION ?? appVersion
+}
 const args = new Set(process.argv.slice(2))
 const runTests = args.has('--test')
 const requireToolchain = args.has('--require-toolchain')
@@ -33,6 +39,7 @@ function isCrateSupportedOnHost(name) {
 function runCargo(cargoArgs, label) {
   const result = spawnSync('cargo', cargoArgs, {
     cwd: root,
+    env: cargoEnv,
     stdio: 'inherit'
   })
   if (result.error) {
