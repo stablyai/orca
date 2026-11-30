@@ -134,8 +134,8 @@ export function agentSessionRuntimeEndAcrossBoot(
 ): AgentSessionOrcaStopCause | undefined {
   const { end } = reading
   if (
-    end?.cause !== 'crash' &&
-    end?.at !== undefined &&
+    end?.cause === 'quit' &&
+    end.at !== undefined &&
     end.at < bootedAt - QUIT_BOOT_TOLERANCE_MS &&
     bootedAt - end.at <= SHUTDOWN_BEFORE_BOOT_MS
   ) {

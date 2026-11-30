@@ -38,6 +38,11 @@ describe('runtime ends across an OS reboot', () => {
           startedAt: BOOTED_AT - HOUR,
           end: { trigger: 'quit', at: BOOTED_AT - 20_000 }
         },
+        // An update restarts Orca at once: what it cut is its own.
+        'update-before-boot': {
+          startedAt: BOOTED_AT - HOUR,
+          end: { trigger: 'update', at: BOOTED_AT - 20_000 }
+        },
         'quit-this-boot': {
           startedAt: BOOTED_AT + HOUR,
           end: { trigger: 'update', at: BOOTED_AT + 2 * HOUR }
@@ -50,6 +55,7 @@ describe('runtime ends across an OS reboot', () => {
       'unended-before-boot': 'crash',
       'unended-this-boot': 'crash',
       'shutdown-quit': 'reboot',
+      'update-before-boot': 'update',
       'quit-this-boot': 'update'
     })
   })
