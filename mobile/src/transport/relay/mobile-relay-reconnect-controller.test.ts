@@ -3,6 +3,7 @@ import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import { RelayDirectorHttpError } from './mobile-relay-resume-director'
+import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
 import { MobileEndpointNudgeRouter } from '../connection/mobile-endpoint-nudge-router'
 
 const hostOffline = () => new RelayOuterError(4404)
@@ -104,6 +105,15 @@ describe('RelayReconnectController offline backoff', () => {
     reconnect.setHeld(true)
     vi.advanceTimersByTime(10_000)
     expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('a Retry-After booked under a gate survives the gate lifting on refresh', () => {
+    const { reconnect } = controller()
+    reconnect.registerFailure(new MobileE2EEAuthenticationError())
+    reconnect.registerFailure(new RelayDirectorHttpError(503, 120_000))
+    vi.advanceTimersByTime(10_000)
+    reconnect.handleActiveNudge(downLogical, 'app-resume')
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
   })
 
   it('a later failure without Retry-After keeps the earlier deadline', () => {
