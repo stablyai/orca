@@ -2599,7 +2599,8 @@
       "sshTerminal": "SSH 터미널",
       "chat": "채팅",
       "terminals_other": "터미널 {{count}}개",
-      "upToDate": "최신 상태"
+      "upToDate": "최신 상태",
+      "updateComputerFirst": "{{computer}}을(를) 먼저 업데이트하세요"
     },
     "updateNotice": {
       "toast": "{{host}}에 더 최신 버전의 Orca가 필요합니다",

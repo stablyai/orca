@@ -79,12 +79,15 @@ export function HostUpdatesSection(props: {
   const orca = useHostOrcaUpdate(hostId)
   const [sheetOpen, setSheetOpen] = useState(false)
   const installed = orca.snapshot?.appVersion ?? desktopAppVersion
+  const offered = offeredOrcaVersion(orca.snapshot)
   const servers = useHostServerUpdates({
     hostId,
     client,
     online,
     hostCapabilities,
     computerVersion: installed,
+    computerOffer: offered !== installed ? offered : null,
+    computerName: props.hostName,
     showToast: props.showToast
   })
 
@@ -164,7 +167,6 @@ export function HostUpdatesSection(props: {
         }
       : null
 
-  const offered = offeredOrcaVersion(orca.snapshot)
   // A sheet under way keeps its row, even once the computer stops offering the version; a failed one
   // only while the computer is still short of that version, so it never hides a newer offer.
   const entryTarget = orca.entry?.targetVersion ?? null

@@ -2605,7 +2605,8 @@
       "chat": "Sohbet",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminal",
-      "upToDate": "Güncel"
+      "upToDate": "Güncel",
+      "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin"
     },
     "updateNotice": {
       "toast": "{{host}} üzerinde daha yeni bir Orca sürümü gerekiyor",

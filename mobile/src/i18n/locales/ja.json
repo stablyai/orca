@@ -2595,7 +2595,8 @@
       "sshTerminal": "SSH ターミナル",
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
-      "upToDate": "最新"
+      "upToDate": "最新",
+      "updateComputerFirst": "先に {{computer}} をアップデート"
     },
     "updateNotice": {
       "toast": "{{host}} の Orca を更新する必要があります",

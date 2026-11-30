@@ -2673,7 +2673,8 @@
       "terminals_many": "{{count}} terminais",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
-      "upToDate": "Atualizado"
+      "upToDate": "Atualizado",
+      "updateComputerFirst": "Atualize {{computer}} primeiro"
     },
     "updateNotice": {
       "toast": "Requer um Orca mais recente em {{host}}",

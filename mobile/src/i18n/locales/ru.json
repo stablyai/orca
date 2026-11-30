@@ -2741,7 +2741,8 @@
       "terminals_many": "{{count}} терминалов",
       "terminals_one": "{{count}} терминал",
       "terminals_other": "{{count}} терминала",
-      "upToDate": "Обновлений нет"
+      "upToDate": "Обновлений нет",
+      "updateComputerFirst": "Сначала обновите {{computer}}"
     },
     "updateNotice": {
       "toast": "Нужна более новая версия Orca на {{host}}",
