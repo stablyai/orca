@@ -5,6 +5,7 @@ import { leaveEligibleBatch } from './external-conversation-leave-eligibility'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
+import { connectorImageReference } from '../../shared/connector-attachment-positions'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { refusalOf } from './external-conversation-chain'
@@ -12,19 +13,32 @@ import { storedConnectorAsker } from '../../shared/connector-message-asker'
 import { rejectedSendRefusal } from './external-conversation-failure'
 import {
   carriedFields,
+  type CarriedMessages,
   NOTHING_CARRIED,
   readCarriedMessages,
-  type CarriedMessages
+  type ReturnedCardChat
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
+import type { ConnectorImage, EarlierImageSpace } from './connector-asker-images'
+import { PI_UNSHRUNK_IMAGE_LIMITS } from '../pi/rpc/prompts/rpc-prompt'
+
+type ConnectorDeliveryChat = ReturnedCardChat &
+  Pick<ConversationChat, 'deps' | 'send' | 'waitForSendSettlement' | 'journalReads'>
+
+export type PreparedConnectorCarry = {
+  sessionId: string
+  messages: CarriedMessages
+  space?: EarlierImageSpace
+  isCurrent: () => boolean
+}
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
  *  labelled with who asked, where and what came before; the chat shows the message alone. Its
  *  conversation's messages that failed to start go first, in the same turn
  *  (external-conversation-returned-carry). */
 export async function deliverToChat(
-  chat: ConversationChat | null,
+  chat: ConnectorDeliveryChat | null,
   link: ExternalConversationLink,
   // admitted: told the moment the chat takes the message, before its turn can begin; what it
   // returns takes that back when the writer then refused the attempt.
@@ -32,7 +46,8 @@ export async function deliverToChat(
     signal: AbortSignal
     admitted?: () => (() => void) | void
     deliveryId?: string
-    images?: readonly string[]
+    images?: readonly ConnectorImage[]
+    preparedCarry?: PreparedConnectorCarry
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -42,6 +57,15 @@ export async function deliverToChat(
   if (!chat.deps.store.getConversation(link.sessionId)) {
     return refused(CHAT_GONE_REFUSAL)
   }
+  const images = delivery.images ?? []
+  const direct = images.filter((image) => !image.earlier)
+  const expired = () => delivery.imagePreparation && delivery.imagePreparation.msLeft() <= 0
+  const carrySignal = delivery.imagePreparation
+    ? AbortSignal.any([
+        delivery.signal,
+        AbortSignal.timeout(Math.max(0, Math.floor(delivery.imagePreparation.msLeft())))
+      ])
+    : undefined
   let admitted = false
   // What takes back an admission the writer then refused.
   const taken: { back?: (() => void) | void } = {}
@@ -54,16 +78,27 @@ export async function deliverToChat(
   try {
     // A carried card that changed since it was read (a Retry, an edit) refuses the send: read again.
     for (let attempt = 1; ; attempt += 1) {
-      const carried =
-        link.bot && attempt <= CARRY_READS
-          ? await readCarriedMessages(
-              chat,
-              link,
-              delivery.reply?.account,
-              delivery.images?.length ?? 0
-            )
-          : NOTHING_CARRIED
-      const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
+      if (delivery.signal.aborted || expired()) {
+        return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'delivery_expired')
+      }
+      const prepared =
+        attempt === 1 &&
+        delivery.preparedCarry?.sessionId === link.sessionId &&
+        delivery.preparedCarry.isCurrent()
+          ? delivery.preparedCarry
+          : undefined
+      const carry =
+        !prepared && link.bot && attempt <= CARRY_READS
+          ? readCarriedMessages(chat, link, delivery.reply?.account, direct.length, carrySignal)
+          : undefined
+      const carried = prepared?.messages ?? (carry ? await carry : NOTHING_CARRIED)
+      const attachments = delivery.imagePreparation
+        ? attachedImages(link.agent, images, direct, carried, prepared?.space)
+        : images
+      if (delivery.signal.aborted || expired()) {
+        return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'delivery_expired')
+      }
+      const outcome = await sendConnectorTurn(chat, link, delivery, carried, attachments, admit)
       if (
         outcome.kind === 'refused' &&
         carried.cards.length > 0 &&
@@ -76,7 +111,7 @@ export async function deliverToChat(
         continue
       }
       if (outcome.kind === 'refused') {
-        return refused('agent_not_reachable')
+        return refused(expired() ? 'delivery_expired' : 'agent_not_reachable')
       }
       const dispatched = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
       if (dispatched === 'rejected') {
@@ -95,23 +130,65 @@ export async function deliverToChat(
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
     }
-    return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
+    return refused(
+      delivery.signal.aborted
+        ? refusalOf(delivery.signal)
+        : expired()
+          ? 'delivery_expired'
+          : 'agent_not_reachable'
+    )
   }
 }
 
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
 
+function attachedImages(
+  agent: string,
+  images: readonly ConnectorImage[],
+  direct: readonly ConnectorImage[],
+  carried: CarriedMessages,
+  space: EarlierImageSpace | undefined
+) {
+  const carriedCount = carried.blocks.filter(({ type }) => type === 'image-ref').length
+  // A superseded carry takes the existing recovery path. Its new prefix has no measured byte budget.
+  const candidates = space || carriedCount === 0 ? images : direct
+  let bytes = 0
+  const selected =
+    agent === 'pi'
+      ? candidates.filter((image) => {
+          const used = bytes + (image.earlier ? (space?.bytes ?? 0) : 0)
+          if (
+            image.bytes > PI_UNSHRUNK_IMAGE_LIMITS.image ||
+            used + image.bytes > PI_UNSHRUNK_IMAGE_LIMITS.total
+          ) {
+            return false
+          }
+          bytes += image.bytes
+          return true
+        })
+      : candidates
+  return selected
+}
+
 function sendConnectorTurn(
-  chat: ConversationChat,
+  chat: ConnectorDeliveryChat,
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
+  attachments: readonly ConnectorImage[],
   admit: () => void
 ) {
   const { asker, note, signal } = delivery
+  const references =
+    link.source === 'slack'
+      ? attachments.flatMap(({ path, fileId }) => {
+          const reference = connectorImageReference(fileId, path)
+          return reference ? [reference] : []
+        })
+      : []
   const text = asker
-    ? connectorAskerPrompt(link.source, asker, note, delivery)
+    ? connectorAskerPrompt(link.source, asker, note, delivery, references)
     : connectorPlainMessages([delivery, ...(delivery.later ?? [])], note)
   // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
@@ -132,7 +209,7 @@ function sendConnectorTurn(
         blocks: [
           ...carried.blocks,
           { type: 'text', text },
-          ...(delivery.images ?? []).map((path) => ({ type: 'image-ref' as const, path }))
+          ...attachments.map(({ path }) => ({ type: 'image-ref' as const, path }))
         ],
         // An event no one asked through is the connector's too, so the turn finds its conversation;
         // a bot's message whose asker didn't parse is someone unknown's, never the owner's.
@@ -168,6 +245,9 @@ function sendConnectorTurn(
       beforeRun: () => {
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
+        }
+        if (delivery.imagePreparation && delivery.imagePreparation.msLeft() <= 0) {
+          throw new Error('delivery_expired')
         }
         admit()
       }

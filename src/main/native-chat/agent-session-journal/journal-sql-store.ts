@@ -85,7 +85,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     this.stopMarks = new SqlJournalStopMarks(this.reads, (run) => this.readInOrder(run))
     this.queuedMessages = new SqlJournalQueuedMessages(
       {
-        read: (operation) => this.reads.queue(operation),
+        read: (operation, signal) => this.reads.queue(operation, signal),
         write: async (operation: JournalSqlQueueWrite, receipt) =>
           (await this.write(operation, receipt && (() => ({ receipt })))).value,
         edit: (operation) =>

@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   agentSessionFailureFact,
@@ -25,7 +25,21 @@ import { readJournalConnectorReplies } from '../native-chat/agent-session-journa
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { actsForOwner, OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { readBotActingTurn } from '../bots/bot-request-asker'
-import { carriedFields, carriedMessages } from './external-conversation-returned-carry'
+import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
+import {
+  connectorImageReference,
+  withConnectorImagePositions
+} from '../../shared/connector-attachment-positions'
+import { QueuedMessageUpdateParams } from '../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
+import { queuedMessageWithEdit } from '../../shared/native-chat/input/queued-messages/queued-message-edit'
+import { connectorAskerImages } from './connector-asker-images'
+import { reservedCarriedImages } from './connector-carried-images'
+import { deliverToChat } from './external-conversation-chat-send'
+import {
+  carriedFields,
+  carriedMessages,
+  readReturnedSnapshot
+} from './external-conversation-returned-carry'
 
 // The real journal writer: a Slack message whose start failed, then the conversation's next message.
 const NOW = 1_800_000_000_000
@@ -191,6 +205,222 @@ function admitCarrying(id: string, body: AgentJournalMessageItem, at: number): b
 
 const returnedIds = () =>
   readJournalDomainReturnedCards(db, target, NOW + 300_000).map(({ card }) => card.messageId)
+
+it('recovers a request that returned while its successor was preparing images', async () => {
+  let revision = 'before'
+  let delivered: AgentJournalMessageItem | undefined
+  const chat: NonNullable<Parameters<typeof deliverToChat>[0]> = {
+    deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+    conversation: async () => ({
+      journal: {
+        isClosed: false,
+        queuedMessages: {
+          revision: () => revision,
+          returned: async () => readJournalDomainReturnedCards(db, target, NOW + 300_000)
+        }
+      }
+    }),
+    send: async (_caller, request) => {
+      delivered = request.body
+      return {
+        ok: true,
+        replayed: false,
+        fence: 1,
+        cursor: { epoch: 'e', sequence: 11 },
+        value: {
+          clientMessageId: 'successor',
+          submission: {
+            clientMessageId: 'successor',
+            fence: 1,
+            payloadFingerprint: request.envelope.payloadFingerprint,
+            dispatchState: 'accepted',
+            providerItemId: null,
+            reason: null,
+            submittedAt: NOW,
+            resolvedAt: NOW
+          }
+        }
+      }
+    },
+    journalReads: async () => {
+      throw new Error('No Stop on this delivery')
+    },
+    waitForSendSettlement: async () => {
+      throw new Error('This delivery already settled')
+    }
+  }
+  const signal = new AbortController().signal
+  const snapshot = await readReturnedSnapshot(chat, target.sessionId, signal)
+  const prepared = carriedMessages(THREAD, snapshot.cards, ACCOUNT, NOW + 120_000)
+  expect(prepared.cards).toEqual([])
+
+  failedStart('previous', asked('d-previous', 'previous request'))
+  revision = 'newly returned'
+  await expect(
+    deliverToChat(
+      chat,
+      {
+        ...THREAD,
+        sessionId: target.sessionId,
+        paneKey: 'pane',
+        agent: 'claude',
+        bot: { kind: 'bot', botId: 'bot-1' },
+        createdAt: NOW
+      },
+      {
+        text: 'new request',
+        signal,
+        imagePreparation: { signal, msLeft: () => 10_000, read: async () => null },
+        preparedCarry: {
+          sessionId: target.sessionId,
+          messages: prepared,
+          isCurrent: snapshot.isCurrent
+        }
+      }
+    )
+  ).resolves.toEqual({ outcome: 'accepted' })
+  expect(delivered?.carriedCards?.map(({ messageId }) => messageId)).toEqual(['previous'])
+  expect(delivered?.blocks).toContainEqual({
+    type: 'text',
+    text: expect.stringContaining('previous request')
+  })
+})
+
+it('reuses a returned screenshot by its new position and leaves over-budget older files as references', async () => {
+  const image = join(
+    dir,
+    'agent-session-attachments',
+    '00112233-4455-4677-8899-aabbccddeeff',
+    'image.png'
+  )
+  const prior = join(
+    dir,
+    'agent-session-attachments',
+    '10112233-4455-4677-8899-aabbccddeeff',
+    'image.png'
+  )
+  const quoted = '[Orca: Slack image FRETURNED has attachment 10112233-4455-4677-8899-aabbccddeeff]'
+  mkdirSync(dirname(image), { recursive: true })
+  mkdirSync(dirname(prior), { recursive: true })
+  writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  writeFileSync(prior, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]))
+  truncateSync(image, 32 * 1024 * 1024)
+  truncateSync(prior, 32 * 1024 * 1024)
+  const asker = {
+    userId: 'U1',
+    role: 'owner' as const,
+    place: { kind: 'public_channel' as const, id: 'C1' },
+    context: [],
+    text: '<@UBOT>',
+    earlierOwn: {
+      messages: [
+        {
+          text: quoted,
+          at: NOW,
+          messageRef: 'slack:T1:C1:1.2:1.3',
+          files: [
+            { id: 'FRETURNED', name: 'image.png', type: 'image/png' },
+            { id: 'FOTHER', name: 'other.png', type: 'image/png' }
+          ]
+        }
+      ]
+    }
+  }
+  failedStart('first', asked('first', 'direct image', THREAD, [prior]))
+  const returnedPrompt = connectorAskerPrompt('slack', asker, undefined, {}, [
+    connectorImageReference('FRETURNED', image)!
+  ])
+  const second = asked('second', returnedPrompt, THREAD, [image])
+  failedStart('second', second, 'notSignedIn', NOW + 1)
+  const next = sendNext('next', 'current follow-up')
+  const signal = new AbortController().signal
+  const space = reservedCarriedImages(next.carried.blocks, signal)
+  expect(space.positions).toEqual(new Map([['FRETURNED', 2]]))
+  expect(space.bytes).toBeUndefined()
+  expect(returnedPrompt).toContain('--download FRETURNED')
+  const outgoing = withConnectorImagePositions(next.body)
+  const lines = outgoing.blocks
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+  expect(lines).toContain('file FRETURNED: image.png, image/png; attached to this turn as image 2')
+  expect(lines).not.toContain('--download FRETURNED')
+  expect(lines).toContain('--download FOTHER')
+  expect(lines).toContain(quoted)
+  expect(lines).not.toContain('00112233-4455-4677-8899-aabbccddeeff')
+  const withoutImage = withConnectorImagePositions({
+    ...next.body,
+    blocks: next.body.blocks.filter((block) => block.type !== 'image-ref' || block.path !== image)
+  })
+  expect(withoutImage.blocks).toContainEqual({
+    type: 'text',
+    text: expect.stringContaining('--download FRETURNED')
+  })
+  expect(next.body.blocks).toContainEqual({
+    type: 'text',
+    text: expect.stringContaining('--download FRETURNED')
+  })
+  const reads: string[] = []
+  const stage = connectorAskerImages({
+    read: async ({ fileId }) => {
+      reads.push(fileId)
+      return null
+    },
+    store: async () => {
+      throw new Error('there is no image to store')
+    }
+  })
+  await expect(
+    stage({
+      botId: 'bot-1',
+      conversation: THREAD,
+      asker,
+      signal,
+      agent: 'claude',
+      earlierSpace: () => space
+    })
+  ).resolves.toEqual([])
+  expect(reads).toEqual([])
+  expect(space.bytes).toBe(64 * 1024 * 1024)
+})
+
+it('can still save a text edit with the existing image in a returned Slack card', () => {
+  const image = '/store/agent-session-attachments/00112233-4455-4677-8899-aabbccddeeff/original.png'
+  const prompt = connectorAskerPrompt(
+    'slack',
+    {
+      userId: 'U1',
+      role: 'owner',
+      place: { kind: 'public_channel', id: 'C1' },
+      context: [],
+      text: 'original request'
+    },
+    undefined,
+    {},
+    [connectorImageReference('FUPLOAD', image)!]
+  )
+  const body = asked('d-previous', prompt, THREAD, [image])
+  failedStart('previous', body)
+  const stored = readJournalDomainReturnedCards(db, target, NOW + 300_000)[0]!.card.body
+  const edit = QueuedMessageUpdateParams.parse({
+    envelope: {
+      sessionId: 'chat-0001',
+      clientOperationId: 'edit-previous',
+      expectedRuntimeFence: 1,
+      payloadFingerprint: '0'.repeat(64)
+    },
+    messageId: 'previous',
+    expectedBodyFingerprint: agentSessionSendBodyFingerprint('chat-0001', stored),
+    text: 'revised request',
+    images: stored.blocks.filter((block) => block.type === 'image-ref')
+  })
+  const { images } = edit
+  expect(images).toEqual([{ type: 'image-ref', path: image }])
+  const edited = queuedMessageWithEdit(stored, edit)
+  expect(edited).toMatchObject({
+    ok: true,
+    body: { blocks: [{ type: 'text', text: 'revised request' }, ...images!] }
+  })
+})
 
 it('carries the failed root with its image ahead of the next message, once', () => {
   failedStart('root', asked('d-root', 'what is in this screenshot?', THREAD, ['/a/shot.png']))

@@ -20,7 +20,7 @@ import type {
   JournalSqlDatabaseRead,
   JournalSqlDatabaseReadResult
 } from './journal-sql-database-read'
-import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
+import type { JournalSqlPointRead } from './journal-sql-point-read'
 import type { AgentSessionHistoryResult } from '../../../shared/agent-session/agent-session-wire'
 import type {
   JournalDomainHistoryFrame,
@@ -264,8 +264,9 @@ export class JournalSqlReaderPool {
     return response.result
   }
 
-  async point(request: JournalSqlPointRead): Promise<JournalSqlPointReadResult> {
-    const response = await this.slot().request({ kind: 'point', request })
+  async point(request: JournalSqlPointRead, signal?: AbortSignal) {
+    throwIfSignalAborted(signal)
+    const response = await this.slot().request({ kind: 'point', request }, { signal })
     if (response.type !== 'point') {
       throw new Error('journal reader returned no point result')
     }

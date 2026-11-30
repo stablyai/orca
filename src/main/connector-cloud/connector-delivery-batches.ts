@@ -2,9 +2,9 @@
 // one turn.
 import {
   CONNECTOR_CLIENT_LIMITS,
-  ConnectorDelivery,
-  type ConnectorDeliveryResult
+  ConnectorDelivery
 } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorDeliveryImageReader } from '../external-conversations/connector-asker-images'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
@@ -88,22 +88,36 @@ export function dispatchBatch(
   machine: DispatchMachine,
   batch: readonly [RequestDelivery, ...SendDelivery[]],
   msLeft: (expiresAt: number) => number,
-  outboxAccount: string | null = null
+  outboxAccount: string | null = null,
+  imageReader?: ConnectorDeliveryImageReader
 ): DispatchedDelivery[] {
   const [head, ...rest] = batch
   const late = rest.filter(
     (delivery) => msLeft(delivery.expiresAt) < CONNECTOR_CLIENT_LIMITS.minDeadlineLeftMs
   )
   const later = rest.filter((delivery) => !late.includes(delivery))
-  const first = dispatchDelivery(seam, host, machine, head, msLeft, later, outboxAccount)
+  const first = dispatchDelivery(
+    seam,
+    host,
+    machine,
+    head,
+    msLeft,
+    later,
+    outboxAccount,
+    undefined,
+    imageReader
+  )
   if (!first) {
     return late.map((delivery) => refuse(delivery.deliveryId, { outcome: 'expired' }))
   }
-  const carriedBy = (done: Promise<ConnectorDeliveryResult>) => (delivery: SendDelivery) =>
-    seam.receipts.carried(delivery.conversation, delivery.deliveryId, delivery.text, done)
+  const carriedBy = (turn: DispatchedDelivery, delivery: SendDelivery) =>
+    // A prepared turn reserves its whole batch together before any chat admission.
+    turn.preparingImages
+      ? turn.done
+      : seam.receipts.carried(delivery.conversation, delivery.deliveryId, delivery.text, turn.done)
   const [next, ...after] = later
   // `carrier`: the turn of the first send so far that went on, carrying the rest; null for none.
-  type Turn = { done: Promise<ConnectorDeliveryResult> } | null
+  type Turn = DispatchedDelivery | null
   function heldBatch(carrier: Promise<Turn>): DispatchedDelivery[] {
     return later.map((delivery, index) => {
       const before = carrier
@@ -115,17 +129,18 @@ export function dispatchBatch(
         msLeft,
         later.slice(index + 1),
         outboxAccount,
-        before.then((turn) => turn !== null)
+        before.then((turn) => turn !== null),
+        imageReader
       )
       const ownCarries = own?.carriedLater ?? Promise.resolve(false)
       carrier = Promise.all([before, ownCarries]).then(
-        ([turn, carries]): Turn => turn ?? (carries && own ? { done: own.done } : null)
+        ([turn, carries]): Turn => turn ?? (carries && own ? own : null)
       )
       return {
         deliveryId: delivery.deliveryId,
         received: false,
         done: before.then((turn) =>
-          turn ? carriedBy(turn.done)(delivery) : (own?.done ?? { outcome: 'unsupported' as const })
+          turn ? carriedBy(turn, delivery) : (own?.done ?? { outcome: 'unsupported' as const })
         )
       }
     })
@@ -135,17 +150,17 @@ export function dispatchBatch(
   // follow-ups stay one turn and nothing later in the poll overtakes them.
   const heldLater = first.carriedLater
   const carried: DispatchedDelivery[] = heldLater
-    ? heldBatch(heldLater.then((carries) => (carries ? { done: first.done } : null)))
+    ? heldBatch(heldLater.then((carries) => (carries ? first : null)))
     : first.received
       ? later.map((delivery): DispatchedDelivery => ({
           deliveryId: delivery.deliveryId,
           received: true,
           ...(first.waitForAdmission ? { waitForAdmission: true as const } : {}),
-          done: carriedBy(first.done)(delivery)
+          done: carriedBy(first, delivery)
         }))
       : // Refused before the seam (expired, unsupported): the later ones go on as their own batch.
         next
-        ? dispatchBatch(seam, host, machine, [next, ...after], msLeft, outboxAccount)
+        ? dispatchBatch(seam, host, machine, [next, ...after], msLeft, outboxAccount, imageReader)
         : []
   return [
     first,

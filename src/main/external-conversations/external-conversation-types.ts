@@ -10,6 +10,7 @@ import type {
   ConnectorAsker,
   ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorImagePreparation } from './connector-asker-images'
 
 export type ConversationKey = { source: ConnectorSource; externalId: string }
 
@@ -73,6 +74,7 @@ export const CONNECTOR_REFUSALS = [
   'unsupported_agent',
   'delivery_id_reused',
   'delivery_backlog_full',
+  'delivery_expired',
   // An answer's: the prompt was answered or moved on, only Orca can answer it, or no such option.
   'prompt_not_pending',
   'prompt_unsupported',
@@ -108,6 +110,7 @@ export type Delivery =
 export type ConnectorMessage = {
   text: string
   asker?: ConnectorAsker
+  imagePreparation?: ConnectorImagePreparation
   note?: string
   memorySource?: string
   /** When it was sent and how long it waited for this machine, from a cloud that says. */
@@ -123,6 +126,7 @@ export type ConnectorMessage = {
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */
 export type ConnectorLaterText = {
   text: string
+  deliveryId?: string
   asker?: ConnectorAsker
   sent?: ConnectorMessageTiming
 }
@@ -130,7 +134,7 @@ export type ConnectorLaterText = {
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply'
+  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'imagePreparation'
 > & {
   agent: string
   target: ExternalConversationBot

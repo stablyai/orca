@@ -18,6 +18,8 @@ import {
 export type ConversationBots = {
   /** Why the bot takes no conversation now; null when it does. */
   refusal(botId: string): 'bot_not_found' | 'bot_paused' | null
+  /** The agent an unopened chat would use, without allocating a session. */
+  agent?(botId: string): LinkableChat['agent'] | undefined
   /** A new chat for a thread, or the bot's current Chat. */
   open(target: ExternalConversationBot): Promise<LinkableChat>
   /** The pull requests a bot conversation's work opened. */
@@ -42,11 +44,19 @@ export async function botChatFor(
     return refused(refusal)
   }
   // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
+  const linked = linkedBotChat(store, key, bot)
+  return linked ?? { ...(await bots.open(bot)), bot }
+}
+
+export function linkedBotChat(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey,
+  bot: ExternalConversationBot
+): LinkableChat | undefined {
   const linked = findLink(store, key)
-  if (bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat') {
-    return linkedChat(linked.workspace.worktreeId, linked.link)
-  }
-  return { ...(await bots.open(bot)), bot }
+  return bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat'
+    ? linkedChat(linked.workspace.worktreeId, linked.link)
+    : undefined
 }
 
 /**

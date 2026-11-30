@@ -66,7 +66,7 @@ it('fetches images from carried follow-up messages using each follow-up messageR
     })
   })
 
-  const paths = await fetchImages({
+  const images = await fetchImages({
     botId: 'bot-1',
     conversation: CONVERSATION,
     asker: asker('see first\n[image: one.png, file F1]', 'slack:T1:C1:1.0'),
@@ -79,7 +79,7 @@ it('fetches images from carried follow-up messages using each follow-up messageR
     { ref: 'slack:T1:C1:1.0', fileId: 'F1' },
     { ref: 'slack:T1:C1:2.0', fileId: 'F2' }
   ])
-  expect(paths).toEqual(['/store/F1.png', '/store/F2.png'])
+  expect(images.map(({ path }) => path)).toEqual(['/store/F1.png', '/store/F2.png'])
 })
 
 it('rejects non-RIFF WEBP and truncated GIF signatures that Pi rejects', () => {
@@ -87,6 +87,74 @@ it('rejects non-RIFF WEBP and truncated GIF signatures that Pi rejects', () => {
   const fakeGif = Buffer.from('GIF8xx')
   expect(imageExtension(fakeWebp)).toBeNull()
   expect(imageExtension(fakeGif)).toBeNull()
+})
+
+it('puts direct images first and fills four reads with distinct, newest earlier files', async () => {
+  const seen: { ref: string; fileId: string }[] = []
+  const original = { id: 'F1', name: 'image.png', type: 'image/png' }
+  const newest = 'slack:T1:C1:1.0:1.2'
+  const oldest = 'slack:T1:C1:1.0:1.1'
+  const direct = 'slack:T1:C1:1.0:1.3'
+  const fetchImages = connectorAskerImages({
+    read: async ({ ref, fileId }) => {
+      seen.push({ ref, fileId })
+      return {
+        ok: true,
+        value: {
+          ok: true,
+          result: {
+            download: { name: `${fileId}.png`, url: 'https://files.test/image', ticket: 't' }
+          }
+        }
+      }
+    },
+    store: async (name) => `/store/${name}`,
+    fetch: streamFetch({ 'https://files.test/image': PNG_BYTES })
+  })
+  const images = await fetchImages({
+    botId: 'bot-1',
+    conversation: CONVERSATION,
+    asker: {
+      ...asker('<@UBOT>\n[image: named.png, file FD]', direct),
+      earlierOwn: {
+        messages: [
+          {
+            at: 1,
+            text: '',
+            messageRef: oldest,
+            files: [original, { ...original, id: 'F4' }, { ...original, id: 'F5' }]
+          },
+          {
+            at: 2,
+            text: '',
+            messageRef: newest,
+            files: [
+              ...Array.from({ length: 4 }, (_, index) => ({
+                ...original,
+                id: `FOVERSIZE${index}`,
+                size: 20 * 1024 * 1024
+              })),
+              original,
+              { ...original, id: 'F3', type: 'IMAGE/PNG' }
+            ]
+          }
+        ]
+      }
+    },
+    signal: new AbortController().signal
+  })
+  expect(images.map(({ path }) => path)).toEqual([
+    '/store/FD.png',
+    '/store/F1.png',
+    '/store/F3.png',
+    '/store/F4.png'
+  ])
+  expect(seen).toEqual([
+    { ref: direct, fileId: 'FD' },
+    { ref: newest, fileId: 'F1' },
+    { ref: newest, fileId: 'F3' },
+    { ref: oldest, fileId: 'F4' }
+  ])
 })
 
 it('keeps auto-attached Pi images within Pi unshrunk limits so preparePiRpcPrompt accepts the turn', async () => {
@@ -124,7 +192,7 @@ it('keeps auto-attached Pi images within Pi unshrunk limits so preparePiRpcPromp
     })
   })
 
-  const paths = await fetchImages({
+  const images = await fetchImages({
     botId: 'bot-1',
     conversation: CONVERSATION,
     asker: asker(
@@ -135,6 +203,7 @@ it('keeps auto-attached Pi images within Pi unshrunk limits so preparePiRpcPromp
     signal: new AbortController().signal
   })
 
+  const paths = images.map(({ path }) => path)
   // F1 exceeds per-image limit; F3 would exceed total unshrunk limit; F2 + F4 fit.
   expect(paths).toEqual([join(dir, 'F2.png'), join(dir, 'F4.png')])
   const prompt = await preparePiRpcPrompt(

@@ -50,7 +50,7 @@ function receiptCount(db: Database.Database): number {
   return row.receipt_count
 }
 
-export function ensureMutationReceiptCapacity(db: Database.Database): void {
+export function ensureMutationReceiptCapacity(db: Database.Database, incoming = 1): void {
   db.prepare(
     `DELETE FROM mutation_receipts
      WHERE state = 'completed'
@@ -58,7 +58,8 @@ export function ensureMutationReceiptCapacity(db: Database.Database): void {
   ).run(`-${MUTATION_RECEIPT_MAX_AGE_DAYS} days`)
 
   const count = receiptCount(db)
-  if (count >= MUTATION_RECEIPT_MAX_ROWS) {
+  const overflow = count + incoming - MUTATION_RECEIPT_MAX_ROWS
+  if (overflow > 0) {
     db.prepare(
       `DELETE FROM mutation_receipts
        WHERE rowid IN (
@@ -67,10 +68,10 @@ export function ensureMutationReceiptCapacity(db: Database.Database): void {
          ORDER BY updated_at ASC, rowid ASC
          LIMIT ?
        )`
-    ).run(count - MUTATION_RECEIPT_MAX_ROWS + MUTATION_RECEIPT_PRUNE_BATCH_SIZE)
+    ).run(overflow + MUTATION_RECEIPT_PRUNE_BATCH_SIZE - 1)
   }
 
-  if (receiptCount(db) >= MUTATION_RECEIPT_MAX_ROWS) {
+  if (receiptCount(db) + incoming > MUTATION_RECEIPT_MAX_ROWS) {
     throw new OrchestrationError(
       'mutation_ledger_full',
       'The durable mutation ledger is full of unresolved operations. Resolve or inspect them before starting another mutation.'

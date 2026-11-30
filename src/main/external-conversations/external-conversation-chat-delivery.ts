@@ -9,9 +9,10 @@ import type {
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
 import { chatPaneKey, watchChatNews, type ConversationChatHost } from './external-conversation-chat'
-import { deliverToChat } from './external-conversation-chat-send'
+import { deliverToChat, type PreparedConnectorCarry } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
+import type { ConnectorImage } from './connector-asker-images'
 
 /** A native chat a conversation links to; chats run only on this host. */
 export type LinkableChat = {
@@ -184,7 +185,8 @@ export class ChatDeliveries {
       deliveryId: string
       signal: AbortSignal
       /** Images saved on this machine for the turn to see, beside its words. */
-      images?: readonly string[]
+      images?: readonly ConnectorImage[]
+      preparedCarry?: PreparedConnectorCarry
     }
   ): Promise<Delivery> {
     // A send starts the chat's agent, so the host is installed for it as any send would.

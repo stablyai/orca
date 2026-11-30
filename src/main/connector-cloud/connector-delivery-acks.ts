@@ -41,6 +41,7 @@ export class ConnectorDeliveryAcks {
       helloRev: () => number | null
       random: () => number
       signal: AbortSignal
+      imageReader?: () => ConnectorDeliveryImageReader | undefined
       /** The account whose reply outbox admits deliveries, while the hello's answer lists
        *  replies.outbox; null otherwise (they go the legacy way). */
       outbox?: () => string | null
@@ -99,7 +100,15 @@ export class ConnectorDeliveryAcks {
         this.deliver(unit.batch[0], msLeft, outbox)
         continue
       }
-      for (const dispatched of dispatchBatch(seam, host, machine, unit.batch, msLeft, outbox)) {
+      for (const dispatched of dispatchBatch(
+        seam,
+        host,
+        machine,
+        unit.batch,
+        msLeft,
+        outbox,
+        this.deps.imageReader?.()
+      )) {
         this.track(dispatched)
       }
     }
@@ -119,7 +128,17 @@ export class ConnectorDeliveryAcks {
       return
     }
     const { seam, host, machine } = this.deps
-    const dispatched = dispatchDelivery(seam, host, machine, raw, msLeft, [], outbox)
+    const dispatched = dispatchDelivery(
+      seam,
+      host,
+      machine,
+      raw,
+      msLeft,
+      [],
+      outbox,
+      undefined,
+      this.deps.imageReader?.()
+    )
     if (dispatched) {
       this.track(dispatched)
     }
@@ -182,3 +201,4 @@ export class ConnectorDeliveryAcks {
     this.sender.flush()
   }
 }
+import type { ConnectorDeliveryImageReader } from '../external-conversations/connector-asker-images'

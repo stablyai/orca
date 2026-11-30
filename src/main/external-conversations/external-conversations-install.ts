@@ -16,8 +16,7 @@ import {
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SlackMirror } from './slack-mirror'
 import { connectorAskerImages } from './connector-asker-images'
-import { postConnectorAction } from '../connector-cloud/connector-actions'
-import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
+import { connectorImageReader } from '../connector-cloud/connector-image-reader'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { SlackMirrorCloud } from './slack-mirror-cloud'
 import { DeliveryReceipts, type DeliveryReceiptDb } from './external-conversation-delivery-receipts'
@@ -153,24 +152,13 @@ export function installExternalConversations(
       onLinked: () => runtime.onConversationLinked?.(),
       // Through the cloud a bot's own `read --download` goes through, into the attachment store.
       askerImages: connectorAskerImages({
-        read: async ({ botId, ref, fileId, conversation }, imageSignal) => {
+        read: async (request, imageSignal) => {
           const cloud = runtime.getConnectorCloud?.()
-          const about = cloudConversation(conversation)
           // A cloud that can't stream a file leaves it to the agent's own download.
           if (!cloud?.cloudFeatures()?.has('files.direct' satisfies ConnectorCloudFeature)) {
             return null
           }
-          return await postConnectorAction(
-            cloud,
-            {
-              botId,
-              verb: 'read',
-              ref,
-              args: { download: fileId, stream: true },
-              ...(about ? { conversation: about } : {})
-            },
-            imageSignal
-          )
+          return await connectorImageReader(cloud)(request, imageSignal)
         },
         store: async (name, bytes) => {
           const attachments = getAgentSessionAttachmentStore()

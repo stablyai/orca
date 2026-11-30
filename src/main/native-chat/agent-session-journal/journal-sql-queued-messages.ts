@@ -40,7 +40,8 @@ import { SqlQueuedMessageEditLeases } from './journal-sql-edit-leases'
 import type { JournalReturnedCard } from './journal-domain-queue-reads'
 export type JournalSqlQueuePort = {
   read: <K extends JournalSqlQueueRead['kind']>(
-    operation: Extract<JournalSqlQueueRead, { kind: K }>
+    operation: Extract<JournalSqlQueueRead, { kind: K }>,
+    signal?: AbortSignal
   ) => Promise<JournalSqlQueueReadResult>
   write: (operation: JournalSqlQueueWrite, receipt?: JournalOperationReceipt) => Promise<unknown>
   edit: (operation: JournalDomainEditLeaseOperation) => Promise<JournalDomainEditLeaseOutcome>
@@ -123,8 +124,8 @@ export class SqlJournalQueuedMessages {
   }
 
   /** The cards failed sends returned, in queue order. */
-  async returned(): Promise<JournalReturnedCard[]> {
-    return (await this.read({ kind: 'returned', now: this.now() }, 'returned')).cards
+  async returned(signal?: AbortSignal): Promise<JournalReturnedCard[]> {
+    return (await this.read({ kind: 'returned', now: this.now() }, 'returned', signal)).cards
   }
 
   async list(): Promise<QueuedMessageRow[]> {
@@ -275,14 +276,15 @@ export class SqlJournalQueuedMessages {
 
   private async read<K extends Exclude<JournalSqlQueueRead['kind'], 'next-input-card'>>(
     operation: Omit<Extract<JournalSqlQueueRead, { kind: K }>, 'facts'>,
-    kind: K
+    kind: K,
+    signal?: AbortSignal
   ): Promise<Extract<JournalSqlQueueReadResult, { kind: K }>> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the operation is the named read K with its facts attached.
     const request = { ...operation, facts: this.facts() } as Extract<
       JournalSqlQueueRead,
       { kind: K }
     >
-    const result = await this.port.read(request)
+    const result = await this.port.read(request, signal)
     if (result.kind !== kind) {
       throw new Error(`journal queue reader answered ${result.kind} for ${kind}`)
     }

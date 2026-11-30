@@ -4,7 +4,6 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
-import { isBotAgent } from '../../shared/bot-types'
 import {
   type ConversationChatHost,
   chatTurnFacts,
@@ -42,14 +41,14 @@ import { writeChatLink } from './external-conversation-link-writes'
 import {
   conversationId,
   type ConnectorMessage,
-  type ConnectorStartInput,
   refused,
   type ConversationKey,
-  type ConversationStart,
   type Delivery
 } from './external-conversation-types'
 
 import { fetchAskerImages } from './connector-asker-images'
+import type { PreparedImages } from './connector-image-preparation'
+import { connectorRequests } from './external-conversation-requests'
 import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
@@ -68,9 +67,23 @@ export class ExternalConversationSeam {
   private readonly releaseRemovals: () => void
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
+  readonly start: ReturnType<typeof connectorRequests>['start']
+  readonly send: ReturnType<typeof connectorRequests>['send']
 
   constructor(private readonly deps: ExternalConversationSeamDeps) {
     this.goneChats = new GoneChats({ ...deps, released: (dropped) => this.unlinked(dropped) })
+    const { start, send } = connectorRequests({
+      store: deps.store,
+      receipts: deps.receipts,
+      askerImages: deps.askerImages,
+      chain: this.chain,
+      linked: (key, worktreeId) => this.linked.set(conversationId(key), { key, worktreeId }),
+      settleGone: (key, delivery) => this.goneChats.settle(key, delivery),
+      deliverToChat: (...args) => this.deliverToChat(...args),
+      deliver: (...args) => this.deliver(...args)
+    })
+    this.start = start
+    this.send = send
     // Cancel removed-workspace lanes; surviving links distinguish same-path twins on other hosts.
     this.releaseRemovals = deps.onWorkspaceRemoved((worktreeId) => {
       for (const [id, { key, worktreeId: linkedTo }] of this.linked) {
@@ -190,56 +203,6 @@ export class ExternalConversationSeam {
     return this.events?.tell(event) ?? false
   }
 
-  /** A bot's conversation is a native chat, which starts whether or not status hooks are on. */
-  async start(
-    host: ExternalConversationHost,
-    key: ConversationKey,
-    deliveryId: string,
-    input: ConnectorStartInput
-  ): Promise<ConversationStart> {
-    const { agent, target, prompt, ...message } = input
-    const initial = await this.deps.receipts.run(
-      key,
-      deliveryId,
-      'connector.start',
-      [agent, target, prompt],
-      () =>
-        this.chain.enqueue(conversationId(key), async (signal) => {
-          if (!isBotAgent(agent)) {
-            return refused('unsupported_agent')
-          }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target)
-          return 'outcome' in chat
-            ? chat
-            : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
-        })
-    )
-    return { conversation: key, initial }
-  }
-
-  send(
-    host: ExternalConversationHost,
-    key: ConversationKey,
-    deliveryId: string,
-    message: ConnectorMessage
-  ): Promise<Delivery> {
-    const id = conversationId(key)
-    return this.deps.receipts.run(key, deliveryId, 'connector.send', [message.text], () => {
-      const queued = findLink(this.deps.store, key)
-      if (queued) {
-        this.linked.set(id, { key, worktreeId: queued.workspace.worktreeId })
-      }
-      return this.chain.enqueue(id, async (signal) => {
-        const linked = findLink(this.deps.store, key)
-        if (!linked) {
-          throw new Error('external_conversation_not_found')
-        }
-        const delivered = await this.deliver(host, key, linked, { ...message, deliveryId }, signal)
-        return this.goneChats.settle(key, delivered)
-      })
-    })
-  }
-
   /** Its delivery receipts: what an earlier process's received delivery came to (never run again),
    *  and the receipts a batch's later sends settle through (connector-delivery-batches). */
   get receipts(): DeliveryReceipts {
@@ -304,15 +267,21 @@ export class ExternalConversationSeam {
     key: ConversationKey,
     chat: LinkableChat,
     message: ConnectorMessage & { deliveryId: string },
-    signal: AbortSignal
+    signal: AbortSignal,
+    prepared?: PreparedImages
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
+    const images =
+      prepared?.images ??
+      (await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, {
+        directOnly: true
+      }))
     const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
       ...message,
       signal,
-      ...(images.length > 0 ? { images } : {})
+      ...(images.length > 0 ? { images } : {}),
+      ...(prepared?.carry ? { preparedCarry: prepared.carry } : {})
     })
     // Its outbox row may have committed even when the send was then rejected: watch from now on.
     if (message.reply) {
@@ -333,7 +302,8 @@ export class ExternalConversationSeam {
     key: ConversationKey,
     { workspace, link }: LinkedConversation,
     message: ConnectorMessage & { deliveryId: string },
-    signal: AbortSignal
+    signal: AbortSignal,
+    prepared?: PreparedImages
   ): Promise<Delivery> {
     const chat = link.bot
       ? await botChatFor(this.deps.store, host.bots, key, link.bot)
@@ -341,6 +311,6 @@ export class ExternalConversationSeam {
     return 'outcome' in chat
       ? chat
       : ((await resumeRefusal(message, host.chat, chat.sessionId, { workspace, link })) ??
-          this.deliverToChat(host, key, chat, message, signal))
+          this.deliverToChat(host, key, chat, message, signal, prepared))
   }
 }

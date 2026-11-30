@@ -34,16 +34,21 @@ export function getOrCreateLocalMutationCallerFingerprint(this: OrchestrationDb)
   return this.localMutationCallerFingerprint
 }
 
+type MutationReceiptIdentity = {
+  callerFingerprint: string
+  requestId: string
+  method: string
+  payloadHash: string
+}
+
 export function beginMutationReceipt(
   this: OrchestrationDb,
-  params: {
-    callerFingerprint: string
-    requestId: string
-    method: string
-    payloadHash: string
-  },
+  params: MutationReceiptIdentity,
   /** The caller may already have committed this key; never admit it as new work. */
-  { requireExisting = false }: { requireExisting?: boolean } = {}
+  {
+    requireExisting = false,
+    carried = []
+  }: { requireExisting?: boolean; carried?: readonly MutationReceiptIdentity[] } = {}
 ):
   | { disposition: 'started'; row: MutationReceiptRow }
   | { disposition: 'pending'; row: MutationReceiptRow }
@@ -64,14 +69,34 @@ export function beginMutationReceipt(
     if (requireExisting) {
       throw retryNotReplayable(params.requestId, 'receipt_absent')
     }
-    ensureMutationReceiptCapacity(this.db)
-    this.db
-      .prepare(
-        `INSERT INTO mutation_receipts (
-           caller_fingerprint, request_id, method, payload_hash, state
-         ) VALUES (?, ?, ?, ?, 'pending')`
+    if (carried.length > 0) {
+      const keys = new Set([JSON.stringify([params.callerFingerprint, params.requestId])])
+      for (const { callerFingerprint, requestId } of carried) {
+        const key = JSON.stringify([callerFingerprint, requestId])
+        if (keys.has(key) || this.getMutationReceipt(callerFingerprint, requestId)) {
+          throw new OrchestrationError(
+            'request_mismatch',
+            `Carried mutation request ${requestId} already has a receipt.`
+          )
+        }
+        keys.add(key)
+      }
+    }
+    const insert = this.db.prepare(
+      `INSERT INTO mutation_receipts (
+         caller_fingerprint, request_id, method, payload_hash, state
+       ) VALUES (?, ?, ?, ?, 'pending')`
+    )
+    ensureMutationReceiptCapacity(this.db, 1 + carried.length)
+    insert.run(params.callerFingerprint, params.requestId, params.method, params.payloadHash)
+    for (const identity of carried) {
+      insert.run(
+        identity.callerFingerprint,
+        identity.requestId,
+        identity.method,
+        identity.payloadHash
       )
-      .run(params.callerFingerprint, params.requestId, params.method, params.payloadHash)
+    }
     const row = this.getMutationReceipt(params.callerFingerprint, params.requestId)
     this.db.exec('COMMIT')
     return { disposition: 'started', row: row as MutationReceiptRow }
@@ -168,7 +193,7 @@ export function countPendingMutationReceipts(
 ): number {
   const count = this.db
     .prepare(
-      `SELECT COUNT(*) AS count FROM mutation_receipts
+      `SELECT COUNT(*) AS count FROM mutation_receipts INDEXED BY idx_mutation_receipts_pending_caller
        WHERE caller_fingerprint IN (SELECT value FROM json_each(?)) AND state = 'pending'`
     )
     .get(JSON.stringify(callerFingerprints))?.count
