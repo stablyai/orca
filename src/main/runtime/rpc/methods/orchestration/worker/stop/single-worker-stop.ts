@@ -178,13 +178,13 @@ export async function stopSingleWorker(
     })
   }
   const observation = await inspectWorkerTerminal(runtime, db, dispatchId)
-  const liveHandle = observation.terminalHandle ?? handle
-  // The host exit can settle this stop while terminal inspection is awaiting inventory.
-  if (db.getWorkerDispatch(dispatchId)?.state === 'stopped') {
+  // The stop can settle while terminal inspection is awaiting inventory.
+  const state = db.getWorkerDispatch(dispatchId)?.state
+  if (state && ['stopped', 'abandoned', 'succeeded', 'failed'].includes(state)) {
     runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
     return {
       dispatchId,
-      state: 'stopped',
+      state,
       alreadySettled: false,
       processAction: 'none'
     }
@@ -221,7 +221,7 @@ export async function stopSingleWorker(
     runtime,
     db,
     dispatchId,
-    terminalHandle: liveHandle,
+    terminalHandle: observation.terminalHandle ?? handle,
     attachedAt: begun.worker.created_at
   })
   const structured = resolveStructuredWorkerForDispatch(db, dispatchId)
@@ -248,7 +248,7 @@ export async function stopSingleWorker(
     }
   }
   const closed = await runtime
-    .closeTerminal(liveHandle)
+    .closeTerminal(observation.terminalHandle ?? handle)
     .then((close) => ({ close }) as const)
     .catch(
       (error: unknown) =>
