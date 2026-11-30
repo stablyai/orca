@@ -110,11 +110,22 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   }
 
   private async reportWorkerStopsAcrossRestart(
-    launch: Promise<{ cutByLastRun: ReadonlySet<string>; automatic: boolean }>
+    launch: Promise<{
+      cutByLastRun: ReadonlySet<string>
+      automatic: boolean
+      goneCut?: Promise<ReadonlySet<string>>
+    }>
   ): Promise<void> {
     try {
       // Continued chats are working again, and replayed hooks have been probed once.
-      const { cutByLastRun, automatic } = await launch
+      const { cutByLastRun, automatic, goneCut } = await launch
+      const waitForKeptRebinds = goneCut
+        ? () =>
+            goneCut.then(
+              () => undefined,
+              () => undefined
+            )
+        : undefined
       const host = getStructuredAgentSessionHost()
       if (host && !this.dismissalWatched.has(host)) {
         this.dismissalWatched.add(host)
@@ -143,7 +154,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
         reportRestingPane: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey),
         reportUnconfirmedStart: (dispatchId) => this.reportUnconfirmedWorkerStart(dispatchId),
         armBackgroundWait: (dispatchId) =>
-          this.terminalWorkerTurnStops.backgroundWaits.arm(db, dispatchId),
+          this.terminalWorkerTurnStops.backgroundWaits.arm(db, dispatchId, waitForKeptRebinds),
         resuming: (dispatchId) => this.terminalWorkerRestartResume.isResumingThisStart(dispatchId),
         chats: host
           ? {

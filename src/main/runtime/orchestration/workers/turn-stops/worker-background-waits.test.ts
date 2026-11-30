@@ -524,6 +524,29 @@ describe('a worker waiting on its own background task', () => {
       ])
     })
 
+    it('waits for kept-agent rebinds before recovering a pending fallback across restart', async () => {
+      endWait('antigravity')
+      expect(workerMail()).toEqual([])
+
+      let finishRebind: (() => void) | undefined
+      const rebindDone = new Promise<void>((resolve) => {
+        finishRebind = resolve
+      })
+      row = null
+      const restarted = startOrca('incarnation_after_restart')
+      const armed = restarted.arm(db, chatDispatch, () => rebindDone)
+      expect(workerMail()).toEqual([])
+
+      // Kept-agent replay reveals the agent woke itself while Orca was closed.
+      row = {
+        ...chatRow('done', 'antigravity'),
+        mainAgent: { state: 'done', outcome: 'success', stateStartedAt: TURN_END + 3_000 }
+      }
+      finishRebind?.()
+      await armed
+      expect(workerMail()).toEqual([])
+    })
+
     it('wakes an idle-stopped background fallback chat across restart even when no status row is seeded', () => {
       endWait('antigravity')
       expect(workerMail()).toEqual([])

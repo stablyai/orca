@@ -103,8 +103,26 @@ export class WorkerBackgroundWaits {
   }
 
   /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on. */
-  arm(db: OrchestrationDb, dispatchId: string): void {
+  arm(
+    db: OrchestrationDb,
+    dispatchId: string,
+    waitForKeptRebinds?: () => Promise<void>
+  ): Promise<void> | void {
     const recorded = recordedWait(db, dispatchId)
+    if (!recorded) {
+      return
+    }
+    if (recorded.chat && recorded.fallbackPending && waitForKeptRebinds) {
+      return waitForKeptRebinds().then(() => this.armRecorded(db, dispatchId))
+    }
+    this.armRecorded(db, dispatchId, recorded)
+  }
+
+  private armRecorded(
+    db: OrchestrationDb,
+    dispatchId: string,
+    recorded = recordedWait(db, dispatchId)
+  ): void {
     if (!recorded) {
       return
     }
