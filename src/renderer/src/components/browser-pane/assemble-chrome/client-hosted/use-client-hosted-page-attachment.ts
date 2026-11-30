@@ -77,9 +77,11 @@ export function useClientHostedPageAttachment(
     attachmentError,
     setAttachmentError: setPaneAttachmentError,
     remountRevision,
-    /** Reload's action while the pane shows no guest. */
-    retryUnavailableAttachment: attachmentError ? retryAttachment : undefined,
-    retryGuestRecoveryRef,
+    /** How Reload recovers this pane's guest; it attaches again only while the pane shows none. */
+    reloadRecovery: {
+      retryGuestRecoveryRef,
+      onGuestMissing: attachmentError ? retryAttachment : undefined
+    },
     wakeWhenShown,
     recoverLostGuest
   }

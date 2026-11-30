@@ -29,7 +29,7 @@ describe('useClientHostedPageAttachment', () => {
   it('offers no reload retry while a guest is attached', () => {
     const { hook } = renderAttachment()
     expect(hook.result.current.attachmentError).toBeNull()
-    expect(hook.result.current.retryUnavailableAttachment).toBeUndefined()
+    expect(hook.result.current.reloadRecovery.onGuestMissing).toBeUndefined()
   })
 
   it('lets reload attach again after main re-parks a page whose reopen failed', () => {
@@ -39,7 +39,7 @@ describe('useClientHostedPageAttachment', () => {
     expect(hook.result.current.attachmentError).toBe('browser_client_page_guest_unavailable')
     expect(onUpdatePageState).toHaveBeenCalledWith('page-a', { loading: false })
 
-    const retry = hook.result.current.retryUnavailableAttachment
+    const retry = hook.result.current.reloadRecovery.onGuestMissing
     expect(retry).toBeTypeOf('function')
     act(() => retry?.())
     // The pane's attach effect re-runs on this revision, and its missing page goes to wake.
@@ -63,10 +63,10 @@ describe('useClientHostedPageAttachment', () => {
     expect(hook.result.current.attachmentError).toBe(
       'browser_client_page_renderer_visible_page_unavailable'
     )
-    act(() => hook.result.current.retryUnavailableAttachment?.())
+    act(() => hook.result.current.reloadRecovery.onGuestMissing?.())
     expect(hook.result.current.remountRevision).toBe(1)
 
     act(() => hook.result.current.setAttachmentError(null))
-    expect(hook.result.current.retryUnavailableAttachment).toBeUndefined()
+    expect(hook.result.current.reloadRecovery.onGuestMissing).toBeUndefined()
   })
 })
