@@ -114,6 +114,8 @@ export function windowsProcessTreeAddonHasBreakawayLauncher(addonPath) {
 export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
 /** Only an addon built with the release patch registers this (Windows chat relays need it). */
 export const RELEASE_JOB_EXPORT = 'releaseJob'
+/** Only an addon built with the suspended-spawn patch registers this (Windows chat relays need it). */
+export const SPAWN_IN_JOB_EXPORT = 'spawnSuspendedInJob'
 
 /**
  * Why this binary cannot ship as the `arch` relay addon, or null when it can.
@@ -141,7 +143,7 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
     return `it does not export ${RELAY_LAUNCHER_EXPORT}, so it predates the relay launcher patch`
   }
   const binary = readFileSync(addonPath)
-  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT]) {
+  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
     if (!binary.includes(name)) {
       return `it does not export ${name}, so it predates the job patch`
     }

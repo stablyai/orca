@@ -1,6 +1,7 @@
 import { spawnProcess } from '@orca/process-host'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import { windowsJobObjectApi, type WindowsJobObjectApi } from './windows-job-object'
+import { spawnSuspendedChildInJob } from './windows-job-suspended-child'
 
 /** A kill-on-close job that holds every process it spawns. Job membership survives a parent's
  *  exit, so a member's orphans stay members, and terminating the job (or dropping this object,
@@ -12,18 +13,30 @@ export class WindowsKillOnCloseJob {
 
   private constructor(
     private readonly api: WindowsJobObjectApi,
-    private readonly job: unknown
+    private readonly job: unknown,
+    private readonly outsideCallerJob: boolean
   ) {}
 
+  /** outsideCallerJob starts each root suspended and outside Orca's own jobs (so a daemon's
+   *  kill-on-close host job never holds what a released tree left running), in a job pair where
+   *  an explicit breakaway request lands in this job instead of failing. */
   static create(
-    api: WindowsJobObjectApi | null = windowsJobObjectApi()
+    api: WindowsJobObjectApi | null = windowsJobObjectApi(),
+    { outsideCallerJob = false }: { outsideCallerJob?: boolean } = {}
   ): WindowsKillOnCloseJob | null {
-    const job = api?.createKillOnCloseJob() ?? null
-    return api && job !== null ? new WindowsKillOnCloseJob(api, job) : null
+    const job = api?.createKillOnCloseJob(outsideCallerJob) ?? null
+    return api && job !== null ? new WindowsKillOnCloseJob(api, job, outsideCallerJob) : null
   }
 
-  /** Assigns the root the moment it exists, before it can start children of its own. */
+  /** Assigns the root before it runs, or the moment it exists, before it can start children. */
   readonly spawn: ProviderProcessSpawner = (spec) => {
+    const started = this.outsideCallerJob
+      ? spawnSuspendedChildInJob(this.api, this.job, spec)
+      : null
+    if (started) {
+      this.unassigned = !started.assigned
+      return started.child
+    }
     const child = spawnProcess(spec)
     if (child.pid !== undefined) {
       // Same tick as the spawn: libuv holds the child's handle until the loop reaps its exit, so

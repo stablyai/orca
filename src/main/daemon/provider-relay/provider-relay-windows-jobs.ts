@@ -58,7 +58,10 @@ export class ProviderRelayWindowsJobs {
     if (this.platform !== 'win32') {
       return null
     }
-    return (!this.jobsRefused && WindowsKillOnCloseJob.create()) || 'unavailable'
+    return (
+      (!this.jobsRefused && WindowsKillOnCloseJob.create(undefined, { outsideCallerJob: true })) ||
+      'unavailable'
+    )
   }
 
   /**
