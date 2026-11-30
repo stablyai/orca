@@ -1,9 +1,15 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
-import { readBotSlack, slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import { slackInstallState } from './slack-install-link'
-import type { BotSlackSetupStep } from './slack-setup-step'
+import { useMemo } from 'react'
+import {
+  slackTeamState,
+  useBotSlackSnapshot,
+  useFollowBotSlack,
+  type BotSlackView
+} from '@/lib/bot-slack-state'
+import { useStableBotRef, type BotRef } from '@/lib/bot-hosts'
+import { slackInstallState, useSlackLinkExpired } from './slack-install-link'
+import type { BotSlackSetupStep, SlackSetupLink } from './slack-setup-step'
 
 export function slackSetupShownStep(
   step: BotSlackSetupStep,
@@ -13,7 +19,7 @@ export function slackSetupShownStep(
     return step
   }
   if (outcome.installed) {
-    const setupState = step.link ? slackInstallState(step.link.authorizeUrl) : null
+    const setupState = slackInstallState(step.link.authorizeUrl)
     return { kind: 'installed', teamId: step.teamId, ...(setupState ? { setupState } : {}) }
   }
   if (outcome.otherUser) {
@@ -25,30 +31,50 @@ export function slackSetupShownStep(
 /** How the approval for `teamId` went, from the shared Slack state; neither while it waits. */
 export function slackApprovalOutcome(
   view: BotSlackView,
-  teamId: string
+  teamId: string,
+  link: SlackSetupLink,
+  account: string | null
 ): { installed: boolean; otherUser: boolean } {
-  const team = view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
+  const team =
+    view.status === 'ready' &&
+    view.request >= link.since &&
+    view.account === link.account &&
+    link.account === account
+      ? slackTeamState(view.slack, teamId)
+      : null
+  if (!team || !('appId' in team) || team.appId !== link.appId) {
+    return { installed: false, otherUser: false }
+  }
   return {
     // Still behind, on required or optional permissions: the approval this flow waits for isn't in.
-    installed: team?.state === 'installed' && !team.updateNeeded && !team.updateAvailable,
-    otherUser: team?.state === 'created' && team.oauthFailure === 'other_user'
+    installed: team.state === 'installed' && !team.updateNeeded && !team.updateAvailable,
+    otherUser: team.state === 'created' && team.oauthFailure === 'other_user'
   }
 }
 
-/**
- * The approval outcome for `teamId` (null: no link), following the shared state while `follow` and
- * the outcome isn't in. Read even after the link expires: an approval that landed still wins. Ready
- * counts too: its link may have gone to another device without Copy link (a selection paste).
- */
-export function useSlackApprovalOutcome(
-  bot: Bot,
-  teamId: string | null,
-  follow: boolean,
-  returnUrl: string | null
-): { installed: boolean; otherUser: boolean } {
-  const outcome = teamId
-    ? slackApprovalOutcome(readBotSlack(bot), teamId)
+export function useSlackSetupShownStep(
+  bot: BotRef,
+  step: BotSlackSetupStep,
+  account: string | null
+): { step: BotSlackSetupStep; view: BotSlackView } {
+  const linkStep = step.kind === 'waiting' || step.kind === 'ready' ? step : null
+  const expired = useSlackLinkExpired(linkStep?.link.expiresAt ?? null)
+  const ref = useStableBotRef(bot)
+  const view = useBotSlackSnapshot(ref)
+  // Even after expiry, a matching approval that has landed wins.
+  const { installed, otherUser } = linkStep
+    ? slackApprovalOutcome(view, linkStep.teamId, linkStep.link, account)
     : { installed: false, otherUser: false }
-  useBotSlack(bot, teamId !== null && follow && !outcome.installed && !outcome.otherUser, returnUrl)
-  return outcome
+  useFollowBotSlack(
+    ref,
+    view,
+    linkStep !== null && !expired && !installed && !otherUser,
+    step.kind === 'waiting' ? step.returnUrl : null
+  )
+  // The outage hook keeps the shown step across renders.
+  const shown = useMemo(
+    () => slackSetupShownStep(step, { installed, otherUser, expired }),
+    [step, installed, otherUser, expired]
+  )
+  return { step: shown, view }
 }
