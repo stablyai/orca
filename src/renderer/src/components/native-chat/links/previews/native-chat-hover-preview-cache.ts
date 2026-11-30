@@ -1,7 +1,9 @@
+export type HoverPreviewSnapshot<T> = { value: T; fetchedAt: number }
+
 type Entry<T> = {
   promise: Promise<T | null>
   settledAt: number | null
-  value?: T
+  snapshot?: HoverPreviewSnapshot<T>
   bytes: number
   /** Started before an `expire`, so its answer may predate the change. */
   expired?: boolean
@@ -21,6 +23,7 @@ export function createHoverPreviewCache<T>({
 }): {
   subscribe: (key: string, listener: () => void) => () => void
   read: (key: string) => T | null
+  readSnapshot: (key: string) => HoverPreviewSnapshot<T> | null
   load: (key: string, fetch: () => Promise<T | null>, accepts?: () => boolean) => Promise<T | null>
   /** The next load asks again, even past one already under way; `read` keeps the old answer. */
   expire: (key: string) => void
@@ -57,7 +60,8 @@ export function createHoverPreviewCache<T>({
         }
       }
     },
-    read: (key) => entries.get(key)?.value ?? null,
+    read: (key) => entries.get(key)?.snapshot?.value ?? null,
+    readSnapshot: (key) => entries.get(key)?.snapshot ?? null,
     expire: (key) => {
       const entry = entries.get(key)
       if (entry?.settledAt != null) {
@@ -82,14 +86,14 @@ export function createHoverPreviewCache<T>({
         promise: Promise.resolve(null),
         settledAt: null,
         accepts,
-        value: cached?.value,
-        bytes: cached?.value === undefined ? 0 : cached.bytes
+        snapshot: cached?.snapshot,
+        bytes: cached?.snapshot ? cached.bytes : 0
       }
       const forget = (): void => {
         if (entries.get(key) !== entry) {
           return
         }
-        if (entry.value === undefined) {
+        if (!entry.snapshot) {
           remove(key)
         } else {
           // A failed reread keeps the last answer, stale, so the next load asks again.
@@ -106,7 +110,7 @@ export function createHoverPreviewCache<T>({
             forget()
           } else if (entries.get(key) === entry) {
             entry.settledAt = Date.now()
-            entry.value = value
+            entry.snapshot = { value, fetchedAt: entry.settledAt }
             totalBytes -= entry.bytes
             entry.bytes = budget?.sizeOf(value) ?? 0
             totalBytes += entry.bytes
