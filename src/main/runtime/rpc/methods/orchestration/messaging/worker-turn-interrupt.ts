@@ -275,7 +275,7 @@ async function prepareChatInterrupt(
             if (remainingMs() < WORKER_INTERRUPT_MINIMUM_MS) {
               const detail = `Orca could not reach the turn with ${WORKER_INTERRUPT_MINIMUM_MS / 1_000} seconds left to interrupt it and verify the result within its ${INTERRUPT_AND_WAKE_TIMEOUT_MS / 1_000}-second wait.`
               receipt = unconfirmedWorkerInterrupt(dispatchId, detail)
-              throw new Error(detail)
+              throw new WorkerInterruptRefusal(detail)
             }
             try {
               requireCurrent()
@@ -380,6 +380,7 @@ function prepareTerminalInterrupt(
   }
   return async (signal) => {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(INTERRUPT_TIMEOUT_MS)])
+    let idleBeforeWrite = false
     const writeEscape = async (): Promise<void> => {
       const written = await runtime.sendTerminalAgentInterrupt(handle, {
         inputKind: 'orchestration',
@@ -391,6 +392,8 @@ function prepareTerminalInterrupt(
             throw refuseWorkerInterrupt('The terminal process changed before the interrupt.')
           }
           const current = status()
+          const currentPhase = current && hookRowAgentPhase(current)
+          idleBeforeWrite = currentPhase === 'done' || currentPhase === 'rest'
           if (
             !current ||
             current.agentType !== turn.agentType ||
@@ -410,13 +413,8 @@ function prepareTerminalInterrupt(
     try {
       await writeEscape()
     } catch (error) {
-      if (error instanceof WorkerInterruptRefusal && processCurrent(handle)) {
-        requireCurrent()
-        const latest = status()
-        const latestPhase = latest && hookRowAgentPhase(latest)
-        if (latestPhase === 'done' || latestPhase === 'rest') {
-          return IDLE
-        }
+      if (idleBeforeWrite) {
+        return IDLE
       }
       throw error
     }
