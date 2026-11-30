@@ -17,6 +17,9 @@ function installOffmainRig(outDir, spansOn) {
   const { performance, PerformanceObserver, monitorEventLoopDelay } = require('node:perf_hooks')
 
   const hr = () => Number(process.hrtime.bigint() / 1000n)
+  // Unwrapped, so the gap tracker's own ticks are not recorded as timer spans.
+  const rawSetInterval = setInterval
+  const rawClearInterval = clearInterval
   // perf_hooks ms -> hrtime us, for GC entries.
   const perfToHrUs = hr() - performance.now() * 1000
   const epochAtHr = { hrUs: hr(), epochMs: performance.timeOrigin + performance.now() }
@@ -312,6 +315,27 @@ function installOffmainRig(outDir, spansOn) {
       // Its timer wakes main every resolution ms, so quiet windows use a coarse one.
       state.loopDelay = monitorEventLoopDelay({ resolution: loopResolutionMs })
       state.loopDelay.enable()
+      // Every main-loop stall of 100 ms or more ([ms into the window, length]), and when a rig window held focus.
+      state.gaps = []
+      state.focusLog = []
+      state.windowStartHrUs = hr()
+      let lastTick = hr()
+      let focused = null
+      state.gapTimer = rawSetInterval(() => {
+        const now = hr()
+        if (now - lastTick >= 100_000) {
+          state.gaps.push([
+            Math.round((lastTick - state.windowStartHrUs) / 1000),
+            Math.round((now - lastTick) / 1000)
+          ])
+        }
+        lastTick = now
+        const isFocused = require('electron').BrowserWindow.getFocusedWindow() !== null
+        if (isFocused !== focused) {
+          focused = isFocused
+          state.focusLog.push([Math.round((now - state.windowStartHrUs) / 1000), isFocused])
+        }
+      }, 10)
       state.profiling = profile
       if (profile) {
         await post('Profiler.enable')
@@ -338,6 +362,7 @@ function installOffmainRig(outDir, spansOn) {
         clearInterval(state.stallTimer)
         state.stallTimer = null
       }
+      rawClearInterval(state.gapTimer)
       const endHrUs = hr()
       const cpu = process.cpuUsage(state.cpuStart)
       const dir = path.join(outDir, state.window)
@@ -369,6 +394,8 @@ function installOffmainRig(outDir, spansOn) {
         profiled: state.profiling,
         appNapBlocked: state.appNapBlocker !== undefined,
         focus: state.focus,
+        gaps: state.gaps,
+        focusLog: state.focusLog,
         inputs: state.inputs,
         echoes: state.echoes,
         daemonWrites: state.daemonWrites,
@@ -384,6 +411,8 @@ function installOffmainRig(outDir, spansOn) {
         daemonWrites: state.daemonWrites.length,
         gc: state.gc.length,
         loop,
+        gaps: state.gaps,
+        focusLog: state.focusLog,
         cpuMs: (cpu.user + cpu.system) / 1000,
         wallMs: (endHrUs - state.windowStartHrUs) / 1000
       }

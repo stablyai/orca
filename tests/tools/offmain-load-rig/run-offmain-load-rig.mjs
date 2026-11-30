@@ -14,7 +14,13 @@ import {
   readFleetCensus,
   SEED_SHAPE
 } from '../../../config/scripts/performance/fleet-gate/fleet-gate-synthetic-seed.mjs'
-import { appendPidLog, launchRigApp, mainThreadPriority, repoRoot } from './rig-app.mjs'
+import {
+  activateRigApp,
+  appendPidLog,
+  launchRigApp,
+  mainThreadPriority,
+  repoRoot
+} from './rig-app.mjs'
 import { newWindowsSince, onScreenWindows, suspiciousWindows } from './rig-onscreen-windows.mjs'
 import { parseMainThread, sampleMainThread } from './rig-native-sample.mjs'
 import { diffTree, mainThreadCpuMs, sampleTree, windowThreadId } from './rig-process-sampling.mjs'
@@ -38,6 +44,7 @@ const PROFILES = {
 // 25 storms at 24 KB/s is the plan's 0.6 MB/s.
 const STORM_BYTES_PER_TERMINAL = 24_000
 const BROWSER_URL = 'https://en.wikipedia.org/wiki/Terminal_emulator'
+const FRONTMOST = process.env.ORCA_OFFMAIN_RIG_FRONTMOST === '1'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function parseArgs() {
@@ -169,7 +176,8 @@ class RigRun {
           ...sampleTree(this.rig.mainPid, []).processes.map((row) => row.pid)
         ]
       : []
-    const bad = suspiciousWindows(fresh, rigPids)
+    // Frontmost A/B: the copy's own window is meant to be on screen; dialogs still stop the run.
+    const bad = suspiciousWindows(fresh, FRONTMOST ? [] : rigPids)
     if (bad.length > 0) {
       throw new Error(
         `stopping: a dialog or rig window appeared on screen at ${stage}: ${JSON.stringify(bad)}`
@@ -223,6 +231,11 @@ class RigRun {
     }
   ) {
     const { app, mainPid } = this.rig
+    if (FRONTMOST) {
+      await activateRigApp(app)
+      await sleep(1_000)
+    }
+    const priorityAtStart = process.platform === 'darwin' ? mainThreadPriority(mainPid) : null
     const daemons = this.rig.daemonPids()
     const treeBefore = sampleTree(mainPid, daemons)
     const threadBefore = mainThreadCpuMs(mainPid, this.mainThreadId)
@@ -295,6 +308,11 @@ class RigRun {
       echo,
       echoTimeouts: keys.filter((key) => key.ms === null).length,
       mainLoop: main.loop,
+      gaps: main.gaps,
+      focusLog: main.focusLog,
+      frontmost: FRONTMOST,
+      mainThreadPriorityAtStart: priorityAtStart,
+      mainThreadPriorityAtEnd: process.platform === 'darwin' ? mainThreadPriority(mainPid) : null,
       mainThreadPriority: this.mainThreadPriority,
       tiersRaised: process.env.ORCA_OFFMAIN_RIG_TIERS === '0',
       mainThreadCpuPct:

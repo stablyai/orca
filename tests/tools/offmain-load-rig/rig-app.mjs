@@ -38,7 +38,8 @@ function rigEnv({ userDataDir, outDir, spans, extraEnv }) {
     ...(process.env.ORCA_OFFMAIN_RIG_ALLOW_APP_NAP === '1'
       ? { ORCA_OFFMAIN_RIG_ALLOW_APP_NAP: '1' }
       : {}),
-    ORCA_BACKGROUND_LAUNCH: '1',
+    // Owner-approved frontmost A/B only: a visible, focused copy.
+    ...(process.env.ORCA_OFFMAIN_RIG_FRONTMOST === '1' ? {} : { ORCA_BACKGROUND_LAUNCH: '1' }),
     ORCA_DEV_USER_DATA_PATH: userDataDir,
     ORCA_DAEMON_MAX_HOST_TERMINALS: '2048',
     ORCA_STARTUP_DIAGNOSTICS: '1',
@@ -162,4 +163,14 @@ export function mainThreadPriority(pid) {
   } catch {
     return null
   }
+}
+
+/** Owner-approved frontmost A/B only: shows the copy's window and makes the app active. */
+export async function activateRigApp(app) {
+  await app.evaluate(({ app: electronApp, BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    win?.show()
+    electronApp.focus({ steal: true })
+    win?.focus()
+  })
 }
