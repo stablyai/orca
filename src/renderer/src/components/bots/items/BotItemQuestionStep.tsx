@@ -118,14 +118,21 @@ export function BotItemQuestionStep({
     steps.pick(index, words)
     moveFocus.current = true
   }
-  const change = (index: number, pick: BotItemHeldAnswer): void => {
-    const reply = shape.decisions[index]!.replies.some((r) =>
-      botItemHeldAnswerIsReply(pick, r.label)
-    )
+  /** The line's held answer when it is your own words, not one of its replies. */
+  const ownAnswer = (index: number): BotItemHeldAnswer | null => {
+    const pick = picks[index]
+    return pick &&
+      !shape.decisions[index]!.replies.some((r) => botItemHeldAnswerIsReply(pick, r.label))
+      ? pick
+      : null
+  }
+  const change = (index: number): void => {
+    const own = ownAnswer(index)
     // Your own words go back into the box, their images, files and skills too: the box is the ask's
-    // one text field.
-    if (!reply) {
-      ownWords(index, pick)
+    // one text field. Words already there keep their own line, so the line reopens with its answer
+    // kept, which Type your answer… puts back once the box is free.
+    if (own && steps.boxEmpty) {
+      ownWords(index, own)
       return
     }
     steps.reopen(index)
@@ -162,7 +169,7 @@ export function BotItemQuestionStep({
               <BotItemFoldedLine
                 question={decision.question}
                 answer={words}
-                onOpen={pick ? () => change(index, pick) : undefined}
+                onOpen={pick ? () => change(index) : undefined}
               />
             ) : (
               // Answered by a comment that named no line: the comment shows as itself.
@@ -187,6 +194,12 @@ export function BotItemQuestionStep({
               edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
             }
             onAnswerInBox={() => {
+              // A reopened line's own words go back into an empty box, to change them.
+              const own = ownAnswer(shown)
+              if (own && steps.boxEmpty) {
+                ownWords(shown, own)
+                return
+              }
               steps.bind(shown)
               actions.type()
             }}

@@ -48,27 +48,24 @@ it.each([
 })
 
 function actions(): BotItemQuickReplyActions {
-  return {
-    send: vi.fn(),
-    edit: vi.fn(),
-    restore: vi.fn(() => true),
-    type: vi.fn()
-  }
+  return { send: vi.fn(), edit: vi.fn(), restore: vi.fn(() => true), type: vi.fn() }
 }
 
-it('several questions: the last row binds the shown line and focuses the box', () => {
-  const shape = botItemQuestionShape({
-    text: 'Plan',
-    ask: {
-      questions: [
-        { prompt: 'Merge it now?', options: OPTIONS, recommended: 0 },
-        { prompt: 'Then?', options: [{ label: 'Deploy' }] }
-      ]
-    }
-  })
-  const steps: BotItemQuestionSteps = {
+const TWO = botItemQuestionShape({
+  text: 'Plan',
+  ask: {
+    questions: [
+      { prompt: 'Merge it now?', options: OPTIONS, recommended: 0 },
+      { prompt: 'Then?', options: [{ label: 'Deploy' }] }
+    ]
+  }
+})
+const TYPED = botItemHeldAnswer('After the release')
+
+function steps(over: Partial<BotItemQuestionSteps> = {}): BotItemQuestionSteps {
+  return {
     askId: 'q1',
-    shape,
+    shape: TWO,
     picks: [null, null],
     lines: [0, 1],
     pick: vi.fn(),
@@ -76,46 +73,56 @@ it('several questions: the last row binds the shown line and focuses the box', (
     reopened: null,
     reopen: vi.fn(),
     send: vi.fn(() => 'empty' as const),
-    sending: false
+    sending: false,
+    boxEmpty: true,
+    ...over
   }
+}
+
+function renderStep(shown: BotItemQuestionSteps, box: BotItemQuickReplyActions): void {
+  render(<BotItemQuestionStep shape={TWO} answered={[null, null]} steps={shown} actions={box} />)
+}
+
+it('several questions: the last row binds the shown line and focuses the box', () => {
+  const shown = steps()
   const box = actions()
-  render(<BotItemQuestionStep shape={shape} answered={[null, null]} steps={steps} actions={box} />)
+  renderStep(shown, box)
   fireEvent.click(screen.getByRole('button', { name: /Type your answer…/ }))
-  expect(steps.bind).toHaveBeenCalledWith(0)
+  expect(shown.bind).toHaveBeenCalledWith(0)
   expect(box.type).toHaveBeenCalledTimes(1)
   // Nothing picked or typed in the card: Send stays off.
   expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', true)
 })
 
-it('several questions: Change on typed words puts them back in the box, not in the card', () => {
-  const shape = botItemQuestionShape({
-    text: 'Plan',
-    ask: {
-      questions: [
-        { prompt: 'Merge it now?', options: OPTIONS, recommended: 0 },
-        { prompt: 'Then?', options: [{ label: 'Deploy' }] }
-      ]
-    }
-  })
-  const typed = botItemHeldAnswer('After the release')
-  const steps: BotItemQuestionSteps = {
-    askId: 'q1',
-    shape,
-    picks: [typed, null],
-    lines: [0, 1],
-    pick: vi.fn(),
-    bind: vi.fn(),
-    reopened: null,
-    reopen: vi.fn(),
-    send: vi.fn(() => 'sent' as const),
-    sending: false
-  }
+it('several questions: Change on typed words puts them back in an empty box, not in the card', () => {
+  const shown = steps({ picks: [TYPED, null] })
   const box = actions()
-  render(<BotItemQuestionStep shape={shape} answered={[null, null]} steps={steps} actions={box} />)
+  renderStep(shown, box)
   fireEvent.click(screen.getByRole('button', { name: /Change answer/ }))
-  expect(box.restore).toHaveBeenCalledWith(typed)
-  expect(steps.bind).toHaveBeenCalledWith(0)
-  expect(steps.reopen).not.toHaveBeenCalled()
+  expect(box.restore).toHaveBeenCalledWith(TYPED)
+  expect(shown.bind).toHaveBeenCalledWith(0)
+  expect(shown.reopen).not.toHaveBeenCalled()
+})
+
+it("several questions: Change on typed words never mixes them into another line's words in the box", () => {
+  const shown = steps({ picks: [TYPED, null], boxEmpty: false })
+  const box = actions()
+  renderStep(shown, box)
+  fireEvent.click(screen.getByRole('button', { name: /Change answer/ }))
+  // The line reopens with its words kept; the box's words stay with their own line.
+  expect(box.restore).not.toHaveBeenCalled()
+  expect(shown.bind).not.toHaveBeenCalled()
+  expect(shown.reopen).toHaveBeenCalledWith(0)
+})
+
+it('several questions: Type your answer… on a reopened line puts its own words back in an empty box', () => {
+  const shown = steps({ picks: [TYPED, null], reopened: 0 })
+  const box = actions()
+  renderStep(shown, box)
+  fireEvent.click(screen.getByRole('button', { name: /Type your answer…/ }))
+  expect(box.restore).toHaveBeenCalledWith(TYPED)
+  expect(shown.bind).toHaveBeenCalledWith(0)
+  expect(box.type).not.toHaveBeenCalled()
 })
 
 it.each([

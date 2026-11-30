@@ -42,12 +42,12 @@ import type {
   BotItemPendingIntent
 } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemSentAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
-import { botItemCommentDraftScope, botItemReplyTargetDrafts } from './bot-item-comment-draft'
-import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-answers'
 import {
-  readNativeChatComposerDraft,
-  subscribeToNativeChatComposerDraft
-} from '../../native-chat/drafts/native-chat-composer-draft-store'
+  botItemCommentDraftScope,
+  botItemReplyTargetDrafts,
+  useBotItemCommentBoxEmpty
+} from './bot-item-comment-draft'
+import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-answers'
 
 const NO_ASK: BotItemQuestionShape = { body: '', decisions: [] }
 
@@ -77,6 +77,8 @@ export type BotItemQuestionSteps = {
   send: () => 'sent' | 'empty' | 'none'
   /** No line open, and a send of them on its way (not failed): Send reads as sending until the read. */
   sending: boolean
+  /** The comment box has no words or images: a held answer can go back in without mixing. */
+  boxEmpty: boolean
 }
 
 export type BotItemQuickReplyActions = {
@@ -150,15 +152,7 @@ export function useBotItemQuestionSteps(
     (entry) => entry.intent?.askId === askId && !entry.failed && entry.skipped?.length
   )?.skipped
   const boxScope = botItemCommentDraftScope(bot, item.uid)
-  const subscribeBox = useCallback(
-    (listener: () => void) => subscribeToNativeChatComposerDraft(boxScope, listener),
-    [boxScope]
-  )
-  // Words or an attachment alike start a draft.
-  const boxEmpty = useSyncExternalStore(subscribeBox, () => {
-    const box = readNativeChatComposerDraft(boxScope)
-    return box.text.trim() === '' && box.images.length === 0
-  })
+  const boxEmpty = useBotItemCommentBoxEmpty(boxScope)
   // Open to a pick: no comment answered it (a plain comment read by order gives way to a pick), and
   // no send of it is on its way.
   const lines = shape.decisions.flatMap((_, index) =>
@@ -342,7 +336,8 @@ export function useBotItemQuestionSteps(
         send: sendPicks,
         sending:
           lines.length === 0 &&
-          pending.some(({ failed, intent }) => !failed && intent?.askId === askId)
+          pending.some(({ failed, intent }) => !failed && intent?.askId === askId),
+        boxEmpty
       }
     : null
   const quick = useLatestHandler((text: string) => {

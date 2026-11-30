@@ -126,7 +126,8 @@ function Card({
     reopened,
     reopen: setReopened,
     send: () => (picks.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'),
-    sending: false
+    sending: false,
+    boxEmpty: true
   }
   return (
     <div className="bg-card px-3.5 py-3">
