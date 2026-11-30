@@ -17,6 +17,7 @@ import type {
   CreateOrAttachResult
 } from '../terminal-host/terminal-host-create-contract'
 import type { TerminalHost } from '../terminal-host/terminal-host'
+import { validateAppShellWrapperRoot } from '../shell-readiness/app-shell-wrapper-tree'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { isSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import '../../../shared/terminal/pty/ingress/pty-startup-ingress'
@@ -102,6 +103,10 @@ export class DaemonTerminalAdmission {
         request.id,
         payload.cancelAfterMs
       )
+      // Before the cancellation gate below, so a spawn canceled during the check never runs.
+      const shellWrapperRoot = attachOnly
+        ? null
+        : await validateAppShellWrapperRoot(payload.shellWrapperRoot)
       if (!attachOnly) {
         await this.options.preparations.prepareUnlessCanceled(payload.sessionId, spawnPreparation)
       }
@@ -130,9 +135,7 @@ export class DaemonTerminalAdmission {
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
         shellOverride: payload.shellOverride,
         terminalShellArgs: payload.terminalShellArgs,
-        ...(typeof payload.shellWrapperRoot === 'string'
-          ? { shellWrapperRoot: payload.shellWrapperRoot }
-          : {}),
+        ...(shellWrapperRoot ? { shellWrapperRoot } : {}),
         terminalWindowsWslDistro: payload.terminalWindowsWslDistro,
         terminalWindowsPowerShellImplementation: payload.terminalWindowsPowerShellImplementation,
         shellReadySupported: payload.shellReadySupported,

@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
-import { basename, isAbsolute, join, relative, win32 as pathWin32 } from 'node:path'
-import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { basename, join, win32 as pathWin32 } from 'node:path'
+import { statSync } from 'node:fs'
 import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
   getPowerShellOsc133Bootstrap,
@@ -21,9 +21,7 @@ import {
   buildDaemonShellReadyWrapperFiles,
   buildFishStartupInit,
   getDaemonShellReadyWrapperPaths,
-  getFishStartupInitPath,
-  getShellWrapperContractPath,
-  SHELL_WRAPPER_CONTRACT
+  getFishStartupInitPath
 } from './daemon-shell-ready-wrapper-fileset'
 import {
   inheritedZdotdirEnv,
@@ -32,7 +30,7 @@ import {
 
 const ORCA_USER_DATA_PATH_ENV = 'ORCA_USER_DATA_PATH'
 
-function getShellReadyWrapperBaseDir(): string {
+export function getShellReadyWrapperBaseDir(): string {
   const userDataPath = process.env[ORCA_USER_DATA_PATH_ENV]
   // Isolate content-addressed trees from older daemons that overwrite the legacy shell-ready directory.
   // Temp fallback serves old/test launchers; production supplies ORCA_USER_DATA_PATH.
@@ -69,45 +67,10 @@ function wrapperTreeComplete(root: string): boolean {
   })
 }
 
-function insideDir(dir: string, path: string): boolean {
-  const inside = relative(dir, path)
-  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)
-}
-
 // Why: a daemon outlives app updates, so the app writes its own wrappers and names them per spawn.
 // Their entry paths (`getDaemonShellReadyWrapperPaths`) are a contract with older daemons: never move them.
-// Symlinks are resolved first: what the shell sources must really live in this profile's wrapper dir.
-function appWrapperRoot(root: string | undefined): string | null {
-  if (process.platform === 'win32' || !root || !isAbsolute(root)) {
-    return null
-  }
-  try {
-    const realBase = realpathSync(getShellReadyWrapperBaseDir())
-    const realRoot = realpathSync(root)
-    if (!insideDir(realBase, realRoot)) {
-      return null
-    }
-    const files = getRequiredShellReadyWrapperPaths(realRoot)
-    const regular = files.every((path) => {
-      const stat = lstatSync(path)
-      return stat.isFile() && stat.size > 0 && insideDir(realRoot, realpathSync(path))
-    })
-    if (!regular) {
-      return null
-    }
-    // Size first: a wrong-sized contract is rejected without reading it.
-    const contractPath = getShellWrapperContractPath(realRoot)
-    if (lstatSync(contractPath).size !== Buffer.byteLength(SHELL_WRAPPER_CONTRACT)) {
-      return null
-    }
-    return readFileSync(contractPath, 'utf8') === SHELL_WRAPPER_CONTRACT ? realRoot : null
-  } catch {
-    return null
-  }
-}
-
-function appFishStartupInit(appRoot: string | undefined, emitReadyMarker: boolean): string | null {
-  const root = appWrapperRoot(appRoot)
+// `appWrapperRoot` arrives already validated (`validateAppShellWrapperRoot` in createOrAttach admission).
+function appFishStartupInit(root: string | undefined, emitReadyMarker: boolean): string | null {
   // Only defines functions, so plain `source` (every fish version) matches the inline `-C` text.
   return root ? `source ${quoteFish(getFishStartupInitPath(root, emitReadyMarker))}` : null
 }
@@ -117,25 +80,10 @@ function quoteFish(value: string): string {
   return `'${value.replace(/[\\']/g, '\\$&')}'`
 }
 
-function resolveSpawnWrapperRoot(appRoot: string | undefined): string | null {
-  return appWrapperRoot(appRoot) ?? (ensureShellReadyWrappers() ? getShellReadyWrapperRoot() : null)
-}
-
-let preparedAppWrapperRoot: { root: string; prepared: string | null } | null = null
-
-/** App side: write this build's wrappers once per root (content-addressed) and return the root to send. */
-export function prepareAppShellWrapperRoot(): string | null {
-  const root = getShellReadyWrapperRoot()
-  // A failed write is not retried per spawn on Electron main; the daemon uses its own wrappers.
-  if (preparedAppWrapperRoot?.root !== root) {
-    preparedAppWrapperRoot = { root, prepared: ensureShellReadyWrappers() ? root : null }
-  }
-  return preparedAppWrapperRoot.prepared
-}
-
-function ensureShellReadyWrappers(): boolean {
+/** The daemon's own wrapper tree, written if missing; null when it can't be completed. */
+function ownShellReadyWrapperRoot(): string | null {
   if (process.platform === 'win32') {
-    return false
+    return null
   }
   const root = getShellReadyWrapperRoot()
   // Reuse nonempty files at the content-derived path to avoid replacing live wrappers on each spawn.
@@ -145,11 +93,11 @@ function ensureShellReadyWrappers(): boolean {
       '[daemon/shell-ready]'
     )
     if (!written || !wrapperTreeComplete(root)) {
-      return false
+      return null
     }
   }
 
-  return true
+  return root
 }
 
 export function resolvePtyShellPath(env: Record<string, string>): string {
@@ -202,7 +150,7 @@ export function getShellLaunchConfig(
     if (features.length === 0) {
       return UNWRAPPED
     }
-    const root = resolveSpawnWrapperRoot(options?.appWrapperRoot)
+    const root = options?.appWrapperRoot ?? ownShellReadyWrapperRoot()
     if (!root) {
       // Fall back rather than point ZDOTDIR at incomplete wrappers that suppress user config.
       return { args: ['-l'], env: {}, supportsReadyMarker: false }
@@ -219,7 +167,8 @@ export function getShellLaunchConfig(
   }
 
   if (shellName === 'bash') {
-    const root = features.length === 0 ? null : resolveSpawnWrapperRoot(options?.appWrapperRoot)
+    const root =
+      features.length === 0 ? null : (options?.appWrapperRoot ?? ownShellReadyWrapperRoot())
     if (!root) {
       return UNWRAPPED
     }
@@ -264,7 +213,7 @@ export function getShellLaunchConfig(
   // A no-config fish never loads the snippet, so skip resolving (and checking) any wrapper tree.
   const fishRoot =
     shellName === 'fish' && !fishArgsSkipConfig(options?.shellArgs ?? [])
-      ? resolveSpawnWrapperRoot(options?.appWrapperRoot)
+      ? (options?.appWrapperRoot ?? ownShellReadyWrapperRoot())
       : null
   if (fishRoot) {
     return {

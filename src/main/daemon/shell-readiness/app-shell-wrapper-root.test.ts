@@ -16,6 +16,7 @@ import {
   SHELL_WRAPPER_CONTRACT
 } from './daemon-shell-ready-wrapper-fileset'
 import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
+import { validateAppShellWrapperRoot } from './app-shell-wrapper-tree'
 import { getShellLaunchConfig, getShellReadyWrapperRoot } from './shell-ready'
 
 let userData: string
@@ -43,49 +44,54 @@ function writeTree(root: string): string {
   return root
 }
 
-function zdotdirFor(appWrapperRoot: string): string | undefined {
+async function zdotdirFor(appRoot: string): Promise<string | undefined> {
   return getShellLaunchConfig('/bin/zsh', ['ready'], {
     inheritedXdgDataDirs: undefined,
-    appWrapperRoot
+    appWrapperRoot: (await validateAppShellWrapperRoot(appRoot)) ?? undefined
   }).env.ZDOTDIR
 }
 
 // A client-named tree drives what every new shell sources, so only a complete one in this
 // profile's wrapper dir may replace the daemon's own.
-it.skipIf(process.platform === 'win32')('uses only a complete app tree inside the profile', () => {
-  const own = join(getShellReadyWrapperRoot(), 'zsh')
-  const app = writeTree(join(userData, 'shell-wrappers', 'newer-build', 'shell-ready'))
-  const foreign = writeTree(join(outside, 'shell-ready'))
-  const escaping = join(userData, 'shell-wrappers', '..', '..', 'escape', 'shell-ready')
-  const incomplete = join(userData, 'shell-wrappers', 'missing-build', 'shell-ready')
-  const otherContract = writeTree(join(userData, 'shell-wrappers', 'other-contract', 'shell-ready'))
-  writeFileSync(getShellWrapperContractPath(otherContract), '0')
-  const linked = join(userData, 'shell-wrappers', 'linked')
-  mkdirSync(linked, { recursive: true })
-  symlinkSync(foreign, join(linked, 'shell-ready'))
+it.skipIf(process.platform === 'win32')(
+  'uses only a complete app tree inside the profile',
+  async () => {
+    const own = join(getShellReadyWrapperRoot(), 'zsh')
+    const app = writeTree(join(userData, 'shell-wrappers', 'newer-build', 'shell-ready'))
+    const foreign = writeTree(join(outside, 'shell-ready'))
+    const escaping = join(userData, 'shell-wrappers', '..', '..', 'escape', 'shell-ready')
+    const incomplete = join(userData, 'shell-wrappers', 'missing-build', 'shell-ready')
+    const otherContract = writeTree(
+      join(userData, 'shell-wrappers', 'other-contract', 'shell-ready')
+    )
+    writeFileSync(getShellWrapperContractPath(otherContract), '0')
+    const linked = join(userData, 'shell-wrappers', 'linked')
+    mkdirSync(linked, { recursive: true })
+    symlinkSync(foreign, join(linked, 'shell-ready'))
 
-  expect(zdotdirFor(app)).toBe(join(realpathSync(app), 'zsh'))
-  expect(zdotdirFor(foreign)).toBe(own)
-  expect(zdotdirFor(escaping)).toBe(own)
-  expect(zdotdirFor(incomplete)).toBe(own)
-  expect(zdotdirFor('relative/shell-ready')).toBe(own)
-  expect(zdotdirFor(otherContract)).toBe(own)
-  expect(zdotdirFor(join(linked, 'shell-ready'))).toBe(own)
+    expect(await zdotdirFor(app)).toBe(join(realpathSync(app), 'zsh'))
+    expect(await zdotdirFor(foreign)).toBe(own)
+    expect(await zdotdirFor(escaping)).toBe(own)
+    expect(await zdotdirFor(incomplete)).toBe(own)
+    expect(await zdotdirFor('relative/shell-ready')).toBe(own)
+    expect(await zdotdirFor(otherContract)).toBe(own)
+    expect(await zdotdirFor(join(linked, 'shell-ready'))).toBe(own)
 
-  const fishInit = (appWrapperRoot: string) =>
-    getShellLaunchConfig('/usr/bin/fish', ['ready'], {
-      hasStartupCommand: true,
-      inheritedXdgDataDirs: undefined,
-      appWrapperRoot
-    }).args?.[2]
-  expect(fishInit(app)).toContain(join(realpathSync(app), 'fish'))
-  expect(fishInit(foreign)).not.toContain(outside)
-  // fish collapses `\\` and `\'` even in single quotes, so both are escaped.
-  const odd = writeTree(join(userData, 'shell-wrappers', "a\\\\b'c", 'shell-ready'))
-  expect(fishInit(odd)).toMatch(
-    /^source '.*\/a\\\\\\\\b\\'c\/shell-ready\/fish\/orca-startup-ready\.fish'$/
-  )
-})
+    const fishInit = async (appRoot: string) =>
+      getShellLaunchConfig('/usr/bin/fish', ['ready'], {
+        hasStartupCommand: true,
+        inheritedXdgDataDirs: undefined,
+        appWrapperRoot: (await validateAppShellWrapperRoot(appRoot)) ?? undefined
+      }).args?.[2]
+    expect(await fishInit(app)).toContain(join(realpathSync(app), 'fish'))
+    expect(await fishInit(foreign)).not.toContain(outside)
+    // fish collapses `\\` and `\'` even in single quotes, so both are escaped.
+    const odd = writeTree(join(userData, 'shell-wrappers', "a\\\\b'c", 'shell-ready'))
+    expect(await fishInit(odd)).toMatch(
+      /^source '.*\/a\\\\\\\\b\\'c\/shell-ready\/fish\/orca-startup-ready\.fish'$/
+    )
+  }
+)
 
 // Kept daemons run newer apps' wrappers while these match; changing one needs a contract bump.
 it('pins what wrappers and the daemon agree on to the contract version', () => {

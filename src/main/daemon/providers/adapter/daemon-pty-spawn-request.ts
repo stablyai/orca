@@ -10,7 +10,7 @@ import {
 import { isDaemonGoneError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { HISTORY_SEED_TRANSFER_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { daemonServes } from '../../protocol/daemon-capabilities'
-import { prepareAppShellWrapperRoot } from '../../shell-readiness/shell-ready'
+import { prepareAppShellWrapperRoot } from '../../shell-readiness/app-shell-wrapper-tree'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import {
@@ -110,10 +110,10 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
   ): Promise<CreateOrAttachResult> {
-    const requestCreateOrAttach = (
+    const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
-    ) => {
+    ): Promise<CreateOrAttachResult> => {
       const { opts } = context
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
@@ -121,8 +121,11 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       // New terminals get this build's shell integration even on a daemon an older build started.
       const shellWrapperRoot =
         !context.attachOnly && daemonServes(this.client.getDaemonIdentity(), 'appShellWrappers')
-          ? prepareAppShellWrapperRoot()
+          ? await prepareAppShellWrapperRoot()
           : null
+      if (opts.signal?.aborted) {
+        throw new Error('client_disconnected')
+      }
       const payload = {
         sessionId: context.sessionId,
         cols: context.effectiveCols,

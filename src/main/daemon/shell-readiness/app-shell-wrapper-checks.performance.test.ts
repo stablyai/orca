@@ -1,4 +1,5 @@
 import type * as Fs from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,44 +9,56 @@ import {
   buildDaemonShellReadyWrapperFiles,
   getShellWrapperContractPath
 } from './daemon-shell-ready-wrapper-fileset'
+import { validateAppShellWrapperRoot } from './app-shell-wrapper-tree'
 import { getShellLaunchConfig } from './shell-ready'
 
-// Guards #52880: wrapper-tree checks run on the daemon's event loop for every terminal spawn.
-const calls = vi.hoisted(() => ({ fs: 0, contractBytes: 0 }))
+// Guards #52880: the daemon checks the app's wrapper tree in createOrAttach for every terminal.
+const calls = vi.hoisted(() => ({ syncFs: 0, contractReads: 0, contractBytes: 0 }))
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof Fs>()
   const counted =
     <A extends unknown[], R>(fn: (...args: A) => R) =>
     (...args: A): R => {
-      calls.fs += 1
+      calls.syncFs += 1
       return fn(...args)
     }
   return {
     ...fs,
-    realpathSync: counted(fs.realpathSync),
-    lstatSync: counted(fs.lstatSync),
     statSync: counted(fs.statSync),
-    readFileSync: (...args: Parameters<typeof fs.readFileSync>) => {
-      calls.fs += 1
-      const value = fs.readFileSync(...args)
-      calls.contractBytes += String(args[0]).endsWith('contract') ? value.length : 0
+    lstatSync: counted(fs.lstatSync),
+    realpathSync: counted(fs.realpathSync),
+    readFileSync: counted(fs.readFileSync)
+  }
+})
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    readFile: async (...args: Parameters<typeof fs.readFile>) => {
+      const value = await fs.readFile(...args)
+      if (String(args[0]).endsWith('contract')) {
+        calls.contractReads += 1
+        calls.contractBytes += value.length
+      }
       return value
     }
   }
 })
 
 let userData: string
-let appTree: string
 const previous = process.env.ORCA_USER_DATA_PATH
+
+function writeTree(name: string): string {
+  const root = join(userData, 'shell-wrappers', name, 'shell-ready')
+  writeShellWrapperFiles(buildDaemonShellReadyWrapperFiles(root), '[test]')
+  return root
+}
 
 beforeAll(() => {
   userData = mkdtempSync(join(tmpdir(), 'orca-wrapper-checks-'))
   process.env.ORCA_USER_DATA_PATH = userData
-  appTree = join(userData, 'shell-wrappers', 'newer-build', 'shell-ready')
-  writeShellWrapperFiles(buildDaemonShellReadyWrapperFiles(appTree), '[test]')
-  // The daemon's own tree exists, as it does after its first spawn.
-  getShellLaunchConfig('/bin/zsh', ['ready'], { inheritedXdgDataDirs: undefined })
 })
 
 afterAll(() => {
@@ -58,31 +71,49 @@ afterAll(() => {
 })
 
 beforeEach(() => {
-  calls.fs = 0
+  calls.syncFs = 0
+  calls.contractReads = 0
   calls.contractBytes = 0
 })
 
-it.skipIf(process.platform === 'win32')('a no-config fish spawn checks no wrapper tree', () => {
-  for (const spawns of [10, 100]) {
-    calls.fs = 0
-    for (let index = 0; index < spawns; index += 1) {
-      getShellLaunchConfig('/usr/bin/fish', [], {
-        inheritedXdgDataDirs: undefined,
-        shellArgs: ['--no-config'],
-        appWrapperRoot: appTree
-      })
+it.skipIf(process.platform === 'win32')(
+  'an unchanged tree is checked once, not per spawn',
+  async () => {
+    const root = writeTree('stable')
+    for (const spawns of [10, 100]) {
+      for (let index = 0; index < spawns; index += 1) {
+        expect(await validateAppShellWrapperRoot(root)).not.toBeNull()
+      }
     }
-    expect(calls.fs).toBe(0)
+    expect(calls.contractReads).toBe(1)
   }
-})
+)
 
-it.skipIf(process.platform === 'win32')('an oversized contract is rejected unread', () => {
-  writeFileSync(getShellWrapperContractPath(appTree), '9'.repeat(64 * 1024))
+it.skipIf(process.platform === 'win32')('an oversized contract is rejected unread', async () => {
+  const root = writeTree('oversized')
+  writeFileSync(getShellWrapperContractPath(root), '9'.repeat(64 * 1024))
   for (let index = 0; index < 100; index += 1) {
-    getShellLaunchConfig('/bin/zsh', ['ready'], {
-      inheritedXdgDataDirs: undefined,
-      appWrapperRoot: appTree
-    })
+    expect(await validateAppShellWrapperRoot(root)).toBeNull()
   }
   expect(calls.contractBytes).toBe(0)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'building a launch for a spawn does no wrapper checks',
+  () => {
+    const root = writeTree('launch')
+    calls.syncFs = 0
+    for (let index = 0; index < 100; index += 1) {
+      getShellLaunchConfig('/bin/zsh', ['ready'], {
+        inheritedXdgDataDirs: undefined,
+        appWrapperRoot: root
+      })
+      getShellLaunchConfig('/usr/bin/fish', [], {
+        inheritedXdgDataDirs: undefined,
+        shellArgs: ['--no-config'],
+        appWrapperRoot: root
+      })
+    }
+    expect(calls.syncFs).toBe(0)
+  }
+)
