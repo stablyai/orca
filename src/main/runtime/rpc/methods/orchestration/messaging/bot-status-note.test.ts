@@ -291,6 +291,16 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const older = await ask(olderItem, 'Are the release docs ready?')
     await ask(newerItem, 'Do the install docs include updates?')
     const newer = await ask(newerItem, 'Are the install docs ready?')
+    const run = mail.db.createRun({
+      objective: 'Install docs',
+      coordinatorHandle: 'term_install_docs',
+      coordinatorPaneKey: null
+    })
+    mail.db.rememberRunCoordinatorHandle(run.id, RANGER_HOME_ADDRESS)
+    mail.db.db
+      .prepare('UPDATE messages SET to_handle = ?, run_id = ? WHERE id = ?')
+      .run(`run:${run.id}`, run.id, newer.message.id)
+
     const status = { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'FYI' }
     await expect(mail.send(RANGER_THREAD, status)).rejects.toThrow(`reply --id ${newer.message.id}`)
 
