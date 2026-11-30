@@ -57,8 +57,7 @@ export function labelledTool(watch: ChatModelWait): ChatModelWait['tool'] {
   if (!tool || tool.seq <= lastOther || blindTurn === undefined || tool.turn === blindTurn) {
     return undefined
   }
-  return blindTurn !== BLIND_UNKNOWN ||
-    (tool.turn !== undefined && watch.turnsBegun.has(tool.turn))
+  return blindTurn !== BLIND_UNKNOWN || (tool.turn !== undefined && watch.turnsBegun.has(tool.turn))
     ? tool
     : undefined
 }

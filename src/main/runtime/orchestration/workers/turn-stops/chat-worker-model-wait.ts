@@ -326,6 +326,13 @@ export class ChatWorkerModelWait {
         watch.blindTurn = BLIND_UNKNOWN
         console.warn('[orchestration] reading a chat model-wait start failed', sessionId, error)
       })
+      .finally(() => {
+        // A notice waiting on it goes now rather than at its next recheck.
+        if (this.watches.get(sessionId) === watch && watch.settle?.activityAt === watch.activityAt) {
+          watch.cancelTimer()
+          this.arm(sessionId, watch, 0)
+        }
+      })
   }
 
   /** An item read still out may be output that resumed: wait for it, but never past the bound. */

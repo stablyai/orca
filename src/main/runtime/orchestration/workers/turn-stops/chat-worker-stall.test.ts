@@ -448,7 +448,7 @@ it('tells a stall once though a context-usage update moves the stopwatch after i
   worker.db.close()
 })
 
-it('still wakes the coordinator when a running tool\'s ending read never answers', async () => {
+it("still wakes the coordinator when a running tool's ending read never answers", async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
   const watch = worker.watch()
