@@ -3,10 +3,20 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useTeammateTabChanges } from './teammate-tab-changes'
-import { useTeammateViewMirror } from './teammate-view-mirror'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import { ensureRuntimeEnvironmentCompatible } from '../rpc/compatibility/runtime-compatibility-probe'
+import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
+import { useWebSessionTabsSync } from '../web-session-tabs-sync/use-web-session-tabs-sync'
+import { resetWebSessionTabsSyncTestState } from '../web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { useTeammateViewLifetime } from './teammate-view-lifetime'
 
 const HOME = 'folder:home-1'
 const VIEW = personWorkspaceKey({
@@ -82,15 +92,41 @@ const frame = {
   ]
 }
 
+// As main's view answers status.get.
+const VIEW_STATUS = {
+  runtimeId: 'runtime-host',
+  rendererGraphEpoch: 1,
+  graphStatus: 'ready',
+  authoritativeWindowId: null,
+  liveTabCount: 0,
+  liveLeafCount: 0,
+  protocolVersion: RUNTIME_PROTOCOL_VERSION,
+  deviceScope: 'runtime'
+}
+
 afterEach(() => {
+  clearRuntimeCompatibilityCache()
   vi.unstubAllGlobals()
 })
 
 it('keeps a teammate’s new-tab baseline current while their workspace shows, panel open or not', async () => {
   useAppStore.setState(useAppStore.getInitialState(), true)
+  // Their workspace's row comes from its Home's.
+  useAppStore.setState({
+    workspaceSessionReady: true,
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: 'home-1',
+        name: 'Helper',
+        folderPath: '/home/bot-1',
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      })
+    ]
+  })
   useAppStore.getState().setActiveWorktree(HOME, LOCAL_EXECUTION_HOST_ID)
   useAppStore.getState().createTab(HOME)
 
+  resetWebSessionTabsSyncTestState()
   const streams: ((response: unknown) => void)[] = []
   vi.stubGlobal('api', {
     ...window.api,
@@ -101,6 +137,28 @@ it('keeps a teammate’s new-tab baseline current while their workspace shows, p
         streams.push(onResponse)
         return { unsubscribe: vi.fn() }
       })
+    },
+    // The view's own paired stream draws their workspace while it shows.
+    runtimeEnvironments: {
+      ...window.api?.runtimeEnvironments,
+      call: vi.fn(async ({ method }: { method: string }) => ({
+        id: 'r',
+        ok: true,
+        result: method === 'status.get' ? VIEW_STATUS : {},
+        _meta: { runtimeId: 'runtime-host' }
+      })),
+      getStatus: vi.fn(async () => ({ ok: true, result: VIEW_STATUS })),
+      subscribe: vi.fn(
+        async (
+          args: { method: string },
+          callbacks: { onResponse: (response: unknown) => void }
+        ) => {
+          if (args.method === 'session.tabs.subscribe') {
+            streams.push(callbacks.onResponse)
+          }
+          return { unsubscribe: vi.fn(), sendBinary: vi.fn() }
+        }
+      )
     }
   })
   const send = (stream: number, tabIds: string[], changedAt?: number) =>
@@ -110,6 +168,7 @@ it('keeps a teammate’s new-tab baseline current while their workspace shows, p
         result: {
           type: 'updated',
           ...frame,
+          ...(stream === 1 ? { worktree: VIEW } : {}),
           tabs: frame.tabs.filter((tab) => tabIds.includes(tab.id)),
           ...(changedAt === undefined ? {} : { tabListChangedAt: changedAt })
         }
@@ -129,8 +188,17 @@ it('keeps a teammate’s new-tab baseline current while their workspace shows, p
   panel.unmount()
 
   // Viewed with the panel closed: they open a terminal the owner sees there.
-  const mirror = renderHook(() => useTeammateViewMirror())
-  act(() => useAppStore.getState().setActiveWorktree(VIEW, LOCAL_EXECUTION_HOST_ID))
+  const shown = renderHook(() => {
+    useWebSessionTabsSync()
+    useTeammateViewLifetime()
+  })
+  // As entering does: the view's status first, then their workspace on its host.
+  await ensureRuntimeEnvironmentCompatible(teammateViewOwner(VIEW))
+  act(() =>
+    useAppStore
+      .getState()
+      .setActiveWorktree(VIEW, teammateViewHostId(VIEW), { skipActivationSpawn: true })
+  )
   await vi.waitFor(() => expect(streams).toHaveLength(2))
   send(1, ['tab-1::leaf-1', 'doc-1', 'page-1'], 7)
   act(() =>
@@ -138,7 +206,7 @@ it('keeps a teammate’s new-tab baseline current while their workspace shows, p
       .getState()
       .setActiveWorktree(HOME, LOCAL_EXECUTION_HOST_ID, { skipActivationSpawn: true })
   )
-  mirror.unmount()
+  shown.unmount()
 
   const again = renderHook(() => useTeammateTabChanges([VIEW]))
   await vi.waitFor(() => expect(streams).toHaveLength(3))

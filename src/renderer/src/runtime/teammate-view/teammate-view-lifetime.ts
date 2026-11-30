@@ -4,7 +4,11 @@ import { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
-import { onSessionTabsStreamEnded } from '../web-session-tabs-sync/subscriptions/session-tabs-stream-ends'
+import {
+  onSessionTabsStreamEnded,
+  onSessionTabsStreamFrame
+} from '../web-session-tabs-sync/subscriptions/session-tabs-stream-events'
+import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
 import { endTeammateView } from './teammate-view-owner'
 
 export function useTeammateViewLifetime(): void {
@@ -15,14 +19,23 @@ export function useTeammateViewLifetime(): void {
       state.setTeammateViewReturnTarget(null)
     }
   }, [activeWorktreeId])
-  useEffect(
-    () =>
-      onSessionTabsStreamEnded(({ environmentId, worktreeId }) => {
-        const view = teammateViewKeyOf(environmentId)
-        if (view && view === worktreeId) {
-          endTeammateView(view, 'list-gone')
-        }
-      }),
-    []
-  )
+  useEffect(() => {
+    const stopEnds = onSessionTabsStreamEnded(({ environmentId, worktreeId }) => {
+      const view = teammateViewKeyOf(environmentId)
+      if (view && view === worktreeId) {
+        endTeammateView(view, 'list-gone')
+      }
+    })
+    // What shows in their workspace is seen, whether or not the People panel is open to watch.
+    const stopFrames = onSessionTabsStreamFrame(({ environmentId, worktreeId, tabIds }) => {
+      const view = teammateViewKeyOf(environmentId)
+      if (view && view === worktreeId) {
+        noteTeammateWorkspaceShown(view, tabIds)
+      }
+    })
+    return () => {
+      stopEnds()
+      stopFrames()
+    }
+  }, [])
 }

@@ -47,7 +47,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
-import { noteSessionTabsStreamEnded } from './session-tabs-stream-ends'
+import * as streamEvents from './session-tabs-stream-events'
 
 type Ref<T> = { current: T }
 
@@ -222,7 +222,7 @@ export function installActiveSessionTabsSubscription({
 
   const streamEnded = (ended: () => void): void => {
     ended()
-    noteSessionTabsStreamEnded({ environmentId, worktreeId: activeWorktreeId })
+    streamEvents.noteSessionTabsStreamEnded({ environmentId, worktreeId: activeWorktreeId })
   }
 
   const parking = installWindowVisibilitySubscriptionParking([
@@ -263,6 +263,7 @@ export function installActiveSessionTabsSubscription({
                 return
               }
               const frame = recordReceivedSessionTabsStreamFrame(environmentId, event, runtimeId)
+              streamEvents.noteSessionTabsStreamFrame(environmentId, activeWorktreeId, event)
               visibilitySnapshotReceipt.current(environmentId, event, frame, runtimeId)
               void applyActiveSnapshot(event, response, isCurrent, frame, runtimeId)
                 .catch((error) => {
