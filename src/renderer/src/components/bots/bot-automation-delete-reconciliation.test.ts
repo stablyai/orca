@@ -553,6 +553,20 @@ describe('reconciling a resolved pairing refusal', () => {
     view.close()
   })
 
+  const settingsRegistration: PublicKnownRuntimeEnvironment = {
+    id: 'paired',
+    name: 'Paired',
+    createdAt: 1,
+    updatedAt: 1,
+    pairingRevision: 11,
+    lastUsedAt: null,
+    runtimeId: 'runtime',
+    // Settings publishes these catalog rows without starting unrelated host status probes.
+    source: 'ephemeral-vm',
+    endpoints: [{ id: 'access', kind: 'websocket', label: 'Access', endpoint: 'ws://fixture' }],
+    preferredEndpointId: 'access'
+  }
+
   it.each([
     { transition: 'rotation', independent: false },
     { transition: 'removal', independent: false },
@@ -562,19 +576,7 @@ describe('reconciling a resolved pairing refusal', () => {
   ])(
     'keeps queued recovery fenced across Settings publication ($transition, independent=$independent)',
     async ({ transition, independent }) => {
-      const registration: PublicKnownRuntimeEnvironment = {
-        id: 'paired',
-        name: 'Paired',
-        createdAt: 1,
-        updatedAt: 1,
-        pairingRevision: 11,
-        lastUsedAt: null,
-        runtimeId: 'runtime',
-        // Settings publishes these catalog rows without starting unrelated host status probes.
-        source: 'ephemeral-vm',
-        endpoints: [{ id: 'access', kind: 'websocket', label: 'Access', endpoint: 'ws://fixture' }],
-        preferredEndpointId: 'access'
-      }
+      const registration = settingsRegistration
       const catalogReplies: ((rows: PublicKnownRuntimeEnvironment[]) => void)[] = []
       const view = scenario({
         warm: true,
@@ -620,6 +622,14 @@ describe('reconciling a resolved pairing refusal', () => {
           unchanged ? 11 : transition === 'removal' ? undefined : 22
         )
         await act(async () => catalogReplies[0]([registration]))
+        expect(registry.getRuntimeEnvironmentRevision('paired')).toBe(
+          unchanged ? 11 : transition === 'removal' ? undefined : 22
+        )
+        await act(async () => {
+          const load = settings.result.current.loadEnvironments()
+          catalogReplies[3]([registration])
+          await load
+        })
         expect(registry.getRuntimeEnvironmentRevision('paired')).toBe(11)
         expect(outcomes).toEqual([])
         expect(view.calls).toEqual([
@@ -658,19 +668,7 @@ describe('reconciling a resolved pairing refusal', () => {
   ])(
     'binds a fresh sample to its own publication when Settings publishes before it qualifies ($transition, independent=$independent)',
     async ({ transition, independent }) => {
-      const registration: PublicKnownRuntimeEnvironment = {
-        id: 'paired',
-        name: 'Paired',
-        createdAt: 1,
-        updatedAt: 1,
-        pairingRevision: 11,
-        lastUsedAt: null,
-        runtimeId: 'runtime',
-        // Settings publishes these catalog rows without starting unrelated host status probes.
-        source: 'ephemeral-vm',
-        endpoints: [{ id: 'access', kind: 'websocket', label: 'Access', endpoint: 'ws://fixture' }],
-        preferredEndpointId: 'access'
-      }
+      const registration = settingsRegistration
       const catalogReplies: ((rows: PublicKnownRuntimeEnvironment[]) => void)[] = []
       const view = scenario({
         warm: true,
@@ -709,9 +707,11 @@ describe('reconciling a resolved pairing refusal', () => {
         // The bridge's fresh read, the Settings mount read and a manual Settings read are all in flight.
         expect(catalogReplies).toHaveLength(2)
         await act(async () => {
-          const load = settings.result.current.loadEnvironments()
-          expect(catalogReplies).toHaveLength(3)
-          // One turn: each list continuation publishes before the fresh sample can qualify.
+          const firstLoad = settings.result.current.loadEnvironments()
+          const secondLoad = settings.result.current.loadEnvironments()
+          expect(catalogReplies).toHaveLength(4)
+          // One turn: each list continuation publishes before the fresh sample can qualify;
+          // the older mount read is dropped by request-ordered publication.
           catalogReplies[1]([registration])
           catalogReplies[2](
             continuous
@@ -722,7 +722,8 @@ describe('reconciling a resolved pairing refusal', () => {
               : []
           )
           catalogReplies[0]([registration])
-          await load
+          catalogReplies[3]([registration])
+          await Promise.all([firstLoad, secondLoad])
         })
         expect(published.map(({ qualified }) => qualified)).toEqual([0, 0, 0])
         const [fresh, middle, older] = published.map(({ registration }) => registration)

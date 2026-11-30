@@ -214,7 +214,7 @@ export function registerRuntimeClientIpcBridge(
   }
 
   setRuntimeEnvironmentCatalogSource({
-    list: () => window.api.runtimeEnvironments.list(),
+    list: () => useAppStore.getState().listRuntimeEnvironments(),
     publish: (environments) => useAppStore.getState().setRuntimeEnvironments(environments)
   })
   unsubs.push(() => setRuntimeEnvironmentCatalogSource(null))

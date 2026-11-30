@@ -24,6 +24,7 @@ import {
 } from './runtime-environment-disconnect-toast'
 import { reconcileCatalogRows } from '../../../../../shared/collections/catalog-row-reconcile'
 import { createRuntimeStatusHydration } from './runtime-status-hydration'
+import { runtimeEnvironmentListOrderFor } from './runtime-environment-list-order'
 import { refreshRuntimeEnvironmentStatus } from './runtime-status-refresh'
 import * as runtimeStatusConnectionGeneration from './runtime-status-connection-generation'
 import { replayClientHostedBrowserCloseIntents } from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
@@ -64,7 +65,12 @@ export const createRuntimeStatusSlice: (
     }
   },
 
+  listRuntimeEnvironments: () => runtimeEnvironmentListOrderFor(get).list(),
+
   setRuntimeEnvironments: (environments) => {
+    if (!runtimeEnvironmentListOrderFor(get).admit(environments)) {
+      return false
+    }
     const previousEnvironments = get().runtimeEnvironments
     const replacedEnvironmentIds = replacedRuntimeEnvironmentIds(previousEnvironments, environments)
     const peerReplacement = classifyPeerReplacements(
@@ -167,6 +173,7 @@ export const createRuntimeStatusSlice: (
       listed: knownRuntimeHostIds(nextIds),
       ...peerReplacement
     })
+    return true
   },
 
   applyRuntimeHostStatusSnapshot: (snapshot) => {
@@ -294,7 +301,7 @@ export const createRuntimeStatusSlice: (
     ),
 
   hydrateRuntimeEnvironmentStatuses: createRuntimeStatusHydration({
-    listEnvironments: () => window.api.runtimeEnvironments.list(),
+    listEnvironments: () => get().listRuntimeEnvironments(),
     getCurrentEnvironments: () => get().runtimeEnvironments,
     publishEnvironments: (environments) => get().setRuntimeEnvironments(environments),
     refreshEnvironmentStatus: (environmentId) =>

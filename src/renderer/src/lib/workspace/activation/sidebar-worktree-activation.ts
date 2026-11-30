@@ -79,7 +79,7 @@ export async function resumeEphemeralVmWorkspace(worktreeId: string): Promise<vo
     }
     const runtime = result.runtime
     if (runtime?.runtimeEnvironmentId) {
-      store.getState().setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
+      store.getState().setRuntimeEnvironments(await store.getState().listRuntimeEnvironments())
       await store
         .getState()
         .refreshRuntimeEnvironmentStatus(runtime.runtimeEnvironmentId, undefined, { force: true })
