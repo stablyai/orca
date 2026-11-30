@@ -55,7 +55,6 @@ export function useNativeChatTranscriptSlots({
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const antigravityAuth = useNativeChatAntigravityAuth()
   const authDetection = antigravityAuth?.detection ?? null
-  const authOwnLogin = antigravityAuth?.ownLogin ?? false
   const authKeyAndAdc = antigravityAuth?.keyAndAdc ?? false
   // Subagent sheets have no dock card of their own, so keep their usage-limit rows visible.
   const usageLimitNoticeDraws = useMemo<((message: NativeChatMessage) => boolean) | undefined>(
@@ -68,14 +67,14 @@ export function useNativeChatTranscriptSlots({
               return (
                 block !== null &&
                 antigravityNoticeOffersAuthRecovery(
-                  { detection: authDetection, ownLogin: authOwnLogin, keyAndAdc: authKeyAndAdc },
+                  { detection: authDetection, keyAndAdc: authKeyAndAdc },
                   agentName,
                   block
                 )
               )
             }
           : undefined,
-    [inSubagentSheet, authDetection, authOwnLogin, authKeyAndAdc, agentName]
+    [inSubagentSheet, authDetection, authKeyAndAdc, agentName]
   )
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()
