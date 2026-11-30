@@ -7,7 +7,8 @@ import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { AntigravityChatAuthConfigSchema } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
-import { checkAntigravityHostAcp, checkAntigravityHostAcpCompatible } from './antigravity-host-acp'
+import { checkAntigravityHostAcp } from './antigravity-host-acp'
+import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { envValue } from './antigravity-chat-credential'
 import { antigravityChatSignIn } from './antigravity-chat-account'
@@ -113,27 +114,29 @@ export async function antigravityAgySignIn(
 }
 
 async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgySignIn> {
-  const { command, env, envToDelete, homePath } = input
-  if (!isAbsolute(command)) {
+  if (!isAbsolute(input.command)) {
     return 'notInstalled'
   }
+  const env = resolveProviderChildEnv(input, process.env)
+  const homePath = antigravityUserHome(env)
+  const probe = { ...input, homePath }
   const presence = await agyCredentialPresence(homePath)
-  if (presence === 'locked' || (presence === 'absent' && !agyHomeUsesGateway(input))) {
-    const compatible = await checkAntigravityHostAcpCompatible(command, env, envToDelete, {
+  if (presence === 'locked' || (presence === 'absent' && !agyHomeUsesGateway(input, env))) {
+    const compatible = await checkAntigravityHostAcp(probe, {
+      sessions: false,
       start: input.startsProgram
     })
     return compatible === 'ready' && presence === 'absent' ? 'signedOut' : 'unknown'
   }
-  const answer = await checkAntigravityHostAcp(command, env, envToDelete)
+  const answer = await checkAntigravityHostAcp(probe, { sessions: true })
   return answer === 'ready' ? 'signedIn' : answer === 'signedOut' ? 'signedOut' : 'unknown'
 }
 
 /** Whether chats on agy's own home reach models through an LLM gateway, which needs no Google
  *  login. Orca's home drops agy's gateway variables. */
-function agyHomeUsesGateway(input: AcpHostBackendInput): boolean {
+function agyHomeUsesGateway(input: AcpHostBackendInput, env: NodeJS.ProcessEnv): boolean {
   if (!savedChatAuthIsPersonal(input.settings.antigravityChatAuth)) {
     return false
   }
-  const env = resolveProviderChildEnv(input, process.env)
   return Boolean(envValue(env, 'AGY_LLM_GATEWAY_URL')?.trim())
 }

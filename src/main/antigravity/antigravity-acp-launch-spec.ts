@@ -16,7 +16,10 @@ import {
   ANTIGRAVITY_ACP_DIALECT,
   ANTIGRAVITY_AGY_ORCA_HOME_DIALECT
 } from '../acp/acp-dialects/antigravity-dialect'
-import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  requireLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   agyOrcaHomeArgs,
   antigravityAgyOrcaAccount,
@@ -36,7 +39,12 @@ import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environ
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
-import { discardAgyListingSession } from './agy-listing-session-discard'
+import {
+  agentArgTerminatorIndex,
+  removeAgentArgOption
+} from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
+import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
+import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { antigravityChatNamingHome } from './antigravity-chat-naming-home'
 import { AGY_ACP_CLIENT_INFO } from './antigravity-acp-runtime-probe'
 import {
@@ -81,14 +89,31 @@ function scrubAgyHostEnvironment(
 // A session lists what a chat is offered; `agy models` can return a shorter fallback list. Its
 // session request reads agy's login (a locked Linux keyring raises an unlock prompt), so only an
 // Antigravity picker starts it, never startup or settings warm-up.
-const AGY_SESSION_MODEL_DISCOVERY: AcpSessionModelDiscovery = {
-  kind: 'session',
-  listingNamesConfiguredModel: false,
-  inPrivateFolder: true,
-  listsOnDemand: true,
-  discardSession: discardAgyListingSession,
-  // Its commands and skills differ per folder (`.agents/skills`), unlike its models.
-  listsCommandsInChatFolder: true
+function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDiscovery {
+  return {
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    createSessionFolder: agyDiscoveryFolder,
+    argsInSessionFolder: async (folder, args, env) => {
+      const kept = removeAgentArgOption(
+        'antigravity',
+        args,
+        ['--gemini-dir', '--app-data-dir'],
+        undefined,
+        'required'
+      )
+      const homeArgs = await agyDiscoveryHomeArgs(
+        folder,
+        pinnedHome ?? join(antigravityUserHome(env), '.gemini')
+      )
+      kept.splice(agentArgTerminatorIndex('antigravity', kept), 0, ...homeArgs)
+      return kept
+    },
+    // Its commands and skills differ per folder (`.agents/skills`), unlike its models.
+    listsCommandsInChatFolder: true
+  }
 }
 
 // agy on its own home uses agy's own sign-in and history; Orca neither signs it in nor out there.
@@ -104,7 +129,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   scrubEnvironment: scrubAgyHostEnvironment,
   dialect: { ...ANTIGRAVITY_ACP_DIALECT, signInAccount: 'system' },
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
-  modelDiscovery: AGY_SESSION_MODEL_DISCOVERY,
+  modelDiscovery: agySessionModelDiscovery(),
   account: {
     pin: { accountHomeVariable: 'GEMINI_HOME' },
     resolve: async ({ launchEnv }) =>
@@ -169,6 +194,7 @@ function agyOrcaHomeSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
   }
   return {
     ...ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC,
+    modelDiscovery: agySessionModelDiscovery(requireLegacyAgentSessionAccountHome(home).path),
     account:
       folder === ANTIGRAVITY_AGY_CHAT_HOME_FOLDER
         ? antigravityAgyOrcaAccount

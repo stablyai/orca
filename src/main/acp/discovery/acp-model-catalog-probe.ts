@@ -166,24 +166,25 @@ export function createAcpModelCatalogProbe(
             models = listing.parse(stdout)
           } else if (listing.kind === 'session') {
             // Remove disposable session storage after the process closes.
-            const folderArgs = listing.sessionFolderArgs
+            const folderArgs = listing.argsInSessionFolder
             // Without a chat's folder, the account's models list in an empty private one.
             const inPrivateFolder = listing.inPrivateFolder || !workspace
             const listInSession = async (model: string | undefined) => {
               const folder =
                 folderArgs || inPrivateFolder
-                  ? await acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent))
+                  ? await (listing.createSessionFolder?.(deps.dataDirectory) ??
+                      acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent)))
                   : null
               const sessionCwd = inPrivateFolder && folder ? folder.path : workspace
               const started: string[] = []
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
-                const args = [
-                  ...prefixArgs,
-                  ...spec.args({ fullAccess: false, pluginDirs: [], model }),
-                  ...(folderArgs && folder ? folderArgs(folder.path) : [])
-                ]
+                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
+                const prepared =
+                  folderArgs && folder ? await folderArgs(folder.path, base, env) : base
+                const args = [...prefixArgs, ...prepared]
+                assertStructuredAgentResolutionCurrent(operation)
                 return await runAgentModelCatalogSession<
                   AcpModelCatalogSessionConnection,
                   Awaited<ReturnType<typeof readSessionModels>>
@@ -239,7 +240,11 @@ export function createAcpModelCatalogProbe(
                   { ...launch, prefixArgs },
                   deps.runListing
                 )?.(started, listingProcess)
-                await folder?.remove()
+                if (folder && listingProcess && listingProcess.lastCloseResult?.root !== 'exited') {
+                  listingProcess.onExit(() => void folder.remove())
+                } else {
+                  await folder?.remove()
+                }
               }
             }
             let result: Awaited<ReturnType<typeof listInSession>>

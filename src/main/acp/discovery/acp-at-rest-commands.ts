@@ -202,13 +202,18 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               cwd,
               launch
             )
-            let folderArgs: string[] = []
-            if (listing.sessionFolderArgs) {
-              folder = await acpRunFolder(
-                join(deps.dataDirectory, 'acp-command-sessions', spec.agent),
-                deps.logger
-              )
-              folderArgs = listing.sessionFolderArgs(folder.path)
+            let args = [
+              ...launchSpec.args({ fullAccess: false, pluginDirs: skill?.pluginDirs ?? [] }),
+              ...(skill?.args ?? [])
+            ]
+            if (listing.argsInSessionFolder) {
+              folder = await (listing.createSessionFolder?.(deps.dataDirectory) ??
+                acpRunFolder(
+                  join(deps.dataDirectory, 'acp-command-sessions', spec.agent),
+                  deps.logger
+                ))
+              args = await listing.argsInSessionFolder(folder.path, args, launch.env)
+              gated.throwIfAborted()
               check()
             }
             const connection = gate.retain(
@@ -216,12 +221,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                 {
                   ...launch,
                   env: { ...launch.env, ...skill?.env },
-                  args: [
-                    ...invocation.prefixArgs,
-                    ...launchSpec.args({ fullAccess: false, pluginDirs: skill?.pluginDirs ?? [] }),
-                    ...(skill?.args ?? []),
-                    ...folderArgs
-                  ]
+                  args: [...invocation.prefixArgs, ...args]
                 },
                 { clientInfo: acpClientInfo(launchSpec) }
               )

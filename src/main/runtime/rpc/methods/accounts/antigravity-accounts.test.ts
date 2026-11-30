@@ -9,6 +9,15 @@ import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-mode
 import { agentModelCatalogStore as store } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { parseAgyModelListing } from '../../../../antigravity/antigravity-model-listing'
 
+// These account switches use the fixture's login, regardless of which CLI is installed on the host.
+vi.mock(
+  '../../../../../shared/shell/command-resolution/node-cli-command-async-resolution',
+  async (original) => ({
+    ...(await original<object>()),
+    resolveCliCommandAsync: async (command: string) => command
+  })
+)
+
 const agy = vi.hoisted(() => new Map<string, unknown>())
 const login = vi.hoisted(() => {
   const state: {

@@ -12,13 +12,13 @@ vi.mock('./agy-credential-presence', () => ({ agyCredentialPresence: async () =>
 // agy 1.5.17 without a Google login: session/list answers only when AGY_LLM_GATEWAY_URL is set.
 vi.mock('./antigravity-acp-runtime-probe', () => ({
   initializeAntigravityAcp: async (
-    launch: (folder: string) => AcpHostBackendInput,
+    launch: Pick<AcpHostBackendInput, 'env' | 'envToDelete'>,
     _timeoutMs: number,
-    _signal: AbortSignal | undefined,
+    _home: unknown,
     check: (connection: unknown, initialized: unknown, folder: string) => Promise<void>
   ) => {
     const folder = tmpdir()
-    const env = resolveProviderChildEnv(launch(folder), {})
+    const env = resolveProviderChildEnv(launch, {})
     const initialized = {
       protocolVersion: 1,
       agentInfo: { name: 'Antigravity ACP Server', version: '1.5.17' },

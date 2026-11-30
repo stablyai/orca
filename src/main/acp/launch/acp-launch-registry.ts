@@ -156,7 +156,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
-    sessionFolderArgs: (folder) => ['--session-dir', folder]
+    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
   },
   skillRoots: loadOmpSkillRoots,
   ownMcpServers: readOmpMcpServers,
