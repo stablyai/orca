@@ -25,9 +25,10 @@ export function coalescesBeforeIdleStart(
 
 /** Per mailbox: FYI-only mail waiting for the rest of its burst, and the timer that ends the wait. */
 export class StructuredMailBurstWait {
+  /** `fired`: the window is over, so the next pass sends whatever is waiting. */
   private readonly waiting = new Map<
     string,
-    { until: number; timer: ReturnType<typeof setTimeout> }
+    { fired: boolean; timer: ReturnType<typeof setTimeout> }
   >()
 
   constructor(
@@ -49,21 +50,28 @@ export class StructuredMailBurstWait {
       this.end(mailboxHandle)
       return false
     }
+    // Unreadable or working: send now; a running turn takes mail in at its next step anyway.
+    const idle = (await this.deps.idle(sessionId).catch(() => false)) === true
     const waiting = this.waiting.get(mailboxHandle)
     if (waiting) {
-      if (Date.now() < waiting.until) {
+      if (!waiting.fired && idle) {
         return true
       }
       this.end(mailboxHandle)
       return false
     }
-    // Unreadable or working: send now; a running turn takes mail in at its next step anyway.
-    if ((await this.deps.idle(sessionId).catch(() => false)) !== true) {
+    if (!idle) {
       return false
     }
-    const timer = setTimeout(() => this.deps.redrive(mailboxHandle), STRUCTURED_MAIL_COALESCE_MS)
-    timer.unref?.()
-    this.waiting.set(mailboxHandle, { until: Date.now() + STRUCTURED_MAIL_COALESCE_MS, timer })
+    const entry = {
+      fired: false,
+      timer: setTimeout(() => {
+        entry.fired = true
+        this.deps.redrive(mailboxHandle)
+      }, STRUCTURED_MAIL_COALESCE_MS)
+    }
+    entry.timer.unref?.()
+    this.waiting.set(mailboxHandle, entry)
     return true
   }
 

@@ -15,7 +15,11 @@ import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-
 const SESSION = '00000000-0000-4000-8000-000000000001'
 const MAILBOX = `orca_session_id:${SESSION}`
 
-type Card = { operationId: string; body: AgentJournalMessageItem }
+type Card = {
+  operationId: string
+  body: AgentJournalMessageItem
+  state: 'accepted' | 'waiting' | 'withdrawn'
+}
 
 /** The chat's journal: cards it admitted, by operation id. Survives a restart of the lane. */
 class Chat {
@@ -23,10 +27,14 @@ class Chat {
   idle = true
   /** A crash inside the send: 'before' admission, or 'after' it, before the lane hears back. */
   crash: 'before' | 'after' | null = null
+  /** Cards wait in the chat's queue instead of being handed over at once. */
+  queues = false
 
   host(): StructuredMailboxPointerHost {
-    const observe = (operationId: string) =>
-      this.cards.has(operationId) ? ({ kind: 'accepted' } as const) : ({ kind: 'absent' } as const)
+    const observe = (operationId: string) => {
+      const state = this.cards.get(operationId)?.state
+      return state ? ({ kind: state } as const) : ({ kind: 'absent' } as const)
+    }
     return {
       send: async (input) => {
         if (this.crash === 'before') {
@@ -36,34 +44,47 @@ class Chat {
           return { kind: 'obsolete' }
         }
         if (!this.cards.has(input.operationId)) {
-          this.cards.set(input.operationId, { operationId: input.operationId, body: input.body })
+          this.cards.set(input.operationId, {
+            operationId: input.operationId,
+            body: input.body,
+            state: this.queues ? 'waiting' : 'accepted'
+          })
         }
         if (this.crash === 'after') {
           return new Promise(() => undefined)
         }
-        return { kind: 'sent', state: 'accepted' }
+        return this.queues ? { kind: 'queued' } : { kind: 'sent', state: 'accepted' }
       },
       observe: async (_sessionId, operationId) => observe(operationId),
       observeMail: async (attempt) => ({
         epoch: '',
         state: observe(attempt.operation_id),
         body: this.cards.get(attempt.operation_id)?.body ?? null,
-        withdrawal: 'unknown'
+        withdrawal:
+          this.cards.get(attempt.operation_id)?.state === 'withdrawn' ? 'system' : 'unknown'
       }),
       wakeQueue: () => undefined,
-      withdraw: async () => ({ kind: 'withdrawn' }),
+      withdraw: async (_sessionId, operationId) => {
+        const card = this.cards.get(operationId)
+        if (card?.state === 'waiting') {
+          card.state = 'withdrawn'
+        }
+        return observe(operationId)
+      },
       idle: async () => this.idle,
       currentFence: () => 1,
       watchJournal: () => () => undefined
     }
   }
 
-  /** Message ids in the order the agent was handed them, one entry per card. */
+  /** Message ids in the order the agent was handed them, one entry per card it still has. */
   handed(): string[][] {
-    return [...this.cards.values()].map(
-      (card) =>
-        orchestrationMailNotice(card.body.from)?.messages.map(({ messageId }) => messageId) ?? []
-    )
+    return [...this.cards.values()]
+      .filter((card) => card.state !== 'withdrawn')
+      .map(
+        (card) =>
+          orchestrationMailNotice(card.body.from)?.messages.map(({ messageId }) => messageId) ?? []
+      )
   }
 }
 
@@ -145,6 +166,20 @@ describe('structured mail: one turn per wake', () => {
     expect(chat.handed()).toEqual([[fyi], [later]])
   })
 
+  it('a chat that starts working during the window gets the waiting FYIs at once', async () => {
+    const delivery = lane(db, chat)
+    const first = send('fyi 1')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([])
+    // A person starts a turn; the next FYI's pass must not keep waiting.
+    chat.idle = false
+    const second = send('fyi 2')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[first, second]])
+  })
+
   it.each(['before', 'after'] as const)(
     'a crash %s the chat admits the card loses and duplicates nothing',
     async (when) => {
@@ -161,4 +196,29 @@ describe('structured mail: one turn per wake', () => {
       expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
+
+  it('a check that takes part of a waiting card sends only the rest again, as one card', async () => {
+    chat.queues = true
+    const delivery = lane(db, chat)
+    const ids = [send('a', 'question'), send('b'), send('c')]
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([ids])
+    const [waiting] = [...chat.cards.values()]
+    // `orchestration check` reads the middle message before the chat takes the card.
+    db.markAsReadAndDelivered([ids[1]!], { kind: 'shell' })
+    expect(delivery.owedNow(SESSION, waiting!.body.from!, db)).toBe('stale')
+    delivery.withdrawStale([MAILBOX])
+    await drain()
+    expect(waiting!.state).toBe('withdrawn')
+    expect(chat.handed()).toEqual([[ids[0], ids[2]]])
+    // The chat takes the new card: each message is read once, none twice.
+    for (const card of chat.cards.values()) {
+      card.state = card.state === 'waiting' ? 'accepted' : card.state
+    }
+    delivery.withdrawStale([MAILBOX])
+    await drain()
+    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
+    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+  })
 })
