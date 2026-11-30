@@ -88,8 +88,8 @@ export function crewOnBusyHost(fleet: number) {
     await Promise.resolve()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads the host's held statuses to compare with a full projection.
-  const held = () =>
-    (model as unknown as { host: { deps: CrewReadDependencies } }).host.deps.statuses
+  const internalModel = model as unknown as { host: { deps: CrewReadDependencies } }
+  const held = () => internalModel.host.deps.statuses
   /** One tool call per worker, and one on a pane no row shows (its wake is skipped). */
   const round = async (index: number) => {
     await observe(pane('fleet', index), index, index % 2 ? 'done' : 'working')
