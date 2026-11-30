@@ -27,6 +27,8 @@ export type PaneForegroundAgentEntry = {
   /** Set by the store: a job was suspended (Ctrl+Z) and no agent has come back to the foreground since. A later
    *  command's own exit code must not read as the suspended agent's exit. */
   suspendedAgent?: true
+  /** Set by the store: the agent just handed the foreground back and the shell has not said why yet. */
+  agentReturnPending?: true
 }
 
 /** Local process-table evidence at OSC 133 boundaries supports agents without hooks/titles, below hook rows in icon priority. */
@@ -50,18 +52,23 @@ export const createPaneForegroundAgentSlice: StateCreator<
   setPaneForegroundAgent: (paneKey, entry) => {
     set((s) => {
       const current = s.paneForegroundAgentByPaneKey[paneKey]
-      // Armed only when the stopped job was the agent in the foreground; only `fg` (an agent in the foreground
-      // again) ends it, and the pane's PTY exit clears the whole entry.
+      const agentJustLeft =
+        (current?.agent != null && !current.shellForeground) || current?.agentReturnPending === true
+      // A shell row without its code yet can arrive between the agent and the 133;D that says why it left.
+      const agentReturnPending =
+        entry.agent == null && entry.shellForeground && entry.exitCode == null && agentJustLeft
+      // Armed only when the stopped job was the agent; only `fg` (an agent in the foreground again) ends it,
+      // and the pane's PTY exit clears the whole entry.
       const suspendedAgent =
         entry.agent == null &&
-        ((entry.shellForeground &&
-          isSuspendedAgentExitCode(entry.exitCode) &&
-          current?.agent != null &&
-          !current.shellForeground) ||
+        ((entry.shellForeground && isSuspendedAgentExitCode(entry.exitCode) && agentJustLeft) ||
           current?.suspendedAgent === true)
-      const next: PaneForegroundAgentEntry = suspendedAgent
-        ? { ...entry, suspendedAgent: true }
-        : (({ suspendedAgent: _suspended, ...rest }) => rest)(entry)
+      const { suspendedAgent: _suspended, agentReturnPending: _pending, ...reported } = entry
+      const next: PaneForegroundAgentEntry = {
+        ...reported,
+        ...(suspendedAgent ? { suspendedAgent: true as const } : {}),
+        ...(agentReturnPending ? { agentReturnPending: true as const } : {})
+      }
       if (
         current &&
         current.agent === entry.agent &&
@@ -71,7 +78,8 @@ export const createPaneForegroundAgentSlice: StateCreator<
         current.routingConfirmationPending === entry.routingConfirmationPending &&
         current.shellForeground === entry.shellForeground &&
         current.exitCode === entry.exitCode &&
-        current.suspendedAgent === next.suspendedAgent
+        current.suspendedAgent === next.suspendedAgent &&
+        current.agentReturnPending === next.agentReturnPending
       ) {
         return s
       }
