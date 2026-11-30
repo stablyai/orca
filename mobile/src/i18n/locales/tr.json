@@ -554,9 +554,6 @@
     "queuedMessages": {
       "deleteAll": "Tümünü sil",
       "editMessage": "Mesajı düzenle",
-      "showLess": "Daha az göster",
-      "moreCount_one": "{{count}} tane daha",
-      "moreCount_other": "{{count}} tane daha",
       "deleteMessage": "Mesajı sil",
       "queuedCount_one": "Kuyrukta {{count}} mesaj",
       "queuedCount_other": "Kuyrukta {{count}} mesaj",
@@ -564,7 +561,9 @@
       "pausedState": "Duraklatıldı",
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
-      "resumeSending": "Kuyruktaki mesajları göndermeye devam et"
+      "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
+      "foldedNextFrom": "{{summary}}, sıradaki {{sender}} tarafından: {{message}}",
+      "foldedNext": "{{summary}}, sıradaki: {{message}}"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
@@ -2805,7 +2804,11 @@
       "hostUnsupported": "Onaylandı. Mevcut çalışma alanında kurulumu çalıştırmak için alanın bulunduğu bilgisayarda Orca’yı güncelleyin.",
       "changedAgain": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, siz inceledikten sonra yeniden değişti.",
       "runFailed": "Kurulum başlatılamadı."
-    }
+    },
+    "groupProjects_one": "Grup · {{count}} proje",
+    "groupProjects_other": "Grup · {{count}} proje",
+    "groupSetupSkipped": "Bu grubun kurulumu o bilgisayarda henüz onaylanmadığı için kurulum çalışmadı.",
+    "groupCreateUnconfirmed": "Bilgisayar hangi çalışma alanını oluşturduğunu bildirmedi. Başka bir tane oluşturmadan önce çalışma alanlarınızı kontrol edin."
   },
   "notifications": {
     "desktopChannel": {
@@ -3581,11 +3584,9 @@
       "images_other": "{{count}} görsel",
       "moreActions": "Diğer işlemler",
       "you": "Siz",
-      "send": "Gönder",
       "sendAgainHint": "Bu mesajı yeniden gönder",
-      "sendHint": "Bu mesajı gönder",
-      "steer": "Yönlendir",
-      "steerHint": "Modeli kesintiye uğratmadan gönder"
+      "steerHint": "Modeli kesintiye uğratmadan gönder",
+      "sendNow": "Şimdi gönder"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Komutlar sıraya alınmış bir mesaja kaydedilemez.",
@@ -5213,7 +5214,10 @@
       "repositoryNotInOrca": "Repository Orca'da değil",
       "status": "Durum",
       "type": "Tür",
-      "workspaceCreationRequirement": "Çalışma alanları yalnızca GitHub sorunlarından ve pull request'lerinden oluşturulabilir."
+      "workspaceCreationRequirement": "Çalışma alanları yalnızca GitHub sorunlarından ve pull request'lerinden oluşturulabilir.",
+      "notInOrca": "Orca'da değil",
+      "cloneTo": "{{host}} üzerine klonla",
+      "chooseItsFolder": "Klasörünü seç…"
     },
     "projectFieldEditors": {
       "clearField": "Alanı temizle",
@@ -5474,6 +5478,10 @@
     "github": {
       "needsNewerOrca": "GitHub öğelerini düzenlemek için daha yeni bir sürüm gerekiyor.",
       "repositoryServer": "bu depoyu çalıştıran sunucu"
+    },
+    "trackerAccount": {
+      "destinationChanged": "Bu hesabı kaydeden bilgisayar değişti. Yeni hedefi onaylamak için kurulumu yeniden açın.",
+      "destinationUnconfirmed": "Bu hesabı hangi bilgisayarın kaydedeceği doğrulanamadı. Yeniden bağlan, sonra tekrar dene."
     }
   },
   "terminal": {
@@ -5550,7 +5558,6 @@
       "automaticName": "Otomatik ad",
       "existing": "Mevcut dal",
       "existingHint": "Yeni commitler bu dala eklenir.",
-      "hostUpdateRequired": "Bir branch'i yeniden kullanmak veya ayrı bir branch oluşturmayı seçmek için çalışma alanının bulunduğu bilgisayardaki Orca'yı güncelleyin.",
       "newHint": "Yeni bir yerel dal oluştur",
       "newName": "Yeni dal adı",
       "title": "Bu çalışma ağacı için dal"
@@ -6099,7 +6106,10 @@
       "offline": "Çevrimdışı",
       "offEnd": "{{host}} üzerinde botlar kapalı.",
       "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
-      "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin."
+      "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin.",
+      "showMore": "{{count}} tane daha göster",
+      "showMoreBots_one": "{{count}} bot daha göster",
+      "showMoreBots_other": "{{count}} bot daha göster"
     },
     "chat": {
       "nothingToReport": "Bildirilecek bir şey yok",

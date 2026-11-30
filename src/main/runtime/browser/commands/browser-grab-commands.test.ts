@@ -14,6 +14,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../../../browser/guest-lifecycle/manager/browser-manager', () => ({
   browserManager: {
+    awaitGrabSelection: () => new Promise(() => {}),
     cancelGrabOp: () => {},
     getGuestWebContentsId: () => undefined,
     isGrabPickedElementPresent: async () => true
@@ -21,8 +22,15 @@ vi.mock('../../../browser/guest-lifecycle/manager/browser-manager', () => ({
 }))
 
 import { RuntimeBrowserCommands } from './browser-commands'
+import { RuntimeBrowserGrab } from './browser-grab-commands'
 import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import { setBrowserGrabMode } from '../../../browser/element-grab/browser-grab-mode-sequencer'
+
+/** A guest wait that only its page's cancellation ends, like a page still loading. */
+const untilCancelled = (signal: AbortSignal): Promise<void> =>
+  new Promise<void>((_resolve, reject) =>
+    signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true })
+  )
 
 /** A saved tab whose guest is not mounted: any activation shows up as a start or an activate request. */
 function dormantPageHost(woken: string[]): RuntimeBrowserCommandHost {
@@ -68,16 +76,9 @@ it('answers presence for a dormant page as unknown without waking or holding it'
 it('settles the matching request held behind the page load without waiting for that load', async () => {
   const woken: string[] = []
   const commands = new RuntimeBrowserCommands(dormantPageHost(woken))
-  const held = setBrowserGrabMode(
-    'page',
-    true,
-    () => null,
-    (signal) =>
-      new Promise<void>((_resolve, reject) =>
-        signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true })
-      ),
-    { requestId: 'request' }
-  )
+  const held = setBrowserGrabMode('page', true, () => null, untilCancelled, {
+    requestId: 'request'
+  })
   await expect(commands.browserGrabCancel({ page: 'page', requestId: 'request' })).resolves.toEqual(
     {
       cancelled: true
@@ -85,4 +86,43 @@ it('settles the matching request held behind the page load without waiting for t
   )
   await expect(held).resolves.toEqual({ ok: false, reason: 'not-ready' })
   expect(woken).toEqual([])
+})
+
+it('a cancel reaches the enable the sequencer owns while a same-ID retry waits for the page', async () => {
+  const commands = new RuntimeBrowserCommands(dormantPageHost([]))
+  const first = setBrowserGrabMode('page', true, () => null, untilCancelled, {
+    requestId: 'retried'
+  })
+  const retry = commands.browserGrabSetMode({ page: 'page', enabled: true, requestId: 'retried' })
+
+  await expect(commands.browserGrabCancel({ page: 'page', requestId: 'retried' })).resolves.toEqual(
+    { cancelled: true }
+  )
+  await expect(first).resolves.toEqual({ ok: false, reason: 'not-ready' })
+  await expect(retry).resolves.toEqual({ ok: false, reason: 'not-ready' })
+})
+
+it("an id-less wait given up mid-wait leaves a newer request's enable arming", async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guest is only passed to the mocked browser manager.
+  const guest = {} as Electron.WebContents
+  const grab = new RuntimeBrowserGrab(
+    {
+      resolveBrowserCommandTarget: async () => ({ worktreeId: 'wt', browserPageId: 'page' }),
+      resolveBrowserPageWebContents: () => ({ browserPageId: 'page', webContents: guest })
+    },
+    { resolveClientHostedBrowserPage: async () => undefined }
+  )
+  const gaveUp = new AbortController()
+  void grab.browserGrabAwait({ page: 'page', opId: 'stale' }, gaveUp.signal)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const newer = setBrowserGrabMode('page', true, () => null, untilCancelled, {
+    requestId: 'newer'
+  })
+
+  gaveUp.abort()
+
+  await expect(grab.browserGrabCancel({ page: 'page', requestId: 'newer' })).resolves.toEqual({
+    cancelled: true
+  })
+  await expect(newer).resolves.toEqual({ ok: false, reason: 'not-ready' })
 })

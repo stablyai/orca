@@ -10,7 +10,7 @@ import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-repo
 import { formatMessageBannerWithContent } from '../formatting/message-formatting'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
-import { structuredMailSource, withConversationNote } from './structured-mail-source'
+import { structuredMailSource, withConversationNotes } from './structured-mail-source'
 
 /** One member of a folded card: the message and what its own card would have carried. */
 export type StructuredMailBatchMember = {
@@ -64,8 +64,11 @@ export function structuredMailBatchMessage(input: {
       ...(payload ? { payload: shift(payload) } : {})
     }
   })
-  const blocks = withConversationNote(text, from, input)
-  if (structuredAgentSessionBlocksTooLarge(blocks)) {
+  // The fullest note that fits; item mail never folds, so the first member's sender stands for all.
+  const blocks = withConversationNotes(text, from, input, members[0]!.message.from_handle).find(
+    (noted) => !structuredAgentSessionBlocksTooLarge(noted)
+  )
+  if (!blocks) {
     return null
   }
   return {

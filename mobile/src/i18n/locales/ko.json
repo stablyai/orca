@@ -886,9 +886,6 @@
     "queuedMessages": {
       "deleteAll": "모두 삭제",
       "editMessage": "메시지 편집",
-      "showLess": "간략히 보기",
-      "moreCount_one": "{{count}}개 더 보기",
-      "moreCount_other": "{{count}}개 더 보기",
       "deleteMessage": "메시지 삭제",
       "queuedCount_one": "대기 중인 메시지 {{count}}개",
       "queuedCount_other": "대기 중인 메시지 {{count}}개",
@@ -896,7 +893,9 @@
       "pausedState": "일시 중지됨",
       "queuedState": "대기 중",
       "resume": "재개",
-      "resumeSending": "대기 중인 메시지 전송 재개"
+      "resumeSending": "대기 중인 메시지 전송 재개",
+      "foldedNextFrom": "{{summary}}, 다음 보낸 사람 {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, 다음: {{message}}"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -2805,7 +2804,11 @@
       "hostUnsupported": "승인했습니다. 기존 워크스페이스의 설정을 실행하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "changedAgain": "설정이 실행되지 않았습니다. 검토한 이후 이 워크스페이스의 orca.yaml이 다시 변경되었습니다.",
       "runFailed": "설정을 시작할 수 없습니다."
-    }
+    },
+    "groupProjects_one": "그룹 · 프로젝트 {{count}}개",
+    "groupProjects_other": "그룹 · 프로젝트 {{count}}개",
+    "groupSetupSkipped": "이 그룹의 설정이 해당 컴퓨터에서 아직 승인되지 않아 설정이 실행되지 않았습니다.",
+    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요."
   },
   "notifications": {
     "desktopChannel": {
@@ -3585,11 +3588,9 @@
       "images_other": "이미지 {{count}}개",
       "moreActions": "추가 작업",
       "you": "나",
-      "send": "보내기",
       "sendAgainHint": "이 메시지 다시 보내기",
-      "sendHint": "이 메시지 보내기",
-      "steer": "지금 보내기",
-      "steerHint": "모델을 중단하지 않고 보냅니다"
+      "steerHint": "모델을 중단하지 않고 보냅니다",
+      "sendNow": "지금 보내기"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "대기 중인 메시지에는 명령어를 저장할 수 없습니다.",
@@ -5272,7 +5273,10 @@
       "repositoryNotInOrca": "Orca에 없는 저장소",
       "status": "상태",
       "type": "유형",
-      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다."
+      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다.",
+      "notInOrca": "Orca에 없음",
+      "cloneTo": "{{host}}에 복제",
+      "chooseItsFolder": "폴더 선택…"
     },
     "projectFieldEditors": {
       "clearField": "필드 비우기",
@@ -5469,6 +5473,10 @@
     "github": {
       "needsNewerOrca": "GitHub 항목을 편집하려면 더 최신 버전이 필요합니다.",
       "repositoryServer": "이 저장소를 실행하는 서버"
+    },
+    "trackerAccount": {
+      "destinationChanged": "이 계정을 저장하는 컴퓨터가 변경되었습니다. 새 대상을 확인하려면 설정을 다시 여세요.",
+      "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
     }
   },
   "terminal": {
@@ -5545,7 +5553,6 @@
       "automaticName": "자동 이름",
       "existing": "기존 브랜치",
       "existingHint": "새 커밋이 이 브랜치에 추가됩니다.",
-      "hostUpdateRequired": "브랜치를 재사용하거나 별도의 브랜치를 명시적으로 생성하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "newHint": "새 로컬 브랜치 만들기",
       "newName": "새 브랜치 이름",
       "title": "이 워크트리의 브랜치"
@@ -6168,7 +6175,9 @@
       "offline": "오프라인",
       "offEnd": "{{host}}에서 봇이 꺼져 있습니다.",
       "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
-      "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요."
+      "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요.",
+      "showMore": "{{count}}개 더 보기",
+      "showMoreBots_other": "봇 {{count}}개 더 보기"
     },
     "chat": {
       "nothingToReport": "보고할 내용 없음",
