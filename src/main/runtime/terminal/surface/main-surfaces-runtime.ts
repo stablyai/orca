@@ -146,7 +146,14 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
       paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
-      publish: (publisher, next) => void this.syncWindowGraph(publisher, next, MAIN_REPUBLISH),
+      publish: (publisher, next) => {
+        try {
+          this.installWindowGraph(publisher, next, MAIN_REPUBLISH)
+        } catch (error) {
+          // As when this ran as an unawaited sync: a refused install is reported, not thrown into the writer.
+          void Promise.reject(error)
+        }
+      },
       heldRows: () => this.mobileSessionTabsByWorktree,
       replaceHeldRows: (worktreeId, next) => {
         const before = this.mobileSessionTabsByWorktree.get(worktreeId)
