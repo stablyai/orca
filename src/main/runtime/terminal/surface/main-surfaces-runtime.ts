@@ -8,7 +8,13 @@ import {
   startedMainTerminalSurfaces,
   type MainTerminalSurfacesPublisher
 } from './main-terminal-surfaces-slot'
-import { requireMainLayoutOwner } from '../../../layout-owner/main-layout-owner-slot'
+import {
+  loadedMainLayoutOwner,
+  requireMainLayoutOwner
+} from '../../../layout-owner/main-layout-owner-slot'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { readSavedStructuredSessionTabOrder } from '../../session-tabs/chat/saved-structured-session-tab-order'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
@@ -84,6 +90,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
   protected refreshMainOwnedRows(only?: Iterable<string>): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
     this.mainSurfaces().refreshOwnedRows(only)
   }
 
@@ -136,8 +145,27 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       : `headless:${Date.now().toString(36)}`
   }
 
+  private savedSessionForWorktree(
+    worktreeId: string
+  ): { hostId: ExecutionHostId; session: WorkspaceSessionState } | null {
+    let hostId: ExecutionHostId | null = null
+    try {
+      hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+    } catch {
+      return null
+    }
+    const session = hostId ? (this.store?.getWorkspaceSession?.(hostId) ?? null) : null
+    return hostId && session ? { hostId, session } : null
+  }
+
   protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {
-    return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
+    if (ORCA_LAYOUT_OWNER_IS_MAIN || loadedMainLayoutOwner()) {
+      return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
+    }
+    const saved = this.savedSessionForWorktree(worktreeId)
+    return saved
+      ? readSavedStructuredSessionTabOrder(saved.hostId, saved.session, worktreeId)
+      : undefined
   }
 
   private mainSurfaces(): MainTerminalSurfacesPublisher {

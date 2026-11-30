@@ -9,9 +9,13 @@ import {
 import { OrcaRuntimeWithClosedTabReopen } from '../../session-tabs/reopen/closed-tab-reopen-runtime'
 import type * as WorkspaceLayouts from '../surface/workspace-layout-stream'
 import type * as Layout from './runtime-layout-apply'
+import {
+  SwitchOffWorkspaceLayoutStream,
+  type WorkspaceLayoutStreamLike
+} from './switch-off-workspace-layout-stream'
 
 export abstract class OrcaRuntimeWithWorkspaceLayout extends OrcaRuntimeWithClosedTabReopen {
-  private workspaceLayoutStreamInstance: WorkspaceLayouts.WorkspaceLayoutStream | null = null
+  private workspaceLayoutStreamInstance: WorkspaceLayoutStreamLike | null = null
 
   private workspaceLayoutStreamDeps() {
     return {
@@ -22,19 +26,29 @@ export abstract class OrcaRuntimeWithWorkspaceLayout extends OrcaRuntimeWithClos
     }
   }
 
-  private ensureWorkspaceLayoutStreamSync(): WorkspaceLayouts.WorkspaceLayoutStream {
-    this.workspaceLayoutStreamInstance ??= requireMainLayoutOwner().createWorkspaceLayoutStream(
-      this.workspaceLayoutStreamDeps()
-    )
+  private ensureWorkspaceLayoutStreamSync(): WorkspaceLayoutStreamLike {
+    if (!this.workspaceLayoutStreamInstance) {
+      const owner = loadedMainLayoutOwner()
+      this.workspaceLayoutStreamInstance =
+        ORCA_LAYOUT_OWNER_IS_MAIN || owner
+          ? (owner ?? requireMainLayoutOwner()).createWorkspaceLayoutStream(
+              this.workspaceLayoutStreamDeps()
+            )
+          : new SwitchOffWorkspaceLayoutStream(this.workspaceLayoutStreamDeps())
+    }
     return this.workspaceLayoutStreamInstance
   }
 
-  async ensureWorkspaceLayoutStream(): Promise<WorkspaceLayouts.WorkspaceLayoutStream> {
+  async ensureWorkspaceLayoutStream(): Promise<WorkspaceLayoutStreamLike> {
     if (!this.workspaceLayoutStreamInstance) {
-      const bundle = await ensureMainLayoutOwner()
-      this.workspaceLayoutStreamInstance ??= bundle.createWorkspaceLayoutStream(
-        this.workspaceLayoutStreamDeps()
-      )
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        const bundle = await ensureMainLayoutOwner()
+        this.workspaceLayoutStreamInstance ??= bundle.createWorkspaceLayoutStream(
+          this.workspaceLayoutStreamDeps()
+        )
+      } else {
+        return this.ensureWorkspaceLayoutStreamSync()
+      }
     }
     return this.workspaceLayoutStreamInstance
   }
