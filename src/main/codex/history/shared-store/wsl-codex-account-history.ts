@@ -98,6 +98,22 @@ async function importInGuest(
   return { channel, output: channel.result.then(parseHelperOutput) }
 }
 
+async function pendingInGuest(
+  target: WslCodexAccountHistoryTarget,
+  dependencies: WslAccountHistoryDependencies
+): Promise<HelperOutput | null> {
+  const stdout = await dependencies.runHelper({
+    distro: target.distro,
+    helperFilename: WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME,
+    helperLabel: 'Codex account history',
+    helperArgs: ['pending', target.storeHome, target.storeHome],
+    timeoutMs: HELPER_TIMEOUT_MS,
+    maxOutputBytes: HELPER_MAX_OUTPUT_BYTES,
+    requireRunning: () => dependencies.requireRunning(target.distro)
+  })
+  return parseHelperOutput(stdout)
+}
+
 /** Marker lines precede the summary; a missing summary means the list may be clipped. */
 function parseHelperOutput(stdout: string): HelperOutput | null {
   const lines = stdout
@@ -232,7 +248,6 @@ export class WslCodexAccountHistoryLaunches {
       return Promise.resolve()
     }
     const distroKey = target.distro.toLowerCase()
-    this.cancelImportForDistro(distroKey)
     const key = `${distroKey}\0${target.accountHome}`
     this.queuedPasses.set(distroKey, (this.queuedPasses.get(distroKey) ?? 0) + 1)
     // A launch's own pass goes ahead of the distro's background ones, never behind a queued one.
@@ -288,7 +303,7 @@ export class WslCodexAccountHistoryLaunches {
   cancelImports(): void {
     this.importRequests.clear()
     this.importedAt.clear()
-    for (const distroKey of this.activeImports.keys()) this.cancelImportForDistro(distroKey)
+    for (const distroKey of this.imports) this.cancelImportForDistro(distroKey)
   }
 
   private startImport(distroKey: string): void {
@@ -355,9 +370,12 @@ export class WslCodexAccountHistoryLaunches {
       return
     }
     if (this.settledThisRun.get(key) === target.shared) {
+      const output = await pendingInGuest(target, this.dependencies)
+      if (output?.pending.length) this.oweHeal(distroKey, { target, output })
       this.retryFailedHeal(distroKey)
       return
     }
+    this.cancelImportForDistro(distroKey)
     this.settledThisRun.delete(key)
     this.activePasses.set(distroKey, (this.activePasses.get(distroKey) ?? 0) + 1)
     this.startedPasses.set(distroKey, (this.startedPasses.get(distroKey) ?? 0) + 1)

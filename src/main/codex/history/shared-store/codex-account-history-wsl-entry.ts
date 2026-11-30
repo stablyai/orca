@@ -59,7 +59,10 @@ async function main(): Promise<void> {
       })
     }
   })
-  printResult(result ?? 'incomplete', pendingDir, await listCodexIndexPendingRollouts(pendingDir))
+  if (result === null) {
+    throw new Error('Codex account history publication lock is busy')
+  }
+  printResult(result, pendingDir, await listCodexIndexPendingRollouts(pendingDir))
 }
 
 async function importSource(
@@ -88,6 +91,7 @@ async function importSource(
     pendingDir,
     await listCodexIndexPendingRollouts(pendingDir)
   )
+  process.stdin.destroy()
 }
 void main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : String(error))

@@ -76,6 +76,9 @@ export async function copyConversationIntoStore(
     // copyFile doesn't say which side failed: while the store takes files, it was the source.
     return (await canWriteIn(copy.targetDir, args.runId)) ? 'refused' : 'failed'
   } finally {
+    await removeStagedCopy(staged).catch((error: unknown) =>
+      console.warn('[codex-history-import] Could not remove staged copy:', staged, error)
+    )
     // Never throws, so a published conversation is always recorded as handled.
     await forgetStagedImport(recordPath, staged)
   }

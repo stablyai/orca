@@ -91,6 +91,7 @@ export async function runCancellableWslGuestNodeHelper(args: {
     env: { ...process.env, WSL_UTF8: '1' }
   })
   const channel = wrapWslCommandProcess(child)
+  channel.stderr.resume()
   const chunks: Buffer[] = []
   let bytes = 0
   const max = args.maxOutputBytes ?? 256 * 1024
