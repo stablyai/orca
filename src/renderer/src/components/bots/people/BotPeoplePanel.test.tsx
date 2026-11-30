@@ -123,4 +123,19 @@ describe('BotPeoplePanel', () => {
     })
     expect(removeBotTeamShare).toHaveBeenCalledWith(agent, 's-alice')
   })
+
+  it.each([
+    ['dana@acme.co', 's-dana'],
+    ['Eli Ross', 's-eli']
+  ])('removes %s, who never got in, at once with no access-loss confirm', async (who, shareId) => {
+    await mount()
+    await act(async () => {
+      fireEvent.contextMenu(screen.getByText(who))
+    })
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Remove' }))
+    })
+    expect(screen.queryByText(`Remove ${who}’s access?`)).toBeNull()
+    expect(removeBotTeamShare).toHaveBeenCalledWith(agent, shareId)
+  })
 })

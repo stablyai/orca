@@ -19,8 +19,8 @@ import { useBotOwnChatTree } from '../use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
-import { teamSharePersonName } from '../team-share/bot-team-share-people'
-import { isWaiting, PersonRow, WaitingPersonRow } from './BotPersonRow'
+import { teamSharePersonName, teamSharePersonWaiting } from '../team-share/bot-team-share-people'
+import { PersonRow, WaitingPersonRow } from './BotPersonRow'
 import { BotConnectorList } from '@/components/settings/bots/BotConnectorsSection'
 import {
   useCanViewTeammates,
@@ -99,7 +99,7 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
       <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
     ) : null
   // Asked, not in yet, or declined: the Share dialog's rows, with its actions.
-  const waiting = list.people.filter((person) => isWaiting(person))
+  const waiting = list.people.filter(teamSharePersonWaiting)
   if (teammates.length === 0 && waiting.length === 0) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
@@ -154,7 +154,7 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
           {youShown ? (
             <PersonRow
               rowKey="you"
-              name={ownName || youLabel}
+              name={ownName || t('bots.teamShare.owner', 'Owner')}
               description={t('bots.people.youOwner', 'You · owner')}
               selected={viewed === undefined}
               onOpen={showOwn}

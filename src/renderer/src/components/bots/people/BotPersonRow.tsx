@@ -25,11 +25,6 @@ import { teamSharePersonName, type TeamSharePerson } from '../team-share/bot-tea
 import { BotConnectorPageRow } from '../BotConnectorPageRow'
 import type { BotConnectorStatus } from '../bot-connector-row-parts'
 
-/** Someone asked who isn't in yet, or who declined: no tabs to open, only the Share dialog's actions. */
-export function isWaiting(person: TeamSharePerson): boolean {
-  return person.kind === 'invite' || person.answer !== 'accepted'
-}
-
 export function WaitingPersonRow({
   person,
   list
@@ -119,13 +114,14 @@ export function PersonRow({
   actions: readonly PersonAction[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [contextOpen, setContextOpen] = useState(false)
   const row = (
     <BotConnectorPageRow
       rowKey={rowKey}
       page={null}
       onOpen={onOpen}
-      selected={selected || menuOpen}
+      selected={selected || dropdownOpen || contextOpen}
       muted={muted}
       emphasized={fresh}
       icon={null}
@@ -156,7 +152,7 @@ export function PersonRow({
             </span>
           ) : null}
           {actions.length > 0 ? (
-            <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
+            <DropdownMenu modal={false} onOpenChange={setDropdownOpen}>
               {/* Over the stretched row button, so it opens the menu rather than the row. */}
               <span className="relative shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
                 <DropdownMenuTrigger asChild>
@@ -197,7 +193,7 @@ export function PersonRow({
     return row
   }
   return (
-    <ContextMenu onOpenChange={setMenuOpen}>
+    <ContextMenu onOpenChange={setContextOpen}>
       <ContextMenuTrigger asChild>
         <div>{row}</div>
       </ContextMenuTrigger>

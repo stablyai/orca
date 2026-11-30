@@ -32,6 +32,11 @@ export type TeamShareOwner = {
   email: string
 }
 
+/** Asked and not in yet, or declined: nothing to take back, so removing them needs no confirm. */
+export function teamSharePersonWaiting(person: TeamSharePerson): boolean {
+  return person.kind === 'invite' || (person.answer ?? 'accepted') !== 'accepted'
+}
+
 export function teamSharePersonName(person: TeamSharePerson): string {
   return person.kind === 'invite' ? person.email : person.name
 }

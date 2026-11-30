@@ -15,6 +15,7 @@ import { cn } from '@/lib/class-names'
 import { BotOwnerAvatar } from '../bot-connector-people'
 import {
   teamSharePersonName,
+  teamSharePersonWaiting,
   type TeamShareOwner,
   type TeamSharePerson,
   type TeamShareSuggestion
@@ -28,14 +29,6 @@ function PersonAvatar(): React.JSX.Element {
     <span className="size-8 shrink-0">
       <BotOwnerAvatar iconClassName="size-4" />
     </span>
-  )
-}
-
-/** Whether the row is greyed out: someone asked who hasn't accepted, or who declined. */
-function isWaiting(person: TeamSharePerson): boolean {
-  return (
-    person.kind === 'invite' ||
-    (person.kind === 'account' && person.answer !== undefined && person.answer !== 'accepted')
   )
 }
 
@@ -194,7 +187,7 @@ export function TeamSharePersonRow({
       name={name}
       subline={subline}
       trailing={trailing}
-      muted={isWaiting(person)}
+      muted={teamSharePersonWaiting(person)}
     />
   )
 }
