@@ -91,23 +91,35 @@ export async function adoptedHistoryChat() {
       })
     )
     expect(created.ok).toBe(true)
-    const source = { turns: [historyTurn(0)], beforeFullRead: async () => {}, calls: 0 }
+    const source = {
+      turns: [historyTurn(0)],
+      beforeFullRead: async () => {},
+      fullRead: undefined as Promise<unknown> | undefined,
+      calls: 0
+    }
     rig.host.deps.adapter.refreshHistory = (input) => {
       source.calls++
       return catchUpCodexThread({
         connection: {
-          request: async (method, params) => {
-            expect(method).toBe('thread/turns/list')
-            expect(params?.threadId).toBe(THREAD)
+          request: (method, params) => {
+            const read = async () => {
+              expect(method).toBe('thread/turns/list')
+              expect(params?.threadId).toBe(THREAD)
+              if (params?.itemsView === 'full') {
+                await source.beforeFullRead()
+              }
+              const start = typeof params?.cursor === 'string' ? Number(params.cursor) : 0
+              const all = source.turns.toReversed()
+              return {
+                data: all.slice(start, start + 2),
+                nextCursor: start + 2 < all.length ? String(start + 2) : null
+              }
+            }
+            const result = read()
             if (params?.itemsView === 'full') {
-              await source.beforeFullRead()
+              source.fullRead = result
             }
-            const start = typeof params?.cursor === 'string' ? Number(params.cursor) : 0
-            const all = source.turns.toReversed()
-            return {
-              data: all.slice(start, start + 2),
-              nextCursor: start + 2 < all.length ? String(start + 2) : null
-            }
+            return result
           }
         },
         threadId: input.providerSessionId,

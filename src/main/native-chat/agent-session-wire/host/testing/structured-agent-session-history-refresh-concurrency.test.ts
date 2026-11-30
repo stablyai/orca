@@ -20,16 +20,15 @@ it.each(['close', 'cancel', 'dispose', 'send'] as const)(
     const { tasks, runtimeState } = rig.host.collaboratorsForTests()
     const entered = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
-    const returned = Promise.withResolvers<void>()
     try {
       await append(1)
       source.beforeFullRead = async () => {
         entered.resolve()
         await release.promise
-        returned.resolve()
       }
       expect((await rig.host.revealSession(SESSION)).readable).toBe(true)
       await entered.promise
+      const fullRead = source.fullRead!
       await Promise.all([rig.host.revealSession(SESSION), rig.host.revealSession(SESSION)])
       expect(source.calls).toBe(1)
       expect(await prompts()).toEqual(['synthetic prompt 0'])
@@ -47,7 +46,7 @@ it.each(['close', 'cancel', 'dispose', 'send'] as const)(
       await tasks.drainAttaches()
       expect(runtimeState.acquireAborts.has(SESSION)).toBe(false)
       release.resolve()
-      await returned.promise
+      await fullRead
       await tasks.drainAttaches()
       expect(await prompts()).toEqual(
         action === 'send' ? ['synthetic prompt 0', 'local concurrent'] : ['synthetic prompt 0']
