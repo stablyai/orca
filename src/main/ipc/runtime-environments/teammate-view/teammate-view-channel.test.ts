@@ -3,6 +3,7 @@
 // store. Its acts land in their list as the owner's; viewing alone changes nothing anyone reads.
 import { EventEmitter } from 'node:events'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -833,4 +834,28 @@ it('hosts a page the owner opens while viewing on this computer, over the view, 
   } finally {
     await lease.close()
   }
+})
+
+it('reads a diff in their workspace over the view, as their devices read the Home’s', async () => {
+  const r = await rig()
+  const home = r.profile.getFolderWorkspace(r.folderId)!.folderPath
+  const git = (...args: string[]) => execFileSync('git', ['-C', home, ...args], { stdio: 'ignore' })
+  await writeFile(join(home, 'notes.md'), 'before\n')
+  git('init', '-q')
+  git('add', '-A')
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'init')
+  await writeFile(join(home, 'notes.md'), 'after\n')
+  const view = openView(r)
+  const answer = Response.parse(
+    await view.call('git.diff', { worktree: view.worktree, filePath: 'notes.md', staged: false })
+  )
+  expect(answer, JSON.stringify(answer)).toMatchObject({ ok: true })
+  expect(JSON.stringify(answer.result)).toContain('after')
+  // A device of theirs names the Home and reads the same.
+  const device = await r.call('mate-desk', 'git.diff', {
+    worktree: `id:${r.workspace}`,
+    filePath: 'notes.md',
+    staged: false
+  })
+  expect(JSON.stringify(device)).toContain('after')
 })
