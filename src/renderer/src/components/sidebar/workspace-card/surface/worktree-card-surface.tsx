@@ -9,6 +9,7 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
 /** Shape, inset and transitions every sidebar card row shares; inactive rows add `worktree-sidebar-card-hover`. */
 export const WORKTREE_CARD_SURFACE_CLASS_NAME =
@@ -122,7 +123,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
           </div>
         </div>
       )}
-      {lineageGuide}
       {newCardStyle ? (
         // Mix tokens for background-independent sleep dimming; scope to the parent so awake children stay bright.
         // Toggle the attribute, not the wrapper: waking must not remount the title mid-rename.
@@ -135,7 +135,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     </div>
   )
 
-  const surface = affiliateListMode ? (
+  const cardTrigger = affiliateListMode ? (
     cardBody
   ) : (
     <WorktreeContextMenu
@@ -149,32 +149,43 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     </WorktreeContextMenu>
   )
 
-  if (!lineageChildren) {
-    return surface
-  }
+  const surface = card.compactLine ? (
+    <div
+      className="relative"
+      data-worktree-card-lineage={lineageGuide ? (affiliateListMode ? 'affiliate' : '') : undefined}
+      data-worktree-lineage-single-line={titleOnlyCard || undefined}
+    >
+      {cardTrigger}
+      {lineageGuide}
+    </div>
+  ) : (
+    cardTrigger
+  )
 
   const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
   const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0
   // A descendant starts where it did inside the parent surface, but its box now spans the row.
-  const fullWidthChildMarginLeft = `calc(0.25rem + 1px + ${parentPaddingLeft} + ${childMarginLeft})`
+  const fullWidthChildMarginLeft = `calc(${WORKTREE_CARD_SURFACE_LEFT_INSET}px + ${parentPaddingLeft} + ${childMarginLeft})`
 
   return (
     <>
       {surface}
-      <div
-        className={cn(
-          'relative',
-          card.compactLine ? 'mt-0 space-y-0' : 'space-y-1',
-          !card.compactLine && (newCardStyle ? 'mt-1.5' : 'mt-3')
-        )}
-        data-worktree-lineage-children=""
-        style={{
-          marginLeft: fullWidthChildMarginLeft,
-          width: `calc(100% - ${fullWidthChildMarginLeft})`
-        }}
-      >
-        {lineageChildren}
-      </div>
+      {lineageChildren ? (
+        <div
+          className={cn(
+            'relative',
+            !card.compactLine && 'space-y-1',
+            !card.compactLine && (newCardStyle ? 'mt-1.5' : 'mt-3')
+          )}
+          data-worktree-lineage-children=""
+          style={{
+            marginLeft: fullWidthChildMarginLeft,
+            width: `calc(100% - ${fullWidthChildMarginLeft})`
+          }}
+        >
+          {lineageChildren}
+        </div>
+      ) : null}
     </>
   )
 }

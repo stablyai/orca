@@ -2213,13 +2213,20 @@ html.native-shell .app-layout {
   border-color: var(--worktree-lineage-guide-color);
 }
 
-/* Compact bot rows use the same guide renderer as workspace rows, with their tighter title center. */
-[data-bot-lineage-line] {
-  --worktree-lineage-title-center: 12px;
+/* Tall compact cards top-align the legacy 16px status button below the border, card padding and 2px lane padding. */
+[data-worktree-card-lineage] {
+  --worktree-lineage-title-center: 16px;
+  --worktree-lineage-stem-clearance: 4px;
 }
 
-[data-bot-lineage-line]:has([data-worktree-card-single-line]) {
-  --worktree-lineage-title-center: 12px;
+/* The passive affiliate indicator takes 12px in place of the 16px button. */
+[data-worktree-card-lineage='affiliate'] {
+  --worktree-lineage-title-center: 14px;
+}
+
+/* Single-line cards center the lane. Only its top padding moves the dot off center. */
+[data-worktree-card-lineage][data-worktree-lineage-single-line] {
+  --worktree-lineage-title-center: calc(50% + 1px);
 }
 
 /* Why: title-only cards use py-2 instead of pt-1.25, which drops the title center by 3px. */

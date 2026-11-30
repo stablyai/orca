@@ -17,8 +17,9 @@ import {
   FLUSH_CARD_CONTENT_PULLBACK,
   NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK,
   FLUSH_CARD_MIN_CONTENT_INSET,
-  WORKTREE_CARD_SURFACE_MARGIN,
-  LINEAGE_CHILDREN_INLINE_OFFSET
+  WORKTREE_CARD_SURFACE_LEFT_INSET,
+  LINEAGE_CHILDREN_INLINE_OFFSET,
+  LEGACY_STATUS_LANE_CENTER
 } from '../rows/indentation'
 
 export type LineageRowFrame = {
@@ -50,9 +51,9 @@ export type LineageRowGuides = {
 // Why: children inset LINEAGE_CHILDREN_INLINE_OFFSET from the parent's status lane, so the lane
 // center sits this far left of the child surface (w-5 new-style lane vs size-4 legacy dot).
 const NEW_STYLE_GUIDE_OFFSET = 8
-const LEGACY_GUIDE_OFFSET = 10
+const LEGACY_GUIDE_OFFSET = LINEAGE_CHILDREN_INLINE_OFFSET - LEGACY_STATUS_LANE_CENTER
 // Why: ends the elbow on the child card's left border (ml-1 margin + 1px border).
-const BRANCH_END_INSET = WORKTREE_CARD_SURFACE_MARGIN + 1
+const BRANCH_END_INSET = WORKTREE_CARD_SURFACE_LEFT_INSET
 
 export type LineageRowProjection = ReturnType<typeof buildLineageRowProjection>
 
@@ -108,8 +109,7 @@ export function buildLineageRowProjection(
         )
         left =
           ancestor.left +
-          WORKTREE_CARD_SURFACE_MARGIN +
-          1 +
+          WORKTREE_CARD_SURFACE_LEFT_INSET +
           padding +
           LINEAGE_CHILDREN_INLINE_OFFSET
         right = ancestor.right

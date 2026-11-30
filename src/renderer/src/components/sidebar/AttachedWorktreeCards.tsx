@@ -2,8 +2,11 @@ import React, { useMemo } from 'react'
 import WorktreeCard from '@/components/sidebar/workspace-card/surface/WorktreeCard'
 import { stopNestedWorktreeCardBubble } from '@/components/sidebar/worktree-list/rows/header-event-guards'
 import {
+  FLUSH_CARD_MIN_CONTENT_INSET,
   getLineageChildrenInlineStyle,
-  LINEAGE_CHILDREN_INLINE_OFFSET
+  LEGACY_STATUS_LANE_CENTER,
+  LINEAGE_CHILDREN_INLINE_OFFSET,
+  WORKTREE_CARD_SURFACE_LEFT_INSET
 } from '@/components/sidebar/worktree-list/rows/indentation'
 import { LineageGuides } from '@/components/sidebar/worktree-list/rows/lineage-guides'
 import type { LineageRail } from '@/components/sidebar/worktree-list/listing/lineage-row-projection'
@@ -15,17 +18,12 @@ import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sect
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
-import { lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
+import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 
-function lineageRails(xs: readonly number[]): LineageRail | null {
-  return xs.reduceRight<LineageRail | null>((next, x) => ({ x, next }), null)
-}
-
-const COMPACT_LINEAGE_GUIDE_STYLE: React.CSSProperties &
-  Record<'--worktree-lineage-title-center', string> = {
-  '--worktree-lineage-title-center': '12px'
-}
+const COMPACT_CARD_CONTENT_LEFT = WORKTREE_CARD_SURFACE_LEFT_INSET + FLUSH_CARD_MIN_CONTENT_INSET
+const COMPACT_CHILD_ROW_OFFSET = COMPACT_CARD_CONTENT_LEFT + LINEAGE_CHILDREN_INLINE_OFFSET
+const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
 
 /** Worktree cards attached to a folder workspace, each with its own child worktrees folded beneath it. */
 export function AttachedWorktreeCards({
@@ -89,21 +87,38 @@ export function AttachedWorktreeCards({
   const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\n') : []), [laneIdsKey])
   const laneStatuses = useWorktreeActivityStatuses(laneIds)
 
+  const ancestors = new Set<string>()
+  const childrenOf = (line: Worktree) =>
+    (lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? []).filter(
+      (child) => !ancestors.has(getWorktreeHostIdentity(child))
+    )
+  // An affiliate list uses a 12px glyph slot with 4px side padding.
+  const laneCenter =
+    COMPACT_CARD_CONTENT_LEFT + (affiliateListMode ? 10 : LEGACY_STATUS_LANE_CENTER)
+
   const renderCard = (
     worktree: Worktree,
-    ancestorIdentities: ReadonlySet<string> = new Set(),
-    railXs: readonly number[] = []
+    rowLeft = 0,
+    parentRail: number | null = null,
+    last = true,
+    rails: LineageRail | null = null
   ): React.JSX.Element => {
     const identity = getWorktreeHostIdentity(worktree)
-    const nextAncestorIdentities = new Set([...ancestorIdentities, identity])
-    const directChildren = (lineageChildrenByParentIdentity.get(identity) ?? []).filter(
-      (child) => !nextAncestorIdentities.has(getWorktreeHostIdentity(child))
-    )
+    ancestors.add(identity)
+    const directChildren = childrenOf(worktree)
     const children = compactLine
       ? lanesNeedingYouFirst(directChildren, (line) => laneStatuses.get(line.id) === 'permission')
       : directChildren
     const groupKey = getWorktreeLineageGroupKey(worktree)
     const collapsed = collapsedGroups.has(groupKey)
+    const hasChildren = children.length > 0
+    const showChildren = hasChildren && !collapsed
+    const summaryChildren =
+      compactLine && collapsed && hasChildren
+        ? botLineLanes(worktree, childrenOf, getWorktreeHostIdentity)
+        : children
+    const childRail = rowLeft + laneCenter
+    const childRails = parentRail !== null && !last ? { x: parentRail, next: rails } : rails
     const isActive = isActiveSidebarWorkspace(worktree, {
       worktreeId: activeWorktreeId,
       hostId: activeHostId
@@ -129,57 +144,45 @@ export function AttachedWorktreeCards({
         contentIndent={0}
         affiliateListMode={affiliateListMode}
         lineageChildCount={children.length}
-        lineageChildWorktreeIds={compactLine ? children.map((line) => line.id) : undefined}
+        lineageChildWorktreeIds={compactLine ? summaryChildren.map((line) => line.id) : undefined}
         lineageCollapsed={collapsed}
         lineageChildren={
-          !collapsed && children.length > 0
+          showChildren
             ? children.map((child, index) => (
                 <div
                   key={child.id}
-                  className={compactLine ? 'relative' : undefined}
-                  data-bot-lineage-line={compactLine || undefined}
                   onClick={stopNestedWorktreeCardBubble}
                   onDoubleClick={stopNestedWorktreeCardBubble}
                   onDragStart={stopNestedWorktreeCardBubble}
                 >
-                  {compactLine ? (
-                    <LineageGuides
-                      guides={{
-                        rails: lineageRails(railXs),
-                        branch: { x: -8, to: 5, last: index === children.length - 1 },
-                        stem: null
-                      }}
-                      before={0}
-                      hidden={false}
-                    />
-                  ) : null}
                   {renderCard(
                     child,
-                    nextAncestorIdentities,
-                    compactLine && index < children.length - 1 ? [...railXs, -8] : railXs
+                    rowLeft + COMPACT_CHILD_ROW_OFFSET,
+                    childRail,
+                    index === children.length - 1,
+                    childRails
                   )}
                 </div>
               ))
             : undefined
         }
-        lineageChildrenStyle={
-          children.length > 0
-            ? getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
-            : undefined
-        }
+        lineageChildrenStyle={hasChildren ? CHILDREN_INLINE_STYLE : undefined}
         lineageGuide={
-          compactLine && children.length > 0 ? (
-            <span style={COMPACT_LINEAGE_GUIDE_STYLE}>
-              <LineageGuides
-                guides={{ rails: null, branch: null, stem: LINEAGE_CHILDREN_INLINE_OFFSET - 8 }}
-                before={0}
-                hidden={false}
-              />
-            </span>
+          compactLine && (parentRail !== null || showChildren) ? (
+            <LineageGuides
+              guides={{
+                rails,
+                branch: parentRail === null ? null : { x: parentRail, to: childRail - 4, last },
+                stem: showChildren ? childRail : null
+              }}
+              rowLeft={rowLeft}
+              before={0}
+              hidden={false}
+            />
           ) : undefined
         }
         onLineageToggle={
-          children.length > 0
+          hasChildren
             ? (event) => {
                 event.preventDefault()
                 event.stopPropagation()
@@ -189,6 +192,7 @@ export function AttachedWorktreeCards({
         }
       />
     )
+    ancestors.delete(identity)
     // A bot's lines carry their identity, so "Reveal current" can find the open one; `contents`
     // leaves the list's layout as it was.
     return compactLine ? (
