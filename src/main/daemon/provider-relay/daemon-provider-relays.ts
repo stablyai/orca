@@ -10,7 +10,7 @@ import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay
 import type { HelloMessage } from '../protocol/daemon-hello-protocol'
 
 /** How long an older app's connection waits for the kept agents it can't see to end. */
-const UNAWARE_APP_WAIT_MS = 3000
+const UNAWARE_APP_WAIT_MS = 2000
 
 type DaemonProviderRelayOptions = {
   tokenPath: string
