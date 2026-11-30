@@ -40,7 +40,9 @@ export type StructuredAgentSessionRideAlong = {
 // Synchronous to the pending write: a yield before it lets the loop hand over a settled send again.
 export function structuredAgentSessionRideAlong(
   ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'journal' | 'turnContext'> &
-    Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions' | 'contextStateDirectory'>>,
+    Partial<
+      Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions' | 'contextStateDirectory'>
+    >,
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): StructuredAgentSessionRideAlong {
@@ -70,10 +72,12 @@ export function structuredAgentSessionRideAlong(
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
-  let replacement: {
-    linkId: string
-    pending: ReturnType<typeof readReplacementCatchUp>
-  } | undefined
+  let replacement:
+    | {
+        linkId: string
+        pending: ReturnType<typeof readReplacementCatchUp>
+      }
+    | undefined
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
     claim: async (fence, scope) => {
@@ -82,7 +86,10 @@ export function structuredAgentSessionRideAlong(
       const link = replacementOwingCatchUp(record)
       let pendingCatchUp: ReturnType<typeof readReplacementCatchUp> | null = null
       if (
-        record && link && stateDirectory && scope.kind === 'thread' &&
+        record &&
+        link &&
+        stateDirectory &&
+        scope.kind === 'thread' &&
         agentSessionSendDeliversStoppedHistory(submission, body)
       ) {
         if (replacement?.linkId !== link.linkId) {

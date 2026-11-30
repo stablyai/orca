@@ -142,7 +142,9 @@ describe('a Cursor chat open', () => {
   })
 })
 
-async function openAntigravityChat(input: { poisoned?: boolean; returnOldId?: boolean; modelOffered?: boolean } = {}) {
+async function openAntigravityChat(
+  input: { poisoned?: boolean; returnOldId?: boolean; modelOffered?: boolean } = {}
+) {
   const spec = ANTIGRAVITY_LAUNCH_SPEC
   const agent = new AcpScriptedAgent()
   const cwd = tmpdir()
@@ -151,20 +153,28 @@ async function openAntigravityChat(input: { poisoned?: boolean; returnOldId?: bo
   const available = input.modelOffered ? savedModel : 'gemini-4-neon-high'
   const providerSessionId = input.returnOldId ? nativeId : 'replacement-session'
   const availableModels = [{ modelId: available, name: available }]
-  agent.on('initialize', (frame) => agent.reply(frame, {
-    protocolVersion: 1,
-    agentCapabilities: { sessionCapabilities: { resume: {} } }
-  }))
-  agent.on('session/resume', (frame) => agent.reply(frame, {
-    models: { currentModelId: savedModel, availableModels }
-  }))
-  agent.on('session/new', (frame) => agent.reply(frame, {
-    sessionId: providerSessionId,
-    models: { currentModelId: available, availableModels }
-  }))
-  agent.on('session/prompt', (frame) => agent.fail(frame, -32603, 'Internal error', {
-    details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
-  }))
+  agent.on('initialize', (frame) =>
+    agent.reply(frame, {
+      protocolVersion: 1,
+      agentCapabilities: { sessionCapabilities: { resume: {} } }
+    })
+  )
+  agent.on('session/resume', (frame) =>
+    agent.reply(frame, {
+      models: { currentModelId: savedModel, availableModels }
+    })
+  )
+  agent.on('session/new', (frame) =>
+    agent.reply(frame, {
+      sessionId: providerSessionId,
+      models: { currentModelId: available, availableModels }
+    })
+  )
+  agent.on('session/prompt', (frame) =>
+    agent.fail(frame, -32603, 'Internal error', {
+      details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
+    })
+  )
   const connection = new FakeAcpChild({ command: 'agy', args: [], cwd, env: {} }, {}, agent)
   const lost: Error[] = []
   const poison = new Set(input.poisoned ? [nativeId] : [])
@@ -197,18 +207,19 @@ async function openAntigravityChat(input: { poisoned?: boolean; returnOldId?: bo
     child,
     abandoned: () => false,
     lanes: {
-      create: (id: string) => (lane = new AcpStructuredLane({
-        sessionId: 'chat-1',
-        providerSessionId: id,
-        agent: spec.agent,
-        agentName: 'Antigravity',
-        generation: 'generation-2',
-        dialect: spec.dialect,
-        sink: { tryAppendTransition: () => ({ accepted: true }) },
-        logger: { warn: () => {}, error: () => {} },
-        onFailed: () => {},
-        onInputAccepted: () => {}
-      })),
+      create: (id: string) =>
+        (lane = new AcpStructuredLane({
+          sessionId: 'chat-1',
+          providerSessionId: id,
+          agent: spec.agent,
+          agentName: 'Antigravity',
+          generation: 'generation-2',
+          dialect: spec.dialect,
+          sink: { tryAppendTransition: () => ({ accepted: true }) },
+          logger: { warn: () => {}, error: () => {} },
+          onFailed: () => {},
+          onInputAccepted: () => {}
+        })),
       clear,
       finishLoad: () => null
     },
@@ -223,7 +234,10 @@ async function openAntigravityChat(input: { poisoned?: boolean; returnOldId?: bo
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the successful handshake installs the turn handler on its child.
     const turns = (child as unknown as AcpStructuredChild).turns!
-    turns.dispatch({ clientMessageId: 'send-1', requestedAt: 42, prompt: [{ type: 'text', text: 'Continue' }] }, 'cancel')
+    turns.dispatch(
+      { clientMessageId: 'send-1', requestedAt: 42, prompt: [{ type: 'text', text: 'Continue' }] },
+      'cancel'
+    )
     await turns.whenIdle()
     return { link: opened.link, frames: agent.frames, lost, acceptsRequests: turns.acceptsRequests }
   } finally {
@@ -236,7 +250,10 @@ describe('an Antigravity chat open', () => {
   it('abandons a resume whose catalog lost the recorded model and binds the next prompt to one replacement', async () => {
     const { link, frames } = await openAntigravityChat()
     expect(frames.map(({ method }) => method)).toEqual([
-      'initialize', 'session/resume', 'session/new', 'session/prompt'
+      'initialize',
+      'session/resume',
+      'session/new',
+      'session/prompt'
     ])
     expect(frames.at(-1)?.params).toMatchObject({ sessionId: 'replacement-session' })
     expect(link).toMatchObject({
@@ -253,15 +270,19 @@ describe('an Antigravity chat open', () => {
     expect(resumed.lost).toHaveLength(1)
     expect(ANTIGRAVITY_LAUNCH_SPEC.dialect.replacesPoisonedSession?.(resumed.lost[0]!)).toBe(true)
     const replaced = await openAntigravityChat({ poisoned: true })
-    expect(replaced.link.replaces?.reason).toBe('poisoned')
+    expect(replaced.link?.replaces?.reason).toBe('poisoned')
     expect(replaced.lost).toEqual([])
     expect(replaced.acceptsRequests).toBe(true)
     expect(replaced.frames.map(({ method }) => method)).toEqual([
-      'initialize', 'session/new', 'session/prompt'
+      'initialize',
+      'session/new',
+      'session/prompt'
     ])
   })
 
   it('rejects a replacement that reuses the old native ID', async () => {
-    await expect(openAntigravityChat({ returnOldId: true })).rejects.toThrow('ACP agent reused the previous session ID')
+    await expect(openAntigravityChat({ returnOldId: true })).rejects.toThrow(
+      'ACP agent reused the previous session ID'
+    )
   })
 })

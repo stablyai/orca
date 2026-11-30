@@ -146,7 +146,9 @@ function readJournalDomainContinuationPage(
       .iterate(
         ...prefix,
         clear,
-        ...(boundary ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)] : []),
+        ...(boundary
+          ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
+          : []),
         ...after,
         PAGE
       )

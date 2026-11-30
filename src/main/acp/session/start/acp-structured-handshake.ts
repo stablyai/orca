@@ -1,7 +1,6 @@
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
-import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
 // An ACP child's handshake, run after the host has published it: initialize, reopen the chat's
 // session or start a new one, then return its protocol facts to the host. A saved session the agent
 // moved to another folder is reopened there; one it cannot reopen is replaced by a new one, with a
@@ -14,9 +13,10 @@ import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/ag
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import {
   ACP_REOPEN_FAILED,
-  acpListedSessionFolder,
-  acpReopenTakeover,
-  acpSessionOtherFolder
+  AcpConversationBackendChanged,
+  acpReplacement,
+  reopenAcpSession,
+  type acpReopenTakeover
 } from './acp-session-reopen-failure'
 import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
@@ -41,8 +41,6 @@ import {
 } from '../../options/acp-deferred-permission-mode'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
-
-class AcpConversationBackendChanged extends Error {}
 
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
@@ -95,13 +93,14 @@ export async function initializeAcpStructuredSession(
   const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
   assertStarting()
   // Choose authentication using the execution host's launch environment.
-  const authMethodId = connection.kept && backend
-    ? undefined
-    : spec.authMethod?.({
-        advertised: (initialized.authMethods ?? []).map((method) => method.id),
-        env,
-        antigravityChatAuth: launch.antigravityChatAuth
-      })
+  const authMethodId =
+    connection.kept && backend
+      ? undefined
+      : spec.authMethod?.({
+          advertised: (initialized.authMethods ?? []).map((method) => method.id),
+          env,
+          antigravityChatAuth: launch.antigravityChatAuth
+        })
   const setup = {
     authMethodId,
     ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
@@ -112,12 +111,14 @@ export async function initializeAcpStructuredSession(
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
   let replayed: AcpLoadHistoryFrame[] | null = null
-  const replace = (key: string, reason: string) => ({ replaces: { key, reason, replacedAt: now() } })
   const acceptSession = (accepted: NonNullable<typeof started>): void => {
     assertStarting()
     if (accepted.kind === 'new') {
       if (backend && takeover && accepted.sessionId === resume?.sessionId) {
-        throw new AgentSessionStartFailure(new Error('ACP agent reused the previous session ID'), 'never')
+        throw new AgentSessionStartFailure(
+          new Error('ACP agent reused the previous session ID'),
+          'never'
+        )
       }
       liveLane = input.lanes.create(accepted.sessionId)
       assertStarting()
@@ -133,9 +134,9 @@ export async function initializeAcpStructuredSession(
       error: 'poisoned',
       sessionId
     })
-    takeover = replace(resume.key, backend ? 'poisoned' : 'restore-failed')
+    takeover = acpReplacement(resume.key, backend ? 'poisoned' : 'restore-failed', now())
   } else if (resume && !connection.kept && backend?.movedBeforeResume?.(resume.cursor, launch)) {
-    takeover = replace(resume.key, 'backend-changed')
+    takeover = acpReplacement(resume.key, 'backend-changed', now())
   } else if (resume) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
@@ -163,54 +164,23 @@ export async function initializeAcpStructuredSession(
         },
         { signal: input.signal, assertCurrent: assertStarting }
       )
-    // A failed lookup fails the start; it says nothing about whether the session can reopen.
-    const listedIn = spec.dialect.reopenMovesSession
-      ? await retryAcpRequest(
-          () =>
-            acpListedSessionFolder(resume.sessionId, { initialized, connection, assertStarting }),
-          { signal: input.signal, assertCurrent: assertStarting }
-        )
-      : null
-    try {
-      ;({
-        opened: started,
-        frames: replayed,
-        lane: liveLane
-      } = await reopenIn(listedIn ?? launch.cwd))
-    } catch (refused) {
-      let error: unknown = refused
-      try {
-        const movedTo = await retryAcpRequest(
-          () =>
-            acpSessionOtherFolder(refused, resume.sessionId, launch.cwd, {
-              dialect: spec.dialect,
-              initialized,
-              connection,
-              assertStarting
-            }),
-          { signal: input.signal, assertCurrent: assertStarting }
-        )
-        if (movedTo) {
-          ;({ opened: started, frames: replayed, lane: liveLane } = await reopenIn(movedTo))
-        }
-      } catch (followFailed) {
-        // A failed lookup or reopen gets the same takeover policy as the first refusal.
-        error = followFailed
-      }
-      if (!started) {
-        if (error instanceof AcpConversationBackendChanged) {
-          assertStarting()
-          takeover = replace(resume.key, 'backend-changed')
-        } else {
-          withAcpStartupDiagnostic(error, connection, spec.dialect)
-          takeover = await acpReopenTakeover(error, resume, {
-            // An agent already exited, its output still draining, has no session to take over in.
-            over: connection.closed || connection.exited || input.abandoned(),
-            now: now(),
-            warn: (fields) => deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId })
-          })
-        }
-      }
+    const outcome = await reopenAcpSession({
+      resume,
+      dialect: spec.dialect,
+      cwd,
+      initialized,
+      connection,
+      assertStarting,
+      abandoned: input.abandoned,
+      signal: input.signal,
+      now,
+      warn: (fields) => deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId }),
+      reopenIn
+    })
+    if ('reopened' in outcome) {
+      ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
+    } else {
+      takeover = outcome.takeover
     }
   }
   if (!started || !liveLane) {
@@ -276,9 +246,10 @@ export async function initializeAcpStructuredSession(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  const resumeCursor = connection.kept && !resume?.cursor
-    ? undefined
-    : backend?.record(launch, started.response, !takeover ? resume?.cursor : undefined)
+  const resumeCursor =
+    connection.kept && !resume?.cursor
+      ? undefined
+      : backend?.record(launch, started.response, !takeover ? resume?.cursor : undefined)
   const link: AgentSessionProviderHandleLink = {
     linkId:
       deps.mintLinkId?.() ?? `${spec.agent}-${acquire.fence}-${started.sessionId}`.slice(0, 128),

@@ -49,6 +49,8 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   },
   movedAfterResume: (cursor, { models }) => {
     const model = readAgyConversationBackend(cursor)?.model ?? models?.currentModelId
-    return Boolean(model && models && !models.availableModels.some(({ modelId }) => modelId === model))
+    return Boolean(
+      model && models && !models.availableModels.some(({ modelId }) => modelId === model)
+    )
   }
 }

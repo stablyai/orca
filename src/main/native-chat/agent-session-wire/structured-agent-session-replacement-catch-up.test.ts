@@ -31,8 +31,13 @@ it('carries the earlier journal once for a replacement, including after it has b
   }
   record.provider = 'antigravity'
   record.providerHandleChain = [replacement]
-  const message = (text: string, role: AgentJournalMessageItem['role'] = 'user'): AgentJournalMessageItem => ({
-    kind: 'message', role, blocks: [{ type: 'text', text }]
+  const message = (
+    text: string,
+    role: AgentJournalMessageItem['role'] = 'user'
+  ): AgentJournalMessageItem => ({
+    kind: 'message',
+    role,
+    blocks: [{ type: 'text', text }]
   })
   const submission = (clientMessageId: string): AgentJournalSubmission => ({
     clientMessageId,
@@ -59,15 +64,30 @@ it('carries the earlier journal once for a replacement, including after it has b
     })
     try {
       const scope = AGENT_JOURNAL_THREAD_SCOPE
-      await journal.appendItem({ provider: 'orca', clientMessageId: 'earlier' }, message('Earlier saved message'), {
-        fence: 1, turnScope: scope
-      })
-      await journal.appendItem({ provider: 'orca', clientMessageId: 'retry' }, message('Current user message'), {
-        fence: 1, turnScope: scope
-      })
-      await journal.appendItem({ provider: 'orca', clientMessageId: 'after' }, message('After replacement', 'assistant'), {
-        fence: 2, turnScope: scope
-      })
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'earlier' },
+        message('Earlier saved message'),
+        {
+          fence: 1,
+          turnScope: scope
+        }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'retry' },
+        message('Current user message'),
+        {
+          fence: 1,
+          turnScope: scope
+        }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'after' },
+        message('After replacement', 'assistant'),
+        {
+          fence: 2,
+          turnScope: scope
+        }
+      )
       const claim = async (id: string, body: AgentJournalMessageItem, fence: number) => {
         const rideAlong = structuredAgentSessionRideAlong(
           { sessionId, journal, contextStateDirectory: stateDirectory, record: () => record },
@@ -78,14 +98,19 @@ it('carries the earlier journal once for a replacement, including after it has b
         return rideAlong
       }
       const aborted = await claim('first', message('Refused input'), 2)
-      expect(messageWords(aborted.outgoing(message('Refused input')))).toContain('Earlier saved message')
-      record.providerHandleChain = [replacement, {
-        ...replacement,
-        origin: 'resumed',
-        linkId: 'resumed',
-        mintedAtFence: 3,
-        replaces: undefined
-      }]
+      expect(messageWords(aborted.outgoing(message('Refused input')))).toContain(
+        'Earlier saved message'
+      )
+      record.providerHandleChain = [
+        replacement,
+        {
+          ...replacement,
+          origin: 'resumed',
+          linkId: 'resumed',
+          mintedAtFence: 3,
+          replaces: undefined
+        }
+      ]
       const body = message('Current user message')
       const retry = await claim('retry', body, 3)
       const carried = messageWords(retry.outgoing(body))

@@ -14,7 +14,10 @@ import {
   agentSessionContextSnapshotRoot,
   writeAgentSessionContextSnapshot
 } from '../../conversation-context/agent-session-context-snapshots'
-import type { JournalContinuationContext, JournalContinuedPayload } from '../../agent-session-journal/journal-reads'
+import type {
+  JournalContinuationContext,
+  JournalContinuedPayload
+} from '../../agent-session-journal/journal-reads'
 import {
   ContinuedTranscriptMarkers,
   continuedFileText
