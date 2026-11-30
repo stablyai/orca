@@ -259,7 +259,13 @@ export const ORCHESTRATION_SEND_METHODS = [
         }
         const interrupt =
           params.interrupt && addressedDispatchId
-            ? await interruptWorkerTurn(runtime, db, addressedDispatchId, signal)
+            ? await interruptWorkerTurn(
+                runtime,
+                db,
+                addressedDispatchId,
+                signal,
+                revalidateLegacyCoordinator
+              )
             : undefined
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
@@ -305,7 +311,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           params.type === 'worker_done' ? settledDispatchId(sent) : undefined
         )
         // Read only once the mail is stored: an await before it could let the worker settle and miss it.
-        return interrupt || federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
+        return federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
           ? sent
           : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
       }

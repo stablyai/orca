@@ -446,6 +446,9 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   if (!identity) {
     throw new Error('expected a worker identity')
   }
+  vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+    handle === HANDLE ? identity.processIncarnation : null
+  )
   const to = `dispatch:${dispatch.id}`
   const thread = activeProviderContext(worker.record()).head?.handle.nativeId
   const result = await harness.call(
@@ -453,13 +456,16 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
     { from: 'term_coordinator', to, interrupt: true, subject: 'Continue the dispatched task' },
     ctx
   )
-  expect(result).toMatchObject({ interrupt: { state: 'requested' } })
+  expect(result).toMatchObject({ interrupt: { state: 'interrupted' } })
   expect(database.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
   expect(database.getDispatchContextById(dispatch.id)?.process_incarnation).toBe(
     identity.processIncarnation
   )
   // The ordinary delivery lane starts another turn in the same conversation.
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+  expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
+    expect.objectContaining({ type: 'text', text: expect.stringContaining('Continue the dispatched task') })
+  ])
   expect(activeProviderContext(worker.record()).head?.handle.nativeId).toBe(thread)
   expect(await worker.readReports()).toEqual([])
 

@@ -217,7 +217,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           lifecycle && 'autoReleaseAt' in lifecycle && lifecycle.autoReleaseAt
             ? ` (terminal auto-release at ${lifecycle.autoReleaseAt})`
             : ''
-        return withWarnings([`Sent ${value.message.id}${autoRelease}`, value.interrupt?.message].filter(Boolean).join('\n'))
+        return withWarnings(
+          [`Sent ${value.message.id}${autoRelease}`, value.interrupt?.message]
+            .filter(Boolean)
+            .join('\n')
+        )
       }
       if ('delivery' in value) {
         return withWarnings(

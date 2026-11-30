@@ -1,7 +1,7 @@
 import { isDispatchMutationMessageType } from '../../rpc-contract/orchestration/orchestration-params'
 
 export type WorkerInterruptReceipt = {
-  state: 'requested' | 'idle'
+  state: 'interrupted' | 'idle'
   message: string
 }
 

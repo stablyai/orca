@@ -1,3 +1,4 @@
+import { assertBotGroupSessionAccess } from '../../../../../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { hookRowAgentPhase } from '../../../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -9,18 +10,20 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
+import { selectLatestAgentStatusRow } from '../../../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { inspectWorkerTerminal } from '../worker/observation/worker-observation'
 import { ensureSessionWorkerRecords } from '../worker/observation/session-worker-observation'
 
 const INTERRUPT_TIMEOUT_MS = 10_000
+const activeInterrupts = new WeakMap<OrchestrationDb, Set<string>>()
 
 const IDLE: WorkerInterruptReceipt = {
   state: 'idle',
   message: 'The worker had no active turn to interrupt. The message was sent normally.'
 }
-const REQUESTED: WorkerInterruptReceipt = {
-  state: 'requested',
-  message: 'Requested the end of the current turn. The worker and its edits are kept, and the message is queued for its next turn.'
+const INTERRUPTED: WorkerInterruptReceipt = {
+  state: 'interrupted',
+  message: 'Ended the current turn. The worker and its edits are kept, and the message is queued for its next turn.'
 }
 
 export function refuseWorkerInterrupt(reason: string): OrchestrationError {
@@ -47,7 +50,31 @@ export async function interruptWorkerTurn(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  revalidateSender: (() => string) | undefined
+): Promise<WorkerInterruptReceipt> {
+  let active = activeInterrupts.get(db)
+  if (!active) {
+    active = new Set<string>()
+    activeInterrupts.set(db, active)
+  }
+  if (active.has(dispatchId)) {
+    throw refuseWorkerInterrupt('An interrupt for this worker is still in progress.')
+  }
+  active.add(dispatchId)
+  try {
+    return await interruptCurrentWorkerTurn(runtime, db, dispatchId, signal, revalidateSender)
+  } finally {
+    active.delete(dispatchId)
+  }
+}
+
+async function interruptCurrentWorkerTurn(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string,
+  signal: AbortSignal | undefined,
+  revalidateSender: (() => string) | undefined
 ): Promise<WorkerInterruptReceipt> {
   if (db.getFederatedDispatch(dispatchId)) {
     throw refuseWorkerInterrupt('This legacy paired-server Dispatch cannot be interrupted from here.')
@@ -55,6 +82,7 @@ export async function interruptWorkerTurn(
   const dispatch = activeDispatch(db, dispatchId)
   const mailbox = `dispatch:${dispatchId}`
   const requireCurrent = () => {
+    revalidateSender?.()
     const current = activeDispatch(db, dispatchId)
     if (
       current.assignee_handle !== dispatch.assignee_handle ||
@@ -70,6 +98,9 @@ export async function interruptWorkerTurn(
   const custody = structuredMailboxCustody(mailbox, db)
   if (custody === 'unverifiable') {
     throw refuseWorkerInterrupt('Orca could not verify which chat owns this Dispatch.')
+  }
+  if (typeof custody === 'object') {
+    assertBotGroupSessionAccess(runtime, custody.sessionId)
   }
   const result =
     custody === 'elsewhere'
@@ -138,7 +169,7 @@ async function interruptChatTurn(
   ) {
     throw refuseWorkerInterrupt('Orca could not confirm the chat worker’s turn ended.')
   }
-  return result.value.cancelled ? REQUESTED : IDLE
+  return result.value.cancelled ? INTERRUPTED : IDLE
 }
 
 async function interruptTerminalTurn(
@@ -150,19 +181,26 @@ async function interruptTerminalTurn(
 ): Promise<WorkerInterruptReceipt> {
   const worker = await inspectWorkerTerminal(runtime, db, dispatchId)
   requireCurrent()
+  const dispatch = activeDispatch(db, dispatchId)
+  if (runtime.sleptAgentHandleForPane(dispatch.assignee_pane_key) === dispatch.assignee_handle) {
+    return IDLE
+  }
   if (!worker.exact || worker.status !== 'live' || !worker.terminalHandle) {
     throw refuseWorkerInterrupt('Orca could not verify the running terminal worker.')
   }
   const handle = worker.terminalHandle
   const paneKey = runtime.getTerminalPaneKey(handle)
+  const handles = new Set([handle])
   const status = () =>
     paneKey
-      ? runtime
-          .getAgentStatusRowsForPane(paneKey)
-          .find((row) => !row.structuredHost && !row.providerSessionOnly && !row.restoredUnconfirmed)
-      : undefined
+      ? selectLatestAgentStatusRow({
+          handles,
+          paneKey,
+          hookRows: runtime.getAgentStatusRowsForPane(paneKey)
+        })
+      : null
   const turn = status()
-  if (!turn) {
+  if (!turn || turn.structuredHost || turn.restoredUnconfirmed) {
     throw refuseWorkerInterrupt('Orca could not verify the terminal worker’s current turn.')
   }
   const phase = hookRowAgentPhase(turn)
@@ -170,22 +208,23 @@ async function interruptTerminalTurn(
     return IDLE
   }
   const timeout = AbortSignal.timeout(INTERRUPT_TIMEOUT_MS)
+  const interruptSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const processCurrent = () =>
+    db.isDispatchProcessCurrent({
+      dispatchId,
+      paneKey: runtime.getTerminalPaneKey(handle),
+      processIncarnation: runtime.getTerminalProcessIncarnation(handle)
+    })
   const result = await runtime.sendTerminal(
     handle,
     { interrupt: true },
     {
       inputKind: 'orchestration',
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal: interruptSignal,
       requireWriteSettlement: true,
       beforeWrite: () => {
         requireCurrent()
-        if (
-          !db.isDispatchProcessCurrent({
-            dispatchId,
-            paneKey: runtime.getTerminalPaneKey(handle),
-            processIncarnation: runtime.getTerminalProcessIncarnation(handle)
-          })
-        ) {
+        if (!processCurrent()) {
           throw refuseWorkerInterrupt('The terminal process changed before the interrupt.')
         }
         const current = status()
@@ -203,5 +242,15 @@ async function interruptTerminalTurn(
   if (!result.accepted || result.bytesWritten === 0) {
     throw refuseWorkerInterrupt('Orca could not confirm the interrupt reached the terminal worker.')
   }
-  return REQUESTED
+  const settled = await runtime
+    .waitForTerminal(handle, {
+      condition: 'tui-idle',
+      timeoutMs: INTERRUPT_TIMEOUT_MS,
+      signal: timeout
+    })
+    .catch(() => null)
+  if (!settled?.satisfied || !processCurrent()) {
+    throw refuseWorkerInterrupt('Orca could not confirm the terminal worker’s turn ended.')
+  }
+  return INTERRUPTED
 }
