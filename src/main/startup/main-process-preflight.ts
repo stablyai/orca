@@ -96,6 +96,7 @@ import {
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
+import { assertRunChatRetirementCompatibility } from './profile-startup/run-chat-retirement-compatibility'
 
 export type MainProcessPreflightOptions = {
   focusExistingWindow: (request: { background?: boolean }) => void
@@ -292,8 +293,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     appVersion: app.getVersion()
   })
   initOrcaProfilePaths()
-  // Recover cross-profile moves before Store opens either profile so no reader sees half-committed ownership.
   const profileUserDataPath = getProfileUserDataPath()
+  assertRunChatRetirementCompatibility(profileUserDataPath)
+  // Recover cross-profile moves before Store opens either profile so no reader sees half-committed ownership.
   recoverPendingProfileProjectMoves(
     profileUserDataPath,
     getActiveProfileStateLocation(profileUserDataPath)?.profileId
