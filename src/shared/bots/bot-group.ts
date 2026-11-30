@@ -7,6 +7,7 @@ import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/nati
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
+import { BOT_GROUP_SAVED_REPLY_MAX } from './bot-group-reply-preview'
 
 export {
   BotGroupCreate,
@@ -22,10 +23,16 @@ export {
 
 export {
   BotGroupReplyMode,
-  botGroupOwnerMessageBlocks,
-  botGroupTurnReplyText,
-  withBotGroupTurnAnswer
+  botGroupOwnerMessageBlocks
 } from './bot-group-schema'
+export {
+  BOT_GROUP_PAGE_REPLY_MAX,
+  botGroupPageReply,
+  botGroupTurnReplyText,
+  botGroupTurnShowsNothing,
+  withBotGroupTurnAnswer
+} from './bot-group-reply-preview'
+export { BotGroupRead, BotGroupTurnRows } from './bot-group-read-schema'
 export type {
   BotGroup,
   BotGroupLatest,

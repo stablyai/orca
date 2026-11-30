@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -228,8 +229,27 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
-  read = (groupId: string, beforeSequence?: number, threadId?: string) =>
-    readBotGroup(this, groupId, beforeSequence, threadId)
+  read = (
+    groupId: string,
+    beforeSequence?: number,
+    threadId?: string,
+    knownReplyKeys?: readonly string[],
+    updatedPostIds?: readonly string[],
+    updatesOnly?: true,
+    signal?: AbortSignal
+  ) =>
+    readBotGroup(
+      this,
+      groupId,
+      beforeSequence,
+      threadId,
+      knownReplyKeys,
+      updatedPostIds,
+      updatesOnly,
+      signal
+    )
+  turnRows = (input: Parameters<typeof readBotGroupTurnRows>[1], signal?: AbortSignal) =>
+    readBotGroupTurnRows(this, input, signal)
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
   resumePending = () => resumePendingGroupDeliveries(this)

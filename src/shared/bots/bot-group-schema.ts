@@ -50,6 +50,14 @@ const BotGroupTurnSchema = lazyZodSchema(() =>
     /** The finished reply, saved when the turn ended; null when it ended without one. Absent while
      *  the turn runs, and on turns saved before replies were. */
     reply: z.string().nullable().optional(),
+    end: z.enum(['finished', 'stopped', 'failed']).optional().catch(undefined),
+    workedMs: z.number().nonnegative().optional().catch(undefined),
+    endedAt: z.number().nonnegative().optional().catch(undefined),
+    turnItemId: z.string().optional(),
+    hadWork: z.literal(true).optional(),
+    roomReply: z.string().max(4_000).optional().catch(undefined),
+    replyKey: z.string().optional(),
+    frozenHistory: z.literal(true).optional(),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
     /** The members its reply named, saved as their hand-offs were reserved: a replay wakes none. */

@@ -14,6 +14,8 @@ import type {
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
+import { readBotGroupPosts } from './bot-group-post-read'
+import { readBotGroupTurnSource } from './bot-group-turn-source'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -45,7 +47,9 @@ const IN_PLACE: {
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
-  workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId)
+  workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId),
+  botGroupTurnSource: (connection, args) => readBotGroupTurnSource(connection.db, args),
+  botGroupPosts: (connection, args) => readBotGroupPosts(connection.db, args)
 }
 
 /** The file a connection reads; empty for an in-memory database. */
@@ -66,7 +70,8 @@ export class OrchestrationReaderClient {
 
   constructor(
     factory: WorkerThreadFactory = spawnOrchestrationReader,
-    private readonly timeoutMs = READ_TIMEOUT_MS
+    private readonly timeoutMs = READ_TIMEOUT_MS,
+    private readonly inPlace: Partial<typeof IN_PLACE> = {}
   ) {
     this.queue = new WorkerThreadRequestQueue({
       factory,
@@ -100,7 +105,7 @@ export class OrchestrationReaderClient {
       this.files.set(connection, path)
     }
     if (!path) {
-      return IN_PLACE[read](connection, args)
+      return (this.inPlace[read] ?? IN_PLACE[read])(connection, args)
     }
     const response = await this.queue.dispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
@@ -142,4 +147,18 @@ export async function closeOrchestrationReader(): Promise<void> {
   shared = null
   // A thread that failed to retire may still hold the file; the swap then finds it busy.
   await client?.close().catch(() => {})
+}
+
+/** Test composition for an in-memory orchestration database, which a worker thread cannot open. */
+export function installInProcessOrchestrationReaderForTest(
+  inPlace: Partial<typeof IN_PLACE>
+): () => void {
+  if (shared) {
+    throw new Error('The orchestration reader is already installed.')
+  }
+  shared = new OrchestrationReaderClient(undefined, READ_TIMEOUT_MS, inPlace)
+  return () => {
+    shared?.dispose()
+    shared = null
+  }
 }
