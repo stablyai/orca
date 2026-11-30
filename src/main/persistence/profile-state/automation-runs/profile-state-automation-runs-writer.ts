@@ -67,7 +67,7 @@ export function prepareProfileStateAutomationRunsDelta(
   now: () => number,
   actualRevision: number
 ): AutomationRunsWritePreparation | undefined {
-  const incoming = Array.isArray(after) ? parseAutomationRunValues(after) : after
+  const incoming = 'presence' in after ? after : parseAutomationRunValues(after)
   if (incoming === undefined) {
     return undefined
   }
