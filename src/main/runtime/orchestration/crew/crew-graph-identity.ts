@@ -94,9 +94,9 @@ export function readMovedCrewGraphIdentity(
 ) {
   const identity = deps.openIdentityRead?.(true) ?? deps
   const selfHandle = parseOrcaSessionAddress(address) ? null : address
-  if (crewGraphIdentityMoved(graph, shown, address, selfHandle, identity)) {
-    return { deps, identity }
-  }
+  return crewGraphIdentityMoved(graph, shown, address, selfHandle, identity)
+    ? { deps, identity }
+    : undefined
 }
 
 function crewGraphIdentityMoved(
