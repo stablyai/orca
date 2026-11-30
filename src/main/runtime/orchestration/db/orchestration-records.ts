@@ -126,6 +126,8 @@ export type QuestionRow = {
   created_at: string
   answered_at: string | null
   closed_at: string | null
+  /** How it ended with no answer: its asker was told it went unanswered, or no one read it. */
+  told: 'unanswered' | 'dropped' | null
 }
 
 export type MutationState = 'pending' | 'completed'
@@ -253,6 +255,8 @@ export type MessageRow = {
   delivered_at: string | null
   sender_pane_key: string | null
   answer_sender_snapshot?: string | null
+  reply_to?: string | null
+  whole_offer_operation_id: string | null
   pointer_enter_pending?: number
   pointer_pty_id?: string | null
   pointer_process_incarnation?: string | null
@@ -313,6 +317,9 @@ export type DispatchContextRow = {
   completed_at: string | null
   created_at: string
   last_heartbeat_at: string | null
+  /** Concise passive progress note set by `orchestration task-update --note`; never mailed. */
+  progress_note: string | null
+  progress_updated_at: string | null
   /** The settled Dispatch whose worker this follow-up continues. */
   follow_up_of_dispatch_id: string | null
   /** When its worker reported with coordinator mail unread, until that mail continues it. */
@@ -323,6 +330,8 @@ export type DispatchContextRow = {
    *  answers (`worker-start --for`); retries inherit both. */
   origin_ref: string | null
   for_message_id: string | null
+  /** 1 when this worker, and every worker it starts, starts as a chat wherever one can run. */
+  chat_lineage: 1 | null
 }
 
 export type DecisionGateRow = {

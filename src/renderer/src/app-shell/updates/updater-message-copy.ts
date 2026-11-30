@@ -11,7 +11,6 @@ const CHANNEL_LABELS: Record<ReleaseChannel, (t: Translate) => string> = {
   stable: (t) => t('auto.components.settings.ReleaseChannelSection.stableLabel', 'Stable'),
   rc: (t) => t('auto.components.settings.ReleaseChannelSection.rcLabel', 'RC'),
   hourly: (t) => t('auto.components.settings.ReleaseChannelSection.hourlyLabel', 'Hourly'),
-  daily: (t) => t('auto.components.settings.ReleaseChannelSection.dailyLabel', 'Daily'),
   adhoc: (t) => t('auto.components.settings.ReleaseChannelSection.adhocLabel', 'Ad hoc')
 }
 
@@ -114,6 +113,8 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       'updates.failure.linuxPackageMetadataUnusable',
       UPDATER_FAILURE_COPY.linuxPackageMetadataUnusable
     ),
+  teamUpdatePolicy: () =>
+    translate('updates.failure.teamUpdatePolicy', 'Your team manages Orca updates.'),
   unknownReleaseChannel: (param) => {
     const channel = param('channel')
     return channel === null

@@ -1,4 +1,6 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
 /** Snapshot distinct sender provenance and join mail to its surviving Run, Dispatch and message records. */
 
@@ -18,6 +20,7 @@ import {
 import { agentMessageSender, type SenderSnapshotResolver } from '../senders/agent-message-sender'
 import { answersConversationAsk } from '../senders/conversation-ask-answer'
 import { readMessageSenderDispatch } from '../../db/messages/message-sender-dispatch'
+import { startOutcomeReportId } from '../../workers/turn-stops/start-outcome-report'
 import type { WorkerIdentity } from '../../workers/identity/worker-identity'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
@@ -68,6 +71,8 @@ export function structuredMailSource(input: {
     const saved = readAnswerSenderSnapshot(group[0]!.message.answer_sender_snapshot)
     const accepted = saved?.party.address === address ? saved : undefined
     const reported = group.find(({ report }) => report.kind === 'valid')?.report
+    // Orca's record of the sending Dispatch proves lineage whatever that Dispatch's state at delivery.
+    const recordedDispatchId = group[0]!.recorded?.dispatchId
     const guardedAnswer = accepted
       ? undefined
       : historicalAnswerSender(group[0]!.message, input.db, input.senderSnapshot)
@@ -78,21 +83,22 @@ export function structuredMailSource(input: {
         address,
         input.db,
         input.senderSnapshot,
-        group[0]!.recorded?.dispatchId ??
-          (reported?.kind === 'valid' ? reported.dispatchId : undefined),
+        recordedDispatchId ?? (reported?.kind === 'valid' ? reported.dispatchId : undefined),
         // The oldest message decides, so mail sent before a rebind never takes the new coordinator.
         group.map(({ message }) => message.created_at).toSorted()[0],
         group[0]!.recorded
       )
     const relations = new Map<string, Lineage | undefined>()
-    const values = group.map(({ message, report }) => {
+    const values = group.map(({ message, report, recorded }) => {
+      const startOutcome = orcaStartOutcome(message, recorded)
       // Sender and DB are fixed by this group/invocation; every varying evidence field is keyed.
       const key = JSON.stringify([
         input.mailboxHandle,
         input.dispatchId,
         message.run_id,
         message.type,
-        report
+        report,
+        startOutcome ?? null
       ])
       if (!relations.has(key)) {
         relations.set(
@@ -104,9 +110,11 @@ export function structuredMailSource(input: {
                 sender: sender.party,
                 recipient: input.mailboxHandle,
                 runId: message.run_id,
-                reportedDispatchId: report.kind === 'valid' ? report.dispatchId : undefined,
+                reportedDispatchId:
+                  recordedDispatchId ?? (report.kind === 'valid' ? report.dispatchId : undefined),
                 recipientDispatchId: input.dispatchId,
-                messageType: message.type
+                messageType: message.type,
+                ...(startOutcome ? { startOutcomeDispatchId: startOutcome } : {})
               })
         )
       }
@@ -151,6 +159,8 @@ export function structuredMailMessage(input: {
   mailboxHandle: string
   dispatchId: string | null
   message: MessageRow
+  /** False forces a pointer card even when the message fits, e.g. after an in-doubt whole send. */
+  allowWhole?: boolean
   cliCommand: OrchestrationCliCommand
   senderSnapshot: SenderSnapshotResolver
   followUp: ReportFollowUpAction | undefined
@@ -162,41 +172,44 @@ export function structuredMailMessage(input: {
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
 }): { body: AgentJournalMessageItem; whole: boolean } {
   const from = structuredMailSource({ ...input, batch: [input.message] })
-  const formatted = formatMessageBannerWithContent(input.message, {
-    cliCommand: input.cliCommand,
-    followUp: input.followUp
-  })
-  const whole = [{ type: 'text' as const, text: formatted.text }]
-  // Whole or not is decided without the item line or note, as custody decides it; ones that won't fit are left off.
-  if (!structuredAgentSessionBlocksTooLarge(whole)) {
-    const guided = input.reportItem
-      ? formatMessageBannerWithContent(input.message, {
-          cliCommand: input.cliCommand,
-          followUp: input.followUp,
-          reportItem: input.reportItem
-        }).text
-      : formatted.text
-    const noted = withConversationNote(guided, from, input)
-    return {
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [
-          ...(structuredAgentSessionBlocksTooLarge(noted) ? whole : noted),
-          ...botItemMailImageBlocks(input.message)
-        ],
-        from: {
-          ...from,
-          orchestration: {
-            ...from.orchestration,
-            messages: from.orchestration.messages.map((message) => ({
-              ...message,
-              content: formatted.content
-            }))
+  if (input.allowWhole !== false) {
+    const formatting = {
+      cliCommand: input.cliCommand,
+      followUp: input.followUp,
+      peerMail: input.db
+    }
+    const formatted = formatMessageBannerWithContent(input.message, formatting)
+    const whole = [{ type: 'text' as const, text: formatted.text }]
+    // Whole or not is decided without the item line or note, as custody decides it; ones that won't fit are left off.
+    if (!structuredAgentSessionBlocksTooLarge(whole)) {
+      const guided = input.reportItem
+        ? formatMessageBannerWithContent(input.message, {
+            ...formatting,
+            reportItem: input.reportItem
+          }).text
+        : formatted.text
+      // The reply rule is dropped first, so a long mail keeps the line saying where its answer goes.
+      const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
+        (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)
+      )
+      return {
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [...(noted ?? whole), ...botItemMailImageBlocks(input.message)],
+          from: {
+            ...from,
+            orchestration: {
+              ...from.orchestration,
+              messages: from.orchestration.messages.map((message) => ({
+                ...message,
+                content: formatted.content
+              }))
+            }
           }
-        }
-      },
-      whole: true
+        },
+        whole: true
+      }
     }
   }
   const pointer = formatMessagePointer(
@@ -214,8 +227,11 @@ export function structuredMailMessage(input: {
 }
 
 /** In a chat bound to a conversation, mail says where the bot's answer lands: there for its own
- *  workers' reports and other bots' answers to its asks, else Orca. */
-function withConversationNote(
+ *  workers' reports and other bots' answers to its asks, else Orca. Peer agent mail whose answer
+ *  stays in Orca also carries the agent status and mail rule; owner item mail and mail answered in a
+ *  thread never do, so a person's instruction never reads as "answer only if asked".
+ *  Returns the fullest note first, then one without the rule. */
+function withConversationNotes(
   text: string,
   from: ReturnType<typeof structuredMailSource>,
   {
@@ -224,15 +240,34 @@ function withConversationNote(
   }: {
     cliCommand: OrchestrationCliCommand
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
-  }
-): { type: 'text'; text: string }[] {
+  },
+  sender: string
+): { type: 'text'; text: string }[][] {
   const bound = conversationPlace?.(from)
-  const note = !bound
+  const place = !bound
     ? null
     : bound.answersThere
       ? `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
       : `[Orca: this mail did not come from ${bound.place}, so your final message stays in Orca.]`
-  return [{ type: 'text', text: note ? `${text}\n\n${note}` : text }]
+  const placed = [{ type: 'text' as const, text: place ? `${text}\n\n${place}` : text }]
+  if (sender === BOT_ITEM_MAIL_SENDER || bound?.answersThere) {
+    return [placed]
+  }
+  const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
+  return [[{ type: 'text', text: `${text}\n\n${place ? `${rule}\n${place}` : rule}` }], placed]
+}
+
+/** The Dispatch whose start outcome this is when Orca itself wrote it: only the runtime mints that
+ *  id, and the Dispatch is the one recorded when the mail was filed, not one the mail claims. */
+function orcaStartOutcome(
+  message: MailSourceMessage,
+  recorded: WorkerIdentity | null
+): string | undefined {
+  return message.type === 'escalation' &&
+    recorded &&
+    message.id === startOutcomeReportId(recorded.dispatchId)
+    ? recorded.dispatchId
+    : undefined
 }
 
 /** The worker this mail was recorded from when it was written. */

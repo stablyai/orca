@@ -36,9 +36,9 @@ import {
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useMobileStructuredSessionHostExecutionPhase } from './agent-session/use-mobile-structured-session-host-execution'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
@@ -75,6 +75,7 @@ export function useMobileBotFirstScreen(
 }
 
 function StepMark({ state }: { state: BotSetupStepState }): React.JSX.Element {
+  const colors = useMobileColors()
   switch (state) {
     case 'running':
       return <LoadingSpinner size={17} color={colors.textMuted} />
@@ -88,6 +89,7 @@ function StepMark({ state }: { state: BotSetupStepState }): React.JSX.Element {
 }
 
 function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
+  const colors = useMobileColors()
   switch (state) {
     case 'done':
       return <Check size={15} color={colors.textMuted} strokeWidth={2.2} />
@@ -105,7 +107,8 @@ export function MobileBotFirstScreen({
 }: {
   firstScreen: NativeChatFirstScreen
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const identity = useContext(MobileNativeChatBotIdentityContext)
   const bot = useHostBotById(identity?.botId ?? '')
@@ -274,7 +277,7 @@ export function MobileBotFirstScreen({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
   actions: { flexDirection: 'row', gap: spacing.sm },
   // On the chat's own background, not a sheet's, so a step above it in both themes.

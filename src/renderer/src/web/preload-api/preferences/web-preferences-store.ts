@@ -26,20 +26,35 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
+import { seedBrowserCohortDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
 type SettingsResult = { settings: Partial<GlobalSettings> }
 
+function isStoredSettingsObject(raw: string | null): boolean {
+  if (!raw) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
+
 export function getStoredSettings(): GlobalSettings {
   webRuntimeState.activeEnvironment ??= readStoredWebRuntimeEnvironment()
   const defaults = { ...getDefaultSettings('~'), artifactSharingEnabled: false } // Host grants it.
   const rawStoredSettings = window.localStorage.getItem(SETTINGS_STORAGE_KEY)
+  const hasStoredSettings = isStoredSettingsObject(rawStoredSettings)
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const migratedStored = migrateStoredWebSettings(stored)
+  seedBrowserCohortDefaults(migratedStored, rawStoredSettings)
   delete migratedStored.nativeChatAutoContinueAfterUsageLimit
   if (
-    rawStoredSettings &&
+    hasStoredSettings &&
     (stored.autoRenameBranchFromWork !== migratedStored.autoRenameBranchFromWork ||
       stored.autoRenameBranchFromWorkDefaultedOn !==
         migratedStored.autoRenameBranchFromWorkDefaultedOn ||
@@ -55,23 +70,24 @@ export function getStoredSettings(): GlobalSettings {
       stored.uiLanguage !== migratedStored.uiLanguage ||
       stored.pluginAppThemeLight !== migratedStored.pluginAppThemeLight ||
       stored.pluginAppThemeDark !== migratedStored.pluginAppThemeDark ||
+      stored.experimentalAppRail !== migratedStored.experimentalAppRail ||
+      stored.showMobileButton !== migratedStored.showMobileButton ||
+      stored.nativeChatComposerDetails !== migratedStored.nativeChatComposerDetails ||
       needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
   ) {
     try {
-      const parsed = JSON.parse(rawStoredSettings) as unknown
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        writeJson(SETTINGS_STORAGE_KEY, retainOriginalWebChatSetting(migratedStored, stored))
-        if (osc52ClipboardDefaultOnOverridesPersistedOff(stored)) {
-          // readLocalWebUIState calls getStoredSettings; raw merge avoids recursive migration writes.
-          writeJson(UI_STORAGE_KEY, {
-            ...readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}),
-            osc52ClipboardDefaultOnNoticePending: true
-          })
-        }
+      writeJson(SETTINGS_STORAGE_KEY, retainOriginalWebChatSetting(migratedStored, stored))
+      if (osc52ClipboardDefaultOnOverridesPersistedOff(stored)) {
+        // readLocalWebUIState calls getStoredSettings; raw merge avoids recursive migration writes.
+        writeJson(UI_STORAGE_KEY, {
+          ...readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}),
+          osc52ClipboardDefaultOnNoticePending: true
+        })
       }
     } catch {
-      // Keep readJson's invalid-JSON fallback non-destructive.
+      // Why: startup reads settings while building window.api, so a full or denied
+      // localStorage must not stop the web client. The next settings read retries it.
     }
   }
   const settings = mergeSettings(
@@ -256,6 +272,9 @@ export async function syncRuntimeBackedSettings(
         delete runtimeSettings.voice
         // The host's own switches, not this browser's notification settings.
         Reflect.deleteProperty(runtimeSettings, 'hostNotifications')
+        // Paired web keeps + menu layouts browser-local, so unrelated host saves must not overwrite them.
+        delete runtimeSettings.newTabMenuLayout
+        delete runtimeSettings.floatingTerminalNewTabMenuLayout
         if (requireActiveEnvironmentOrNull()?.id !== requestedEnvironment.id) {
           delete runtimeSettings.worktreeCardDetailsRow
         }

@@ -11,6 +11,8 @@ const HostOwnedSettingsSchema = z.object({
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
   deleteChatHistoryWithWorkspace: z.boolean(),
+  deleteOrcaChatsWithWorkspace: z.boolean(),
+  deleteAgentTranscriptsWithWorkspace: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatInheritShellEnvironment: z.boolean(),
@@ -18,9 +20,9 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatShellEnvironmentVariables: z.array(z.string()),
   // Launches the host starts itself (CLI, orchestration workers); desktop launches send their own.
   agentDefaultSurface: z.enum(['chat', 'terminal']),
-  // Whose sign-in chats on the Google account method use: 'auto' follows what the host has (see
-  // antigravityChatRoute), 'agy' is agy's own login, 'orca' Orca's built-in sign-in on its server.
-  antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca'])
+  // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
+  antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
+  antigravityServerAutoUpdateEnabled: z.boolean()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<NonNullable<GlobalSettings[K]>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
@@ -35,12 +37,15 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
   deleteChatHistoryWithWorkspace: false,
+  deleteOrcaChatsWithWorkspace: false,
+  deleteAgentTranscriptsWithWorkspace: false,
   nativeChatAutoContinueAfterUsageLimit: false,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
   agentDefaultSurface: 'terminal',
-  antigravityGoogleSignIn: 'auto'
+  antigravityGoogleSignIn: 'auto',
+  antigravityServerAutoUpdateEnabled: true
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options

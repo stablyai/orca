@@ -49,7 +49,7 @@ export function ActivityThreadVirtualRow({
   compactMode: boolean
   showJumpAction: boolean
   groupBy: ActivityGroupBy
-  indexHints: ReadonlyMap<string, number> | null
+  indexHints?: ReadonlyMap<string, number> | null
 }): React.JSX.Element {
   const t = useTranslate()
   if (item.type === 'header') {

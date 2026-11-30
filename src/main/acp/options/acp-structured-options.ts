@@ -1,5 +1,5 @@
 import { acpEffortOption, acpInteractionModeValue, acpSelectChoices } from './acp-select-choices'
-import { acpModelMenuModels, withFastModeOption } from './acp-model-menu'
+import { acpChatModel, acpModelMenuModels, withFastModeOption } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
 import { acpSessionSlashCommand } from './acp-session-slash-command'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
@@ -38,6 +38,7 @@ export class AcpStructuredOptions {
       | 'familyEfforts'
       | 'withheldCommands'
       | 'chatModelIds'
+      | 'chatModelSplitsVariant'
       | 'effortChangesModel'
       | 'clampsUnlistedEffort'
       | 'builtinCommands'
@@ -54,7 +55,7 @@ export class AcpStructuredOptions {
   private models: SessionModelState | null = null
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
-  private isBuiltin: (command: AvailableCommand) => boolean = () => false
+  private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
   readonly picked = new Set<string>()
@@ -204,7 +205,7 @@ export class AcpStructuredOptions {
     this.reportedCommands = commands
     this.commands = commands
       .filter((command) => !withheld.includes(command.name))
-      .map((command) => acpSessionSlashCommand(command, this.dialect, this.isBuiltin(command)))
+      .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
   }
 
   readCommands(): AgentSessionSlashCommand[] | undefined {
@@ -220,6 +221,8 @@ export class AcpStructuredOptions {
     )
   }
 
+  refusesEffort = (value: string) => this.effortOption() !== null && !this.offersEffort(value)
+
   write(key: string, value: string): AcpOptionWrite | null {
     if (key === 'fastMode' || key === 'thinking') {
       const option = this.idSelect(
@@ -229,7 +232,7 @@ export class AcpStructuredOptions {
     }
     if (key === 'model') {
       const option = this.select('model')
-      const model = this.dialect.chatModelIds?.get(value) ?? value
+      const model = acpChatModel(this.dialect, value, option)
       if (option) {
         return { method: 'config', configId: option.id, value: model }
       }

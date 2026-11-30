@@ -1,6 +1,7 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import { noteQuestionEdge } from './question-edges'
 import type { SqliteRow } from '../../../../sqlite/sqlite-statement'
 
 /** One orchestration message handed to a chat session: the agent-session operation id its send used. */
@@ -121,7 +122,8 @@ export function getStructuredMailSendMailboxes(this: OrchestrationDb): string[] 
 export function reserveStructuredMailSend(
   this: OrchestrationDb,
   row: StructuredMailSendRow,
-  replacing?: string
+  replacing?: string,
+  whole = false
 ): boolean {
   return runLifecycleWriteTransaction(this.db, 'reserve_structured_mail_send', () => {
     const reserved =
@@ -156,20 +158,40 @@ export function reserveStructuredMailSend(
             ).changes === 1
     if (reserved) {
       this.markAsDelivered([row.message_id], row.mailbox_handle)
+      if (whole) {
+        if (replacing === undefined) {
+          this.db
+            .prepare(
+              `UPDATE messages SET whole_offer_operation_id = ?
+                WHERE id = ? AND whole_offer_operation_id IS NULL`
+            )
+            .run(row.operation_id, row.message_id)
+        } else {
+          this.db
+            .prepare(
+              `UPDATE messages SET whole_offer_operation_id = ?
+                WHERE id = ? AND (whole_offer_operation_id IS NULL OR whole_offer_operation_id = ?)`
+            )
+            .run(row.operation_id, row.message_id, replacing)
+        }
+      }
     }
     return reserved
   })
 }
 
 function deleteCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): boolean {
-  return (
+  const deleted =
     db.db
       .prepare(
         `DELETE FROM structured_mail_sends
           WHERE mailbox_handle = ? AND message_id = ? AND operation_id = ?`
       )
       .run(row.mailbox_handle, row.message_id, row.operation_id).changes === 1
-  )
+  if (deleted) {
+    noteQuestionEdge({ kind: 'mail', ids: [row.message_id] })
+  }
+  return deleted
 }
 
 /** Nothing reached the chat under this attempt: drop it and its reservation, so mail still unread is
@@ -182,6 +204,12 @@ export function releaseStructuredMailSend(
     const released = deleteCurrentAttempt(this, row)
     if (released) {
       this.markAsUndelivered([row.message_id])
+      this.db
+        .prepare(
+          `UPDATE messages SET whole_offer_operation_id = NULL
+            WHERE id = ? AND whole_offer_operation_id = ?`
+        )
+        .run(row.message_id, row.operation_id)
     }
     return released
   })

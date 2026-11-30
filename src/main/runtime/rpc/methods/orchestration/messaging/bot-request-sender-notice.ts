@@ -9,7 +9,7 @@ import { botRequestUnansweredText } from '../../../../../bots/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
-import { resolveReplyRecipient } from './recipient-routing'
+import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
 import { mayNameSession } from './session-recipient'
 import {
   peerMailSender,
@@ -29,6 +29,8 @@ import {
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { lookupOrcaAgentSession } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
+import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import { isLegacyAttachmentRefusal } from './legacy-attachment-recipient-refusal'
 
 // Session senders resolve against the session records, which a restart leaves uninstalled until asked.
 export async function ensureSenderRecords(
@@ -73,14 +75,15 @@ export function tellSender(
     return db.insertMessage({
       from: request.to_handle,
       to: sender.to,
-      subject: `Re: ${request.subject}`,
+      subject: replySubject(request.subject),
       body,
       threadId: request.thread_id ?? request.id,
       runId: sender.runId
     })
   })
   if (told) {
-    runtime.notifyMessageArrived(told.to_handle, told.type)
+    // After any write this runs inside commits: the nudge routes mail in a transaction of its own.
+    queueMicrotask(() => runtime.notifyMessageArrived(told.to_handle, told.type))
   }
   return true
 }
@@ -110,15 +113,17 @@ function tellPeerSender(
     queuePeerMailReply(db, conversation.conversation_id, generateId('msg'), {
       senderLabel,
       fromAddress: request.to_handle,
-      subject: `Re: ${request.subject}`,
+      subject: replySubject(request.subject),
       body,
       threadId: request.thread_id ?? request.id,
-      sender
+      replyTo: request.id,
+      sender,
+      notice: { requestId: request.id }
     })
     return true
   })
   if (queued) {
-    notifyPeerMailQueued(db.db)
+    queueMicrotask(() => notifyPeerMailQueued(db.db))
   }
   return true
 }
@@ -145,7 +150,24 @@ function reachableSender(
     })
   } catch (error) {
     if (error instanceof OrchestrationError) {
-      return senderLineageUnproven(request.from_handle) ? 'unverified' : 'gone'
+      const from = request.from_handle
+      // The notice keeps main's routing for a sender working another Orca's Task: it reads it after.
+      // Only a bare sender's resolution gives these codes for an attachment.
+      const bare = !from.startsWith('run:') && !from.startsWith('dispatch:')
+      if (bare && isLegacyAttachmentRefusal(error)) {
+        const kept = resolveBareOrchestrationRecipient({
+          runtime,
+          db,
+          handle: from,
+          senderRunId: request.run_id,
+          terminalRecipient: null,
+          keepLegacyAttachedRouting: true
+        })
+        if (kept.ok) {
+          return { to: kept.to, runId: kept.runId ?? request.run_id }
+        }
+      }
+      return senderLineageUnproven(from) ? 'unverified' : 'gone'
     }
     throw error
   }
