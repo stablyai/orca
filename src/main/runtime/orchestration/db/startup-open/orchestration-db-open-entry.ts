@@ -1,5 +1,5 @@
 // One-shot thread: runs the whole database open (pragmas, schema, migrations, backfills) on its own
-// connection, so main's later open of the same file finds nothing left to do. The connection stays open
+// connection, so main's later open of the same file finds the schema current. The connection stays open
 // until main's is: closing the last one deletes the WAL files, and recreating them is the slow part of an open.
 import { existsSync } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'
@@ -17,6 +17,7 @@ installWorkerSendLedger('orca-orchestration-db-open')
 const { path, state } = workerData as OrchestrationDbOpenData
 const startedAt = performance.now()
 let result: OrchestrationDbOpenResult
+let finalState: number = OPEN_STATE.THREAD_FAILED
 let opened: OrchestrationDb | null = null
 // A synchronous first use on main that came first opens it there instead; never both.
 if (
@@ -31,11 +32,12 @@ if (
       opened = new OrchestrationDb(path)
     }
     result = { ok: true, ms: Math.round(performance.now() - startedAt) }
+    finalState = OPEN_STATE.THREAD_DONE
   } catch (error) {
     result = { ok: false, error: error instanceof Error ? error.message : String(error) }
   } finally {
     // Before the reply: a main thread blocked in waitSync cannot read messages.
-    Atomics.store(state, 0, OPEN_STATE.THREAD_DONE)
+    Atomics.store(state, 0, finalState)
     Atomics.notify(state, 0)
   }
 }

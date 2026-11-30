@@ -3,7 +3,8 @@ export const OPEN_STATE = {
   NOT_STARTED: 0,
   THREAD_OPENING: 1,
   THREAD_DONE: 2,
-  MAIN_CLAIMED: 3
+  MAIN_CLAIMED: 3,
+  THREAD_FAILED: 4
 } as const
 
 export type OrchestrationDbOpenData = {
