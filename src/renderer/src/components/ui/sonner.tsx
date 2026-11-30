@@ -15,13 +15,9 @@ import {
 } from '@/lib/notifications/notification-card-stack-height'
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
 import { useToasterModalLayer } from './toaster-modal-layer'
+import { useFrontToastWidth } from './use-front-toast-width'
 
-// Why: a short outcome reads best with its action beside it; the toaster's default wraps actions below.
-export const INLINE_ACTION_CLASS_NAMES = {
-  content: '!basis-0',
-  actionButton: '!m-0 !self-center'
-}
-
+// A single action sits on the title row (main.css); a toast with a cancel puts both buttons under the copy.
 // Why: a two-way choice ends at the right edge, the way the Windows terminal weight notice keeps Okay
 // at the end; the global footer rule otherwise starts actions under the copy.
 export const TRAILING_ACTIONS_CLASS_NAMES = {
@@ -57,13 +53,15 @@ const TOASTER_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   '--normal-text': 'var(--popover-foreground)',
   '--normal-border': 'var(--notice-border)',
   '--border-radius': 'var(--radius)',
-  '--width': 'min(26rem, calc(100vw - 2rem))'
+  // Toasts hug their copy up to this width at every window size (main.css).
+  '--width': 'min(22.25rem, calc(100vw - 2rem))'
 }
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const theme = useAppStore((s) => s.settings?.theme) || 'system'
   const wrapperRef = useRef<HTMLDivElement>(null)
   useNotificationCardLayoutVarReader(wrapperRef)
+  useFrontToastWidth(wrapperRef)
   const { raised, trackActionOverModal } = useToasterModalLayer(wrapperRef)
   // Lowered behind a modal, toasts keep #32065's close-only gate; raised, their actions run.
   const gateModalToastInteraction = (event: SyntheticEvent): void => {

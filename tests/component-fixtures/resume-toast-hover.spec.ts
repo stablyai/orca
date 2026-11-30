@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 // The resume report must not move while hovered. Its body loads lazily; a toast the toaster measured
 // before that body rendered dropped onto the status bar on hover and jittered (STA-19348).
 // Real pointer, cold page, motion on so the toaster's expand transition is sampled frame by frame,
-// and a 600px viewport: the narrowest main window, where the toaster switches to its narrow layout.
+// and a 600px viewport: the narrowest main window, where sonner's own narrow layout would apply.
 test.use({ viewport: { width: 600, height: 420 }, reducedMotion: 'no-preference' })
 
 type Rect = { top: number; bottom: number; height: number }
@@ -131,17 +131,23 @@ async function hoverAndLeave(page: Page): Promise<{ rest: Frame; hover: Frame[];
 
 for (const theme of ['dark', 'light'] as const) {
   test.describe(theme, () => {
-    test('the toaster is in its narrow layout at the narrowest window', async ({ page }) => {
+    test('the report keeps the corner card width at the narrowest window', async ({ page }) => {
       await openScene(page, 'corner', theme)
-      // Wide, the toaster is capped at its 26rem --width (416px here); narrow, it spans its container.
-      const { toaster, container } = await page
-        .locator('[data-sonner-toaster]')
-        .evaluate((element) => ({
-          toaster: element.getBoundingClientRect().width,
-          container: element.parentElement?.getBoundingClientRect().width ?? 0
-        }))
-      expect(toaster).toBeGreaterThan(416 + TOLERANCE)
-      expect(Math.abs(toaster - container)).toBeLessThanOrEqual(TOLERANCE)
+      // Toasts no longer stretch across a narrow window: the report fills the toaster's 22.25rem
+      // --width (356px) and shares its right edge with every other toast.
+      const { toaster, report } = await page.evaluate((selector) => {
+        const box = (element: Element | null) => {
+          const rect = element?.getBoundingClientRect()
+          return { width: rect?.width ?? 0, right: rect?.right ?? 0 }
+        }
+        return {
+          toaster: box(document.querySelector('[data-sonner-toaster]')),
+          report: box(document.querySelector(selector))
+        }
+      }, REPORT)
+      expect(Math.abs(toaster.width - 356)).toBeLessThanOrEqual(TOLERANCE)
+      expect(Math.abs(report.width - 356)).toBeLessThanOrEqual(TOLERANCE)
+      expect(Math.abs(report.right - toaster.right)).toBeLessThanOrEqual(TOLERANCE)
     })
 
     test('hovering the report alone leaves it in place through expand and leave', async ({

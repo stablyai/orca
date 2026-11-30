@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { Input } from './input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './sheet'
-import { Toaster } from './sonner'
+import { Toaster, TRAILING_ACTIONS_CLASS_NAMES } from './sonner'
 
 const DRAFT = 'Unsaved sheet draft'
 
@@ -117,4 +117,104 @@ export const olderToastBehindModalSheet = defineFixture({
     assert(draft()?.value === DRAFT, 'the sheet draft should survive')
     assert(document.activeElement === draft(), 'focus should stay in the sheet draft')
   }
+})
+
+type DemoToast = () => void
+
+const noop = (): void => {}
+const DEMO_TOASTS: Record<string, DemoToast> = {
+  error: () =>
+    toast.error("Couldn't open Home", {
+      id: 'demo-error',
+      description: 'Its folder was moved or deleted.'
+    }),
+  long: () =>
+    toast.error("Couldn't reconnect to the build server after it went to sleep", {
+      id: 'demo-long',
+      description: 'Retrying in 30 seconds.'
+    }),
+  retry: () =>
+    toast.error("Couldn't sync garden-planner", {
+      id: 'demo-retry',
+      description: "The remote didn't respond.",
+      action: { label: 'Retry', onClick: noop }
+    }),
+  copied: () => toast.success('Link copied', { id: 'demo-copied' }),
+  loading: () => toast.loading('Cloning garden-planner…', { id: 'demo-loading' }),
+  choice: () =>
+    toast.warning('Sync the terminal theme with Orca?', {
+      id: 'demo-choice',
+      description: 'Uses the same colors in every new session.',
+      classNames: TRAILING_ACTIONS_CLASS_NAMES,
+      action: { label: 'Sync theme', onClick: noop },
+      cancel: { label: 'No thanks', onClick: noop }
+    }),
+  plain: () => toast('Saved draft-notes.md', { id: 'demo-plain' })
+}
+
+/** Issues the named toasts oldest first, so the last one sits in front, and keeps them up. */
+function ToastCorner({
+  names,
+  expand = false
+}: {
+  names: (keyof typeof DEMO_TOASTS)[]
+  expand?: boolean
+}): React.JSX.Element {
+  useEffect(() => {
+    for (const name of names) {
+      DEMO_TOASTS[name]!()
+    }
+    return () => {
+      toast.dismiss()
+    }
+  }, [names])
+  // transform pins the fixed-position toaster to this frame instead of the viewport.
+  return (
+    <div
+      className="relative h-[520px] overflow-hidden bg-background"
+      style={{ transform: 'translateZ(0)' }}
+    >
+      <div className="absolute inset-x-0 bottom-0 h-10 border-t border-border bg-sidebar" />
+      <Toaster
+        closeButton
+        expand={expand}
+        duration={Number.POSITIVE_INFINITY}
+        toastOptions={{ className: 'font-sans text-sm' }}
+      />
+    </div>
+  )
+}
+
+const GALLERY: (keyof typeof DEMO_TOASTS)[] = ['error', 'long', 'retry', 'copied']
+const STACK: (keyof typeof DEMO_TOASTS)[] = ['error', 'retry', 'copied']
+const KINDS: (keyof typeof DEMO_TOASTS)[] = ['plain', 'choice', 'loading']
+
+/** Compact row: error with a body, a long title, an inline Retry and a "Link copied" pill, fanned out. */
+export const compactRow600 = defineFixture({
+  width: 600,
+  render: () => <ToastCorner names={GALLERY} expand />
+})
+export const compactRow800 = defineFixture({
+  width: 800,
+  render: () => <ToastCorner names={GALLERY} expand />
+})
+export const compactRow1280 = defineFixture({
+  width: 1280,
+  render: () => <ToastCorner names={GALLERY} expand />
+})
+
+/** Three toasts folded behind the newest; the peeks take the front toast's width. */
+export const compactStackFolded = defineFixture({
+  width: 600,
+  render: () => <ToastCorner names={STACK} />
+})
+export const compactStackExpanded = defineFixture({
+  width: 600,
+  render: () => <ToastCorner names={STACK} expand />
+})
+
+/** The other shapes: no icon, a two-way choice under the copy, and loading (no close button). */
+export const compactKinds = defineFixture({
+  width: 800,
+  render: () => <ToastCorner names={KINDS} expand />
 })

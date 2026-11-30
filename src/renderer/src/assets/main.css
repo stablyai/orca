@@ -751,7 +751,8 @@
 :is([data-sonner-toaster], .notification-card-stack)
   :is(
     [data-slot='button'][data-variant='secondary'],
-    [data-sonner-toast] [data-button][data-cancel]
+    [data-sonner-toast] [data-button][data-cancel],
+    [data-sonner-toast]:not(:has(> [data-cancel])) [data-button][data-action]
   ) {
   outline: 1px solid var(--notice-secondary-edge);
   outline-offset: -1px;
@@ -781,22 +782,81 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   --toaster-z-index: 60;
 }
 
+/* Compact row: a toast hugs its copy between 15rem and --width (Toaster) at every window width. */
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+  width: fit-content;
+  min-width: min(15rem, var(--width));
+  max-width: var(--width);
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 18px;
   box-shadow: var(--notice-shadow);
 }
 
+/* Sonner stretches every toast across the window at 600px and below; keep the corner card there too.
+   revert-layer drops only sonner's narrow-window width, so a custom card's own width class still applies. */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-x-position='right'] {
+    left: auto;
+    width: var(--width);
+  }
+
+  /* Why the theme attribute: sonner injects its styles after this sheet, so a tie goes to sonner. */
+  [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] {
+    left: auto;
+    width: revert-layer;
+  }
+}
+
+/* Room for the close button, which sits inside the card at the end of the title row. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true']:has(> [data-close-button]) {
+  padding-right: 38px;
+}
+
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-icon] {
-  margin-top: 2px;
+  margin: 1px 0 0;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-icon] svg {
+  margin: 0;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-content] {
   min-width: 0;
-  flex: 1 1 calc(100% - 30px);
-  gap: 6px;
+  flex: 1 1 0%;
+  gap: 2px;
+}
+
+/* A one-line success ("Link copied") is a small pill: tighter, no minimum width, no close button. */
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true'][data-type='success']:not(
+    :has(> [data-content] > [data-description], > [data-button])
+  ) {
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true'][data-type='success']:not(
+    :has(> [data-content] > [data-description], > [data-button])
+  )
+  [data-close-button] {
+  display: none;
+}
+
+/* Folded toasts take the front toast's width (use-front-toast-width.ts) so the peeks line up. Not while
+   sonner re-measures a toast at height: auto, so its expanded height matches its own width. */
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true'][data-expanded='false'][data-front='false']:not(
+    [style^='height: auto'],
+    [style*=' height: auto']
+  ) {
+  width: var(--front-toast-width, fit-content);
+  min-width: 0;
+  max-width: none;
 }
 
 /* Why: sonner fades a folded toast's content only for styled toasts; a custom card is its own surface, so fade its rows. */
@@ -831,52 +891,83 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   overflow: clip;
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
-  /* Move Sonner actions below copy to avoid squeezing long notices, on the copy's left edge. */
-  margin-top: 2px;
-  margin-left: 0;
-  margin-right: 0;
-}
-
-/* A toast with an icon starts its copy after it, so its first action does too. */
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-icon] ~ [data-button] {
-  margin-left: 26px;
-}
-
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] ~ [data-button] {
-  margin-left: 0;
-}
-
-/* Why: Sonner's 24px buttons with untokened fills don't match Orca; mirror Button size="sm" default/secondary. */
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
-  height: 2rem;
-  padding: 0 0.75rem;
-  border-radius: calc(var(--radius) - 2px);
-  font-size: 0.875rem;
+/* An action sits on the title row as a small secondary button; Why the boosted selector: it must beat
+   sonner's :first-of-type button margin. */
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-button] {
+  height: 24px;
+  margin: -3px 0;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
   font-weight: 500;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
   transition:
     opacity 0.4s,
     box-shadow 0.2s,
     background-color 150ms;
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:hover {
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-button]:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+/* A two-way choice (an action and a cancel) moves its buttons under the copy, on the copy's left edge. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true']:has(> [data-cancel]) [data-content] {
+  flex-basis: calc(100% - 24px);
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true']:has(> [data-cancel]):has(> [data-close-button]) {
+  padding-right: 12px;
+}
+
+/* The close button stays on the title row; the buttons below keep the card's own right edge.
+   Why the smaller basis: flex lines wrap on the unshrunk size, margin included. */
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true']:has(> [data-cancel]):has(> [data-close-button])
+  [data-content] {
+  flex-basis: calc(100% - 50px);
+  margin-right: 26px;
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
+  [data-button] {
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
+  [data-icon]
+  ~ [data-button] {
+  margin-left: 24px;
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
+  [data-button]
+  ~ [data-button] {
+  margin-left: 0;
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
+  [data-button][data-action] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
+  [data-button][data-action]:hover {
   background: color-mix(in oklab, var(--primary) 90%, transparent);
-}
-
-[data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']
-  [data-button][data-cancel] {
-  background: var(--secondary);
-  color: var(--secondary-foreground);
-}
-
-[data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']
-  [data-button][data-cancel]:hover {
-  background: color-mix(in oklab, var(--secondary) 80%, transparent);
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:focus-visible {
@@ -886,12 +977,12 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-title] {
   color: var(--popover-foreground);
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 18px;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-description] {
   color: var(--notice-description);
-  line-height: 1.45;
+  line-height: 18px;
 }
 
 /* Why: custom JSX toast bodies paint text-popover-foreground/80; route them through the same
@@ -910,21 +1001,33 @@ body[data-modal-overlay-open]
   pointer-events: auto;
 }
 
+/* The close button sits inside the card at the end of the title row, not as a corner badge. */
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button] {
-  /* Override Sonner’s dark defaults so the close icon contrasts in both themes. */
-  color: var(--popover-foreground);
-  background: var(--popover);
-  border-color: var(--notice-border);
+  top: 7px;
+  right: 6px;
+  left: auto;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  transform: none;
+  color: var(--notice-description);
+  background: transparent;
 }
 
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button]:hover {
-  color: var(--accent-foreground);
-  background: var(--accent);
-  border-color: var(--notice-border);
+  color: var(--popover-foreground);
+  background: var(--secondary);
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-close-button]:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent);
 }
 
 /* Re-evaluate chat colors where the appearance producer supplies their source colors. */

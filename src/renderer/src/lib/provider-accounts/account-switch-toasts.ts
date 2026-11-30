@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { joinSentences } from '../../../../shared/text/sentence-joining'
-import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type { AccountSwitchCopy } from './account-switch-copy'
 
@@ -63,7 +62,6 @@ function askHostRestart(
       'accounts.claude.switchSessions.hostAskDescription',
       'Restarting stops any work in progress.'
     ),
-    classNames: INLINE_ACTION_CLASS_NAMES,
     action: {
       label: translate('accounts.claude.switchSessions.hostAskRestart', 'Restart'),
       onClick: restart
@@ -107,7 +105,6 @@ export function announceAccountRestart(
 
 function reviewAction(review: () => void) {
   return {
-    classNames: INLINE_ACTION_CLASS_NAMES,
     action: {
       label: translate('accounts.claude.switchSessions.review', 'Review'),
       onClick: review
