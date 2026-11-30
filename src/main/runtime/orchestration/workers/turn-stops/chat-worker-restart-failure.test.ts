@@ -21,7 +21,10 @@ afterEach(() => {
   db = undefined
 })
 
-function readyWorker() {
+const EARLIER_ORCA = 'runtime-before-restart'
+const THIS_ORCA = 'runtime-under-test'
+
+function readyWorker(startedBy = EARLIER_ORCA) {
   const database = new OrchestrationDb(':memory:')
   db = database
   const run = database.createRun({
@@ -34,7 +37,8 @@ function readyWorker() {
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
-    startOptions: {}
+    startOptions: {},
+    runtimeEpoch: startedBy
   })
   database.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
@@ -61,11 +65,13 @@ function restartFailed(id: string): StructuredAgentSessionRequestFailure {
     outcome: 'interruption',
     death: { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) },
     read: async () => undefined
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the escalation reads only the failure fact of `death`, not the ended child's identity.
   } as unknown as StructuredAgentSessionRequestFailure
 }
 
 function mailCount(database: OrchestrationDb): number {
-  return (database.db.prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n
+  const row = database.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
+  return typeof row?.n === 'number' ? row.n : -1
 }
 
 const deps = (database: OrchestrationDb) => ({
@@ -74,9 +80,9 @@ const deps = (database: OrchestrationDb) => ({
   isWaitingForMail: () => false
 })
 
-it('fails a proven-exited worker once on repeated restart failures, so the Task can be retried', async () => {
+it('fails a proven-exited worker once on repeated restart failures, so its Task starts again', async () => {
   const { database, taskId, dispatchId } = readyWorker()
-  const restart = { runtimeId: 'runtime-under-test', runLiveness: async () => 'exited' as const }
+  const restart = { runtimeId: THIS_ORCA, runLiveness: async () => 'exited' as const }
 
   for (const id of ['req-1', 'req-2', 'req-3']) {
     await escalateChatWorkerError(restartFailed(id), deps(database), restart)
@@ -88,21 +94,26 @@ it('fails a proven-exited worker once on repeated restart failures, so the Task 
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId,
-    startOptions: {},
-    retryOf: dispatchId
+    startOptions: {}
   })
   expect(retry.dispatch.id).not.toBe(dispatchId)
 })
 
 it('never settles a worker whose agent may still be running', async () => {
   const { database, dispatchId } = readyWorker()
-  const restart = {
-    runtimeId: 'runtime-under-test',
-    runLiveness: async () => 'unverifiable' as const
-  }
+  const restart = { runtimeId: THIS_ORCA, runLiveness: async () => 'unverifiable' as const }
 
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
   expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
   expect(mailCount(database)).toBe(1)
+})
+
+it('leaves a worker this Orca started to its coordinator, since its restart can be retried', async () => {
+  const { database, dispatchId } = readyWorker(THIS_ORCA)
+  const restart = { runtimeId: THIS_ORCA, runLiveness: async () => 'exited' as const }
+
+  await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
+
+  expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 })

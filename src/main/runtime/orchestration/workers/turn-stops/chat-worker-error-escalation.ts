@@ -129,10 +129,14 @@ export async function escalateChatWorkerError(
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
         : null
-    // Nothing runs and each mail would only fail the same restart again: the Dispatch fails once, so
-    // its coordinator can retry it. Unknown liveness is no proof, so that worker reports a rest as before.
+    // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each
+    // mail would only fail the same restart again, so the Dispatch fails once and its Task can start
+    // again. Unknown liveness is no proof, and a worker of this Orca reports a rest as before.
+    const resumedHere = targets.some(
+      ({ dispatch }) => db.getWorkerDispatch(dispatch.id)?.runtime_epoch === restart?.runtimeId
+    )
     const ended =
-      restart && kind === 'restartFailed'
+      restart && kind === 'restartFailed' && !resumedHere
         ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
         : false
     for (const { dispatch, from } of targets) {

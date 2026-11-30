@@ -1,6 +1,6 @@
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
-import type { Bot } from '../../../../shared/bot-types'
+import { isBotAgent, type Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
@@ -84,7 +84,8 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
         `${bot.name} has no open chat ${chatId}. \`orca bot chats --bot ${bot.name}\` lists them.`
       )
     }
-    const agent = readAgentSessionRecordStore()?.getRecord(chat.sessionId)?.provider ?? bot.agent
+    const provider = readAgentSessionRecordStore()?.getRecord(chat.sessionId)?.provider
+    const agent = provider && isBotAgent(provider) ? provider : bot.agent
     const focus = params.focus === true
     await showBotSessionTab(runtime, { ...bot, agent }, chat.sessionId, { activate: focus })
     return { bot: bot.name, chatId, sessionId: chat.sessionId, title: chat.title, focused: focus }

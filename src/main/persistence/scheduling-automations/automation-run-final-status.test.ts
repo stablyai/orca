@@ -29,6 +29,7 @@ function chatRunMidTurn(): AutomationRun {
 
 it('keeps a cancelled run final when its launch or watcher answers late', () => {
   const operations: AutomationRunOperations = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
     state: { automations: [], automationRuns: [chatRunMidTurn()] } as unknown as PersistedState,
     flush: () => {},
     recordManualRun: () => {},

@@ -11,19 +11,47 @@ import {
 } from './chat-worker-provider-death'
 import { RuntimeStructuredAgentHost } from '../../../agent-session/installation/runtime-structured-agent-host'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 
-/** Reads only where the chat's last run ran; never starts or asks an agent. */
+// A relay verdict lists the daemon's relays, so a worker failing over and over asks at most once a minute.
+const RELAY_ASK_INTERVAL_MS = 60_000
+const relayAsks = new Map<string, { at: number; verdict: 'live' | 'unverifiable' | 'exited' }>()
+
+/** Never starts or asks an agent. `exited` only when nothing runs it here (no attached agent, no
+ *  start under way) and its last run either ran in this app or its relay is proven gone. */
 async function chatWorkerRunLiveness(
   sessionId: string
 ): Promise<'live' | 'unverifiable' | 'exited'> {
+  const host = getStructuredAgentSessionHost()
   const record = readStructuredAgentSessionRecord(sessionId)
-  if (!record) {
+  if (!host || !record) {
     return 'unverifiable'
+  }
+  if (host.agentRunning(sessionId)) {
+    return 'live'
+  }
+  const placement = agentSessionRunPlacement(record)?.kind
+  if (placement === 'direct') {
+    return 'exited'
+  }
+  if (placement !== 'relayed') {
+    return 'unverifiable'
+  }
+  const asked = relayAsks.get(sessionId)
+  if (asked && Date.now() - asked.at < RELAY_ASK_INTERVAL_MS) {
+    return asked.verdict
   }
   const { providerRelayRunLiveness } =
     await import('../../../../provider-relay/app-provider-relays')
-  const verdict = await providerRelayRunLiveness(record, { observe: true })
-  return verdict === 'gone' ? 'exited' : verdict === 'kept' ? 'live' : 'unverifiable'
+  const relay = await providerRelayRunLiveness(record, { observe: true })
+  const verdict = relay === 'gone' ? 'exited' : relay === 'kept' ? 'live' : 'unverifiable'
+  relayAsks.delete(sessionId)
+  relayAsks.set(sessionId, { at: Date.now(), verdict })
+  if (relayAsks.size > 256) {
+    relayAsks.delete(relayAsks.keys().next().value ?? '')
+  }
+  return verdict
 }
 
 export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost {
