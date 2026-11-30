@@ -2533,11 +2533,9 @@
       "images_other": "{{count}} images",
       "sendAgainHint": "Send this message again",
       "steerHint": "Submit without interrupting the model",
-      "sendHint": "Send this message",
-      "steer": "Steer",
-      "send": "Send",
       "moreActions": "More actions",
-      "you": "You"
+      "you": "You",
+      "sendNow": "Send now"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Commands can't be saved in a queued message.",
@@ -3537,13 +3535,12 @@
       "pausedState": "Paused",
       "queuedState": "Queued",
       "editMessage": "Edit message",
-      "showLess": "Show less",
-      "moreCount_one": "{{count}} more",
-      "moreCount_other": "{{count}} more",
       "deleteMessage": "Delete message",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages",
-      "foldNeedsAttention": "{{more}}, a message needs attention"
+      "foldNeedsAttention": "{{more}}, a message needs attention",
+      "foldedNextFrom": "{{summary}}, next from {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, next: {{message}}"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",

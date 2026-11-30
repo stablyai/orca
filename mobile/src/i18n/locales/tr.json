@@ -554,9 +554,6 @@
     "queuedMessages": {
       "deleteAll": "Tümünü sil",
       "editMessage": "Mesajı düzenle",
-      "showLess": "Daha az göster",
-      "moreCount_one": "{{count}} tane daha",
-      "moreCount_other": "{{count}} tane daha",
       "deleteMessage": "Mesajı sil",
       "queuedCount_one": "Kuyrukta {{count}} mesaj",
       "queuedCount_other": "Kuyrukta {{count}} mesaj",
@@ -564,7 +561,9 @@
       "pausedState": "Duraklatıldı",
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
-      "resumeSending": "Kuyruktaki mesajları göndermeye devam et"
+      "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
+      "foldedNextFrom": "{{summary}}, sıradaki {{sender}} tarafından: {{message}}",
+      "foldedNext": "{{summary}}, sıradaki: {{message}}"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
@@ -3585,11 +3584,9 @@
       "images_other": "{{count}} görsel",
       "moreActions": "Diğer işlemler",
       "you": "Siz",
-      "send": "Gönder",
       "sendAgainHint": "Bu mesajı yeniden gönder",
-      "sendHint": "Bu mesajı gönder",
-      "steer": "Yönlendir",
-      "steerHint": "Modeli kesintiye uğratmadan gönder"
+      "steerHint": "Modeli kesintiye uğratmadan gönder",
+      "sendNow": "Şimdi gönder"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Komutlar sıraya alınmış bir mesaja kaydedilemez.",

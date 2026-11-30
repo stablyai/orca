@@ -560,9 +560,6 @@
     "queuedMessages": {
       "deleteAll": "全部删除",
       "editMessage": "编辑消息",
-      "showLess": "收起",
-      "moreCount_one": "另外 {{count}} 条",
-      "moreCount_other": "另外 {{count}} 条",
       "deleteMessage": "删除消息",
       "queuedCount_one": "{{count}} 条排队消息",
       "queuedCount_other": "{{count}} 条排队消息",
@@ -570,7 +567,9 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息"
+      "resumeSending": "继续发送排队的消息",
+      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
+      "foldedNext": "{{summary}}，下一条：{{message}}"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -3588,11 +3587,9 @@
       "images_other": "{{count}} 张图片",
       "moreActions": "更多操作",
       "you": "你",
-      "send": "发送",
       "sendAgainHint": "再次发送此消息",
-      "sendHint": "发送此消息",
-      "steer": "立即发送",
-      "steerHint": "提交且不中断模型"
+      "steerHint": "提交且不中断模型",
+      "sendNow": "立即发送"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "排队消息中不能保存命令",
