@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { refuse } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   agentSessionLeaseFixture,
@@ -66,8 +67,12 @@ describe('agentLaunchSurfaceFactory structured model seeding', () => {
     }
     const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'sess-1' }))
     const create = vi.fn<StructuredAgentSessionHost['create']>().mockResolvedValue({
-      ok: true,
-      value: { sessionId: 'sess-1', fence: 1 }
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'requestMalformed' },
+        'Test stops at chat creation.'
+      )
     })
     const host = {
       create,
@@ -101,12 +106,14 @@ describe('agentLaunchSurfaceFactory structured model seeding', () => {
         runtime,
         clientCapabilities: [AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY]
       } as unknown as RpcContext)
-      await surfaces.createStructuredSession({
-        worktreeId: 'repo::wt',
-        agent: 'codex',
-        options: { model: 'gpt-6.2-sol' },
-        withoutPrompt: true
-      })
+      await expect(
+        surfaces.createStructuredSession({
+          worktreeId: 'repo::wt',
+          agent: 'codex',
+          options: { model: 'gpt-6.2-sol' },
+          withoutPrompt: true
+        })
+      ).rejects.toThrow('Test stops at chat creation.')
       expect(create).toHaveBeenCalledTimes(1)
       expect(create.mock.lastCall?.[1].options).toEqual({
         model: 'gpt-6.2-sol',
