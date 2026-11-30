@@ -31,7 +31,7 @@ export class TerminalIdentitySource {
   private epoch = 0
 
   readonly handleTouches = new TerminalHandleTouches()
-  constructor(private readonly retire: () => void) {}
+  constructor(private readonly retire: (handles?: readonly string[]) => void) {}
 
   readonly ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord> = this.ptyRecords
   get leaves(): ReadonlyMap<string, RuntimeLeafRecord> {
@@ -53,9 +53,9 @@ export class TerminalIdentitySource {
     return this.epoch
   }
 
-  private changed(): void {
+  private changed(handles?: readonly string[]): void {
     try {
-      this.retire()
+      this.retire(handles)
     } catch {
       /* Bookkeeping must not refuse a terminal action. */
     }
@@ -309,7 +309,7 @@ export class TerminalIdentitySource {
     const previous = map.get(key)
     if (previous !== value) {
       map.set(key, value)
-      this.changed()
+      this.changed(previous === undefined ? undefined : [previous, value])
       this.handleTouches.touch(previous)
       this.handleTouches.touch(value)
     }

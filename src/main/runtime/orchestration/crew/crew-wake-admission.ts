@@ -35,7 +35,11 @@ export function admitCrewWake(
       skips.deferIdentity()
       return false
     }
-    return skips.identityMoved()
+    const moved = skips.identityMoved()
+    if (!moved && facets.parties) {
+      skips.parties(facets.parties)
+    }
+    return moved
   }
   if (
     (facets.paneKeys || facets.sessionIds) &&

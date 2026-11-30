@@ -1,4 +1,5 @@
 import { expect, it, onTestFinished } from 'vitest'
+import type { OrchestrationCrewRow } from '../../../../shared/orchestration/orchestration-crew'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
@@ -145,7 +146,7 @@ it('updates the worker target on a repeat approval read after a skipped rebind',
   model.read(coordinator)
 
   const mailbox = `run:${run.id}`
-  const targets: unknown[] = []
+  const targets: OrchestrationCrewRow['openTarget'][] = []
   onTestFinished(
     subscribeWorkerApprovals(
       {
@@ -184,9 +185,12 @@ it('updates the worker target on a repeat approval read after a skipped rebind',
   ask('first')
   await Promise.resolve()
   expect(targets).toEqual([{ kind: 'terminal', handle: worker }])
-  rebind()
-  targets.length = 0
   const before = captures()
+  expect(before).toBe(2)
+  rebind()
+  model.read(coordinator)
+  expect(captures()).toBe(before)
+  targets.length = 0
   ask('second')
   await Promise.resolve()
 
