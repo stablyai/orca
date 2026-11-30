@@ -73,11 +73,13 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       (worktreeId): worktreeId is string => Boolean(worktreeId)
     )
     const worktreeId = candidateWorktreeIds[0] ?? null
-    // A caller names the workspace the pane runs in; a teammate's own is filed under their key.
+    // A caller names the pane's own workspace or the one it runs in; a teammate's own is filed under their key.
     if (
       (candidateWorktreeIds.length > 1 && new Set(candidateWorktreeIds).size > 1) ||
       (expectedWorktreeId &&
-        candidateWorktreeIds.some((id) => physicalWorkspaceOf(id) !== expectedWorktreeId)) ||
+        candidateWorktreeIds.some(
+          (id) => id !== expectedWorktreeId && physicalWorkspaceOf(id) !== expectedWorktreeId
+        )) ||
       (expectedWorktreeId && candidateWorktreeIds.length === 0)
     ) {
       // Why: pane coordinates restored by a paired client must not cross workspace ownership.

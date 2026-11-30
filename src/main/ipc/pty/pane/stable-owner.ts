@@ -1,4 +1,5 @@
-import { paneBindingPartition, persistFreshPaneBinding } from './fresh-pane-binding'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { persistFreshPaneBinding } from './fresh-pane-binding'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
 import { freezePublishedWorkspaceSession } from '../../../persistence/restoring-sessions/published-workspace-session-freeze'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -42,7 +43,7 @@ export function resolvePersistedStablePaneOwner(
   if (!parsed) {
     return null
   }
-  const session = store.getWorkspaceSession(paneBindingPartition(worktreeId, connectionId))
+  const session = store.getWorkspaceSession(paneSessionPartition(worktreeId, connectionId))
   const tab = session.tabsByWorktree?.[worktreeId]?.find(
     (candidate) => candidate.id === parsed.tabId && candidate.worktreeId === worktreeId
   )
@@ -123,7 +124,7 @@ export async function retirePersistedStablePaneOwner(
   }
   return store.runDurableMutation(() => {
     const paneKey = makePaneKey(owner.tabId, owner.leafId)
-    const hostId = paneBindingPartition(worktreeId, connectionId)
+    const hostId = paneSessionPartition(worktreeId, connectionId)
     const current = resolvePersistedStablePaneOwner(store, paneKey, worktreeId, connectionId)
     if (!current) {
       // A renderer removal may still be waiting for its debounced write.
@@ -218,7 +219,7 @@ export async function persistAdmittedStablePaneBinding(args: {
   const persisted = expectedBinding
     ? await args.store.persistPtyBinding(
         binding,
-        paneBindingPartition(binding.worktreeId, args.connectionId)
+        paneSessionPartition(binding.worktreeId, args.connectionId)
       )
     : await persistFreshPaneBinding(args.store, binding, args.connectionId)
   if (persisted === false) {
