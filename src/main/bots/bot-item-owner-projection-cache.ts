@@ -32,7 +32,7 @@ const projectedNoteItemsByList = new WeakMap<
   ProjectedMemoEntry<AgentJournalRenderItem[]>
 >()
 const inFlightNoteItemsProjection = new WeakMap<
-  readonly AgentJournalRenderItem[],
+  AgentJournalRenderItem[],
   InFlightProjectionEntry<AgentJournalRenderItem[]>
 >()
 const projectedNoteItemByRow = new WeakMap<

@@ -187,7 +187,8 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
           clientSupportsSnapshotCatchUp(ctx) && clientReadsCurrentRequests(ctx)
         ),
         botItemOwnerDepsForRuntime(ctx.runtime),
-        params.sessionId
+        params.sessionId,
+        ctx.signal
       )
       return projectReceiptDeviceHistory(
         projectTurnItemHistory(

@@ -191,8 +191,8 @@ export function applyJournalSqlSendAdmission(
       operation.fromPerson
     )
     if (refusal) {
-      let ownerByMessageId = getJournalQueueOwnerBytes(db, target.sessionId, target.epoch)
-      if (ownerByMessageId === undefined) {
+      let ownerScope = getJournalQueueOwnerBytes(db, target.sessionId, target.epoch)
+      if (ownerScope === undefined) {
         const loaded = new Map<string, number>()
         const rows = db
           .prepare(`SELECT message_id,
@@ -206,16 +206,12 @@ export function applyJournalSqlSendAdmission(
             loaded.set(row.message_id, bytes)
           }
         }
-        setJournalQueueOwnerBytes(db, target.sessionId, target.epoch, loaded)
-        ownerByMessageId = loaded
+        ownerScope = setJournalQueueOwnerBytes(db, target.sessionId, target.epoch, loaded)
       }
-      if (ownerByMessageId.size > 0) {
-        const carriedSet = carriedIds.length > 0 ? new Set(carriedIds) : null
-        let ownerBytes = 0
-        for (const [messageId, bytes] of ownerByMessageId) {
-          if (!carriedSet?.has(messageId)) {
-            ownerBytes += bytes
-          }
+      if (ownerScope.totalBytes > 0) {
+        let ownerBytes = ownerScope.totalBytes
+        for (const carriedId of carriedIds) {
+          ownerBytes -= ownerScope.byId.get(carriedId) ?? 0
         }
         if (ownerBytes > 0) {
           refusal = queuedMessagePublishedBytesRefusal(

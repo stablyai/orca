@@ -159,10 +159,23 @@ export async function readCoalescedBatches<TValue>(
     return null
   }
   const localAbort = new AbortController()
-  const onCallerAbort = () => localAbort.abort()
-  options.signal?.addEventListener('abort', onCallerAbort, { once: true })
-  const timer = setTimeout(() => localAbort.abort(), options.timeoutMs)
   const watched: { key: string; entry: SharedKeyLookup<TValue> }[] = []
+  let released = false
+  const releaseWatched = () => {
+    if (released) {
+      return
+    }
+    released = true
+    for (const item of watched) {
+      releaseSharedLookup(state, item.key, item.entry)
+    }
+  }
+  const onCallerAbort = () => {
+    localAbort.abort()
+    releaseWatched()
+  }
+  options.signal?.addEventListener('abort', onCallerAbort, { once: true })
+  const timer = setTimeout(onCallerAbort, options.timeoutMs)
   try {
     const result = new Map<string, TValue>()
     const pending: { key: string; entry: SharedKeyLookup<TValue> }[] = []
@@ -272,8 +285,6 @@ export async function readCoalescedBatches<TValue>(
   } finally {
     clearTimeout(timer)
     options.signal?.removeEventListener('abort', onCallerAbort)
-    for (const item of watched) {
-      releaseSharedLookup(state, item.key, item.entry)
-    }
+    releaseWatched()
   }
 }

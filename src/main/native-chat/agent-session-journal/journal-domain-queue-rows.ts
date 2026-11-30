@@ -66,8 +66,21 @@ function payload(card: QueuedMessageRow): string {
   return JSON.stringify(rest)
 }
 
+export type JournalQueueOwnerBytesScope = {
+  readonly byId: ReadonlyMap<string, number>
+  readonly totalBytes: number
+}
+
+type MutableQueueOwnerBytesScope = {
+  byId: Map<string, number>
+  totalBytes: number
+}
+
 const MAX_TRACKED_QUEUE_OWNER_SCOPES = 2_000
-const queueOwnerBytesByDb = new WeakMap<Database.Database, Map<string, Map<string, number>>>()
+const queueOwnerBytesByDb = new WeakMap<
+  Database.Database,
+  Map<string, MutableQueueOwnerBytesScope>
+>()
 
 function queueOwnerScopeKey(sessionId: string, epoch: string): string {
   return `${sessionId}\0${epoch}`
@@ -93,29 +106,32 @@ function updateCachedQueueOwnerCard(
   target: Target,
   card: QueuedMessageRow
 ): void {
-  const scopeMap = queueOwnerBytesByDb
-    .get(db)
-    ?.get(queueOwnerScopeKey(target.sessionId, target.epoch))
-  if (!scopeMap) {
+  const scope = queueOwnerBytesByDb.get(db)?.get(queueOwnerScopeKey(target.sessionId, target.epoch))
+  if (!scope) {
     return
   }
+  const prevBytes = scope.byId.get(card.messageId) ?? 0
   if (card.state !== 'waiting' && card.state !== 'returned') {
-    scopeMap.delete(card.messageId)
+    if (prevBytes > 0) {
+      scope.byId.delete(card.messageId)
+      scope.totalBytes = Math.max(0, scope.totalBytes - prevBytes)
+    }
     return
   }
   const bytes = cardBodyOwnerBytes(card)
   if (bytes > 0) {
-    scopeMap.set(card.messageId, bytes)
-  } else {
-    scopeMap.delete(card.messageId)
+    scope.byId.set(card.messageId, bytes)
+  } else if (prevBytes > 0) {
+    scope.byId.delete(card.messageId)
   }
+  scope.totalBytes = Math.max(0, scope.totalBytes - prevBytes + bytes)
 }
 
 export function getJournalQueueOwnerBytes(
   db: Database.Database,
   sessionId: string,
   epoch: string
-): ReadonlyMap<string, number> | undefined {
+): JournalQueueOwnerBytesScope | undefined {
   return queueOwnerBytesByDb.get(db)?.get(queueOwnerScopeKey(sessionId, epoch))
 }
 
@@ -124,21 +140,27 @@ export function setJournalQueueOwnerBytes(
   sessionId: string,
   epoch: string,
   ownerByMessageId: Map<string, number>
-): void {
+): JournalQueueOwnerBytesScope {
   let map = queueOwnerBytesByDb.get(db)
   if (!map) {
     map = new Map()
     queueOwnerBytesByDb.set(db, map)
   }
+  let totalBytes = 0
+  for (const bytes of ownerByMessageId.values()) {
+    totalBytes += bytes
+  }
+  const entry: MutableQueueOwnerBytesScope = { byId: ownerByMessageId, totalBytes }
   const key = queueOwnerScopeKey(sessionId, epoch)
   map.delete(key)
-  map.set(key, ownerByMessageId)
+  map.set(key, entry)
   if (map.size > MAX_TRACKED_QUEUE_OWNER_SCOPES) {
     const oldest = map.keys().next().value
     if (oldest !== undefined) {
       map.delete(oldest)
     }
   }
+  return entry
 }
 
 export function invalidateJournalQueueOwnerBytes(

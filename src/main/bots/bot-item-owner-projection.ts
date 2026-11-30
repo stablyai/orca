@@ -127,8 +127,12 @@ export async function resolveLegacyItemMailOwner(
 export async function projectBotItemOwnerHistory(
   result: AgentSessionHistoryResult,
   deps: BotItemOwnerProjectionDeps,
-  sessionId?: string
+  sessionId?: string,
+  signal?: AbortSignal
 ): Promise<AgentSessionHistoryResult> {
+  if (signal?.aborted) {
+    return result
+  }
   const cards = result.page.queuedMessages ?? []
   const legacyCards = cards.some((card) => legacyQueuedMailIds(card.body.from) !== null)
   const legacyNotes = result.page.items.some(isLegacyNoteMissingOwner)
@@ -140,8 +144,11 @@ export async function projectBotItemOwnerHistory(
   }
   const deadline = Date.now() + DISPLAY_OWNER_TOTAL_TIMEOUT_MS
   const preparedCards = legacyCards
-    ? await prepareLegacyCards(cards, deps.getOrchestrationDb(), sessionId)
+    ? await prepareLegacyCards(cards, deps.getOrchestrationDb(), sessionId, signal)
     : null
+  if (signal?.aborted) {
+    return result
+  }
   const uids = new Set<string>(preparedCards?.neededUids ?? [])
   if (legacyNotes) {
     collectLegacyNoteUids(result.page.items, uids)
@@ -149,8 +156,11 @@ export async function projectBotItemOwnerHistory(
   const remainingMs = deadline - Date.now()
   const ownerByUid =
     uids.size > 0 && remainingMs > 0
-      ? await readOwnerByUid(deps.existingStore, [...uids], undefined, remainingMs)
+      ? await readOwnerByUid(deps.existingStore, [...uids], signal, remainingMs)
       : null
+  if (signal?.aborted) {
+    return result
+  }
   const cardBotIds = preparedCards
     ? finalizeCardOwnerBotIds(cards, preparedCards, ownerByUid)
     : new Map<string, string | null>()
