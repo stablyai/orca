@@ -4,10 +4,12 @@ import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation
 import { Button } from '../ui/button'
 import { useAppStore } from '@/store'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { BotWhoCanAskInsetList } from './BotWhoCanAskInsetList'
-import type { BotWhoCanAskService } from './BotWhoCanAskList'
+import type { ConnectorAccessRequest } from '../../../../shared/connector-bot-access-contract'
+import { BotWhoCanAskList, type BotWhoCanAskService } from './BotWhoCanAskList'
 import { useConfirmBotAccess } from './bot-access-confirm'
 
 const HOST = 'runtime:access-example'
@@ -48,7 +50,7 @@ const service: BotWhoCanAskService = {
   notYet: 'Connect Slack',
   accessRequests: null
 }
-function setup(): void {
+function setup(requests: ConnectorAccessRequest[] = []): void {
   setBotHostListing({ hosts: [{ hostId: HOST, state: 'live' }], updateNeeded: [] })
   publishBots([remote], undefined, HOST)
   const status = {
@@ -69,25 +71,24 @@ function setup(): void {
     transport: 'ready',
     status
   })
+  const results: Record<string, unknown> = {
+    'status.get': status,
+    'orcaAccount.status': {
+      state: 'signed-in',
+      displayName: 'Alex Morgan',
+      email: 'alex@example.test',
+      storage: { kind: 'os-keychain' }
+    },
+    'google.status': { client: null, accounts: [], bots: [] },
+    'bots.list': { bots: [{ ...remote, hostId: 'local' }] },
+    'bots.access.list': { ok: true, value: requests },
+    'bots.access.decide': { ok: true }
+  }
   window.api.runtimeEnvironments.call = async ({ method }) => ({
     id: 'access-example',
     ok: true,
     _meta: { runtimeId: 'access-example' },
-    result:
-      method === 'status.get'
-        ? status
-        : method === 'orcaAccount.status'
-          ? {
-              state: 'signed-in',
-              displayName: 'Alex Morgan',
-              email: 'alex@example.test',
-              storage: { kind: 'os-keychain' }
-            }
-          : method === 'google.status'
-            ? { client: null, accounts: [], bots: [] }
-            : method === 'bots.list'
-              ? { bots: [{ ...remote, hostId: 'local' }] }
-              : {}
+    result: results[method] ?? {}
   })
 }
 function OpenConfirm(): React.JSX.Element {
@@ -137,3 +138,49 @@ export const remoteConfirm = defineFixture({
     trigger.click()
   }
 })
+
+const walkthroughService: BotWhoCanAskService = {
+  ...service,
+  stamp: { source: 'slack', workspaceId: 'T1' },
+  search: async () => ({
+    ok: true,
+    value: { members: [{ id: 'U-riley', name: 'Riley Chen' }], complete: true }
+  }),
+  accessRequests: { source: 'slack', workspaceId: 'T1' }
+}
+
+function accessFocusFixture(List: typeof BotWhoCanAskInsetList): ReturnType<typeof defineFixture> {
+  return defineFixture({
+    width: 390,
+    setup: () => {
+      const now = Date.now()
+      const people = [
+        { id: 'U-dana', name: 'Dana Kim', handle: 'dana', detail: '' },
+        { id: 'U-morgan', name: 'Morgan Park', handle: 'morgan', detail: '' }
+      ]
+      setup(
+        people.map((requester) => ({
+          requestId: `focus-walkthrough-${requester.id}`,
+          botId: remote.id,
+          source: 'slack',
+          workspaceId: 'T1',
+          workspaceName: 'Acme',
+          requester,
+          createdAt: now - 60_000,
+          expiresAt: now + 60_000
+        }))
+      )
+    },
+    render: () => (
+      <ConfirmationDialogProvider>
+        <div className="bg-sidebar p-3 text-sidebar-foreground">
+          <List bot={remote} service={walkthroughService} />
+        </div>
+      </ConfirmationDialogProvider>
+    ),
+    interact: refreshAccessRequests
+  })
+}
+
+export const insetAccessFocus = accessFocusFixture(BotWhoCanAskInsetList)
+export const accessFocus = accessFocusFixture(BotWhoCanAskList)
