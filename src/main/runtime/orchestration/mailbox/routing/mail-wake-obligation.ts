@@ -10,8 +10,21 @@ export type MailWakeCustody = {
   attempt?: { ptyId: string; incarnationId: string; launchToken: string; startedAt: number }
 }
 
-/** The slept agent a wake resumes, with main's attempt when one was started. */
-export type SleptMailRecord = SleepingAgentSessionRecord & { mailWake?: MailWakeCustody }
+/** The slept agent a wake resumes, with main's attempt when one was started. `hostLost`: the agent's
+ *  process went with the terminal host (a reboot or daemon crash), not with the user's own sleep. */
+export type SleptMailRecord = SleepingAgentSessionRecord & {
+  mailWake?: MailWakeCustody
+  hostLost?: true
+}
+
+/** A local agent pane's own resume note, which survives the terminal host losing its process. */
+export function isHostLostCandidate(record: SleepingAgentSessionRecord): boolean {
+  return (
+    (record.origin === 'live' || record.origin === 'quit') &&
+    !record.connectionId &&
+    !isWorkspaceSleepRecord(record)
+  )
+}
 
 /** Custody is independent of whether its pane currently owns a shell. */
 export function mailWakeObligation(record: SleptMailRecord | null | undefined) {
@@ -24,7 +37,7 @@ export function mailWakeObligation(record: SleptMailRecord | null | undefined) {
   if (record.mailWake) {
     return 'retained' as const
   }
-  return record.origin === 'worktree-sleep' ? ('automatic' as const) : null
+  return record.origin === 'worktree-sleep' || record.hostLost ? ('automatic' as const) : null
 }
 
 export function confirmsMailWake(

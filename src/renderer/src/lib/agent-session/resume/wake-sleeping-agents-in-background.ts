@@ -250,11 +250,13 @@ async function wakeSleepingPaneInBackground(
     return true
   }
   const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]
+  // An Agent-slept pane, or a local agent whose process went with the terminal host; the pane's
+  // own connect still reattaches instead when its host has the session.
   if (
     !record ||
     record.worktreeId !== worktreeId ||
-    record.origin !== 'worktree-sleep' ||
-    isWorkspaceSleepRecord(record)
+    isWorkspaceSleepRecord(record) ||
+    (record.origin !== 'worktree-sleep' && !!record.connectionId)
   ) {
     return false
   }

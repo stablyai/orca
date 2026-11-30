@@ -35,6 +35,27 @@ type AskFields = {
   next?: string
 }
 
+/** The command that waits on the same question again, never asking it twice. */
+export function askResumeCommand(args: {
+  from: string | undefined
+  dispatchCapability: string | undefined
+  messageId: string
+  timeoutMs: number
+}): string {
+  return renderCommand([
+    resolveOrchestrationCliExecutable(),
+    'orchestration',
+    'ask',
+    // A session's resume is flagless: its injected id names it again.
+    ...(args.from ? ['--from', args.from] : []),
+    ...(args.dispatchCapability ? ['--dispatch-capability', args.dispatchCapability] : []),
+    '--resume',
+    args.messageId,
+    '--timeout-ms',
+    String(args.timeoutMs)
+  ])
+}
+
 export function askView(args: {
   from: string | undefined
   dispatchCapability: string | undefined
@@ -42,20 +63,10 @@ export function askView(args: {
 }): OrchestrationAgentView<AskResult, AskFields> {
   // Report the server's effective budget, which may be clamped below the requested timeout.
   const waitedMs = (value: AskResult): number => value.timeoutMs ?? args.timeoutMs
+  // A wait that timed out or lost its connection left the question pending: resume it.
   const resumeCommand = (value: AskResult): string | undefined =>
-    value.timedOut && value.messageId !== null
-      ? renderCommand([
-          resolveOrchestrationCliExecutable(),
-          'orchestration',
-          'ask',
-          // A session's resume is flagless: its injected id names it again.
-          ...(args.from ? ['--from', args.from] : []),
-          ...(args.dispatchCapability ? ['--dispatch-capability', args.dispatchCapability] : []),
-          '--resume',
-          value.messageId,
-          '--timeout-ms',
-          String(waitedMs(value))
-        ])
+    (value.timedOut || value.connectionLost) && value.messageId !== null
+      ? askResumeCommand({ ...args, messageId: value.messageId, timeoutMs: waitedMs(value) })
       : undefined
   return {
     fields: (value) => {
@@ -99,12 +110,14 @@ export function askView(args: {
             : `ask timeout after ${waitedMs(value)}ms; question identity was not returned, so it cannot be resumed safely.`
         }
       }
-      return value.cancelled
-        ? {
-            code: value.connectionLost ? 'ask_connection_closed' : 'ask_cancelled',
-            message: `ask ${value.connectionLost ? 'connection closed' : 'cancelled'} (question ${value.messageId})`
-          }
-        : undefined
+      if (!value.cancelled) {
+        return undefined
+      }
+      const resume = resumeCommand(value)
+      return {
+        code: value.connectionLost ? 'ask_connection_closed' : 'ask_cancelled',
+        message: `ask ${value.connectionLost ? 'connection closed' : 'cancelled'} (question ${value.messageId})${resume ? `. Resume waiting; do not ask again: ${resume}` : ''}`
+      }
     }
   }
 }
