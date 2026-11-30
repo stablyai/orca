@@ -75,6 +75,8 @@ export type ClaudeJournalTranslator = {
   retryPendingCancellations?: () => StructuredAgentSessionSinkAdmission
   /** Retry a forked command's held optional rows once journal pressure eases. */
   retryForkedCommandRows?: () => void
+  /** Hold forked command transcript reads while a Stop is decided, until the returned release. */
+  holdForkedCommandReads?: () => () => void
   /** Stop every forked command transcript read (Stop), or one task's (its own stop). */
   revokeForkedCommandReads?: (taskId?: string) => void
   /** Streamed blocks awaiting final frames; settlement clears them. */

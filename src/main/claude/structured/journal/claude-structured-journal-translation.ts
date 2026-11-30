@@ -295,6 +295,7 @@ export function createClaudeJournalTranslator(
     retryPendingCancellations: () => prompts.retryPendingCancellations(),
     retryForkedCommandRows: () => forkedReports?.retryHeld(),
     revokeForkedCommandReads: (taskId) => forkedReports?.revoke(taskId),
+    holdForkedCommandReads: () => forkedReports?.hold() ?? (() => {}),
     get pendingStreamedBlocks() {
       return streamedText.pending + streamedThinking.pending
     },

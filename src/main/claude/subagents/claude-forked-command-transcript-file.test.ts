@@ -32,12 +32,10 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 const locate = (taskId = TASK, sessionId = SESSION) =>
-  locateClaudeForkedCommandTranscript({
-    projectsDir: join(root, 'projects'),
-    cwd: cwd(),
-    sessionId,
-    taskId
-  })
+  locateClaudeForkedCommandTranscript(
+    { projectsDir: join(root, 'projects'), cwd: cwd(), sessionId, taskId },
+    { scan: true }
+  )
 
 async function readAll(cursor: ClaudeForkedTranscriptCursor, budget: number): Promise<string[]> {
   const lines: string[] = []
@@ -59,6 +57,18 @@ describe('a forked command transcript on disk', () => {
     expect(await locate('../escape')).toBeNull()
     expect(await locate('a/b')).toBeNull()
     expect(await locate(TASK, 'missing-session')).toBeNull()
+
+    // A long cwd's bucket carries Claude's cut name.
+    const long = join(root, 'x'.repeat(240))
+    const cut = join(root, 'projects', `${encodeClaudeProjectPath(long).slice(0, 200)}-1a2b3c`)
+    mkdirSync(cut)
+    writeFileSync(join(cut, `${SESSION}.jsonl`), '')
+    const projectsDir = join(root, 'projects')
+    const location = { projectsDir, cwd: long, sessionId: SESSION, taskId: TASK }
+    expect(await locateClaudeForkedCommandTranscript(location, { scan: false })).toBeNull()
+    expect(await locateClaudeForkedCommandTranscript(location, { scan: true })).toBe(
+      join(cut, SESSION, 'subagents', `agent-${TASK}.jsonl`)
+    )
   })
 
   it('reads complete lines across chunks, keeps a split character whole, and skips an overlong line', async () => {

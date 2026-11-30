@@ -85,11 +85,14 @@ export async function stopClaudeBackgroundTasks(
   // Continue after individual failures; a timeout aborts to avoid one deadline per task.
   let failure: { error: unknown } | undefined
   for (const taskId of taskIds) {
+    // Ended before any await: a stopped command's transcript adds nothing more.
+    session.translator?.revokeForkedCommandReads?.(taskId)
+  }
+  for (const taskId of taskIds) {
     if (!(await isCurrent())) {
       break
     }
     try {
-      session.translator?.revokeForkedCommandReads?.(taskId)
       await session.connection.stopTask(taskId, { timeoutMs })
       cancelled = true
       acknowledge({ taskId })

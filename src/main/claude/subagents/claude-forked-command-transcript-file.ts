@@ -1,10 +1,14 @@
 // A forked command's own transcript, read incrementally through one pinned descriptor.
 
 import { constants, type Stats } from 'node:fs'
-import { lstat, open, realpath, type FileHandle } from 'node:fs/promises'
+import { lstat, open, opendir, realpath, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { findClaudeSessionFile } from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import { LOCAL_READ_OPEN_FLAGS } from '../../filesystem/local-file-io/local-regular-file-read'
+import {
+  encodeClaudeProjectPaths,
+  isClaudeProjectOwnBucketName
+} from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 
 /** A longer line is skipped whole; it still counts against this bound while it is read. */
 export const CLAUDE_FORKED_TRANSCRIPT_LINE_MAX_BYTES = 1024 * 1024
@@ -14,6 +18,8 @@ const READ_CHUNK_BYTES = 64 * 1024
 /** The bytes before each read are read again and must match, so a rewritten file is refused. */
 const ANCHOR_BYTES = 64
 const OPEN_FLAGS = LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0)
+// Claude Code cuts a longer encoded folder name to `<first 200>-<hash>`.
+const BUCKET_NAME_MAX = 200
 // Session and task ids become path segments.
 const NATIVE_SEGMENT = /^[A-Za-z0-9_-]{1,128}$/
 
@@ -24,27 +30,59 @@ export type ClaudeForkedTranscriptLocation = {
   taskId: string
 }
 
-/** The child file's path beside the parent transcript in the cwd's own bucket, or null. */
+/** The child file's path beside the parent transcript in the cwd's own bucket, or null. `scan`
+ *  also looks for a long cwd's cut bucket name, streaming the projects folder once. */
 export async function locateClaudeForkedCommandTranscript(
   location: ClaudeForkedTranscriptLocation,
-  signal?: AbortSignal
+  options: { scan: boolean; signal?: AbortSignal }
 ): Promise<string | null> {
   if (!NATIVE_SEGMENT.test(location.sessionId) || !NATIVE_SEGMENT.test(location.taskId)) {
     return null
   }
   // Claude names the bucket after the folder as given, or as resolved through a link.
   const resolved = await realpath(location.cwd).catch(() => location.cwd)
+  const cwds = [...new Set([location.cwd, resolved])]
   let parent: string | null = null
-  for (const cwd of new Set([location.cwd, resolved])) {
+  for (const cwd of cwds) {
     parent ??= await findClaudeSessionFile(location.projectsDir, location.sessionId, {
       cwd,
       cwdBucketsOnly: true,
-      ...(signal ? { signal } : {})
+      ...(options.signal ? { signal: options.signal } : {})
     })
+  }
+  if (!parent && options.scan) {
+    for (const bucket of await cutBuckets(location.projectsDir, cwds)) {
+      const candidate = join(location.projectsDir, bucket, `${location.sessionId}.jsonl`)
+      if (!parent && (await lstatOrNull(candidate))?.isFile()) {
+        parent = candidate
+      }
+    }
   }
   return parent
     ? join(dirname(parent), location.sessionId, 'subagents', `agent-${location.taskId}.jsonl`)
     : null
+}
+
+/** Folders named for a cwd too long for its plain bucket name; nothing else is kept. */
+async function cutBuckets(projectsDir: string, cwds: readonly string[]): Promise<string[]> {
+  const encoded = cwds.flatMap(encodeClaudeProjectPaths).filter((e) => e.length > BUCKET_NAME_MAX)
+  if (encoded.length === 0) {
+    return []
+  }
+  const found: string[] = []
+  try {
+    for await (const entry of await opendir(projectsDir)) {
+      if (entry.isDirectory() && encoded.some((e) => isClaudeProjectOwnBucketName(entry.name, e))) {
+        found.push(entry.name)
+        if (found.length >= 4) {
+          break
+        }
+      }
+    }
+  } catch {
+    // A projects folder that can't be listed holds nothing to follow.
+  }
+  return found
 }
 
 async function lstatOrNull(path: string): Promise<Stats | null> {
@@ -135,39 +173,42 @@ export class ClaudeForkedTranscriptCursor {
         return null
       }
       this.seenSize = before.size
-      const lines = this.take(maxLines)
       const start = this.offset + this.buffered.byteLength
-      let grew = false
-      if (lines.length < maxLines && start < before.size) {
-        const end = Math.min(before.size, start + budget)
-        if (end > FILE_MAX_BYTES) {
-          return null
-        }
-        const chunks: Buffer[] = []
-        for (let at = start - this.anchor.byteLength; at < end; ) {
-          const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, end - at))
-          const { bytesRead } = await this.handle.read(chunk, 0, chunk.length, at)
-          if (bytesRead === 0 || this.closed) {
-            break
-          }
-          chunks.push(chunk.subarray(0, bytesRead))
-          at += bytesRead
-        }
-        // Nothing read from a path that now names another file is used.
-        const linked = await lstatOrNull(this.path)
-        if (this.closed || !linked?.isFile() || !sameFile(linked, this.pinned)) {
-          return null
-        }
-        const data = Buffer.concat(chunks)
-        if (!data.subarray(0, this.anchor.byteLength).equals(this.anchor)) {
-          return null
-        }
-        const fresh = data.subarray(this.anchor.byteLength)
-        this.anchor = Buffer.from(data.subarray(Math.max(0, data.byteLength - ANCHOR_BYTES)))
-        grew = fresh.byteLength > 0
-        this.append([fresh])
-        lines.push(...this.take(maxLines - lines.length))
+      // Held lines are used first; new bytes are read only when they run short.
+      const wanted = this.heldLines() < maxLines ? budget : 0
+      const end = Math.min(before.size, start + wanted)
+      if (end > FILE_MAX_BYTES) {
+        return null
       }
+      const chunks: Buffer[] = []
+      for (let at = start - this.anchor.byteLength; at < end; ) {
+        const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, end - at))
+        const { bytesRead } = await this.handle.read(chunk, 0, chunk.length, at)
+        if (bytesRead === 0 || this.closed) {
+          break
+        }
+        chunks.push(chunk.subarray(0, bytesRead))
+        at += bytesRead
+      }
+      // Every read checks, before any held or new line is used, that the path still names the
+      // opened file and the bytes before the read point are unchanged.
+      const linked = await lstatOrNull(this.path)
+      const data = Buffer.concat(chunks)
+      if (
+        this.closed ||
+        !linked?.isFile() ||
+        !sameFile(linked, this.pinned) ||
+        !data.subarray(0, this.anchor.byteLength).equals(this.anchor)
+      ) {
+        return null
+      }
+      const fresh = data.subarray(this.anchor.byteLength)
+      if (fresh.byteLength > 0) {
+        this.anchor = Buffer.from(data.subarray(Math.max(0, data.byteLength - ANCHOR_BYTES)))
+        this.append([fresh])
+      }
+      const lines = this.take(maxLines)
+      const grew = fresh.byteLength > 0
       return {
         lines,
         more:
@@ -186,6 +227,14 @@ export class ClaudeForkedTranscriptCursor {
       this.buffered = Buffer.alloc(0)
       void this.handle.close().catch(() => {})
     }
+  }
+
+  private heldLines(): number {
+    let count = 0
+    for (let at = this.buffered.indexOf(0x0a); at !== -1; at = this.buffered.indexOf(0x0a, at + 1)) {
+      count++
+    }
+    return count
   }
 
   private append(chunks: Buffer[]): void {

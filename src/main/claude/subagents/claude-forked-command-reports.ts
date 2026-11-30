@@ -8,7 +8,6 @@ import type { AgentJournalItemBody } from '../../../shared/agent-session/journal
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION } from '../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { estimateStructuredAgentSessionItemBytes } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { ClaudeTaskInvocations } from '../background-tasks/claude-task-invocations'
@@ -51,8 +50,6 @@ const MAX_FOLLOWED = 4
 /** Rereads that may still find the parent transcript before following gives up. */
 const MAX_LOCATE_MISSES = 40
 const MAX_CALLS = 512
-/** Followed tasks whose delayed frames may still arrive. */
-const MAX_FOLLOWED_TASKS = 256
 
 export type ClaudeForkedCommandRoute = {
   /** The launch's own account projects folder. */
@@ -101,7 +98,7 @@ type Followed = {
   candidate: ClaudeForkedReportCandidate
   pending: Row[] | null
   /** Set by the matching successful notification. */
-  drain: { at: number; lastGrowth: number } | null
+  drain: { at: number; lastGrowth: number; uuid: string | null } | null
   finished: boolean
   cancelTimer?: () => void
 }
@@ -114,8 +111,11 @@ function defaultTimer(run: () => void, ms: number): () => void {
 
 export class ClaudeForkedCommandReports {
   private readonly followed = new Map<string, Followed>()
-  /** Tasks this acquisition followed; their delayed calls must not reopen a settled row. */
-  private readonly followedTasks = new BoundedMap<string, true>({ maxEntries: MAX_FOLLOWED_TASKS })
+  /** Every task this acquisition followed, one id per fork run: its delayed calls must not reopen a
+   *  settled row, and no later start of it is followed again. */
+  private readonly followedTasks = new Set<string>()
+  /** Stops being decided; nothing is read or written meanwhile. */
+  private holds = 0
   /** The one optional batch an acquisition may hold back. */
   private held: Followed | null = null
 
@@ -138,7 +138,9 @@ export class ClaudeForkedCommandReports {
         }
         return
       }
-      this.admit(id, message)
+      if (!this.followedTasks.has(id)) {
+        this.admit(id, message)
+      }
       return
     }
     if (!known) {
@@ -156,6 +158,10 @@ export class ClaudeForkedCommandReports {
     }
     const selection = this.deps.taskInvocations.selection(message, id)
     const runId = claudeText(message.run_id)
+    const uuid = claudeText(message.uuid)
+    if (known.drain !== null && uuid !== null && uuid === known.drain.uuid) {
+      return
+    }
     if (
       message.status !== 'completed' ||
       !selection?.current ||
@@ -166,7 +172,7 @@ export class ClaudeForkedCommandReports {
       return
     }
     const at = this.now()
-    known.drain = { at, lastGrowth: at }
+    known.drain = { at, lastGrowth: at, uuid }
     this.schedule(known, 0)
   }
 
@@ -198,6 +204,18 @@ export class ClaudeForkedCommandReports {
     }
     if (this.followed.get(followed.taskId) === followed) {
       this.followed.delete(followed.taskId)
+    }
+  }
+
+  /** Holds every read and write until the returned release; a revoke meanwhile still ends them. */
+  hold(): () => void {
+    this.holds++
+    let released = false
+    return () => {
+      if (!released) {
+        released = true
+        this.holds--
+      }
     }
   }
 
@@ -261,7 +279,7 @@ export class ClaudeForkedCommandReports {
       finished: false
     }
     this.followed.set(id, followed)
-    this.followedTasks.set(id, true)
+    this.followedTasks.add(id)
     this.schedule(followed, 0)
   }
 
@@ -299,6 +317,10 @@ export class ClaudeForkedCommandReports {
       : now > followed.startedAt + RUNNING_MAX_MS
     if (!this.authorized(followed) || expired) {
       this.revoke(followed)
+      return
+    }
+    if (this.holds > 0) {
+      this.schedule(followed, CLAUDE_FORKED_REREAD_MS)
       return
     }
     if (followed.pending && !this.write(followed)) {
@@ -357,7 +379,11 @@ export class ClaudeForkedCommandReports {
             sessionId: followed.route.providerSessionId,
             taskId: followed.taskId
           },
-          followed.abort.signal
+          // A long cwd's projects listing is streamed on the first and middle tries only.
+          {
+            scan: followed.locateMisses === 0 || followed.locateMisses === MAX_LOCATE_MISSES / 2,
+            signal: followed.abort.signal
+          }
         )
       }
       if (!followed.path) {
@@ -460,7 +486,7 @@ export class ClaudeForkedCommandReports {
       this.revoke(followed)
       return false
     }
-    if (!this.deps.writable()) {
+    if (!this.deps.writable() || this.holds > 0) {
       return false
     }
     const sized = rows.map((row) => ({
