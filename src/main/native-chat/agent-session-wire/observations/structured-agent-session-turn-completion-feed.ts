@@ -210,7 +210,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
           sessionId,
           promptId: raised,
           journalCursor: cursor,
-          raisedAt: this.deps.now()
+          raisedAt: this.deps.now(),
+          ...(state.summary.attentionAsksOnlyQuestions ? { asksOnlyQuestions: true as const } : {})
         }
       },
       'prompt-aware'
@@ -300,7 +301,14 @@ export class StructuredAgentSessionTurnCompletionFeed {
       outcome,
       completedAt: this.deps.now(),
       // Include attention here: remote clients receive status and completion streams unordered.
-      ...(state.summary.status === 'attention' ? { awaitingUser: true as const } : {}),
+      ...(state.summary.status === 'attention'
+        ? {
+            awaitingUser: true as const,
+            ...(state.summary.attentionAsksOnlyQuestions
+              ? { asksOnlyQuestions: true as const }
+              : {})
+          }
+        : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
       ...(state.quiet ? { quiet: true as const } : {})
     }
