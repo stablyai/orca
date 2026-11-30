@@ -14,7 +14,8 @@ import {
 const AGENT_RESTART_READ_MS = 2_000
 // Why: past this the agent never reported back; the notice keeps its buttons for another try.
 const AGENT_RESTART_SETTLE_MS = 60_000
-const AGENT_RESTART_REQUEST_TIMEOUT_MS = 20_000
+// Longer than the host's own waits: 15 s on its window, then its in-place restart.
+const AGENT_RESTART_REQUEST_TIMEOUT_MS = 30_000
 
 export type MobileNativeChatAgentRestartPhase =
   | { kind: 'idle' }
