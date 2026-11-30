@@ -96,7 +96,15 @@ function AgentLetterIcon({ letter, size = 16 }: { letter: string; size?: number 
   )
 }
 
-const DRAWN_AGENT_ICONS = new Set(['claude', 'claude-agent-teams', 'codex', 'pi', 'omp', 'aider'])
+const DRAWN_AGENT_ICONS = new Set([
+  'claude',
+  'claude-agent-teams',
+  'codex',
+  'pi',
+  'omp',
+  'aider',
+  'minimax'
+])
 
 /** False where MobileAgentIcon would only draw the agent's initial. */
 export function hasMobileAgentIcon(agentId: string): boolean {
