@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import {
   RestoredMailRedrive,
   type RestoredChatAgent
@@ -85,18 +86,23 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
-  /** Offers restored mail a few mailboxes at a time; see `restoredChatAgent` for which chats get it. */
-  private readonly restoredMailRedrive = new RestoredMailRedrive({
-    agent: (handle) => this.restoredChatAgent(handle),
-    deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle),
-    stopped: () => this.orchestrationDbClosedForQuit || !this._orchestrationDb
+  /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
+  private readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
+    hasDb: () => this._orchestrationDb !== null,
+    closedForQuit: () => this.orchestrationDbClosedForQuit,
+    resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
+    deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
   })
+
+  stopRestoredMailRedrive(): void {
+    this.restoredMailRedrive.stop()
+  }
 
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
    *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
   redriveRestoredStructuredMail(): void {
     const db = this._orchestrationDb
-    if (!db || this.orchestrationDbClosedForQuit) {
+    if (!db || this.orchestrationDbClosedForQuit || isHostShuttingDown()) {
       return
     }
     try {
@@ -119,28 +125,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     }
   }
 
-  /** A delivery can start an agent and recovery must start none: a chat gets restored mail only once its
-   *  agent is proven running (attached here, or its lease reconciled as live), and admission refuses it
-   *  again if the agent is gone by then. A chat that never proves so gets its mail on its next start. */
-  private restoredChatAgent(handle: string): RestoredChatAgent {
-    const host = getStructuredAgentSessionHost()
-    const sessionId = this.resolveStructuredMailboxTarget(handle)?.sessionId
-    if (!host || sessionId === undefined) {
-      return 'none'
-    }
-    if (host.agentRunning(sessionId)) {
-      return 'running'
-    }
-    const lease = host.deps.store.getRecord(sessionId)?.lease
-    if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
-      return 'none'
-    }
-    // A saved process identity proves nothing until reconciliation has checked it.
-    return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
-      ? 'unknown'
-      : 'running'
-  }
-
   /** Desktop only: only the desktop quit converts the file. */
   allowOrchestrationDbConversion(): void {
     this.orchestrationDbConversionAllowed = true
@@ -151,6 +135,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
+    this.restoredMailRedrive.stop()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }
@@ -247,6 +232,47 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.mailPointerRepointScheduler.schedule(handBack.mailbox)
     }
   }
+}
+
+/** A delivery can start an agent and recovery must start none: a chat gets restored mail only once its
+ *  agent is proven running (attached here, or its lease reconciled as live), and admission refuses it
+ *  again if the agent is gone by then. Host presence and shutdown are checked before target resolution. */
+export function createRuntimeRestoredMailRedrive(deps: {
+  hasDb: () => boolean
+  closedForQuit: () => boolean
+  resolveTarget: (handle: string) => { sessionId: string } | null
+  deliver: (handle: string) => void | Promise<void>
+  now?: () => number
+}): RestoredMailRedrive {
+  return new RestoredMailRedrive({
+    agent: (handle): RestoredChatAgent => {
+      if (isHostShuttingDown()) {
+        return 'none'
+      }
+      const host = getStructuredAgentSessionHost()
+      if (!host) {
+        return 'none'
+      }
+      const sessionId = deps.resolveTarget(handle)?.sessionId
+      if (sessionId === undefined) {
+        return 'none'
+      }
+      if (host.agentRunning(sessionId)) {
+        return 'running'
+      }
+      const lease = host.deps.store.getRecord(sessionId)?.lease
+      if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
+        return 'none'
+      }
+      // A saved process identity proves nothing until reconciliation has checked it.
+      return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
+        ? 'unknown'
+        : 'running'
+    },
+    deliver: deps.deliver,
+    stopped: () => deps.closedForQuit() || !deps.hasDb() || isHostShuttingDown(),
+    now: deps.now
+  })
 }
 
 /** Whether a released chat worker's reference read would find its chat on this host. */

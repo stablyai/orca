@@ -12,6 +12,8 @@ import {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.doUnmock('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
+  vi.resetModules()
 })
 
 function recover(mailboxes: number, agent: (handle: string, asked: number) => RestoredChatAgent) {
@@ -151,4 +153,67 @@ it('withdraws queued recovery work on shutdown even while in-flight deliveries l
   expect(redrive.active).toBe(0)
   expect(redrive.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('stops production recovery on host shutdown with zero target resolutions or rearms, at 100 and 1,000 mailboxes', async () => {
+  vi.useFakeTimers()
+  const registryPath =
+    '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+  for (const mailboxes of [100, 1_000]) {
+    vi.resetModules()
+    let hostInstalled = true
+    vi.doMock(registryPath, () => ({
+      getStructuredAgentSessionHost: () =>
+        hostInstalled
+          ? {
+              agentRunning: () => true,
+              deps: { store: { getRecord: () => undefined } }
+            }
+          : null
+    }))
+    const { markHostShuttingDown } = await import('../../../../startup/quit/host-shutdown-state')
+    const { createRuntimeRestoredMailRedrive } =
+      await import('../../db/runtime-orchestration-database-access')
+
+    let resolutions = 0
+    const delivered: string[] = []
+    const held: (() => void)[] = []
+    const redrive = createRuntimeRestoredMailRedrive({
+      hasDb: () => true,
+      closedForQuit: () => false,
+      resolveTarget: (handle) => {
+        resolutions++
+        return { sessionId: handle }
+      },
+      deliver: (handle) => {
+        delivered.push(handle)
+        return new Promise<void>((resolve) => {
+          held.push(resolve)
+        })
+      },
+      now: () => Date.now()
+    })
+
+    redrive.start(Array.from({ length: mailboxes }, (_, index) => `dispatch:${index}`))
+    await vi.advanceTimersToNextTimerAsync()
+    expect(delivered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
+    expect(resolutions).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
+
+    // Production host shutdown commits and removes the structured chat host.
+    markHostShuttingDown()
+    hostInstalled = false
+    for (const release of held.splice(0)) {
+      release()
+    }
+    await vi.advanceTimersByTimeAsync(120_000)
+    // Late admission after shutdown is also refused without resolving any target.
+    redrive.start(['dispatch:late'])
+    await vi.advanceTimersByTimeAsync(120_000)
+
+    expect(delivered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
+    expect(resolutions).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
+    expect(redrive.active).toBe(0)
+    expect(redrive.pending).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  }
 })
