@@ -285,6 +285,7 @@ CREATE TABLE IF NOT EXISTS relay_edge_host_regions (
   recorded_at BIGINT NOT NULL,
   PRIMARY KEY (user_id, relay_host_id)
 );
+-- schema-deferrable: built out of band in production, written on every edge move elsewhere
 -- The displaced check (edge-relay.ts) reads by host id alone. Built out of band with CREATE INDEX
 -- CONCURRENTLY in production (2026-11-30: its full scans were two thirds of the database's query
 -- time once the edge held most hosts). The pre-check skips it there and builds it elsewhere.
