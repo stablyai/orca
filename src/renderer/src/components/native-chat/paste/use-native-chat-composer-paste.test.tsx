@@ -188,6 +188,21 @@ it('keeps the pasted image when the clipboard changes during the attachment hand
   expect(savedImageBytes).toEqual(Array.from(originalBytes))
 })
 
+it('reads the clipboard when the paste event image is empty', async () => {
+  const composer = mountComposer('agent-session:empty-event-image', { kind: 'local' })
+  const saveClipboardImageAsTempFile = vi.fn(async () => '/tmp/paste.png')
+  vi.stubGlobal('api', { ui: { saveClipboardImageAsTempFile } })
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File([], 'image.png', { type: 'image/png' }))
+  await act(async () => {
+    composer.result.current.handlePaste(
+      new ClipboardEvent('paste', { clipboardData, cancelable: true })
+    )
+  })
+
+  expect(saveClipboardImageAsTempFile).toHaveBeenCalledWith({ forNativeChatDraft: true })
+})
+
 it('keeps a saved paste through a disabled composer and its first session handoff', async () => {
   const source = 'pending-worktree-creation:paste-test'
   const destination = 'agent-session:paste-test'

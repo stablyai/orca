@@ -24,8 +24,8 @@ function decodeClipboardImageBuffer(buffer: Buffer): NativeImage {
   return image
 }
 
-/** A paste event's image arrives as untrusted IPC data; only bounded PNG/JPEG reaches the decoder. */
-export async function capturedClipboardImagePng(bytes: unknown): Promise<Buffer | null> {
+/** A paste event's PNG arrives as untrusted IPC data; only a bounded PNG reaches the decoder. */
+export function capturedClipboardImagePng(bytes: unknown): Buffer | null {
   if (bytes === undefined) {
     return null
   }
@@ -34,17 +34,15 @@ export async function capturedClipboardImagePng(bytes: unknown): Promise<Buffer 
   }
   assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const mimeType = detectImageFileSignature(buffer)?.mimeType
-  // nativeImage decodes only PNG and JPEG; unreadable dimensions could not be bounded before decoding.
+  // Unreadable dimensions could not be bounded before decoding.
   const decodable =
-    (mimeType === 'image/png' || mimeType === 'image/jpeg') &&
+    detectImageFileSignature(buffer)?.mimeType === 'image/png' &&
     readRasterImageDimensions(buffer) !== null
-  const image = decodable ? decodeClipboardImageBuffer(buffer) : null
-  if (!image || image.isEmpty()) {
+  if (!decodable || decodeClipboardImageBuffer(buffer).isEmpty()) {
     throw new Error('Clipboard image could not be decoded')
   }
   // A decoded PNG within both caps is already publishable; re-encoding costs an image-sized pass on main.
-  return mimeType === 'image/png' ? buffer : encodeClipboardNativeImagePng(image)
+  return buffer
 }
 
 export async function readClipboardNativeImage(

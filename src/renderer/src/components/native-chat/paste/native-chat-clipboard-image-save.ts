@@ -4,7 +4,7 @@ import { setNativeChatPasteFailure } from '../composer/controls/native-chat-comp
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
-import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../../shared/clipboard/clipboard-image'
 
 type ClipboardImageOwner =
   | Extract<NativeChatAttachmentOwner, { kind: 'local' | 'runtime-session' }>
@@ -61,11 +61,15 @@ async function clipboardEventImageArgs(eventImage: Blob | undefined) {
   if (isWebClientLocation()) {
     return { eventImage }
   }
-  // Electron IPC cannot clone a Blob, and main decodes only PNG and JPEG; other types re-read the clipboard.
-  if (eventImage.type !== 'image/png' && eventImage.type !== 'image/jpeg') {
+  // Electron IPC cannot clone a Blob. Chromium hands paste events a PNG, empty when its conversion
+  // failed; anything else re-reads the clipboard, which can still shrink an oversized picture.
+  if (
+    eventImage.type !== 'image/png' ||
+    eventImage.size === 0 ||
+    eventImage.size > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
+  ) {
     return {}
   }
-  assertClipboardImageByteLengthWithinLimit(eventImage.size)
   return { eventImageBytes: new Uint8Array(await eventImage.arrayBuffer()) }
 }
 
