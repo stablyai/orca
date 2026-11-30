@@ -116,22 +116,23 @@ describe('notification reply chat operation id and Android settlement', () => {
         return { ok: true, result: { page: { fence: 3 } } }
       }
       if (method === 'agentSession.send') {
-        const envelope = params.envelope
-        if (
-          !envelope ||
-          typeof envelope !== 'object' ||
-          !('clientOperationId' in envelope) ||
-          typeof envelope.clientOperationId !== 'string'
-        ) {
+        const rawEnvelope = params.envelope
+        const rawOperationId =
+          rawEnvelope !== null &&
+          typeof rawEnvelope === 'object' &&
+          'clientOperationId' in rawEnvelope
+            ? rawEnvelope.clientOperationId
+            : undefined
+        if (typeof rawOperationId !== 'string') {
           throw new Error('Expected a structured chat operation id')
         }
-        sentEnvelopes.push(envelope)
+        sentEnvelopes.push({ clientOperationId: rawOperationId })
         return {
           ok: true,
           result: {
             ok: true,
             value: {
-              clientMessageId: envelope.clientOperationId,
+              clientMessageId: rawOperationId,
               submission: { dispatchState: 'accepted' }
             }
           }
