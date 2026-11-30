@@ -39,10 +39,15 @@ function textOverflow(element: HTMLElement): number {
 }
 
 /** The width a part hidden until hover or focus takes once it shows: its content, and the gap it
- *  pulls back with a negative margin meanwhile. */
+ *  pulls back with a negative margin meanwhile, which opens only beside a count or the time's slot. */
 function hiddenWidth(part: HTMLElement | null): number {
   const cut = part ? textOverflow(part) : 0
-  return part && cut > 0.01 ? cut - (Number.parseFloat(getComputedStyle(part).marginLeft) || 0) : 0
+  if (!part || cut <= 0.01) {
+    return 0
+  }
+  return part.previousElementSibling || part.nextElementSibling
+    ? cut - (Number.parseFloat(getComputedStyle(part).marginLeft) || 0)
+    : cut
 }
 
 /** Whether the first line is cut now, or would be once the actions show on hover or focus: the line
@@ -64,10 +69,14 @@ function previewCutShort(
   if (hidden <= 0.01 || line.top >= endBox.bottom - 0.5) {
     return false
   }
-  const gap = Number.parseFloat(getComputedStyle(end.parentElement ?? end).columnGap) || 0
-  // The chevron follows the words, so the free room is between it and the end; any room the line's
-  // own box holds past its words counts too.
-  return hidden > -overflow + endBox.left - chevron.getBoundingClientRect().right - gap + 0.01
+  const rowStyle = getComputedStyle(end.parentElement ?? end)
+  const gap = Number.parseFloat(rowStyle.columnGap) || 0
+  // The chevron follows the words, so the free room is between it and the end, on whichever side
+  // the row reads toward; any room the line's own box holds past its words counts too.
+  const chevronBox = chevron.getBoundingClientRect()
+  const room =
+    rowStyle.direction === 'rtl' ? chevronBox.left - endBox.right : endBox.left - chevronBox.right
+  return hidden > -overflow + room - gap + 0.01
 }
 
 /**
@@ -277,7 +286,7 @@ export function NativeChatAgentMessageRow({
             ref={chevronRef}
             className={cn(
               'flex min-h-lh shrink-0 items-center @max-[400px]/agent-row:order-1',
-              !action && !countLabel && '@max-[400px]/agent-row:ml-auto'
+              !action && !countLabel && '@max-[400px]/agent-row:ms-auto'
             )}
           >
             <ChevronRight
@@ -295,7 +304,7 @@ export function NativeChatAgentMessageRow({
         <span
           ref={endRef}
           className={cn(
-            'ml-auto flex min-h-lh shrink-0 items-center gap-1.5 empty:hidden',
+            'ms-auto flex min-h-lh shrink-0 items-center gap-1.5 empty:hidden',
             !action && !countLabel && '@max-[400px]/agent-row:hidden'
           )}
         >
