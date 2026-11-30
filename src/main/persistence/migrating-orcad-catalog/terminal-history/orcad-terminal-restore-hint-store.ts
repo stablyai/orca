@@ -203,7 +203,7 @@ function emptyDocument(): TerminalRestoreHintStoreDocument {
   return { version: STORE_VERSION, hints: [], installedMigrationKeys: [] }
 }
 
-/** A newer build's file is never replaced; a damaged one only loses old cwd restoration. */
+/** A newer build's file is never replaced; a damaged one throws until it can be read again. */
 function readStoreDocument(path: string): TerminalRestoreHintStoreDocument | 'newer-build' {
   let text: string
   try {
@@ -236,7 +236,7 @@ function readStoreDocument(path: string): TerminalRestoreHintStoreDocument | 'ne
   return unreadableStore()
 }
 
-function unreadableStore(): TerminalRestoreHintStoreDocument {
-  console.warn('[orcad-migration] ignoring an unreadable terminal restore hint store')
-  return emptyDocument()
+function unreadableStore(): never {
+  console.warn('[orcad-migration] refusing to replace an unreadable terminal restore hint store')
+  throw new Error('terminal restore hint store is unreadable')
 }

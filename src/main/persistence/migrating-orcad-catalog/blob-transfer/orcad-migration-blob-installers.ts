@@ -166,7 +166,15 @@ function installTerminalRestoreHints(install: OrcadMigrationBlobInstall): void {
     return
   }
   const migrationKey = orcadMigrationStagingKey(install.migration)
-  if (!install.terminalRestoreHints.hasInstalledMigration(migrationKey)) {
+  let alreadyInstalled: boolean
+  try {
+    alreadyInstalled = install.terminalRestoreHints.hasInstalledMigration(migrationKey)
+  } catch (error) {
+    // The store guards its own file; keep the staged blob so a retry can merge it.
+    console.warn('[orcad-migration] terminal restore hint store unreadable; retrying later:', error)
+    return
+  }
+  if (!alreadyInstalled) {
     try {
       const document = parseOrcadMigrationTerminalRestoreHintsText(decodeUtf8(bytes))
       install.terminalRestoreHints.install(

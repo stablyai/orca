@@ -60,6 +60,28 @@ describe('orcad terminal restore hint store', () => {
     expect(reloaded.hasInstalledMigration(migration('a').migrationKey)).toBe(true)
   })
 
+  it.each(['{"version":2,"hints":[', '{"version":2,"hints":"no","installedMigrationKeys":[]}'])(
+    'never replaces an unreadable store, and the same instance recovers after repair (%s)',
+    (damaged) => {
+      new OrcadTerminalRestoreHintStore(root).install(migration('a'), [hint(paneA)], 1000)
+      const keep = readFileSync(storePath, 'utf8')
+      writeFileSync(storePath, damaged)
+
+      const store = new OrcadTerminalRestoreHintStore(root)
+      expect(store.peek(paneA, worktreeId, 2000)).toBeNull()
+      expect(() => store.consume(paneA, 2000)).not.toThrow()
+      expect(() => store.install(migration('b'), [hint(paneB)], 2000)).toThrow(/unreadable/)
+      expect(readFileSync(storePath, 'utf8')).toBe(damaged)
+
+      writeFileSync(storePath, keep)
+      store.install(migration('b'), [hint(paneB)], 2000)
+      const reloaded = new OrcadTerminalRestoreHintStore(root)
+      expect(reloaded.peek(paneA, worktreeId, 2001)).toBe('/home/user/project')
+      expect(reloaded.peek(paneB, worktreeId, 2001)).toBe('/home/user/project')
+      expect(reloaded.hasInstalledMigration(migration('a').migrationKey)).toBe(true)
+    }
+  )
+
   it('never replaces a store written by a newer build', () => {
     mkdirSync(dirname(storePath), { recursive: true })
     const text = '{"version":3,"hints":[]}'
