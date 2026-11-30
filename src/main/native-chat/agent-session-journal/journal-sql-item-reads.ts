@@ -9,7 +9,11 @@ import {
   type JournalHistoryPrompt
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
-import { itemsByKindHeadersSql, readItemsByKindPage } from './journal-items-by-kind-page'
+import {
+  itemsByKindHeaderArgs,
+  itemsByKindHeadersSql,
+  readItemsByKindPage
+} from './journal-items-by-kind-page'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -46,6 +50,7 @@ export type JournalSqlItemRead =
       kind: 'items-by-kind'
       kinds: readonly AgentJournalItemBody['kind'][]
       running?: boolean
+      agentId?: string
       afterOrdinal: number
       limit: number
     }
@@ -184,8 +189,10 @@ export function readJournalDomainItems(
       const headers = kinds
         .flatMap((kind) =>
           db
-            .prepare(itemsByKindHeadersSql(operation.running === true))
-            .all(...prefix, kind, operation.afterOrdinal, operation.limit + 1)
+            .prepare(
+              itemsByKindHeadersSql(operation.running === true, operation.agentId !== undefined)
+            )
+            .all(...itemsByKindHeaderArgs(prefix, kind, operation))
         )
         .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
       const chosen = headers.slice(0, operation.limit)

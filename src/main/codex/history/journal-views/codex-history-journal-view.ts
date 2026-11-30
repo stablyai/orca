@@ -89,7 +89,11 @@ export async function readCodexHistoryJournalView(
         ]
       }),
       journal.reads.visitItems(
-        { kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'] },
+        {
+          kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
+          // A helper's view reads only its rows, so its rebuild never walks the chat's journal.
+          ...(helper ? { agentId: threadId } : {})
+        },
         (itemId, _sequence, body, attribution, item) => {
           const identity = parseAgentJournalItemKey(itemId)
           if (identity?.provider === 'orca' && body.kind === 'message') {

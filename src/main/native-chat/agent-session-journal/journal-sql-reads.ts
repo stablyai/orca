@@ -290,6 +290,7 @@ export function journalSqlReads(
           kind: 'items-by-kind',
           kinds: filter.kinds,
           ...(filter.running ? { running: true } : {}),
+          ...(filter.agentId !== undefined ? { agentId: filter.agentId } : {}),
           afterOrdinal,
           limit: VISIT_PAGE
         })

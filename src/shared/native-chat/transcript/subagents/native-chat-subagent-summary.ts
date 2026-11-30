@@ -131,10 +131,7 @@ function subagentClockStart(
     if (typeof agent.startedAt !== 'number') {
       continue
     }
-    // Earlier runs count as if worked just before this one, so a woken child reads its whole work.
-    const earlier = agent.earlierRunsMs
-    const start =
-      agent.startedAt - (typeof earlier === 'number' && Number.isFinite(earlier) ? earlier : 0)
+    const start = subagentWorkStartedAt(agent) ?? agent.startedAt
     if (normalizeSubagentState(agent.state) === 'working') {
       liveFrom = liveFrom === null ? start : Math.min(liveFrom, start)
     } else if (typeof agent.settledAt === 'number') {
@@ -197,4 +194,16 @@ const SUBAGENT_GROUP_FALLBACK_PATTERN =
 
 export function isSubagentGroupFallbackText(text: string): boolean {
   return SUBAGENT_GROUP_FALLBACK_PATTERN.test(text)
+}
+
+/** Where a subagent's clock starts: its earlier runs count as worked just before its latest one,
+ *  so a child a follow-up woke reads all its work, as its tokens do. Null when its start is unknown. */
+export function subagentWorkStartedAt(
+  agent: Pick<NativeChatSubagentEntry, 'startedAt' | 'earlierRunsMs'>
+): number | null {
+  if (typeof agent.startedAt !== 'number') {
+    return null
+  }
+  const earlier = agent.earlierRunsMs
+  return agent.startedAt - (typeof earlier === 'number' && Number.isFinite(earlier) ? earlier : 0)
 }

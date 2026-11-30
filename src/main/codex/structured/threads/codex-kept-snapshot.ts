@@ -302,9 +302,12 @@ export async function openKeptCodexState(input: {
     reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody' | 'visitItems'>
   } | null
   timeoutMs: number
+  /** Helpers are rebuilt from history next: their commands' output is seeded from those rows. */
+  helpersLater?: boolean
   onError: (threadId: string, error: unknown) => void
 }): Promise<KeptCodexSnapshot> {
   const { connection, translator, journal } = input
+  const seedsNow = (threadId?: string) => !input.helpersLater || threadId === input.threadId
   const saved =
     connection.relay?.rebuilt === true
       ? await savedRunningCodexRows(journal?.reads, input.threadId).catch(() => null)
@@ -327,13 +330,14 @@ export async function openKeptCodexState(input: {
       })
     )
   })
-  await seedKeptCodexCommandOutput(translator, journal, snapshot.turns)
+  const own = snapshot.turns.filter(({ threadId }) => seedsNow(threadId))
+  await seedKeptCodexCommandOutput(translator, journal, own)
   const open = saved ? openSavedCodexCommands(snapshot.turns, saved.commands) : undefined
   await seedCarriedKeptCodexCommands(
     translator,
     journal,
     snapshot.turns,
-    connection.relay?.openWork()?.command ?? open
+    (connection.relay?.openWork()?.command ?? open)?.filter(([threadId]) => seedsNow(threadId))
   )
   return open ? { ...snapshot, open } : snapshot
 }

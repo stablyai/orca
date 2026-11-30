@@ -29,7 +29,7 @@ const LOADED_SOURCE_CONCURRENCY = 8
 /** The loaded threads' metadata phase: past it no read starts. */
 const LOADED_SOURCE_BUDGET_MS = 5_000
 /** Helper catch-ups start only within this of the first; later ones are still claimed. */
-const REBUILD_BUDGET_MS = 30_000
+const REBUILD_BUDGET_MS = 15_000
 
 type Connection = Pick<CodexAppServerConnection, 'request' | 'relay'>
 
@@ -147,13 +147,15 @@ export async function rebuildKeptCodexHelpers(input: {
         }
       : AGENT_JOURNAL_THREAD_SCOPE
   }
+  /** A guessed helper goes after any guessed parent of its own, so its rows name that parent. */
+  const nextGuess = (): string | undefined => {
+    const pending = new Set(guessed)
+    const at = guessed.findIndex((child) => !pending.has(parentOf.get(child) ?? ''))
+    return guessed.splice(Math.max(0, at), 1)[0]
+  }
   // Breadth-first: a spawn found in a helper's history queues its child behind its parent.
   const drain = async () => {
-    for (
-      let next = named.shift() ?? guessed.shift();
-      next;
-      next = named.shift() ?? guessed.shift()
-    ) {
+    for (let next = named.shift() ?? nextGuess(); next; next = named.shift() ?? nextGuess()) {
       await rebuild(next)
     }
   }
@@ -170,7 +172,11 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   await drain()
   // Loaded threads nothing named: one whose metadata names a parent in the tree is its helper.
-  const sources = await loadedSources(input.connection, tree, input.onError)
+  // Only a chat with helpers has any, and only while the cap leaves room for them.
+  const room = tree.size > 1 && tree.size < MAX_SNAPSHOT_THREADS
+  const sources = room
+    ? await loadedSources(input.connection, tree, input.onError)
+    : new Map<string, ChildSource>()
   for (let found = true; found;) {
     found = false
     for (const [threadId, source] of sources) {

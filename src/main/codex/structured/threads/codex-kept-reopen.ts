@@ -8,7 +8,11 @@ import {
   rebuildKeptCodexHelpers,
   type CodexHelperCatchUp
 } from './codex-kept-helper-rebuild'
-import { seedKeptCodexCommandOutput, type KeptCodexSpawn } from './codex-kept-turn-ordinals'
+import {
+  seedCarriedKeptCodexCommands,
+  seedKeptCodexCommandOutput,
+  type KeptCodexSpawn
+} from './codex-kept-turn-ordinals'
 
 /** What the chat's own catch-up saw of its helpers, for their rebuild. */
 export type KeptCodexHelperLeads = {
@@ -38,8 +42,12 @@ export async function reopenKeptCodexState(input: {
   }
   onError: (threadId: string, error: unknown) => void
 }): Promise<KeptCodexSnapshot> {
-  const kept = await openKeptCodexState({ ...input, chatKey: input.sessionId })
   const { helpers } = input
+  const kept = await openKeptCodexState({
+    ...input,
+    chatKey: input.sessionId,
+    helpersLater: helpers !== undefined
+  })
   if (!helpers) {
     return kept
   }
@@ -62,6 +70,32 @@ export async function reopenKeptCodexState(input: {
     timeoutMs: input.timeoutMs,
     onError: input.onError
   })
-  await seedKeptCodexCommandOutput(input.translator, input.journal, turns)
-  return { ...kept, turns: [...kept.turns, ...turns], spawns }
+  // Seeded from the rows the rebuild just repaired, so live output continues what Codex had.
+  const all = [...kept.turns, ...turns]
+  const helperTurns = all.filter(({ threadId }) => threadId !== input.threadId)
+  await seedKeptCodexCommandOutput(input.translator, input.journal, helperTurns)
+  const open = kept.open ? await stillRunning(input.journal, kept.open) : undefined
+  await seedCarriedKeptCodexCommands(
+    input.translator,
+    input.journal,
+    all,
+    open?.filter(([threadId]) => threadId !== input.threadId)
+  )
+  return { ...kept, turns: all, spawns, ...(open ? { open } : {}) }
+}
+
+/** Saved running commands ([threadId, itemId, row]) whose rows the rebuild didn't settle. */
+async function stillRunning(
+  journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> } | null,
+  open: readonly string[][]
+): Promise<string[][]> {
+  const kept: string[][] = []
+  for (const entry of open) {
+    const row = entry[2]
+    const body = row && journal ? await journal.reads.itemBody(row).catch(() => null) : null
+    if (body?.kind !== 'tool-call' || body.state === 'running') {
+      kept.push(entry)
+    }
+  }
+  return kept
 }

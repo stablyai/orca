@@ -43,8 +43,16 @@ export function budgetItemsByKindPage(
 }
 
 /** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
- *  running, walking the unsettled-row index rather than every row of the kind. */
-export function itemsByKindHeadersSql(running: boolean): string {
+ *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
+ *  one subagent's rows (bound before the kind), found through the producer index. */
+export function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
+  if (byAgent) {
+    return `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_producer_attempt
+      WHERE session_id=? AND epoch=? AND hidden=0 AND producer_agent_id IS NOT NULL
+        AND producer_agent_id=? AND kind=? AND ordinal>?
+        ${running ? "AND lifecycle_state='running'" : ''}
+      ORDER BY ordinal LIMIT ?`
+  }
   return running
     ? `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
       WHERE session_id=? AND epoch=? AND hidden=0
@@ -54,6 +62,16 @@ export function itemsByKindHeadersSql(running: boolean): string {
     : `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
       WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
       ORDER BY ordinal LIMIT ?`
+}
+
+/** The headers query's bindings, in `itemsByKindHeadersSql`'s order. */
+export function itemsByKindHeaderArgs(
+  prefix: readonly [sessionId: string, epoch: string],
+  kind: string,
+  page: { agentId?: string; afterOrdinal: number; limit: number }
+): (string | number)[] {
+  const agent = page.agentId !== undefined ? [page.agentId] : []
+  return [...prefix, ...agent, kind, page.afterOrdinal, page.limit + 1]
 }
 
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */

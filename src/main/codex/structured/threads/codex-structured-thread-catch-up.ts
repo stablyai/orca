@@ -157,15 +157,10 @@ export async function catchUpCodexThread(input: {
           break
         }
       }
-      Object.assign(
-        view,
-        await readCodexHistoryJournalView(
-          history,
-          input.threadId,
-          signal,
-          input.helper !== undefined
-        )
-      )
+      // Receipts settled since the first read change it; a helper's view has none to settle.
+      if (!input.helper) {
+        Object.assign(view, await readCodexHistoryJournalView(history, input.threadId, signal))
+      }
       const expectedCursor = view.physicalCursor
       const missing = paginate
         ? await discoverCodexHistory(read, view)
