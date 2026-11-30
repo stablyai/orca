@@ -26,22 +26,24 @@ impl WatchFilter {
             })
             .collect();
 
-        // Mirror `withMacosProtectedWatchExclusions` child-side so statting events under
-        // home-rooted watches never triggers macOS TCC privacy prompts.
+        // Mirror `withMacosProtectedWatchExclusions` child-side: only exclude protected paths
+        // when the watch root is a strict ancestor of them (never when watching inside ~/Library,
+        // such as scratch/floating workspaces under ~/Library/Application Support/orca).
         #[cfg(target_os = "macos")]
         if let Ok(home) = std::env::var("HOME") {
             let home_path = PathBuf::from(home);
             let canonical_home = std::fs::canonicalize(&home_path).unwrap_or(home_path);
             let library = canonical_home.join("Library");
-            if library.starts_with(&canonical_root) || canonical_root.starts_with(&library) {
-                for protected in [
-                    library.clone(),
-                    library.join("Containers"),
-                    library.join("Group Containers"),
-                ] {
-                    if protected != canonical_root && !ignore_paths.contains(&protected) {
-                        ignore_paths.push(protected);
-                    }
+            for protected in [
+                library.clone(),
+                library.join("Containers"),
+                library.join("Group Containers"),
+            ] {
+                if protected.starts_with(&canonical_root)
+                    && protected != canonical_root
+                    && !ignore_paths.contains(&protected)
+                {
+                    ignore_paths.push(protected);
                 }
             }
         }
@@ -100,11 +102,11 @@ impl WatchFilter {
             }
         }
         if !self.ignore_regexes.is_empty() {
-            // `buildNestedDirectoryRegex` sends anchored watch-root-relative regexes.
+            // `buildNestedDirectoryRegex` sends anchored watch-root-relative regexes; never match
+            // against absolute paths or ancestors outside the watch root (e.g. C:\build\repo) get ignored.
             let rel_text = rel.to_string_lossy();
-            let abs_text = path.to_string_lossy();
             for re in &self.ignore_regexes {
-                if re.is_match(&rel_text) || re.is_match(&abs_text) {
+                if re.is_match(&rel_text) {
                     return true;
                 }
             }
@@ -139,6 +141,42 @@ mod tests {
         assert!(!filter.should_emit(Path::new("/repo/.turbo/cache.json")));
         assert!(!filter.should_emit(Path::new("/repo/src/file.tmp")));
         assert!(filter.should_emit(Path::new("/repo/src/main.ts")));
+    }
+
+    #[test]
+    fn anchored_regex_does_not_ignore_root_ancestor_components() {
+        let root = PathBuf::from("/build/repo");
+        let opts = WatcherSubscribeOptions {
+            ignore: vec![],
+            ignore_paths: vec![],
+            ignore_globs: vec![r"^(?:[^/]+/)*(?:build|target)(?:/.*)?$".into()],
+            mode: Some("recursive".into()),
+            include: vec![],
+        };
+        let filter = WatchFilter::new(root, &opts);
+        assert!(filter.should_emit(Path::new("/build/repo/src/main.rs")));
+        assert!(!filter.should_emit(Path::new("/build/repo/target/debug/app")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_tcc_excludes_only_strict_ancestors_not_inside_library() {
+        let Ok(home) = std::env::var("HOME") else {
+            return;
+        };
+        let home_canon = std::fs::canonicalize(&home).unwrap_or_else(|_| PathBuf::from(&home));
+        let opts = WatcherSubscribeOptions {
+            ignore: vec![],
+            ignore_paths: vec![],
+            ignore_globs: vec![],
+            mode: Some("recursive".into()),
+            include: vec![],
+        };
+        let home_filter = WatchFilter::new(home_canon.clone(), &opts);
+        assert!(!home_filter.should_emit(&home_canon.join("Library/Containers/foo")));
+        let scratch = home_canon.join("Library/Application Support/orca/scratch");
+        let scratch_filter = WatchFilter::new(scratch.clone(), &opts);
+        assert!(scratch_filter.should_emit(&scratch.join("index.ts")));
     }
 
     #[test]
