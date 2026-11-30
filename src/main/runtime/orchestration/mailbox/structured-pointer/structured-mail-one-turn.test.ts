@@ -65,6 +65,7 @@ class Chat {
             state: this.queues ? 'waiting' : 'accepted'
           })
         }
+        input.admitted?.()
         if (this.crash === 'after') {
           return new Promise(() => undefined)
         }
@@ -357,17 +358,21 @@ describe('structured mail: one turn per wake', () => {
     }
   )
 
-  it('a crash before the chat admits a card, then an older build, delivers each message once', async () => {
-    chat.crash = 'before'
-    const ids = [send('a', 'question'), send('b'), send('c', 'escalation')]
-    lane(db, chat).deliverForHandle(MAILBOX)
-    await drain()
-    chat.crash = null
-    await olderBuild(db, chat)
-    expect(chat.handed()).toEqual(ids.map((id) => [id]))
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
-  })
+  it.each(['before', 'after'] as const)(
+    'a crash %s the chat admits a card, then an older build, delivers each message once',
+    async (when) => {
+      chat.crash = when
+      const ids = [send('a', 'question'), send('b'), send('c', 'escalation')]
+      lane(db, chat).deliverForHandle(MAILBOX)
+      await drain()
+      chat.crash = null
+      await olderBuild(db, chat)
+      // An older build resends in its own row order; what counts is each message once, and read.
+      expect(chat.handed().flat().toSorted()).toEqual(ids.toSorted())
+      expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
+      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+    }
+  )
 
   it('a check that takes part of a waiting card sends only the rest again, as one card', async () => {
     chat.queues = true

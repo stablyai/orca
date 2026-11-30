@@ -167,6 +167,10 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           ctx.deps.getMessageWaiters(mailboxHandle)
         )
       )
+    },
+    // At once, not after the agent starts: a build that settles each message alone then finds the card.
+    admitted: () => {
+      attempts = joinCard(db, attempts, operationId)
     }
   })
   switch (outcome.kind) {

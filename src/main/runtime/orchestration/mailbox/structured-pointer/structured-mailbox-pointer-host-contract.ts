@@ -37,6 +37,8 @@ export type StructuredMailboxPointerHost = {
     body: AgentJournalMessageItem
     /** Rechecked at admission: the mail may have been taken, or its owner changed, while the send waited. */
     stillOwed: () => boolean
+    /** The chat's journal has it: called as admission returns, before any wait for the agent. */
+    admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>
   observe: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   observeMail?: (attempt: JournalMailAttempt) => Promise<JournalMailObservation>

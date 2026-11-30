@@ -278,7 +278,8 @@ export function createStructuredMailboxPointerHost(
                 throw new StructuredMailObsoleteError()
               }
               owner?.beforeSend(input)
-            }
+            },
+            ...(input.admitted ? { admitted: input.admitted } : {})
           }
         })
       } catch (error) {
