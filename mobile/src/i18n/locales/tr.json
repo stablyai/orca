@@ -2002,6 +2002,7 @@
       "hostOfflineDetail": "Bilgisayarınızın uyanık, Orca'nın çalışır durumda ve oturumunuzun açık olduğunu kontrol edin",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "Eşleştirme geçersiz — bilgisayarınızla yeniden eşleştirin",
+      "relayAccessRefreshDetail": "Relay erişimini yenilemek için {{host}} ile aynı ağda bir kez bağlanın. Relay hâlâ reddederse yeniden eşleştirin",
       "rePairDetail": "Bilgisayarınızla yeniden eşleştirin",
       "reconnecting": "Yeniden bağlanılıyor…",
       "relayAccessRefused": "Relay, {{host}} için erişimi reddetti",
@@ -5480,6 +5481,7 @@
       "repositoryServer": "bu depoyu çalıştıran sunucu"
     },
     "trackerAccount": {
+      "destinationChanged": "Bu hesabı kaydeden bilgisayar değişti. Yeni hedefi onaylamak için kurulumu yeniden açın.",
       "destinationUnconfirmed": "Bu hesabı hangi bilgisayarın kaydedeceği doğrulanamadı. Yeniden bağlan, sonra tekrar dene."
     }
   },
@@ -5557,7 +5559,6 @@
       "automaticName": "Otomatik ad",
       "existing": "Mevcut dal",
       "existingHint": "Yeni commitler bu dala eklenir.",
-      "hostUpdateRequired": "Bir branch'i yeniden kullanmak veya ayrı bir branch oluşturmayı seçmek için çalışma alanının bulunduğu bilgisayardaki Orca'yı güncelleyin.",
       "newHint": "Yeni bir yerel dal oluştur",
       "newName": "Yeni dal adı",
       "title": "Bu çalışma ağacı için dal"

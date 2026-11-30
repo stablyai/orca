@@ -61,6 +61,14 @@ function dropPin(key: string): void {
   }
 }
 
+function dropChatPins(chatKey: string): boolean {
+  const given = pinKeysByChat.get(chatKey)
+  for (const key of given ?? []) {
+    dropPin(key)
+  }
+  return given !== undefined
+}
+
 function pinOn(launch: ProviderRelayFrontLaunch, daemonInstance: string): Pin {
   const key = keyOf(launch)
   const pinned = pins.get(key)
@@ -76,12 +84,26 @@ function pinOn(launch: ProviderRelayFrontLaunch, daemonInstance: string): Pin {
   return pin
 }
 
-/** Set (or, with null, clear) at the launch's tool resolution; grants staged for it stay. */
+/** Whether any launch of the chat was given a daemon start's front (read only). */
+export function providerRelayFrontPinned(chatKey: string): boolean {
+  return pinKeysByChat.has(chatKey)
+}
+
+/**
+ * Set (or, with null, clear) at the launch's tool resolution; grants staged for it stay. A bare
+ * chat key clears every launch of that chat.
+ */
 export function pinProviderRelayFront(
-  launch: ProviderRelayFrontLaunch,
+  launch: ProviderRelayFrontLaunch | string,
   daemonInstance: string | null
 ): void {
-  if (daemonInstance === null) {
+  if (typeof launch === 'string') {
+    if (daemonInstance === null) {
+      dropChatPins(launch)
+    } else {
+      pinOn({ chatKey: launch }, daemonInstance)
+    }
+  } else if (daemonInstance === null) {
     dropPin(keyOf(launch))
   } else {
     pinOn(launch, daemonInstance)
@@ -196,11 +218,7 @@ export function refuseUnrelayedFront<R>(
 
 /** A launch that never relays (a pooled thread) refuses a front any launch of the chat was given. */
 export function refuseFrontOutsideRelay(chatKey: string): void {
-  const given = pinKeysByChat.get(chatKey)
-  if (given) {
-    for (const key of given) {
-      dropPin(key)
-    }
+  if (dropChatPins(chatKey)) {
     frontRefused.set(chatKey, true)
     throw new ProviderRelayFrontMovedError(chatKey, FRONT_UNUSED_DETAIL)
   }
