@@ -21,6 +21,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { ComposerUsageSheetHost } from '../composer-usage/ComposerUsageSheetHost'
 import {
   ComposerUsageClientContext,
   ComposerUsageTabAgentContext
@@ -112,20 +113,22 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <ComposerUsageClientContext.Provider value={connState === 'connected' ? client : null}>
             <ComposerUsageTabAgentContext.Provider value={tabAgent}>
-              <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-                <MobileSessionActiveContent
-                  controller={controller}
-                  onTerminalHeightChange={setTerminalHeight}
-                />
-              </MobileSessionDockOverlapContext.Provider>
-              {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-              <View style={sideStripMargin(strip.main)}>
-                <MobileSessionCommandDock
-                  controller={controller}
-                  terminalHeight={terminalHeight}
-                  onOverlapChange={setDockOverlap}
-                />
-              </View>
+              <ComposerUsageSheetHost>
+                <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
+                  <MobileSessionActiveContent
+                    controller={controller}
+                    onTerminalHeightChange={setTerminalHeight}
+                  />
+                </MobileSessionDockOverlapContext.Provider>
+                {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
+                <View style={sideStripMargin(strip.main)}>
+                  <MobileSessionCommandDock
+                    controller={controller}
+                    terminalHeight={terminalHeight}
+                    onOverlapChange={setDockOverlap}
+                  />
+                </View>
+              </ComposerUsageSheetHost>
             </ComposerUsageTabAgentContext.Provider>
           </ComposerUsageClientContext.Provider>
         </MobileDictationLiveContext.Provider>
