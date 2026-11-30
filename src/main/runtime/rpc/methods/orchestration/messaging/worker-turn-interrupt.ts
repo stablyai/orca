@@ -98,17 +98,20 @@ export async function sendWithWorkerInterrupt(
       message: `The message was saved. Orca could not confirm the interrupt. Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`
     }
     // A lost confirmation or restart must leave mail armed and a replayable receipt.
+    const mailbox = `dispatch:${dispatchId}`
     let wake: (() => void) | undefined
-    const sent = send(unconfirmed, (nudge) => {
-      wake = nudge
-    })
+    db.interruptingMailboxes.add(mailbox)
     try {
+      const sent = send(unconfirmed, (nudge) => {
+        wake = nudge
+      })
       stopInFlight = stop()
       const stopped = await withTimeoutResult(stopInFlight, INTERRUPT_AND_WAKE_TIMEOUT_MS)
       return stopped.ok && typeof sent === 'object' && sent !== null
         ? { ...sent, interrupt: stopped.value ? INTERRUPTED : IDLE }
         : sent
     } finally {
+      db.interruptingMailboxes.delete(mailbox)
       wake?.()
     }
   } finally {

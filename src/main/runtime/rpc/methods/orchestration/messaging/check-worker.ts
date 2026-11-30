@@ -162,7 +162,8 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         }
       : {}
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
-  const readPeek = () => db.getUnreadMessages(address, typeFilter)
+  const readPeek = () =>
+    db.interruptingMailboxes.has(address) ? [] : db.getUnreadMessages(address, typeFilter)
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -222,7 +223,9 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     }
   }
   if (showAll) {
-    const messages = db.getAllMessagesForHandle(address, 100, typeFilter)
+    const messages = db.interruptingMailboxes.has(address)
+      ? []
+      : db.getAllMessagesForHandle(address, 100, typeFilter)
     return {
       ...mailboxIdentity,
       messages: exposeMessages(messages),

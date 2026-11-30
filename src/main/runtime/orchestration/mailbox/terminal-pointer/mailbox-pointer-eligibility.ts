@@ -65,7 +65,8 @@ function pointerExclusions(input: PointerSelection, excludeIds?: readonly string
 }
 
 export function selectOrchestrationPointerSequence(input: PointerSelection): number | undefined {
-  return hasUnfilteredOrchestrationWaiter(input.waiters)
+  return input.db.interruptingMailboxes?.has(input.mailboxHandle) ||
+    hasUnfilteredOrchestrationWaiter(input.waiters)
     ? undefined
     : input.db.getUndeliveredUnreadSequence(
         input.mailboxHandle,
@@ -79,7 +80,10 @@ export function selectOrchestrationPointerSequence(input: PointerSelection): num
 export function selectOrchestrationPointerBatch(
   input: PointerSelection
 ): OrchestrationPointerBatch {
-  if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
+  if (
+    input.db.interruptingMailboxes?.has(input.mailboxHandle) ||
+    hasUnfilteredOrchestrationWaiter(input.waiters)
+  ) {
     return { messages: [], heldDeliveryId: undefined }
   }
   const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)

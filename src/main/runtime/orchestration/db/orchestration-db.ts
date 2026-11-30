@@ -68,6 +68,8 @@ class OrchestrationDbCore {
   workerAutoReleaseEnabled: (() => boolean) | undefined
   /** PTYs whose pointers were released this session; title edges skip the release write for them. */
   readonly releasedPointerPtyIds = new Set<string>()
+  /** Saved mail waits through a worker's interrupt. Restart clears the hold, leaving unread mail. */
+  readonly interruptingMailboxes = new Set<string>()
 
   constructor(dbPath: (string & {}) | ':memory:') {
     this.db = new Database(dbPath)

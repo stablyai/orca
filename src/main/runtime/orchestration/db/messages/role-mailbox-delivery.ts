@@ -138,6 +138,9 @@ function selectMailboxDelivery(
     const messages = db.getDeliveryMessages(existing)
     return { delivery: exposeDeliveryTimestamps(existing), messages, replayed: true }
   }
+  if (db.interruptingMailboxes.has(params.mailboxHandle)) {
+    return undefined
+  }
   if (params.wakeTypes?.length) {
     const placeholders = params.wakeTypes.map(() => '?').join(',')
     const matching = db.db

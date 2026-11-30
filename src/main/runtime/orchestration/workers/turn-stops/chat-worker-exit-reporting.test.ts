@@ -534,11 +534,24 @@ it('keeps a queued personal message eligible when the chat closes during interru
     })
   ])
   const mail = database.getUnreadMessages(to)
+  let earlyDelivery
+  const beforeClose = database.getDispatchContextById(dispatch.id)!
   const closed = current.host.close(SESSION, 'evict')
-  release.resolve()
+  try {
+    earlyDelivery = database.takeMailboxDelivery({
+      runId: beforeClose.run_id,
+      mailboxHandle: to,
+      consumerGeneration: beforeClose.consumer_generation,
+      consumerSource: 'dispatch',
+      taker: { kind: 'orca' }
+    })
+  } finally {
+    release.resolve()
+  }
   await closed
   await expect(sent).resolves.toMatchObject({ interrupt: { state: 'interrupted' } })
   expect(mail.map(({ subject }) => subject)).toEqual(['Continue after closing'])
+  expect(earlyDelivery).toBeUndefined()
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
   expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
     { type: 'text', text: 'Update the changelog' }
