@@ -141,8 +141,7 @@ function resolveSessionProject(
   const sessionHostId = normalizeExecutionHostId(session.executionHostId)
   const workspaceId = session.structuredSession?.workspaceId
   if (workspaceId) {
-    // Why the recorded workspace: several workspaces may share one cwd, and an Orca chat knows
-    // which one launched it. A removed workspace falls back to the folder, never a cwd twin.
+    // An Orca chat's recorded workspace beats the cwd match; a removed one falls to the folder.
     const owned = candidates.find(
       (candidate) =>
         candidate.worktreeId === workspaceId &&
