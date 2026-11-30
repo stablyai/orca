@@ -16,6 +16,7 @@ import type { StructuredSendAnswer as StructuredMailSendState } from '../../../.
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
 import { failureHoldsMail } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
+import { restoreStructuredMailQueuePlace } from './structured-mail-queue-place'
 import type { StructuredSessionGateFacts } from './structured-session-pointer-delivery'
 import {
   sendAgentTurn,
@@ -231,6 +232,18 @@ export function createStructuredMailboxPointerHost(
         )
       }
       return host ? subscribeForRedrive(host, sessionId, onActivity, relevant) : () => {}
+    },
+
+    restoreQueuePlace(sessionId, operationId, replaced) {
+      const host = getStructuredAgentSessionHost()
+      return host
+        ? restoreStructuredMailQueuePlace(host, {
+            sessionId,
+            operationId,
+            replaced,
+            callerKey: structuredSessionPointerCallerKey(sessionId)
+          })
+        : Promise.resolve()
     },
 
     async idle(sessionId) {

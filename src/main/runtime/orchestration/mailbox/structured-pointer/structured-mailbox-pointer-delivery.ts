@@ -10,7 +10,8 @@ import type {
 import { completionReportFollowUp } from '../../workers/reports/report-follow-up-action'
 import { StructuredMailBurstWait } from '../structured-mail/structured-mail-coalesce'
 import {
-  admitStructuredMailCard,
+  admitStructuredMailBatch,
+  resendStructuredMailCards,
   type StructuredMailCardAdmission
 } from './structured-mail-card-admission'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
@@ -22,6 +23,7 @@ import { StructuredMailboxParking } from '../structured-mail/structured-mailbox-
 import { ownerAdjustedOwed, selectOwnedMail } from '../../structured-mail-owner-narrowing'
 import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
+import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
 
 export type StructuredPointerTarget = {
   sessionId: string
@@ -67,6 +69,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     const target = this.deps.resolveStructuredTarget(mailboxHandle)
     // Earlier sends are settled even when no chat owns the mailbox now; only an owner is sent to.
     if (!target && !mailCustody.hasStructuredMailSends(this.deps.getDb(), mailboxHandle)) {
+      this.burst.end(mailboxHandle)
       // A still-running pass forgets itself after observing cleanup.
       if (!this.passes.has(mailboxHandle)) {
         this.settledState.forget(mailboxHandle)
@@ -178,10 +181,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       // Earlier sends only when something they wait on moved: a fresh arrival or the next page
       // finds them reserved (stamped delivered), so selection skips them anyway.
       const owner = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId ?? null
-      const { outstanding, resend, released } =
+      const { outstanding, resend, released, replaced } =
         this.settledState.needsSettling(mailboxHandle, owner) || this.authority.ended(mailboxHandle)
           ? await this.settledState.settle(mailboxHandle, owner, () =>
-              mailCustody.settleStructuredMailSends({
+              settleStructuredMailSends({
                 db,
                 mailboxHandle,
                 host: this.deps.host,
@@ -196,9 +199,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                   )
               })
             )
-          : { outstanding: new Set<string>(), resend: [], released: false }
+          : { outstanding: new Set<string>(), resend: [], released: false, replaced: new Map() }
       let target = this.deps.resolveStructuredTarget(mailboxHandle)
       if (!target || this.authority.ended(mailboxHandle)) {
+        this.burst.end(mailboxHandle)
         if (!mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
           // Nothing of it is left in any chat: no edge is owed to it.
           this.parking.unpark(mailboxHandle)
@@ -211,28 +215,18 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         return
       }
       // Rows sent as one card are made again as one card.
-      const resendCards = new Map<string, mailCustody.StructuredMailResend[]>()
-      for (const again of this.deps.host.mailHeld?.(target.sessionId) ? [] : resend) {
-        if (again.row.session_id !== target.sessionId) {
-          continue
-        }
-        const card = resendCards.get(again.row.operation_id) ?? []
-        card.push(again)
-        resendCards.set(again.row.operation_id, card)
-      }
-      for (const card of resendCards.values()) {
-        const step = await admitStructuredMailCard(
+      if (
+        (await resendStructuredMailCards(
           this.admission,
           db,
           mailboxHandle,
           target,
-          card,
+          this.deps.host.mailHeld?.(target.sessionId) ? [] : resend,
           senderSnapshot
-        )
-        if (step === 'park') {
-          this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
-          return
-        }
+        )) === 'park'
+      ) {
+        this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
+        return
       }
       const batch = selectOwnedMail(this.deps, {
         db,
@@ -254,8 +248,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         }
         return
       }
-      if (await this.burst.waits(mailboxHandle, target.sessionId, batch)) {
-        // Its timer redrives this mailbox; mail that needs action ends the wait at once.
+      if (await this.burst.waits(db, mailboxHandle, target.sessionId, batch)) {
+        // Its timer redrives this mailbox, as does the chat starting a turn or mail that needs action.
+        this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
         return
       }
       // A takeover or release since selection: the next pass selects it under the new owner's rules.
@@ -273,27 +268,15 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       })
       // Parked first, so a send that throws is retried on this session's next journal edge.
       this.parking.park(mailboxHandle, selectedFor, currentReservedTypes)
-      let step = await admitStructuredMailCard(
+      const step = await admitStructuredMailBatch(
         this.admission,
         db,
         mailboxHandle,
         target,
         fresh,
-        senderSnapshot
+        senderSnapshot,
+        replaced
       )
-      for (const message of step === 'split' ? fresh : []) {
-        step = await admitStructuredMailCard(
-          this.admission,
-          db,
-          mailboxHandle,
-          target,
-          [message],
-          senderSnapshot
-        )
-        if (step === 'park') {
-          break
-        }
-      }
       if (step === 'park') {
         // An edge during the send may have taken the entry; the refusal still waits for the next one.
         this.parking.park(mailboxHandle, selectedFor, currentReservedTypes)

@@ -10,7 +10,7 @@ import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-repo
 import { formatMessageBannerWithContent } from '../formatting/message-formatting'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
-import { structuredMailSource } from './structured-mail-source'
+import { structuredMailSource, withConversationNote } from './structured-mail-source'
 
 /** One member of a folded card: the message and what its own card would have carried. */
 export type StructuredMailBatchMember = {
@@ -36,10 +36,16 @@ export function structuredMailBatchMessage(input: {
     return null
   }
   const from = structuredMailSource({ ...input, batch: members.map(({ message }) => message) })
-  if (input.conversationPlace?.(from)) {
+  // A bound chat's note says where its answer lands: one card only for mail it says the same of.
+  const bound = input.conversationPlace?.(from) ?? null
+  const sameNote = members.every(({ message }) => {
+    const own = input.conversationPlace?.(structuredMailSource({ ...input, batch: [message] }))
+    return own?.place === bound?.place && own?.answersThere === bound?.answersThere
+  })
+  if (!sameNote) {
     return null
   }
-  let text = `[Orca: ${members.length} messages, oldest first; later ones may supersede earlier ones.]`
+  let text = `[Orca: ${members.length} messages, oldest first; a later message from the same sender may supersede an earlier one.]`
   const contents = members.map(({ message, followUp, reportItem }) => {
     const formatted = formatMessageBannerWithContent(message, {
       cliCommand: input.cliCommand,
@@ -58,7 +64,7 @@ export function structuredMailBatchMessage(input: {
       ...(payload ? { payload: shift(payload) } : {})
     }
   })
-  const blocks = [{ type: 'text' as const, text }]
+  const blocks = withConversationNote(text, from, input)
   if (structuredAgentSessionBlocksTooLarge(blocks)) {
     return null
   }

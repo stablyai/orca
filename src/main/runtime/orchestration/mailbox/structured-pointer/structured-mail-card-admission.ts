@@ -18,6 +18,8 @@ import type { StructuredMailSendRow } from '../../db/messages/structured-mail-se
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
@@ -44,7 +46,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   mailboxHandle: string,
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver
+  senderSnapshot: SenderSnapshotResolver,
+  /** A withdrawn card these messages came from: the new card takes its place in the queue. */
+  replaces?: string
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -177,12 +181,18 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       }
       return last.owed === 'unavailable' ? 'park' : 'next'
     case 'queued':
+      if (replaces) {
+        await ctx.deps.host.restoreQueuePlace?.(sessionId, operationId, replaces).catch(() => {
+          // Placement is best effort; the card is queued either way.
+        })
+      }
       return 'next'
     case 'sent':
       // In doubt, including a resend the host answered from an earlier admission: never again.
       if (outcome.state === 'accepted' || outcome.state === 'unknown') {
+        // One observation of the card answers for every message on it.
+        const observed = await mailCustody.observeStructuredMailAttempt(ctx.deps.host, attempts[0]!)
         for (const attempt of attempts) {
-          const observed = await mailCustody.observeStructuredMailAttempt(ctx.deps.host, attempt)
           const settled = mailCustody.settleStructuredMailAttempt(db, attempt, observed, () =>
             ctx.authority.owedTo(sessionId, mailboxHandle, [attempt.message_id])
           )
@@ -194,4 +204,86 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       // Pending or rejected: the record decides on a later pass.
       return 'next'
   }
+}
+
+/** Item mail and mail with images go as their own card, as the chat shows them. */
+function solo(message: MessageRow): boolean {
+  return message.from_handle === BOT_ITEM_MAIL_SENDER || botItemMailImageBlocks(message).length > 0
+}
+
+/** A pass's selected mail as few cards as it can be, oldest first: runs between solo messages fold,
+ *  and messages Orca withdrew from a waiting card go back as one card in that card's place. */
+export async function admitStructuredMailBatch<TWaiter extends OrchestrationMessageWaiter>(
+  ctx: StructuredMailCardAdmission<TWaiter>,
+  db: OrchestrationDb,
+  mailboxHandle: string,
+  target: StructuredPointerTarget,
+  batch: readonly MessageRow[],
+  senderSnapshot: SenderSnapshotResolver,
+  replaced: ReadonlyMap<string, string>
+): Promise<StructuredMailAdmitStep> {
+  const cards: { members: MessageRow[]; replaces?: string }[] = []
+  for (const message of batch) {
+    const replaces = replaced.get(message.id)
+    const last = cards.at(-1)
+    if (last && !solo(message) && !solo(last.members[0]!) && last.replaces === replaces) {
+      last.members.push(message)
+    } else {
+      cards.push({ members: [message], ...(replaces ? { replaces } : {}) })
+    }
+  }
+  for (const card of cards) {
+    const admit = (members: MessageRow[]) =>
+      admitStructuredMailCard(
+        ctx,
+        db,
+        mailboxHandle,
+        target,
+        members,
+        senderSnapshot,
+        card.replaces
+      )
+    let step = await admit(card.members)
+    for (const message of step === 'split' ? card.members : []) {
+      step = await admit([message])
+      if (step === 'park') {
+        break
+      }
+    }
+    if (step === 'park') {
+      return step
+    }
+  }
+  return 'next'
+}
+
+/** Earlier cards made again, each as one card, oldest first by their messages' sequence. */
+export async function resendStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(
+  ctx: StructuredMailCardAdmission<TWaiter>,
+  db: OrchestrationDb,
+  mailboxHandle: string,
+  target: StructuredPointerTarget,
+  resend: readonly mailCustody.StructuredMailResend[],
+  senderSnapshot: SenderSnapshotResolver
+): Promise<StructuredMailAdmitStep> {
+  const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
+  for (const again of resend) {
+    if (again.row.session_id !== target.sessionId) {
+      continue
+    }
+    const sequence = db.getMessageById(again.row.message_id)?.sequence ?? Number.MAX_SAFE_INTEGER
+    const card = cards.get(again.row.operation_id) ?? { first: sequence, rows: [] }
+    card.first = Math.min(card.first, sequence)
+    card.rows.push(again)
+    cards.set(again.row.operation_id, card)
+  }
+  for (const card of [...cards.values()].toSorted((a, b) => a.first - b.first)) {
+    if (
+      (await admitStructuredMailCard(ctx, db, mailboxHandle, target, card.rows, senderSnapshot)) ===
+      'park'
+    ) {
+      return 'park'
+    }
+  }
+  return 'next'
 }

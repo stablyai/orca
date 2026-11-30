@@ -222,7 +222,7 @@ export function structuredMailMessage(input: {
 
 /** In a chat bound to a conversation, mail says where the bot's answer lands: there for its own
  *  workers' reports and other bots' answers to its asks, else Orca. */
-function withConversationNote(
+export function withConversationNote(
   text: string,
   from: ReturnType<typeof structuredMailSource>,
   {
