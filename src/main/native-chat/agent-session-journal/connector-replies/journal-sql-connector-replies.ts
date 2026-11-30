@@ -4,6 +4,7 @@ import type {
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
+  JournalConnectorReplyPresentations,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow,
   JournalSlackAnswerTurn
@@ -63,7 +64,7 @@ export class JournalSqlConnectorReplies {
     account: string,
     after: string | null,
     limit: number,
-    includePresentations?: boolean
+    includePresentations?: JournalConnectorReplyPresentations
   ): Promise<JournalConnectorReplyRow[]> {
     const result = await this.db.readers.database({
       kind: 'connector-replies-owed',

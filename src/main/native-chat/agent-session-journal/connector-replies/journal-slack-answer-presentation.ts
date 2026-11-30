@@ -1,8 +1,10 @@
 import type Database from '../../../sqlite/sync-database'
 import type { JournalSlackAnswerTurn } from '../../../../shared/agent-session/journal/journal-connector-reply'
+import { matchingSlackPresentation } from '../../../connector-cloud/connector-slack-text'
 import {
   SLACK_ANSWER_MAX_BYTES,
   SlackAnswerPresentationSchema,
+  slackAnswerText,
   type SlackAnswerPresentation
 } from '../../../../shared/connectors/slack-answer-presentation'
 
@@ -18,13 +20,21 @@ export function readSlackAnswerPresentation(value: unknown): SlackAnswerPresenta
   }
 }
 
-// Admit only against the same running root turn, within the journal writer's transaction.
+// Admit only a valid visual presentation against the same running root turn, within the writer's transaction.
 export function prepareSlackAnswerPresentation(
   db: Database.Database,
   { sessionId, epoch, turnItemId }: JournalSlackAnswerTurn,
   presentation: SlackAnswerPresentation,
   now = Date.now()
 ): boolean {
+  const parsed = SlackAnswerPresentationSchema.safeParse(presentation).data
+  if (!parsed || !matchingSlackPresentation(parsed, slackAnswerText(parsed))) {
+    return false
+  }
+  const encoded = JSON.stringify(parsed)
+  if (encoded.length > SLACK_ANSWER_MAX_BYTES) {
+    return false
+  }
   const prepared =
     Number(
       db
@@ -35,7 +45,7 @@ export function prepareSlackAnswerPresentation(
       AND kind IN ('turn','status') AND lifecycle_state='running'
     ON CONFLICT(session_id,epoch,turn_item_id) DO UPDATE SET
       presentation_json=excluded.presentation_json,check_at=excluded.check_at`)
-        .run(JSON.stringify(presentation), now, sessionId, epoch, turnItemId).changes
+        .run(encoded, now, sessionId, epoch, turnItemId).changes
     ) > 0
   if (prepared) {
     db.prepare(`UPDATE journal_items SET slack_answer_prepared=1

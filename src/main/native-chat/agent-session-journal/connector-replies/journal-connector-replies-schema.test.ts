@@ -175,3 +175,95 @@ it('binds preparation to a running root turn and keeps the first filled presenta
     reopened.close()
   }
 })
+
+it('rejects invalid presentations at the SQL write boundary and scopes presence reads by exact key', () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-reply-schema-'))
+  const db = new Database(join(dir, 'journal.db'))
+  try {
+    migrateJournalDomainSchema(db)
+    const turn = { sessionId: 'chat-1', epoch: 'e', turnItemId: 'turn-1' }
+    db.exec(`INSERT INTO journal_items
+      (session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,kind,lifecycle_state,payload_json)
+      VALUES('chat-1','e','turn-1',1,1,1,0,0,'turn','running','{}')`)
+    const valid = SlackAnswerPresentationSchema.parse({
+      v: 1,
+      text: 'Compile took longest.',
+      visual: {
+        kind: 'table',
+        title: 'Build stages',
+        source: 'build.csv',
+        columns: [{ label: 'Stage' }, { label: 'Time', unit: 's' }],
+        rows: [['Compile', 87]]
+      }
+    })
+    expect(prepareSlackAnswerPresentation(db, turn, { v: 1, text: 'Text only.' })).toBe(false)
+    expect(
+      prepareSlackAnswerPresentation(db, turn, {
+        ...valid,
+        text: 'See https://example.com'
+      })
+    ).toBe(false)
+    expect(
+      prepareSlackAnswerPresentation(db, turn, {
+        ...valid,
+        text: 'NO_REPLY'
+      })
+    ).toBe(false)
+    expect(
+      prepareSlackAnswerPresentation(db, turn, {
+        ...valid,
+        text: 'Read /Users/alice/secret.csv'
+      })
+    ).toBe(false)
+    expect(
+      db.prepare('SELECT COUNT(*) AS count FROM journal_slack_answer_presentations').get()?.count
+    ).toBe(0)
+    expect(
+      db
+        .prepare(
+          `SELECT slack_answer_prepared FROM journal_items
+           WHERE session_id='chat-1' AND epoch='e' AND item_id='turn-1'`
+        )
+        .get()?.slack_answer_prepared
+    ).toBeNull()
+
+    expect(prepareSlackAnswerPresentation(db, turn, valid, 1)).toBe(true)
+    recordJournalConnectorReplies(db, turn, 'm1', false, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'What took the most time?' }],
+      connectorDelivery: {
+        account: 'a',
+        deliveryId: 'd1',
+        conversation: { source: 'slack', externalId: 'slack:T1:C1:1.2' }
+      }
+    })
+    expect(
+      fillJournalConnectorReplies(
+        db,
+        [
+          {
+            account: 'a',
+            deliveryId: 'd1',
+            answerDeliveryId: 'd1',
+            turnItemId: turn.turnItemId,
+            outcome: 'answered',
+            prose: slackAnswerText(valid),
+            presentationTurn: turn
+          }
+        ],
+        10
+      )
+    ).toBe(1)
+    expect(readOwedJournalConnectorReplies(db, 'a', null, 10, 'presence')[0]?.fill).toEqual({
+      outcome: 'answered',
+      answerDeliveryId: 'd1',
+      turnItemId: 'turn-1',
+      prose: SLACK_PRESENTATION_UNCONFIRMED,
+      presentationStored: true,
+      filledAt: 10
+    })
+  } finally {
+    db.close()
+  }
+})

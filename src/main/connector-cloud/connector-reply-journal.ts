@@ -4,6 +4,7 @@ import type {
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
+  JournalConnectorReplyPresentations,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
@@ -15,7 +16,7 @@ export type ConnectorReplyJournal = {
     account: string,
     after: string | null,
     limit: number,
-    includePresentations?: boolean
+    includePresentations?: JournalConnectorReplyPresentations
   ): Promise<JournalConnectorReplyRow[]>
   fillOutcomes(fills: readonly JournalConnectorReplyFill[]): Promise<boolean>
   sent(keys: readonly JournalConnectorReplyKey[]): Promise<void>

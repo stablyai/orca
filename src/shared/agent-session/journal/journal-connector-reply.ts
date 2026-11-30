@@ -57,6 +57,9 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   toolsRan?: true
 }
 
+/** Whether an owed-reply read skips, checks presence of, or hydrates prepared presentations. */
+export type JournalConnectorReplyPresentations = boolean | 'presence'
+
 /** An outbox row not yet accepted by the cloud. */
 export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   conversation: { source: string; externalId: string }
@@ -74,6 +77,8 @@ export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   fill?: Omit<JournalConnectorReplyFill, keyof JournalConnectorReplyKey> & {
     filledAt: number
     presentation?: SlackAnswerPresentation
+    /** Metadata-only: a presentation row exists at this turn key (body not read or validated). */
+    presentationStored?: true
   }
   /** The quiet-marker rule in effect when it was admitted: 'trailing' drops only the trailing
    *  marker. Absent (admitted by an older build): the marker silences the whole reply, except an

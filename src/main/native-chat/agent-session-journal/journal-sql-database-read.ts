@@ -34,7 +34,10 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
-import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
+import type {
+  JournalConnectorReplyPresentations,
+  JournalConnectorReplyRow
+} from '../../../shared/agent-session/journal/journal-connector-reply'
 
 export type JournalSqlStoredRecords = Omit<AgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -72,7 +75,7 @@ export type JournalSqlDatabaseRead =
       account: string
       after: string | null
       limit: number
-      includePresentations?: boolean
+      includePresentations?: JournalConnectorReplyPresentations
     }
   | {
       kind: 'connector-reply-unsent'

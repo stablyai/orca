@@ -2,6 +2,7 @@ import type Database from '../../../sqlite/sync-database'
 import {
   JOURNAL_CONNECTOR_REPLY_OUTCOMES,
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
+  type JournalConnectorReplyPresentations,
   type JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 import type { SlackAnswerPresentation } from '../../../../shared/connectors/slack-answer-presentation'
@@ -60,11 +61,23 @@ export function readOwedJournalConnectorReplies(
   account: string,
   after: string | null,
   limit: number,
-  includePresentations = false
+  includePresentations: JournalConnectorReplyPresentations = false
 ): JournalConnectorReplyRow[] {
   const cursor = after === null ? '' : 'AND delivery_id>?'
+  const presenceOnly = includePresentations === 'presence'
+  const presentationSelect = presenceOnly
+    ? `CASE WHEN has_presentation=1 AND source='slack' AND outcome='answered'
+        AND turn_item_id IS NOT NULL AND turn_item_id<>''
+        THEN EXISTS (SELECT 1 FROM journal_slack_answer_presentations p
+          WHERE p.session_id=journal_connector_replies.session_id
+            AND p.epoch=journal_connector_replies.epoch
+            AND p.turn_item_id=journal_connector_replies.turn_item_id)
+        ELSE 0 END AS presentation_stored,`
+    : includePresentations
+      ? 'has_presentation,'
+      : ''
   const rows = db
-    .prepare(`SELECT ${REPLY_COLUMNS},${includePresentations ? 'has_presentation,' : ''}
+    .prepare(`SELECT ${REPLY_COLUMNS},${presentationSelect}
       CASE WHEN octet_length(prose)>? THEN substr(prose,1,?) ELSE prose END AS prose
       FROM journal_connector_replies INDEXED BY journal_connector_replies_owed
       WHERE account=? ${cursor} AND outcome IS NOT NULL AND sent_at IS NULL
@@ -80,6 +93,12 @@ export function readOwedJournalConnectorReplies(
   return rows.map((row) => {
     const reply = replyRowOf(row)
     const { fill } = reply
+    if (presenceOnly) {
+      if (Number(row.presentation_stored) === 1 && fill) {
+        fill.presentationStored = true
+      }
+      return reply
+    }
     if (
       !includePresentations ||
       row.has_presentation !== 1 ||

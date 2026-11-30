@@ -10,7 +10,10 @@ import {
   cloudConversation,
   type ConnectorEvent
 } from '../../shared/connectors/connector-cloud-contract'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type {
+  JournalConnectorReplyPresentations,
+  JournalConnectorReplyRow
+} from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorFailure, ConnectorResult } from './connector-cloud-request'
 import type { ConnectorReplyBody } from './connector-replies'
 import { ConnectorReplyRetry } from './connector-reply-retry'
@@ -177,10 +180,12 @@ export class ConnectorReplyOutbox {
     let after = boundedEvents ? this.nextPageAfter : null
     this.nextPageAfter = null
     let kept = 0
+    const presentationMode: JournalConnectorReplyPresentations =
+      route.outbox === undefined ? false : route.presentations ? true : 'presence'
     for (;;) {
       let page: JournalConnectorReplyRow[]
       try {
-        page = await journal.readOwed(this.account, after, PAGE_ROWS, true)
+        page = await journal.readOwed(this.account, after, PAGE_ROWS, presentationMode)
       } catch (error) {
         // A failed read isn't "nothing owed": the rows wait, and a drain after the usual wait
         // reads them again.
@@ -214,7 +219,11 @@ export class ConnectorReplyOutbox {
           ) {
             return false
           }
-          if (fill.presentation && route.outbox !== undefined && !route.presentations) {
+          if (
+            (fill.presentation || fill.presentationStored) &&
+            route.outbox !== undefined &&
+            !route.presentations
+          ) {
             kept++
             return false
           }
@@ -225,11 +234,15 @@ export class ConnectorReplyOutbox {
         this.setWaiting(kept + owed.length)
         // The hello and client as they are now, after the read; and the account still this one,
         // after a count that may have reconciled it away. With no client the count is enough.
-        const { client, outbox, presentations } = this.hooks.route()
+        const { client, outbox, presentations, presentationGeneration } = this.hooks.route()
         if (this.retired || !client || outbox === undefined) {
           return
         }
-        if (presentations !== route.presentations || outbox !== route.outbox) {
+        if (
+          presentationGeneration !== route.presentationGeneration ||
+          presentations !== route.presentations ||
+          outbox !== route.outbox
+        ) {
           this.resetPages()
           this.again = true
           return
