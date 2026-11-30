@@ -157,13 +157,16 @@ export function createCodexHistoryObservations(input: {
         source.set(record.id, { key, raw })
         entries.push({ key, raw, identity })
       }
+      // Codex's history renames reasoning (`item-<n>`): a helper turn the live run saved keeps its
+      // own rows of it, never a second copy.
+      const seenLive = live && entries.some(({ key }) => row(key) !== null)
       const refusedInvocations = new Set<string>()
       const parents = new Map<string, string | null>()
       const prior = new Map<string, CodexHistoryObservation | undefined>()
       for (const { key: sourceKey, raw, identity } of entries) {
         input.check()
         const parsed = readCodexThreadItem(raw)
-        if (!parsed) {
+        if (!parsed || (seenLive && parsed.type === 'reasoning' && /^item-\d+$/.test(parsed.id))) {
           continue
         }
         const observed = historySourceItem(parsed)

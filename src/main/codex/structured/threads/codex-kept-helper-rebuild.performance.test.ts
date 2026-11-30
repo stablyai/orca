@@ -1,11 +1,10 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { setImmediate } from 'node:timers/promises'
 import { CodexThreadSpawnSourceCache } from '../../app-server/shared-servers/codex-thread-spawn-source-cache'
 import { rebuildKeptCodexHelpers } from './codex-kept-helper-rebuild'
 import { catchUpCodexThread } from './codex-structured-thread-catch-up'
 import { chat, codexWith, SESSION } from './codex-thread-catch-up-contract-test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 
 // PR #52900: chats reopening at once on one shared server look for loaded helpers only metadata
 // names. Each loaded thread's source is read once for all of them, not once per chat (C×U reads
@@ -72,50 +71,8 @@ it('reads each loaded thread once however many chats reopen at once', async () =
 it("restores only a helper's changed turn, however long its history", async () => {
   for (const turns of [10, 100]) {
     const c = await chat({ now: 1_700_000_000_000 })
-    let restores = 0
-    const wrapped = new WeakMap<object, unknown>()
-    const sink = new Proxy(c.deferred.sink, {
-      get(target, key) {
-        const value = Reflect.get(target, key, target)
-        if (key !== 'journalHistory' || typeof value !== 'function') {
-          return typeof value === 'function' ? value.bind(target) : value
-        }
-        return () => {
-          const history = value.call(target)
-          if (!history) {
-            return history
-          }
-          if (!wrapped.has(history)) {
-            const reads = new Proxy(history.reads, {
-              get(readsTarget, name) {
-                const read = Reflect.get(readsTarget, name, readsTarget)
-                if (name === 'historyItems') {
-                  return (...args: unknown[]) => {
-                    restores += 1
-                    return read.apply(readsTarget, args)
-                  }
-                }
-                return typeof read === 'function' ? read.bind(readsTarget) : read
-              }
-            })
-            wrapped.set(
-              history,
-              new Proxy(history, {
-                get: (h, name) => {
-                  const field = Reflect.get(h, name, h)
-                  return name === 'reads'
-                    ? reads
-                    : typeof field === 'function'
-                      ? field.bind(h)
-                      : field
-                }
-              })
-            )
-          }
-          return wrapped.get(history)
-        }
-      }
-    }) as StructuredAgentSessionEventSink
+    // Each restore reads the turn's saved rows once, through the journal's history reads.
+    const restores = vi.spyOn(c.journal.reads, 'historyItems')
     const history = (last: string) =>
       Array.from({ length: turns }, (_, at) => ({
         id: `h-${at}`,
@@ -132,7 +89,7 @@ it("restores only a helper's changed turn, however long its history", async () =
         connection: codexWith(history(last)),
         threadId: 'helper',
         sessionId: SESSION,
-        sink,
+        sink: c.deferred.sink,
         liveTurns: true,
         helper: {
           turnScope: AGENT_JOURNAL_THREAD_SCOPE,
@@ -142,9 +99,9 @@ it("restores only a helper's changed turn, however long its history", async () =
       await c.deferred.drained()
     }
     await rebuild('first')
-    restores = 0
+    restores.mockClear()
     // Its latest turn changed while no app was attached; every earlier one is saved and settled.
     await rebuild('first, then more')
-    expect(restores).toBe(1)
+    expect(restores).toHaveBeenCalledTimes(1)
   }
 })

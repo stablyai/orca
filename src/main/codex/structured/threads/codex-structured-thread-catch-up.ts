@@ -42,6 +42,8 @@ export async function catchUpCodexThread(input: {
   helper?: CodexHistoryHelper
   /** Each spawn the imported turns announce, with the thread that announced it. */
   onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
+  /** Every turn Codex's history lists for the thread (a child's inherited turns come from here). */
+  onTurnIds?: (turnIds: readonly string[]) => void
   /** Subagents whose saved card still reads working (the chat's own view only). */
   onWorkingHelpers?: (helpers: ReadonlyMap<string, string | null>, hadHelpers: boolean) => void
   subagentExecutions?: CodexSubagentExecutions
@@ -167,10 +169,15 @@ export async function catchUpCodexThread(input: {
       if (!input.helper) {
         Object.assign(view, await readCodexHistoryJournalView(history, input.threadId, signal))
       }
+      // A helper spawned with its parent's context lists the parent's turns too: they aren't its own.
+      if (input.helper?.inherited?.size) {
+        view.covered = new Set([...(view.covered ?? []), ...input.helper.inherited])
+      }
       const expectedCursor = view.physicalCursor
       const missing = paginate
         ? await discoverCodexHistory(read, view)
         : { pages: [], order: [...seen], rewound: view.latest !== null && !seen.has(view.latest) }
+      input.onTurnIds?.(missing.order)
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
         threadId: input.threadId,

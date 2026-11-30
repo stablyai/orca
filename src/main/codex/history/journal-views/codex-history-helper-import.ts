@@ -14,6 +14,8 @@ export type CodexHistoryHelper = {
   turnScope: AgentJournalTurnScope
   /** Its linkage for one of its turns: agentId, the parent that spawned it, and which run. */
   linkage: (turnId: string) => AgentJournalProducerLinkage
+  /** Its ancestors' turns: a helper spawned with their context lists them first, as its own. */
+  inherited?: ReadonlySet<string>
 }
 
 /** A helper row's linkage: its real parent, and a saved row keeps the run the live one named. */

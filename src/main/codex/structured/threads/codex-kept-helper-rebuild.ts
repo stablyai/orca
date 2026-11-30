@@ -40,7 +40,9 @@ type SpawnSource = NonNullable<CodexThreadSpawnSource>
 export type CodexHelperCatchUp = (
   threadId: string,
   helper: CodexHistoryHelper,
-  onSpawn: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
+  onSpawn: (childThreadId: string, turnId: string, item: CodexThreadItem) => void,
+  /** Every turn its history lists, so its own children leave those out. */
+  onTurnIds: (turnIds: readonly string[]) => void
 ) => Promise<boolean>
 
 /**
@@ -64,6 +66,8 @@ export async function rebuildKeptCodexHelpers(input: {
   working: ReadonlyMap<string, string | null>
   /** The chat ever ran a subagent, so a loaded thread may be one only its metadata names. */
   hadHelpers?: boolean
+  /** The turns the chat's own history lists: a helper spawned with its context lists them too. */
+  primaryTurnIds?: readonly string[]
   executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
   catchUp: CodexHelperCatchUp
   onError: (threadId: string, error: unknown) => void
@@ -105,6 +109,10 @@ export async function rebuildKeptCodexHelpers(input: {
   for (const [child, spawn] of input.spawned) {
     add(child, spawn.threadId, spawn)
   }
+  /** Each thread's turns as its history lists them (a child spawned with its context repeats them). */
+  const turnIdsOf = new Map<string, ReadonlySet<string>>(
+    input.primaryTurnIds ? [[primary, new Set(input.primaryTurnIds)]] : []
+  )
   const relay = input.connection.relay
   const rebuildUntil = Date.now() + REBUILD_BUDGET_MS
   const rebuilt: string[] = []
@@ -122,12 +130,15 @@ export async function rebuildKeptCodexHelpers(input: {
       unrebuilt.add(threadId)
       return
     }
+    const inherited = turnIdsOf.get(parentOf.get(threadId) ?? primary)
     const helper: CodexHistoryHelper = {
       turnScope: rootTurnScope(threadId),
-      linkage: (turnId) => helperLinkage(threadId, turnId)
+      linkage: (turnId) => helperLinkage(threadId, turnId),
+      ...(inherited ? { inherited } : {})
     }
+    const own = (ids: readonly string[]) => turnIdsOf.set(threadId, new Set(ids))
     const caughtUp = await input
-      .catchUp(threadId, helper, spawnItem(threadId))
+      .catchUp(threadId, helper, spawnItem(threadId), own)
       .catch((error: unknown) => {
         input.onError(threadId, error)
         return false

@@ -21,6 +21,8 @@ export type KeptCodexHelperLeads = {
   working: ReadonlyMap<string, string | null>
   /** The chat ever ran a subagent: loaded threads may hold one nothing else names. */
   hadHelpers?: boolean
+  /** Every turn the chat's own history lists. */
+  turnIds?: readonly string[]
 }
 
 /**
@@ -66,6 +68,7 @@ export async function reopenKeptCodexState(input: {
     followed: kept.spawns,
     working: helpers.leads.working,
     hadHelpers: helpers.leads.hadHelpers === true,
+    ...(helpers.leads.turnIds ? { primaryTurnIds: helpers.leads.turnIds } : {}),
     ...(helpers.executions ? { executions: helpers.executions } : {}),
     catchUp: helpers.catchUp,
     onError: input.onError

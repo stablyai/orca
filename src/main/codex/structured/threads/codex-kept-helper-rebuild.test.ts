@@ -105,6 +105,7 @@ it("rebuilds a helper's commands that ended while no app was attached onto their
 it('claims and rebuilds every helper of the tree, each under the parent that spawned it', async () => {
   const claimed: string[] = []
   const rebuilt: { threadId: string; parent: string | undefined }[] = []
+  const inherited = new Map<string, string[]>()
   const spawn = (child: string) => ({
     type: 'collabAgentToolCall',
     id: `spawn-${child}`,
@@ -141,9 +142,13 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
     followed: [],
     // Case 3: spawned only in an older turn catch-up doesn't reread; its saved card still works.
     working: new Map([['helper-old', null]]),
-    catchUp: async (threadId, helper, onSpawn) => {
+    primaryTurnIds: ['t-1'],
+    catchUp: async (threadId, helper, onSpawn, onTurnIds) => {
       rebuilt.push({ threadId, parent: helper.linkage('x').parentAgentId })
+      inherited.set(threadId, [...(helper.inherited ?? [])])
       if (threadId === 'helper-a') {
+        // Spawned with the chat's context: its history lists the chat's turn before its own.
+        onTurnIds(['t-1', 'ta-1'])
         onSpawn('helper-nested', 'ta-1', spawn('helper-nested'))
       }
       // Its import was skipped (timed out): it still needs the snapshot's settle.
@@ -161,6 +166,12 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
     { threadId: 'helper-old', parent: undefined }
   ])
   expect([...unrebuilt]).toEqual(['helper-old'])
+  // Each leaves out the turns its parent's history lists: copied context isn't its own work.
+  expect(Object.fromEntries(inherited)).toEqual({
+    'helper-a': ['t-1'],
+    'helper-nested': ['t-1', 'ta-1'],
+    'helper-old': ['t-1']
+  })
   expect(spawns.map(({ threadId, item }) => [threadId, item.receiverThreadIds])).toEqual([
     [THREAD, ['helper-a']],
     [THREAD, ['helper-old']],

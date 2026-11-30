@@ -166,7 +166,8 @@ export async function openCodexStructuredSession(
               onWorkingHelpers: (working, hadHelpers) => {
                 leads.working = working
                 leads.hadHelpers = hadHelpers
-              }
+              },
+              onTurnIds: (turnIds) => (leads.turnIds = turnIds)
             }
           : {}),
         onReceipt: (clientMessageId, providerIdentity) =>
@@ -194,8 +195,8 @@ export async function openCodexStructuredSession(
                   helpers: {
                     leads,
                     executions: start.subagentExecutions,
-                    catchUp: (threadId, helper, onSpawn) =>
-                      catchUp(events, threadId, { liveTurns: true, helper, onSpawn })
+                    catchUp: (threadId, helper, onSpawn, onTurnIds) =>
+                      catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds })
                   }
                 }
               : {}),
