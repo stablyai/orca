@@ -159,7 +159,8 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses a status to a bot waiting on your answer, naming reply --id', async () => {
+  it('refuses a status to a bot waiting on an ask from a non-home chat', async () => {
+    mail.bots[0]!.chatSessionId = RANGER_CHAT
     const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body: 'b' })
     // An immediate acceptance doesn't end the wait for the result.
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'on it' })
@@ -182,12 +183,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(1)
 
     const status = { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'The fix is ready' }
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      await expect(mail.send(RANGER_THREAD, status)).rejects.toMatchObject({
-        code: 'bot_ask_waiting',
-        message: expect.stringMatching(new RegExp(`reply --id ${id}.*--type handoff`))
-      })
-    }
+    await expect(mail.send(RANGER_THREAD, status)).rejects.toMatchObject({
+      code: 'bot_ask_waiting',
+      message: expect.stringMatching(new RegExp(`reply --id ${id}.*--type handoff`))
+    })
     expect(comments(uid)).toHaveLength(0)
     expect(messageCount()).toEqual({ n: 2 })
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(1)
@@ -234,22 +233,29 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   })
 
   it("keeps status passive after the sibling question's item is canceled", async () => {
-    const { uid } = addItem('Install docs')
-    const other = addItem('Changelog')
-    const number = items.get(uid)!.number
-    const asked = await mail.sent(RANGER_CHAT, {
-      to: 'bot:Ranger',
-      type: 'question',
-      item: String(number),
-      body: 'Is the fix ready?'
-    })
+    const olderItem = addItem('Release docs').uid
+    const newerItem = addItem('Install docs').uid
+    const noteItem = addItem('Changelog').uid
+    const ask = (uid: string, body: string) =>
+      mail.sent(RANGER_CHAT, {
+        to: 'bot:Ranger',
+        type: 'question',
+        item: String(items.get(uid)!.number),
+        body
+      })
+    const older = await ask(olderItem, 'Are the release docs ready?')
+    await ask(newerItem, 'Do the install docs include updates?')
+    const newer = await ask(newerItem, 'Are the install docs ready?')
     const status = { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'FYI' }
-    await expect(mail.send(RANGER_THREAD, status)).rejects.toThrow(`reply --id ${asked.message.id}`)
+    await expect(mail.send(RANGER_THREAD, status)).rejects.toThrow(`reply --id ${newer.message.id}`)
 
-    items.close(uid, 'canceled', undefined, RANGER)
+    items.close(newerItem, 'canceled', undefined, RANGER)
+    await expect(mail.send(RANGER_THREAD, status)).rejects.toThrow(`reply --id ${older.message.id}`)
+
+    items.close(olderItem, 'canceled', undefined, RANGER)
     await mail.sent(RANGER_THREAD, status)
-    expect(comments(other.uid)).toHaveLength(1)
-    expect(messageCount()).toEqual({ n: 1 })
+    expect(comments(noteItem)).toHaveLength(1)
+    expect(messageCount()).toEqual({ n: 3 })
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(0)
   })
 

@@ -28,35 +28,42 @@ function chatHandles(sessionId: string): string {
   return JSON.stringify([...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`))
 }
 
-/** Asks between these two chats in the wait window, newest first. The asked chat's mail may be
- *  stored under the Run it coordinates. */
+/** Asks to this chat in the wait window, newest first. Chats of the same bot also match the asker
+ *  by address. The asked chat's mail may be stored under the Run it coordinates. */
 function recentAsks(
   db: OrchestrationDb,
-  asker: { id: string; sessionId: string },
+  asker: { id: string; sessionId: string | null },
   askedBotId: string,
   sessionId: string
 ): Ask[] {
   const chats = chatHandles(sessionId)
+  // Siblings share the same bot pair. Start with the asking chat's recent mail.
+  const from = asker.sessionId
+    ? 'messages m INDEXED BY idx_messages_crew_from CROSS JOIN bot_requests br ON br.message_id = m.id'
+    : 'bot_requests br JOIN messages m ON m.id = br.message_id'
+  const sender = asker.sessionId
+    ? `AND m.from_handle IN (SELECT value FROM json_each(?5))
+       AND m.type <> 'heartbeat' AND julianday(m.created_at) >= julianday('now', ?3)`
+    : ''
   return db.db
     .prepare(
       `SELECT br.message_id AS id, br.purpose AS purpose, br.record AS record
-         FROM bot_requests br JOIN messages m ON m.id = br.message_id
-        WHERE br.from_bot_id = ? AND br.to_bot_id = ? AND br.purpose IN ('question', 'handoff')
-          AND br.created_at >= datetime('now', ?)
-          AND m.from_handle IN (SELECT value FROM json_each(?))
-          AND (m.to_handle IN (SELECT value FROM json_each(?))
+         FROM ${from}
+        WHERE br.from_bot_id = ?1 AND br.to_bot_id = ?2 AND br.purpose IN ('question', 'handoff')
+          AND br.created_at >= datetime('now', ?3)
+          ${sender}
+          AND (m.to_handle IN (SELECT value FROM json_each(?4))
             OR (m.to_handle = 'run:' || m.run_id AND EXISTS (
               SELECT 1 FROM run_coordinator_handles h
-               WHERE h.run_id = m.run_id AND h.terminal_handle IN (SELECT value FROM json_each(?)))))
+               WHERE h.run_id = m.run_id AND h.terminal_handle IN (SELECT value FROM json_each(?4)))))
         ORDER BY m.sequence DESC`
     )
     .all(
       asker.id,
       askedBotId,
       `-${BOT_ASK_WAIT_HOURS} hours`,
-      chatHandles(asker.sessionId),
       chats,
-      chats
+      ...(asker.sessionId ? [chatHandles(asker.sessionId)] : [])
     )
     .flatMap((row) =>
       typeof row.id === 'string' &&
@@ -78,25 +85,27 @@ function askItemUid(ask: Ask): string | null {
   }
 }
 
-/** Refuses a status from the asked chat while the receiving chat's ask still waits. */
+/** Refuses a status from the asked chat while the recipient's ask still waits. */
 export async function assertNoWaitingAsk(
   db: OrchestrationDb,
   store: BotItemsRemote,
-  asker: { id: string; name: string; sessionId: string },
+  asker: { id: string; name: string; sessionId: string | null },
   askedBotId: string,
   sessionId: string,
   /** The item the status names: a status about another item than the ask's doesn't answer it. */
   namedItem: BotItemRecord | null
 ): Promise<void> {
+  const closedItems = new Set<string>()
   for (const ask of recentAsks(db, asker, askedBotId, sessionId)) {
     const uid = askItemUid(ask)
     if (uid) {
-      if (namedItem && namedItem.uid !== uid) {
+      if (closedItems.has(uid) || (namedItem && namedItem.uid !== uid)) {
         continue
       }
       // A deleted item is as closed as a done one.
       const item = await store.get(uid)
       if (!item || !isOpenBotItemStatus(item.status)) {
+        closedItems.add(uid)
         continue
       }
     }

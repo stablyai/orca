@@ -114,8 +114,9 @@ export async function statusNoteInstead(
   if (refusal || !target) {
     return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.bots.list()))
   }
-  const askerSessionId = receiving.chat ?? target.chatSessionId
-  if (askerSessionId) {
+  const sameBot = target.id === bot.id
+  const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null
+  if (!sameBot || askerSessionId) {
     const store = runtime.botItems.store()
     const named = mail.params.item
       ? await resolveItem(store, mail.params.item).catch(() => null)
