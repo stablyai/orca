@@ -134,9 +134,45 @@ it('quotes no failure sentence Orca writes with its advice to send or try again'
     expect(quotedReason(`Claude couldn't start. ${words}`), id).not.toMatch(RESEND_ADVICE)
   }
   expect(quotedReason('The agent is not signed in. Sign in, then send your message again.')).toBe(
-    'The agent is not signed in.'
+    'The agent is not signed in. Sign in.'
   )
   expect(quotedReason('Send your message to try again.')).toBe('')
+})
+
+it('keeps every recovery clause in failure copy that also gives resend advice', () => {
+  const recoveries = {
+    antigravitySystemNotSignedIn:
+      "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat.",
+    chooseClaudeAccountThenRunCommand: 'Choose or add one in Claude Accounts settings.',
+    chooseClaudeAccountThenSend: 'Choose or add one in Claude Accounts settings.',
+    claudeEffortInvalid: 'Claude effort is invalid; choose low, medium, high, xhigh, or max.',
+    conversationOpenElsewhere:
+      'Codex is still holding this conversation open. Close other Codex terminals.',
+    modelNotSelected:
+      'Claude has no model selected. Check your model selection and Claude sign-in.',
+    modelUnavailable: "Claude couldn't use x. Pick another model.",
+    modelUnavailableUpdate:
+      "Claude couldn't use x. Update Claude to 2 or later to keep it after a restart, or pick another model.",
+    providerSafetyStopped:
+      'Claude stopped this response after a safety check. Review your request.',
+    providerUnavailable:
+      "Claude couldn't respond because the service is busy. Pick another model, or wait a little.",
+    signInThenRunCommand: 'Sign in.',
+    signInThenSend: 'Sign in.'
+  } satisfies Partial<Record<AgentSessionFailureCopyId, string>>
+  for (const [id, recovery] of Object.entries(recoveries)) {
+    expect(
+      quotedReason(
+        sayAgentSessionFailureEnglish(id as keyof typeof recoveries, {
+          agent: 'Claude',
+          command: 'resume',
+          detail: 'x',
+          minimumVersion: '2'
+        })
+      ),
+      id
+    ).toBe(recovery)
+  }
 })
 
 it('keeps a failure whose command, path or output only mentions again', () => {
@@ -154,4 +190,23 @@ it('keeps a quoted detail whole, even when it holds a sentence break', () => {
   expect(quotedReason(`${curly} Send your message to try again.`)).toBe(curly)
   const path = "Claude's Command is /opt/again/claude."
   expect(quotedReason(`${path} Send your message to try again.`)).toBe(path)
+})
+
+it.each([
+  '"Build failed."',
+  '"Build failed!"',
+  '"Build failed?"',
+  '\u201cBuild failed.\u201d',
+  '\u2018Don\u2019t try again later.\u2019'
+])('keeps the sentence break after quoted detail %s', (detail) => {
+  const failure = `Codex couldn't start: ${detail}`
+  expect(quotedReason(`${failure} Send your message to try again.`)).toBe(failure)
+  expect(quotedReason(`Codex is not signed in. ${detail} Then send your message again.`)).toBe(
+    `Codex is not signed in. ${detail}`
+  )
+})
+
+it('preserves literal text that looks like a placeholder next to quote and path tokens', () => {
+  const failure = 'Check @@0@@ and @@42@@ in "try again later" at /opt/send/again.'
+  expect(quotedReason(`${failure} Send your message to try again.`)).toBe(failure)
 })

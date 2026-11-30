@@ -30,8 +30,7 @@ import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-requests'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
-import { agentJournalSubmissionReturnedToCard } from '../../../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { BotRequestNotStarted } from '../../../../../bots/bot-request-pending-view'
+import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 
@@ -166,7 +165,7 @@ export async function settleBotRequestFailure(
   const { error, submission } = await readChatRequestFailure(failure)
   // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
   // its requests: never tell their senders to take them over on that.
-  if (failure.kind === 'refused-send' && error === null) {
+  if (failure.kind === 'refused-send' && (error === null || !submission)) {
     return
   }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
@@ -179,10 +178,7 @@ export async function settleBotRequestFailure(
   // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
   // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
   if (failure.kind === 'refused-send' && submission && agentSubmissionNeverHandedOver(submission)) {
-    await tellPendingNotStarted(runtime, failure, {
-      card: agentJournalSubmissionReturnedToCard(submission),
-      ...(reason ? { reason } : {})
-    })
+    await tellPendingNotStarted(runtime, failure, submission, reason)
     return
   }
   // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
@@ -198,22 +194,49 @@ export async function settleBotRequestFailure(
 async function tellPendingNotStarted(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure,
-  why: BotRequestNotStarted
+  submission: AgentJournalSubmission,
+  reason: string | undefined
 ): Promise<void> {
   const db = runtime.getOrchestrationDb()
+  const { sessionId } = failure
+  const { journal } = await (await requireStructuredHost(runtime)).conversation(sessionId)
   const requestIds = await botRequestsTurnAnswered(
-    await (await requireStructuredHost(runtime)).journalReads(failure.sessionId),
+    journal.reads,
     failure.id,
     (messageId) => db.getBotRequest(messageId) !== undefined,
     { reportFallback: false }
   )
+  if (requestIds.length === 0) {
+    return
+  }
   const messages = requestIds.map((id) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
-  for (const message of messages) {
-    if (message) {
-      tellSenderNotStarted(runtime, db, message, why)
+  await journal.readInOrder(async (reads) => {
+    // The mailbox reserves the card id across retries. Hold journal writes through the notice.
+    const cardId = submission.queuedMessageId ?? submission.keptAsQueuedMessageId
+    if (cardId !== undefined) {
+      const queue = await reads.queue({
+        kind: 'get',
+        messageId: cardId,
+        facts: { reopenFloor: null }
+      })
+      const consumedAs =
+        submission.queuedMessageId === undefined ? null : submission.clientMessageId
+      if (
+        queue.kind !== 'get' ||
+        queue.card?.state !== 'returned' ||
+        queue.card.consumedAs !== consumedAs
+      ) {
+        return
+      }
     }
-  }
+    const attempt = { sessionId, operationId: cardId ?? submission.clientMessageId }
+    for (const message of messages) {
+      if (message) {
+        tellSenderNotStarted(runtime, db, message, attempt, { card: cardId !== undefined, reason })
+      }
+    }
+  })
 }
 
 async function settleBotRequests(

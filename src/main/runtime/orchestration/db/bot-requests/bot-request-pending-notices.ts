@@ -9,12 +9,11 @@ CREATE TABLE IF NOT EXISTS bot_request_pending_notices (
 );
 `
 
-/** Claims the request's one pending notice; false when it already had one, or when the request is
- *  no longer open: read or ended. Checked inside the write that sends the notice, so a request read
- *  or ended while the caller awaited is never told it waits. */
+/** Claims the notice only while the unread request is untaken and this attempt still holds it. */
 export function claimBotRequestPendingNotice(
   db: Pick<OrchestrationDb, 'db'>,
-  messageId: string
+  messageId: string,
+  attempt: { sessionId: string; operationId: string }
 ): boolean {
   return (
     db.db
@@ -22,8 +21,13 @@ export function claimBotRequestPendingNotice(
         `INSERT OR IGNORE INTO bot_request_pending_notices (message_id)
          SELECT ?1
          WHERE EXISTS (SELECT 1 FROM messages m WHERE m.id = ?1 AND m.read = 0)
-           AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = ?1)`
+           AND EXISTS (SELECT 1 FROM bot_requests r WHERE r.message_id = ?1 AND r.taken_by IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = ?1)
+           AND EXISTS (SELECT 1 FROM structured_mail_sends s
+             WHERE s.message_id = ?1 AND s.session_id = ?2 AND s.operation_id = ?3)
+           AND NOT EXISTS (SELECT 1 FROM structured_mail_sends s
+             WHERE s.message_id = ?1 AND (s.session_id <> ?2 OR s.operation_id <> ?3))`
       )
-      .run(messageId).changes > 0
+      .run(messageId, attempt.sessionId, attempt.operationId).changes > 0
   )
 }

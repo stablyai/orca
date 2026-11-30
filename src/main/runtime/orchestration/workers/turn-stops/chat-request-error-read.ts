@@ -40,7 +40,7 @@ export async function readChatRequestFailure(
   if (snapshot === undefined) {
     return { error: unrecordedChatRequestError(request) }
   }
-  if (snapshot === null) {
+  if (snapshot === null || snapshot.sessionId !== request.sessionId) {
     return { error: null }
   }
   const recorded = chatRequestError(snapshot, request)

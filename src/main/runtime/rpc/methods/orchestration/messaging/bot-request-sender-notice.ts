@@ -83,6 +83,7 @@ export function tellSenderNotStarted(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   request: MessageRow,
+  attempt: Parameters<typeof claimBotRequestPendingNotice>[2],
   why: BotRequestNotStarted
 ): 'told' | 'skipped' | 'unverified' {
   const record = botRequestRecord(db, request.id)
@@ -97,7 +98,7 @@ export function tellSenderNotStarted(
   return deliverNotice(runtime, db, request, {
     body: botRequestNotStartedText(record, request, why),
     settled: () => {},
-    claim: () => claimBotRequestPendingNotice(db, request.id),
+    claim: () => claimBotRequestPendingNotice(db, request.id, attempt),
     ends: false
   })
 }
