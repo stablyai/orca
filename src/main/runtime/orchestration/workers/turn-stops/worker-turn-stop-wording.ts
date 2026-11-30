@@ -73,12 +73,11 @@ function describeUsageLimitNextStep(
         : 'Orca expected to continue it once its account had room'
     const now =
       limit.continuesAt !== undefined
-        ? `It now plans to continue it at ${at(limit.continuesAt)}.`
-        : 'It has not been able to.'
+        ? `It now plans to continue it at ${at(limit.continuesAt)}; if it is still stopped 15 minutes after that, Orca tells you once more.`
+        : 'It has not been able to, and sends no further reminder while this limit holds.'
     return [
-      `It stopped on its usage limit at ${at(limit.stalledSince)}. ${expected}. ${now}`,
-      `Stop and retry it on another agent, or wait. To retry, ${move}.`,
-      'Orca sends no further reminder while this limit holds.'
+      `It stopped on its usage limit at ${at(limit.stalledSince)}. ${expected}, but it is still stopped. ${now}`,
+      `Stop and retry it on another agent, or wait. To retry, ${move}.`
     ]
   }
   if (limit?.continues) {

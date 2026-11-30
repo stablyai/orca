@@ -19,6 +19,9 @@ export const USAGE_LIMIT_STALL_STARTUP_GRACE_MS = 2 * 60_000
 /** After a start, a continue Orca still has due holds the reminder back this long at most: its sweep
  *  sends a few per pass, so a fleet freed by one reset takes minutes. */
 export const USAGE_LIMIT_STALL_STARTUP_DEFER_MS = 10 * 60_000
+/** A reminder naming a later continue is the next promise; Orca's own continue attempts are capped
+ *  well below this, so this only guards a malformed chain. */
+const MAX_PROMISES = 8
 const STARTUP_RECHECK_MS = 60_000
 // setTimeout's ceiling; a later deadline re-arms when it fires.
 const MAX_TIMER_MS = 2 ** 31 - 1
@@ -36,6 +39,8 @@ export type UsageLimitStallDeps = WorkerTurnStopReportDeps & {
 export type UsageLimitStallTimers = {
   arm: (dispatchId: string) => void
   release: (dispatchId: string) => void
+  /** A Dispatch row changed (null: many did); a worker no longer open or stopping owes no stall. */
+  retire: (dispatchId: string | null) => void
   /** The database closed or was replaced: no deadline outlives it. */
   dispose: () => void
 }
@@ -106,17 +111,30 @@ export function readUsageLimitStall(
     !report ||
     payload?.failureKind !== 'usageLimitReached' ||
     payload.orcaContinues !== true ||
-    !Number.isFinite(since) ||
-    db.getMessageById(stallReportId(dispatchId, report.id))
+    !Number.isFinite(since)
   ) {
     return null
   }
-  const promised = isoMs(payload.continuesAt) ?? isoMs(payload.resetsAt)
+  // A reminder that named a later continue promised it in turn; one that did not was the last.
+  let promise = report.id
+  let promised = isoMs(payload.continuesAt) ?? isoMs(payload.resetsAt)
+  for (let link = 0; ; link += 1) {
+    const reminder = db.getMessageById(stallReportId(dispatchId, promise))
+    if (!reminder) {
+      break
+    }
+    const later = isoMs(parsePayload(reminder.payload)?.continuesAt)
+    if (later === undefined || link >= MAX_PROMISES) {
+      return null
+    }
+    promise = reminder.id
+    promised = later
+  }
   const turn = heldTurn(presence.fence)
   return {
     dispatch,
     from: report.from_handle,
-    report: report.id,
+    report: promise,
     since,
     ...(promised !== undefined ? { promised } : {}),
     due:
@@ -185,7 +203,6 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       if (!db) {
         return
       }
-      this.prune(db, dispatchId)
       const stall = readUsageLimitStall(db, dispatchId)
       if (this.armed.get(dispatchId)?.report === stall?.report && stall) {
         return
@@ -215,17 +232,20 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     }
   }
 
-  /** A settled, stopped or removed worker's timer goes when the next one is armed: bounded by the
-   *  workers held now, not by every worker that ever was. */
-  private prune(db: OrchestrationDb, except: string): void {
-    for (const id of this.armed.keys()) {
-      if (
-        id !== except &&
-        (!isOpen(db.getDispatchContextById(id)) || db.isWorkerStopRequested(id))
-      ) {
-        this.release(id)
-      }
+  /** Told inside the write that changed the row, so it reads once that write is done. Only armed
+   *  workers are read; a change to many rows (a reset) reads each armed one once. */
+  retire = (dispatchId: string | null): void => {
+    if (this.armed.size === 0 || (dispatchId !== null && !this.armed.has(dispatchId))) {
+      return
     }
+    queueMicrotask(() => {
+      const db = this.deps.getDb()
+      for (const id of dispatchId === null ? [...this.armed.keys()] : [dispatchId]) {
+        if (!db || !isOpen(db.getDispatchContextById(id)) || db.isWorkerStopRequested(id)) {
+          this.release(id)
+        }
+      }
+    })
   }
 
   private schedule(dispatchId: string, report: string, at: number): void {
@@ -304,6 +324,7 @@ export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): Usa
   return {
     arm: (dispatchId) => get().arm(dispatchId),
     release: (dispatchId) => stalls?.release(dispatchId),
+    retire: (dispatchId) => stalls?.retire(dispatchId),
     dispose: () => stalls?.dispose()
   }
 }

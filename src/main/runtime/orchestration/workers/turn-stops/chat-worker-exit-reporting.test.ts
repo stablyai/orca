@@ -98,6 +98,7 @@ async function startWorker({
     usageLimitStall: {
       arm: (dispatchId: string) => stalls.arm(dispatchId),
       release: (dispatchId: string) => stalls.release(dispatchId),
+      retire: (dispatchId: string | null) => stalls.retire(dispatchId),
       dispose: () => stalls.dispose()
     }
   }
@@ -439,14 +440,23 @@ it('wakes the coordinator once when a usage-limit hold outlasts the continue Orc
   expect(reports[1]).toHaveProperty('stalledSince')
   expect(reports[1]).not.toHaveProperty('orcaContinues')
 
-  // After a restart, and on a later repeat limit, it is never sent again.
+  // That later continue is the next promise: if it never comes either, one last reminder.
   worker.restart()
-  await worker.advanceTo(due + 60 * 60_000)
+  await worker.advanceTo(later + USAGE_LIMIT_STALL_MARGIN_MS - 1)
+  expect(await worker.readReports()).toHaveLength(2)
+  await worker.advanceTo(later + USAGE_LIMIT_STALL_MARGIN_MS)
+  const last = await worker.readReports()
+  expect(last).toHaveLength(3)
+  expect(last[2]).toMatchObject({ failureKind: 'usageLimitReached' })
+  expect(last[2]).not.toHaveProperty('continuesAt')
+
+  // After a restart, and on a later repeat limit, nothing more is sent.
+  worker.restart()
   observeChatWorkerWorking(SESSION, worker.deps)
   await worker.finishAtUsageLimit('again')
   worker.restart()
-  await worker.advanceTo(due + 2 * 60 * 60_000)
-  expect(await worker.readReports()).toHaveLength(2)
+  await worker.advanceTo(later + 2 * 60 * 60_000)
+  expect(await worker.readReports()).toHaveLength(3)
 })
 
 it('sends no stall wake when the worker resumes before the deadline, and keeps no timer for it', async () => {
