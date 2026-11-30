@@ -4,7 +4,6 @@ import { nativeChatRowDrawnAbove } from '../virtualization/use-native-chat-viewp
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   NativeChatViewTabContext,
-  type NativeChatViewTab,
   readNativeChatViewMemory,
   writeNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
@@ -94,62 +93,58 @@ export function useNativeChatReadingPosition({
   // A restore that never read history: its bookmark waits for a later remount unless the reader moves on.
   const gaveUpRef = useRef(false)
   const latest = useRef({ readerAtEnd, jumpTo, messageIdAt, waitingMessageIdAt, onGiveUp })
-  const activeRef = useRef<{
-    tab: NativeChatViewTab | null
-    key: string
-    isVisible: boolean
-    ready: boolean
-  }>({ tab, key, isVisible, ready })
-  const pendingSwapSaveRef = useRef<{
-    tab: NativeChatViewTab
+  // Cached detached position from scroll events, used if a slot swap replaces DOM rows before cleanup runs.
+  const cachedDetachedRef = useRef<{
+    tabId: string
     key: string
     position: NativeChatReadingPosition | null
   } | null>(null)
-  // On a chat swap in a persistent slot, capture the outgoing chat's reading position before commit
-  // replaces the DOM rows, and reset mount flags so the incoming chat restores its own bookmark.
-  if (activeRef.current.tab?.tabId !== tab?.tabId || activeRef.current.key !== key) {
-    const previous = activeRef.current
-    if (previous.isVisible && previous.ready && previous.tab) {
-      if (restoringRef.current !== null) {
-        restoringRef.current = null
-      } else {
-        const container = scrollRef.current
-        const next =
-          container && !latest.current.readerAtEnd()
-            ? readingPositionOf(
-                container,
-                latest.current.messageIdAt,
-                latest.current.waitingMessageIdAt
-              )
-            : null
-        if (!(next === null && (freshMountRef.current || gaveUpRef.current))) {
-          pendingSwapSaveRef.current = {
-            tab: previous.tab,
-            key: previous.key,
-            position: next
-          }
-        }
-      }
-    }
-    freshMountRef.current = true
-    gaveUpRef.current = false
-    restoringRef.current = null
-    activeRef.current = { tab, key, isVisible, ready }
-  }
+  const lastTabIdRef = useRef<string | undefined>(tab?.tabId)
   useLayoutEffect(() => {
     latest.current = { readerAtEnd, jumpTo, messageIdAt, waitingMessageIdAt, onGiveUp }
-    activeRef.current = { tab, key, isVisible, ready }
-    const pending = pendingSwapSaveRef.current
-    if (pending) {
-      pendingSwapSaveRef.current = null
-      writeNativeChatViewMemory(
-        pending.tab,
-        pending.key,
-        pending.position ?? undefined,
-        KEPT_TRANSCRIPTS_PER_TAB
-      )
-    }
   })
+  // Swapping a persistent slot to another chat tab starts a fresh restore; switching transcripts within the same tab keeps freshMountRef.
+  useLayoutEffect(() => {
+    if (lastTabIdRef.current !== tab?.tabId) {
+      lastTabIdRef.current = tab?.tabId
+      freshMountRef.current = true
+      gaveUpRef.current = false
+      restoringRef.current = null
+    }
+  }, [tab?.tabId])
+  // A given-up restore belongs to its own transcript; another one's bookmark is handled as usual.
+  useLayoutEffect(() => {
+    gaveUpRef.current = false
+  }, [key])
+  // Track detached scroll position passively so a slot swap still has the outgoing chat's position after commit.
+  useEffect(() => {
+    const container = scrollRef.current
+    if (!isVisible || !ready || !tab || !container) {
+      return
+    }
+    let frame = 0
+    const capture = (): void => {
+      frame = 0
+      const position = !latest.current.readerAtEnd()
+        ? readingPositionOf(
+            container,
+            latest.current.messageIdAt,
+            latest.current.waitingMessageIdAt
+          )
+        : null
+      cachedDetachedRef.current = { tabId: tab.tabId, key, position }
+    }
+    const onScroll = (): void => {
+      if (frame === 0) {
+        frame = requestAnimationFrame(capture)
+      }
+    }
+    container.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      container.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(frame)
+    }
+  }, [isVisible, ready, tab, key, scrollRef])
   // Leaving reads the rows while they are still laid out, before a hide takes them off the page.
   useLayoutEffect(() => {
     const container = scrollRef.current
@@ -157,22 +152,21 @@ export function useNativeChatReadingPosition({
       return
     }
     return () => {
-      // A chat swap in the same slot already captured the outgoing chat before commit replaced its DOM.
-      if (activeRef.current.tab?.tabId !== tab.tabId || activeRef.current.key !== key) {
-        return
-      }
       if (restoringRef.current !== null) {
         restoringRef.current = null
         return
       }
+      const cached = cachedDetachedRef.current
       const next =
-        container && !latest.current.readerAtEnd()
-          ? readingPositionOf(
-              container,
-              latest.current.messageIdAt,
-              latest.current.waitingMessageIdAt
-            )
-          : null
+        cached && cached.tabId === tab.tabId && cached.key === key
+          ? cached.position
+          : container && !latest.current.readerAtEnd()
+            ? readingPositionOf(
+                container,
+                latest.current.messageIdAt,
+                latest.current.waitingMessageIdAt
+              )
+            : null
       if (next === null && (freshMountRef.current || gaveUpRef.current)) {
         return
       }

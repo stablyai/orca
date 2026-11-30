@@ -63,7 +63,9 @@ export function assignNativeChatSurfaceSlots(
   }
 
   let nextHostNonce = previous.nextHostNonce
-  const assigned = new Array<NativeChatSurfaceSlotAssignment | undefined>(entries.length)
+  const assigned = Array.from<NativeChatSurfaceSlotAssignment | undefined>({
+    length: entries.length
+  })
   const claimedPrevIndexes = new Set<number>()
   const usedSlotIds = new Set<string>()
 

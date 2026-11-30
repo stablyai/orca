@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject
@@ -69,12 +70,10 @@ export function useNativeChatFind(
   const inputRef = useRef<HTMLInputElement>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
   const openedHereRef = useRef(false)
-  const lastTabIdRef = useRef(tabId)
-  if (lastTabIdRef.current !== tabId) {
-    lastTabIdRef.current = tabId
+  useLayoutEffect(() => {
     focusBeforeOpenRef.current = null
     openedHereRef.current = false
-  }
+  }, [tabId])
   const takeOpenFocus = useCallback(() => {
     const opened = openedHereRef.current
     openedHereRef.current = false

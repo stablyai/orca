@@ -11,6 +11,7 @@ import {
 import { createReadOwner } from './structured-agent-session-read-owner-create'
 
 const fakeOwner = (): StructuredAgentSessionReadOwner =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registry test only calls dispose and checks reference identity.
   ({ dispose: () => {} }) as unknown as StructuredAgentSessionReadOwner
 
 const release = (key: string): StructuredAgentSessionReadOwner => {
@@ -56,6 +57,7 @@ describe('released read owners', () => {
 
   it('a closed chat and an owner with nothing to show are not kept', () => {
     const closed = release('local:closed')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: target only supplies kind for key formatting.
     retireStructuredAgentSessionReadOwner('closed', { kind: 'local' } as never)
     expect(isKept('local:closed', closed)).toBe(false)
     const empty = getOrCreateStructuredReadOwner('local:empty', fakeOwner)

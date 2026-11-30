@@ -1,4 +1,4 @@
-import { Activity, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { Activity, memo, Suspense, useCallback, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -42,8 +42,8 @@ function resolveShownEntries(
   }
   const tabById = new Map<string, StructuredAgentSessionTab>()
   for (const tab of unifiedTabs) {
-    if (isStructuredTab(tab)) {
-      tabById.set(tab.id, tab)
+    if (isStructuredTab(tab) && tab.agentSessionAgent) {
+      tabById.set(tab.id, { ...tab, agentSessionAgent: tab.agentSessionAgent })
     }
   }
   if (tabById.size === 0) {
@@ -301,27 +301,21 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
     return entries
   }, [activeWorktreeId, isTerminalViewActive, selection])
 
-  const prevEntriesRef = useRef<readonly ShownNativeChatSurfaceEntry[]>([])
-  const stableEntries = useMemo(() => {
-    const prev = prevEntriesRef.current
-    if (
-      prev.length === shownEntries.length &&
-      prev.every((entry, index) => sameEntry(entry, shownEntries[index]!))
-    ) {
-      return prev
-    }
-    prevEntriesRef.current = shownEntries
-    return shownEntries
-  }, [shownEntries])
-
-  const slotStateRef = useRef<NativeChatSurfaceSlotState>(EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE)
-  const slotState = useMemo(
-    () => assignNativeChatSurfaceSlots(slotStateRef.current, stableEntries),
-    [stableEntries]
-  )
-  useLayoutEffect(() => {
-    slotStateRef.current = slotState
-  }, [slotState])
+  const [heldSlots, setHeldSlots] = useState<{
+    entries: readonly ShownNativeChatSurfaceEntry[]
+    slotState: NativeChatSurfaceSlotState
+  }>(() => ({
+    entries: shownEntries,
+    slotState: assignNativeChatSurfaceSlots(EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE, shownEntries)
+  }))
+  const unchanged =
+    heldSlots.entries.length === shownEntries.length &&
+    heldSlots.entries.every((entry, index) => sameEntry(entry, shownEntries[index]!))
+  let slotState = heldSlots.slotState
+  if (!unchanged) {
+    slotState = assignNativeChatSurfaceSlots(heldSlots.slotState, shownEntries)
+    setHeldSlots({ entries: shownEntries, slotState })
+  }
 
   return (
     <>
