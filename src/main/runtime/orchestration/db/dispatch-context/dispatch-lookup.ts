@@ -43,6 +43,19 @@ export function hasRecordedStructuredWorkerSession(
   )
 }
 
+/** The newest worker Dispatch started in this workspace, which is where a worker's chat launches. */
+export function getLatestWorkerDispatchIdForWorktree(
+  this: OrchestrationDbConnection,
+  worktreeId: string
+): string | null {
+  const row = this.db
+    .prepare(`SELECT dispatch_id FROM worker_dispatches WHERE worktree_id = ? ORDER BY rowid DESC LIMIT 1`)
+    .get(worktreeId)
+  return row && typeof row === 'object' && 'dispatch_id' in row && typeof row.dispatch_id === 'string'
+    ? row.dispatch_id
+    : null
+}
+
 export function getActiveDispatchForTerminal(
   this: OrchestrationDb,
   handle: string,
@@ -200,6 +213,7 @@ export function hasOpenHelperDispatch(this: OrchestrationDb, dispatchId: string)
 }
 
 export type DispatchLookupMethods = {
+  getLatestWorkerDispatchIdForWorktree: typeof getLatestWorkerDispatchIdForWorktree
   hasRecordedStructuredWorkerSession: typeof hasRecordedStructuredWorkerSession
   getActiveDispatchForTerminal: typeof getActiveDispatchForTerminal
   hasAnyDispatchContexts: typeof hasAnyDispatchContexts
@@ -214,6 +228,7 @@ export type DispatchLookupMethods = {
 
 export function attachDispatchLookup(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    getLatestWorkerDispatchIdForWorktree,
     hasRecordedStructuredWorkerSession,
     getActiveDispatchForTerminal,
     hasAnyDispatchContexts,

@@ -7,6 +7,7 @@ import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-per
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { BotLookAroundSchema } from './bot-look-around'
 import { BotLaunchSchema } from './bot-launch'
+import { AccountFallbackSchema, AgentAccountRefSchema } from '../agent-accounts/launch-account-ref'
 import { BotTidyUpSchema } from './bot-tidy-up'
 import { BotOfferAnswerSchema } from './bot-offer-answers'
 import { BotCancelledWaitSchema } from './bot-cancelled-waits'
@@ -170,6 +171,13 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    /** The account its chats launch under: a saved account's id, email or name, or `system`. Absent follows
+     *  the host's selection. A plugin's `agent.account.resolve` may still answer first. Older hosts drop it. */
+    // A malformed value reads as unset rather than losing the whole bot.
+    account: AgentAccountRefSchema.optional().catch(undefined),
+    /** `host`: an `account` that no longer resolves follows the host's selection with a warning, where
+     *  absent it refuses the launch. */
+    accountFallback: AccountFallbackSchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */

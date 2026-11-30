@@ -32,6 +32,8 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
+import { workerStarterBotId } from '../bots/bot-item-dispatch-facts'
+import type { ClaudeUsageReader } from '../bots/bot-claude-requested-account'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
@@ -213,6 +215,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
 
+  /** The usage Orca already holds, for the account hook; null where no poller runs. */
+  protected abstract readonly accountHookUsage: ClaudeUsageReader
+
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
 
@@ -242,6 +247,12 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botStructuredSessionWiring({
         store,
+        readClaudeUsage: this.accountHookUsage,
+        // A worker's chat launches in the workspace its Dispatch made; the Dispatch names its starter.
+        workerStarterBotId: (record) => {
+          const db = this.botWorkRuntime.getOrchestrationDb()
+          return db ? workerStarterBotId(db, record, this.wiredBots()) : null
+        },
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
         chats: botChatJournal(),

@@ -81,6 +81,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
+  /** The usage Orca already holds, for the account hook; null where no poller runs. */
+  protected readonly accountHookUsage = async () =>
+    (await this.accounts.usageRateLimits()?.getState()) ?? null
+
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     return {

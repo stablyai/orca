@@ -36,6 +36,11 @@ import {
   NO_LINKED_SKILLS,
   type LinkedSkills
 } from '../native-chat/native-chat-skill-roots'
+import {
+  claudeRequestedAccountResolver,
+  type ClaudeAccountLookupStore,
+  type ClaudeUsageReader
+} from './bot-claude-requested-account'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 
@@ -47,7 +52,11 @@ export type WiredBot = Bot
 
 export function botStructuredSessionWiring(deps: {
   /** The host's bots, and its projects, which bots link for skills. */
-  store: () => { getBots?: () => readonly Bot[]; getRepos: () => readonly Repo[] }
+  store: () => ClaudeAccountLookupStore & { getRepos: () => readonly Repo[] }
+  /** The bot whose chat started this worker (`worker-start`), when one did: the worker inherits its account. */
+  workerStarterBotId?: (record: AgentSessionRecord) => string | null
+  /** The usage Orca already holds, for the account hook; never fetches. */
+  readClaudeUsage?: ClaudeUsageReader
   /** First-run setup's end, and each bot's MEMORY.md as Orca last recorded it. */
   bots: Pick<BotController, 'endFirstRun' | 'memory'>
   /** The bot's chats as a turn end reads them. */
@@ -76,6 +85,7 @@ export function botStructuredSessionWiring(deps: {
     StructuredAgentSessionRuntimeDeps,
     | 'resolveSessionInstructions'
     | 'resolveSessionToolServers'
+    | 'resolveClaudeRequestedAccount'
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
     | 'prepareSessionLinkedSkills'
@@ -190,6 +200,14 @@ export function botStructuredSessionWiring(deps: {
         })
       }
     },
+    // The account a Claude chat launches under, for every chat; see `claudeRequestedAccountResolver`.
+    resolveClaudeRequestedAccount: claudeRequestedAccountResolver({
+      store: deps.store,
+      botOfRecord,
+      botById,
+      workerStarterBotId: deps.workerStarterBotId,
+      readUsage: deps.readClaudeUsage
+    }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays) => {
       const { tools, launched } = await sessionMcpLaunchTools(

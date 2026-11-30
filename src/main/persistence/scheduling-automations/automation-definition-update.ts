@@ -32,6 +32,7 @@ import {
   applyAutomationSetupTrust,
   normalizeAutomationSetupDecisionForWorkspaceMode
 } from './automation-context-migration'
+import { applyAutomationAccountPatch } from './automation-account-patch'
 import { updatedAutomationSchedule } from './automation-schedule-operations'
 import { refuseManagedOrcadHost } from '../../automations/ownership/orcad-fenced-automation'
 import {
@@ -132,7 +133,11 @@ export function mergeAutomationUpdate(
   const launchSetupUpdate = applyAutomationLaunchSetupPatch(updates, current)
   // Ignore undefined values preserved by structuredClone; explicit clears use null.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: filtering removes only undefined entries from the validated patch and retains every remaining field's type.
-  const definedUpdates = Object.fromEntries(
+  const {
+    account: accountPatch,
+    accountFallback: accountFallbackPatch,
+    ...definedUpdates
+  } = Object.fromEntries(
     Object.entries(launchSetupUpdate).filter(([, value]) => value !== undefined)
   ) as Omit<AutomationUpdateInput, 'launchSetupPatch'> & Pick<Automation, 'surface'>
   const repoId = updates.projectId ?? current.projectId
@@ -207,6 +212,7 @@ export function mergeAutomationUpdate(
   if (retainContexts && !Object.hasOwn(current, 'sourceContext')) {
     delete merged.sourceContext
   }
+  applyAutomationAccountPatch(merged, accountPatch, accountFallbackPatch)
   applyAutomationSetupTrust(merged, definedUpdates, current)
   delete merged.launchSetup
   for (const key of ['surface', 'launchPreferences', 'agentArgs', 'extraAgentArgs'] as const) {

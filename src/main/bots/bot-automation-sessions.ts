@@ -21,6 +21,7 @@ import { botChatGone } from '../runtime/integrations/automations/runtime-automat
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { sendBotGroupAutomationRun } from './bot-group-automation-run'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { noteAutomationOfSession } from './bot-run-session-automation'
 
 export type BotAutomationSessionDependencies = {
   chats: Pick<ReturnType<typeof botChatSessions>, 'sendToChat' | 'sendToSession'>
@@ -129,14 +130,21 @@ export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAu
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
-    startSession: (bot, message, actsFor, sessionId, gates) =>
-      startBotSession(runtime, bot, {
+    startSession: (bot, message, actsFor, sessionId, gates) => {
+      // The launch asks which automation this is before the session exists, so the id is named first.
+      const automationId = message.run?.automationRun?.automation.id
+      const named = sessionId ?? (automationId ? randomUUID() : undefined)
+      if (named && automationId) {
+        noteAutomationOfSession(named, automationId)
+      }
+      return startBotSession(runtime, bot, {
         message,
         background: true,
         actsFor,
         ...gates,
-        ...(sessionId ? { sessionId } : {})
-      }),
+        ...(named ? { sessionId: named } : {})
+      })
+    },
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
     // The start installed the host.
