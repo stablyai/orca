@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Link2 } from 'lucide-react'
 import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
@@ -28,8 +27,8 @@ import { RuntimeServerRowMenuItems } from './runtime-server-row-menu'
 import { useRuntimeServerRowState } from './runtime-server-row-state'
 import {
   ServerListRow,
-  ServerRowChip,
   ServerRowDetailsToggle,
+  ServerRowTag,
   type ServerRowStatus
 } from '../../host-rows/ServerListRow'
 import { RuntimeSshAccessControl } from '../ssh-access/RuntimeSshAccessControl'
@@ -71,6 +70,8 @@ type RuntimeServerRowProps = {
   onConnect: (environment: PublicKnownRuntimeEnvironment) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
   onMakeDefault?: (environment: PublicKnownRuntimeEnvironment) => void
+  /** Desktop only: send new projects back to this computer from the default server's menu. */
+  onMakeLocalDefault?: () => void
   onCheckForUpdates?: (options: UpdateCheckOptions) => void
   onChanged?: () => void
   /** Re-reads SSH hosts; the route dialog lists them. */
@@ -100,6 +101,7 @@ export function RuntimeServerRow({
   onConnect,
   onRemove,
   onMakeDefault,
+  onMakeLocalDefault,
   onCheckForUpdates,
   onChanged,
   onRefreshSshTargets,
@@ -126,21 +128,20 @@ export function RuntimeServerRow({
   const needsRecheck =
     row.connectionState === 'runtime-unavailable' ||
     row.connectionState === 'workspace-window-closed'
-  const primary: 'managed' | 'repair' | 'update' | 'connect' | 'retry' | 'recheck' | null =
+  // Updates live in the row menu and the list's Update all, so the row keeps only recovery actions.
+  const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | null =
     managed && managedServerHasPrimaryAction(managed)
       ? 'managed'
       : row.accessRevoked && repairable
         ? 'repair'
-        : updateActionable
-          ? 'update'
-          : // Do not race the unanswered initial probe with Connect.
-            !row.isReachable && canConnect && row.connectionState !== 'checking'
-            ? row.probeFailed
-              ? 'retry'
-              : 'connect'
-            : needsRecheck && onRecheck
-              ? 'recheck'
-              : null
+        : // Do not race the unanswered initial probe with Connect.
+          !row.isReachable && canConnect && row.connectionState !== 'checking'
+          ? row.probeFailed
+            ? 'retry'
+            : 'connect'
+          : needsRecheck && onRecheck
+            ? 'recheck'
+            : null
 
   const status: ServerRowStatus = getRuntimeServerStatusIndicator(
     {
@@ -204,34 +205,21 @@ export function RuntimeServerRow({
       <ServerRowDetailsToggle expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
     </>
   ) : (
-    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 @max-[18rem]/server-row:gap-x-1 @max-[14rem]/server-row:gap-x-0.5 @max-[14rem]/server-row:text-2xs">
-      {infoParts.length > 0 ? (
-        <span className="max-w-full truncate">{infoParts.join(' · ')}</span>
-      ) : null}
-      {availableText ? (
-        <span className="max-w-full truncate text-status-warning">
-          {availableVersion ? (
-            <>
-              <span className="@max-[18rem]/server-row:hidden">{availableText}</span>
-              <span className="@[18rem]/server-row:hidden">
-                {infoParts.length > 0 ? (
-                  <span
-                    aria-hidden
-                    className="me-1 text-muted-foreground @max-[14rem]/server-row:me-0.5"
-                  >
-                    ·
-                  </span>
-                ) : null}
-                {availableVersion}
-              </span>
-            </>
-          ) : (
-            availableText
-          )}
+    <span className="flex min-w-0 flex-1 items-center gap-1">
+      {infoParts.length > 0 ? <span className="truncate">{infoParts.join(' · ')}</span> : null}
+      {availableVersion ? (
+        <span className="shrink-0 text-status-warning" title={availableText ?? undefined}>
+          {t('auto.components.settings.serverList.updateArrow', '→ {{version}}', {
+            version: availableVersion
+          })}
         </span>
+      ) : availableText ? (
+        <span className="shrink-0 truncate text-status-warning">{availableText}</span>
       ) : null}
       {newerThanAppText ? (
-        <span className="max-w-full wrap-anywhere text-xs">{newerThanAppText}</span>
+        <span className="min-w-0 truncate" title={newerThanAppText}>
+          {newerThanAppText}
+        </span>
       ) : null}
     </span>
   )
@@ -242,23 +230,12 @@ export function RuntimeServerRow({
     ) : primary === 'repair' ? (
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="xs"
         onClick={() => setRepairOpen(true)}
         disabled={actionBusy}
       >
-        <Link2 />
         {t('auto.components.settings.RuntimeEnvironmentsPane.repair', 'Re-pair…')}
-      </Button>
-    ) : primary === 'update' ? (
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        onClick={onOpenUpdate}
-        disabled={remoteServerUpdatesRunning || isRemoteServerUpdateInFlight(remoteUpdate)}
-      >
-        {t('auto.components.settings.RuntimeEnvironmentsPane.updateServer', 'Update')}
       </Button>
     ) : primary === 'recheck' ? (
       <Button type="button" variant="ghost" size="xs" onClick={onRecheck} disabled={rechecking}>
@@ -323,17 +300,18 @@ export function RuntimeServerRow({
             : row.title
         }
         descriptor={row.hostDescriptorText}
+        layout="inline-status"
         chips={
           <>
             {isActive ? (
-              <ServerRowChip>
+              <ServerRowTag>
                 {t('auto.components.settings.serverList.defaultChip', 'Default')}
-              </ServerRowChip>
+              </ServerRowTag>
             ) : null}
             {!deployment && (sshAccess || environment.connectionDependency === 'ssh-tunnel') ? (
-              <ServerRowChip>
+              <ServerRowTag>
                 {t('auto.components.settings.serverList.sshTunnelChip', 'SSH tunnel')}
-              </ServerRowChip>
+              </ServerRowTag>
             ) : null}
           </>
         }
@@ -342,12 +320,16 @@ export function RuntimeServerRow({
         primaryAction={primaryAction}
         menuItems={
           <RuntimeServerRowMenuItems
-            showUpdate={updateActionable && primary !== 'update'}
+            showUpdate={updateActionable}
+            updateDisabled={
+              remoteServerUpdatesRunning || isRemoteServerUpdateInFlight(remoteUpdate)
+            }
             showConnect={
               !row.isReachable && canConnect && primary !== 'connect' && primary !== 'retry'
             }
             showDisconnect={row.isReachable}
             showMakeDefault={Boolean(onMakeDefault) && !isActive}
+            showMakeLocalDefault={Boolean(onMakeLocalDefault) && isActive}
             sshAccessLinked={showSshAccess ? Boolean(sshAccess) : null}
             detailsExpanded={expanded}
             actionBusy={actionBusy}
@@ -362,6 +344,7 @@ export function RuntimeServerRow({
             onConnect={() => onConnect(environment)}
             onDisconnect={() => onDisconnect(environment)}
             onMakeDefault={() => onMakeDefault?.(environment)}
+            onMakeLocalDefault={() => onMakeLocalDefault?.()}
             onCheckForUpdates={onCheckForUpdates}
             onSshAccess={() => {
               onRefreshSshTargets?.()

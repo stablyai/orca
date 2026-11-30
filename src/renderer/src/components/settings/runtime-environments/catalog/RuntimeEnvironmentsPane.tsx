@@ -15,7 +15,7 @@ import {
   RuntimeEnvironmentSwitchDialog
 } from './runtime-environment-dialogs'
 import { RuntimeAddServerDialog } from '../pairing/runtime-add-server-dialog'
-import { RuntimeDefaultHostRow } from './runtime-default-host-row'
+import { RuntimeDefaultHostFallback } from './runtime-default-host-fallback'
 import { RuntimeInstallServerDialog } from '../managed-servers/runtime-install-server-dialog'
 import { RuntimeServerList } from '../server-rows/runtime-server-list'
 import { RuntimeServerListHeader } from '../server-rows/runtime-server-list-header'
@@ -195,15 +195,8 @@ export function RuntimeEnvironmentsPane({
     >
       {canGeneratePairingUrl ? <RuntimeShareComputerSection /> : null}
 
-      <RuntimeDefaultHostRow
-        allowLocalRuntime={allowLocalRuntime}
-        activeValue={activeValue}
-        environments={environments}
-        isBusy={isBusy}
-        onValueChange={requestSwitch}
-      />
-
-      <div className="space-y-2">
+      {/* Default-host deep links land on the list, where each row's menu changes the default. */}
+      <div data-settings-section="default-runtime" className="scroll-mt-8 space-y-2">
         <RuntimeServerListHeader />
         <RuntimeServerList
           environments={environments}
@@ -225,6 +218,9 @@ export function RuntimeEnvironmentsPane({
             setPendingRemove(environment)
           }}
           onMakeDefault={(environment) => requestSwitch(environment.id)}
+          onMakeLocalDefault={
+            allowLocalRuntime ? () => requestSwitch(LOCAL_RUNTIME_VALUE) : undefined
+          }
           onCheckForUpdates={(options) => {
             setRemoteServerUpdateDialogOpen(true)
             void refreshRemoteServerUpdates(options)
@@ -232,7 +228,13 @@ export function RuntimeEnvironmentsPane({
           onRecheck={() => void loadEnvironments()}
           rechecking={isLoading}
           onChanged={reloadAll}
-          onPasteAccessLink={(trigger) => setDialog('add', trigger)}
+        />
+        <RuntimeDefaultHostFallback
+          allowLocalRuntime={allowLocalRuntime}
+          activeValue={activeValue}
+          environments={environments}
+          isBusy={isBusy}
+          onUseThisComputer={() => requestSwitch(LOCAL_RUNTIME_VALUE)}
         />
       </div>
 

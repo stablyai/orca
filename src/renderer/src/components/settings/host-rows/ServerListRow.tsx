@@ -37,6 +37,11 @@ export function ServerRowChip({ children }: { children: React.ReactNode }): Reac
   )
 }
 
+/** A plain muted label beside the name, such as Default, for rows that drop chip boxes. */
+export function ServerRowTag({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <span className="shrink-0 text-xs text-muted-foreground">{children}</span>
+}
+
 export function ServerRowStatusLabel({ status }: { status: ServerRowStatus }): React.JSX.Element {
   return (
     <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -65,9 +70,129 @@ type ServerListRowProps = {
   menuItems?: React.ReactNode
   menuDisabled?: boolean
   footer?: React.ReactNode
+  /** Inline status puts the status dot before the name and any non-healthy label on the meta line. */
+  layout?: 'columns' | 'inline-status'
 }
 
-export function ServerListRow({
+export function ServerListRow(props: ServerListRowProps): React.JSX.Element {
+  return props.layout === 'inline-status' ? (
+    <InlineStatusServerListRow {...props} />
+  ) : (
+    <ColumnServerListRow {...props} />
+  )
+}
+
+function ServerRowMenu({
+  name,
+  menuItems,
+  menuDisabled
+}: {
+  name: string
+  menuItems: React.ReactNode
+  menuDisabled: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DropdownMenu modal={false}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              disabled={menuDisabled}
+              aria-label={t(
+                'auto.components.settings.serverList.moreActions',
+                'More actions for {{name}}',
+                { name }
+              )}
+            >
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {t('auto.components.settings.serverList.moreActionsTooltip', 'More actions')}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="min-w-52">
+        {menuItems}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function isHealthyStatus(status: ServerRowStatus): boolean {
+  return status.tone === 'success' && !status.busy
+}
+
+function InlineStatusServerListRow({
+  sectionId,
+  name,
+  descriptor,
+  icon,
+  chips,
+  meta,
+  status,
+  primaryAction,
+  menuItems,
+  menuDisabled = false,
+  footer
+}: ServerListRowProps): React.JSX.Element {
+  const healthy = status ? isHealthyStatus(status) : false
+  return (
+    <div data-settings-section={sectionId} className="scroll-mt-8">
+      <div className="flex min-h-12 items-center gap-2 px-4 py-2">
+        <span className="shrink-0 text-muted-foreground">
+          {icon ?? <Server className="size-4" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {status ? (
+              status.busy ? (
+                <LoadingSpinner className="size-3 shrink-0" />
+              ) : (
+                <span
+                  aria-hidden
+                  className={cn('size-2 shrink-0 rounded-full', STATUS_DOT_CLASS[status.tone])}
+                />
+              )
+            ) : null}
+            <span className="min-w-0 truncate text-sm font-medium">{name}</span>
+            {status && healthy ? <span className="sr-only">{status.label}</span> : null}
+            {descriptor ? (
+              <span className="min-w-0 truncate text-xs text-muted-foreground">{descriptor}</span>
+            ) : null}
+            {chips}
+          </div>
+          {(status && !healthy) || meta ? (
+            <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              {status && !healthy ? (
+                <>
+                  <span className={cn('shrink-0', STATUS_LABEL_CLASS[status.tone])}>
+                    {status.label}
+                  </span>
+                  {meta ? <span aria-hidden>·</span> : null}
+                </>
+              ) : null}
+              {meta}
+            </div>
+          ) : null}
+        </div>
+        {primaryAction ? <div className="flex shrink-0 justify-end">{primaryAction}</div> : null}
+        <div className="flex w-6 shrink-0 justify-end">
+          {menuItems ? (
+            <ServerRowMenu name={name} menuItems={menuItems} menuDisabled={menuDisabled} />
+          ) : null}
+        </div>
+      </div>
+      {footer ? <div className="space-y-2 px-4 pb-3 pl-10">{footer}</div> : null}
+    </div>
+  )
+}
+
+function ColumnServerListRow({
   sectionId,
   name,
   descriptor,
@@ -81,7 +206,6 @@ export function ServerListRow({
   menuDisabled = false,
   footer
 }: ServerListRowProps): React.JSX.Element {
-  const t = useTranslate()
   return (
     <div data-settings-section={sectionId} className="@container/server-row scroll-mt-8">
       <div className="grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1 px-4 py-2.5 @lg/server-row:grid-cols-[auto_minmax(0,1fr)_8rem_minmax(6rem,max-content)_1.5rem]">
@@ -127,33 +251,7 @@ export function ServerListRow({
         </div>
         <div className="col-start-4 row-start-1 flex justify-end @lg/server-row:col-start-5">
           {menuItems ? (
-            <DropdownMenu modal={false}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      disabled={menuDisabled}
-                      aria-label={t(
-                        'auto.components.settings.serverList.moreActions',
-                        'More actions for {{name}}',
-                        { name }
-                      )}
-                    >
-                      <MoreHorizontal />
-                    </Button>
-                  </DropdownMenuTrigger>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {t('auto.components.settings.serverList.moreActionsTooltip', 'More actions')}
-                </TooltipContent>
-              </Tooltip>
-              <DropdownMenuContent align="end" className="min-w-52">
-                {menuItems}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <ServerRowMenu name={name} menuItems={menuItems} menuDisabled={menuDisabled} />
           ) : null}
         </div>
       </div>

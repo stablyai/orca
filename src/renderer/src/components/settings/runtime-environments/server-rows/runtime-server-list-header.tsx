@@ -2,8 +2,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
+import { RuntimeAddServerMenu } from '../runtime-add-server-menu'
 
-/** Caption above the server list; holds the bulk Update all once two or more servers have one. */
+/** The Servers caption: update status beside the label, Add server on the row's right edge. */
 export function RuntimeServerListHeader(): React.JSX.Element {
   const t = useTranslate()
   const remoteServerUpdates = useAppStore((state) => state.remoteServerUpdates)
@@ -21,50 +22,62 @@ export function RuntimeServerListHeader(): React.JSX.Element {
   return (
     <div
       data-settings-section="remote-server-updates"
-      className="flex min-h-6 scroll-mt-8 items-center justify-between gap-2"
+      className="flex min-h-6 scroll-mt-8 items-center justify-between gap-2 border-x border-transparent px-4"
     >
-      <span className="shrink-0 text-xs font-medium text-muted-foreground">
-        {t('auto.components.settings.serverList.serversCaption', 'Servers')}
-      </span>
       <div
         aria-live="polite"
-        className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
+        className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
       >
+        <span className="shrink-0 font-medium">
+          {t('auto.components.settings.serverList.serversCaption', 'Servers')}
+        </span>
         {running ? (
-          <Button
-            type="button"
-            variant="link-muted"
-            size="inlineText"
-            aria-haspopup="dialog"
-            aria-label={t(
-              'auto.components.status.bar.RemoteServerUpdateStatusSegment.updatingTooltip',
-              'Remote Orca Server updates are in progress'
-            )}
-            onClick={() => setRemoteServerUpdateDialogOpen(true)}
-          >
-            <LoadingSpinner className="size-3" />
-            {t('auto.components.settings.RuntimeEnvironmentsPane.updatingServers', 'Updating…')}
-          </Button>
-        ) : availableCount >= 2 ? (
-          // One update already takes one click on its own row.
           <>
-            <span className="truncate">
+            <span aria-hidden>·</span>
+            <Button
+              type="button"
+              variant="link-muted"
+              size="inlineText"
+              aria-haspopup="dialog"
+              aria-label={t(
+                'auto.components.status.bar.RemoteServerUpdateStatusSegment.updatingTooltip',
+                'Remote Orca Server updates are in progress'
+              )}
+              onClick={() => setRemoteServerUpdateDialogOpen(true)}
+            >
+              <LoadingSpinner className="size-3" />
+              {t('auto.components.settings.RuntimeEnvironmentsPane.updatingServers', 'Updating…')}
+            </Button>
+          </>
+        ) : availableCount > 0 ? (
+          <>
+            {/* The narrowest sections drop the count; each outdated row still shows its new version. */}
+            <span aria-hidden className="@max-[17rem]/settings-section:hidden">
+              ·
+            </span>
+            <span className="min-w-0 truncate @max-[17rem]/settings-section:hidden">
               {t('auto.components.settings.serverList.updatesCount', '{{count}} updates', {
                 count: availableCount,
                 defaultValue_one: '{{count}} update'
               })}
             </span>
+            <span aria-hidden>·</span>
             <Button
               type="button"
-              variant="outline"
-              size="xs"
+              variant="link-quiet"
+              size="inlineText"
+              aria-haspopup="dialog"
+              className="shrink-0"
               onClick={() => setRemoteServerUpdateDialogOpen(true)}
             >
-              {t('auto.components.settings.serverList.updateAll', 'Update all')}
+              {availableCount === 1
+                ? t('auto.components.settings.RuntimeEnvironmentsPane.updateServer', 'Update')
+                : t('auto.components.settings.serverList.updateAll', 'Update all')}
             </Button>
           </>
         ) : null}
       </div>
+      <RuntimeAddServerMenu />
     </div>
   )
 }
