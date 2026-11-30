@@ -15,6 +15,7 @@ import {
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
+import { runtimeBotRunsNotLaunched } from '../bots/bot-run-results'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import type { AutomationLauncher } from './launch/automation-launch'
 import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
@@ -180,7 +181,10 @@ export function createRuntimeAutomationService(input: {
         if (run && handle.startsWith('automation:')) {
           if (!run.chatSessionId) {
             const records = await runtime.openAgentSessionRecordStore()
-            const bot = store.listAutomations().find((entry) => entry.id === run?.automationId)?.bot
+            const automation = store
+              .listAutomations()
+              .find((entry) => entry.id === run?.automationId)
+            const bot = automation?.bot
             // A run that sends its own prompt has no launch receipt: its prompt's chat is its receipt.
             const receipt =
               readAutomationRunReceipt(records, run) ??
@@ -195,6 +199,9 @@ export function createRuntimeAutomationService(input: {
                   'Agent'
               ) ?? 'Agent'
             if (!receipt) {
+              if (automation && bot) {
+                runtimeBotRunsNotLaunched(runtime)(automation)
+              }
               return {
                 status: 'dispatch_failed',
                 error: `${agent} could not confirm this run after Orca restarted. Open its workspace before running again.`

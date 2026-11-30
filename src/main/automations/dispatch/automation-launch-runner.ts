@@ -19,6 +19,49 @@ import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
+/** Time a launch may take beyond its precheck before the run fails and frees its automation's queue. */
+export const AUTOMATION_LAUNCH_BUDGET_MS = 10 * 60_000
+
+/** The launch outlived its budget; a late result is dropped because the run is no longer dispatching. */
+export class AutomationLaunchDeadlineError extends Error {}
+
+function launchDeadlineMs(automation: Automation, run: AutomationRun): number {
+  const precheckSeconds =
+    run.trigger === 'scheduled' && automation.precheck ? automation.precheck.timeoutSeconds : 0
+  return precheckSeconds * 1000 + AUTOMATION_LAUNCH_BUDGET_MS
+}
+
+function startLaunchDeadline(ms: number): { expired: Promise<never>; clear: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const minutes = Math.ceil(ms / 60_000)
+      reject(
+        new AutomationLaunchDeadlineError(
+          `Orca could not start this run's agent within ${minutes} minutes, so the run was stopped to let later runs go ahead.`
+        )
+      )
+    }, ms)
+    timer.unref?.()
+  })
+  // Unobserved after a launch that beat the deadline.
+  expired.catch(() => {})
+  return { expired, clear: () => clearTimeout(timer) }
+}
+
+/** Never block the lane on an await that never settles; log a launch that lands after the run failed. */
+function raceLaunchDeadline<T>(work: Promise<T>, expired: Promise<never>): Promise<T> {
+  return Promise.race([work, expired]).catch((error: unknown) => {
+    if (error instanceof AutomationLaunchDeadlineError) {
+      void work.then(
+        () => console.warn('[automations] a launch finished after its run timed out'),
+        () => {}
+      )
+    }
+    throw error
+  })
+}
+
 export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
   automation: Automation
   run: AutomationRun
@@ -32,6 +75,8 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
   runPrecheck: () => Promise<AutomationPrecheckResult | null>
   markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
+  /** The run failed because its launch outlived the deadline, so its owner hears of it. */
+  onLaunchTimedOut?: () => void
 }
 
 /** Record dispatch refusals as skips. */
@@ -54,9 +99,39 @@ function heldForStoppedWslDistro(error: unknown): AutomationRunFailure | null {
 export async function runAutomationLaunch<Target extends RunTarget>(
   ctx: AutomationLaunchContext<Target>
 ): Promise<AutomationRun> {
+  const { automation, run } = ctx
+  const deadline = startLaunchDeadline(launchDeadlineMs(automation, run))
+  try {
+    return await launchBeforeDeadline(ctx, deadline.expired)
+  } finally {
+    deadline.clear()
+  }
+}
+
+async function launchBeforeDeadline<Target extends RunTarget>(
+  ctx: AutomationLaunchContext<Target>,
+  expired: Promise<never>
+): Promise<AutomationRun> {
   const { automation, run, target } = ctx
-  const precheckResult =
-    run.trigger === 'scheduled' && automation.precheck ? await ctx.runPrecheck() : null
+  let precheckResult: AutomationPrecheckResult | null
+  try {
+    precheckResult =
+      run.trigger === 'scheduled' && automation.precheck
+        ? await raceLaunchDeadline(ctx.runPrecheck(), expired)
+        : null
+  } catch (error) {
+    if (!(error instanceof AutomationLaunchDeadlineError)) {
+      throw error
+    }
+    return timedOut(
+      ctx,
+      ctx.transition({
+        status: 'dispatch_failed',
+        workspaceId: automation.workspaceId,
+        error: error.message
+      })
+    )
+  }
   if (precheckResult && !didAutomationPrecheckPass(precheckResult)) {
     return ctx.transition({
       status: 'skipped_precheck',
@@ -69,13 +144,13 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   // The agent can finish before launch returns.
   const dispatchedAt = Date.now()
   try {
-    launch = await ctx.dispatcher({ automation, run, target })
+    launch = await raceLaunchDeadline(ctx.dispatcher({ automation, run, target }), expired)
   } catch (error) {
     const refusal =
       error instanceof AutomationDispatchRefusedError
         ? error.failure
         : heldForStoppedWslDistro(error)
-    return ctx.transition({
+    const failed = ctx.transition({
       status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
       workspaceId: automation.workspaceId,
       ...(error instanceof AutomationRunLaunchError ? error.target : {}),
@@ -86,7 +161,8 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         : {}),
       ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
       ...(refusal ?? { error: describeDispatchError(error) })
-    }).run
+    })
+    return error instanceof AutomationLaunchDeadlineError ? timedOut(ctx, failed) : failed.run
   }
   const launchRunTarget = launchRunTargetOf(launch)
   if (launch.delivery) {
@@ -160,6 +236,16 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       .catch((error) => console.error('[automations] Failed to persist run completion:', error))
   }
   return updated.run
+}
+
+function timedOut(
+  ctx: Pick<AutomationLaunchContext, 'onLaunchTimedOut'>,
+  failed: ReturnType<AutomationLaunchContext['transition']>
+): Promise<AutomationRun> {
+  if (failed.applied) {
+    ctx.onLaunchTimedOut?.()
+  }
+  return failed.run
 }
 
 /** The launch got as far as producing the agent's terminal or chat session. */
