@@ -223,13 +223,7 @@ export function agentMessageHasLocalImages(body: AgentJournalMessageItem): boole
 
 export async function fitAgentMessageImages(
   body: AgentJournalMessageItem,
-  {
-    signal,
-    provider,
-    sessionId,
-    hold,
-    limits
-  }: {
+  options: {
     signal?: AbortSignal
     provider?: string
     sessionId?: string
@@ -237,6 +231,7 @@ export async function fitAgentMessageImages(
     limits?: AgentImageFitLimits
   } = {}
 ): Promise<AgentJournalMessageItem> {
+  const { signal, provider, sessionId, hold, limits } = options
   if (!agentMessageHasLocalImages(body)) {
     return body
   }
@@ -268,9 +263,12 @@ export async function fitAgentMessageImages(
     if (block.type !== 'image-ref' || !block.path || block.url || fitted.has(block.path)) {
       return
     }
-    const prepared = sessionId
-      ? getAgentSessionAttachmentStore()?.fittedImages.find(sessionId, block.path)
-      : undefined
+    const images = sessionId ? getAgentSessionAttachmentStore()?.fittedImages : undefined
+    const prepared =
+      sessionId && images
+        ? await (images.findAfterCommit?.(sessionId, block.path, attachmentSignal) ??
+            images.find(sessionId, block.path))
+        : undefined
     const path = await fitAgentImagePath(
       block.path,
       attachmentSignal,
@@ -298,10 +296,8 @@ export async function fitAgentMessageImages(
     batch.abort()
   }
   const blocks = body.blocks.map((block) => {
-    if (block.type !== 'image-ref' || !block.path || block.url) {
-      return block
-    }
-    const path = fitted.get(block.path)
+    const path =
+      block.type === 'image-ref' && block.path && !block.url ? fitted.get(block.path) : undefined
     return path && path !== block.path ? { ...block, path } : block
   })
   return blocks.some((block, index) => block !== body.blocks[index]) ? { ...body, blocks } : body

@@ -147,6 +147,8 @@ export async function acpPromptBlocks(
   const blockBytes = (block: ContentBlock): number => Buffer.byteLength(JSON.stringify(block))
   let encodedBytes =
     2 + Math.max(0, blocks.length - 1) + blocks.reduce((n, b) => n + blockBytes(b), 0)
+  const deadline = AbortSignal.timeout(READ_TIMEOUT_MS)
+  const signal = preparationSignal ? AbortSignal.any([preparationSignal, deadline]) : deadline
   let body = originalBody
   if (acceptsImages && prepareImages) {
     const images = originalBody.blocks.filter((block) => block.type === 'image-ref')
@@ -163,15 +165,13 @@ export async function acpPromptBlocks(
         return !block.path || (path !== null && agentInlineImageMimeType(path) !== null)
       })
     ) {
-      body = await prepareImages(originalBody, preparationSignal, {
+      body = await prepareImages(originalBody, signal, {
         maxCount: MAX_IMAGE_COUNT,
         maxTotalBytes,
         maxBytesPerFile: ACP_INLINE_ATTACHMENT_MAX_BYTES
       })
     }
   }
-  const deadline = AbortSignal.timeout(READ_TIMEOUT_MS)
-  const signal = preparationSignal ? AbortSignal.any([preparationSignal, deadline]) : deadline
   let imageCount = 0
   let imageBytes = 0
   for (const [index, block] of body.blocks.entries()) {

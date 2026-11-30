@@ -1,6 +1,6 @@
 import type * as FileSystem from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { publishAgentImage } from './agent-image-publication'
@@ -57,6 +57,17 @@ it('lets the store sweep a crash-left partial without removing the original', as
   )
   try {
     await partWritten.promise
+    const fixedTime = 1_700_000_000_000
+    const at = new Date(fixedTime)
+    for (const entry of await readdir(root)) {
+      if (entry.startsWith('fitted-')) {
+        const dir = join(root, entry)
+        for (const file of await readdir(dir)) {
+          await utimes(join(dir, file), at, at)
+        }
+        await utimes(dir, at, at)
+      }
+    }
     const reopened = new AgentSessionAttachmentStore(root, { hasSession: () => true })
     await sweepAgentSessionAttachments(
       reopened,
@@ -66,7 +77,7 @@ it('lets the store sweep a crash-left partial without removing the original', as
         finishSweep: () => {},
         pruneClaims: () => {}
       },
-      Date.now() + ABANDONED_PART_MAX_AGE_MS + 10_000
+      fixedTime + ABANDONED_PART_MAX_AGE_MS + 10_000
     )
     expect(await readdir(originalDir)).toEqual(['original.png'])
     expect(await readdir(root)).toEqual(['0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'])

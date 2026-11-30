@@ -31,7 +31,10 @@ import {
   type NativeChatPendingAttachmentChips,
   type NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
-import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import {
+  releaseBrowserAttachmentFiles,
+  runWithUnclaimedBrowserAttachmentRelease
+} from '@/lib/files/drop/browser-attachment-files'
 import {
   attachNativeChatLocalAttachmentPaths,
   nativeChatDroppedImageCurrent
@@ -245,8 +248,8 @@ export function useNativeChatExternalAttachments({
     ) => {
       const intake = captureIntake(destinationIsCurrent, options)
       // Deferred operations own their files until they apply or cancel.
-      const deliver: CapturedNativeChatDrop = async (paths, filesByPath) => {
-        try {
+      const deliver: CapturedNativeChatDrop = (paths, filesByPath) =>
+        runWithUnclaimedBrowserAttachmentRelease(paths, intake.claimedPaths, async () => {
           if (
             paths.length === 0 ||
             intake.abandoned() ||
@@ -263,10 +266,7 @@ export function useNativeChatExternalAttachments({
             reserveNativeChatAttachmentChips(intake.chips, paths, intake.serverOwned),
             filesByPath
           )
-        } finally {
-          releaseBrowserAttachmentFiles(paths.filter((path) => !intake.claimedPaths.has(path)))
-        }
-      }
+        })
       deliver.preparationConsumer = intake.preparationConsumer
       deliver.imagePreparationMaxBytes = intake.imagePreparationMaxBytes
       return deliver

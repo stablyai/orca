@@ -42,7 +42,7 @@ it('keeps the original path when the fitted file cannot be inlined', async () =>
   ])
 })
 
-it('gives the original image its full read window after fitting falls back', async () => {
+it('shares the 15s baseline deadline across fitting and original reads', async () => {
   const folder = await mkdtemp(join(cwd, 'orca-acp-original-read-'))
   const image = join(folder, 'retry.png')
   await writeFile(image, Buffer.from([1, 2]))
@@ -50,16 +50,19 @@ it('gives the original image its full read window after fitting falls back', asy
     ...original,
     blocks: [{ type: 'image-ref', path: image }]
   }
-  const timer = vi.spyOn(AbortSignal, 'timeout')
+  const deadline = new AbortController()
+  const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
   const prepared = Promise.withResolvers<AgentJournalMessageItem>()
-  const started = Promise.withResolvers<void>()
-  const fitting = acpPromptBlocks(body, true, undefined, () => {
-    started.resolve()
+  const started = Promise.withResolvers<AbortSignal | undefined>()
+  const fitting = acpPromptBlocks(body, true, undefined, (_message, signal) => {
+    started.resolve(signal)
     return prepared.promise
   })
   try {
-    await started.promise
-    expect(timer).not.toHaveBeenCalled()
+    const receivedSignal = await started.promise
+    expect(timer).toHaveBeenCalledTimes(1)
+    expect(timer).toHaveBeenCalledWith(15_000)
+    expect(receivedSignal).toBe(deadline.signal)
     prepared.resolve(body)
     await expect(fitting).resolves.toEqual([{ type: 'image', mimeType: 'image/png', data: 'AQI=' }])
   } finally {

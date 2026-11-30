@@ -166,15 +166,13 @@ export class AgentSessionAttachmentStore {
         throw new Error('Attachment upload is incomplete')
       }
       const finalPath = join(upload.uploadDir, upload.name)
-      // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
-      await renameFileWithWindowsRetryAsync(
-        join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
-        finalPath
-      )
-      if (upload.preparedFor) {
-        const { sessionId, ...source } = upload.preparedFor
-        this.fittedImages.remember(sessionId, source, finalPath)
-      }
+      await this.fittedImages.trackCommit(upload.preparedFor, async () => {
+        const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
+        await renameFileWithWindowsRetryAsync(partPath, finalPath)
+        if (upload.preparedFor) {
+          this.fittedImages.remember(upload.preparedFor.sessionId, upload.preparedFor, finalPath)
+        }
+      })
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {
       await removeQuietly(upload.uploadDir)

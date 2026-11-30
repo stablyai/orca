@@ -29,3 +29,15 @@ export function releaseBrowserAttachmentFiles(paths: readonly string[]): void {
     heldFiles.delete(path)
   }
 }
+
+export async function runWithUnclaimedBrowserAttachmentRelease(
+  paths: readonly string[],
+  claimedPaths: ReadonlySet<string>,
+  run: () => Promise<void>
+): Promise<void> {
+  try {
+    await run()
+  } finally {
+    releaseBrowserAttachmentFiles(paths.filter((path) => !claimedPaths.has(path)))
+  }
+}

@@ -69,7 +69,7 @@ async function openRigTurnFor(rig: QueuedMessageTestRig, id: string): Promise<vo
     {
       kind: 'turn',
       turnId,
-      startedAt: Date.now(),
+      startedAt: 1_700_000_000_000,
       userItemId: agentJournalSubmissionKey(id),
       state: 'running'
     },

@@ -1,4 +1,5 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AgentSessionPreparedImageSource } from '../../../shared/agent-session/agent-session-attachment-upload'
 import { parseFittedAttachmentStorePath } from './agent-session-attachment-references'
 
@@ -12,8 +13,45 @@ export class AgentSessionFittedImageUploads {
   })
   private readonly readers = new Map<string, number>()
   private readonly sweeping = new Set<string>()
+  private readonly committing = new Map<string, Promise<void>>()
 
   constructor(private readonly root: string) {}
+
+  trackCommit<T>(
+    preparedFor: { sessionId: string; path: string } | undefined,
+    run: () => Promise<T>
+  ): Promise<T> {
+    if (!preparedFor) {
+      return run()
+    }
+    const key = `${preparedFor.sessionId}\0${preparedFor.path}`
+    const promise = run()
+    const settled = promise.then(
+      () => undefined,
+      () => undefined
+    )
+    this.committing.set(key, settled)
+    void settled.finally(() => {
+      if (this.committing.get(key) === settled) {
+        this.committing.delete(key)
+      }
+    })
+    return promise
+  }
+
+  async findAfterCommit(
+    sessionId: string,
+    source: string,
+    signal?: AbortSignal
+  ): Promise<PreparedImage | undefined> {
+    const pending = this.committing.get(`${sessionId}\0${source}`)
+    if (pending) {
+      await waitForPromiseWithSignal(pending, signal).catch(() => {
+        signal?.throwIfAborted()
+      })
+    }
+    return this.find(sessionId, source)
+  }
 
   remember(sessionId: string, source: AgentSessionPreparedImageSource, path: string): void {
     this.prepared.set(`${sessionId}\0${source.path}`, { path, sha256: source.sha256 })
