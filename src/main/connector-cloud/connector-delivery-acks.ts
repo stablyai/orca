@@ -31,6 +31,11 @@ export class ConnectorDeliveryAcks {
   private readonly onlyDone = new Set<string>()
   // Admitted through the reply outbox and not yet settled: `received` waits for the admission commit.
   private readonly unadmitted = new Set<string>()
+  private readonly pending = new Set<Promise<unknown>>()
+
+  async drain(): Promise<void> {
+    await Promise.all(this.pending)
+  }
 
   constructor(
     private readonly deps: {
@@ -140,7 +145,7 @@ export class ConnectorDeliveryAcks {
     } else {
       this.push({ deliveryId, step: 'received' })
     }
-    void done.then((result) => {
+    const finishing = done.then((result) => {
       // Only a committed admission is received; a refusal before the journal is done alone. Both
       // go in one push, so no request carries the received without its done.
       const unadmitted = this.unadmitted.delete(deliveryId)
@@ -155,6 +160,8 @@ export class ConnectorDeliveryAcks {
         result
       })
     })
+    this.pending.add(finishing)
+    void finishing.finally(() => this.pending.delete(finishing)).catch(() => {})
   }
 
   /** Deliveries an earlier process received, as a poll lists them. */
@@ -162,7 +169,9 @@ export class ConnectorDeliveryAcks {
     unsettled: readonly { deliveryId: string; conversation: ConnectorConversation }[]
   ): void {
     for (const { deliveryId, conversation } of unsettled) {
-      void this.reconcile(deliveryId, conversation)
+      const reconciliation = this.reconcile(deliveryId, conversation)
+      this.pending.add(reconciliation)
+      void reconciliation.finally(() => this.pending.delete(reconciliation)).catch(() => {})
     }
   }
 

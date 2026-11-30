@@ -79,6 +79,16 @@ export function fenceMainProcessCloudOnQuit(): void {
   state.core.relayHost?.fence()
   mainProcessConnectorCloud()?.fence()
 }
+/** Unlike quit, switching holds cloud work only until the store either commits or aborts. */
+export async function pauseMainProcessConnectorForProfileSwitch(): Promise<() => void> {
+  const connector = mainProcessConnectorCloud()
+  const outgoing = state.store?.getProfileSessionOwner().generation
+  if (!connector) {
+    return () => {}
+  }
+  const resume = await connector.pauseForProfileSwitch()
+  return () => resume(state.store?.getProfileSessionOwner().generation !== outgoing)
+}
 
 // Registered with the relay; like it, the first request waits for the persisted proxy.
 export function connectMainProcessConnectorCloud(): void {
