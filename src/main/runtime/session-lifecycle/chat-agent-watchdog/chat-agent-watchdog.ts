@@ -13,12 +13,12 @@ import type {
   ChatAgentWatchdogRecord
 } from './chat-agent-watchdog-types'
 import { ClosedChatPaneSweep } from './closed-chat-pane-sweep'
+import { ChatAgentShellFinishes } from './chat-agent-shell-finishes'
 
 /** A restart that has not shown its agent by then failed, even when its terminal started. */
 const RESTART_PROOF_MS = 45_000
 /** An OSC 133;D is believed once the shell leads; the prompt's own commands lead it briefly first. */
 const FINISH_CONFIRM_DELAY_MS = 400
-const LAST_FINISH_MAX_AGE_MS = 30_000
 
 /** One per host: watches every chat pane's agent, records why it left, and resumes it. */
 export class ChatAgentWatchdog {
@@ -28,17 +28,24 @@ export class ChatAgentWatchdog {
   private readonly restartProofDeadline = new Map<string, number>()
   private readonly closedPanes = new ClosedChatPaneSweep()
   /** The shell's last reported exit code per terminal, for an exit a later read confirms. */
-  private readonly lastFinish = new Map<string, { exitCode: number | null; at: number }>()
+  private readonly finishes = new ChatAgentShellFinishes()
   private ticking = false
 
-  constructor(
-    private readonly deps: ChatAgentWatchdogDeps,
-    saved: Iterable<[string, ChatAgentWatchdogRecord]> = []
-  ) {
+  constructor(private readonly deps: ChatAgentWatchdogDeps) {}
+
+  /** What the last Orca run saved; a pane already seen in this run keeps its newer record. A resume that was pending
+   *  when Orca stopped is rescheduled by the next tick. */
+  restore(saved: Iterable<[string, ChatAgentWatchdogRecord]>): void {
     for (const [paneKey, record] of saved) {
-      // A resume that was pending when Orca stopped is rescheduled by the first tick.
-      this.records.set(paneKey, record)
+      if (!this.records.has(paneKey)) {
+        this.records.set(paneKey, record)
+      }
     }
+  }
+
+  /** Nothing to watch: no chat pane and no record of one. */
+  isIdle(): boolean {
+    return this.records.size === 0 && this.deps.listChatPanes().length === 0
   }
 
   stateOf(paneKey: string): ChatAgentWatchdogState | null {
@@ -73,7 +80,7 @@ export class ChatAgentWatchdog {
       return
     }
     // Kept for a suspension too: the heartbeat then sees the shell and must not call it an exit.
-    this.lastFinish.set(ptyId, { exitCode, at: this.deps.now() })
+    this.finishes.note(ptyId, exitCode, this.deps.now())
     if (isChatAgentSuspension(exitCode)) {
       return
     }
@@ -110,13 +117,6 @@ export class ChatAgentWatchdog {
     if (record?.state.phase === 'restarting' && !this.restartsInFlight.has(paneKey)) {
       this.update(paneKey, { ...record, state: { ...record.state, phase: 'gave-up' } })
     }
-  }
-
-  dispose(): void {
-    for (const cancel of this.restartTimers.values()) {
-      cancel()
-    }
-    this.restartTimers.clear()
   }
 
   private async checkPane(pane: ChatAgentWatchdogPane): Promise<void> {
@@ -156,7 +156,7 @@ export class ChatAgentWatchdog {
     record: ChatAgentWatchdogRecord | undefined
   ): void {
     this.restartProofDeadline.delete(pane.paneKey)
-    this.lastFinish.delete(pane.ptyId)
+    this.finishes.forget(pane.ptyId)
     const now = this.deps.now()
     const next: ChatAgentWatchdogRecord = {
       seenPtyId: pane.ptyId,
@@ -191,16 +191,11 @@ export class ChatAgentWatchdog {
       return
     }
     const at = this.deps.now()
-    const finish = this.lastFinish.get(pane.ptyId)
+    const exitCode = this.finishes.take(pane.ptyId, reported, at)
     // A stopped (Ctrl+Z) agent still holds its session until `fg`: nothing to do.
-    if (isChatAgentSuspension(finish?.exitCode ?? null) || isChatAgentSuspension(reported)) {
+    if (exitCode === 'suspended') {
       return
     }
-    this.lastFinish.delete(pane.ptyId)
-    const exitCode =
-      reported === null && finish && at - finish.at < LAST_FINISH_MAX_AGE_MS
-        ? finish.exitCode
-        : reported
     const cause = classifyChatAgentExit(exitCode)
     // Claimed before the slow kernel-log read, so a second report of the same exit stops here.
     const exited: ChatAgentWatchdogRecord = {

@@ -28,13 +28,13 @@ const HEARTBEAT_MS = 10_000
  *  killed agent with no window or phone attached. */
 export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithPaneAgentRestartForClient {
   private chatAgentWatchdogInstance: ChatAgentWatchdog | null = null
-  private chatAgentHeartbeat: ReturnType<typeof setInterval> | null = null
+  private chatAgentHeartbeat: ReturnType<typeof setTimeout> | null = null
 
   override registerPty(
     ...args: Parameters<OrcaRuntimeWithPaneAgentRestartForClient['registerPty']>
   ) {
     const registered = super.registerPty(...args)
-    this.startChatAgentWatchdog()
+    this.kickChatAgentHeartbeat()
     return registered
   }
 
@@ -45,12 +45,14 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithPa
 
   override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
     const status = await super.getTerminalAgentStatus(handle)
+    this.kickChatAgentHeartbeat()
     const chatAgent = this.chatAgentStateForHandle(handle)
     return chatAgent ? { ...status, chatAgent } : status
   }
 
   /** A window's own chat pane, which it names by pane key rather than by terminal handle. */
   chatAgentStateForPaneKey(paneKey: string): ChatAgentWatchdogState | null {
+    this.kickChatAgentHeartbeat()
     return this.chatAgentWatchdogInstance?.stateOf(paneKey) ?? null
   }
 
@@ -60,12 +62,19 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithPa
     return pane ? (this.chatAgentWatchdogInstance?.stateOf(pane.paneKey) ?? null) : null
   }
 
-  /** A chat send must not reach a shell: true when this pane's agent is known gone, or just found gone. */
-  async isChatAgentGoneForHandle(handle: string): Promise<boolean> {
+  /** A chat send must not reach a shell: refused when this pane's agent is known gone, or just found gone. */
+  async chatSendRefusal(
+    handle: string,
+    chatInput: true | undefined
+  ): Promise<'agent-exited' | undefined> {
+    if (chatInput !== true) {
+      return undefined
+    }
     const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
     const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
     const watchdog = this.startChatAgentWatchdog()
-    return pane && watchdog ? watchdog.confirmGone(pane) : false
+    this.kickChatAgentHeartbeat()
+    return pane && watchdog && (await watchdog.confirmGone(pane)) ? 'agent-exited' : undefined
   }
 
   /** The user chose an action on the exit notice: no automatic resume may race it. */
@@ -92,28 +101,46 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithPa
       // No app environment (unit tests): nothing to watch or persist.
       return null
     }
-    const watchdog = new ChatAgentWatchdog(
-      {
-        listChatPanes: () => this.listChatAgentPanes(),
-        readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
-        readOomKill: readKernelOomKillSince,
-        restart: (pane, record) => this.restartChatAgentPane(pane, record),
-        autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
-        save: (records) => saveChatAgentWatchdogRecords(userDataPath, records),
-        publish: () => {},
-        now: () => Date.now(),
-        schedule: (run, delayMs) => {
-          const timer = setTimeout(run, delayMs)
-          timer.unref?.()
-          return () => clearTimeout(timer)
-        }
-      },
-      loadChatAgentWatchdogRecords(userDataPath)
-    )
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => this.listChatAgentPanes(),
+      readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
+      readOomKill: readKernelOomKillSince,
+      restart: (pane, record) => this.restartChatAgentPane(pane, record),
+      autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
+      save: (records) => saveChatAgentWatchdogRecords(userDataPath, records),
+      publish: () => {},
+      now: () => Date.now(),
+      schedule: (run, delayMs) => {
+        const timer = setTimeout(run, delayMs)
+        timer.unref?.()
+        return () => clearTimeout(timer)
+      }
+    })
     this.chatAgentWatchdogInstance = watchdog
-    this.chatAgentHeartbeat = setInterval(() => void watchdog.tick(), HEARTBEAT_MS)
-    this.chatAgentHeartbeat.unref?.()
+    void loadChatAgentWatchdogRecords(userDataPath).then((saved) => {
+      watchdog.restore(saved)
+      this.kickChatAgentHeartbeat()
+    })
     return watchdog
+  }
+
+  /** The heartbeat runs while any chat pane or record exists and stops when there is none; a pane registration or a
+   *  chat's read or send starts it again. */
+  private kickChatAgentHeartbeat(): void {
+    const watchdog = this.startChatAgentWatchdog()
+    if (!watchdog || this.chatAgentHeartbeat) {
+      return
+    }
+    const beat = (): void => {
+      void watchdog.tick().then(() => {
+        this.chatAgentHeartbeat = null
+        if (!watchdog.isIdle()) {
+          this.kickChatAgentHeartbeat()
+        }
+      })
+    }
+    this.chatAgentHeartbeat = setTimeout(beat, HEARTBEAT_MS)
+    this.chatAgentHeartbeat.unref?.()
   }
 
   private chatAgentPaneForPty(ptyId: string): ChatAgentWatchdogPane | null {
