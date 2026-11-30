@@ -144,6 +144,9 @@ export class SqlJournalQueuedMessages {
   adoptWaitingCount = (count: number): void => {
     this.waitingCardCount = count
   }
+  invalidateWaitingCount = (): void => {
+    this.waitingCardCount = undefined
+  }
 
   adoptCommit(
     commit: {

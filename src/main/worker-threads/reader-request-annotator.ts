@@ -25,6 +25,7 @@ export class ReaderRequestAnnotator {
   private readonly writtenRequest = new Map<number, JournalReaderRunningRequest | null>()
   private lastFlushedAt: number | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
+  private timerAt: number | undefined
 
   constructor(
     private readonly sink: ReaderAnnotationSink = crashReporter,
@@ -33,37 +34,57 @@ export class ReaderRequestAnnotator {
 
   record(reader: number, request: JournalReaderRunningRequest | null): void {
     this.latest.set(reader, request)
-    if (request === null && (this.written.get(reader) ?? null) === null) {
+    if (request === null) {
+      if ((this.written.get(reader) ?? null) === null) {
+        return
+      }
+      // Clear published annotations immediately on finish so a crash is never blamed on a completed read.
+      this.writeSlot(reader, null)
+      if (this.isIdle()) {
+        this.dispose()
+        this.lastFlushedAt = undefined
+      }
       return
     }
-    if (!this.timer) {
-      const currentTime = this.now()
-      this.lastFlushedAt ??= currentTime
-      const delay =
-        request !== null
-          ? Math.min(
-              READER_ANNOTATION_SLOW_MS,
-              Math.max(1, request.startedAt + READER_ANNOTATION_SLOW_MS - currentTime)
-            )
-          : READER_ANNOTATION_FLUSH_MS
-      this.arm(delay)
+    const currentTime = this.now()
+    this.lastFlushedAt ??= currentTime
+    const slowDeadline = request.startedAt + READER_ANNOTATION_SLOW_MS
+    if (slowDeadline <= currentTime) {
+      this.writeSlot(reader, request)
+      if (!this.timer) {
+        this.arm(currentTime, READER_ANNOTATION_FLUSH_MS)
+      }
+      return
+    }
+    if (!this.timer || (this.timerAt !== undefined && slowDeadline < this.timerAt)) {
+      this.arm(currentTime, slowDeadline - currentTime)
     }
   }
 
   dispose(): void {
     clearTimeout(this.timer)
     this.timer = undefined
+    this.timerAt = undefined
   }
 
-  private arm(delayMs: number): void {
+  private isIdle(): boolean {
+    for (const [reader, request] of this.latest) {
+      if (request !== null || (this.written.get(reader) ?? null) !== null) {
+        return false
+      }
+    }
+    return true
+  }
+
+  private arm(currentTime: number, delayMs: number): void {
+    const clamped = Math.max(1, delayMs)
     clearTimeout(this.timer)
-    this.timer = setTimeout(
-      () => {
-        this.timer = undefined
-        this.tick()
-      },
-      Math.max(1, delayMs)
-    )
+    this.timerAt = currentTime + clamped
+    this.timer = setTimeout(() => {
+      this.timer = undefined
+      this.timerAt = undefined
+      this.tick()
+    }, clamped)
     this.timer.unref?.()
   }
 
@@ -101,7 +122,7 @@ export class ReaderRequestAnnotator {
     }
     const untilPeriodic =
       (this.lastFlushedAt ?? currentTime) + READER_ANNOTATION_FLUSH_MS - currentTime
-    this.arm(Math.min(nextDelay, untilPeriodic))
+    this.arm(currentTime, Math.min(nextDelay, untilPeriodic))
   }
 
   private writeSlot(reader: number, request: JournalReaderRunningRequest | null): void {
