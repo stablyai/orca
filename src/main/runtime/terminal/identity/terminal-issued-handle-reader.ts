@@ -14,42 +14,11 @@ type IssuedHandleSource = {
   handles(): ReadonlyMap<string, TerminalHandleRecord>
   runtimeId(): string
   rendererGraphEpoch(): number
-  revision?: () => number
-  mainSurfacesRevision?: () => unknown
-}
-
-export function readIssuedTerminalHandlesFromIdentity(
-  identity: {
-    readonly leafHandles: ReadonlyMap<string, string>
-    readonly reverse: ReadonlyMap<string, string>
-    readonly incarnations: ReadonlyMap<string, PtyIncarnationHandleRecord>
-    readonly ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>
-    readonly handles: ReadonlyMap<string, TerminalHandleRecord>
-    readonly rendererGraphEpoch: number
-    readonly revision: number
-  },
-  getLeafKey: (tabId: string, leafId: string) => string,
-  runtimeId: () => string,
-  mainSurfacesRevision?: () => unknown
-): AgentSenderHandleReads {
-  return readIssuedTerminalHandles({
-    leafHandle: (leaf) => identity.leafHandles.get(getLeafKey(leaf.tabId, leaf.leafId)),
-    ptyHandles: () => identity.reverse,
-    incarnations: () => identity.incarnations,
-    ptys: () => identity.ptys,
-    handles: () => identity.handles,
-    runtimeId,
-    rendererGraphEpoch: () => identity.rendererGraphEpoch,
-    revision: () => identity.revision,
-    mainSurfacesRevision
-  })
 }
 
 /** Display reads existing terminal identities without issuing, adopting or rebinding handles. */
 export function readIssuedTerminalHandles(source: IssuedHandleSource): AgentSenderHandleReads {
   return {
-    ...(source.revision ? { terminalIdentityRevision: source.revision } : {}),
-    ...(source.mainSurfacesRevision ? { mainSurfacesRevision: source.mainSurfacesRevision } : {}),
     readLeafHandle(leaf) {
       const existing = source.leafHandle(leaf)
       const record = existing ? source.handles().get(existing) : undefined
