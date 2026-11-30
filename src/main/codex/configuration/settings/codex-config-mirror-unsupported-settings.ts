@@ -59,7 +59,9 @@ export function omitUnsupportedDesktopCodexSettings(config: string): string {
     scanState = updateTomlLineScanState(scanState, line)
   }
 
-  return kept.join('\n')
+  // A dropped trailing section consumes the LF after the last kept CRLF line.
+  const mirrored = kept.join('\n')
+  return mirrored.endsWith('\r') ? `${mirrored}\n` : mirrored
 }
 
 function isOmittedDesktopTable(segments: readonly string[]): boolean {
@@ -70,7 +72,7 @@ function isOmittedDesktopTable(segments: readonly string[]): boolean {
 
 function isOmittedDesktopKey(table: readonly string[], key: readonly string[]): boolean {
   const full = [...table, ...key]
-  return samePath(full, DESKTOP_APPROVAL_TABLE) || samePath(full, DESKTOP_NOTIFY_KEY)
+  return startsWithPath(full, DESKTOP_APPROVAL_TABLE) || startsWithPath(full, DESKTOP_NOTIFY_KEY)
 }
 
 function assignmentKeySegments(line: string): string[] | null {
@@ -83,10 +85,6 @@ function assignmentKeySegments(line: string): string[] | null {
     index += 1
   }
   return line[index] === '=' ? parsed.segments : null
-}
-
-function samePath(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((segment, index) => segment === right[index])
 }
 
 function startsWithPath(path: readonly string[], prefix: readonly string[]): boolean {

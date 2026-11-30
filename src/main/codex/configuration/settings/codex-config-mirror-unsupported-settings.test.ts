@@ -54,6 +54,7 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
       '',
       '[computer_use.windows]',
       'always_allowed_app_ids = { "Code.exe" = true }',
+      'always_allowed_app_ids."Code.exe" = true',
       'enabled = true',
       ''
     ].join('\n')
@@ -77,6 +78,11 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
     expect(mirror(input)).toBe(
       'notify = ["notify-send"]\r\n[sandbox_workspace_write]\r\nwritable_roots = ["/work"]\r\n'
     )
+    expect(
+      mirror(
+        'notify = ["keep"]\r\n[computer_use.windows.always_allowed_app_ids]\r\n"Code.exe" = true\r\n'
+      )
+    ).toBe('notify = ["keep"]\r\n')
   })
 
   it('does not copy those keys back onto a managed config that already dropped them', () => {
@@ -99,14 +105,15 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
       ''
     ].join('\n')
 
-    expect(mergeSystemCodexConfigIntoRuntime(runtime, mirror(system), SOURCE_DIR)).toBe(
-      [
-        'notify = ["notify-send"]',
-        '',
-        '[sandbox_workspace_write]',
-        'writable_roots = ["/work"]',
-        ''
-      ].join('\n')
-    )
+    const managed = [
+      'notify = ["notify-send"]',
+      '',
+      '[sandbox_workspace_write]',
+      'writable_roots = ["/work"]',
+      ''
+    ].join('\n')
+
+    expect(mergeSystemCodexConfigIntoRuntime(runtime, mirror(system), SOURCE_DIR)).toBe(managed)
+    expect(mergeSystemCodexConfigIntoRuntime(system, mirror(system), SOURCE_DIR)).toBe(managed)
   })
 })
