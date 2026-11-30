@@ -6,6 +6,8 @@ import { PLUGIN_FRAME_FACADES_SCRIPT } from './plugin-panel-shell-facades'
 import { PLUGIN_FRAME_DOCUMENT_SCRIPT } from './plugin-panel-shell-document'
 import {
   PLUGIN_FRAME_USER_METHODS,
+  PLUGIN_HOST_METHOD_NAMES,
+  getPluginHostMethodSpec,
   pluginFrameMethodsFor,
   pluginHostApiMinorFor
 } from '../workers/plugin-host-api'
@@ -59,9 +61,11 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
     tokensStyleId: PANEL_SHELL_TOKENS_STYLE_ID,
     maxPending: 256,
     deadlineMs: 120_000,
-    // A save dialog waits on the person, so gesture methods get a long deadline.
+    // Gesture methods wait on the person (a save dialog, an update review), so get a long deadline.
     userDeadlineMs: 30 * 60_000,
-    userMethodList: Object.values(PLUGIN_FRAME_USER_METHODS),
+    userMethodList: PLUGIN_HOST_METHOD_NAMES.filter(
+      (name) => getPluginHostMethodSpec(name)?.userActivation === true
+    ),
     transportGlobal: transport === 'parent' ? null : PLUGIN_FRAME_TRANSPORT_GLOBAL,
     declarativePost: transport === 'declarative-guest' ? PLUGIN_DECLARATIVE_POST_GLOBAL : null
   }).replaceAll('<', '\\u003c')
