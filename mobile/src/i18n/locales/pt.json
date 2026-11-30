@@ -6766,8 +6766,7 @@
         "copyPath": "Copiar caminho",
         "fileOutside": "{{path}} não está na pasta deste bot",
         "automation": "Automação",
-        "automationOn": "Vai despertar o agente para este item",
-        "automationEnded": "Encerrada"
+        "automationOn": "Vai despertar o agente para este item"
       },
       "open": {
         "failed": "Não foi possível abrir este item.",

@@ -29368,7 +29368,7 @@
         "serverPr": "PR для работы на сервере пока не показываются",
         "automation": "Автоматизация",
         "automationOn": "Разбудит агента для этого элемента",
-        "automationEnded": "Завершена"
+        "watchingPr": "Следит за PR #{{number}}"
       },
       "menu": {
         "waiting": "Ожидание…"

@@ -6626,8 +6626,7 @@
         "copyPath": "Copy path",
         "fileOutside": "{{path}} isn't in this bot's folder",
         "automation": "Automation",
-        "automationOn": "Will wake the agent for this item",
-        "automationEnded": "Ended"
+        "automationOn": "Will wake the agent for this item"
       },
       "open": {
         "failed": "Couldn’t open this item.",

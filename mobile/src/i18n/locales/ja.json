@@ -6573,8 +6573,7 @@
         "copyPath": "パスをコピー",
         "fileOutside": "{{path}} はこのボットのフォルダーにありません",
         "automation": "オートメーション",
-        "automationOn": "この項目のために Agent を起こします",
-        "automationEnded": "終了"
+        "automationOn": "この項目のために Agent を起こします"
       },
       "open": {
         "failed": "この項目を開けませんでした。",

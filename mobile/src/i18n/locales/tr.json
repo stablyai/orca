@@ -7508,8 +7508,7 @@
         "copyPath": "Yolu kopyala",
         "fileOutside": "{{path}} bu botun klasöründe değil",
         "automation": "Otomasyon",
-        "automationOn": "Bu öğe için ajanı uyandıracak",
-        "automationEnded": "Sona erdi"
+        "automationOn": "Bu öğe için ajanı uyandıracak"
       },
       "open": {
         "failed": "Bu öğe açılamadı.",

@@ -30847,7 +30847,7 @@
         "serverPr": "PR not shown for server work yet",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "automationEnded": "Ended"
+        "watchingPr": "Watching PR #{{number}}"
       },
       "menu": {
         "waiting": "Waiting…"

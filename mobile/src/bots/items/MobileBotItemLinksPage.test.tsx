@@ -148,7 +148,6 @@ const germanMap: Record<string, string> = {
   'bots.items.link.serverPr': 'PR für Serverarbeit noch nicht angezeigt',
   'bots.items.link.automation': 'Automatisierung',
   'bots.items.link.automationOn': 'Weckt den Agenten für diesen Eintrag',
-  'bots.items.link.automationEnded': 'Beendet',
   'bots.items.link.pr': 'PR #{{number}}',
   'bots.items.link.open': 'Offen',
   'worktree.agentRowDisplay.working': 'In Arbeit',
@@ -230,7 +229,6 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
   const rows = botItemLinksByImportance([
     { kind: 'pr', ref: 'server', pr: { shown: false, reason: 'server' } },
     { kind: 'automation', ref: 'a1', name: null, active: true },
-    { kind: 'automation', ref: 'a2', name: 'Nightly watch', active: false },
     workerLink('empty', ''),
     workerLink('named', 'Audit search'),
     { ...workerLink('ref_only', ''), title: null, ref: 'ctx_ref_only', latest: 'ctx_ref_only' }
@@ -246,9 +244,6 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     ])
     expect(botItemLinkSearch(index, 'wake the agent', 'all').rows.map((r) => r.key)).toEqual([
       'automation:a1'
-    ])
-    expect(botItemLinkSearch(index, 'ended', 'all').rows.map((r) => r.key)).toEqual([
-      'automation:a2'
     ])
     // Only the empty-title worker matches the fallback title; titled and ref-titled workers do not.
     expect(botItemLinkSearch(index, 'worker', 'all').rows.map((r) => r.key)).toEqual([
@@ -269,9 +264,6 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     ])
     expect(botItemLinkSearch(index, 'weckt den agenten', 'all').rows.map((r) => r.key)).toEqual([
       'automation:a1'
-    ])
-    expect(botItemLinkSearch(index, 'beendet', 'all').rows.map((r) => r.key)).toEqual([
-      'automation:a2'
     ])
     expect(botItemLinkSearch(index, 'mitarbeiter', 'all').rows.map((r) => r.key)).toEqual([
       'dispatch:ctx_empty'

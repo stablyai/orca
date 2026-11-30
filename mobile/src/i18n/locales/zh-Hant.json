@@ -6595,8 +6595,7 @@
         "copyPath": "複製路徑",
         "fileOutside": "{{path}} 不在這個機器人的資料夾內",
         "automation": "自動化",
-        "automationOn": "會為此項目喚醒代理程式",
-        "automationEnded": "已結束"
+        "automationOn": "會為此項目喚醒代理程式"
       },
       "open": {
         "failed": "無法開啟這個項目。",

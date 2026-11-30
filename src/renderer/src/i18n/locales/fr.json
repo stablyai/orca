@@ -29332,7 +29332,7 @@
         "serverPr": "PR pas encore affichée pour le travail sur serveur",
         "automation": "Automatisation",
         "automationOn": "Réveillera l’agent pour cet élément",
-        "automationEnded": "Terminée"
+        "watchingPr": "Surveille la PR #{{number}}"
       },
       "menu": {
         "waiting": "En attente…"

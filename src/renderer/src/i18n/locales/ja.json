@@ -28712,7 +28712,7 @@
         "serverPr": "サーバーでの作業の PR はまだ表示されません",
         "automation": "オートメーション",
         "automationOn": "この項目のために Agent を起こします",
-        "automationEnded": "終了"
+        "watchingPr": "PR #{{number}} を監視中"
       },
       "menu": {
         "waiting": "待機中…"

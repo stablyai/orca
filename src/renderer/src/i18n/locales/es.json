@@ -29521,7 +29521,7 @@
         "serverPr": "Aún no se muestra el PR del trabajo en el servidor",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "automationEnded": "Finalizada"
+        "watchingPr": "Vigilando la PR #{{number}}"
       },
       "menu": {
         "waiting": "En espera…"

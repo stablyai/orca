@@ -28817,7 +28817,7 @@
         "serverPr": "Sunucuda yürütülen işler için PR henüz gösterilmiyor",
         "automation": "Otomasyon",
         "automationOn": "Bu öğe için ajanı uyandıracak",
-        "automationEnded": "Sona erdi"
+        "watchingPr": "PR #{{number}} izleniyor"
       },
       "menu": {
         "waiting": "Bekleniyor…"

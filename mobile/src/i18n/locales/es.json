@@ -6766,8 +6766,7 @@
         "copyPath": "Copiar ruta",
         "fileOutside": "{{path}} no está en la carpeta de este bot",
         "automation": "Automatización",
-        "automationOn": "Activará el agente para este elemento",
-        "automationEnded": "Finalizada"
+        "automationOn": "Activará el agente para este elemento"
       },
       "open": {
         "failed": "No se pudo abrir este elemento.",

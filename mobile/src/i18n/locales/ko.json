@@ -7450,8 +7450,7 @@
         "copyPath": "경로 복사",
         "fileOutside": "{{path}}은(는) 이 봇의 폴더에 없습니다",
         "automation": "자동화",
-        "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "automationEnded": "종료됨"
+        "automationOn": "이 항목을 위해 에이전트를 깨웁니다"
       },
       "open": {
         "failed": "이 항목을 열 수 없습니다.",

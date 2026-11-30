@@ -6597,8 +6597,7 @@
         "copyPath": "Pfad kopieren",
         "fileOutside": "{{path}} liegt nicht im Ordner dieses Bots",
         "automation": "Automatisierung",
-        "automationOn": "Weckt den Agenten für diesen Eintrag",
-        "automationEnded": "Beendet"
+        "automationOn": "Weckt den Agenten für diesen Eintrag"
       },
       "open": {
         "failed": "Dieser Eintrag konnte nicht geöffnet werden.",

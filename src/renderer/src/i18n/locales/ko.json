@@ -29402,7 +29402,7 @@
         "serverPr": "서버 작업의 PR은 아직 표시되지 않습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "automationEnded": "종료됨"
+        "watchingPr": "PR #{{number}} 지켜보는 중"
       },
       "menu": {
         "waiting": "대기 중…"

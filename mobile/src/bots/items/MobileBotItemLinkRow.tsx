@@ -88,13 +88,8 @@ function automationTitle(
   return row.name ?? t('bots.items.link.automation', 'Automation')
 }
 
-function automationStatusLine(
-  row: Extract<BotItemLinkRow, { kind: 'automation' }>,
-  t: Translate
-): string {
-  return row.active
-    ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-    : t('bots.items.link.automationEnded', 'Ended')
+function automationStatusLine(t: Translate): string {
+  return t('bots.items.link.automationOn', 'Will wake the agent for this item')
 }
 
 function GitHubIcon({ row }: { row: BotItemGitHubRow }) {
@@ -153,7 +148,7 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'server-pr':
       return serverPrTitle(t)
     case 'automation':
-      return [row.name ? null : automationTitle(row, t), automationStatusLine(row, t)]
+      return [row.name ? null : automationTitle(row, t), automationStatusLine(t)]
         .filter(Boolean)
         .join('\n')
     case 'worker': {
@@ -269,13 +264,12 @@ export function MobileBotItemLinkRow({
       )
     case 'automation': {
       const title = automationTitle(entry, t)
-      const line = automationStatusLine(entry, t)
+      const line = automationStatusLine(t)
       return (
         <ListRow
           title={title}
           subtitle={line}
           leading={<Hourglass size={ICON} color={colors.textMuted} />}
-          disabled={!entry.active}
         />
       )
     }

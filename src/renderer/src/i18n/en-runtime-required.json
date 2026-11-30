@@ -1825,6 +1825,9 @@
       "activity": {
         "anotherAgent": "Another agent"
       },
+      "link": {
+        "watchingPr": "Watching PR #{{number}}"
+      },
       "pill": {
         "moveCount_one": "Move {{count}} item to",
         "moveCount_other": "Move {{count}} items to"
@@ -2604,7 +2607,6 @@
         "updatedAutomation": "Updated automation",
         "waitOver": "Wait over",
         "waiting": "Waiting",
-        "waitsFor": "Waits for",
         "webhook": "Webhook",
         "webhookCall": "Webhook call",
         "what": {
