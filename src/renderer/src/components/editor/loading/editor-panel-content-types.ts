@@ -57,6 +57,8 @@ export type FileContent = {
 }
 
 export type DiffContent = GitDiffResult & {
+  /** A failed read shows its error as text; the content cache must not replay it. */
+  loadError?: string
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
 }

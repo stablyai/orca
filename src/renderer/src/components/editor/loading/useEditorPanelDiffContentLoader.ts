@@ -204,7 +204,8 @@ export function useEditorPanelDiffContentLoader({
                     }
                   ),
                   originalIsBinary: false,
-                  modifiedIsBinary: false
+                  modifiedIsBinary: false,
+                  loadError: String(err)
                 }
               }
             })

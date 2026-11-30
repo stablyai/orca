@@ -64,7 +64,10 @@ export function syncEditorPanelContentCache(
   }
   for (const [id, entry] of Object.entries(diffContents)) {
     const size = (entry.originalContent?.length ?? 0) + (entry.modifiedContent?.length ?? 0)
-    if (openIds.has(id) && size <= MAX_CACHED_CHARS) {
+    // A failed read replaced the last good diff, so nothing from this tab stays cached.
+    if (entry.loadError) {
+      cachedDiffContents.delete(id)
+    } else if (openIds.has(id) && size <= MAX_CACHED_CHARS) {
       setWithLRU(cachedDiffContents, id, entry, MAX_CACHED_DIFFS)
     }
   }
