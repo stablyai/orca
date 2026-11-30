@@ -12,7 +12,8 @@ import {
 } from '../../shared/agent-session/failures/agent-session-failure'
 import {
   AGENT_SESSION_FAILURE_COPY,
-  sayAgentSessionFailureEnglish
+  sayAgentSessionFailureEnglish,
+  type AgentSessionFailureCopyId
 } from '../../shared/agent-session/failures/agent-session-failure-copy'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import { classifyDispatchRejection } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
@@ -123,9 +124,8 @@ it('quotes every start failure without its advice to send again, still saying wh
 })
 
 it('quotes no failure sentence Orca writes with its advice to send or try again', () => {
-  for (const id of Object.keys(
-    AGENT_SESSION_FAILURE_COPY
-  ) as (keyof typeof AGENT_SESSION_FAILURE_COPY)[]) {
+  const isCopyId = (id: string): id is AgentSessionFailureCopyId => id in AGENT_SESSION_FAILURE_COPY
+  for (const id of Object.keys(AGENT_SESSION_FAILURE_COPY).filter(isCopyId)) {
     const words = sayAgentSessionFailureEnglish(id, {
       agent: 'Claude',
       command: 'resume',
