@@ -50,8 +50,6 @@ export type NativeChatOrcaStopCut = {
   cause: AgentSessionOrcaStopCause
 }
 
-const NO_COMMAND_TURNS: ReadonlySet<string> = new Set()
-
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
  *  When `ignoreUnconfirmedPending` is true, pending/unknown write-ahead submissions do not supersede
  *  the turn until confirmed accepted or a newer turn appears in the journal. */
@@ -64,7 +62,8 @@ export function latestNativeChatTurnSinceRequest(
   onPassed?: (item: AgentJournalRenderItem) => void,
   options?: {
     ignoreUnconfirmedPending?: boolean
-    /** A conversation command's own turn (e.g. /compact) counts as the latest turn. */
+    /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
+     *  turn; only steers are skipped. */
     countCommandTurns?: boolean
   }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
@@ -75,7 +74,7 @@ export function latestNativeChatTurnSinceRequest(
   ) {
     return null
   }
-  const commandTurns = options?.countCommandTurns ? NO_COMMAND_TURNS : commandTurnsOf(items, bodyOf)
+  const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
   const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
   if (ignoreUnconfirmedPending) {
     for (const submission of submissions) {
@@ -89,7 +88,9 @@ export function latestNativeChatTurnSinceRequest(
     onPassed?.(item)
     if (
       !isRootAgentJournalItem(item) ||
-      isStructuredAgentSessionNonRequestRow(item, commandTurns) ||
+      (commandTurns === null
+        ? isSteerRow(item)
+        : isStructuredAgentSessionNonRequestRow(item, commandTurns)) ||
       ignoredSubmissionIds.has(item.itemId)
     ) {
       continue
@@ -106,6 +107,12 @@ export function latestNativeChatTurnSinceRequest(
     }
   }
   return null
+}
+
+function isSteerRow(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'message' && item.body.role === 'user' && item.turnScope?.kind === 'turn'
+  )
 }
 
 export function findInNativeChatTurn<T>(

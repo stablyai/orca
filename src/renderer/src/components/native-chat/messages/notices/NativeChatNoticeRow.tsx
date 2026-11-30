@@ -324,6 +324,10 @@ export function NativeChatNoticeRow({
     ) : null
   const row = (resolved: boolean): React.JSX.Element => (
     <div
+      // A usage-limit notice copies its error through the transcript's Copy message.
+      data-native-chat-message-id={
+        failure?.kind === 'usageLimitReached' && orcaStop === undefined ? messageId : undefined
+      }
       className={cn(
         'space-y-2 text-sm text-chat-foreground',
         Icon && !resolved && 'rounded-md border border-border bg-muted/20 p-3',

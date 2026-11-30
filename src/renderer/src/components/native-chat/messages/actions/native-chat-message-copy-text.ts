@@ -9,6 +9,10 @@ import {
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'
+import { usageLimitNoticeCopyText } from '../../usage/native-chat-usage-limit-copy-text'
+import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 
 /** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
 export function nativeChatSlotCopyText(
@@ -21,6 +25,19 @@ export function nativeChatSlotCopyText(
 
 /** What "Copy message" copies for a row drawing `message`. */
 export function nativeChatRowCopyText(message: NativeChatMessage): string {
+  const usageLimit = nativeChatUsageLimitNoticeBlock(message)
+  if (usageLimit) {
+    // The notice row's own words: its sentence, the detail it shows and its provider frame.
+    const detail = agentSessionFailureDetailText(
+      readWholeAgentSessionFailureFact(usageLimit.failure)
+    )?.trim()
+    return usageLimitNoticeCopyText(
+      usageLimit,
+      usageLimit.text,
+      detail && detail !== usageLimit.text.trim() ? detail : undefined,
+      translate
+    )
+  }
   if (!message.from || !(message.role === 'user' || message.agentStart)) {
     return nativeChatMessageCopyText(message, nativeChatStoppedBeforeStartLabel())
   }
