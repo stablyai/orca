@@ -81,6 +81,8 @@ export function useBotTidyUp(bot: BotRef): BotTidyUpControls {
     return () => {
       stop()
       clearTimeout(retrying.timer)
+      // A read still out lands nowhere and schedules no retry once the view is gone.
+      reads.current += 1
     }
   }, [load, hostId, botId])
 

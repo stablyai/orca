@@ -131,12 +131,13 @@ it('moves a waiting run to the front when its bot is told to tidy now, with its 
   expect(prompts.at(-1)).toContain('my sister is called Ines')
 })
 
-it('frees the slots of runs whose memory reads never settle (#52673)', async () => {
+it('frees the slots of runs whose memory reads never settle, without holding the host awake (#52673)', async () => {
   vi.useFakeTimers()
   try {
     const { states, deps } = rig(3)
     let awake = 0
-    deps.power = { ...deps.power, awakeNow: () => awake }
+    let holds = 0
+    deps.power = { ...deps.power, awakeNow: () => awake, holdAwake: () => (holds++, () => {}) }
     const hung = new Set(['/homes/bot-0/MEMORY.md', '/homes/bot-1/MEMORY.md'])
     deps.fs = {
       readText: (path: string) => (hung.has(path) ? new Promise(() => {}) : Promise.resolve('')),
@@ -150,6 +151,8 @@ it('frees the slots of runs whose memory reads never settle (#52673)', async () 
     awake = 13 * 60 * 1000
     await vi.advanceTimersByTimeAsync(60_000)
     expect(started()).toBe(true)
+    // Only the run that reached its agent held the host awake.
+    expect(holds).toBe(1)
   } finally {
     vi.useRealTimers()
   }

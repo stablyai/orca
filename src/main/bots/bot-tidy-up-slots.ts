@@ -2,6 +2,7 @@
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
 import type { BackgroundRunWatch } from './bot-background-run'
+import { tidyUpsStoppedForQuit } from './bot-tidy-up-quit'
 
 /** Tidy-ups running at once across bots. */
 export const TIDY_UP_CONCURRENCY = 2
@@ -61,26 +62,30 @@ export class BotTidyUpSlots {
       this.changed(botId)
     }
     try {
-      return await this.semaphore.acquire(() => (turn.now ? 0 : 1))
+      const release = await this.semaphore.acquire(() => (turn.now ? 0 : 1))
+      // Admitted during quit: the slot goes back and the run stops.
+      if (tidyUpsStoppedForQuit()) {
+        release()
+        throw new Error('tidy-ups stopped for quit')
+      }
+      return release
     } finally {
       this.queued.delete(botId)
     }
   }
 }
 
-/** A turn or read that never settles holds its own bot, never every other bot's tidy-up or the
- *  host awake: both free themselves once the run has been awake past its limit and a grace, on
- *  the clock its limit uses, so time asleep never frees them early. Returns the release for the
- *  run's end. */
+/** A turn or read that never settles holds its own bot, never every other bot's tidy-up: the
+ *  slot frees itself once the run has been awake past its limit and a grace, on the clock its
+ *  limit uses, so time asleep never frees it early. Returns the release for the run's end. */
 export function freeSlotPastLimit(
-  watch: Pick<BackgroundRunWatch, 'limit' | 'releaseHold'>,
+  watch: Pick<BackgroundRunWatch, 'limit'>,
   release: () => void
 ): () => void {
   let over = (): void => {}
   const ended = new Promise<void>((resolve) => (over = resolve))
   void watch.limit(ended, TIDY_UP_RUN_LIMIT_MS + TIDY_UP_SLOT_GRACE_MS).then((result) => {
     if (result === 'timed_out') {
-      watch.releaseHold()
       release()
     }
   })

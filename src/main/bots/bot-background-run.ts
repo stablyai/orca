@@ -75,14 +75,14 @@ export function backgroundRunSlept(sessionId: string): boolean {
   return sleptRuns.has(sessionId) || liveRuns.get(sessionId)?.slept() === true
 }
 
-export function watchBackgroundRun(
-  power: BackgroundRunPower,
-  sessionId: string
-): BackgroundRunWatch {
-  const start = { awake: power.awakeNow(), wall: power.wallNow(), suspends: power.suspends() }
-  const awakeFor = () => power.awakeNow() - start.awake
-  let release: (() => void) | null = power.holdAwake()
-  const watch: BackgroundRunWatch = {
+/** Awake time from now, and a limit on it, without holding the host awake. */
+export function awakeClock(
+  power: Pick<BackgroundRunPower, 'awakeNow'>
+): Pick<BackgroundRunWatch, 'limit' | 'awakeFor'> {
+  const start = power.awakeNow()
+  const awakeFor = () => power.awakeNow() - start
+  return {
+    awakeFor,
     async limit(promise, ms) {
       for (;;) {
         const left = ms - awakeFor()
@@ -95,7 +95,19 @@ export function watchBackgroundRun(
           return ended
         }
       }
-    },
+    }
+  }
+}
+
+export function watchBackgroundRun(
+  power: BackgroundRunPower,
+  sessionId: string
+): BackgroundRunWatch {
+  const start = { wall: power.wallNow(), suspends: power.suspends() }
+  const { awakeFor, limit } = awakeClock(power)
+  let release: (() => void) | null = power.holdAwake()
+  const watch: BackgroundRunWatch = {
+    limit,
     awakeFor,
     // A reported suspend, however short; without one, a gap only a sleep or stall explains.
     slept: () =>

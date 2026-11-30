@@ -8,6 +8,7 @@ import { botMemoryDate } from '../../shared/bot-memory-lines'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
 import { botTidyUp, tidyUpChangeCount, type TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
 import {
+  awakeClock,
   type BackgroundRunWatch,
   stopIfKept,
   runGate,
@@ -38,6 +39,7 @@ import { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
 import { BotTidyUpSlots, freeSlotPastLimit } from './bot-tidy-up-slots'
+import { tidyUpsStoppedForQuit } from './bot-tidy-up-quit'
 
 import { type TidyUpFailed as Failed, tidyUpReply } from './bot-memory-tidy-up-reply'
 
@@ -207,11 +209,9 @@ export class BotTidyUpRunner {
       chatCount = chats.length
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
       releaseSlot = await this.slots.take(bot.id, waiting)
-      // The ten minutes run from here, through the reply; the apply after is local and is never
-      // cut off midway, though a sleep in it still makes the run missed. From the slot on, so
-      // reads that never settle can't hold it past its limit either.
-      watch = watchBackgroundRun(this.deps.power, sessionId)
-      releaseSlot = freeSlotPastLimit(watch, releaseSlot)
+      // Timed from here, so reads that never settle can't hold it either; the awake hold waits
+      // for the run itself.
+      releaseSlot = freeSlotPastLimit(awakeClock(this.deps.power), releaseSlot)
       // Memory is read with the slot held, so a long wait never works from an old copy.
       const memory = (await this.deps.fs.readText(join(folder, 'MEMORY.md'))) ?? ''
       const files = await this.deps.memoryFiles(folder)
@@ -222,6 +222,7 @@ export class BotTidyUpRunner {
       const current = this.deps.bots().find((entry) => entry.id === bot.id)
       if (
         !current ||
+        tidyUpsStoppedForQuit() ||
         (waiting.now
           ? !this.idle(current)
           : !this.scheduledMayStart(current, this.deps.now(), sessionId))
@@ -246,6 +247,9 @@ export class BotTidyUpRunner {
       // Recorded before the session exists, so its launch already knows it gets no tools.
       this.change(bot.id, (state) => beginTidyUp((before = state), sessionId, startedAt))
       begun = true
+      // The ten minutes run from here, through the reply; the apply after is local and is never
+      // cut off midway, though a sleep in it still makes the run missed.
+      watch = watchBackgroundRun(this.deps.power, sessionId)
       // A failed name read never fails the run: then only the word "owner" counts.
       const exempt = pilot
         ? salvageCandidateTest((await this.deps.ownerNames?.().catch(() => [])) ?? [])
