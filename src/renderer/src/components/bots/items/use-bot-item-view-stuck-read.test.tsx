@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { useBotItemView } from './use-bot-item-view'
+import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
 import { ITEM_READ_DEADLINE_MS } from './use-bot-items'
 
 const host = vi.hoisted(() => ({ call: vi.fn() }))
@@ -61,19 +61,44 @@ it('fails a read the host never answers once its deadline passes', async () => {
   expect(hook.result.current.eventsRead).toBe(false)
 })
 
-// A retry while the stuck read is still out waits on it rather than taking another queue slot.
-it('reads on retry through the stuck read once it answers', async () => {
-  let answer: (show: unknown) => void = () => {}
+// A change after the deadline is read by a call sent after it: the stuck read neither blocks it nor answers it.
+it('reads a change after the deadline fresh while the stuck read is still out', async () => {
+  const item = listed('changed-while-stuck')
+  let answerStuck: (show: unknown) => void = () => {}
   host.call
-    .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    .mockReturnValue(new Promise(() => {}))
-  const item = listed('answers-late')
+    .mockReturnValueOnce(new Promise((resolve) => (answerStuck = resolve)))
+    .mockResolvedValue({ item: { ...item, title: 'Changed' }, events: [] })
   const hook = renderHook(() => useBotItemView(bot, item.uid, item))
   await act(() => vi.advanceTimersByTimeAsync(ITEM_READ_DEADLINE_MS))
   expect(hook.result.current.failed).toBe(true)
 
-  await act(async () => hook.result.current.retry())
-  await act(async () => answer({ item, events: [] }))
+  await act(async () => rereadBotItemView(bot, item.uid))
+  expect(hook.result.current.failed).toBe(false)
+  expect(hook.result.current.item?.title).toBe('Changed')
+
+  await act(async () => answerStuck({ item, events: [] }))
+  expect(hook.result.current.item?.title).toBe('Changed')
+})
+
+// Calls that never end hold their queue slot, so at most two go out per read; Retry still recovers.
+it('keeps two calls out at most for reads that never end, and reads again once one ends', async () => {
+  const item = listed('never-ends')
+  const calls: { fail: (error: Error) => void }[] = []
+  host.call.mockImplementation(
+    () => new Promise((_resolve, reject) => calls.push({ fail: reject }))
+  )
+  const hook = renderHook(() => useBotItemView(bot, item.uid, item))
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await act(() => vi.advanceTimersByTimeAsync(ITEM_READ_DEADLINE_MS))
+    expect(hook.result.current.failed).toBe(true)
+    await act(async () => hook.result.current.retry())
+  }
+  expect(calls).toHaveLength(2)
+
+  host.call.mockResolvedValue({ item, events: [] })
+  await act(async () => calls[0].fail(new Error('host gone')))
   expect(hook.result.current.failed).toBe(false)
   expect(hook.result.current.eventsRead).toBe(true)
+  // Only the read still waited on sends; the ones past their deadline send nothing.
+  expect(host.call).toHaveBeenCalledTimes(3)
 })
