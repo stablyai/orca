@@ -19,14 +19,12 @@ export function claimBotRequestPendingNotice(
     db.db
       .prepare(
         `INSERT OR IGNORE INTO bot_request_pending_notices (message_id)
-         SELECT ?1
-         WHERE EXISTS (SELECT 1 FROM messages m WHERE m.id = ?1 AND m.read = 0)
-           AND EXISTS (SELECT 1 FROM bot_requests r WHERE r.message_id = ?1 AND r.taken_by IS NULL)
-           AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = ?1)
-           AND EXISTS (SELECT 1 FROM structured_mail_sends s
-             WHERE s.message_id = ?1 AND s.session_id = ?2 AND s.operation_id = ?3)
-           AND NOT EXISTS (SELECT 1 FROM structured_mail_sends s
-             WHERE s.message_id = ?1 AND (s.session_id <> ?2 OR s.operation_id <> ?3))`
+         SELECT m.id FROM messages m
+         JOIN bot_requests r ON r.message_id = m.id
+         JOIN structured_mail_sends s ON s.mailbox_handle = m.to_handle AND s.message_id = m.id
+         WHERE m.id = ?1 AND m.read = 0 AND r.taken_by IS NULL
+           AND s.session_id = ?2 AND s.operation_id = ?3
+           AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = m.id)`
       )
       .run(messageId, attempt.sessionId, attempt.operationId).changes > 0
   )

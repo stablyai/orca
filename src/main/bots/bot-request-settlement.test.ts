@@ -716,6 +716,26 @@ it('skips an old failure after its mailbox reserves a later delivery', async () 
   expect(notices()).toEqual([expect.stringContaining('waits as a Retry card')])
 })
 
+it('skips an old mailbox failure after a rerouted request is delivered as a pointer', async () => {
+  const id = request('fix this')
+  refuse('m1', id, HOST_STOPPED)
+  const mailbox = 'orca_session_id:next-chat'
+  db.db.prepare('UPDATE messages SET to_handle = ? WHERE id = ?').run(mailbox, id)
+  const attempt = {
+    mailbox_handle: mailbox,
+    message_id: id,
+    session_id: 'next-chat',
+    operation_id: 'm2',
+    minted_at_ms: now++
+  }
+  expect(db.reserveStructuredMailSend(attempt)).toBe(true)
+  expect(db.retireStructuredMailSend(attempt, { read: false, taker: null })).toBe(true)
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(db.getMessageById(id)?.read).toBe(0)
+  expect(askerMail()).toEqual([])
+})
+
 it('skips a never-started failure after its card is retried', async () => {
   const id = request('fix this')
   refuse('m1', id, HOST_STOPPED, { card: 'card-1' })
