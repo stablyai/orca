@@ -26,10 +26,7 @@ import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-ech
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
-import {
-  installCodexBotInstructions,
-  codexInstructionFailure
-} from '../threads/codex-bot-instruction-installation'
+import { openBotInstructions, botThreadLaunch } from '../threads/codex-bot-instruction-open'
 import { catchUpCodexThread } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
@@ -128,13 +125,7 @@ export async function openCodexStructuredSession(
   const opened = await waitForPromiseWithSignal(
     openCodexThread(
       connection,
-      {
-        ...threadLaunch,
-        commandEnv,
-        ...(launch.resumeThreadId !== null && !launch.instructionInstallation
-          ? { developerInstructions: undefined }
-          : {})
-      },
+      botThreadLaunch(launch, { ...threadLaunch, commandEnv }),
       // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
       deps.requestTimeoutMs ?? null,
       openInput.signal
@@ -143,14 +134,7 @@ export async function openCodexStructuredSession(
   )
   current()
   start.setPrimaryThreadId(opened.threadId)
-  if (
-    launch.instructionInstallation &&
-    launch.resumeThreadId !== null &&
-    !opened.supersededThreadId &&
-    !/\/0\.167\.1(?:\s|$)/.test(initialized.userAgent ?? '')
-  ) {
-    throw codexInstructionFailure('unknown')
-  }
+  const installInstructions = openBotInstructions(start, openInput, opened, initialized)
   const link = codexProviderHandleLink({
     threadId: opened.threadId,
     ...(opened.supersededThreadId
@@ -168,10 +152,6 @@ export async function openCodexStructuredSession(
   // A kept run on a shared server replays nothing: it catches up from history, then reads its
   // running state (numbering, commands, helpers) as a replayed one does.
   const rebuilt = connection.relay?.rebuilt === true
-  const priorPolicy = launch.instructionInstallation?.store.getRecord(sessionId)?.instructionPolicy
-  if (priorPolicy) {
-    translator?.hideInstructionItem(priorPolicy.operationId)
-  }
   let historyUnchanged = false
   if (
     !keptRunning &&
@@ -227,22 +207,7 @@ export async function openCodexStructuredSession(
       : { turns: [], spawns: [] }
   current()
   const keptTurns = kept.turns
-  const installed = launch.instructionInstallation
-    ? await installCodexBotInstructions({
-        installation: launch.instructionInstallation,
-        hideItem: (id) => translator?.hideInstructionItem(id),
-        connection,
-        sessionId,
-        nativeId: opened.threadId,
-        generation,
-        anchor: link.linkId,
-        fence: input.fence,
-        historyUnchanged,
-        fresh: launch.resumeThreadId === null || opened.supersededThreadId !== undefined,
-        signal: openInput.signal,
-        assertCurrent: current
-      })
-    : undefined
+  const instructionFields = await installInstructions(link.linkId, historyUnchanged, current)
   current()
   const configured =
     opened.serviceTier === undefined
@@ -340,16 +305,7 @@ export async function openCodexStructuredSession(
   session.skillReport.refresh()
   return {
     link,
-    ...(installed
-      ? {
-          instructionPolicy: installed.policy,
-          instructionContext: {
-            account: launch.instructionInstallation!.account,
-            digest: launch.instructionInstallation!.snapshot.digest,
-            filesIncluded: installed.filesIncluded
-          }
-        }
-      : {}),
+    ...instructionFields,
     reportedOptions: reportedCodexSessionOptions(session)
   }
 }

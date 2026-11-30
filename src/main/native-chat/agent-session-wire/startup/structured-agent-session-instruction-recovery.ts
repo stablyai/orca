@@ -23,6 +23,18 @@ export function instructionRecoveryFailure(instructionRecovery: AgentSessionInst
   return agentSessionFailureFact('startFailed', { instructionRecovery, neverReachedAgent: true })
 }
 
+/** A ready child still owing its instructions refuses a send: first as timed out, then as pending. */
+export function refuseUnboundInstructions(
+  child: Pick<StructuredAgentSessionProviderChild, 'generation' | 'instructionRecoveryRefused'>
+) {
+  const repeat = child.instructionRecoveryRefused
+  child.instructionRecoveryRefused = true
+  return {
+    startKey: child.generation,
+    cause: { failure: instructionRecoveryFailure(repeat ? 'pending' : 'timeout') }
+  }
+}
+
 function recoveringBotInstructions(
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'isBotHome'>,
   sessionId: string

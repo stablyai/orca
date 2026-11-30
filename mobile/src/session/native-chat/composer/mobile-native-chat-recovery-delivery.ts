@@ -15,6 +15,7 @@ import type { StructuredAgentSessionOptimisticMessage } from '../../../../../src
 import type { UnconfirmedSendDeadlines } from './delivery/unconfirmed-send-deadlines'
 import { structuredAgentSessionRejectionParts } from '../../../../../src/shared/agent-session/failures/structured-agent-session-rejection-words'
 import { mobileAgentSessionWriteNoticeText } from '../agent-session/agent-session-write-notice-copy'
+import { translate } from '../../../i18n/mobile-i18n'
 import { deferMobileNativeChatRecoveryNotice } from './delivery/mobile-native-chat-deferred-recovery-notices'
 import {
   readMobileNativeChatInFlightStructuredSession,
@@ -49,7 +50,8 @@ export function settleMobileInstructionRecovery(
       const message = mobileAgentSessionWriteNoticeText(
         structuredAgentSessionRejectionParts(reason, 'send', fact, {
           agentName: 'Codex'
-        })
+        }),
+        translate
       )
       if (onSendError(message, { announceOnly: true }) === false) {
         deferMobileNativeChatRecoveryNotice(scope, sessionId, message)

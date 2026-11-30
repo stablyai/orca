@@ -1,4 +1,9 @@
-import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../journal/agent-session-journal-types'
+import { isStructuredAgentSessionStartFailureRow } from '../failures/structured-agent-session-start-failure-row-key'
+import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
 import { dispatchWasWithdrawn } from '../requests/structured-agent-session-dispatch-rejection'
 import { readAgentSessionFailureFact } from '../failures/agent-session-failure'
@@ -60,4 +65,22 @@ export function structuredAgentSessionRejectedShownInPlace(
     }
   }
   return { shown, resent }
+}
+
+/** Start-failure rows answering these sends: after one, before the next send. The resend's own
+ *  outcome replaces them, as its copy replaces the send. */
+export function startFailureRowsAfter(
+  items: readonly AgentJournalRenderItem[],
+  sends: ReadonlySet<string>
+): Set<string> {
+  const rows = new Set<string>()
+  let after = false
+  for (const item of items) {
+    if (item.body.kind === 'message' && item.body.role === 'user' && isRootAgentJournalItem(item)) {
+      after = sends.has(item.itemId)
+    } else if (after && isStructuredAgentSessionStartFailureRow(item.itemId)) {
+      rows.add(item.itemId)
+    }
+  }
+  return rows
 }

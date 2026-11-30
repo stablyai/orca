@@ -23,7 +23,7 @@ import { waitsForCodexTurnOptions } from '../options/structured-agent-session-me
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { DeliveryProgress } from './structured-agent-session-delivery-progress'
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
-import { instructionRecoveryFailure } from '../startup/structured-agent-session-instruction-recovery'
+import { refuseUnboundInstructions } from '../startup/structured-agent-session-instruction-recovery'
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
@@ -272,16 +272,7 @@ export class StructuredAgentSessionDeliveryLoop {
       }
     }
     if (this.deps.instructionBindingNeedsAcquisition?.(sessionId)) {
-      const repeat = awaitedChild.instructionRecoveryRefused
-      awaitedChild.instructionRecoveryRefused = true
-      return this.fail(
-        sessionId,
-        {
-          startKey: awaitedChild.generation,
-          cause: { failure: instructionRecoveryFailure(repeat ? 'pending' : 'timeout') }
-        },
-        next.clientMessageId
-      )
+      return this.fail(sessionId, refuseUnboundInstructions(awaitedChild), next.clientMessageId)
     }
     if (
       await waitsForCodexTurnOptions(

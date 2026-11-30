@@ -30,6 +30,23 @@ function journal() {
   return rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
 }
 
+/** A later failed turn, which pages earlier sends off the tail. */
+async function failedTurn(name: string): Promise<void> {
+  await journal().appendItem(
+    { provider: 'orca', clientMessageId: `turn-${name}` },
+    {
+      kind: 'turn',
+      turnId: name,
+      providerTurnId: name,
+      state: 'completed',
+      outcome: 'failure',
+      startedAt: HOST_TEST_NOW,
+      completedAt: HOST_TEST_NOW
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+}
+
 /** The provider's turn for the person's send `id`. */
 async function providerTurn(
   id: string,

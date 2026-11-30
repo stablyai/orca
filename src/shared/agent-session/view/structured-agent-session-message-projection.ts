@@ -1,4 +1,7 @@
-import { structuredAgentSessionRejectedShownInPlace } from './structured-agent-session-rejected-projection'
+import {
+  startFailureRowsAfter,
+  structuredAgentSessionRejectedShownInPlace
+} from './structured-agent-session-rejected-projection'
 import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
 import type {
   AgentJournalMessageItem,
@@ -20,8 +23,6 @@ import {
 import { compareNativeChatTranscriptMessages } from '../../native-chat/transcript/native-chat-transcript-projection'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import { dispatchWasWithdrawn } from '../requests/structured-agent-session-dispatch-rejection'
-import { isStructuredAgentSessionStartFailureRow } from '../failures/structured-agent-session-start-failure-row-key'
-import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
 import {
   deliveredAgentMailRow,
@@ -73,24 +74,6 @@ export function structuredAgentSessionClearSequences(
 }
 
 export { structuredAgentSessionRejectedShownInPlace }
-
-/** Start-failure rows answering these sends: after one, before the next send. The resend's own
- *  outcome replaces them, as its copy replaces the send. */
-function startFailureRowsAfter(
-  items: readonly AgentJournalRenderItem[],
-  sends: ReadonlySet<string>
-): Set<string> {
-  const rows = new Set<string>()
-  let after = false
-  for (const item of items) {
-    if (item.body.kind === 'message' && item.body.role === 'user' && isRootAgentJournalItem(item)) {
-      after = sends.has(item.itemId)
-    } else if (after && isStructuredAgentSessionStartFailureRow(item.itemId)) {
-      rows.add(item.itemId)
-    }
-  }
-  return rows
-}
 
 /** Start-failure rows hidden because a later resend replaced the rejected send they answered. */
 export function structuredAgentSessionReplacedStartFailureRowIds(

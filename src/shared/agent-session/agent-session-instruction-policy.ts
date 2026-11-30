@@ -36,6 +36,11 @@ export type AgentSessionInstructionPolicy = {
   comparisonAnchor?: string
 }
 
+/** A bot chat's record of the instructions its Codex thread holds. */
+export type AgentSessionInstructionPolicyField = {
+  instructionPolicy?: AgentSessionInstructionPolicy
+}
+
 const bounded = z.string().min(1).max(512)
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const policySchema = z.object({

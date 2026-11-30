@@ -22,6 +22,7 @@ import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat
 import {
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
+  queuedMessageCardOffersRetry,
   queuedMessageCardSteers,
   queuedMessageReturnedNotice,
   type QueuedMessageCard
@@ -38,10 +39,7 @@ import {
   QueuedMessageRowTool,
   queuedRowToolsMask
 } from '@/components/native-chat/queue/NativeChatQueuedMessageRowTools'
-import {
-  readWholeAgentSessionFailureFact,
-  type AgentSessionFailureFact
-} from '../../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import {
   NativeChatQueuedMessageComposer,
   type QueuedEditAttachTarget
@@ -166,8 +164,6 @@ export function NativeChatQueuedMessageCard({
   const returned = card.state === 'returned'
   const attention = queuedMessageCardNeedsAttention(card)
   const failed = attention && caption !== null
-  const retryLabel =
-    failed && !readWholeAgentSessionFailureFact(card.returnedRejection)?.instructionRecovery
   const sendNow = queuedMessageCardSendNow(card, agentWorking, t)
   const busy = pending !== null
   const isMac = isMacPlatform()
@@ -277,12 +273,8 @@ export function NativeChatQueuedMessageCard({
           {caption ? (
             <p
               className={cn(
-                returned ? 'line-clamp-2 text-xs' : 'truncate text-xs',
-                returned ? 'text-destructive' : 'text-muted-foreground',
-                failed &&
-                  !returned &&
-                  !card.waitsForAgent &&
-                  'can-hover:pointer-fine:@max-[400px]:sr-only'
+                returned ? 'line-clamp-2 text-destructive' : 'truncate text-muted-foreground',
+                failed && !returned && !card.waitsForAgent ? PAUSED_FAILURE_CAPTION : 'text-xs'
               )}
             >
               {attention && drag?.grip ? (
@@ -367,7 +359,7 @@ export function NativeChatQueuedMessageCard({
                       <Send className={STEER_GLYPH} />
                     )}
                   </NativeChatPendingIcon>
-                  {retryLabel
+                  {failed && queuedMessageCardOffersRetry(card)
                     ? t('components.native-chat.queuedMessages.retry', 'Retry')
                     : sendNow.label}
                 </Button>
@@ -390,6 +382,8 @@ export function NativeChatQueuedMessageCard({
 
 // Steer's glyphs start with their own blank edge: pulled in to the icon buttons' inset (from the
 // button's 6px), the gap before them matches the row's other gaps.
+// A paused card's failure caption gives way at narrow widths; a returned card's stays.
+const PAUSED_FAILURE_CAPTION = 'text-xs can-hover:pointer-fine:@max-[400px]:sr-only'
 const STEER_GLYPH = 'size-3 ml-[calc(var(--queued-row-inset)-var(--spacing)*1.5)]'
 
 function QueuedMessageExpandToggle({

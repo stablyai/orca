@@ -177,9 +177,14 @@ it('keeps the current rejection visible when an earlier local retry is still unc
   })
   const newerRow = userItem('retry-c', 'the kept words', 4)
   const originalRow = userItem(KEPT_ID, 'the kept words', 1)
+  const localBody: Extract<AgentJournalRenderItem['body'], { kind: 'message' }> = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'the kept words' }]
+  }
   const optimistic = [
     {
-      body: local.body as Extract<AgentJournalRenderItem['body'], { kind: 'message' }>,
+      body: localBody,
       clientMessageId: 'retry-b',
       retryOfClientMessageId: KEPT_ID,
       queuedAt: 3,

@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { styles } from '../messages/mobile-native-chat-message-styles'
+import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 // Android uses a message-actions long press; other platforms keep native inline selection.
 export function MobileNativeChatLongPressContent({
@@ -16,6 +17,7 @@ export function MobileNativeChatLongPressContent({
   style: ComponentProps<typeof View>['style']
   children: ReactNode
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const body = onLongPress ? (
     // Not one accessible element: screen readers keep reaching the text and controls inside.
     <Pressable onLongPress={onLongPress} accessible={false} style={style}>
