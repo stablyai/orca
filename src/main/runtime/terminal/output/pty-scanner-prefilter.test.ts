@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { TerminalCommandPaint } from '../input/terminal-command-paint'
+import { CODEX_CAPACITY_MESSAGE } from '../../../../shared/agent-status/output/codex-native-notice'
 import {
-  _resetPtyEscapeBoundaryForTest,
-  advancePtyEscapeBoundary,
-  escapeBoundaryFields
-} from '../../../ipc/pty/delivery/pty-escape-boundary'
+  createWaitBlockedCheckState,
+  matchWaitBlockedKeyword
+} from '../wait/wait-blocked-check-state'
 
 const grid = { cols: 80, rows: 24 }
 
@@ -20,39 +19,104 @@ function createRuntime(deps?: ConstructorParameters<typeof OrcaRuntimeService>[2
   return runtime
 }
 
-describe('PTY scanner sharing and wait-blocked prefilter', () => {
+const LEGACY_WAIT_BLOCKED_PATTERN =
+  /press enter|press t to trust|do you trust|trust this|trusted workspace|permission required|requires permission|allow once|allow always|update available|choose working directory|codex just got an upgrade|hooks need review/
+
+/** Exact pre-optimization lowercasing carry matcher copied as a differential oracle. */
+function createLegacyWaitBlockedKeywordMatcher() {
+  let carry = ''
+  return (appendedText: string): boolean => {
+    const window = `${carry}${appendedText}`.toLowerCase()
+    const hit = LEGACY_WAIT_BLOCKED_PATTERN.test(window)
+    carry = window.slice(-31)
+    return hit
+  }
+}
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const WAIT_TOKENS = [
+  'INFO step 42 processed items in 12ms\r\n',
+  'Press Enter to confirm\r\n',
+  'PRESS T TO TRUST this folder\r\n',
+  'Do YoU TrUsT the files in this directory?\r\n',
+  'Trust This workspace?\r\n',
+  'Trusted Workspace check\r\n',
+  'PERMISSION REQUIRED to run tool\r\n',
+  'Requires Permission\r\n',
+  'Allow Once / Allow Always\r\n',
+  'Update Available\r\n',
+  'Choose Working Directory\r\n',
+  'Codex Just Got An Upgrade\r\n',
+  'Hooks Need Review\r\n',
+  'ordinary output without keywords\n',
+  'x'.repeat(45)
+]
+
+describe('wait-blocked keyword scan and coalesced frame splitting', () => {
   afterEach(() => {
     vi.useRealTimers()
-    _resetPtyEscapeBoundaryForTest()
   })
 
-  it('shares pre-scanned escape boundary and OSC title across runtime, headless emulator, and delivery', async () => {
-    const runtime = createRuntime()
-    const ptyId = 'pty-shared-scan'
-    try {
-      const chunks = [
-        '\x1b]0;agent ⠋ step 1\x07\x1b[32mhello\x1b[0m\r\n',
-        'split \x1b[38;2;',
-        '10;20;30mcolor\x1b[0m\x1b]0;split ',
-        'title\x07\x1b]7;file:///tmp/demo\x07'
-      ]
-      const boundaries: { midEscape?: true | 'unknown' }[] = []
-      for (let i = 0; i < chunks.length; i += 1) {
-        runtime.onPtyData(ptyId, chunks[i], i + 1)
-        const preScanned = runtime.consumeLastPtyEscapeBoundary(ptyId, chunks[i])
-        expect(preScanned).toBeDefined()
-        // Consumed once so a stale caller cannot reuse an earlier chunk's boundary.
-        expect(runtime.consumeLastPtyEscapeBoundary(ptyId, chunks[i])).toBeUndefined()
-        boundaries.push(
-          escapeBoundaryFields(advancePtyEscapeBoundary(ptyId, chunks[i], preScanned))
-        )
+  it('matches legacy toLowerCase() wait-blocked keyword scan across randomized mixed-case splits', () => {
+    const rand = mulberry32(0x53428_30)
+    for (let trial = 0; trial < 120; trial += 1) {
+      let stream = ''
+      for (let i = 0; i < 12; i += 1) {
+        stream += WAIT_TOKENS[Math.floor(rand() * WAIT_TOKENS.length)]
       }
-      expect(boundaries).toEqual([{}, {}, { midEscape: true }, { midEscape: true }])
+      const legacy = createLegacyWaitBlockedKeywordMatcher()
+      const state = createWaitBlockedCheckState()
+      let pos = 0
+      while (pos < stream.length) {
+        const size = rand() < 0.5 ? 1 + Math.floor(rand() * 8) : 9 + Math.floor(rand() * 55)
+        const chunk = stream.slice(pos, pos + size)
+        pos += size
+        expect(matchWaitBlockedKeyword(state, chunk)).toBe(legacy(chunk))
+      }
+    }
+  })
 
-      const snapshot = await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
-      expect(snapshot?.lastTitle).toBe('split title')
-      expect(snapshot?.cwd).toBe('/tmp/demo')
-      expect(snapshot?.pendingEscapeTailAnsi).toBeUndefined()
+  it('observes a Codex capacity notice painted and replaced inside one coalesced PTY chunk', async () => {
+    const ptyId = 'pty-codex-coalesced'
+    const payloads: { agentType?: string; state: string; lastAssistantMessage?: string }[] = []
+    const runtime = createRuntime({
+      onTerminalAgentStatus: (event) => {
+        payloads.push({
+          agentType: event.payload.agentType,
+          state: event.payload.state,
+          lastAssistantMessage: event.payload.lastAssistantMessage
+        })
+      }
+    })
+    try {
+      runtime.registerPty(ptyId, 'repo::/wt', null, {
+        tabId: 'tab_codex',
+        leafId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        incarnationId: 'inc-codex',
+        terminalHandle: 'term_codex',
+        agentLaunchAuthority: { launchToken: 'tok-codex', launchAgent: 'codex' }
+      })
+      const noticeFrame = `\x1b[?2026h\x1b[2J\x1b[H■ ${CODEX_CAPACITY_MESSAGE}\r\n› \x1b[?2026l`
+      const replacementFrame = '\x1b[?2026h\x1b[2J\x1b[Hready for next prompt\r\n› \x1b[?2026l'
+      runtime.onPtyData(ptyId, `${noticeFrame}${replacementFrame}`, 1)
+      await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
+
+      expect(payloads).toEqual([
+        {
+          agentType: 'codex',
+          state: 'done',
+          lastAssistantMessage: CODEX_CAPACITY_MESSAGE
+        }
+      ])
     } finally {
       await runtime.onPtyExit(ptyId, 0)
     }
@@ -70,91 +134,17 @@ describe('PTY scanner sharing and wait-blocked prefilter', () => {
         leafId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
         terminalHandle: handle
       })
-      // First chunk runs immediately (elapsed >= 50ms from 0) and arms the 50ms throttle window.
       runtime.onPtyData(ptyId, 'initializing output\r\n', 1_000)
-      // Second chunk within 50ms ends with the first half of a mixed-case blocked prompt keyword.
       vi.setSystemTime(1_010)
       runtime.onPtyData(ptyId, `${'x'.repeat(40)}Do Yo`, 1_010)
-      // Third chunk within 50ms completes "Do You Trust" across the 31-char carry seam.
       vi.setSystemTime(1_020)
       runtime.onPtyData(ptyId, 'u TrUsT the files in this folder?\r\n', 1_020)
 
-      // Advance wall clock without firing the 50ms timer: a flushed trailing scan would stamp 1_045,
-      // whereas an immediate keyword bypass already stamped 1_020.
       vi.setSystemTime(1_045)
       const wait = await runtime.getTerminalInteractiveWait(handle)
       expect(wait).toMatchObject({ source: 'prompt-text', since: 1_020 })
     } finally {
       await runtime.onPtyExit(ptyId, 0)
     }
-  })
-
-  it('activates Freebuff multi-frame splitting mid-session across split OSC titles', async () => {
-    const ptyId = 'pty-freebuff-mid'
-    const events: { agentType?: string; state: string; prompt?: string }[] = []
-    const runtime = createRuntime({
-      onTerminalAgentStatus: (event) => {
-        events.push({
-          agentType: event.payload.agentType,
-          state: event.payload.state,
-          prompt: event.payload.prompt
-        })
-      }
-    })
-    try {
-      runtime.registerPty(ptyId, 'repo::/wt', null, {
-        tabId: 'tab_fb',
-        leafId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-        terminalHandle: 'term_fb'
-      })
-      const workingFrame =
-        '\x1b[?1049h\x1b[?2026h\x1b[2J\x1b[H' +
-        'thinking...\r\n' +
-        '╭──────────╮\r\n' +
-        '│          │\r\n' +
-        '╰──────────╯\r\n' +
-        '/model to change   Chat: 1\x1b[?2026l'
-      const doneFrame =
-        '\x1b[?2026h\x1b[2J\x1b[H' +
-        '5m left  End session\r\n' +
-        '╭──────────╮\r\n' +
-        '│          │\r\n' +
-        '╰──────────╯\r\n' +
-        '/model to change   Chat: 1\x1b[?2026l'
-
-      // Non-Freebuff shell traffic before Freebuff starts, then split Freebuff OSC title + two frames in one chunk.
-      runtime.onPtyData(ptyId, 'zsh prompt\r\n\x1b]0;Freeb', 1)
-      runtime.onPtyData(ptyId, `uff: ship fix\x07${workingFrame}${doneFrame}`, 2)
-      await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
-
-      expect(events).toEqual([
-        { agentType: 'freebuff', state: 'working', prompt: 'ship fix' },
-        { agentType: 'freebuff', state: 'done', prompt: 'ship fix' }
-      ])
-    } finally {
-      await runtime.onPtyExit(ptyId, 0)
-    }
-  })
-
-  it('tracks TerminalCommandPaint composer readiness identically across 1-byte splits', () => {
-    const paint = new TerminalCommandPaint()
-    const reports = { lastOscTitleAt: null, lastExplicitAgentStatus: null }
-    paint.observe('\x1b]133;C\x07', '', 1, reports)
-    expect(paint.hasAgentComposer('claude-composer-prompt')).toBe(false)
-
-    // Plain log lines without ESC[? never arm the composer marker.
-    paint.observe(
-      '\x1b[32mINFO\x1b[0m plain log ❯\u00a0\r\n',
-      'INFO plain log ❯\u00a0\r\n',
-      2,
-      reports
-    )
-    expect(paint.hasAgentComposer('claude-composer-prompt')).toBe(false)
-
-    // 1-byte split of ESC[?2031h + Claude composer pointer.
-    for (const ch of '\x1b[?2031h❯\u00a0') {
-      paint.observe(ch, ch, 3, reports)
-    }
-    expect(paint.hasAgentComposer('claude-composer-prompt')).toBe(true)
   })
 })

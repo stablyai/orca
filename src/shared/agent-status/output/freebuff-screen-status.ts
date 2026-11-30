@@ -140,10 +140,6 @@ export class FreebuffScreenStatusTracker {
     return this.identified
   }
 
-  get hasPendingTitleTail(): boolean {
-    return this.titleTail.length > 0
-  }
-
   observe(
     data: string,
     readScreen: () => { lines: readonly string[]; alternate: boolean },

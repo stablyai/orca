@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { FreebuffScreenStatusTracker, splitFreebuffScreenUpdates } from './freebuff-screen-status'
+import {
+  FreebuffScreenStatusTracker,
+  readFreebuffScreenStatus,
+  splitFreebuffScreenUpdates
+} from './freebuff-screen-status'
+import type { ParsedAgentStatusPayload } from '../contracts/agent-status-types'
+import { extractLastOscTitle } from '../title/osc-title-extraction'
+import { extractOscTitleScanTail } from '../title/osc-title-scan-tail'
 import { advancePartialEscapeTail } from '../../terminal/protocol/escape/terminal-partial-escape-tail'
 
 const WORKING_SCREEN = {
@@ -24,115 +31,220 @@ const DONE_SCREEN = {
   ]
 }
 
-function chunkBy(stream: string, size: number): string[] {
-  const out: string[] = []
-  for (let i = 0; i < stream.length; i += size) {
-    out.push(stream.slice(i, i + size))
+/** Exact pre-optimization splitter copied as a differential oracle. */
+function legacySplitFreebuffScreenUpdates(data: string, pendingEscape: string): string[] {
+  const input = pendingEscape + data
+  const chunks: string[] = []
+  let start = 0
+  // oxlint-disable-next-line no-control-regex -- Terminal protocol delimiters contain ESC and BEL.
+  for (const match of input.matchAll(/\x1b\[\?2026l/g)) {
+    const end = match.index + match[0].length - pendingEscape.length
+    if (end > start) {
+      chunks.push(data.slice(start, end))
+    }
+    start = Math.max(start, end)
   }
-  return out
+  if (start < data.length) {
+    chunks.push(data.slice(start))
+  }
+  return chunks
 }
 
-describe('splitFreebuffScreenUpdates', () => {
-  it('returns empty for empty input and unsplit for chunks without ESC[?2026l', () => {
-    expect(splitFreebuffScreenUpdates('', '')).toEqual([])
-    expect(splitFreebuffScreenUpdates('plain \x1b[32mlog\x1b[0m', '')).toEqual([
-      'plain \x1b[32mlog\x1b[0m'
-    ])
-    expect(splitFreebuffScreenUpdates('plain', '\x1b[?2026')).toEqual(['plain'])
-  })
+/** Exact pre-optimization Freebuff tracker copied as a differential oracle. */
+class LegacyFreebuffScreenStatusTracker {
+  private titleTail = ''
+  private frameTail = ''
+  private insideFrame = false
+  private identified: boolean
+  private prompt = ''
+  private previous: string | null = null
+  private worked = false
 
-  it('splits identically when ESC[?2026l crosses the pendingEscape boundary', () => {
-    const seq = '\x1b[?2026l'
-    for (let split = 1; split < seq.length; split += 1) {
-      const pending = seq.slice(0, split)
-      const data = `${seq.slice(split)}after`
-      expect(splitFreebuffScreenUpdates(data, pending)).toEqual([seq.slice(split), 'after'])
+  constructor(identified = false) {
+    this.identified = identified
+  }
+
+  observe(
+    data: string,
+    readScreen: () => { lines: readonly string[]; alternate: boolean }
+  ): ParsedAgentStatusPayload | null {
+    const titleInput = this.titleTail + data
+    this.titleTail = extractOscTitleScanTail(titleInput)
+    const title = extractLastOscTitle(titleInput)
+    if (title?.startsWith('Freebuff: ')) {
+      this.identified = true
+      this.prompt = title.slice('Freebuff: '.length)
     }
-    expect(splitFreebuffScreenUpdates('frame1\x1b[?2026lframe2\x1b[?2026ltail', '')).toEqual([
-      'frame1\x1b[?2026l',
-      'frame2\x1b[?2026l',
-      'tail'
-    ])
-  })
-})
-
-describe('FreebuffScreenStatusTracker', () => {
-  it('stays inert for non-Freebuff output and activates mid-session across arbitrary byte splits', () => {
-    const nonFreebuff = new FreebuffScreenStatusTracker(false)
-    let readCount = 0
-    for (const chunk of chunkBy('\x1b]0;bash\x07\x1b[?2026hworking\x1b[?2026l', 2)) {
-      const res = nonFreebuff.observe(chunk, () => {
-        readCount += 1
-        return WORKING_SCREEN
-      })
-      expect(res).toBeNull()
+    const frameInput = this.frameTail + data
+    // oxlint-disable-next-line no-control-regex -- Terminal protocol delimiters contain ESC and BEL.
+    for (const match of frameInput.matchAll(/\x1b\[\?2026([hl])/g)) {
+      this.insideFrame = match[1] === 'h'
     }
-    expect(nonFreebuff.isIdentified).toBe(false)
-    expect(readCount).toBe(0)
+    this.frameTail = advancePartialEscapeTail(this.frameTail, data)
+    if (!this.identified || this.insideFrame || this.frameTail.length > 0) {
+      return null
+    }
+    const { lines, alternate } = readScreen()
+    const result = readFreebuffScreenStatus(lines, alternate)
+    if (!result) {
+      return null
+    }
+    if (result.sessionBoundary) {
+      this.prompt = ''
+      this.worked = false
+    }
+    const payload: ParsedAgentStatusPayload = {
+      ...result,
+      agentType: 'freebuff',
+      prompt: this.prompt,
+      ...(result.state === 'done' && !this.worked ? { sessionBoundary: true } : {})
+    }
+    if (result.state === 'working' || result.state === 'waiting') {
+      this.worked = true
+    }
+    const signature = JSON.stringify(payload)
+    if (signature === this.previous) {
+      return null
+    }
+    this.previous = signature
+    return payload
+  }
+}
 
-    const stream =
-      'shell output\r\n' +
-      '\x1b]0;Freebuff: fix parser\x07' +
-      '\x1b[?2026hframe-body\x1b[?2026l' +
-      '\x1b[?2026hnext-frame\x1b[?2026l'
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
 
-    for (const chunkSize of [1, 2, 3, 7, stream.length]) {
-      const tracker = new FreebuffScreenStatusTracker(false)
+const PRE_ID_TOKENS = [
+  '\x1b[32mINFO\x1b[0m log line\r\n',
+  '\r\x1b[2K⠋ working…\r\n',
+  '\x1b]0;zsh\x07',
+  '\x1b]2;bash\x1b\\',
+  '\x1b[38;2;10;20;30mcolor\x1b[0m',
+  'plain text '
+]
+
+const FREEBUFF_TOKENS = [
+  '\x1b]0;Freebuff: fix parser\x07',
+  '\x1b]2;Freebuff: run tests\x1b\\',
+  '\x1b]0;other title\x07',
+  '\x1b[?2026hframe\x1b[?2026l',
+  '\x1b[?2026h',
+  '\x1b[?2026l',
+  '\x1b[31mred\x1b[0m\r\n',
+  'body\r\n'
+]
+
+function randomSplit(rand: () => number, stream: string): string[] {
+  const chunks: string[] = []
+  let pos = 0
+  while (pos < stream.length) {
+    const size = rand() < 0.6 ? 1 + Math.floor(rand() * 4) : 5 + Math.floor(rand() * 18)
+    chunks.push(stream.slice(pos, pos + size))
+    pos += size
+  }
+  return chunks
+}
+
+describe('Freebuff scanner old-vs-new differential equivalence', () => {
+  it('matches legacySplitFreebuffScreenUpdates across randomized streams and split seams', () => {
+    const rand = mulberry32(0x53428_10)
+    expect(splitFreebuffScreenUpdates('', '')).toEqual(legacySplitFreebuffScreenUpdates('', ''))
+    for (let trial = 0; trial < 80; trial += 1) {
+      let stream = ''
+      for (let i = 0; i < 16; i += 1) {
+        const pool = rand() < 0.5 ? PRE_ID_TOKENS : FREEBUFF_TOKENS
+        stream += pool[Math.floor(rand() * pool.length)]
+      }
       let tail = ''
-      let frameEndCount = 0
-      const emitted: { state: string; prompt: string }[] = []
-      for (const rawChunk of chunkBy(stream, chunkSize)) {
-        const subChunks = splitFreebuffScreenUpdates(rawChunk, tail)
-        for (const chunk of subChunks) {
-          const prevTail = tail
-          tail = advancePartialEscapeTail(prevTail, chunk)
-          if ((prevTail + chunk).includes('\x1b[?2026l')) {
-            frameEndCount += 1
+      for (const chunk of randomSplit(rand, stream)) {
+        expect(splitFreebuffScreenUpdates(chunk, tail)).toEqual(
+          legacySplitFreebuffScreenUpdates(chunk, tail)
+        )
+        tail = advancePartialEscapeTail(tail, chunk)
+      }
+    }
+  })
+
+  it('matches LegacyFreebuffScreenStatusTracker across randomized streams and chunk splits', () => {
+    const rand = mulberry32(0x53428_11)
+    for (const startIdentified of [false, true]) {
+      for (let trial = 0; trial < 50; trial += 1) {
+        let stream = ''
+        if (!startIdentified) {
+          for (let i = 0; i < 6; i += 1) {
+            stream += PRE_ID_TOKENS[Math.floor(rand() * PRE_ID_TOKENS.length)]
           }
-          const payload = tracker.observe(chunk, () =>
-            frameEndCount < 2 ? WORKING_SCREEN : DONE_SCREEN
-          )
-          if (payload) {
-            emitted.push({ state: payload.state, prompt: payload.prompt })
+          if (rand() < 0.75) {
+            stream += rand() < 0.5 ? '\x1b]0;Freebuff: ship fix\x07' : '\x1b]2;Freebuff: ship\x1b\\'
+            for (let i = 0; i < 14; i += 1) {
+              stream += FREEBUFF_TOKENS[Math.floor(rand() * FREEBUFF_TOKENS.length)]
+            }
+          } else {
+            for (let i = 0; i < 10; i += 1) {
+              stream += PRE_ID_TOKENS[Math.floor(rand() * PRE_ID_TOKENS.length)]
+            }
+          }
+        } else {
+          for (let i = 0; i < 14; i += 1) {
+            stream += FREEBUFF_TOKENS[Math.floor(rand() * FREEBUFF_TOKENS.length)]
+          }
+        }
+
+        const legacy = new LegacyFreebuffScreenStatusTracker(startIdentified)
+        const current = new FreebuffScreenStatusTracker(startIdentified)
+        let tail = ''
+        let step = 0
+        for (const raw of randomSplit(rand, stream)) {
+          for (const chunk of splitFreebuffScreenUpdates(raw, tail)) {
+            tail = advancePartialEscapeTail(tail, chunk)
+            step += 1
+            const screen = step % 3 === 0 ? DONE_SCREEN : WORKING_SCREEN
+            expect(current.observe(chunk, () => screen)).toEqual(
+              legacy.observe(chunk, () => screen)
+            )
           }
         }
       }
-      expect(tracker.isIdentified).toBe(true)
-      expect(emitted).toEqual([
-        { state: 'working', prompt: 'fix parser' },
-        { state: 'done', prompt: 'fix parser' }
-      ])
     }
   })
 
-  it('reuses preScannedOscTitle and screenState options identically', () => {
-    const tracker = new FreebuffScreenStatusTracker(false)
-    expect(
-      tracker.observe('plain', () => WORKING_SCREEN, {
-        preScannedOscTitle: null,
-        screenState: { insideFrame: false, hasPartialEscapeTail: false }
-      })
-    ).toBeNull()
-    expect(tracker.isIdentified).toBe(false)
-
-    // Identified mid-frame: synchronized output still suppresses reading the half-drawn screen.
-    expect(
-      tracker.observe('frame-start', () => WORKING_SCREEN, {
-        preScannedOscTitle: 'Freebuff: ship fix',
-        screenState: { insideFrame: true, hasPartialEscapeTail: false }
-      })
-    ).toBeNull()
-    expect(tracker.isIdentified).toBe(true)
-
-    expect(
-      tracker.observe('frame-end', () => WORKING_SCREEN, {
-        preScannedOscTitle: null,
-        screenState: { insideFrame: false, hasPartialEscapeTail: false }
-      })
-    ).toEqual({
-      state: 'working',
-      agentType: 'freebuff',
-      prompt: 'ship fix'
-    })
+  it('matches LegacyFreebuffScreenStatusTracker with emulator screenState even when sync frames precede Freebuff title', () => {
+    const rand = mulberry32(0x53428_12)
+    for (let trial = 0; trial < 50; trial += 1) {
+      let stream = ''
+      for (let i = 0; i < 16; i += 1) {
+        const pool = rand() < 0.35 ? PRE_ID_TOKENS : FREEBUFF_TOKENS
+        stream += pool[Math.floor(rand() * pool.length)]
+      }
+      const legacy = new LegacyFreebuffScreenStatusTracker(false)
+      const current = new FreebuffScreenStatusTracker(false)
+      let tail = ''
+      let insideFrame = false
+      let step = 0
+      for (const raw of randomSplit(rand, stream)) {
+        for (const chunk of splitFreebuffScreenUpdates(raw, tail)) {
+          const frameInput = tail + chunk
+          // oxlint-disable-next-line no-control-regex -- Terminal protocol delimiters contain ESC and BEL.
+          for (const match of frameInput.matchAll(/\x1b\[\?2026([hl])/g)) {
+            insideFrame = match[1] === 'h'
+          }
+          tail = advancePartialEscapeTail(tail, chunk)
+          step += 1
+          const screen = step % 3 === 0 ? DONE_SCREEN : WORKING_SCREEN
+          expect(
+            current.observe(chunk, () => screen, {
+              screenState: { insideFrame, hasPartialEscapeTail: tail.length > 0 }
+            })
+          ).toEqual(legacy.observe(chunk, () => screen))
+        }
+      }
+    }
   })
 })

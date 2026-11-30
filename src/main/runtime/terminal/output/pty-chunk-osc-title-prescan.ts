@@ -7,7 +7,6 @@ export type PreScannedHeadlessTerminalChunk = {
   escapeTail?: { before: string; after: string }
   oscTitle?: {
     title: string | null
-    hasFreebuffTitle: boolean
     cleanTail: boolean
     /** Safe to reuse for Freebuff tracker without running its own title tail scan. */
     completeInChunk: boolean
@@ -44,13 +43,6 @@ export function preScanPtyChunkOscTitles(
   let headlessOscTitle: PreScannedHeadlessTerminalChunk['oscTitle']
   if (cleanData === rawData) {
     const lastEntry = titleEntries.at(-1)
-    let hasFreebuffTitle = false
-    for (const entry of titleEntries) {
-      if (entry.title.startsWith('Freebuff: ')) {
-        hasFreebuffTitle = true
-        break
-      }
-    }
     const completeInChunk = !previousTitleScanTail && nextTitleScanTail.length === 0
     const cleanTail =
       completeInChunk &&
@@ -61,7 +53,6 @@ export function preScanPtyChunkOscTitles(
           lastEntry.end > rawData.lastIndexOf('\x1b]')))
     headlessOscTitle = {
       title: lastEntry?.title ?? null,
-      hasFreebuffTitle,
       cleanTail,
       completeInChunk
     }

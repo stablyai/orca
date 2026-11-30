@@ -3,11 +3,9 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { splitFreebuffScreenUpdates } from '../../../../shared/agent-status/output/freebuff-screen-status'
 import { OrcaRuntimeWithSerializeMainTerminalBuffer } from './terminal-buffer-operations'
-import {
-  observeFreebuffTerminalStatus,
-  resolveFreebuffScreenUpdateChunks
-} from './freebuff-terminal-status'
+import { observeFreebuffTerminalStatus } from './freebuff-terminal-status'
 import type { PreScannedHeadlessTerminalChunk } from './pty-chunk-osc-title-prescan'
 import {
   observeCodexCapacityTerminalStatus,
@@ -256,15 +254,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           await state.emulator.write(escapeTail)
         }
       }
-      const ptyBeforeWrite = this.ptysById.get(ptyId)
-      const chunks = resolveFreebuffScreenUpdateChunks(
-        state.emulator,
-        data,
-        this.terminalSpawnCommandsByPtyId.get(ptyId),
-        ptyBeforeWrite?.launchAgent,
-        preScanned?.oscTitle?.hasFreebuffTitle,
-        ptyBeforeWrite !== undefined && !ptyBeforeWrite.connectionId
-      )
+      const chunks = splitFreebuffScreenUpdates(data, state.emulator.partialEscapeTailAnsi)
       const isWholeChunk = chunks.length === 1 && chunks[0] === data
       const wholeWriteOpts = isWholeChunk
         ? {
