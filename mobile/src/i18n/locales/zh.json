@@ -8523,6 +8523,7 @@
       "statusUnknown": "状态未知",
       "kindSlack": "Slack 话题",
       "kindLinear": "Linear 议题",
+      "kindDingTalk": "钉钉私聊",
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",

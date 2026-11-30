@@ -1,3 +1,12 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { DeliveryReceipts } from './external-conversation-delivery-receipts'
+import type { ExternalConversationLinkStore } from './external-conversation-links'
+import { ExternalConversationSeam } from './external-conversation-seam'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
@@ -156,4 +165,59 @@ it('an abort after a refused attempt is refused, never read as sent', async () =
   expect(outcome.outcome).toBe('refused')
   expect(link).not.toHaveBeenCalled()
   expect(deliveries.waiting(SESSION)).toBe(false)
+})
+
+it('reopens a deleted local chat for the same delivery and keeps its receipt on replay', async () => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const root = await mkdtemp(join(tmpdir(), 'orca-deleted-chat-'))
+  const db = new OrchestrationDb(join(root, 'receipts.db'))
+  let folder: { id: string; externalConversations: ExternalConversationLink[] } = {
+    id: 'home',
+    externalConversations: []
+  }
+  const store: ExternalConversationLinkStore = {
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({}),
+    getWorktreeMeta: () => undefined,
+    setWorktreeMeta: () => {},
+    getFolderWorkspaces: () => [folder],
+    getFolderWorkspace: () => folder,
+    updateFolderWorkspace: (_, updates) => {
+      folder = { ...folder, ...updates }
+    }
+  }
+  const seam = new ExternalConversationSeam({
+    store,
+    receipts: new DeliveryReceipts(() => db),
+    onWorkspaceRemoved: () => () => {},
+    onAgentPaneChange: () => () => {},
+    readHookRow: () => null
+  })
+  const conversation = { source: 'dingtalk', externalId: 'owner-dm' } as const
+  const replacement = { ...CHAT, worktreeId: folderWorkspaceKey('home') }
+  const host = {
+    chat: chatHost(rig.host),
+    bots: { refusal: () => null, open: async () => replacement, workLinks: async () => [] }
+  }
+  try {
+    seam.linkChat(conversation, { ...replacement, sessionId: 'deleted-session' }, 'old chat')
+    const start = () =>
+      seam.start(host, conversation, 'delivery', {
+        agent: 'codex',
+        target: { kind: 'bot', botId: 'bot-1' },
+        prompt: 'Reach the replacement chat',
+        storedImages: []
+      })
+    expect((await start()).initial).toEqual({ outcome: 'accepted' })
+    expect(seam.linkedChat(conversation)?.sessionId).toBe(SESSION)
+    expect((await start()).initial).toEqual({ outcome: 'accepted' })
+    expect(await (await journal()).reads.sendFingerprints()).toHaveLength(1)
+    expect((await lastSent()).body.blocks).toEqual([
+      { type: 'text', text: 'Reach the replacement chat' }
+    ])
+  } finally {
+    seam.dispose('connectors_disabled')
+    db.close()
+    await rm(root, { recursive: true, force: true })
+  }
 })

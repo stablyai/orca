@@ -15,6 +15,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { splitBotsByOlderBuildSupport, withGitHubMembersTagged } from '../../shared/bot-types'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { DingTalkLocalHost } from '../dingtalk-local/dingtalk-local-host'
 
 const LINEAR_LOGIN_REFRESH_DELAY_MS = 30_000
 
@@ -48,6 +49,9 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
+  const dingTalk = new DingTalkLocalHost(runtime, userDataPath, isFenced)
+  runtime.localConnectors.add(dingTalk)
+  runtime.onBotsWritten(() => dingTalk.botsChanged())
   const gitHubInstallations = new ConnectorGitHubInstallations({
     account: () => connectorAccount(userDataPath),
     fetchState: () =>
@@ -153,6 +157,7 @@ export function installConnectorHost({
       // On, what was owed goes; off, the bytes kept for retries are let go. Clients hear it too, so a
       // window that this host told its bots were off asks for their drawings again.
       if (updates.botsEnabled !== undefined) {
+        dingTalk.botsChanged()
         avatars.changed()
         runtime.notifyBotsChanged({ kinds: ['settings'] })
       }
@@ -160,7 +165,12 @@ export function installConnectorHost({
   )
   // A team turning bots on or off, Orca Cloud answering again, or a sign-in: each is a real step for the
   // pictures, so one that failed to send goes then.
-  stops.push(onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => avatars.changed()))
+  stops.push(
+    onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => {
+      dingTalk.botsChanged()
+      avatars.changed()
+    })
+  )
   if (connector) {
     stops.push(connector.onBack((why) => avatars.retryOwed(why)))
   }

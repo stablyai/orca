@@ -218,7 +218,10 @@ export function BotChatTreeGroup({
   const open = foldable && unfolded === true
   const { workers, more, read } = chatsTabWorkers(chat, limit)
   const source =
-    chat.origin === 'slack' || chat.origin === 'linear' || chat.origin === 'github'
+    chat.origin === 'slack' ||
+    chat.origin === 'linear' ||
+    chat.origin === 'github' ||
+    chat.origin === 'dingtalk'
       ? CONNECTOR_SOURCE_NAMES[chat.origin]
       : null
   // A side chat has no title until its first turn.

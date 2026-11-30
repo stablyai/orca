@@ -78,6 +78,8 @@ export function installExternalConversations(
           reply: LeaveLinesCloud['reply']
         })
       | null
+    /** The IM connectors this host runs itself, told when outbox rows fill as the cloud is. */
+    localConnectors?: { repliesFilled(): void }
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -218,25 +220,21 @@ export function installExternalConversations(
   return {
     current,
     slackMirror: () => (current(), mirror),
-    threadSeen: (sessionId) => {
-      if (markThreadSeen(store, sessionId)) {
-        runtime.onConversationLinked?.()
-      }
-    }
+    threadSeen: (sessionId) => markThreadSeen(store, sessionId) && linked()
   }
 }
 
 /** The reply outbox's fill, boot recovery and watch (design item 125), for one enabled seam. */
 function connectorReplyOutbox(
   store: ExternalConversationLinkStore,
-  runtime: {
-    getConnectorCloud?: () => { repliesFilled(): void } | null
-    structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
-  },
+  runtime: Parameters<typeof installExternalConversations>[1],
   signal: AbortSignal
 ): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
-  const filled = () => runtime.getConnectorCloud?.()?.repliesFilled()
+  const filled = () => {
+    runtime.getConnectorCloud?.()?.repliesFilled()
+    runtime.localConnectors?.repliesFilled()
+  }
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
@@ -250,7 +248,8 @@ function connectorReplyOutbox(
     journalAskedByOwner(async (sessionId) =>
       getStructuredAgentSessionHost()?.journalReads(sessionId)
     ),
-    retry
+    retry,
+    store
   )
   const recovery = new ConnectorReplyRecovery({
     journal,

@@ -4,7 +4,6 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
-import { isBotAgent } from '../../shared/bot-types'
 import {
   type ConversationChatHost,
   chatTurnFacts,
@@ -12,7 +11,7 @@ import {
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
 import { chatPromptFacts } from './external-conversation-chat-prompts'
-import { botChatFor } from './external-conversation-bots'
+import { botChatFor, startBotChat } from './external-conversation-bots'
 import {
   ChatDeliveries,
   linkedChat,
@@ -204,15 +203,15 @@ export class ExternalConversationSeam {
       'connector.start',
       [agent, target, prompt],
       () =>
-        this.chain.enqueue(conversationId(key), async (signal) => {
-          if (!isBotAgent(agent)) {
-            return refused('unsupported_agent')
-          }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target)
-          return 'outcome' in chat
-            ? chat
-            : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
-        })
+        this.chain.enqueue(conversationId(key), (signal) =>
+          this.goneChats.start(
+            key,
+            () => startBotChat(this.deps.store, host.bots, key, input),
+            (chat) =>
+              this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal),
+            () => signal.aborted || input.transportSignal?.aborted === true
+          )
+        )
     )
     return { conversation: key, initial }
   }
@@ -272,7 +271,7 @@ export class ExternalConversationSeam {
   /** Links a conversation to an existing native chat, which runs only on this host. */
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
     const fresh = findLink(this.deps.store, key) === null
-    const written = writeChatLink(this.deps.store, key, chat, text)
+    const written = writeChatLink(this.deps.store, key, chat, text, asker)
     const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
     if (linked) {
       this.events?.linked(linked, this.deps.actsForOf?.(chat.sessionId))
@@ -308,10 +307,14 @@ export class ExternalConversationSeam {
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
+    const { storedImages, transportSignal, ...words } = message
+    const deliverySignal = transportSignal ? AbortSignal.any([signal, transportSignal]) : signal
+    const images =
+      storedImages ??
+      (await fetchAskerImages(this.deps.askerImages, chat, key, words, deliverySignal))
     const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
-      ...message,
-      signal,
+      ...words,
+      signal: deliverySignal,
       ...(images.length > 0 ? { images } : {})
     })
     // Its outbox row may have committed even when the send was then rejected: watch from now on.

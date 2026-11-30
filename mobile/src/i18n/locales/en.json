@@ -6464,6 +6464,7 @@
       "statusUnknown": "Status unknown",
       "kindSlack": "Slack thread",
       "kindLinear": "Linear issue",
+      "kindDingTalk": "DingTalk direct message",
       "kindGithub": "GitHub thread",
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
