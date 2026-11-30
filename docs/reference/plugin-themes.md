@@ -27,8 +27,9 @@ file of at most 16 KiB, or 64 KiB for an icon theme.
 - [Theme tokens](plugin-theme-tokens.md) lists every public token and what it falls back to
   when omitted. Other variables cannot be set.
 - Values must be exactly one color: hex, a color function (`rgb`, `hsl`, `oklch`, …) or a color
-  name. `transparent`, `currentColor`, CSS-wide keywords, lengths, `calc()`, `var()`, `url()`,
-  empty functions like `rgb()` and bare words like `srgb` are refused.
+  name, written the way CSS defines it. `transparent` (except for `--chat-inline-code-border`,
+  where it removes the border), `currentColor`, CSS-wide keywords, lengths, `calc()`, `var()`,
+  `url()`, incomplete functions like `rgb()` or `rgb(1)` and bare words like `srgb` are refused.
 - Values must also look the same wherever Orca paints them. CSS system colors (`Canvas`,
   `CanvasText`, `Field`, `Highlight`, `AccentColor`, legacy ones like `WindowText`, …),
   `light-dark()`, relative colors (`rgb(from …)`), escapes and comments are refused:

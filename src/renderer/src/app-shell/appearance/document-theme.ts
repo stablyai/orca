@@ -180,9 +180,9 @@ let lastUnpaintableWarning = ''
 
 /** One dev warning per theme that sets colors Orca won't paint; names only, values are the
  *  plugin's own text. */
-function warnUnpaintableTokens(tokens: Readonly<Record<string, string>>): void {
+function warnUnpaintableTokens(themeId: string, tokens: Readonly<Record<string, string>>): void {
   const names = Object.keys(tokens).filter((token) => !isPaintableThemeColorValue(tokens[token]))
-  const key = names.join(',')
+  const key = `${themeId}:${names.join(',')}`
   if (key === lastUnpaintableWarning) {
     return
   }
@@ -200,7 +200,7 @@ function warnUnpaintableTokens(tokens: Readonly<Record<string, string>>): void {
 
 /** Paints tokens that stay readable over this mode's built-ins; returns what was painted. */
 function paintPluginTokens(
-  { tokens, base }: Pick<CachedPluginAppTheme, 'tokens' | 'base'>,
+  { id, tokens, base }: Pick<CachedPluginAppTheme, 'id' | 'tokens' | 'base'>,
   options: PluginThemePaintOptions
 ): Record<string, string> {
   const root = options.root ?? document.documentElement
@@ -210,7 +210,7 @@ function paintPluginTokens(
   const probe = options.probe ?? browserColorProbe
   const safe = safePluginThemeTokens(tokens, base, builtIns, probe)
   if (import.meta.env.DEV) {
-    warnUnpaintableTokens(tokens)
+    warnUnpaintableTokens(id, tokens)
   }
   setPluginTokens(root, {
     ...withFloatingSurfaces(safe),

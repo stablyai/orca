@@ -1,27 +1,23 @@
-// Which theme color values Orca paints. A value passes only if it is built from hex, numbers and
-// the words below, so nothing in it can resolve differently per element: system colors follow each
+// Which theme color values Orca paints. A value passes only if it is one hex, named or function
+// color laid out as CSS Color 4/5 define it, so nothing in it can resolve differently per element: system colors follow each
 // element's color-scheme and forced colors, currentcolor follows text, light-dark() the scheme.
 // Anything this grammar does not know fails closed.
 
 const MAX_VALUE_LENGTH = 256
 
-// What each color function's arguments may hold: channel numbers, a color() space and channel
-// numbers, or color-mix()'s method and colors.
-type ColorArguments = 'channels' | 'space' | 'mix'
-
-const COLOR_FUNCTIONS = new Map<string, ColorArguments>([
-  ['rgb', 'channels'],
-  ['rgba', 'channels'],
-  ['hsl', 'channels'],
-  ['hsla', 'channels'],
-  ['hwb', 'channels'],
-  ['lab', 'channels'],
-  ['lch', 'channels'],
-  ['oklab', 'channels'],
-  ['oklch', 'channels'],
-  ['color', 'space'],
-  ['color-mix', 'mix']
+// Channel functions and the slot that holds a hue (an angle), or -1 when none does.
+const CHANNEL_FUNCTIONS = new Map([
+  ['rgb', -1],
+  ['rgba', -1],
+  ['hsl', 0],
+  ['hsla', 0],
+  ['hwb', 0],
+  ['lab', -1],
+  ['lch', 2],
+  ['oklab', -1],
+  ['oklch', 2]
 ])
+const COMMA_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla'])
 
 const ANGLE_UNITS = new Set(['deg', 'grad', 'rad', 'turn'])
 
@@ -29,6 +25,7 @@ const PREDEFINED_SPACES = new Set([
   'srgb',
   'srgb-linear',
   'display-p3',
+  'display-p3-linear',
   'a98-rgb',
   'prophoto-rgb',
   'rec2020',
@@ -36,22 +33,11 @@ const PREDEFINED_SPACES = new Set([
   'xyz-d50',
   'xyz-d65'
 ])
-
-const MIX_METHOD_WORDS = new Set([
-  ...PREDEFINED_SPACES,
-  'in',
-  'hsl',
-  'hwb',
-  'lab',
-  'lch',
-  'oklab',
-  'oklch',
-  'shorter',
-  'longer',
-  'increasing',
-  'decreasing',
-  'hue'
-])
+const POLAR_SPACES = new Set(['hsl', 'hwb', 'lch', 'oklch'])
+const MIX_SPACES = new Set([...PREDEFINED_SPACES, ...POLAR_SPACES, 'lab', 'oklab'])
+const HUE_METHODS = new Set(['shorter', 'longer', 'increasing', 'decreasing'])
+const IN = new Set(['in'])
+const HUE = new Set(['hue'])
 
 const NAMED_COLORS = new Set([
   'transparent',
@@ -62,23 +48,145 @@ const NAMED_COLORS = new Set([
 
 // Whitespace, punctuation, hex, a number with an optional % or unit, or a word with an optional (.
 const TOKEN =
-  /[ \t\n\r\f]+|[,/)]|#([0-9a-f]+)(?![0-9a-z-])|([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%|[a-z]+)?|(-?[a-z][a-z0-9-]*)(\()?/y
+  /[ \t\n\r\f]+|([,/)])|#([0-9a-f]+)(?![0-9a-z-])|([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(%|[a-z]+)?|(-?[a-z][a-z0-9-]*)(\()?/y
 
 // Why ASCII only: CSS keywords are ASCII case-insensitive, and toLowerCase() would fold some
 // non-ASCII letters (the Kelvin sign) into ASCII ones the browser never matches.
 const PRINTABLE_ASCII = /^[\x20-\x7e\t\n\r\f]*$/
 
-type OpenCall = { args: ColorArguments; channels: number; colors: number; space: boolean }
+type Token =
+  | { kind: 'mark'; mark: string }
+  | { kind: 'hex'; digits: string }
+  | { kind: 'number'; value: number; unit: string | undefined }
+  | { kind: 'word' | 'call'; name: string }
 
-function isCompleteCall(call: OpenCall): boolean {
-  switch (call.args) {
-    case 'channels':
-      return call.channels > 0
-    case 'space':
-      return call.space && call.channels > 0
-    case 'mix':
-      return call.colors > 0
+function tokenize(text: string): Token[] | null {
+  const tokens: Token[] = []
+  TOKEN.lastIndex = 0
+  while (TOKEN.lastIndex < text.length) {
+    const match = TOKEN.exec(text)
+    if (!match) {
+      return null
+    }
+    const [, punctuation, hex, number, unit, word, opensCall] = match
+    if (punctuation !== undefined) {
+      tokens.push({ kind: 'mark', mark: punctuation })
+    } else if (hex !== undefined) {
+      tokens.push({ kind: 'hex', digits: hex })
+    } else if (number !== undefined) {
+      tokens.push({ kind: 'number', value: Number(number), unit })
+    } else if (word !== undefined) {
+      tokens.push({ kind: opensCall ? 'call' : 'word', name: word })
+    }
   }
+  return tokens
+}
+
+const isMark = (token: Token | undefined, mark: ',' | '/' | ')'): boolean =>
+  token?.kind === 'mark' && token.mark === mark
+
+/** One color, parsed the way CSS Color 4/5 lays out each form; false on anything else. */
+function parsesAsOneColor(tokens: readonly Token[]): boolean {
+  let at = 0
+  const take = (mark: ',' | '/' | ')'): boolean => {
+    const ok = isMark(tokens[at], mark)
+    at += ok ? 1 : 0
+    return ok
+  }
+  const takeWord = (allowed: ReadonlySet<string>): string | null => {
+    const token = tokens[at]
+    if (token?.kind !== 'word' || !allowed.has(token.name)) {
+      return null
+    }
+    at += 1
+    return token.name
+  }
+  // A channel: a number, a percentage (or an angle in a hue slot), or none (modern syntax only).
+  const takeChannel = (hue: boolean, allowNone: boolean): boolean => {
+    const token = tokens[at]
+    const ok =
+      token?.kind === 'number'
+        ? token.unit === undefined || (hue ? ANGLE_UNITS.has(token.unit) : token.unit === '%')
+        : allowNone && token?.kind === 'word' && token.name === 'none'
+    at += ok ? 1 : 0
+    return ok
+  }
+  const takeMixPercentage = (): boolean => {
+    const token = tokens[at]
+    const ok =
+      token?.kind === 'number' && token.unit === '%' && token.value >= 0 && token.value <= 100
+    at += ok ? 1 : 0
+    return ok
+  }
+
+  function channelFunction(name: string, hueSlot: number): boolean {
+    const legacy = COMMA_FUNCTIONS.has(name) && isMark(tokens[at + 1], ',')
+    for (let slot = 0; slot < 3; slot++) {
+      if ((slot > 0 && legacy && !take(',')) || !takeChannel(slot === hueSlot, !legacy)) {
+        return false
+      }
+    }
+    if (legacy ? take(',') : take('/')) {
+      return takeChannel(false, !legacy) && take(')')
+    }
+    return take(')')
+  }
+
+  function colorFunction(): boolean {
+    if (!takeWord(PREDEFINED_SPACES)) {
+      return false
+    }
+    for (let slot = 0; slot < 3; slot++) {
+      if (!takeChannel(false, true)) {
+        return false
+      }
+    }
+    return (!take('/') || takeChannel(false, true)) && take(')')
+  }
+
+  // color-mix(in <space> [<hue method> hue], <color> [<p>], <color> [<p>]); p may also lead.
+  function colorMix(): boolean {
+    const space = takeWord(IN) && takeWord(MIX_SPACES)
+    if (!space) {
+      return false
+    }
+    if (POLAR_SPACES.has(space) && takeWord(HUE_METHODS) && !takeWord(HUE)) {
+      return false
+    }
+    for (let item = 0; item < 2; item++) {
+      if (!take(',')) {
+        return false
+      }
+      const leading = takeMixPercentage()
+      if (!color() || (!leading && tokens[at]?.kind === 'number' && !takeMixPercentage())) {
+        return false
+      }
+    }
+    return take(')')
+  }
+
+  function color(): boolean {
+    const token = tokens[at++]
+    if (token?.kind === 'hex') {
+      return [3, 4, 6, 8].includes(token.digits.length)
+    }
+    if (token?.kind === 'word') {
+      return NAMED_COLORS.has(token.name)
+    }
+    if (token?.kind !== 'call') {
+      return false
+    }
+    if (token.name === 'color') {
+      return colorFunction()
+    }
+    if (token.name === 'color-mix') {
+      return colorMix()
+    }
+    const hueSlot = CHANNEL_FUNCTIONS.get(token.name)
+    return hueSlot !== undefined && channelFunction(token.name, hueSlot)
+  }
+
+  return color() && at === tokens.length
 }
 
 /** True when the value is one color whose pixels can't depend on where or how it is painted. */
@@ -86,69 +194,8 @@ export function isPaintableThemeColorValue(value: string): boolean {
   if (value.length > MAX_VALUE_LENGTH || !PRINTABLE_ASCII.test(value)) {
     return false
   }
-  const text = value.toLowerCase()
-  const calls: OpenCall[] = []
-  let topLevelColors = 0
-  // Why per call: a color is either the whole value or a color-mix() argument, never a channel.
-  const takeColor = (): boolean => {
-    const parent = calls.at(-1)
-    if (!parent) {
-      topLevelColors += 1
-      return true
-    }
-    parent.colors += 1
-    return parent.args === 'mix'
-  }
-  TOKEN.lastIndex = 0
-  while (TOKEN.lastIndex < text.length) {
-    const match = TOKEN.exec(text)
-    if (!match) {
-      return false
-    }
-    const [token, hex, number, unit, word, opensCall] = match
-    const call = calls.at(-1)
-    if (hex !== undefined) {
-      if (![3, 4, 6, 8].includes(hex.length) || !takeColor()) {
-        return false
-      }
-    } else if (number !== undefined) {
-      const isPercent = unit === '%'
-      if (
-        !call ||
-        (unit !== undefined && !isPercent && !ANGLE_UNITS.has(unit)) ||
-        (call.args === 'mix' && !isPercent)
-      ) {
-        return false
-      }
-      call.channels += 1
-    } else if (word !== undefined && opensCall) {
-      const args = COLOR_FUNCTIONS.get(word)
-      if (!args || !takeColor()) {
-        return false
-      }
-      calls.push({ args, channels: 0, colors: 0, space: false })
-    } else if (word !== undefined) {
-      if (NAMED_COLORS.has(word)) {
-        if (!takeColor()) {
-          return false
-        }
-      } else if (word === 'none' && call && call.args !== 'mix') {
-        call.channels += 1
-      } else if (call?.args === 'space' && PREDEFINED_SPACES.has(word) && !call.space) {
-        call.space = true
-      } else if (!(call?.args === 'mix' && MIX_METHOD_WORDS.has(word))) {
-        return false
-      }
-    } else if (token === ')') {
-      const closed = calls.pop()
-      if (!closed || !isCompleteCall(closed)) {
-        return false
-      }
-    } else if ((token === ',' || token === '/') && !call) {
-      return false
-    }
-  }
-  return calls.length === 0 && topLevelColors === 1
+  const tokens = tokenize(value.toLowerCase())
+  return tokens !== null && parsesAsOneColor(tokens)
 }
 
 // Why: these characters never appear in a color this grammar accepts, and some (escapes,
