@@ -34,6 +34,9 @@ function rigEnv({ userDataDir, outDir, spans, extraEnv }) {
   return {
     ...inherited,
     NODE_ENV: 'development',
+    ...(process.env.ORCA_OFFMAIN_RIG_ALLOW_APP_NAP === '1'
+      ? { ORCA_OFFMAIN_RIG_ALLOW_APP_NAP: '1' }
+      : {}),
     ORCA_BACKGROUND_LAUNCH: '1',
     ORCA_DEV_USER_DATA_PATH: userDataDir,
     ORCA_DAEMON_MAX_HOST_TERMINALS: '2048',

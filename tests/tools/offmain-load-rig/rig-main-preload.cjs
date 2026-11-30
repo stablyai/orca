@@ -236,6 +236,13 @@ function installOffmainRig(outDir, spansOn) {
       }
     }
     app.on('web-contents-created', (_event, contents) => wrapContents(contents))
+    // A hidden background copy gets App Nap on macOS, which starved libuv for 0.4-0.8 s at a time; a user typing
+    // into Orca has it frontmost, so the rig opts out unless asked to keep the nap (for an A/B).
+    if (process.env.ORCA_OFFMAIN_RIG_ALLOW_APP_NAP !== '1') {
+      app.once('ready', () => {
+        state.appNapBlocker = electron.powerSaveBlocker.start('prevent-app-suspension')
+      })
+    }
   }
   wrapElectron()
   // Fallback if the module was not ready during preload.
@@ -360,6 +367,7 @@ function installOffmainRig(outDir, spansOn) {
         loop,
         spansOn,
         profiled: state.profiling,
+        appNapBlocked: state.appNapBlocker !== undefined,
         focus: state.focus,
         inputs: state.inputs,
         echoes: state.echoes,
