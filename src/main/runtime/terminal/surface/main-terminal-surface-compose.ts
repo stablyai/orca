@@ -9,6 +9,7 @@ import {
 } from './terminal-surface-index'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import { verifyComposedLeafCache } from './terminal-surface-oracle'
+import { verifyComposeIndexCache } from './graph-sync-cache-oracle'
 
 type MountedLeaf = NonNullable<RuntimeSyncWindowGraph['mountedLeaves']>[number]
 type ComposedLeaf = RuntimeSyncWindowGraph['leaves'][number]
@@ -18,6 +19,38 @@ const composedLeaves = new WeakMap<
   BoundLeaf,
   { holds: boolean; shown: MountedLeaf | undefined; leaf: ComposedLeaf }
 >()
+
+/** Each pane's `tabId::leafId`, kept per leaf so a republish does not rebuild and rehash it. */
+const paneKeys = new WeakMap<BoundLeaf, string>()
+
+function paneKeyOf(bound: BoundLeaf): string {
+  let key = paneKeys.get(bound)
+  if (key === undefined) {
+    key = `${bound.tabId}::${bound.leafId}`
+    paneKeys.set(bound, key)
+  } else if (isMainLayoutCacheOracleEnabled()) {
+    verifyComposeIndexCache('paneKey', key, `${bound.tabId}::${bound.leafId}`)
+  }
+  return key
+}
+
+/** Main's republish resends the window's last mount facts, so their index is kept per list. */
+const mountedIndexes = new WeakMap<readonly MountedLeaf[], ReadonlyMap<string, MountedLeaf>>()
+const NO_MOUNTED_LEAVES: readonly MountedLeaf[] = []
+
+function mountedByPane(
+  leaves: readonly MountedLeaf[] = NO_MOUNTED_LEAVES
+): ReadonlyMap<string, MountedLeaf> {
+  const build = () => new Map(leaves.map((leaf) => [`${leaf.tabId}::${leaf.leafId}`, leaf]))
+  let index = mountedIndexes.get(leaves)
+  if (!index) {
+    index = build()
+    mountedIndexes.set(leaves, index)
+  } else if (isMainLayoutCacheOracleEnabled()) {
+    verifyComposeIndexCache('mountedLeaves', [...index], [...build()])
+  }
+  return index
+}
 
 function composedLeaf(
   bound: BoundLeaf,
@@ -45,9 +78,7 @@ export function composeMainTerminalSurfaces(
   /** Certified exit: the pane keeps its binding in the layout but shows no terminal, as the window draws it. */
   exited: (ptyId: string) => boolean
 ): RuntimeSyncWindowGraph {
-  const mounted = new Map(
-    (graph.mountedLeaves ?? []).map((leaf) => [`${leaf.tabId}::${leaf.leafId}`, leaf])
-  )
+  const mounted = mountedByPane(graph.mountedLeaves)
   const notMain = (surface: { worktreeId: string }): boolean =>
     !main.worktreeIds.has(surface.worktreeId)
   return {
@@ -60,12 +91,8 @@ export function composeMainTerminalSurfaces(
           bound.ptyId !== null &&
           !exited(bound.ptyId) &&
           (pairedRuntimeHostOfBinding(bound.ptyId) !== null ||
-            terminalHoldsPane(
-              registered(bound.ptyId),
-              bound,
-              main.paneFacts.get(`${bound.tabId}::${bound.leafId}`)
-            ))
-        const shown = mounted.get(`${bound.tabId}::${bound.leafId}`)
+            terminalHoldsPane(registered(bound.ptyId), bound, main.paneFacts.get(paneKeyOf(bound))))
+        const shown = mounted.get(paneKeyOf(bound))
         // Main's republish sends the same panes and mount facts again: the same composed leaf keeps its identity.
         const kept = composedLeaves.get(bound)
         if (kept && kept.holds === holds && kept.shown === shown) {

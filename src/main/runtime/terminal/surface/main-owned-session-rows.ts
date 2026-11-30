@@ -6,11 +6,19 @@ import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-row
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { TerminalSurfaceIndex } from './terminal-surface-index'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { sessionRowInputsMatch } from './terminal-surface-workspaces'
+import {
+  failMainLayoutCacheOracle,
+  isMainLayoutCacheOracleEnabled
+} from './layout-cache-oracle-gate'
 import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
 
-function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
-  return left.length === right.length && left.every((input, index) => input === right[index])
+function verifyRowInputsMatch(left: readonly unknown[], right: readonly unknown[]): void {
+  if (left.length !== right.length || left.some((input, index) => input !== right[index])) {
+    failMainLayoutCacheOracle('main-owned-row-inputs', 'rowInputsMatch', [
+      `matched inputs differ from rowInputsOf (${left.length} vs ${right.length})`
+    ])
+  }
 }
 
 export class MainOwnedSessionRows {
@@ -56,18 +64,14 @@ export class MainOwnedSessionRows {
       }
       this.checkedWorktrees = surfaces.worktreeIds
     }
+    const titles = this.index.deps.generatedTitlesEnabled()
     for (const worktreeId of targetOnly ?? surfaces.worktreeIds) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
       const report = this.host.viewOf(worktreeId)
       const previous = held.get(worktreeId)
-      const inputs = [
-        ...(this.index.rowInputsOf(worktreeId) ?? []),
-        report?.view,
-        report?.fromWindow,
-        this.host.worktreeInstanceId(worktreeId)
-      ]
+      const extras = [report?.view, report?.fromWindow, this.host.worktreeInstanceId(worktreeId)]
       const last = this.rowsFrom.get(worktreeId)
       // Live browser guests update title/loading outside layout writes, so never skip workspaces holding browser rows.
       if (
@@ -75,10 +79,22 @@ export class MainOwnedSessionRows {
         last &&
         !last.hasBrowserRows &&
         last.held === previous &&
-        sameInputs(last.inputs, inputs)
+        sessionRowInputsMatch(
+          last.inputs,
+          this.index.lastOwnedProjectionOf(worktreeId),
+          titles,
+          extras
+        )
       ) {
+        if (isMainLayoutCacheOracleEnabled()) {
+          verifyRowInputsMatch(last.inputs, [
+            ...(this.index.rowInputsOf(worktreeId) ?? []),
+            ...extras
+          ])
+        }
         continue
       }
+      const inputs = [...(this.index.rowInputsOf(worktreeId) ?? []), ...extras]
       const unreported = !report
       // The host's own view keeps the tab it showed; a departed client's pick is not kept.
       const shown = unreported && last?.unreported ? previous : undefined

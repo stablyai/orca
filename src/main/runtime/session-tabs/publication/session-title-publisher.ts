@@ -2,6 +2,7 @@ import { OrcaRuntimeWithStopTerminalsForProject } from '../../terminal/stop/proj
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
 import { verifyTitleSurfacesCache } from '../../terminal/surface/terminal-surface-oracle'
+import { verifySessionTitleAuthority } from '../../terminal/surface/graph-sync-cache-oracle'
 
 export type SessionTitlePublisher = {
   windowId: number
@@ -79,6 +80,45 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
   protected captureSessionTitleAuthority(): SessionTitleAuthority {
     const authority = new Map<string, ReadonlySet<string>>()
     const mainWrites = this.captureMainOwnership()
+    // Main's rows publish titles only under the ready authoritative window's generation.
+    const mainPublishes =
+      this.graphStatus === 'ready' &&
+      this.authoritativeWindowId !== null &&
+      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+      this.rendererGeneration !== null
+    const capture = (worktreeId: string, main: boolean): void => {
+      const rows = main ? this.mobileSessionTabsByWorktree.get(worktreeId) : undefined
+      // The close callback can run after the OS window is gone; ready still names its last publication.
+      const ids = main
+        ? mainPublishes && rows
+          ? titleSurfacesOf(rows)
+          : undefined
+        : this.currentSessionTitlePublisher(worktreeId, false)?.surfaceIds
+      if (ids?.size) {
+        authority.set(worktreeId, ids)
+      }
+    }
+    for (const worktreeId of this.acceptedRendererMobileSnapshotByWorktree.keys()) {
+      capture(worktreeId, mainWrites(worktreeId))
+    }
+    for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
+      if (
+        mainWrites(worktreeId) &&
+        !this.acceptedRendererMobileSnapshotByWorktree.has(worktreeId)
+      ) {
+        capture(worktreeId, true)
+      }
+    }
+    if (isMainLayoutCacheOracleEnabled()) {
+      verifySessionTitleAuthority(authority, this.recomputeSessionTitleAuthority())
+    }
+    return authority
+  }
+
+  /** The authority as each workspace's publisher answers it, for the oracle. */
+  private recomputeSessionTitleAuthority(): SessionTitleAuthority {
+    const authority = new Map<string, ReadonlySet<string>>()
+    const mainWrites = this.captureMainOwnership()
     const worktreeIds = new Set(this.acceptedRendererMobileSnapshotByWorktree.keys())
     for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
       if (mainWrites(worktreeId)) {
@@ -86,7 +126,6 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
       }
     }
     for (const worktreeId of worktreeIds) {
-      // The close callback can run after the OS window is gone; ready still names its last publication.
       const ids = this.currentSessionTitlePublisher(worktreeId, mainWrites(worktreeId))?.surfaceIds
       if (ids?.size) {
         authority.set(worktreeId, ids)
@@ -100,7 +139,7 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
     alreadyChanged: ReadonlySet<string> = new Set()
   ): void {
     const after = this.captureSessionTitleAuthority()
-    for (const worktreeId of new Set([...before.keys(), ...after.keys()])) {
+    const compare = (worktreeId: string): void => {
       const previous = before.get(worktreeId)
       const next = after.get(worktreeId)
       if (
@@ -110,6 +149,14 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
       ) {
         // Retained rows can stay identical while their publisher stops resolving titles.
         this.touchMobileSessionTabsForWorktree(worktreeId)
+      }
+    }
+    for (const worktreeId of before.keys()) {
+      compare(worktreeId)
+    }
+    for (const worktreeId of after.keys()) {
+      if (!before.has(worktreeId)) {
+        compare(worktreeId)
       }
     }
   }

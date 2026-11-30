@@ -79,7 +79,7 @@ export class TerminalSurfaceIndex {
   private assembledFrom: readonly WorkspaceSurfaces[] | null = null
 
   constructor(
-    private readonly deps: {
+    readonly deps: {
       /** Main's one layout projection, which the layout stream publishes from. */
       reads: () => WorkspaceLayoutReads | null
       /** Every session partition the Store holds. */

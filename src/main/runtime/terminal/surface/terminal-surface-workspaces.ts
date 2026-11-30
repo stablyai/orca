@@ -229,6 +229,41 @@ export function sessionRowInputs(
   return inputs
 }
 
+/** Whether `inputs` is sessionRowInputs(found, titles) followed by `extras`, without building it. */
+export function sessionRowInputsMatch(
+  inputs: readonly unknown[],
+  found: ProjectedWorkspace | undefined,
+  generatedTitlesEnabled: boolean,
+  extras: readonly unknown[]
+): boolean {
+  let at = 0
+  const next = (value: unknown): boolean => inputs[at++] === value
+  if (found) {
+    const { key, workspace, desktopView: view, facts } = found
+    if (
+      !next(key) ||
+      !next(workspace) ||
+      !next(view.activeGroupIdByWorktree?.[key]) ||
+      !next(view.groups[key]) ||
+      !next(view.editorDrafts[key]) ||
+      !next(facts.tabLabels[key]) ||
+      !next(facts.browserTabs[key]) ||
+      !next(generatedTitlesEnabled)
+    ) {
+      return false
+    }
+    for (const tab of workspace.tabs) {
+      if (
+        tab.kind === 'terminal' &&
+        (!next(view.panes[tab.entityId]) || !next(facts.terminalRows[tab.entityId]))
+      ) {
+        return false
+      }
+    }
+  }
+  return extras.every(next) && at === inputs.length
+}
+
 export function sameItems(left: readonly unknown[] | null, right: readonly unknown[]): boolean {
   return left?.length === right.length && left.every((item, index) => item === right[index])
 }
