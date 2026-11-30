@@ -21,6 +21,7 @@ import { useSourceControlScope } from './worktree-scope'
 import {
   SourceControlFilterRow,
   SourceControlFilterToggle,
+  useSourceControlFilterToggleFocus,
   type SourceControlFileFilterProps
 } from './file-filter-controls'
 
@@ -40,6 +41,7 @@ type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   headControl?: React.ReactNode
   headDisplay?: WorktreeGitIdentityDisplay | null
   branchLineTotal?: GitBranchLineTotal | null
+  reserveLineTotal?: boolean
   operationRow?: React.ReactNode
   /** Labeled Git Graph button; null where the context has no Git history (folders). */
   graphControl?: React.ReactNode
@@ -67,12 +69,14 @@ export function SourceControlHeaderToolbar({
   headDisplay = null,
   headControl,
   branchLineTotal,
+  reserveLineTotal,
   operationRow,
   graphControl,
   toolsInFileListHeader
 }: SourceControlHeaderToolbarProps): React.JSX.Element | null {
   const embedded = useSourceControlScope() !== null
   const actionsSlot = useSourceControlHeaderActionsSlot()
+  const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const filterProps = { filterQuery, filterExpanded, onFilterQueryChange, onFilterExpandedChange }
 
   const reviewControl = hostedReview ? (
@@ -101,6 +105,7 @@ export function SourceControlHeaderToolbar({
       headDisplay={headDisplay}
       headControl={headControl}
       branchLineTotal={branchLineTotal}
+      reserveLineTotal={reserveLineTotal}
       reviewControl={reviewControl}
       operationRow={operationRow}
       onRetry={onRefreshBranchCompare}
@@ -115,7 +120,7 @@ export function SourceControlHeaderToolbar({
           ? createPortal(
               <>
                 {graphControl}
-                <SourceControlFilterToggle {...filterProps} embedded />
+                <SourceControlFilterToggle {...filterProps} embedded ref={toggleRef} />
                 <SourceControlHeaderOverflowMenu panelActions={panelActions} />
               </>,
               actionsSlot
@@ -124,7 +129,7 @@ export function SourceControlHeaderToolbar({
         <SourceControlHeaderBlock>
           {filterExpanded ? (
             <div className="mb-1.5 flex min-w-0 items-center gap-1.5 border-b border-border pb-1.5">
-              <SourceControlFilterRow {...filterProps} />
+              <SourceControlFilterRow {...filterProps} onCollapsed={onCollapsed} />
             </div>
           ) : null}
           {branchContext}
@@ -145,12 +150,12 @@ export function SourceControlHeaderToolbar({
         data-filter-expanded={filterExpanded ? 'true' : 'false'}
       >
         {filterExpanded ? (
-          <SourceControlFilterRow {...filterProps} />
+          <SourceControlFilterRow {...filterProps} onCollapsed={onCollapsed} />
         ) : (
           <>
             <span className="min-w-0 flex-1" aria-hidden="true" />
             {graphControl}
-            <SourceControlFilterToggle {...filterProps} embedded={false} />
+            <SourceControlFilterToggle {...filterProps} embedded={false} ref={toggleRef} />
             <SourceControlHeaderOverflowMenu panelActions={panelActions} />
           </>
         )}
