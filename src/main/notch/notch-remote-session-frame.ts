@@ -5,8 +5,10 @@ import type { AiVaultSessionTitle } from '../../shared/ai-vault/contracts/ai-vau
 import { normalizeAgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
 import { withMirroredEvidenceReceipt } from '../../shared/agent-status/contracts/agent-status-freshness'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
-import { structuredAgentSessionStatusPaneKey } from '../../shared/agent-session/view/structured-agent-session-tab'
-import { structuredAgentSessionTabId } from '../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  chatPaneKey,
+  structuredAgentSessionTabId
+} from '../../shared/agent-session/view/structured-agent-session-projection'
 import { isTerminalLeafId, makePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import type { NotchStatusObservation } from '../../shared/notch/notch-status-summary'
 
@@ -59,7 +61,7 @@ export function notchRemoteSessionRows(
       if (!sessionId) {
         continue
       }
-      originalPaneKey = structuredAgentSessionStatusPaneKey(sessionId)
+      originalPaneKey = chatPaneKey(sessionId)
       tabId = structuredAgentSessionTabId(sessionId)
       leafId = null
     } else {

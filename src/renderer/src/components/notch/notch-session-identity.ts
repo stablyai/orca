@@ -1,3 +1,4 @@
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { AppState } from '@/store/types'
 import type { StructuredSubjectRead } from '@/attention/agent-subject-read-actions'
 import { resolveTerminalNotificationOwner } from '@/attention/notification-subject-owner'
@@ -5,8 +6,7 @@ import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/sessio
 import {
   findTabByIdOrChatAlias,
   isStructuredTab,
-  structuredAgentSessionIdOfTab,
-  structuredAgentSessionStatusPaneKey
+  structuredAgentSessionIdOfTab
 } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import {
   parseExecutionHostId,
@@ -21,7 +21,7 @@ export function notchPaneKeyForSubject(
   structured?: Pick<StructuredSubjectRead, 'sessionId' | 'target'>
 ): string | null {
   if (structured) {
-    const key = structuredAgentSessionStatusPaneKey(structured.sessionId)
+    const key = chatPaneKey(structured.sessionId)
     return structured.target.kind === 'environment'
       ? `${toRuntimeExecutionHostId(structured.target.environmentId)}|${key}`
       : key
