@@ -1,6 +1,8 @@
 // Store-scoped owning-bot lookup from the bots DB worker and owner-catalog resolution helpers.
 import type { Bot } from '../../shared/bot-types'
 import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
+import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { QueuePublication } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
 import type { BotItemsRemote } from './bot-items-ops'
 import {
   awaitWithAbort,
@@ -24,6 +26,55 @@ const catalogOwnersByList = new WeakMap<
   Map<string, BotItemOwner>
 >()
 const recentItemMailOwnerBotId = new Map<string, string>()
+
+const projectedQueueByPublication = new WeakMap<
+  QueuePublication,
+  { botsList: readonly Pick<Bot, 'id' | 'name'>[]; projected: QueuePublication }
+>()
+
+export function readProjectedQueueMemo(
+  publication: QueuePublication,
+  botsList: readonly Pick<Bot, 'id' | 'name'>[]
+): QueuePublication | null {
+  const entry = projectedQueueByPublication.get(publication)
+  return entry && entry.botsList === botsList ? entry.projected : null
+}
+
+export function writeProjectedQueueMemo(
+  publication: QueuePublication,
+  botsList: readonly Pick<Bot, 'id' | 'name'>[],
+  projected: QueuePublication
+): void {
+  projectedQueueByPublication.set(publication, { botsList, projected })
+}
+
+export function applyQueuedItemOwners(
+  cards: readonly AgentSessionQueuedMessage[],
+  cardBotIds: ReadonlyMap<string, string | null>,
+  catalog: ReadonlyMap<string, BotItemOwner>
+): AgentSessionQueuedMessage[] | null {
+  if (catalog.size === 0) {
+    return null
+  }
+  let changed = false
+  const next = cards.map((card) => {
+    const botId = cardBotIds.get(card.messageId)
+    const owner = botId ? catalog.get(botId) : undefined
+    const from = card.body.from
+    if (!owner || !from || from.orchestration?.message !== 'mail-notice') {
+      return card
+    }
+    changed = true
+    return {
+      ...card,
+      body: {
+        ...card.body,
+        from: { ...from, orchestration: { ...from.orchestration, itemOwner: owner } }
+      }
+    }
+  })
+  return changed ? next : null
+}
 
 /** Record the owning bot ID when Orca inserts item mail so same-process admission skips payload parsing and worker I/O. */
 export function rememberItemMailOwnerBotId(messageId: string, ownerBotId: string): void {

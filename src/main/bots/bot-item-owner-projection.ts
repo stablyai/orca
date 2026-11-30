@@ -6,7 +6,6 @@ import type {
 } from '../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
 import { botItemMailPayloadUids, type BotItemOwner } from '../../shared/bots/bot-item-owner'
@@ -23,11 +22,14 @@ import {
   type BotItemOwnerProjectionDeps
 } from './bot-item-owner-mail-lookup'
 import {
+  applyQueuedItemOwners,
   knownItemMailOwnerBotId,
   readOwnerByUid,
+  readProjectedQueueMemo,
   resolveCatalogOwners,
   singleOwnerBotIdForUids,
-  singleOwnerForUids
+  singleOwnerForUids,
+  writeProjectedQueueMemo
 } from './bot-item-owner-store-lookup'
 
 export { botItemOwnerDepsForRuntime, type BotItemOwnerMailReader, type BotItemOwnerProjectionDeps }
@@ -108,34 +110,6 @@ function isLegacyNoteMissingOwner(item: AgentJournalRenderItem): boolean {
     (item.body.by === 'owner' || item.body.by === 'other-agent' || item.body.by === 'other-chat') &&
     item.body.entries.length > 0
   )
-}
-
-function applyQueuedItemOwners(
-  cards: readonly AgentSessionQueuedMessage[],
-  cardBotIds: ReadonlyMap<string, string | null>,
-  catalog: ReadonlyMap<string, BotItemOwner>
-): AgentSessionQueuedMessage[] | null {
-  if (catalog.size === 0) {
-    return null
-  }
-  let changed = false
-  const next = cards.map((card) => {
-    const botId = cardBotIds.get(card.messageId)
-    const owner = botId ? catalog.get(botId) : undefined
-    const from = card.body.from
-    if (!owner || !from || from.orchestration?.message !== 'mail-notice') {
-      return card
-    }
-    changed = true
-    return {
-      ...card,
-      body: {
-        ...card.body,
-        from: { ...from, orchestration: { ...from.orchestration, itemOwner: owner } }
-      }
-    }
-  })
-  return changed ? next : null
 }
 
 function finalizeNoteOwnerBotIds(
@@ -250,8 +224,14 @@ export async function projectBotItemOwnerQueuePublication(
   if (signal?.aborted) {
     return publication
   }
+  const currentBots = deps.bots()
+  const memoized = readProjectedQueueMemo(publication, currentBots)
+  if (memoized) {
+    return memoized
+  }
   if (!publication.queuedMessages.some((card) => legacyQueuedMailIds(card.body.from) !== null)) {
     clearDrainedSessionLegacyMemo(deps.getOrchestrationDb, sessionId)
+    writeProjectedQueueMemo(publication, currentBots, publication)
     return publication
   }
   const prepared = await prepareLegacyCards(
@@ -271,9 +251,16 @@ export async function projectBotItemOwnerQueuePublication(
     return publication
   }
   const cardBotIds = finalizeCardOwnerBotIds(publication.queuedMessages, prepared, ownerByUid)
-  const catalog = resolveCatalogOwners(deps.bots, cardBotIds.values())
-  const nextCards = applyQueuedItemOwners(publication.queuedMessages, cardBotIds, catalog)
-  return nextCards ? { ...publication, queuedMessages: nextCards } : publication
+  const nextCards = applyQueuedItemOwners(
+    publication.queuedMessages,
+    cardBotIds,
+    resolveCatalogOwners(deps.bots, cardBotIds.values())
+  )
+  const result = nextCards ? { ...publication, queuedMessages: nextCards } : publication
+  if (prepared.neededUids.size === 0 || ownerByUid !== null) {
+    writeProjectedQueueMemo(publication, deps.bots(), result)
+  }
+  return result
 }
 
 /** Enrich legacy passive item notes on subscribe snapshots, resets, and batches without mutating cached rows. */

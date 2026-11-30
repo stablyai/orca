@@ -112,19 +112,6 @@ export class BotItemsHost {
     return this.openedTracked()?.remote ?? null
   }
 
-  /** Opens the profile's items store only if its file already exists on disk; never creates one. */
-  async existingStore(): Promise<BotItemsRemote | null> {
-    const opened = this.openedStore()
-    if (opened) {
-      return opened
-    }
-    const exists = await access(botItemsStoreFile(getProfileUserDataPath())).then(
-      () => true,
-      () => false
-    )
-    return exists ? this.store(false) : null
-  }
-
   private openedTracked(): TrackedBotItems | null {
     return this.stores.get(botItemsStoreFile(getProfileUserDataPath())) ?? null
   }
@@ -157,7 +144,7 @@ export class BotItemsHost {
   }
 
   /** This profile's store, opened only when its items file exists. */
-  private async existingStore(): Promise<BotItemsRemote | null> {
+  async existingStore(): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
     const onDisk = () =>
       access(path).then(

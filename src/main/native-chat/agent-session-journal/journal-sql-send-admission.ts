@@ -180,10 +180,29 @@ export function applyJournalSqlSendAdmission(
         AND message_id NOT IN (SELECT value FROM json_each(?))`)
         .get(...scope.prefix, JSON.stringify(carriedIds))!.bytes
     )
-    const refusal = queuedMessagePublishedBytesRefusal(
-      queuedBytes + publishedQueuedBodyBytes(input.body),
+    const incomingBytes = publishedQueuedBodyBytes(input.body)
+    let refusal = queuedMessagePublishedBytesRefusal(
+      queuedBytes + incomingBytes,
       operation.fromPerson
     )
+    if (refusal) {
+      // Recount without optional display-only itemOwner metadata so attribution never causes queueTooLarge.
+      const rows = db
+        .prepare(`SELECT json_extract(payload_json,'$.body') AS body
+      FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
+        AND message_id NOT IN (SELECT value FROM json_each(?))`)
+        .all(...scope.prefix, JSON.stringify(carriedIds))
+      let exactQueuedBytes = 0
+      for (const row of rows) {
+        if (typeof row.body === 'string') {
+          exactQueuedBytes += publishedQueuedBodyBytes(JSON.parse(row.body))
+        }
+      }
+      refusal = queuedMessagePublishedBytesRefusal(
+        exactQueuedBytes + incomingBytes,
+        operation.fromPerson
+      )
+    }
     if (refusal) {
       return empty({ kind: 'refused', refusal })
     }

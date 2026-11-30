@@ -28,6 +28,7 @@ function makeMessageRow(overrides: Partial<MessageRow>): MessageRow {
     run_id: 'run_1',
     sequence: 1,
     delivery_contract: 'current_delivery',
+    whole_offer_operation_id: null,
     from_handle: BOT_ITEM_MAIL_SENDER,
     to_handle: 'orca_session_id:sess-1',
     subject: 'Your owner updated (item 42 "Check retry wording")',
