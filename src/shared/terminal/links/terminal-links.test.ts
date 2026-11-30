@@ -71,6 +71,25 @@ describe('terminal path helpers', () => {
       expect(paths).toContain('./src/file.ts')
       expect(paths).not.toContain('file.ts')
     })
+
+    it('links compiler and test-runner locations that end in a colon', () => {
+      const location = (lineText: string) =>
+        extractTerminalFileLinks(lineText).map(({ pathText, line, column, displayText }) => ({
+          pathText,
+          line,
+          column,
+          displayText
+        }))
+      expect(location('    main_test.go:15: expected 1, got 2')).toEqual([
+        { pathText: 'main_test.go', line: 15, column: null, displayText: 'main_test.go:15' }
+      ])
+      expect(location('foo.c:10:5: error: expected ;')).toEqual([
+        { pathText: 'foo.c', line: 10, column: 5, displayText: 'foo.c:10:5' }
+      ])
+      expect(location('Makefile:12: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'Makefile', line: 12, column: null, displayText: 'Makefile:12' }
+      ])
+    })
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {

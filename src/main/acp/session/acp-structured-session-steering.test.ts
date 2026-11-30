@@ -1,6 +1,8 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -35,14 +37,42 @@ afterEach(async () => {
   }
 })
 
-async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
-  const spec = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
-  const agent = new AcpScriptedAgent()
-  agent.on('initialize', (request) =>
-    agent.reply(request, { protocolVersion: 1, ...(meta === undefined ? {} : { _meta: meta }) })
-  )
-  agent.on('session/new', (request) => agent.reply(request, { sessionId: SESSION }))
-  const launch = async () => ({
+async function openChat(
+  meta: unknown,
+  provider: 'omp' | 'cursor' = 'omp',
+  options: {
+    dialect?: AcpDialect
+    stopGraceMs?: number
+    onClose?: (child: FakeAcpChild) => Promise<boolean>
+  } = {}
+) {
+  const base = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
+  const spec = {
+    ...base,
+    ...(options.dialect ? { dialect: options.dialect } : {}),
+    resumePreference: 'resume' as const
+  }
+  const agentsList: AcpScriptedAgent[] = []
+  const makeAgent = () => {
+    const next = new AcpScriptedAgent()
+    next.on('initialize', (request) =>
+      next.reply(request, {
+        protocolVersion: 1,
+        agentCapabilities: { sessionCapabilities: { resume: {} } },
+        ...(meta === undefined ? {} : { _meta: meta })
+      })
+    )
+    next.on('session/new', (request) => next.reply(request, { sessionId: SESSION }))
+    next.on('session/resume', (request) => next.reply(request, { sessionId: SESSION }))
+    agentsList.push(next)
+    return next
+  }
+  const agent = makeAgent()
+  const resume = (id?: string) =>
+    id ? { sessionId: id, key: id, mayBeUnsaved: async () => false, lossKeys: [] } : null
+  const launch = async (input?: {
+    identity?: { providerHandle?: { nativeId: string } | null }
+  }) => ({
     spec,
     command: spec.command,
     prefixArgs: [],
@@ -51,17 +81,28 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
     env: {},
     envToDelete: [],
     fullAccess: false,
-    resume: null
+    resume: resume(input?.identity?.providerHandle?.nativeId)
   })
   let host: StructuredAgentSessionHost | undefined
+  let connectCount = 0
   const adapter = new AcpStructuredSessionAdapter({
     spec,
     resolveLaunch: launch,
-    readLaunch: launch,
+    readLaunch: () => launch(),
     dataDirectory: tmpdir(),
     readProcessStartTime: async () => 1,
-    stopGraceMs: 1,
-    connect: (input, options) => new FakeAcpChild(input, options, agent),
+    stopGraceMs: options.stopGraceMs ?? 4_000,
+    connect: (input, connectOptions) => {
+      const child = new FakeAcpChild(
+        input,
+        connectOptions,
+        connectCount++ === 0 ? agent : makeAgent()
+      )
+      if (options.onClose) {
+        child.proveClose = () => options.onClose!(child)
+      }
+      return child
+    },
     onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
@@ -85,11 +126,11 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
   disposals.push(async () => {
     await router.closeAll()
     await rig.dispose()
-    agent.close()
+    agentsList.forEach((scripted) => scripted.close())
   })
-  const request = async (method: string, index = 0) => {
-    const frames = () => agent.frames.filter((frame) => frame.method === method)
-    await vi.waitFor(() => expect(frames(), JSON.stringify(agent.frames)).toHaveLength(index + 1))
+  const request = async (method: string, index = 0, target = agent) => {
+    const frames = () => target.frames.filter((frame) => frame.method === method)
+    await vi.waitFor(() => expect(frames(), JSON.stringify(target.frames)).toHaveLength(index + 1))
     return frames()[index]!
   }
   const send = rig.send('Keep working.')
@@ -135,7 +176,7 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
     agent.frames
       .map(({ method }) => method)
       .filter((method) => method === PROMPT || method === CANCEL || method === EXTENSION)
-  return { rig, agent, adapter, request, finish, mail, submissions, methods }
+  return { rig, agent, agentsList, adapter, request, finish, mail, submissions, methods, send }
 }
 
 describe('ACP orchestration mail steering', () => {
@@ -234,7 +275,7 @@ describe('ACP orchestration mail steering', () => {
   )
 
   it('refuses to switch permissions while the old child still holds steering mail', async () => {
-    const chat = await openChat(STEERING)
+    const chat = await openChat(STEERING, 'omp', { stopGraceMs: 1 })
     const draft = await chat.mail()
     const steer = await chat.request(EXTENSION)
     await chat.finish()
@@ -298,5 +339,209 @@ describe('ACP orchestration mail steering', () => {
       })
       expect(chat.methods()).toEqual([PROMPT, PROMPT])
     }
+  })
+
+  it.each([
+    {
+      label: 'queued-card',
+      submit: async (rig: Awaited<ReturnType<typeof openChat>>['rig'], text: string) => {
+        const sent = await rig.send(text, 'queue-if-active').result
+        if (!sent.ok || !('queued' in sent.value)) {
+          throw new Error('expected queued draft')
+        }
+        expect(await rig.sendNow(sent.value.queued.messageId)).toMatchObject({ ok: true })
+        return sent.value.queued.messageId
+      }
+    },
+    {
+      label: 'composer-steer',
+      submit: async (rig: Awaited<ReturnType<typeof openChat>>['rig'], text: string) => {
+        const sent = await rig.send(text).result
+        if (!sent.ok || !('queued' in sent.value)) {
+          throw new Error('expected queued draft')
+        }
+        return sent.value.queued.messageId
+      }
+    }
+  ])(
+    'recycles an unresponsive child and delivers a $label steer when session/cancel is ignored',
+    async ({ submit }) => {
+      let notifyCloseStarted!: () => void
+      const closeStarted = new Promise<void>((resolve) => {
+        notifyCloseStarted = resolve
+      })
+      let releaseClose!: () => void
+      const closeGate = new Promise<void>((resolve) => {
+        releaseClose = resolve
+      })
+      const chat = await openChat(undefined, 'cursor', {
+        stopGraceMs: 25,
+        onClose: async (child) => {
+          notifyCloseStarted()
+          await closeGate
+          child.exit()
+          return true
+        }
+      })
+      for (const update of [
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done.' } },
+        { sessionUpdate: 'usage_update', used: 120, size: 1000 }
+      ]) {
+        chat.agent.notify('session/update', { sessionId: SESSION, update })
+      }
+      const followUp = 'Continue with the next step.'
+      const draft = await submit(chat.rig, followUp)
+      await chat.request(CANCEL)
+      await closeStarted
+      expect(chat.agentsList).toHaveLength(1)
+      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'pending' }])
+      releaseClose()
+      await vi.waitFor(() => expect(chat.agentsList).toHaveLength(2))
+      const second = chat.agentsList[1]!
+      await chat.request('session/resume', 0, second)
+      const secondPrompt = await chat.request(PROMPT, 0, second)
+      expect(secondPrompt.params).toEqual({
+        sessionId: SESSION,
+        prompt: [{ type: 'text', text: followUp }]
+      })
+      second.reply(secondPrompt, { stopReason: 'end_turn' })
+      await eventually(async () => {
+        expect(await chat.submissions(draft)).toMatchObject([
+          {
+            dispatchState: 'rejected',
+            rejection: { kind: 'notDelivered', neverReachedAgent: true }
+          },
+          { dispatchState: 'accepted' }
+        ])
+      })
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(history.ok && history.page.items).toContainEqual(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            kind: 'turn',
+            userItemId: agentJournalSubmissionKey(chat.send.id),
+            state: 'interrupted'
+          })
+        })
+      )
+      expect(
+        history.ok &&
+          history.page.items.some(
+            (item) =>
+              item.body.kind === 'status' &&
+              item.body.tone === 'error' &&
+              item.body.failure?.kind === 'providerExited'
+          )
+      ).toBe(false)
+    }
+  )
+
+  it('settles held steers as failed instead of wedging when recycle close rejects', async () => {
+    let failed = false
+    const chat = await openChat(undefined, 'cursor', {
+      stopGraceMs: 20,
+      onClose: async (child) => {
+        if (!failed) {
+          failed = true
+          throw new Error('kill failed')
+        }
+        child.exit()
+        return true
+      }
+    })
+    const queued = await chat.rig.send('Follow up while close fails.', 'queue-if-active').result
+    const draft = queued.ok && 'queued' in queued.value ? queued.value.queued.messageId : ''
+    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+    await chat.request(CANCEL)
+    await eventually(async () => {
+      expect(await chat.submissions(draft)).toMatchObject([
+        { dispatchState: 'rejected', rejection: { kind: 'providerExited' } }
+      ])
+    })
+    expect(chat.agentsList).toHaveLength(1)
+  })
+})
+
+describe('ACP idle confirmation', () => {
+  it.each(['completed', 'failed'] as const)(
+    'keeps the agent while a call that outran its turn runs and releases it when %s',
+    async (finalStatus) => {
+      const chat = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+      const update = (fields: Record<string, unknown>) =>
+        chat.agent.notify('session/update', {
+          sessionId: SESSION,
+          update: { toolCallId: 'daemon-call', ...fields }
+        })
+      update({
+        sessionUpdate: 'tool_call',
+        title: 'node server.js',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'node server.js', IsDaemon: true }
+      })
+      await chat.finish()
+      expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+      update({ sessionUpdate: 'tool_call_update', status: finalStatus })
+      await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+    }
+  )
+
+  it('does not pin an idle agent for a cancelled call or a closed child', async () => {
+    const cancelled = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+    cancelled.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cancelled-call',
+        title: 'sleep 60',
+        kind: 'execute',
+        status: 'in_progress'
+      }
+    })
+    await cancelled.finish('cancelled')
+    expect(cancelled.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
+
+    const dead = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+    dead.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'orphaned-call',
+        title: 'node server.js',
+        kind: 'execute',
+        status: 'in_progress'
+      }
+    })
+    await dead.finish()
+    expect(await dead.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+    dead.agent.close()
+    await vi.waitFor(() => expect(dead.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+  })
+
+  it('keeps an agent while a call runs inside an unprompted wakeup turn', async () => {
+    const chat = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+    await chat.finish()
+    expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'wakeup-call',
+        title: 'pnpm test',
+        kind: 'execute',
+        status: 'in_progress'
+      }
+    })
+    await vi.waitFor(async () =>
+      expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+    )
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'tool_call_update', toolCallId: 'wakeup-call', status: 'completed' }
+    })
+    await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
   })
 })

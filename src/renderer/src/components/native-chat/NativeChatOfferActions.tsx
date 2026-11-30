@@ -6,17 +6,37 @@ import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
 import {
   answerBotOffer,
   answerBotOfferAgain,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswerUpdate
 } from '../../../../shared/bots/bot-offer-answers'
-import { isLostHostAnswer } from '@/runtime/provider-accounts/sign-in/host-sign-in-lost-answers'
+import {
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import { botHostTakes } from '../bots/bot-host-capability'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { NativeChatCardActions } from './NativeChatCardFrame'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
+
+// The host refuses these before it tells the bot; any other failure may have reached it.
+const REFUSED_BEFORE_SEND = new Set([
+  'invalid_argument',
+  'forbidden',
+  'method_not_found',
+  BOTS_DISABLED_CODE,
+  'runtime_environment_changed'
+])
+
+function mayHaveReachedHost(error: unknown): boolean {
+  if (error instanceof RuntimeConnectionChangedBeforeSendError) {
+    return false
+  }
+  return !(error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code))
+}
 
 export type NativeChatOffer = {
   dismissed: boolean
@@ -37,24 +57,37 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
   const view = useContext(NativeChatBotKickoffContext)
   const { bot, ref } = useCardBot(botId)
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
-  // Claimed on the host before the send, so a second window, device or press sends nothing; a refused send gives
-  // the claim back and leaves the card to press again.
+  // Claimed on the host before the send, so a second window, device or press sends nothing; only a send the host
+  // refused gives the claim back and leaves the card to press again.
   const answerOffer = async (
     update: Parameters<typeof answerBotOffer>[0],
     tell: () => Promise<boolean>,
     again = false
   ): Promise<void> => {
+    // The card stays answered after a send that may have reached the bot, so it can't say try again.
+    let kept = false
     const ops = {
       update: (offerAnswer: BotOfferAnswerUpdate) => updateBot(ref, { offerAnswer }),
       send: tell,
-      deliveryUnknown: isLostHostAnswer
+      // Asked only when the send threw.
+      deliveryUnknown: (error: unknown) => {
+        kept = mayHaveReachedHost(error)
+        return kept
+      }
     }
     const outcome = await (
       again && update.sent
         ? answerBotOfferAgain({ cardId, sent: update.sent }, answer?.sent, ops)
         : answerBotOffer(update, ops)
     ).catch((error: unknown) => {
-      toast.error(botErrorMessage(error))
+      toast.error(
+        kept
+          ? t(
+              'components.native-chat.offerCard.maybeSent',
+              "Couldn't confirm the bot got this, but it may already have it."
+            )
+          : botErrorMessage(error)
+      )
       return null
     })
     if (outcome === 'refused') {

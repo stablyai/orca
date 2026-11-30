@@ -1,11 +1,16 @@
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 
 /** A session inside a shared container rather than a standalone transcript file. */
 export type SessionSearchSyntheticSource = { container: string; id: string }
 
 export function splitSyntheticSessionSource(path: string): SessionSearchSyntheticSource | null {
+  const orcaJournal = splitOrcaJournalSessionPath(path)
+  if (orcaJournal) {
+    return { container: orcaJournal.dbPath, id: orcaJournal.orcaSessionId }
+  }
   const sqlite =
     splitOpenCodeSqliteCandidate(path) ??
     splitOpenCodeSqliteCandidate(path, 'zcode') ??

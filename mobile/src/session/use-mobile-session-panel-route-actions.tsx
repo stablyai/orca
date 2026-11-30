@@ -142,7 +142,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     }
     showToast(
       quickCommandsSupported === false
-        ? hostUpdate.message
+        ? hostUpdate
         : t(
             'session.tabStrip.checkingCapabilities',
             'Checking desktop capabilities — try again in a moment'

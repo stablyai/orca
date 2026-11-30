@@ -148,7 +148,7 @@ const germanMap: Record<string, string> = {
   'bots.items.link.serverPr': 'PR für Serverarbeit noch nicht angezeigt',
   'bots.items.link.automation': 'Automatisierung',
   'bots.items.link.automationOn': 'Weckt den Agenten für diesen Eintrag',
-  'bots.items.link.automationEnded': 'Beendet',
+  'bots.items.link.watchingPr': 'Beobachtet PR #{{number}}',
   'bots.items.link.pr': 'PR #{{number}}',
   'bots.items.link.open': 'Offen',
   'worktree.agentRowDisplay.working': 'In Arbeit',
@@ -230,13 +230,19 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
   const rows = botItemLinksByImportance([
     { kind: 'pr', ref: 'server', pr: { shown: false, reason: 'server' } },
     { kind: 'automation', ref: 'a1', name: null, active: true },
-    { kind: 'automation', ref: 'a2', name: 'Nightly watch', active: false },
+    {
+      kind: 'automation',
+      ref: 'watch',
+      name: 'PR stablyai/orca#48061',
+      on: [{ source: 'github', event: 'ci_finished', subject: 'stablyai/orca#48061' }],
+      active: true
+    },
     workerLink('empty', ''),
     workerLink('named', 'Audit search'),
     { ...workerLink('ref_only', ''), title: null, ref: 'ctx_ref_only', latest: 'ctx_ref_only' }
   ])
 
-  it('matches server PR fallback title, unnamed automation fallback, empty worker title fallback, and status text in English', () => {
+  it('matches server PR fallback title, unnamed automation fallback, displayed PR-watch label, empty worker title fallback, and status text in English', () => {
     const index = botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, englishT))
     expect(botItemLinkSearch(index, 'server work yet', 'all').rows.map((r) => r.kind)).toEqual([
       'server-pr'
@@ -244,11 +250,12 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     expect(botItemLinkSearch(index, 'automation', 'all').rows.map((r) => r.key)).toEqual([
       'automation:a1'
     ])
-    expect(botItemLinkSearch(index, 'wake the agent', 'all').rows.map((r) => r.key)).toEqual([
-      'automation:a1'
+    expect(botItemLinkSearch(index, 'watching', 'all').rows.map((r) => r.key)).toEqual([
+      'automation:watch'
     ])
-    expect(botItemLinkSearch(index, 'ended', 'all').rows.map((r) => r.key)).toEqual([
-      'automation:a2'
+    expect(botItemLinkSearch(index, 'wake the agent', 'all').rows.map((r) => r.key)).toEqual([
+      'automation:watch',
+      'automation:a1'
     ])
     // Only the empty-title worker matches the fallback title; titled and ref-titled workers do not.
     expect(botItemLinkSearch(index, 'worker', 'all').rows.map((r) => r.key)).toEqual([
@@ -259,7 +266,7 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     ])
   })
 
-  it('matches localized fallback titles and automation status text in translated locales', () => {
+  it('matches localized fallback titles, PR-watch label, and automation status text in translated locales', () => {
     const index = botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, germanT))
     expect(botItemLinkSearch(index, 'serverarbeit', 'all').rows.map((r) => r.kind)).toEqual([
       'server-pr'
@@ -267,11 +274,12 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     expect(botItemLinkSearch(index, 'automatisierung', 'all').rows.map((r) => r.key)).toEqual([
       'automation:a1'
     ])
-    expect(botItemLinkSearch(index, 'weckt den agenten', 'all').rows.map((r) => r.key)).toEqual([
-      'automation:a1'
+    expect(botItemLinkSearch(index, 'beobachtet', 'all').rows.map((r) => r.key)).toEqual([
+      'automation:watch'
     ])
-    expect(botItemLinkSearch(index, 'beendet', 'all').rows.map((r) => r.key)).toEqual([
-      'automation:a2'
+    expect(botItemLinkSearch(index, 'weckt den agenten', 'all').rows.map((r) => r.key)).toEqual([
+      'automation:watch',
+      'automation:a1'
     ])
     expect(botItemLinkSearch(index, 'mitarbeiter', 'all').rows.map((r) => r.key)).toEqual([
       'dispatch:ctx_empty'

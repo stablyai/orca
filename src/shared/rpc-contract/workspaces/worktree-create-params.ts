@@ -162,6 +162,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
         .optional(),
       // Reuse the mutation key after connection migration so retries cannot create duplicate worktrees.
       clientMutationId: z.string().min(1).max(128).optional(),
+      // Replay-only retries join/replay clientMutationId and refuse if absent so expired keys never duplicate.
+      clientMutationReplayOnly: z.boolean().optional(),
       /** The requesting window's pending creation, so the host's in-progress entry shares its id. */
       creationId: z.string().min(1).max(128).optional(),
       automationProvenanceRequest: AutomationWorkspaceProvenanceRequest.optional(),
@@ -193,6 +195,12 @@ export const WorktreeCreate = lazyZodSchema(() =>
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'startupPrompt requires startupAgent'
+        })
+      }
+      if (params.clientMutationReplayOnly === true && !params.clientMutationId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'clientMutationReplayOnly requires clientMutationId'
         })
       }
     })

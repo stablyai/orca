@@ -1,6 +1,12 @@
 import { parentPort } from 'node:worker_threads'
 import { handleOpenCodeSqliteRequest } from '../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
 import type { OpenCodeSqliteWorkerRequest } from '../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
+import {
+  isOrcaJournalSqliteRequest,
+  type OrcaJournalSqliteRequest,
+  type OrcaJournalSqliteResponse
+} from '../ai-vault/scanners/orca-journal/orca-journal-sqlite-protocol'
+import { handleOrcaJournalSqliteRequest } from '../ai-vault/scanners/orca-journal/session-scanner-orca-journal-sqlite-dispatch'
 import { handleForeignSqliteReaderRequest } from './foreign-sqlite-reader-dispatch'
 import type {
   ForeignSqliteReaderRequest,
@@ -17,7 +23,10 @@ if (!parentPort) {
 }
 const port = parentPort
 
-type ReaderRequest = OpenCodeSqliteWorkerRequest | ForeignSqliteReaderRequest
+type ReaderRequest =
+  | OpenCodeSqliteWorkerRequest
+  | ForeignSqliteReaderRequest
+  | OrcaJournalSqliteRequest
 
 function isOpenCodeRequest(request: ReaderRequest): request is OpenCodeSqliteWorkerRequest {
   return (
@@ -32,10 +41,16 @@ function isOpenCodeRequest(request: ReaderRequest): request is OpenCodeSqliteWor
   )
 }
 
-function handle(request: ReaderRequest): Promise<ForeignSqliteReaderResponse> {
-  return isOpenCodeRequest(request)
-    ? handleOpenCodeSqliteRequest(request)
-    : Promise.resolve(handleForeignSqliteReaderRequest(request))
+function handle(
+  request: ReaderRequest
+): Promise<ForeignSqliteReaderResponse | OrcaJournalSqliteResponse> {
+  if (isOpenCodeRequest(request)) {
+    return handleOpenCodeSqliteRequest(request)
+  }
+  if (isOrcaJournalSqliteRequest(request)) {
+    return Promise.resolve(handleOrcaJournalSqliteRequest(request))
+  }
+  return Promise.resolve(handleForeignSqliteReaderRequest(request))
 }
 
 port.on('message', (request: ReaderRequest) => {
