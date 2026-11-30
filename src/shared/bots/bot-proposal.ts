@@ -239,7 +239,7 @@ export function botCreateOfferBody(
 export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | null {
   for (const key of BOT_CREATE_OFFER_KEYS) {
     if (key in body) {
-      const parsed = BotCreateOfferSchema.safeParse((body as Record<string, unknown>)[key])
+      const parsed = BotCreateOfferSchema.safeParse(Reflect.get(body, key))
       return parsed.success ? parsed.data : null
     }
   }

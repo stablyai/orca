@@ -13,7 +13,8 @@ import {
 import { storedItemBody } from './durable-rows/journal-storage-schema'
 
 // The body as it comes back from the journal's storage, which keeps only the keys it declares.
-const stored = (body: object) =>
+const stored = (body: AgentJournalItemBody): AgentJournalItemBody =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the storage schema parses exactly the journal body shape.
   storedItemBody.parse(JSON.parse(JSON.stringify(body))) as AgentJournalItemBody
 
 const offer = (agent?: 'claude' | 'grok') => ({
@@ -67,13 +68,11 @@ describe('a card that names its agent', () => {
     )
   })
 
-  it('this build can’t draw falls back to the line rather than a card on another agent', () => {
-    const body = { ...botCreateOfferBody(offer('claude'), 'Builder') }
-    const newer = {
-      ...body,
+  it('naming an agent this build can’t draw falls back to the line, never a card on another agent', () => {
+    const newer = Object.assign(botCreateOfferBody(offer('claude'), 'Builder'), {
       botCreateOfferWithAgent: { ...offer(), proposal: { ...offer().proposal, agent: 'future' } }
-    }
-    expect(botCreateOfferOf(newer as AgentJournalItemBody)).toBeNull()
+    })
+    expect(botCreateOfferOf(newer)).toBeNull()
   })
 })
 

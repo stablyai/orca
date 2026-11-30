@@ -8,6 +8,8 @@ export type BotOfferReadStore<K, V> = {
   get: (key: K) => Entry<V> | undefined
   set: (key: K, entry: Entry<V>) => void
   delete: (key: K) => void
+  /** A Map's, so answers past their minute can be dropped; a WeakMap drops them with their key. */
+  entries?: () => IterableIterator<[K, Entry<V>]>
 }
 
 /** `read(key)`, shared while it runs and for a minute after it answers; an answer `keep` refuses (a
@@ -23,9 +25,9 @@ export function sharedBotOfferRead<K, V>(
   if (kept && (kept.settledAt === null || now() - kept.settledAt < FRESH_MS)) {
     return kept.read
   }
-  if (store instanceof Map) {
+  if (store.entries) {
     // On a miss only: a computer no card asks about any more keeps no answer past its minute.
-    for (const [other, entry] of store as Map<K, Entry<V>>) {
+    for (const [other, entry] of store.entries()) {
       if (entry.settledAt !== null && now() - entry.settledAt >= FRESH_MS) {
         store.delete(other)
       }

@@ -61,7 +61,9 @@ describe('orca bot create --offer --agent', () => {
   it('refuses an agent that is not a bot agent before asking the host', async () => {
     const { sent, failure } = await offerOn([BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY], 'gpt')
     expect(sent).toEqual([])
-    expect(failure).toMatchObject({ code: 'invalid_argument' })
-    expect(String((failure as Error).message)).toMatch(/^--agent is one of: claude, codex/)
+    expect(failure).toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringMatching(/^--agent is one of: claude, codex/)
+    })
   })
 })

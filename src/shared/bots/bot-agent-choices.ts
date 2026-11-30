@@ -137,8 +137,11 @@ export function botAgentAvailability(
 /** Each bot agent that can't run here as it is now, and why: New bot's reason, or `not-installed`
  *  for one it only offers to install first. */
 export function botAgentsNotRunnable(
-  model: Extract<BotAgentMenuModel, { state: 'settled' }>
+  model: BotAgentMenuModel
 ): Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> {
+  if (model.state === 'loading') {
+    return {}
+  }
   const runnable = botAgentChoices(model, undefined, true)
   const unavailable: Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> = {}
   for (const agent of BOT_AGENTS) {

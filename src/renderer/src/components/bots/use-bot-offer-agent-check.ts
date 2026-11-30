@@ -37,7 +37,11 @@ function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswe
           agents: Array.isArray(result.agents) ? result.agents.filter(isBotAgent) : [],
           unavailable:
             typeof result.unavailable === 'object' && result.unavailable !== null
-              ? (result.unavailable as Partial<Record<string, string>>)
+              ? Object.fromEntries(
+                  Object.entries(result.unavailable).filter(
+                    (entry): entry is [string, string] => typeof entry[1] === 'string'
+                  )
+                )
               : {}
         }),
         () => null
