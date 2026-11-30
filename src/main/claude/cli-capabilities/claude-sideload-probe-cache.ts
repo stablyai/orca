@@ -11,8 +11,13 @@ export function createClaudeSideloadProbe(deps: {
   accountKey: (launch: ClaudeCliLaunch) => string
   refused: (launch: ClaudeCliLaunch) => boolean
   remember: (launch: ClaudeCliLaunch, error: Error) => Promise<void>
+  /** Clears a remembered plugin refusal once a probe proves the policy allows it again. */
+  forget: (launch: ClaudeCliLaunch) => void
+  now: () => number
+  /** Facts are re-checked after this, matching how long a refusal is trusted. */
+  ttlMs: number
 }): NonNullable<ClaudeCliFlagSupport['probeSideload']> {
-  const checked = new Map<string, ClaudeCliFlagFact>()
+  const checked = new Map<string, { fact: ClaudeCliFlagFact; expiresAt: number }>()
   const running = new Map<string, Promise<ClaudeCliFlagFact>>()
   const slots = new PrioritySemaphore(2)
   return async (launch, run) => {
@@ -21,8 +26,8 @@ export function createClaudeSideloadProbe(deps: {
     }
     const account = deps.accountKey(launch)
     const known = checked.get(account)
-    if (known) {
-      return known
+    if (known && deps.now() < known.expiresAt) {
+      return known.fact
     }
     const existing = running.get(account)
     if (existing) {
@@ -54,6 +59,7 @@ export function createClaudeSideloadProbe(deps: {
             )
           ) {
             fact = 'supported'
+            deps.forget(launch)
           }
         }
         return fact
@@ -63,7 +69,14 @@ export function createClaudeSideloadProbe(deps: {
         release()
         running.delete(account)
         if (checkedAccount) {
-          checked.set(account, fact)
+          checked.delete(account)
+          checked.set(account, { fact, expiresAt: deps.now() + deps.ttlMs })
+          for (const stale of checked.keys()) {
+            if (checked.size <= MAX_CONFIGS) {
+              break
+            }
+            checked.delete(stale)
+          }
         }
       }
     })()

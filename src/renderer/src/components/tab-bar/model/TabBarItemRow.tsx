@@ -24,11 +24,17 @@ import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-st
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
-import { useBotForWorkspace } from '../../bots/bot-workspace'
+import { useBotForChatTab } from '../../bots/bot-workspace'
+import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
+import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
+import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
+import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
+import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -82,12 +88,27 @@ function TabBarItemRow({
   const chatNaming = useStructuredChatTabNaming(
     item.type === 'agent-session' ? item.data : undefined
   )
-  const conversationName = chatNaming.name
   const namingFailure = useStructuredChatTabNamingFailure(
     item.type === 'agent-session' ? item.data : undefined
   )
-  const bot = useBotForWorkspace(worktreeId)
-  const isBotChat = item.type === 'agent-session' && bot?.chatSessionId === item.data.entityId
+  const bot = useBotForChatTab(
+    worktreeId,
+    item.type === 'agent-session' ? item.data.executionHostId : undefined
+  )
+  // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
+  // records own the workspace; the session then names its Home, as the close command tests it.
+  const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
+  // Why: Orca names a bot's main chat "Home" in its record; that name reads in the UI language.
+  const conversationName =
+    isBotChat && chatNaming.name === 'Home' ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
+  const homeRule = useBotHomeRuleApplies(bot)
+  const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && isBotChat)
+  const ruledSideChat = useAppStore(
+    (state) =>
+      homeRule &&
+      item.type === 'agent-session' &&
+      isBotSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
+  )
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
   const roomUnread = useAppStore(
@@ -194,6 +215,9 @@ function TabBarItemRow({
         namingFailure={item.data.customLabel ? null : namingFailure}
         fork={fork}
         closable={!isBotChat}
+        sizing={isBotChat ? 'content' : 'terminal'}
+        canPin={!ruledSideChat}
+        isBotHome={ruledHome}
         canContinueInTerminal={bot === null}
         identityIcon={
           bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
@@ -227,6 +251,14 @@ function TabBarItemRow({
         onActivate={actions.activateAgentSession}
         onToggleExpand={() => {}}
         canSplitTerminal={false}
+        // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
+        onSetCustomTitle={(_tabId, name) => {
+          renameBotGroupRoom(
+            item.data.entityId,
+            name,
+            item.data.customLabel ?? item.data.label
+          ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
+        }}
         identityIcon={<BotGroupTabIcon members={roomMembers} />}
         identityDetail={
           roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : undefined

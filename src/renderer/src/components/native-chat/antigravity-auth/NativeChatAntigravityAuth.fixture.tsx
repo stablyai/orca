@@ -16,7 +16,8 @@ const FOUND: AntigravityChatAuthDetection = {
   googleSignIn: { personal: false, business: false },
   apiKey: { available: true, source: 'environment' },
   adc: { available: true, project: 'acme-dev' },
-  liveChats: 0
+  liveChats: 0,
+  agyVersion: '1.5.13'
 }
 const NOTHING: AntigravityChatAuthDetection = {
   ...FOUND,
@@ -24,12 +25,9 @@ const NOTHING: AntigravityChatAuthDetection = {
   adc: { available: false, project: null }
 }
 
-const auth = (
-  detection: AntigravityChatAuthDetection,
-  backend: NativeChatAntigravityAuth['backend'] = 'managed'
-): NativeChatAntigravityAuth => ({
+const auth = (detection: AntigravityChatAuthDetection): NativeChatAntigravityAuth => ({
   host: { kind: 'local' },
-  backend,
+  ownLogin: false,
   detection,
   keyAndAdc: true,
   switching: null,
@@ -109,12 +107,6 @@ export const chipMenu = defineFixture({
       })}
     />
   )
-})
-
-export const chipMenuOnAgy = defineFixture({
-  width: 720,
-  interact: openChip,
-  render: () => <ChipMenu auth={auth(FOUND, 'agy')} />
 })
 
 export const failureNotice = defineFixture({

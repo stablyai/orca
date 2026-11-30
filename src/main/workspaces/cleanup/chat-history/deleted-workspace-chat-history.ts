@@ -27,10 +27,16 @@ import { isCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { deleteCodexRolloutsPermanently } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
 import { listHostCodexRolloutHomes } from '../../../codex/history/cleanup/codex-host-rollout-homes'
+import { createCodexRolloutHistoryReferencesClient } from '../../../codex/history/cleanup/codex-rollout-history-references-client'
 
 export type { ChatHistorySweepResult }
 
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
+
+type SweptSession = Pick<
+  AiVaultSession,
+  'agent' | 'filePath' | 'cwd' | 'modifiedAt' | 'executionHostId'
+>
 
 export type ChatHistorySweepDeps = {
   store: RuntimeStore
@@ -38,10 +44,14 @@ export type ChatHistorySweepDeps = {
   signal?: AbortSignal
   /** Sessions whose cwd is inside one of `scopePaths`, at most AI_VAULT_SCOPE_PATHS_MAX_COUNT of them. */
   listSessions: (scopePaths: string[], signal?: AbortSignal) => Promise<AiVaultSession[]>
-  /** `shouldDelete` runs right before each removal, after any earlier removal in the batch. */
+  /**
+   * `shouldDelete` runs right before each removal, after any earlier removal in the batch;
+   * `stillGone` is its cheap part (setting, rows, folder) for a last check nearest the unlink.
+   */
   deleteSessions: (
     targets: ChatHistoryTarget[],
-    shouldDelete: (target: ChatHistoryTarget) => Promise<boolean>
+    shouldDelete: (target: ChatHistoryTarget) => Promise<boolean>,
+    stillGone: () => Promise<boolean>
   ) => Promise<ChatHistorySweepResult>
   /** Orca's own chats on this host; absent sweeps none. */
   listNativeChats?: () => readonly AgentSessionRecord[]
@@ -61,7 +71,7 @@ export type ChatHistorySweepDeps = {
  */
 const SWEPT_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
 
-function isSweepableSession(session: AiVaultSession, now: number): boolean {
+function isSweepableSession(session: SweptSession, now: number): boolean {
   const modifiedAt = Date.parse(session.modifiedAt)
   return (
     normalizeExecutionHostId(session.executionHostId) === LOCAL_EXECUTION_HOST_ID &&
@@ -78,12 +88,16 @@ function isSweepableSession(session: AiVaultSession, now: number): boolean {
 async function listInScope(
   deps: ChatHistorySweepDeps,
   scopePaths: string[]
-): Promise<AiVaultSession[]> {
-  const sessions = new Map<string, AiVaultSession>()
+): Promise<SweptSession[]> {
+  // Only the fields the sweep reads: a batch's full rows (previews, titles) are let go right away.
+  const sessions = new Map<string, SweptSession>()
   for (let start = 0; start < scopePaths.length; start += AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
     const batch = scopePaths.slice(start, start + AI_VAULT_SCOPE_PATHS_MAX_COUNT)
-    for (const session of await deps.listSessions(batch, deps.signal)) {
-      sessions.set(session.filePath, session)
+    for (const { agent, filePath, cwd, modifiedAt, executionHostId } of await deps.listSessions(
+      batch,
+      deps.signal
+    )) {
+      sessions.set(filePath, { agent, filePath, cwd, modifiedAt, executionHostId })
     }
   }
   return [...sessions.values()]
@@ -123,7 +137,8 @@ export async function sweepDeletedWorkspaceChatHistory(
             target.agent === 'codex'
               ? isCodexRolloutStillIdleInGoneFolder
               : isChatStillIdleInGoneFolder
-          )(target.filePath, key, Date.now())) && (await stillGone())
+          )(target.filePath, key, Date.now())) && (await stillGone()),
+        stillGone
       )
   )
   const { listNativeChats, forgetNativeChats } = deps
@@ -150,6 +165,8 @@ export function deleteChatHistoryOfDeletedWorkspaces(
   store: RuntimeStore,
   signal: AbortSignal
 ): Promise<ChatHistorySweepResult> {
+  // One fork index for the whole sweep, in its own worker: each gone folder's batch reuses it.
+  const references = createCodexRolloutHistoryReferencesClient(signal)
   return sweepDeletedWorkspaceChatHistory({
     store,
     now: Date.now(),
@@ -162,7 +179,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
           { signal: scanSignal }
         )
       ).sessions,
-    deleteSessions: async (targets, shouldDelete) => {
+    deleteSessions: async (targets, shouldDelete, stillGone) => {
       const isCodex = (target: ChatHistoryTarget): boolean => target.agent === 'codex'
       const others = targets.filter((target) => !isCodex(target))
       const codex = targets.filter(isCodex)
@@ -172,8 +189,12 @@ export function deleteChatHistoryOfDeletedWorkspaces(
       // AI Vault lists one name per rollout and refuses Codex deletes: links would bring it back.
       const rollouts =
         codex.length > 0
-          ? await deleteCodexRolloutsPermanently(codex, shouldDelete, () =>
-              listHostCodexRolloutHomes(store.getSettings())
+          ? await deleteCodexRolloutsPermanently(
+              codex,
+              shouldDelete,
+              () => listHostCodexRolloutHomes(store.getSettings()),
+              references,
+              stillGone
             )
           : empty
       return {
@@ -185,5 +206,8 @@ export function deleteChatHistoryOfDeletedWorkspaces(
     listNativeChats: listHostNativeChats,
     forgetNativeChats: forgetHostNativeChats,
     isEnabled: () => store.getSettings().deleteChatHistoryWithWorkspace === true
+  }).finally(async () => {
+    await references.save()
+    await references.close()
   })
 }

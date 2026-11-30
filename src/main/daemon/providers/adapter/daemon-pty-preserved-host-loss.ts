@@ -4,6 +4,7 @@ import type {
 } from '../../protocol/daemon-hello-protocol'
 import { PROVIDER_SPAWN_PROTOCOL_VERSION } from '../../protocol/daemon-provider-process-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../../protocol/daemon-provider-relay-protocol'
 import { createPtyExitPayload, emitPtyListeners } from './daemon-pty-listener-emission'
 import { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
@@ -41,7 +42,14 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
   }
 
   inheritedClaudeAccountEnv(): DaemonClaudeAccountEnvironment | null {
-    return this.client.getClaudeAccountEnvironment()
+    return this.client.isConnected() && this.client.claudeAccountEnv
+      ? { ...this.client.claudeAccountEnv }
+      : null
+  }
+
+  /** The relay RPCs ride the same client; null on daemons that don't offer them. */
+  getProviderRelayClient(): DaemonClient | null {
+    return this.protocolVersion >= PROVIDER_RELAY_PROTOCOL_VERSION ? this.client : null
   }
 
   protected recoverAfterEndpointLoss(): void {
