@@ -6,6 +6,7 @@ import {
   rebaseBundledMarketplaceSources,
   rewriteRelativePathConfigValues
 } from './codex-config-path-reference-rewrite'
+import { omitUnsupportedDesktopCodexSettings } from './codex-config-mirror-unsupported-settings'
 
 // How ~/.codex/config.toml is prepared before the managed mirror merges it.
 
@@ -23,9 +24,10 @@ export function prepareSystemConfigForRuntimeMirror(
     systemConfigDir
   )
   // WSL guest homes (passed without a runtime home) do not receive host resource links.
-  return runtimeHomePath
+  const mirrored = runtimeHomePath
     ? rebaseBundledMarketplaceSources(prepared, systemConfigDir, runtimeHomePath)
     : prepared
+  return omitUnsupportedDesktopCodexSettings(mirrored)
 }
 
 // Install re-keys user-hook trust; plugin/project trust carries unchanged.
