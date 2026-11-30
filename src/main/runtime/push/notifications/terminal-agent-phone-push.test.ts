@@ -100,6 +100,30 @@ describe('TerminalAgentPhonePush on a windowless host', () => {
     ])
   })
 
+  it('keeps quiet a finish its late prompt event reveals as a wakeup', () => {
+    const host = windowlessHost()
+    const pane = 'tab-1:leaf-1'
+    const end: AgentStatusIpcPayload = {
+      paneKey: pane,
+      agentType: 'claude',
+      connectionId: null,
+      prompt: 'watch',
+      state: 'done',
+      receivedAt: host.now(),
+      stateStartedAt: host.now(),
+      mainAgent: { state: 'done', stateStartedAt: host.now() }
+    }
+    host.hookRows.set(pane, { ...end, state: 'working', stateStartedAt: host.now() - 1 })
+    host.push.observe({ kind: 'observed', paneKey: pane, workspace, phase: 'working', at: 0 })
+    host.hookRows.set(pane, end)
+    host.moved(pane, 'done', 'turn-finished')
+    host.advance(200)
+    host.hookRows.set(pane, { ...end, mainAgent: { ...end.mainAgent!, taskWakeup: true } })
+    host.push.observe({ kind: 'observed', paneKey: pane, workspace, phase: 'done', at: host.now() })
+    host.advance(5_000)
+    expect(host.sent).toEqual([])
+  })
+
   it('pushes a wakeup the person joins after it carried their announced finish', () => {
     const host = windowlessHost()
     const pane = 'tab-1:leaf-1'

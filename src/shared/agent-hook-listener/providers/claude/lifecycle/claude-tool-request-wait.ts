@@ -95,6 +95,10 @@ export function claudeStateBeforeWait(
     ...(previousLead.turnOrigin ? { turnOrigin: previousLead.turnOrigin } : {}),
     ...(previousLead.turnCompletedAt !== undefined
       ? { turnCompletedAt: previousLead.turnCompletedAt }
+      : {}),
+    // A held end waits out the child's prompt and is released once the wait gives the lead back.
+    ...(previousLead.unclassifiedTurnCompletedAt !== undefined
+      ? { unclassifiedTurnCompletedAt: previousLead.unclassifiedTurnCompletedAt }
       : {})
   }
 }

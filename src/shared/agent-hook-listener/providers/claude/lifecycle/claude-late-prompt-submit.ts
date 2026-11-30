@@ -3,6 +3,8 @@ import type { HookListenerState } from '../../../listener-state'
 import { resolvePrompt } from '../../../prompt-fields'
 import { readClaudeBackgroundAgentTasks } from '../background-tasks/claude-background-task-inventory'
 import { trackClaudeTaskNotificationDelivery } from '../background-tasks/claude-task-notification-delivery'
+import { readClaudeTaskNotification } from '../background-tasks/claude-task-notification-text'
+import { readString } from '../../../tool-input-preview'
 import { buildClaudeCachedLeadStatusPayload } from './claude-lifecycle-events'
 import { releaseClaudeUnclassifiedTurnEnd } from './claude-held-turn-end'
 import { claudePaneHasRunningChildWork } from './claude-pane-hold-evidence'
@@ -31,10 +33,13 @@ export function settleLateClaudePromptSubmit(
   if (isTaskWakeup && own && own.state !== 'done') {
     own.taskWakeupTurn = true
   }
+  // A task's notification is the agent waking itself, even one repeated after its task record settled.
+  const fromTask =
+    isTaskWakeup || readClaudeTaskNotification(readString(hookPayload, 'prompt') ?? '') !== null
   // A person's prompt in the turn makes it theirs, whatever started it, on the record a wait restores too.
-  const joinedWakeup = !isTaskWakeup && own?.turnOrigin === 'task-wakeup'
+  const joinedWakeup = !fromTask && own?.turnOrigin === 'task-wakeup'
   if (own) {
-    own.turnOrigin = isTaskWakeup && own.turnOrigin !== 'person' ? 'task-wakeup' : 'person'
+    own.turnOrigin = fromTask && own.turnOrigin !== 'person' ? 'task-wakeup' : 'person'
     lead.turnOrigin = own.turnOrigin
   }
   // A wakeup the person joins while running work keeps its end from showing: they hear that end now.
@@ -52,7 +57,7 @@ export function settleLateClaudePromptSubmit(
     lead.untoldEnd = undefined
   }
   // A person's turn that Stop already ended earns the completion it held; a wakeup's never does.
-  if (isTaskWakeup) {
+  if (fromTask) {
     lead.unclassifiedTurnCompletedAt = undefined
   } else {
     releaseClaudeUnclassifiedTurnEnd(state, paneKey, lead)

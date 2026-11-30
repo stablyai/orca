@@ -245,6 +245,11 @@ export class TerminalAgentTurnNews<Prepared> {
       this.pendingByPane.delete(paneKey)
       const latest = this.deps.readHookRow(paneKey)
       const sameTurn = latest?.state === row.state && latest.stateStartedAt === row.stateStartedAt
+      // A late prompt event can reveal the finished turn as the agent's own wakeup inside the window.
+      if (sameTurn && this.deps.quietTaskWakeups === true && isQuietTaskWakeup(latest)) {
+        this.quietWakeupEnds.add(paneKey)
+        return
+      }
       this.deps.deliver(prepared, sameTurn ? latest : row)
     }, AGENT_DONE_QUIET_MS)
   }

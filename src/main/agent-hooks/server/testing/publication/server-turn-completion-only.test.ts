@@ -120,16 +120,28 @@ describe('a held turn end released on this desktop', () => {
       expect((await postHookEvent(server, buildBody({ session_id: 's', ...payload }))).status).toBe(
         204
       )
-    await hook({ hook_event_name: 'UserPromptSubmit', prompt_id: 'p1', prompt: 'watch' })
+    await hook({
+      hook_event_name: 'UserPromptSubmit',
+      prompt_id: '0b6f1a52-2f43-4f0e-9d55-0c9f6a1e2b31',
+      prompt: 'watch'
+    })
     await hook({
       hook_event_name: 'PostToolUse',
-      prompt_id: 'p1',
+      prompt_id: '0b6f1a52-2f43-4f0e-9d55-0c9f6a1e2b31',
       tool_name: 'Bash',
       tool_input: { command: shell.command, run_in_background: true },
       tool_response: { backgroundTaskId: shell.id }
     })
-    await hook({ hook_event_name: 'Stop', prompt_id: 'p1', background_tasks: [shell] })
-    await hook({ hook_event_name: 'Stop', prompt_id: 'p2', background_tasks: [shell] })
+    await hook({
+      hook_event_name: 'Stop',
+      prompt_id: '0b6f1a52-2f43-4f0e-9d55-0c9f6a1e2b31',
+      background_tasks: [shell]
+    })
+    await hook({
+      hook_event_name: 'Stop',
+      prompt_id: '7c2e9d14-81a0-4b6b-a3c5-5e0d2f9b4a77',
+      background_tasks: [shell]
+    })
     const enriched: EnrichedAgentHookEventPayload[] = []
     server.subscribeEnrichedStatus((row) => enriched.push(row))
 

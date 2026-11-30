@@ -35,6 +35,7 @@ export type ClaudeLeadTurnState = {
     | 'failure'
     | 'stateStartedAt'
     | 'turnCompletedAt'
+    | 'unclassifiedTurnCompletedAt'
     | 'taskWakeupTurn'
     | 'turnOrigin'
   >

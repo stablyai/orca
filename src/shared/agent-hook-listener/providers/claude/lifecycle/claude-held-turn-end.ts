@@ -166,14 +166,25 @@ export function claudeLeadTurnFields(
   previousLead: ClaudeLeadTurnState | undefined
 ): ReturnType<typeof claudeLeadTurnStart> & ReturnType<typeof claudeHeldTurnEnd> {
   const endingTurn = previousLead?.waitingAgentId ? previousLead.stateBeforeWait : previousLead
+  // A repeated end of a turn that already ended keeps that end as it stands: no second hold, stamp or release.
+  const repeatedEnd = previousLead?.state === 'done' && !event.opensTurn
   const heldEnd =
-    event.eventAgentId === undefined && event.isTurnBoundary
-      ? claudeHeldTurnEnd(state, paneKey, {
-          resolvedStatus: event.resolvedStatus,
-          outcome: event.outcome,
-          endingTurn
-        })
-      : {}
+    event.eventAgentId !== undefined || !event.isTurnBoundary
+      ? {}
+      : repeatedEnd
+        ? {
+            ...(previousLead.turnCompletedAt !== undefined
+              ? { turnCompletedAt: previousLead.turnCompletedAt }
+              : {}),
+            ...(previousLead.unclassifiedTurnCompletedAt !== undefined
+              ? { unclassifiedTurnCompletedAt: previousLead.unclassifiedTurnCompletedAt }
+              : {})
+          }
+        : claudeHeldTurnEnd(state, paneKey, {
+            resolvedStatus: event.resolvedStatus,
+            outcome: event.outcome,
+            endingTurn
+          })
   return { ...claudeLeadTurnStart(state, paneKey, event, previousLead), ...heldEnd }
 }
 

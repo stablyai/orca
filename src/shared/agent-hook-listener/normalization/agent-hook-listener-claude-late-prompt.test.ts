@@ -3,9 +3,24 @@ import { normalizeHookPayload } from './normalize-hook-payload'
 import { createHookListenerState, type HookListenerState } from '../listener-state'
 import type { AgentHookEventPayload } from '../listener-event'
 import { makePaneKey } from '../../workspace-layout/stable-pane-id'
-import { seedLegacyAgentStatusForTests } from '../legacy-agent-status-test-seed'
+import { admitLegacyAgentStatus } from '../listener-state'
+import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../agent-status/transport/agent-status-legacy-adapter'
 import { seedClaudeLeadTurnFromPersistedStatus } from '../providers/claude/lifecycle/claude-roster-state'
 import { ClaudeOwedNotificationExpiryTimers } from '../providers/claude/background-tasks/claude-owed-notification-expiry-timers'
+
+function seedLegacyAgentStatusForTests(
+  state: HookListenerState,
+  entry: AgentHookEventPayload
+): void {
+  expect(
+    admitLegacyAgentStatus(
+      state,
+      'main-status-update',
+      entry,
+      AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+    )
+  ).toBe(true)
+}
 
 const PANE_KEY = makePaneKey('claude-late-prompt', '22222222-2222-4222-8222-222222222222')
 const FIRST = '0b6f1a52-2f43-4f0e-9d55-0c9f6a1e2b31'
@@ -362,6 +377,32 @@ describe('Claude prompt event arriving after its turn', () => {
     ).toBeUndefined()
   })
 
+  it('keeps a finished wakeup the agent’s own when its notification prompt repeats', () => {
+    const second = { ...SHELL, id: 'c9second', command: 'sleep 20' }
+    const done = `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`
+    claude({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'watch' })
+    for (const task of [SHELL, second]) {
+      claude({
+        hook_event_name: 'PostToolUse',
+        prompt_id: FIRST,
+        tool_name: 'Bash',
+        tool_input: { command: task.command, run_in_background: true },
+        tool_response: { backgroundTaskId: task.id }
+      })
+    }
+    claude({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL, second] })
+    claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })
+    claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [second] })
+
+    const repeated = claude({
+      hook_event_name: 'UserPromptSubmit',
+      prompt_id: SECOND,
+      prompt: done
+    })
+    expect(repeated?.mainAgent?.taskWakeup).toBe(true)
+    expect(repeated?.turnCompletedAt).toBeUndefined()
+  })
+
   describe('a turn whose Stop beats its prompt event while a shell runs', () => {
     function startWatching(): AgentHookEventPayload['payload'] | undefined {
       claude({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'watch' })
@@ -400,6 +441,57 @@ describe('Claude prompt event arriving after its turn', () => {
         expect(published).toEqual([])
         vi.advanceTimersByTime(1_000)
         expect(typeof published.at(-1)?.payload.turnCompletedAt).toBe('number')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('still releases the held end after a child’s permission prompt is answered', () => {
+      vi.useFakeTimers()
+      try {
+        startWatching()
+        const ask = { agent_id: 'child-1', tool_name: 'Bash', tool_use_id: 'c1', prompt_id: SECOND }
+        claude({ hook_event_name: 'PermissionRequest', ...ask })
+        claude({ hook_event_name: 'PostToolUse', ...ask })
+        seedLegacyAgentStatusForTests(state, {
+          paneKey: PANE_KEY,
+          connectionId: null,
+          payload: { state: 'working', prompt: '', agentType: 'claude' }
+        })
+        const published: AgentHookEventPayload[] = []
+        new ClaudeOwedNotificationExpiryTimers(state).arm(PANE_KEY, (row) => published.push(row))
+
+        vi.advanceTimersByTime(5_000)
+        expect(typeof published.at(-1)?.payload.turnCompletedAt).toBe('number')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('keeps the released end when Claude repeats that Stop', () => {
+      vi.useFakeTimers()
+      try {
+        startWatching()
+        seedLegacyAgentStatusForTests(state, {
+          paneKey: PANE_KEY,
+          connectionId: null,
+          payload: { state: 'working', prompt: '', agentType: 'claude' }
+        })
+        const published: AgentHookEventPayload[] = []
+        new ClaudeOwedNotificationExpiryTimers(state).arm(PANE_KEY, (row) => published.push(row))
+        vi.advanceTimersByTime(5_000)
+        const released = published.at(-1)?.payload.turnCompletedAt
+        expect(typeof released).toBe('number')
+
+        vi.advanceTimersByTime(1_000)
+        const repeat = claude({
+          hook_event_name: 'Stop',
+          prompt_id: SECOND,
+          background_tasks: [SHELL]
+        })
+        expect(repeat?.turnCompletedAt).toBe(released)
+        vi.advanceTimersByTime(10_000)
+        expect(published.at(-1)?.payload.turnCompletedAt).toBe(released)
       } finally {
         vi.useRealTimers()
       }

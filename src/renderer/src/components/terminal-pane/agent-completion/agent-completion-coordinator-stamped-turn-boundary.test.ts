@@ -1,12 +1,19 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAgentCompletionCoordinator } from './agent-completion-coordinator'
-import {
-  HOOK_DONE_QUIET_MS,
-  useAgentCompletionCoordinatorLifecycle
-} from './agent-completion-coordinator-test-harness'
+import { resetAgentCompletionCoordinatorIdentitiesForTest } from './agent-completion-identity-store'
+
+const HOOK_DONE_QUIET_MS = 1_500
 
 describe('agent completion coordinator stamped turn boundary', () => {
-  useAgentCompletionCoordinatorLifecycle()
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+  })
+  afterEach(() => {
+    resetAgentCompletionCoordinatorIdentitiesForTest()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 
   it.each(['before', 'after'] as const)(
     'does not let a sibling OSC all-clear arriving %s the host stamp duplicate it',
