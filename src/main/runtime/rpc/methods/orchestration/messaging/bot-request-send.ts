@@ -239,7 +239,7 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const payload = botRequestPayload(record, messageId, args.images)
+  const payload = botRequestPayload(record, messageId, args.from, args.images)
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -307,7 +307,7 @@ async function admitBotRequestMail(
     if (reservation.kind !== 'reserved') {
       return Promise.resolve(blockedReceipt(reservation).receipt)
     }
-    return admitInNewChat(runtime, target, record, params.subject, {
+    return admitInNewChat(runtime, target, record, args.from, params.subject, {
       admit: (address) => admit(address, true),
       release: () => db.releaseBotRequest(messageId)
     })

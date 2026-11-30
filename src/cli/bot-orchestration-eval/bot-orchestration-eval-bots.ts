@@ -149,7 +149,7 @@ export function sendToBot(
     type: purpose,
     subject: String(params.subject),
     body: String(params.body ?? ''),
-    payload: JSON.stringify({ botRequest: botRequestView(value, messageId) })
+    payload: JSON.stringify({ botRequest: botRequestView(value, messageId, `orca_session_id:${EVAL_BOT.id}`) })
   }
   sent.push({ toBotId: target.id, purpose, message })
   return {
@@ -179,7 +179,7 @@ export function botRequestMail(input: {
     type: input.purpose,
     subject: input.subject,
     body: input.body,
-    payload: JSON.stringify({ botRequest: botRequestView(value, input.id) })
+    payload: JSON.stringify({ botRequest: botRequestView(value, input.id, `orca_session_id:${input.from.id}`) })
   }
 }
 

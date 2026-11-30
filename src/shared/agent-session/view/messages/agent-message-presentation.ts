@@ -5,6 +5,7 @@ import type {
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { agentMessageTranscriptText } from './agent-message-display-text'
+import { senderAddressName } from '../../../orchestration/mailbox/sender-address-name'
 
 export function agentMessageIsCompact(
   message: Pick<NativeChatMessage, 'agentStart' | 'from'>
@@ -83,6 +84,13 @@ export function agentMessageSavedName(
   return nonBlank(sender?.name)
 }
 
+/** The card's saved name for a sender, else what its mail address calls it. */
+export function agentMessageShownName(
+  sender: Pick<AgentMessageSender, 'name' | 'party'> | undefined
+): string | null {
+  return agentMessageSavedName(sender) ?? (sender ? senderAddressName(sender.party.address) : null)
+}
+
 export function resolveAgentMessageSenderName(facts: {
   localChat: boolean
   /** The bot whose home the sender's chat is in; it names every chat there. */
@@ -91,6 +99,8 @@ export function resolveAgentMessageSenderName(facts: {
   conversationName?: string | null
   snapshotName?: string | null
   tabLabel?: string | null
+  /** The sender's mail address, which names it when nothing else does. */
+  address: string
 }): string | null {
   return (
     (facts.localChat &&
@@ -99,7 +109,7 @@ export function resolveAgentMessageSenderName(facts: {
         nonBlank(facts.conversationName))) ||
     nonBlank(facts.snapshotName) ||
     nonBlank(facts.tabLabel?.trim()) ||
-    null
+    senderAddressName(facts.address)
   )
 }
 

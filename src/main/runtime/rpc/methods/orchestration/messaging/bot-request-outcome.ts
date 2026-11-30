@@ -60,7 +60,7 @@ export function botAnswerOf(
   if (!awaitsAnswer(record.purpose)) {
     throw new OrchestrationError(
       'invalid_argument',
-      `That was status from ${botRequestSenderName(record)}, for your information, so there is nothing to answer and nothing was sent.`
+      `That was status from ${botRequestSenderName(record, original.from_handle)}, for your information, so there is nothing to answer and nothing was sent.`
     )
   }
   const answer = db.recordBotAnswer(original.id)

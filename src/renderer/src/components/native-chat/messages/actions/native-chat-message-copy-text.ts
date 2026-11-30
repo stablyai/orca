@@ -4,7 +4,7 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { nativeChatMessageCopyText } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import {
   agentMessageHeading,
-  agentMessageSavedName
+  agentMessageShownName
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
@@ -31,7 +31,7 @@ export function nativeChatRowCopyText(message: NativeChatMessage): string {
   }
   // A start joined to its item link copies what its row says: "Started <worker> for <item>".
   const heading = agentMessageHeading(message.from, message)
-  const worker = agentMessageSavedName(message.from.senders[0]) ?? agentMessageRowFallback(heading)
+  const worker = agentMessageShownName(message.from.senders[0]) ?? agentMessageRowFallback(heading)
   const row = [
     agentMessageRowLead(heading),
     worker,
