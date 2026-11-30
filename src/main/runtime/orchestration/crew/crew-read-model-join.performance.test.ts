@@ -252,15 +252,17 @@ it.each([300, 3_000])(
     })
     let leafIndexReads = 0
     const captureRaw = runtime.createTerminalIdentityRawInputs.bind(runtime)
-    const rawInputs = vi.spyOn(runtime, 'createTerminalIdentityRawInputs').mockImplementation(() => {
-      const inputs = captureRaw()
-      const read = inputs.leavesForId.bind(inputs)
-      vi.spyOn(inputs, 'leavesForId').mockImplementation((leaf) => {
-        leafIndexReads++
-        return read(leaf)
+    const rawInputs = vi
+      .spyOn(runtime, 'createTerminalIdentityRawInputs')
+      .mockImplementation(() => {
+        const inputs = captureRaw()
+        const read = inputs.leavesForId.bind(inputs)
+        vi.spyOn(inputs, 'leavesForId').mockImplementation((leaf) => {
+          leafIndexReads++
+          return read(leaf)
+        })
+        return inputs
       })
-      return inputs
-    })
     onTestFinished(() => {
       rawInputs.mockRestore()
     })
