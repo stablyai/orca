@@ -29404,6 +29404,7 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "En respuesta a: {{question}}. Ir a la pregunta",
         "linked": "enlazó {{links}}",
+        "onPr": "en la PR #{{number}}",
         "made": "· Elemento agregado",
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
         "moved": "· Cambio de estado a",
@@ -29521,7 +29522,7 @@
         "serverPr": "Aún no se muestra el PR del trabajo en el servidor",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "automationEnded": "Finalizada"
+        "watchingPr": "Vigilando la PR #{{number}}"
       },
       "menu": {
         "waiting": "En espera…"

@@ -3291,7 +3291,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "ワークスペース作成の警告を閉じる",
-      "setupNeedsNewerOrca": "セットアップは承認されました。ここで実行するには新しいバージョンが必要です。"
+      "setupNeedsNewerOrca": "セットアップは承認されました。ここで実行するには新しいバージョンが必要です。",
+      "dismissSetupUpdateNotice": "更新のお知らせを閉じる"
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}} 行目にメモを追加",
@@ -6537,6 +6538,7 @@
         "madeNeedsYou": "がこの項目を「対応が必要」として追加しました",
         "made": "がこの項目を追加しました",
         "linked": "が {{links}} をリンクしました",
+        "onPr": "PR #{{number}} の",
         "workerStarted": "ワーカーが起動しました:",
         "workerFailed": "ワーカーが停止しました:",
         "workerFinished": "ワーカーの作業が完了しました:",
@@ -6581,7 +6583,7 @@
         "fileOutside": "{{path}} はこのボットのフォルダーにありません",
         "automation": "オートメーション",
         "automationOn": "この項目のために Agent を起こします",
-        "automationEnded": "終了"
+        "watchingPr": "PR #{{number}} を監視中"
       },
       "open": {
         "failed": "この項目を開けませんでした。",

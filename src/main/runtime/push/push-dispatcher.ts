@@ -14,9 +14,9 @@ import {
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 import type { DesktopPushPrompt } from './desktop-push-prompt'
 import {
+  buildPushAlertNotification,
   capturePushPrompt,
-  notificationForSound,
-  notificationWithAgentPrompt
+  notificationForSound
 } from './push-dispatcher-prompt'
 import { PushOutcomeCounters } from './push-outcome-counters'
 import {
@@ -212,18 +212,7 @@ export class PushDispatcher {
     if (targets.length === 0) {
       return null
     }
-    const notification: PushSendNotification = {
-      expiresAt: Date.now() + 300_000,
-      ...(event.notificationId ? { notificationId: event.notificationId } : {}),
-      ...content,
-      ...(event.worktreeId ? { worktreeId: event.worktreeId } : {}),
-      ...(event.paneKey ? { paneKey: event.paneKey } : {}),
-      ...(event.executionHost ? { executionHost: event.executionHost } : {})
-    }
-    return {
-      targets,
-      notification: notificationWithAgentPrompt(notification, event, this.prompt)
-    }
+    return { targets, notification: buildPushAlertNotification(event, content, this.prompt) }
   }
 
   private async deliver(
