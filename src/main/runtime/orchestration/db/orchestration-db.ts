@@ -117,6 +117,10 @@ class OrchestrationDbCore {
     this.db.exec(`
       DROP INDEX IF EXISTS idx_dispatch_creator_account_work;
       CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
+      -- Worker-report seeds come from every Run; these answer "is it this Run's" from index pages alone.
+      CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_id_run ON dispatch_contexts(id, run_id);
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_release_owner
+        ON worker_terminal_resources(release_state, ownership_state, owner_dispatch_id);
       CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_origin
         ON worker_terminal_resources(origin_dispatch_id);

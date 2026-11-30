@@ -3,6 +3,8 @@ import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerListFleet } from './worker/fleet/worker-list-projection'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
@@ -79,8 +81,15 @@ async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): 
   const db = runtime.getOrchestrationDb()
   const workers: Awaited<ReturnType<typeof projectWorkerListFleet>>['workers'] = []
   // Settled history projects to no action, so a long Run's past workers are never projected here.
-  for (const dispatchIds of db.listWorkerReportWaitCandidates(runId)) {
-    const rows = db.listWorkerTerminalResources({ runId, dispatchIds })
+  // The seed reads the whole fleet's unsettled rows, so it runs off main; a failed read only drops the hint.
+  let slices: WorkerTerminalListRow[][]
+  try {
+    slices = await orchestrationReader().read(db, 'workerReportWaitRows', { runId })
+  } catch (error) {
+    console.warn('[orchestration] worker report wait read failed:', error)
+    return false
+  }
+  for (const rows of slices) {
     const fleet = await projectWorkerListFleet(runtime, rows, {
       limit: rows.length,
       completeProjection: true
