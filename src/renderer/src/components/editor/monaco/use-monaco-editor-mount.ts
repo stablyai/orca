@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { OnMount } from '@monaco-editor/react'
 import { useAppStore } from '@/store/index'
 import { registerFileSearchSelectedTextProvider } from '@/lib/files/search/file-search-selection'
+import { mayTakeWorkspaceFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 import { syncContentOnMount } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
 import {
@@ -263,7 +264,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         restoreMonacoViewState(
           editorInstance,
           viewStateKey,
-          reveal?.viewStateId && revealMatchesEditor ? () => false : undefined
+          () => !(reveal?.viewStateId && revealMatchesEditor) && mayTakeWorkspaceFocus(worktreeId)
         )
       }
 

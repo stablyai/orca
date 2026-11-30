@@ -15,6 +15,15 @@ import { layoutHoldsOnlyOverlayViews } from './released-layout-eligibility'
 import { useIsQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
 import { WorkspacePaneOverlayLayers } from './WorkspacePaneOverlayLayers'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
+import type { WorkspaceGridViewCellRect } from '@/lib/workspace/grid-view/workspace-grid-view-cell-rects'
+import { WorkspaceGridViewCellHeader } from '../../workspace-grid-view/WorkspaceGridViewCellHeader'
+import {
+  focusWorkspaceGridViewCellOnFocus,
+  focusWorkspaceGridViewCellOnPointerDown,
+  workspaceGridViewCellClassName,
+  workspaceGridViewCellStyle,
+  workspaceGridViewCellWindowCorners
+} from '../../workspace-grid-view/workspace-grid-view-cell-frame'
 
 export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   worktreeId,
@@ -22,6 +31,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   layout,
   focusedGroupId,
   isVisible,
+  isFocused = isVisible,
+  gridViewCellRect = null,
   shouldMeasureHiddenWorktree,
   prewarmStage,
   shouldColdParkTerminalPanes,
@@ -36,6 +47,10 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   layout: TabGroupLayoutNode
   focusedGroupId?: string
   isVisible: boolean
+  /** False for a grid view member that is on screen but does not own keyboard focus. */
+  isFocused?: boolean
+  /** Set while this workspace is one cell of the grid view. */
+  gridViewCellRect?: WorkspaceGridViewCellRect | null
   shouldMeasureHiddenWorktree: boolean
   /** Hover intent: mount, then lay out, then render the revealable terminals while hidden. */
   prewarmStage: TerminalPrewarmStage | null
@@ -70,31 +85,60 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
     needsBrowserGuestPaint
   })
 
+  const gridViewCell = isVisible ? gridViewCellRect : null
+
+  // Why the header slot is always first: entering or leaving the grid view must not change the
+  // children's positions, or React would remount the group tree and every live terminal pane.
   return (
     <div
       className={
-        isVisible
-          ? 'absolute inset-0 flex'
-          : shouldKeepPaintable
-            ? 'absolute inset-0 flex opacity-0 pointer-events-none'
-            : 'absolute inset-0 hidden'
+        gridViewCell
+          ? workspaceGridViewCellClassName(gridViewCell)
+          : isVisible
+            ? 'absolute inset-0 flex'
+            : shouldKeepPaintable
+              ? 'absolute inset-0 flex opacity-0 pointer-events-none'
+              : 'absolute inset-0 hidden'
       }
+      style={gridViewCell ? workspaceGridViewCellStyle(gridViewCell) : undefined}
+      data-workspace-grid-view-cell={gridViewCell ? worktreeId : undefined}
       inert={!isVisible}
       aria-hidden={!isVisible}
       data-workspace-surface-id={worktreeId}
+      onPointerDownCapture={
+        gridViewCell && !isFocused
+          ? (event) => focusWorkspaceGridViewCellOnPointerDown(event.target, worktreeId)
+          : undefined
+      }
+      onFocusCapture={
+        gridViewCell && !isFocused
+          ? (event) => focusWorkspaceGridViewCellOnFocus(event.target, worktreeId)
+          : undefined
+      }
     >
+      {gridViewCell ? (
+        <WorkspaceGridViewCellHeader
+          workspaceId={worktreeId}
+          workspacePath={worktreePath}
+          isFocused={isFocused}
+          windowCorners={workspaceGridViewCellWindowCorners(gridViewCell)}
+        />
+      ) : null}
       {surfaceReleased ? null : (
         <TabGroupSplitLayout
           layout={layout}
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isVisible}
+          isWorktreeFocused={isFocused}
+          touchesWindowTop={!gridViewCell}
         />
       )}
       <WorkspacePaneOverlayLayers
         worktreeId={worktreeId}
         worktreePath={worktreePath}
         isVisible={isVisible}
+        isFocused={isFocused}
         shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
         hiddenTerminalPrewarm={prewarmStage === 'mount' ? null : prewarmStage}
         shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}

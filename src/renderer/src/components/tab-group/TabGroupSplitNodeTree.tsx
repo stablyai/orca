@@ -15,6 +15,7 @@ function SplitNode({
   worktreeId,
   focusedGroupId,
   isWorktreeActive,
+  isWorktreeFocused,
   hasSplitGroups,
   tabStrip,
   markdownAnnotationsEnabled,
@@ -31,6 +32,7 @@ function SplitNode({
   worktreeId: string
   focusedGroupId?: string
   isWorktreeActive: boolean
+  isWorktreeFocused: boolean
   hasSplitGroups: boolean
   tabStrip: TabGroupPanelTabStrip
   markdownAnnotationsEnabled: boolean
@@ -51,8 +53,8 @@ function SplitNode({
         groupId={node.groupId}
         worktreeId={worktreeId}
         isVisible={isWorktreeActive}
-        // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
-        isFocused={isWorktreeActive && node.groupId === focusedGroupId}
+        // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the focused worktree's focused group.
+        isFocused={isWorktreeFocused && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
         tabStrip={tabStrip}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -85,6 +87,7 @@ function SplitNode({
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
+          isWorktreeFocused={isWorktreeFocused}
           hasSplitGroups={hasSplitGroups}
           tabStrip={tabStrip}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -117,6 +120,7 @@ function SplitNode({
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
+          isWorktreeFocused={isWorktreeFocused}
           hasSplitGroups={hasSplitGroups}
           tabStrip={tabStrip}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -139,20 +143,26 @@ export function TabGroupSplitNodeTree({
   worktreeId,
   focusedGroupId,
   isWorktreeActive,
+  isWorktreeFocused = isWorktreeActive,
   isTabDragActive,
   hoveredTabInsertion,
   tabStrip = 'attached',
-  markdownAnnotationsEnabled = true
+  markdownAnnotationsEnabled = true,
+  rootTouchesTopEdge = true
 }: {
   layout: TabGroupLayoutNode
   worktreeId: string
   focusedGroupId?: string
   isWorktreeActive: boolean
+  /** False for a visible grid view member that does not own keyboard focus. */
+  isWorktreeFocused?: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
+  /** False when host chrome sits above the tree, so its tab rows need not clear the window-corner controls. */
+  rootTouchesTopEdge?: boolean
 }): React.JSX.Element {
   return (
     <SplitNode
@@ -161,10 +171,11 @@ export function TabGroupSplitNodeTree({
       worktreeId={worktreeId}
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
+      isWorktreeFocused={isWorktreeFocused}
       hasSplitGroups={layout.type === 'split'}
       tabStrip={tabStrip}
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-      touchesTopEdge={true}
+      touchesTopEdge={rootTouchesTopEdge}
       touchesRightEdge={true}
       touchesLeftEdge={true}
       suppressLeftBorder={false}
