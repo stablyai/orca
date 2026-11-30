@@ -172,7 +172,10 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         <SidebarRowText
           title={
             isForkedChatTab(row.tab) ? (
-              <MobileForkMarkedName name={row.title} sideChat={row.tab.sideChat} />
+              <MobileForkMarkedName
+                name={row.title}
+                sideChat={row.tab.type === 'agent-session' && row.tab.sideChat}
+              />
             ) : (
               row.title
             )
