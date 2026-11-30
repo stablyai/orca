@@ -1,4 +1,7 @@
-import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import {
+  preserveFolderUpgradeWorktreePath,
+  preserveFolderUpgradeWorktreePathAsync
+} from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWorktreeId } from '../paths/worktree-logic'
 import { mergeWorktree } from '../metadata/worktree-metadata-merge'
@@ -172,6 +175,34 @@ export function buildDetectedGitWorktrees(
   gitWorktrees: GitWorktreeInfo[],
   allMetaOverride?: Record<string, WorktreeMeta>
 ): DetectedWorktree[] {
+  return buildDetectedGitWorktreesFromPreserved(
+    store,
+    repo,
+    preserveFolderUpgradeWorktreePath(repo, gitWorktrees),
+    allMetaOverride
+  )
+}
+
+export async function buildDetectedGitWorktreesAsync(
+  store: Store,
+  repo: Repo,
+  gitWorktrees: GitWorktreeInfo[],
+  allMetaOverride?: Record<string, WorktreeMeta>
+): Promise<DetectedWorktree[]> {
+  return buildDetectedGitWorktreesFromPreserved(
+    store,
+    repo,
+    await preserveFolderUpgradeWorktreePathAsync(repo, gitWorktrees),
+    allMetaOverride
+  )
+}
+
+function buildDetectedGitWorktreesFromPreserved(
+  store: Store,
+  repo: Repo,
+  preservedWorktrees: GitWorktreeInfo[],
+  allMetaOverride?: Record<string, WorktreeMeta>
+): DetectedWorktree[] {
   const settings = store.getSettings()
   const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
   const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
@@ -190,9 +221,7 @@ export function buildDetectedGitWorktrees(
   // Keep failed removals retryable; other prunable registrations stay hidden (#8389).
   const liveWorktrees = collapsePathEqualWorktreeRows(
     repo,
-    preserveFolderUpgradeWorktreePath(repo, gitWorktrees).filter(
-      (gitWorktree) => !gitWorktree.prunable || !!gitWorktree.removalError
-    ),
+    preservedWorktrees.filter((gitWorktree) => !gitWorktree.prunable || !!gitWorktree.removalError),
     (worktreeId) => readOwnedMeta(worktreeId) !== undefined
   )
   const visibilityPaths: string[] = [repo.path]

@@ -63,18 +63,6 @@ export function deleteFishHistoryFile(session: string, dirs: Iterable<string>): 
   return removed
 }
 
-async function removeHistoryFileAsync(path: string): Promise<boolean> {
-  try {
-    if (!(await lstat(path)).isFile()) {
-      return false
-    }
-    await rm(path, { force: true })
-    return true
-  } catch {
-    return false
-  }
-}
-
 export async function deleteFishHistoryFileAsync(
   session: string,
   dirs: Iterable<string>

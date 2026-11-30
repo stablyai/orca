@@ -12,7 +12,7 @@ import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog
 import type { DirectSshDetectedWorktreeRequest } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { isAdmissibleDirectSshAuthority } from '../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
 import {
-  buildDetectedGitWorktrees,
+  buildDetectedGitWorktreesAsync,
   createSshWorktreeMetaIndex,
   listDisconnectedSshWorktrees
 } from './ssh-worktree-fallback'
@@ -195,7 +195,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
       ...(workspaceMetadata ? { workspaceMetadata } : {}),
       worktrees: projectPendingWorktreeRemovals(
-        buildDetectedGitWorktrees(store, repo, localRows, allMeta),
+        await buildDetectedGitWorktreesAsync(store, repo, localRows, allMeta),
         (worktree) => worktree.id,
         true,
         pendingAtScan
