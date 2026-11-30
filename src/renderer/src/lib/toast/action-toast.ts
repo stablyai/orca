@@ -68,9 +68,8 @@ function showActionToast(
     durationWithoutButton: _plain,
     ...rest
   } = options
-  const duration = actionToastDuration(type, options)
-  // Absent rather than undefined, so a reissue keeps the duration Sonner merged from the earlier toast.
-  const data: ExternalToast = duration === undefined ? rest : { ...rest, duration }
+  // Always set, even to undefined: Sonner merges a reused id, so a buttonless reissue must not inherit Infinity.
+  const data: ExternalToast = { ...rest, duration: actionToastDuration(type, options) }
   return type === 'default' ? toast(message, data) : toast[type](message, data)
 }
 

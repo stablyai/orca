@@ -135,6 +135,35 @@ function createRequireActionToastRule(context) {
     return shapes
   }
 
+  // True only when every branch the options can take sets duration: Infinity.
+  const alwaysStaysOpen = (node, seen = new Set()) => {
+    if (!node || seen.has(node)) {
+      return false
+    }
+    seen.add(node)
+    switch (node.type) {
+      case 'ObjectExpression':
+        return node.properties.some((property) =>
+          property.type === 'SpreadElement'
+            ? alwaysStaysOpen(property.argument, seen)
+            : propertyKey(property) === 'duration' && isInfinity(property.value)
+        )
+      case 'ConditionalExpression':
+        return alwaysStaysOpen(node.consequent, seen) && alwaysStaysOpen(node.alternate, seen)
+      case 'TSAsExpression':
+      case 'TSSatisfiesExpression':
+      case 'TSNonNullExpression':
+      case 'ParenthesizedExpression':
+        return alwaysStaysOpen(node.expression, seen)
+      case 'Identifier': {
+        const values = bindings.get(node.name) ?? []
+        return values.length > 0 && values.every((value) => alwaysStaysOpen(value, seen))
+      }
+      default:
+        return false
+    }
+  }
+
   return {
     ImportDeclaration(node) {
       if (node.source.value !== 'sonner') {
@@ -176,10 +205,7 @@ function createRequireActionToastRule(context) {
         const hasButton = properties.some(
           (property) => BUTTON_KEYS.has(propertyKey(property)) && !isUndefined(property.value)
         )
-        const staysOpen = properties.some(
-          (property) => propertyKey(property) === 'duration' && isInfinity(property.value)
-        )
-        if (hasButton && !staysOpen) {
+        if (hasButton && !alwaysStaysOpen(call.arguments[1])) {
           context.report({
             node: call,
             message:

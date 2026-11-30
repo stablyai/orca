@@ -111,7 +111,12 @@ function showReloadFeedback(
       options.announce?.(translate('editor.reloadFromDisk.fileDeleted', 'File deleted on disk'))
       return
     case 'unchanged':
-      toast(translate('editor.reloadFromDisk.noChanges', 'No changes on disk'), { id, description })
+      // duration: undefined resets the timer a read-failed error (stays) left on this id.
+      toast(translate('editor.reloadFromDisk.noChanges', 'No changes on disk'), {
+        id,
+        description,
+        duration: undefined
+      })
       return
     case 'conflict-shown':
       pointAtConflictBanner(fileId, options.focusScope ?? null)
@@ -147,7 +152,7 @@ function showReloadFeedback(
           'editor.reloadFromDisk.cannotCheckDirty',
           "Can't compare with disk while edits are unsaved"
         ),
-        { id, description }
+        { id, description, duration: undefined }
       )
       return
     case 'read-failed': {

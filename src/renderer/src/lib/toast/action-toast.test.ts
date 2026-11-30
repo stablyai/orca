@@ -69,8 +69,11 @@ describe('actionToast', () => {
     expect(lastToast()).toMatchObject({ type: 'error', duration: Infinity })
   })
 
-  it('leaves duration unset without a button', () => {
-    actionToast('Saved', { action: undefined })
-    expect(lastToast()).not.toHaveProperty('duration')
+  it('lets a buttonless reissue of a staying error close again', () => {
+    actionToast.error('Failed', { id: 'reissue', action: undo })
+    expect(lastToast()).toMatchObject({ id: 'reissue', duration: Infinity })
+    actionToast.error('Failed again', { id: 'reissue', action: undefined })
+    expect(toast.getToasts().filter((entry) => entry.id === 'reissue')).toHaveLength(1)
+    expect(lastToast()).toMatchObject({ id: 'reissue', duration: undefined })
   })
 })
