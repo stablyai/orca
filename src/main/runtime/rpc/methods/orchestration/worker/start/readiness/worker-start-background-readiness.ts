@@ -23,21 +23,16 @@ import { watchStructuredSetup, type StructuredSetupWait } from './structured-set
 import { registerWorkerStartWait } from './worker-start-waits'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import {
+  createWorkerStartReadyClock,
+  deadlineText,
+  workerStartReadyDeadlineMs,
+  type ReadyClock
+} from './worker-start-ready-clock'
 
-const READY_DEADLINE_MS = 10 * 60_000
+export { deadlineText, workerStartReadyDeadlineMs }
+
 const QUIET_READ_MARGIN_MS = 500
-
-/** How long after launch (after Setup) an agent may take to become ready before its start fails. */
-export function workerStartReadyDeadlineMs(): number {
-  const override = Number(process.env.ORCA_WORKER_START_READY_DEADLINE_MS)
-  return Number.isFinite(override) && override > 0 ? override : READY_DEADLINE_MS
-}
-
-/** The deadline as a person reads it. */
-export function deadlineText(): string {
-  const ms = workerStartReadyDeadlineMs()
-  return ms % 60_000 === 0 ? `${ms / 60_000} min` : `${Math.round(ms / 1000)} s`
-}
 
 export type WorkerReadinessWaitArgs = {
   agent: TuiAgent | undefined
@@ -106,7 +101,7 @@ export function awaitWorkerAgentInBackground(start: AwaitingWorkerStart): {
   if (!setupEnd) {
     start.setupEnd?.dispose()
   }
-  const clock = readyClock(setupEnd, start.launchedAt)
+  const clock = createWorkerStartReadyClock(setupEnd, start.launchedAt)
   try {
     start.db.recordWorkerStage({ dispatchId: start.dispatchId, stage: WORKER_AWAITING_AGENT_STAGE })
   } catch (error) {
@@ -242,51 +237,6 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
     }
   } finally {
     clock.dispose()
-  }
-}
-
-type ReadyClock = {
-  /** Aborts when the deadline passes, or when Setup fails. */
-  expired: AbortSignal
-  setupFailed: () => boolean
-  /** The deadline; while Setup runs, the latest it could be. */
-  readyBy: () => number
-  dispose: () => void
-}
-
-/** Runs from launch, or for a launch behind Setup from the moment its wrapper printed that Setup
- *  ended; until then only the wrapper's own 2-hour limit bounds it. */
-function readyClock(setupEnd: SetupEndWatch | null, launchedAt: number): ReadyClock {
-  const expire = new AbortController()
-  let deadline = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let failed = false
-  const arm = (at: number): void => {
-    deadline = at
-    clearTimeout(timer)
-    timer = setTimeout(() => expire.abort(), Math.max(0, at - Date.now()))
-  }
-  if (!setupEnd) {
-    arm(launchedAt + workerStartReadyDeadlineMs())
-  } else {
-    arm(Date.now() + SETUP_WAIT_GATE_MAX_MS + workerStartReadyDeadlineMs())
-    setupEnd.onEnd((end) => {
-      if (end.failed) {
-        failed = true
-        expire.abort()
-      } else {
-        arm(end.at + workerStartReadyDeadlineMs())
-      }
-    })
-  }
-  return {
-    expired: expire.signal,
-    setupFailed: () => failed,
-    readyBy: () => deadline,
-    dispose: () => {
-      clearTimeout(timer)
-      setupEnd?.dispose()
-    }
   }
 }
 

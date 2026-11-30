@@ -1,23 +1,13 @@
-import {
-  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CONTRACT_VERSION
-} from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type {
-  RuntimeOrchestrationEnvelope,
-  RuntimeRpcResponse
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import {
-  isOrchestrationMutation,
-  orchestrationMigrationData
-} from '../../../../shared/orchestration/orchestration-rpc-contract'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { isOrchestrationMutation } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import type {
   OrchestrationEnvironmentCallOptions,
   OrchestrationEnvironmentTransport,
   OrchestrationWorkerServer
 } from './environment-transport'
 import { OrchestrationError } from '../orchestration-error'
-import { UnsentRequestError } from './unsent-request-error'
+import { sendOnCapableRuntime, sendOnContractVerifiedRuntime } from './verified-worker-server-send'
 import {
   clearFederationAckCheckpoints,
   releaseFederationAckCheckpoint
@@ -115,104 +105,28 @@ export class RuntimeOrchestrationFederation {
         }
       )
     const response = internal?.requiredCapability
-      ? await this.sendOnCapableRuntime(transport, selector, send, timeoutMs, internal)
+      ? await sendOnCapableRuntime(
+          this.contractVerifiedRuntimeIds,
+          transport,
+          selector,
+          send,
+          timeoutMs,
+          internal
+        )
       : isOrchestrationMutation(method, params) && !internal?.contractVerified
-        ? await this.sendOnContractVerifiedRuntime(transport, selector, send, timeoutMs, internal)
+        ? await sendOnContractVerifiedRuntime(
+            this.contractVerifiedRuntimeIds,
+            transport,
+            selector,
+            send,
+            timeoutMs,
+            internal
+          )
         : await send()
     if (response.ok === false) {
       throw new OrchestrationError(response.error.code, response.error.message, response.error.data)
     }
     return response.result
-  }
-
-  /** Pins a mutation to the incarnation that proved the contract, so a restarted host refuses it before any effect. */
-  private async sendOnContractVerifiedRuntime(
-    transport: OrchestrationEnvironmentTransport,
-    selector: string,
-    send: (expectedRuntimeId: string) => Promise<RuntimeRpcResponse<unknown>>,
-    timeoutMs: number | undefined,
-    internal: OrchestrationEnvironmentCallOptions | undefined
-  ): Promise<RuntimeRpcResponse<unknown>> {
-    const verifiedRuntimeId = this.contractVerifiedRuntimeIds.get(selector)
-    if (verifiedRuntimeId) {
-      const response = await send(verifiedRuntimeId)
-      if (response.ok || response.error.code !== 'runtime_environment_changed') {
-        return response
-      }
-      this.contractVerifiedRuntimeIds.delete(selector)
-    }
-    return send(await this.verifyWorkerServerContract(transport, selector, timeoutMs, internal))
-  }
-
-  /** Pins a capability-gated request to a fresh status read; retries once if the host restarts before send. */
-  private async sendOnCapableRuntime(
-    transport: OrchestrationEnvironmentTransport,
-    selector: string,
-    send: (expectedRuntimeId: string) => Promise<RuntimeRpcResponse<unknown>>,
-    timeoutMs: number | undefined,
-    internal: OrchestrationEnvironmentCallOptions
-  ): Promise<RuntimeRpcResponse<unknown>> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const runtimeId = await this.verifyWorkerServerContract(
-        transport,
-        selector,
-        timeoutMs,
-        internal
-      )
-      const response = await send(runtimeId)
-      if (response.ok || response.error.code !== 'runtime_environment_changed') {
-        return response
-      }
-    }
-    throw new UnsentRequestError(
-      'runtime_environment_changed',
-      'The server restarted twice before this request reached it, so nothing was sent. Retry once it is up. No effects were applied.',
-      { effectsApplied: false }
-    )
-  }
-
-  /** Proves the current orchestration contract and returns the incarnation that proved it. */
-  private async verifyWorkerServerContract(
-    transport: OrchestrationEnvironmentTransport,
-    selector: string,
-    timeoutMs: number | undefined,
-    internal: OrchestrationEnvironmentCallOptions | undefined
-  ): Promise<string> {
-    const statusResponse = await transport.call(
-      selector,
-      'status.get',
-      undefined,
-      timeoutMs,
-      undefined,
-      internal?.expectedEnvironmentPairingRevision
-    )
-    if (statusResponse.ok === false) {
-      throw new UnsentRequestError(
-        statusResponse.error.code,
-        statusResponse.error.message,
-        statusResponse.error.data
-      )
-    }
-    const status = statusResponse.result as RuntimeStatus
-    if (!status.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
-      throw new UnsentRequestError(
-        'orchestration_migration_required',
-        'The connected worker server does not support the current orchestration contract. No effects were applied.',
-        orchestrationMigrationData('runtime_capability_missing')
-      )
-    }
-    if (
-      internal?.requiredCapability &&
-      !status.capabilities?.includes(internal.requiredCapability)
-    ) {
-      throw new UnsentRequestError(
-        'incompatible_runtime',
-        `The connected worker server does not support ${internal.requiredCapability} now; it may have restarted on an older Orca. No effects were applied.`,
-        { effectsApplied: false, capability: internal.requiredCapability }
-      )
-    }
-    this.contractVerifiedRuntimeIds.set(selector, statusResponse._meta.runtimeId)
-    return statusResponse._meta.runtimeId
   }
 
   async sync(runId?: string): Promise<void> {

@@ -1,7 +1,7 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { createHash, randomUUID } from 'node:crypto'
-import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
@@ -14,11 +14,9 @@ import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
-import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
   callRemoteStartWithRetryLaunchFallback,
-  prepareRemoteOwnedRetryLaunch,
-  withRemoteStartWarning
+  prepareRemoteOwnedRetryLaunch
 } from '../../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { resolveFederatedWorkerStartBudgets } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { OrchestrationError } from '../../orchestration-error'
@@ -49,8 +47,15 @@ import {
   inServerTerms,
   serverNeverAnswered
 } from './remote-owned-answers'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import { admitRetainedSessionRetryOn } from '../../../rpc/methods/orchestration/worker/start/retained-session-retry'
+import {
+  adoptedTaskId,
+  formatRemoteOwnedStartReceipt,
+  serverStartOptions,
+  StartedOnServer
+} from './remote-owned-start-payload'
+
+export { serverStartOptions }
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -103,38 +108,6 @@ export async function forwardedChatLineage(
     ? { chatLineage: true }
     : {}
 }
-
-/** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
- *  caller made itself, stay here. */
-export function serverStartOptions(params: WorkerStartInput) {
-  const {
-    from: _from,
-    run: _run,
-    on: _on,
-    task: _task,
-    deps: _deps,
-    parent: _parent,
-    chatLineage: _chatLineage,
-    inheritedLaunchPreferences: _inheritedLaunchPreferences,
-    ...options
-  } = params
-  return options
-}
-
-/** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
-function adoptedTaskId(key: string): string {
-  return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
-}
-
-const StartedOnServer = lazyZodSchema(() =>
-  z.object({
-    dispatchId: z.string().min(1),
-    run: z.object({ id: z.string().min(1) }).optional(),
-    agent: z.string().nullable().optional(),
-    launch: z.unknown().optional(),
-    state: z.string().optional()
-  })
-)
 
 /**
  * worker-start --on a server that owns its workers: the Task stays in this Orca's graph, and the
@@ -293,23 +266,18 @@ export async function startRemoteOwnedWorker(
       task: task.spec
     })
   }
-  const answer = withRemoteStartWarning(
-    inServerTerms(receipt, { server: server.name, forward }),
-    retryWarning
-  )
-  const placed = withRun(
-    answer && typeof answer === 'object'
-      ? {
-          ...answer,
-          // This Orca's Run and Task; the server's own Run for them is named apart.
-          taskId,
-          runId: run.id,
-          runCreated: bindRun().created,
-          keepOpenByDefault,
-          ...(started.data?.run ? { serverRunId: started.data.run.id } : {})
-        }
-      : answer
-  )
+  const placed = formatRemoteOwnedStartReceipt({
+    receipt,
+    serverName: server.name,
+    forward,
+    retryWarning,
+    taskId,
+    runId: run.id,
+    runCreated: bindRun().created,
+    keepOpenByDefault,
+    serverRunId: started.data?.run?.id,
+    withRun
+  })
   return withQuestionLeftHere(attemptHere, params.forQuestion, placed)
 }
 

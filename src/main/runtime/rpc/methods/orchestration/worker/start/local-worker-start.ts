@@ -38,18 +38,14 @@ import {
   closeFailedSetupOnceRetryReady,
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
-import { requireWorkerAuthority } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
-import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
+import { createPlacedWorkerHandover } from './readiness/placed-worker-handover'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import {
   prepareWorkerStartCard,
   recordWorkerStartOutcome
 } from '../../../../../orchestration/workers/launch/worker-start-card'
-import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
-import type { AgentPromptExpectedBinding } from '../../../../../terminal/input/agent-prompt-write-options'
-import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 
 export async function startLocalWorker(args: {
@@ -242,72 +238,34 @@ export async function startLocalWorker(args: {
       ? null
       : await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
-    const placement = placed
-    const handle = terminalHandle
-    const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
+    const warning = joinWorkerStartWarnings(retryLaunchWarning, placed.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
-    // Captured in the bind's own tick so every brief write is fenced to the exact bound process.
-    let expectedBinding: AgentPromptExpectedBinding | undefined
     // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
-    const bindTerminal = (): void => {
-      if (retained) {
-        return retained.assertStarting(started.dispatch.id)
-      }
-      if (params.retainedSessionOfRetry && runtime.sleptAgentProcessIncarnation(handle)) {
-        throw new OrchestrationError(
-          'worker_identity_changed',
-          `The session Dispatch ${params.retainedSessionOfRetry.ownerDispatchId} retained went to sleep before the retry was handed over, so no brief was sent.`
-        )
-      }
-      const terminalAuthority = authority ?? requireWorkerAuthority(runtime, handle)
-      const recipient = params.retainedSessionOfRetry
-        ? runtime.getTerminalPromptRequestBinding(handle)
-        : undefined
-      db.prepareStartingWorkerAuthority({
-        dispatchId: started.dispatch.id,
-        handle,
-        ...terminalAuthority,
-        worktreeId: placement.worktree.id,
-        effects,
-        setupState: setupReceipt.state,
-        terminalOwnership: external ? 'external' : 'created',
-        sleptProcessIncarnation: sleptIncarnation,
-        retainedSessionOfRetry: params.retainedSessionOfRetry
-      })
-      expectedBinding = recipient
-    }
-    const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
-      bindTerminal()
-      if (workerChat) {
-        rebindReusedStructuredWorker(handle, db)
-      }
-      return deliverAndSettleWorkerStartReadiness({
-        runtime,
-        db,
-        expectedBinding,
-        run,
-        task: placement.extraSpec
-          ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
-          : task,
-        dispatchId: started.dispatch.id,
-        dispatchDepth: started.dispatch.depth,
-        structuredSession,
-        terminalHandle: handle,
-        coordinatorHandle: params.from,
-        devMode: params.devMode,
-        requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
-        agent: agent ?? null,
-        launchedAgent: external || workerChat ? null : (agent ?? null),
-        setupReceipt,
-        launchReceipt: placement.launch,
-        mode,
-        timeoutMs,
-        readinessDeadline: deliveryDeadline,
-        effects,
-        terminalRevealWarning: warning,
-        onStage
-      })
-    }
+    const { bindTerminal, handOver } = createPlacedWorkerHandover({
+      runtime,
+      db,
+      run,
+      task,
+      dispatch: started.dispatch,
+      placement: placed,
+      handle: terminalHandle,
+      authority,
+      workerChat,
+      external,
+      retained,
+      retainedSessionOfRetry: params.retainedSessionOfRetry,
+      sleptIncarnation,
+      coordinatorHandle: params.from,
+      devMode: params.devMode,
+      requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
+      agent: agent ?? null,
+      mode,
+      timeoutMs,
+      readinessDeadline,
+      effects,
+      warning,
+      onStage
+    })
     result = await handOverWhenReady({
       runtime,
       structuredSession,
