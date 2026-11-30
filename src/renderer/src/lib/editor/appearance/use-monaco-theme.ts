@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { useCodeEditorThemeStore } from '@/store/appearance/code-editor-theme'
 
 const definedThemes = new Set<string>()
@@ -28,6 +29,7 @@ export function useMonacoTheme(isDarkOverride?: boolean): string {
   const editorBase = useCodeEditorThemeStore((state) => state.override?.base)
   const isDark = editorBase ? editorBase === 'dark' : (isDarkOverride ?? documentDark)
   const pluginTheme = useCodeEditorThemeStore((state) => state.monaco)
+  const forcedColors = useForcedColorsPalette()
   const [defined, setDefined] = useState(() => definedThemes)
 
   useEffect(() => {
@@ -45,6 +47,10 @@ export function useMonacoTheme(isDarkOverride?: boolean): string {
     }
   }, [pluginTheme])
 
+  // Why: OS forced colors win over every theme; Monaco's high-contrast themes follow the OS canvas.
+  if (forcedColors) {
+    return forcedColors.dark ? 'hc-black' : 'hc-light'
+  }
   // Why the built-in until defined: Monaco silently ignores a theme name it doesn't know yet.
   return pluginTheme && defined.has(pluginTheme.name) ? pluginTheme.name : isDark ? 'vs-dark' : 'vs'
 }

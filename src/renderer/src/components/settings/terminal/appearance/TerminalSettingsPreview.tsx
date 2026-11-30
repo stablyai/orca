@@ -13,9 +13,10 @@ import {
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import {
   clampNumber,
+  resolveAppearanceMinimumContrastRatio,
   resolveEffectiveTerminalAppearance
 } from '@/lib/terminal/appearance/terminal-theme'
-import { resolveTerminalMinimumContrastRatio } from '../../../../../../shared/terminal-themes/terminal-contrast-correction'
+import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { resolveTerminalFontWeights } from '../../../../../../shared/terminal/appearance/terminal-fonts'
 import { resolveTerminalLigaturesEnabled } from '../../../../../../shared/terminal/appearance/terminal-ligatures'
 import { normalizeTerminalLineHeight } from '../../../../../../shared/terminal/appearance/terminal-line-height-settings'
@@ -75,6 +76,7 @@ export function TerminalSettingsPreview({
   const effectiveFontFamily = previewFontFamily || settings.terminalFontFamily
   const fontLoadKey = usePluginFontLoadKey(effectiveFontFamily)
   const terminalLineHeight = normalizeTerminalLineHeight(settings.terminalLineHeight)
+  const forcedColors = useForcedColorsPalette()
 
   // Seed from app theme once; preview toggles remain independent afterward.
   const [togglePreviewMode, setTogglePreviewMode] = useState<PreviewMode>(() =>
@@ -89,7 +91,11 @@ export function TerminalSettingsPreview({
   // Share live-pane appearance rules and list only relevant inputs so font/cursor edits avoid rederivation.
   const appearance = useMemo(
     () =>
-      resolveEffectiveTerminalAppearance({ ...settings, theme: effectiveMode }, systemPrefersDark),
+      resolveEffectiveTerminalAppearance(
+        { ...settings, theme: effectiveMode },
+        systemPrefersDark,
+        forcedColors
+      ),
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [
       effectiveMode,
@@ -101,7 +107,8 @@ export function TerminalSettingsPreview({
       settings.terminalDividerColorLight,
       settings.terminalColorOverrides,
       settings.terminalColorOverridesLight,
-      systemPrefersDark
+      systemPrefersDark,
+      forcedColors
     ]
   )
 
@@ -208,9 +215,9 @@ export function TerminalSettingsPreview({
     }
     terminal.options.theme = composedTheme
     // Share live-pane contrast gating so preview behavior cannot drift (#7934).
-    terminal.options.minimumContrastRatio = resolveTerminalMinimumContrastRatio(
+    terminal.options.minimumContrastRatio = resolveAppearanceMinimumContrastRatio(
+      appearance,
       composedTheme.background,
-      effectiveMode,
       settings.terminalMinimumContrastRatio
     )
     // xterm needs allowTransparency for alpha backgrounds, matching live panes.
@@ -224,8 +231,8 @@ export function TerminalSettingsPreview({
     terminal.reset()
     terminal.write(PREVIEW_BUFFER)
   }, [
+    appearance,
     composedTheme,
-    effectiveMode,
     settings.terminalBackgroundOpacity,
     settings.terminalMinimumContrastRatio
   ])
