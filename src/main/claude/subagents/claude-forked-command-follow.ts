@@ -191,6 +191,8 @@ export function watchClaudeFollowedFork(followed: ClaudeFollowedFork, wake: () =
       wake()
     })
     followed.watcher = watcher
+    // Lines written before the watcher existed fire no event: read once more now.
+    followed.woken = true
   } catch {
     followed.watcher = null
   }
