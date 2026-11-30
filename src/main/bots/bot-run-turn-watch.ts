@@ -67,8 +67,14 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
       (card) => card.messageId === clientMessageId && card.state === 'waiting'
     ) === true
   // The rows that place this send's turn, not the whole chat: the run re-reads at each change.
+  // It reads turns, prompts and prose, never tool output.
   const { items, submissions } = (
-    await (await host.journalReads(sessionId)).operationWindow({ operationIds: [clientMessageId] })
+    await (
+      await host.journalReads(sessionId)
+    ).operationWindow({
+      operationIds: [clientMessageId],
+      withoutToolOutput: true
+    })
   ).snapshot
   const placed = structuredAgentSessionSendTurn({ items, submissions }, send)
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }

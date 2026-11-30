@@ -251,7 +251,7 @@ export async function liveGroupOperation(
   }
   const { snapshot } = await (
     await host.journalReads(sessionId)
-  ).operationWindow({ itemIds: [turnItemId] })
+  ).operationWindow({ itemIds: [turnItemId], withoutToolOutput: true })
   const operationId = botGroupTurnOperation(snapshot, turnItemId)
   const owned = operationId
     ? groups.store

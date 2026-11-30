@@ -36,11 +36,12 @@ export function botChatJournal(
 }
 
 export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
+  // Tidy-up and group replies read messages and turns, never tool output.
   const window = async (sessionId: string, anchors: JournalOperationWindowAnchors) =>
     (
       await (
         await (await requireStructuredHost(runtime)).journalReads(sessionId)
-      ).operationWindow(anchors)
+      ).operationWindow({ ...anchors, withoutToolOutput: true })
     ).snapshot
   return {
     messagesSince: async (sessionId, since) =>
