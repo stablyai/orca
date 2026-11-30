@@ -2605,7 +2605,8 @@
       "chat": "Chat",
       "terminals_one": "{{count}} Terminal",
       "terminals_other": "{{count}} Terminals",
-      "upToDate": "Aktuell"
+      "upToDate": "Aktuell",
+      "updateComputerFirst": "Zuerst {{computer}} aktualisieren"
     },
     "updateNotice": {
       "toast": "Erfordert eine neuere Orca-Version auf {{host}}",

@@ -2595,7 +2595,8 @@
       "sshTerminal": "SSH 終端機",
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
-      "upToDate": "已是最新"
+      "upToDate": "已是最新",
+      "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",
