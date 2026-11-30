@@ -37,6 +37,8 @@ export const CONNECTOR_CLOUD_FEATURES = [
   'triggers.ci_finished',
   // A rule's `exceptFrom` (except= on --on): never these people's events.
   'triggers.except',
+  // A Linear rule's `project` (project= on --on), and find's `of: 'project'`.
+  'triggers.project',
   // A file's bytes go straight between the CLI and the source: reply and attach stage an `upload`
   // and post its `files`; read's `stream` answers a link to the bytes. No Orca size cap.
   'files.direct',

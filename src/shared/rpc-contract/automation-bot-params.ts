@@ -79,7 +79,9 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
           .object({
             ...EventTriggerFields,
             source: z.literal('linear'),
-            event: z.enum(AUTOMATION_EVENT_KINDS.linear)
+            event: z.enum(AUTOMATION_EVENT_KINDS.linear),
+            // Linear projects by name, id or ref; absent listens in every project.
+            project: z.array(FilterText).optional()
           })
           .strict(),
         // Checked on this host only; the store checks sizes and minutes.

@@ -7,7 +7,7 @@ import { isRefOf } from '../../../../shared/connector-place-names'
 
 type Rule = Pick<
   AutomationConnectorEventTrigger,
-  'source' | 'in' | 'subject' | 'from' | 'exceptFrom' | 'fromOwner' | 'names'
+  'source' | 'in' | 'project' | 'subject' | 'from' | 'exceptFrom' | 'fromOwner' | 'names'
 >
 
 // Ids that read as themselves: "owner/name" repos, "ENG" teams, "ENG-42" or "owner/name#4" subjects.
@@ -77,6 +77,25 @@ export function placesPhrase(rule: Rule): string | null {
   return translate('automations.botEvents.in', 'in {{places}}', {
     places: listed(names, unnamed, unnamedPlaces(rule.source, unnamed))
   })
+}
+
+/** "in project Web App", or "in a Linear project" for a rule saved without names. */
+export function projectPhrase(rule: Rule): string | null {
+  if (!rule.project?.length) {
+    return null
+  }
+  const names = rule.project.flatMap((project) => rule.names?.[project] ?? [])
+  const unnamed = rule.project.length - names.length
+  const unnamedWords = translate(
+    'automations.botEvents.unnamed.linearProject',
+    '{{count}} Linear projects',
+    { count: unnamed, defaultValue_one: 'a Linear project' }
+  )
+  return names.length === 0
+    ? translate('automations.botEvents.in', 'in {{places}}', { places: unnamedWords })
+    : translate('automations.botEvents.project', 'in project {{projects}}', {
+        projects: listed(names, unnamed, unnamedWords)
+      })
 }
 
 /** "in a thread in #orca" for a Slack thread; "on ENG-42" or "on stablyai/orca#12" otherwise. */
