@@ -11,7 +11,10 @@ import {
   type PerfNoticeId
 } from '../../../../shared/perf-notices/perf-notice-settings'
 import { canShowPerfNotice } from './perf-notice-ledger'
-import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
+import {
+  DELETED_WORKSPACE_CODEX_LOGS_NOTICE_BYTES,
+  isDiskAlmostFull
+} from '../../../../shared/diagnostics/perf-notice-signals'
 import { HIDDEN_TAB_MIN } from './perf-notice-rules'
 import { memorySaverHours, showPerfNotice, type PerfNotice } from './perf-notice-toast'
 
@@ -26,12 +29,17 @@ function mayShow(id: PerfNoticeId, now: number): boolean {
   return !isPerfNoticeOff(useAppStore.getState().settings, id) && canShowPerfNotice(id, now)
 }
 
-/** The hidden-tabs notice offers Memory Saver, so it no longer applies once Memory Saver is on. */
+/** A notice that offers a setting no longer applies once that setting is on. */
 function stillApplies(notice: PerfNotice): boolean {
-  return (
-    notice.id !== 'hidden-browser-tabs' ||
-    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget === false
-  )
+  const settings = useAppStore.getState().settings
+  switch (notice.id) {
+    case 'hidden-browser-tabs':
+      return settings?.browserGuestWorktreeRetentionBudget === false
+    case 'deleted-workspace-codex-logs':
+      return settings?.deleteChatHistoryWithWorkspace !== true
+    case 'disk-almost-full':
+      return true
+  }
 }
 
 /** Why the loop must hold off; rechecked after every await before anything shows. */
@@ -53,16 +61,31 @@ async function nextNotice(
     }
   }
   if (
-    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget !== false ||
-    now - tracking.hiddenTabsCheckedAt < HIDDEN_TABS_RECHECK_MS ||
-    !mayShow('hidden-browser-tabs', now)
+    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget === false &&
+    now - tracking.hiddenTabsCheckedAt >= HIDDEN_TABS_RECHECK_MS &&
+    mayShow('hidden-browser-tabs', now)
   ) {
-    return null
+    tracking.hiddenTabsCheckedAt = now
+    const hours = memorySaverHours()
+    const count = await window.api.memory.countHiddenBrowserPages(hours * HOUR)
+    if (blocked()) {
+      return null
+    }
+    if (count >= HIDDEN_TAB_MIN) {
+      return { id: 'hidden-browser-tabs', count, hours }
+    }
   }
-  tracking.hiddenTabsCheckedAt = now
-  const hours = memorySaverHours()
-  const count = await window.api.memory.countHiddenBrowserPages(hours * HOUR)
-  return blocked() || count < HIDDEN_TAB_MIN ? null : { id: 'hidden-browser-tabs', count, hours }
+  // Why: main caches this reading for a day, so the five-minute loop doesn't rescan history.
+  if (
+    useAppStore.getState().settings?.deleteChatHistoryWithWorkspace !== true &&
+    mayShow('deleted-workspace-codex-logs', now)
+  ) {
+    const bytes = await window.api.memory.readDeletedWorkspaceCodexLogBytes()
+    if (!blocked() && bytes >= DELETED_WORKSPACE_CODEX_LOGS_NOTICE_BYTES) {
+      return { id: 'deleted-workspace-codex-logs', bytes }
+    }
+  }
+  return null
 }
 
 /** One read at a time, only while this window is focused and the user is present (shared presence
@@ -137,8 +160,8 @@ function startPerfNoticeLoop(): () => void {
   }
 }
 
-/** Disk and hidden-tab toasts for this machine. */
+/** Disk, hidden-tab and deleted-workspace chat log toasts for this machine. */
 export function usePerfNotices(): void {
-  // Why: a paired web client's disk and tabs live on the host, not on this machine.
+  // Why: a paired web client's disk, tabs and chat logs live on the host, not on this machine.
   useEffect(() => (isPairedWebClientWindow() ? undefined : startPerfNoticeLoop()), [])
 }

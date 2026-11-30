@@ -14,6 +14,7 @@ import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
 import {
+  groupChatsByGoneFolder,
   sweepGoneWorkspaceFolderGroups,
   type ChatHistorySweepResult
 } from './gone-workspace-folder-groups'
@@ -86,7 +87,7 @@ function isSweepableSession(session: SweptSession, now: number): boolean {
 
 /** Scope-only listing caps its paths, so a host with many workspace directories lists in batches. */
 async function listInScope(
-  deps: ChatHistorySweepDeps,
+  deps: Pick<ChatHistorySweepDeps, 'listSessions' | 'signal'>,
   scopePaths: string[]
 ): Promise<SweptSession[]> {
   // Only the fields the sweep reads: a batch's full rows (previews, titles) are let go right away.
@@ -160,6 +161,48 @@ export async function sweepDeletedWorkspaceChatHistory(
   }
 }
 
+async function listHostSessionsInScope(
+  scopePaths: string[],
+  signal?: AbortSignal
+): Promise<AiVaultSession[]> {
+  return (
+    await listAiVaultSessions(
+      // Unlimited: a capped list would leave older sessions of deleted workspaces behind.
+      { unlimited: true, scopePaths, scopeOnly: true },
+      { signal }
+    )
+  ).sessions
+}
+
+/**
+ * The Codex rollouts the sweep would consider, found the way it finds them but without its
+ * per-rollout transcript reads: an upper bound for what turning the setting on would free.
+ */
+export async function listCodexRolloutsOfDeletedWorkspaces(
+  store: RuntimeStore,
+  signal?: AbortSignal
+): Promise<string[]> {
+  const listed = await readListedFolders(store)
+  if (!listed.complete) {
+    return []
+  }
+  const parents = await readWorkspaceParents(store, listed)
+  if (parents.ids.size === 0) {
+    return []
+  }
+  const now = Date.now()
+  const sessions = await listInScope({ listSessions: listHostSessionsInScope, signal }, parents.scopePaths)
+  const groups = await groupChatsByGoneFolder(
+    { signal, listed, parentIds: parents.ids },
+    sessions.flatMap((session) =>
+      session.cwd && session.agent === 'codex' && isSweepableSession(session, now)
+        ? [{ path: session.cwd, chat: session.filePath }]
+        : []
+    )
+  )
+  return [...groups.values()].flatMap((group) => group.chats)
+}
+
 /** The sweep against this host's real session history: AI Vault's listing and its validated delete. */
 export function deleteChatHistoryOfDeletedWorkspaces(
   store: RuntimeStore,
@@ -171,14 +214,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
     store,
     now: Date.now(),
     signal,
-    listSessions: async (scopePaths, scanSignal) =>
-      (
-        await listAiVaultSessions(
-          // Unlimited: a capped list would leave older sessions of deleted workspaces behind.
-          { unlimited: true, scopePaths, scopeOnly: true },
-          { signal: scanSignal }
-        )
-      ).sessions,
+    listSessions: listHostSessionsInScope,
     deleteSessions: async (targets, shouldDelete, stillGone) => {
       const isCodex = (target: ChatHistoryTarget): boolean => target.agent === 'codex'
       const others = targets.filter((target) => !isCodex(target))

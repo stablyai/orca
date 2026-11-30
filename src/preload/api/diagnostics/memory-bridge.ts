@@ -10,6 +10,8 @@ export const memoryApi = {
     ipcRenderer.invoke('memory:getSnapshot', admission),
   readPerfNoticeSignals: (): Promise<PerfNoticeSignals> =>
     ipcRenderer.invoke('memory:readPerfNoticeSignals'),
+  readDeletedWorkspaceCodexLogBytes: (): Promise<number> =>
+    ipcRenderer.invoke('memory:readDeletedWorkspaceCodexLogBytes'),
   countHiddenBrowserPages: (hiddenForMs: number): Promise<number> =>
     ipcRenderer.invoke('memory:countHiddenBrowserPages', hiddenForMs),
   resourceWindowVisible: (): Promise<boolean> => ipcRenderer.invoke('memory:resourceWindowVisible'),

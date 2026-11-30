@@ -1,4 +1,4 @@
-import { Globe, HardDrive } from 'lucide-react'
+import { Globe, HardDrive, History } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   isPerfNoticeOff,
@@ -42,6 +42,19 @@ export function PerfNoticeToggles({
         )}
         checked={!isPerfNoticeOff(settings, 'hidden-browser-tabs')}
         onToggle={() => toggle('hidden-browser-tabs')}
+      />
+      <NotificationSettingToggle
+        icon={<History className="size-4" />}
+        label={t(
+          'settings.notifications.perfNotices.deletedWorkspaceCodexLogs.label',
+          'Chats from deleted workspaces'
+        )}
+        description={t(
+          'settings.notifications.perfNotices.deletedWorkspaceCodexLogs.description',
+          'Suggest deleting chats along with their workspace when Codex chats from deleted workspaces take up space.'
+        )}
+        checked={!isPerfNoticeOff(settings, 'deleted-workspace-codex-logs')}
+        onToggle={() => toggle('deleted-workspace-codex-logs')}
       />
     </>
   )

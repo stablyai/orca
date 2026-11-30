@@ -1,3 +1,7 @@
+import {
+  perfNoticeOutcomeSchema,
+  perfNoticeShownSchema
+} from './schemas/telemetry-perf-notice-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import {
   onboardingLanguagePickerOpenedSchema,
@@ -271,6 +275,9 @@ export const eventSchemas = {
   plugin_installed: pluginInstalledSchema,
 
   codex_history_move_status: codexHistoryMoveStatusSchema,
+
+  perf_notice_shown: perfNoticeShownSchema,
+  perf_notice_outcome: perfNoticeOutcomeSchema,
 
   ...browserExtensionsEventSchemas
 } as const

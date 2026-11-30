@@ -1,15 +1,18 @@
 import { toast } from 'sonner'
 import { ArrowRight, Lightbulb } from 'lucide-react'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { getEffectiveBrowserMemorySaverHours } from '../../../../shared/browser/guest-lifecycle/browser-memory-saver'
 import { withPerfNoticeOff } from '../../../../shared/perf-notices/perf-notice-settings'
+import { formatBytes } from '../../../../shared/text/format-bytes'
 import { recordPerfNoticeShown, snoozePerfNotice } from './perf-notice-ledger'
 
 export type PerfNotice =
   | { id: 'hidden-browser-tabs'; count: number; hours: number }
   | { id: 'disk-almost-full' }
+  | { id: 'deleted-workspace-codex-logs'; bytes: number }
 
 type Copy = {
   title: string
@@ -86,6 +89,24 @@ function copyFor(notice: PerfNotice): Copy {
           }
         }
       }
+    case 'deleted-workspace-codex-logs':
+      return {
+        title: translate(
+          'perfNotices.deletedWorkspaceCodexLogs.title',
+          'Free up space from deleted workspaces'
+        ),
+        // Why: turning it on deletes these chats for good, so the copy says so before the click.
+        description: translate(
+          'perfNotices.deletedWorkspaceCodexLogs.description',
+          "Codex chats from workspaces you've deleted take up {{size}}. Turn this on to delete chats along with their workspace, including these. Deleted chats can't be recovered.",
+          { size: formatBytes(notice.bytes) }
+        ),
+        action: {
+          label: translate('perfNotices.deletedWorkspaceCodexLogs.turnOn', 'Turn on'),
+          onClick: () =>
+            void useAppStore.getState().updateSettings({ deleteChatHistoryWithWorkspace: true })
+        }
+      }
   }
 }
 
@@ -96,6 +117,7 @@ function perfNoticeToastId(id: PerfNotice['id']): string {
 export function showPerfNotice(notice: PerfNotice, now: number): void {
   const id = notice.id
   recordPerfNoticeShown(id, now)
+  track('perf_notice_shown', { notice_id: id })
   const copy = copyFor(notice)
   toast(copy.title, {
     id: perfNoticeToastId(id),
@@ -104,15 +126,25 @@ export function showPerfNotice(notice: PerfNotice, now: number): void {
     icon: <Lightbulb className="size-4 text-muted-foreground" />,
     duration: Infinity,
     classNames: TRAILING_ACTIONS_CLASS_NAMES,
-    action: copy.action,
+    action: copy.action && {
+      ...copy.action,
+      onClick: () => {
+        track('perf_notice_outcome', { notice_id: id, outcome: 'accepted' })
+        copy.action?.onClick()
+      }
+    },
     cancel: {
       label: translate('perfNotices.dontShowAgain', "Don't show again"),
       onClick: () => {
+        track('perf_notice_outcome', { notice_id: id, outcome: 'dont_show_again' })
         const { settings, updateSettings } = useAppStore.getState()
         void updateSettings({ perfNoticesOff: withPerfNoticeOff(settings, id, true) })
       }
     },
     // Why: the close button is "not now": the notice stays quiet for its snooze window.
-    onDismiss: () => snoozePerfNotice(id, Date.now())
+    onDismiss: () => {
+      track('perf_notice_outcome', { notice_id: id, outcome: 'not_now' })
+      snoozePerfNotice(id, Date.now())
+    }
   })
 }

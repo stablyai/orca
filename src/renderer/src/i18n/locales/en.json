@@ -2098,7 +2098,13 @@
           "disk": "disk",
           "warning": "warning",
           "tabs": "tabs",
-          "memory": "memory"
+          "memory": "memory",
+          "codex": "codex",
+          "history": "history"
+        },
+        "deletedWorkspaceCodexLogs": {
+          "label": "Chats from deleted workspaces",
+          "description": "Suggest deleting chats along with their workspace when Codex chats from deleted workspaces take up space."
         }
       }
     },
@@ -31552,7 +31558,12 @@
       "description": "Find workspaces you no longer need in Settings > Workspace Cleanup.",
       "reviewOld": "Review old workspaces"
     },
-    "dontShowAgain": "Don't show again"
+    "dontShowAgain": "Don't show again",
+    "deletedWorkspaceCodexLogs": {
+      "title": "Free up space from deleted workspaces",
+      "description": "Codex chats from workspaces you've deleted take up {{size}}. Turn this on to delete chats along with their workspace, including these. Deleted chats can't be recovered.",
+      "turnOn": "Turn on"
+    }
   },
   "ui": {
     "monthCalendar": {

@@ -237,6 +237,20 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
   },
   {
     title: translate(
+      'settings.notifications.perfNotices.deletedWorkspaceCodexLogs.label',
+      'Chats from deleted workspaces'
+    ),
+    description: translate(
+      'settings.notifications.perfNotices.deletedWorkspaceCodexLogs.description',
+      'Suggest deleting chats along with their workspace when Codex chats from deleted workspaces take up space.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.codex', 'codex'),
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.history', 'history')
+    ]
+  },
+  {
+    title: translate(
       'auto.components.settings.notifications.search.55ecae5b7e',
       'Send test notification'
     ),

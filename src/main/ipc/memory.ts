@@ -4,6 +4,7 @@ import type { MemorySnapshot } from '../../shared/diagnostics/process-stats-type
 import type { Store } from '../persistence/loading-store/store'
 import { collectMemorySnapshot } from '../memory/collector'
 import { countHiddenBrowserPages, readPerfNoticeSignals } from '../perf-notices/perf-notice-signals'
+import { readDeletedWorkspaceCodexLogBytes } from '../perf-notices/deleted-workspace-codex-logs'
 
 import {
   assertResourceViewVisible,
@@ -20,6 +21,9 @@ export function registerMemoryHandlers(store: Store, ipc: IpcHandleRegistrar = i
     }
   )
   ipc.handle('memory:readPerfNoticeSignals', () => readPerfNoticeSignals(store))
+  ipc.handle('memory:readDeletedWorkspaceCodexLogBytes', () =>
+    readDeletedWorkspaceCodexLogBytes(store)
+  )
   ipc.handle('memory:countHiddenBrowserPages', (_event, hiddenForMs: unknown) =>
     countHiddenBrowserPages(typeof hiddenForMs === 'number' ? hiddenForMs : 0)
   )
