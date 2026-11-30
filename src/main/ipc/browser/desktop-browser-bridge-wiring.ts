@@ -246,7 +246,8 @@ export function installDesktopBrowserBridge(options: {
   )
   setDesktopBrowserBridgeControl({
     reconcile: () => manager?.reconcile(),
-    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId)
+    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId),
+    dispose: disposeDesktopBrowserBridge
   })
   manager.reconcile()
 }

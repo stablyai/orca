@@ -15,6 +15,7 @@ import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-in
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
+import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -44,6 +45,7 @@ export function useNativeChatTranscriptSlots({
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const workers = useNativeChatWorkers()
+  const botAnswers = useNativeChatBotAnswers()
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
     : nativeChatMarkdownImageSources
@@ -131,9 +133,11 @@ export function useNativeChatTranscriptSlots({
       liveReasoningId,
       forkOffer,
       workers,
-      leavingTurnKeys
+      leavingTurnKeys,
+      botAnswers
     }),
     [
+      botAnswers,
       leavingTurnKeys,
       workers,
       expandedTurnKeys,

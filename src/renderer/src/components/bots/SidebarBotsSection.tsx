@@ -21,7 +21,8 @@ import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
-import { useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 import { botErrorMessage } from './bot-presentation'
 
 import {
@@ -95,7 +96,20 @@ export function SidebarBotsSection({
     () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
     [bots, groups, folderWorkspaces]
   )
-  const entries = useBotSidebarArrangement(savedEntries)
+  // Compute home & worker statuses once and share across sorting and folded preview.
+  const savedHomes = useMemo(() => savedEntries.map((entry) => entry.home), [savedEntries])
+  const savedHomeWorkers = useBotHomeWorkers(savedHomes)
+  const homeWorkersByHostIdentity = useMemo(
+    () =>
+      new Map(
+        savedHomes.map((home, index) => [
+          getFolderWorkspaceHostIdentity(home),
+          savedHomeWorkers[index]!
+        ])
+      ),
+    [savedHomes, savedHomeWorkers]
+  )
+  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers)
   const { treeRows, botIdsByBucket, dragItemById, memberKeysByGroup, groupsByMember, hasFolders } =
     useBotSidebarFolderRows(entries, groups)
   const membersByGroup = useMemo(() => {
@@ -127,7 +141,7 @@ export function SidebarBotsSection({
     setNewMenuOpen(false)
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
-  const facts = useBotPreviewFacts(rows)
+  const facts = useBotPreviewFacts(rows, homeWorkersByHostIdentity)
   const preview = summarizeBotPreview(facts)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {

@@ -16,6 +16,7 @@ import {
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
+import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
@@ -28,7 +29,7 @@ export type BotSidebarRowProps = {
   /** The avatar shows exceptions and the row's end shows working; healthy states stay unmarked. */
   status: WorktreeStatus | null
   /** Its chat, worker or run stopped on a usage limit while the row is quiet: the corner's tooltip. */
-  stopTip?: string | null
+  stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
   isActive: boolean
   dimmed?: boolean
@@ -46,8 +47,8 @@ export type BotSidebarRowProps = {
   age: string | null
   /** The second line, under the name. */
   line: React.ReactNode
-  /** A column after both lines at the row's right edge, such as the fold toggle's strip. Given one,
-   *  it shows the row's working state; otherwise the row's end shows it. */
+  /** A column after both lines at the row's right edge, such as the fold toggle's strip. When omitted,
+   *  working state falls back to a trailing spinner (e.g. group rows whose line only shows the last post). */
   trailing?: React.ReactNode
   /** What the hover card shows, rendered only while it is open. */
   hoverDetails: (keyboardFocus: boolean) => React.ReactNode

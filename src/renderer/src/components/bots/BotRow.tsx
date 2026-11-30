@@ -1,12 +1,11 @@
-import React, { useEffect, useId } from 'react'
+import React, { useEffect } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHome, updateBot } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
-import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
@@ -21,7 +20,7 @@ import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
-import { usageLimitStopTip } from './BotUsageLimitMark'
+import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
 import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
@@ -60,6 +59,7 @@ export function BotRow({
   onMoveToFolder
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home)
   const { workspaceId, status, hostLabel, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
@@ -85,8 +85,9 @@ export function BotRow({
       name={bot.name}
       workspaceId={workspaceId}
       hostId={bot.hostId}
-      status={offline ? null : status}
-      stopTip={!offline && limit ? usageLimitStopTip(t, limit.stop) : null}
+      status={offline || status === 'working' ? null : status}
+      // The badge alone says it: its tip names the limit and when it resumes.
+      stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
       isUnread={isUnread}
       isActive={isActive}
       expanded={fold ? !fold.folded : undefined}
@@ -106,10 +107,9 @@ export function BotRow({
       age={age}
       line={
         // Time by the name, Up next count under it; both end where the fold strip starts.
-        line || limit || description || fold || upNextNew > 0 || hostPill || offline ? (
+        line || description || fold || upNextNew > 0 || hostPill || offline ? (
           <BotRowLineView
             line={line}
-            limit={offline ? null : limit}
             fallback={description}
             unread={isUnread}
             now={now}
@@ -130,15 +130,7 @@ export function BotRow({
           />
         ) : null
       }
-      trailing={
-        fold ? (
-          <BotRowFoldToggle
-            botName={bot.name}
-            fold={fold}
-            working={!offline && status === 'working'}
-          />
-        ) : null
-      }
+      trailing={fold ? <BotRowFoldToggle botName={bot.name} fold={fold} /> : null}
       hoverDetails={(keyboardFocus) => (
         <BotHoverDetails
           bot={bot}
@@ -189,20 +181,14 @@ function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
 
 function BotRowFoldToggle({
   botName,
-  fold,
-  working
+  fold
 }: {
   botName: string
   fold: BotRowFold
-  /** The bot itself is working: the row's working mark sits here, on the strip. */
-  working: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const statusId = useId()
   const { folded, counts } = fold
-  const live = folded ? botFoldLiveStatus(counts) : null
-  // One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest.
-  const mark = live === 'permission' ? live : working ? 'working' : live
+  const mark = folded ? botFoldLiveStatus(counts) : null
   const label = folded
     ? t('bots.chats.unfold', 'Unfold {{name}}', { name: botName })
     : t('bots.chats.fold', 'Fold {{name}}', { name: botName })
@@ -223,7 +209,6 @@ function BotRowFoldToggle({
         'can-hover:pointer-fine:@max-[15rem]/bot-row:min-w-6 can-hover:pointer-fine:@max-[15rem]/bot-row:px-1'
       )}
       aria-label={label}
-      aria-describedby={mark === 'working' ? statusId : undefined}
       aria-expanded={!folded}
       onClick={(event) => {
         event.stopPropagation()
@@ -231,13 +216,7 @@ function BotRowFoldToggle({
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      {/* Folded, only its most urgent live workspace's status: a bare count of every workspace it
-          ever made said nothing at a glance. Folded or not, the bot's own work shows here too. */}
-      {mark === 'working' ? (
-        <span id={statusId} className="sr-only">
-          {getWorktreeStatusLabel(mark)}
-        </span>
-      ) : null}
+      {/* Folded, only exception statuses (needs you / failed) show beside the chevron. */}
       {mark ? (
         <span className="flex items-center">
           <StatusIndicator status={mark} showTooltip={false} />
