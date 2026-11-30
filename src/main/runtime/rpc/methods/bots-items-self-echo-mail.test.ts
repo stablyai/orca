@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -17,7 +17,10 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import { openTestAgentSessionDatabase } from '../../agent-session/records/agent-session-record-store-test-harness'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
@@ -370,6 +373,14 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       noteId: `m${owed!.id}`,
       by: 'owner'
     })
+
+    await rig.restart()
+    const [replayed] = rig.items.owedMail(0).mails
+    expect(replayed?.id).toBe(owed!.id)
+    expect(await sendBotItemMail(rig.runtime, replayed!)).toBe(true)
+    expect(rig.mail.getMessageById(botItemMailId(owed!.id))).toEqual(sent)
+    expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD}`, type: 'status' }])
+    expect(await rig.readNotes(THREAD)).toHaveLength(1)
   })
 
   it('inserts orca:items mail and wakes immediately for a mixed batch with same-bot and owner changes', async () => {
@@ -469,6 +480,20 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     rig.items.comment(uid, 'Pruned merged branches from side chat.', SIBLING_ACTOR)
     const [owed] = rig.items.owedMail(0).mails
     expect(owed).toBeDefined()
+
+    const host = getStructuredAgentSessionHost()
+    const owningChat = rig.runtime.botItems.owningChat.bind(rig.runtime.botItems)
+    const lostHost = vi.spyOn(rig.runtime.botItems, 'owningChat').mockImplementationOnce((item) => {
+      setStructuredAgentSessionHost(null)
+      return owningChat(item)
+    })
+    try {
+      expect(await sendBotItemMail(rig.runtime, owed!)).toBe(false)
+      expect(rig.items.owedMail(0).mails.map(({ id }) => id)).toEqual([owed!.id])
+    } finally {
+      lostHost.mockRestore()
+      setStructuredAgentSessionHost(host)
+    }
 
     // If the recipient chat clears/rotates context mid-capture, leave it owed so the retry writes the note.
     rig.rotateContextOnce()

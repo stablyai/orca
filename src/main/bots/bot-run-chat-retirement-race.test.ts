@@ -7,11 +7,18 @@ import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixtur
 import {
   B,
   authorityProfile,
-  openAuthorityRuntime
+  openAuthorityRuntime,
+  savedIds
 } from '../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { sessionAwaitsMail } from '../runtime/orchestration/db/bot-requests/bot-request-sender-pending'
 import { runChatQueueAtRest } from './bot-run-chat-queued-hold'
+import { botItemMailId, sendBotItemMail } from '../runtime/rpc/methods/bots-items-mail'
+import {
+  captureStructuredSessionSurface,
+  retireCapturedStructuredSessionSurface
+} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { chatTabCommandsSettled } from '../runtime/terminal/layout/session-layout-apply.test-fixture'
 
 it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
   'keeps a chat open with %s',
@@ -109,6 +116,20 @@ it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
         await sweep
         expect(rig.store.isSessionInBackground(B)).toBe(true)
         expect(closer.nextSweepAt()).toBeUndefined()
+
+        vi.spyOn(rig.runtime, 'notifyMessageArrived').mockImplementation(() => {})
+        vi.spyOn(rig.runtime.botSessions, 'sendItemMail').mockImplementation(async (mail) => {
+          const transferred = await sendBotItemMail(rig.runtime, mail)
+          const id = botItemMailId(mail.id)
+          expect(db.getMessageById(id)?.to_handle).toBe(`orca_session_id:${B}`)
+          db.markAsRead([id], { kind: 'orca' })
+          return transferred
+        })
+        await rig.runtime.botItems.sendOwedMail()
+        await closer.sweep()
+        expect((await items.owedMail(0)).mails).toEqual([])
+        expect(closer.nextSweepAt()).toBe(at + 49 * 60 * 60 * 1000)
+        expect(rig.store.isSessionInBackground(B)).toBe(true)
         return
       }
       await Promise.race([
@@ -154,3 +175,33 @@ it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
     }
   }
 )
+
+it('keeps the raw and saved tab when automatic retirement cannot commit', async () => {
+  const rig = await openAuthorityRuntime(await authorityProfile([B], { visible: [B] }))
+  await rig.runtime.publishStructuredAgentSessionTab({
+    workspaceId: rig.workspace,
+    sessionId: B,
+    agent: 'claude',
+    activate: false
+  })
+  await chatTabCommandsSettled()
+  const captured = captureStructuredSessionSurface(rig.host, B, rig.runtime)
+  expect(captured?.presentation?.raw?.tabId).toEqual(expect.any(String))
+  expect(savedIds(rig)).toContain(B)
+
+  const error = new Error('visibility write refused')
+  vi.spyOn(rig.host.deps.journalDatabase, 'effects').mockRejectedValueOnce(error)
+  expect(
+    await retireCapturedStructuredSessionSurface(
+      rig.host,
+      B,
+      captured,
+      rig.runtime,
+      false,
+      () => true
+    )
+  ).toEqual({ committed: false, error })
+  expect(captureStructuredSessionSurface(rig.host, B, rig.runtime)).toEqual(captured)
+  expect(savedIds(rig)).toContain(B)
+  expect(rig.store.isSessionTabVisible(B)).toBe(true)
+})

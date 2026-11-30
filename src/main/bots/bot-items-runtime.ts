@@ -50,6 +50,7 @@ export type BotItemsHostDeps = {
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
+  mailSettled?: (sessionIds: readonly string[]) => void
 }
 
 function isHomeChat(
@@ -118,7 +119,7 @@ export class BotItemsHost {
     return this.stores.get(botItemsStoreFile(getProfileUserDataPath())) ?? null
   }
 
-  /** An open item, or a proof that nothing wrote after the items worker answered. */
+  /** Open or owed item work, or a proof that no write superseded the worker's answer. */
   async chatItemsAtRest(botId: string, chatId: string): Promise<(() => boolean) | null> {
     await this.existingStore()
     return readIdleChatItems(() => this.openedTracked(), botId, this.deps.chatRoot(chatId))
@@ -264,10 +265,12 @@ export class BotItemsHost {
         return
       }
       const sent: number[] = []
+      const chats = new Set<string>()
       for (const mail of mails) {
         try {
           if (await this.deps.sendMail(mail)) {
             sent.push(...mail.changes.map(({ event }) => event.id))
+            chats.add(mail.chatId)
           }
         } catch (error) {
           // Left owed: the next write or startup sends it under the same id.
@@ -276,6 +279,9 @@ export class BotItemsHost {
       }
       if (sent.length > 0) {
         await store.markMailSent(sent)
+        if (this.openedStore() === store) {
+          this.deps.mailSettled?.([...chats])
+        }
       }
       after = through
     }

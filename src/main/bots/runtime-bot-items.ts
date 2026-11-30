@@ -19,6 +19,7 @@ export function runtimeBotItems(runtime: {
   store: () => RuntimeStore | null
   notify: (scope: BotChangeScope) => void
   sendMail: BotItemsHostDeps['sendMail']
+  mailSettled: BotItemsHostDeps['mailSettled']
 }): BotItemsHost {
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
@@ -53,6 +54,7 @@ export function runtimeBotItems(runtime: {
         run.chatSessionId ? [run.chatSessionId] : []
       ),
     notify: runtime.notify,
-    sendMail: runtime.sendMail
+    sendMail: runtime.sendMail,
+    mailSettled: runtime.mailSettled
   })
 }

@@ -161,6 +161,23 @@ export class BotItemsReads extends BotItemsTables {
     )
   }
 
+  /** Closing an item can leave an event owed until the inbox or transcript takes custody. */
+  chatHasItemWork(botId: string, chatId: string): boolean {
+    return (
+      this.readOnly ||
+      this.db
+        .prepare(
+          `SELECT 1 FROM items
+           WHERE chat_id = ? AND owner_bot_id = ?
+             AND (status IN (SELECT value FROM json_each(?)) OR EXISTS (
+               SELECT 1 FROM item_events WHERE item_uid = items.uid AND mail = 'owed'
+             ))
+           LIMIT 1`
+        )
+        .get(chatId, botId, JSON.stringify(BOT_ITEM_OPEN_STATUSES)) !== undefined
+    )
+  }
+
   /** Every Needs you item's bot, last activity, snooze and newest event by anyone but the owner, so the
    *  bot list counts what needs the owner and says whether any of it is new to them. */
   needsYou(): {

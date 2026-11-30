@@ -1,4 +1,5 @@
 import type { AgentJournalOrcaCardItem } from '../../../../shared/agent-journal-orca-card-items'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
@@ -84,7 +85,8 @@ export function structuredAgentStartJournal(
   const appendAgentStart = async (
     destination: AgentStartDestination,
     entry: AgentJournalOrcaCardItem | OrcaStatusLine,
-    observedAt: number
+    observedAt: number,
+    options?: { requirePresent: true }
   ): Promise<boolean> => {
     const { sessionId } = destination
     let contextKept = true
@@ -134,7 +136,14 @@ export function structuredAgentStartJournal(
     if (!contextKept) {
       return false
     }
-    return (await deps().journalDatabase.sessionEpoch(sessionId)) === destination.epoch
+    if ((await deps().journalDatabase.sessionEpoch(sessionId)) !== destination.epoch) {
+      return false
+    }
+    if (options?.requirePresent) {
+      const existing = await journal.reads.itemDetail(agentJournalItemKey(identity))
+      return existing?.body.kind === body.kind && stillSameContext()
+    }
+    return true
   }
 
   return { captureAgentStartDestination, appendAgentStart }

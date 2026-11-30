@@ -5,7 +5,8 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 export async function appendOrcaChatCard(
   sessionId: string,
   body: AgentJournalOrcaCardItem,
-  what: string
+  what: string,
+  options?: { requireDestination: true }
 ): Promise<boolean> {
   const fail = (error: unknown): false => {
     console.warn(`[orca-chat-card] ${what} failed`, error)
@@ -16,13 +17,16 @@ export async function appendOrcaChatCard(
     // Null for a session this host doesn't run, so a chat on another host never gets the card.
     const destination = host?.captureAgentStartDestination(sessionId)
     if (!host || !destination) {
-      return true
+      return !options
     }
     const captured = await destination
     if (!captured) {
       return false
     }
-    return (await host.appendAgentStart(captured, body, Date.now())) !== false
+    const appended = options
+      ? await host.appendAgentStart(captured, body, Date.now(), { requirePresent: true })
+      : await host.appendAgentStart(captured, body, Date.now())
+    return options ? appended === true : appended !== false
   } catch (error) {
     return fail(error)
   }

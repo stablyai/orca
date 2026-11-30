@@ -15,6 +15,7 @@ export const BOT_ITEMS_OPS = [
   'workingDispatchItemUids',
   'list',
   'chatOwnsOpenItem',
+  'chatHasItemWork',
   'needsYou',
   'viewRows',
   'showRows',

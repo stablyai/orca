@@ -16,6 +16,7 @@ const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'usageLimitWaitUids',
   'list',
   'chatOwnsOpenItem',
+  'chatHasItemWork',
   'needsYou',
   'viewRows',
   'showRows',
@@ -41,7 +42,7 @@ export async function readIdleChatItems(
 ): Promise<(() => boolean) | null> {
   const store = current()
   const unchanged = store?.writesUnchanged()
-  if (await store?.remote.chatOwnsOpenItem(botId, chatId)) {
+  if (await store?.remote.chatHasItemWork(botId, chatId)) {
     return null
   }
   return () => current() === store && (unchanged?.() ?? true)

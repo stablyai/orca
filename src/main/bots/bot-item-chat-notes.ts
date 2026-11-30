@@ -28,12 +28,16 @@ export function botItemNote(
   return entries.length > 0 ? { kind: 'bot-item-note', noteId, by, entries } : null
 }
 
-/** Draws a note in `sessionId`'s chat, when this host runs it. */
+/** Confirms a passive note has durable custody, or there was no note to write. */
 export async function appendBotItemNote(
   sessionId: string,
   note: AgentJournalBotItemNoteItem | null
 ): Promise<boolean> {
-  return note ? appendOrcaChatCard(sessionId, note, 'showing an item change in its chat') : true
+  return note
+    ? appendOrcaChatCard(sessionId, note, 'showing an item change in its chat', {
+        requireDestination: true
+      })
+    : true
 }
 
 /** The events one write made on one item: those up to `lastId` sharing its time and author. */

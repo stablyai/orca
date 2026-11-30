@@ -216,7 +216,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         this.botRunChatCloser?.itemsChanged(scope.botIds ?? [])
       }
     },
-    sendMail: (mail) => this.botSessions.sendItemMail(mail)
+    sendMail: (mail) => this.botSessions.sendItemMail(mail),
+    mailSettled: (sessionIds) => this.botRunChatCloser?.wake(sessionIds)
   })
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)

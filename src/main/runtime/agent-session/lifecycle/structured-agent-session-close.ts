@@ -242,6 +242,10 @@ export async function retireCapturedStructuredSessionSurface(
       sessionId,
       error
     })
+    // Automatic retirement needs a committed hide before touching the tab's presentation.
+    if (admit) {
+      return { committed: false, error }
+    }
   }
   if (!current(committed)) {
     return { committed: false }
