@@ -140,9 +140,7 @@ async function listUncachedRemoteNames(
           cwd: repoPath,
           timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
           ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
-          ...(localGitOptions.admissionTier
-            ? { admissionTier: localGitOptions.admissionTier }
-            : {})
+          ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
         })
     )
     return parseRemoteNames(stdout)
