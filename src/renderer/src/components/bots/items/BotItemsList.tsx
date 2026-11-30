@@ -16,6 +16,7 @@ import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
   botItemGroupNextStep,
+  botItemGroupPageStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   isBotItemUnseen,
   type BotItemGroupId,
@@ -304,7 +305,7 @@ function BotItemGroup({
   const showMore = async (): Promise<void> => {
     const next = botItemGroupNextStep({
       shown,
-      step: Math.max(BOT_ITEM_GROUP_ROWS, items.length),
+      step: botItemGroupPageStep(shown, items.length),
       loaded: items.length,
       total
     })
