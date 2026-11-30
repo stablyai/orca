@@ -18,6 +18,7 @@ export type ClaudeImportWorkerInput = {
   source?: AdoptedTranscriptSource
   precompactFlag?: string
   selectionEntry: string
+  executable: string
 }
 
 type WorkerReply =
@@ -32,14 +33,14 @@ export type PreparedClaudeImport = {
 }
 
 export async function prepareClaudeImport(
-  input: Omit<ClaudeImportWorkerInput, 'selectionEntry'>,
+  input: Omit<ClaudeImportWorkerInput, 'selectionEntry' | 'executable'>,
   signal?: AbortSignal,
   entries = claudeImportWorkerEntries()
 ): Promise<PreparedClaudeImport> {
   signal?.throwIfAborted()
   const worker = spawnHeavyWorker(entries.worker, {
     name: 'orca-claude-history-import',
-    workerData: { ...input, selectionEntry: entries.selection }
+    workerData: { ...input, selectionEntry: entries.selection, executable: process.execPath }
   })
   const exited = Promise.withResolvers<void>()
   let pending = Promise.withResolvers<WorkerReply>()

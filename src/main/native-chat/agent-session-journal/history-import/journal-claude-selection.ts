@@ -11,6 +11,7 @@ import type {
 
 export function selectClaudeSnapshot(
   entry: string,
+  executable: string,
   root: string,
   flag: string | undefined,
   request: ClaudeSelectionRequest,
@@ -20,6 +21,7 @@ export function selectClaudeSnapshot(
   return new Promise((resolveSelection, reject) => {
     const child = forkProcess({
       modulePath: resolve(entry),
+      execPath: executable,
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       execArgv: [],
       serialization: 'advanced',

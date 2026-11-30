@@ -45,6 +45,7 @@ async function prepare() {
     await snapshot.copy(observed.write, signal)
     const selected = await selectClaudeSnapshot(
       input.selectionEntry,
+      input.executable,
       snapshot.root,
       input.precompactFlag,
       { sessionId: input.sessionId, hostTools: observed.hostTools() },
