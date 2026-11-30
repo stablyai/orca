@@ -133,6 +133,8 @@ describe('journal worker send size bounds performance contract', () => {
       stored?.payload_json,
       stored?.output_blob
     )
+    expect(stored?.output_blob).toBeInstanceOf(Uint8Array)
+    expect(parsed.body.kind).toBe('tool-call')
     const output = parsed.body.kind === 'tool-call' ? parsed.body.output : undefined
     expect(Buffer.byteLength(output?.head ?? '')).toBeLessThanOrEqual(JOURNAL_TOOL_OUTPUT_CAP_BYTES)
     expect(output).toMatchObject({ byteLength: largeBytes, truncated: true })
