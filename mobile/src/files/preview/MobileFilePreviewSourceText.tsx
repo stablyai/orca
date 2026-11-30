@@ -70,19 +70,26 @@ export function MobileFilePreviewSourceText({
           )
         }
       : {}
+  const t = useMobileTranslation()
   const target = initialLine && initialLine <= lines.length ? initialLine : null
+  // A line past what loaded (a truncated file, or one that shrank since the link) opens at the end, saying so.
+  const pastEnd = initialLine !== undefined && initialLine > lines.length
+  const bottomPadding = insets.bottom + spacing.xl
 
   // One jump per file and target, once the list knows its height.
   const listRef = useRef<FlatList<PreviewLine>>(null)
   const revealedRef = useRef<string | null>(null)
-  const revealKey = target ? `${relativePath}:${target}` : null
+  const revealKey = initialLine ? `${relativePath}:${initialLine}` : null
   const reveal = (viewportHeight: number) => {
-    if (!target || viewportHeight === 0 || revealedRef.current === revealKey) {
+    if (!revealKey || viewportHeight === 0 || revealedRef.current === revealKey) {
       return
     }
     revealedRef.current = revealKey
+    const listEnd = LIST_TOP + lines.length * MOBILE_FILE_PREVIEW_LINE_HEIGHT + bottomPadding
     listRef.current?.scrollToOffset({
-      offset: scrollOffsetForPreviewLine(target, { topInset: LIST_TOP, viewportHeight }),
+      offset: target
+        ? scrollOffsetForPreviewLine(target, { topInset: LIST_TOP, viewportHeight })
+        : Math.max(0, listEnd - viewportHeight),
       animated: false
     })
   }
@@ -92,15 +99,27 @@ export function MobileFilePreviewSourceText({
       {truncated ? (
         <MobileFilePreviewTruncatedNote byteLength={byteLength ?? content.length} bar />
       ) : null}
+      {pastEnd ? (
+        <Text style={styles.truncatedBar}>
+          {truncated
+            ? t(
+                'files.filePreviewSourceText.lineNotLoaded',
+                "Line {{line}} isn't in the loaded part. Showing the end.",
+                { line: initialLine }
+              )
+            : t(
+                'files.filePreviewSourceText.linePastEnd',
+                'Line {{line}} is past the end of the file. Showing the end.',
+                { line: initialLine }
+              )}
+        </Text>
+      ) : null}
       <MobileDiffReviewCharWidthProbe onCharWidth={setCharWidth} />
       <FlatList<PreviewLine>
         ref={listRef}
         data={lines}
         style={styles.scroll}
-        contentContainerStyle={[
-          styles.codeListContent,
-          { paddingBottom: insets.bottom + spacing.xl }
-        ]}
+        contentContainerStyle={[styles.codeListContent, { paddingBottom: bottomPadding }]}
         keyExtractor={(line) => String(line.newLineNumber)}
         getItemLayout={(_data, index) => ({
           length: MOBILE_FILE_PREVIEW_LINE_HEIGHT,

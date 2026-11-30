@@ -265,6 +265,10 @@ function CompletionContent({ controller }: Props) {
           <SheetPrimaryButton
             label={t('components.diffReviewDrawers.sendNotes', 'Send Notes')}
             icon={Send}
+            accessibilityLabel={t(
+              'components.diffReviewDrawers.sendNotesLabel',
+              'Send notes to agent'
+            )}
             onPress={() => void controller.openSendSheet()}
           />
         </View>

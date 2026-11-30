@@ -94,7 +94,7 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
       () => showToast(copied),
       () => {
         triggerError()
-        showToast(t('files.filePreviewActions.copyFailed', "Couldn't copy"))
+        showToast(t('components.sourceCopyButton.couldNotCopy', "Couldn't copy"))
       }
     )
   }
@@ -151,16 +151,16 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
     },
     {
       id: 'copyPath',
-      label: t('files.filePreviewActions.copyPath', 'Copy path'),
+      label: t('session.sheets.copyPath', 'Copy path'),
       icon: Link,
       disabled: path.length === 0,
-      onPress: () => copy(path, t('files.filePreviewActions.pathCopied', 'Path copied'))
+      onPress: () => copy(path, t('session.useMarkdownActions.pathCopied', 'Path copied'))
     },
     ...(sharing && worktreeId
       ? [
           {
             id: 'share',
-            label: t('files.filePreviewActions.share', 'Share'),
+            label: t('files.fileExplorerRowActions.share', 'Share'),
             icon: Share,
             loading: sharing.sharing !== null,
             // The share sheet opens over the page; the menu goes first, as iOS can't stack them.
