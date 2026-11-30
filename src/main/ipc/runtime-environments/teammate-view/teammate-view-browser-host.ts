@@ -85,6 +85,15 @@ function viewLink(selector: string): RemoteRuntimeOneLink {
   }
 }
 
+/** The view as a paired host record, its connection carried by the view itself. */
+export function linkTeammateView(selector: string, name: string): KnownRuntimeEnvironment {
+  const environment = viewEnvironment(selector, name)
+  setRemoteRuntimeOneLink(selector, getPreferredPairedRuntimeConnection(environment), () =>
+    viewLink(selector)
+  )
+  return environment
+}
+
 /** Placement for a page on a view: client-hosted on this computer, as a teammate's device hosts its own. */
 export async function prepareTeammateViewBrowserPlacement(
   args: {
@@ -100,10 +109,7 @@ export async function prepareTeammateViewBrowserPlacement(
   if (!status.ok) {
     throw new Error(status.error.message)
   }
-  const environment = viewEnvironment(args.selector, status.result.machineName ?? 'Orca')
-  setRemoteRuntimeOneLink(environment.id, getPreferredPairedRuntimeConnection(environment), () =>
-    viewLink(environment.id)
-  )
+  const environment = linkTeammateView(args.selector, status.result.machineName ?? 'Orca')
   return prepareBrowserClientHostPlacement({
     selector: environment.id,
     expectedPairingRevision: args.expectedPairingRevision,

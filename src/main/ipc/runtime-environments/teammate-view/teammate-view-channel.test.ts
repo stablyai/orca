@@ -16,6 +16,10 @@ import {
 } from '../connectivity/runtime-environment-connectivity-handlers'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions/runtime-environment-subscription-handlers'
 import { setTeammateViewHost } from './teammate-view-channel'
+import { linkTeammateView } from './teammate-view-browser-host'
+import { PairedRuntimeBrowserHostLease } from '../../../browser/client-hosts/leases/paired-runtime-browser-host-lease'
+import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { subscribeRuntimeEnvironmentFromPreload } from '../../../../preload/runtime/runtime-environment-subscriptions'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
 import { ALL_RPC_METHODS } from '../../../runtime/rpc/methods/rpc-method-registry'
@@ -782,4 +786,51 @@ it('treats the owner’s view as the owner for dispatch starters, items actor/se
   ).resolves.toEqual({ revoked: true })
   expect(provisioned).toEqual(['mate-desk'])
   expect(revoked).toEqual(['mate-desk:phone-1'])
+})
+
+it('hosts a page the owner opens while viewing on this computer, over the view, shown to the teammate as open on his computer', async () => {
+  servePagesHeadless()
+  const r = await rig()
+  const mate = await r.subscribe('mate-desk')
+  const view = openView(r)
+  // This computer's browser host attaches as a device's does, its one link the view itself.
+  const environment = linkTeammateView(view.selector, r.runtime.readMachineName())
+  const commands: string[] = []
+  const lease = new PairedRuntimeBrowserHostLease({
+    connection: getPreferredPairedRuntimeConnection(environment),
+    authorityRuntimeId: r.runtime.getRuntimeId(),
+    browserHostClientId: 'owner-view-host',
+    hostCapabilities: ['webview', BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY],
+    pageCommandProtocolVersion: 1,
+    pageInventoryProtocolVersion: 1,
+    pageReconciliationProtocolVersion: 1,
+    leaseReconnectProtocolVersion: 1,
+    getPageInventory: () => [],
+    onPageCommand: (event) => {
+      commands.push(event.command.type)
+      return { status: 'completed' }
+    }
+  })
+  try {
+    await lease.start()
+    const answer = Response.parse(
+      await view.call('browser.tabCreate', {
+        worktree: view.worktree,
+        url: 'about:blank',
+        placement: { kind: 'client', browserHostClientId: 'owner-view-host' }
+      })
+    )
+    expect(answer, JSON.stringify(answer)).toMatchObject({ ok: true })
+    const page = z.object({ browserPageId: z.string() }).parse(answer.result).browserPageId
+    expect(commands).toContain('createPage')
+    await chatTabCommandsSettled()
+    await vi.waitFor(() =>
+      expect(Frame.parse(mate.at(-1)).tabs.some((tab) => tab.browserPageId === page)).toBe(true)
+    )
+    expect(r.runtime['clientHostedBrowserRows'].row(page)?.hostDeviceName).toBe(
+      r.runtime.readMachineName()
+    )
+  } finally {
+    await lease.close()
+  }
 })
