@@ -41,10 +41,8 @@ export type RuntimeTerminalSummary = {
   verdict?: PtyLivenessVerdict['status']
   /** Only when the caller asked for it; absent on older hosts. */
   attention?: RuntimeTerminalAttention
-  /** The PTY's current grid; absent when the host has no size for it or predates the field. */
-  cols?: number
-  rows?: number
-}
+  /** Plus cols and rows: the last grid Orca recorded for the PTY, possibly an unconfirmed resize; absent when unknown or on older hosts. */
+} & Partial<{ cols: number; rows: number }>
 
 /** Use of a PTY that its host's own window can't see: a remote client showing it, or input from anywhere. */
 export type RuntimeTerminalAttention = {

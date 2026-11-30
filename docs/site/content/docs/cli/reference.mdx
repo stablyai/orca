@@ -255,7 +255,7 @@ close returns a failing `unverifiable` result rather than claiming the processes
 
 `terminal list` reports each terminal's `executionHostId` when Orca can verify it, plus a result-level `hostScope` with covered and omitted host IDs. Treat a missing host identity or scope as **unverifiable**, not local. A missing terminal is evidence that it exited only when its execution host is listed in `hostScope.hostIds`.
 
-`terminal list --json` and `terminal show --json` include each terminal's current PTY size as `cols` and `rows` when the host knows it. Use it instead of querying the TTY, which nested or sandboxed commands may not see.
+`terminal list --json` and `terminal show --json` include `cols` and `rows`: the last grid Orca recorded for each terminal's PTY (it may be a requested resize the PTY has not confirmed), when the host knows it. Use it instead of querying the TTY, which nested or sandboxed commands may not see.
 
 By default, `terminal read` returns the accumulated output stream with terminal escapes stripped. Programs that redraw lines can therefore appear as stacked fragments. Use `--screen` when you need the currently rendered frame; the response's `source` identifies `stream`, `screen`, or `screen-unavailable`. Screen reads have no history to page, so `--screen` and `--cursor` are mutually exclusive.
 
