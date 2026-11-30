@@ -44,6 +44,7 @@ import {
   type HostSectionRow
 } from '../hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
+import { getSectionGroupBy, getSectionPinnedDisplayPolicy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
@@ -213,7 +214,7 @@ export function planSidebarFeedRows(
     hiddenProjects
   })
   const plan = planSidebarRows({
-    groupBy,
+    groupBy: getSectionGroupBy(groupBy),
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
     repoMap,
@@ -237,7 +238,7 @@ export function planSidebarFeedRows(
     folderWorkspaces: visibleFolderWorkspaces,
     hostLabelById: new Map(hostOptions.map((host) => [host.id, host.label])),
     defaultHostId,
-    pinnedDisplayPolicy: view.pinnedDisplayPolicy,
+    pinnedDisplayPolicy: getSectionPinnedDisplayPolicy(view.pinnedDisplayPolicy, groupBy),
     filterRepoIds: view.filters.filterRepoIds,
     hiddenProjects
   })
@@ -254,7 +255,9 @@ export function planSidebarFeedRows(
       normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
     ),
     hostScoped:
-      view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null
+      groupBy === 'host' ||
+      view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
+      view.visibleWorkspaceHostIds !== null
   }
 }
 
@@ -278,7 +281,7 @@ export function renderSidebarFeedRows(
     localHostLabel: view.localHostLabel,
     collapsedHostKeys: collapsed,
     forceCollapseHosts,
-    preferProjectGrouping: true
+    groupByHost: view.groupBy === 'host'
   })
   const sectionRows = planned.hostScoped
     ? scopeHostSectionCollapse({ rows: sectioned, collapsedGroups: collapsed })

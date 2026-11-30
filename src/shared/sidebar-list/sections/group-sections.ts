@@ -27,13 +27,13 @@ import type {
   GroupHeaderRow,
   RepoOfWorktree,
   Row,
-  WorktreeGroupBy
+  SectionGroupBy
 } from '../row-types'
 
 /** Everything section emission reads that stays fixed for one planSidebarRows call. */
 export type SectionAppendContext = {
   result: Row[]
-  groupBy: WorktreeGroupBy
+  groupBy: SectionGroupBy
   collapsedGroups: Set<string>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   repoMap: Map<string, Repo>

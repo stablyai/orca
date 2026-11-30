@@ -12,6 +12,7 @@ import {
 import { isExistingPersistedProfile } from '../../../../shared/sidebar-list/sections/project-order-manual-default-notice'
 import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspace/status/workspace-statuses'
+import { normalizeVisibleExecutionHostIds } from '../../../../shared/execution-host/execution-host'
 import {
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
@@ -41,6 +42,14 @@ export function normalizeLoadedUiState(
     parsed.worktreeMeta ?? {}
   )
   if (parsed.ui?._explorerDisplayRootMigrated !== true) {
+    markNeedsSave()
+  }
+  // A 2+ host filter used to draw host sections; Group by Host keeps them once, and groupBy stays for rollback.
+  const groupByHostMigrated = parsed.ui?._groupByHostFromHostFilterMigrated === true
+  const groupByHostFromHostFilter =
+    !groupByHostMigrated &&
+    (normalizeVisibleExecutionHostIds(parsed.ui?.visibleWorkspaceHostIds)?.length ?? 0) >= 2
+  if (!groupByHostMigrated) {
     markNeedsSave()
   }
   const rawSort = parsed.ui?.sortBy
@@ -242,6 +251,8 @@ export function normalizeLoadedUiState(
     _workspaceStatusesDefaultWorkflowMigrated: true,
     _workspaceStatusesDefaultVisualsMigrated: true,
     _sortBySmartMigrated: true,
+    ...(groupByHostFromHostFilter ? { groupByHost: true } : {}),
+    _groupByHostFromHostFilterMigrated: true,
     ...(migratedCardProps !== undefined ? { worktreeCardProperties: migratedCardProps } : {}),
     // Keep the old marker for rollback builds; the new marker gates migration.
     _inlineAgentsDefaultedForExperiment: true,

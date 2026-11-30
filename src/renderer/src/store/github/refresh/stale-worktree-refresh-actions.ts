@@ -9,6 +9,7 @@ import { CACHE_TTL } from '../cache/cache-policy'
 import { settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
 import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import { resolveWorkspaceGroupBy } from '../../../../../shared/workspace-view/workspace-view-options'
 
 export const createStaleWorktreeRefreshActions = (
   get: Parameters<StateCreator<AppState>>[1]
@@ -36,7 +37,7 @@ export const createStaleWorktreeRefreshActions = (
     const branch = worktree.branch.replace(/^refs\/heads\//, '')
     const cardProps = state.worktreeCardProperties ?? []
     const shouldRefreshPR =
-      state.groupBy === 'pr-status' ||
+      resolveWorkspaceGroupBy(state) === 'pr-status' ||
       (selectDrawsNewWorktreeCards(state)
         ? cardProps.includes('status')
         : cardProps.includes('pr') || cardProps.some((property: string) => property === 'ci')) ||

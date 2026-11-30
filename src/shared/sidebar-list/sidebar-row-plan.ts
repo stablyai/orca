@@ -44,7 +44,7 @@ import type {
   RepoOfWorktree,
   Row,
   SidebarPRGroupReader,
-  WorktreeGroupBy
+  SectionGroupBy
 } from './row-types'
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
@@ -53,7 +53,7 @@ import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
 export type SidebarRowPlanInputs = {
-  groupBy: WorktreeGroupBy
+  groupBy: SectionGroupBy
   sortBy: WorkspaceSortBy
   /** Visible worktrees in the frozen sort order. */
   worktrees: Worktree[]

@@ -117,6 +117,7 @@ export function updatePersistedUI(
     groupBy: durableUpdates.groupBy
       ? normalizeGroupBy(durableUpdates.groupBy)
       : normalizeGroupBy(operations.state.ui?.groupBy),
+    groupByHost: (sanitizedUpdates.groupByHost ?? operations.state.ui?.groupByHost) === true,
     sortBy: durableUpdates.sortBy
       ? normalizeSortBy(durableUpdates.sortBy)
       : normalizeSortBy(operations.state.ui?.sortBy),

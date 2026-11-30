@@ -19,7 +19,11 @@ import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hi
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
+import {
+  getSectionGroupBy,
+  getSectionPinnedDisplayPolicy,
+  type Row
+} from '../../../../../../shared/sidebar-list/row-types'
 import type { SectionRowsArgs } from './sidebar-list-model'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import { useEmptyProjectPlaceholderRepoIds } from './use-empty-project-placeholders'
@@ -143,8 +147,10 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   )
   const hostLabelById = selectHostLabels(hostOptions)
 
+  const groupByHost = args.groupBy === 'host'
   const hostScopedGroups =
-    args.workspaceHostScope !== 'all' || args.visibleWorkspaceHostIds !== null
+    groupByHost || args.workspaceHostScope !== 'all' || args.visibleWorkspaceHostIds !== null
+  const pinnedDisplayPolicy = getSectionPinnedDisplayPolicy(args.pinnedDisplayPolicy, args.groupBy)
   // Same-id registrations on two hosts: each row and project header needs its own host's.
   const repoOfWorktree = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   // PR cache and workspace statuses only affect grouping in their respective modes.
@@ -154,7 +160,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const rowPlan = useMemo(
     () =>
       planSidebarRows({
-        groupBy: args.groupBy,
+        groupBy: getSectionGroupBy(args.groupBy),
         sortBy: args.sortBy,
         worktrees,
         repoMap,
@@ -176,7 +182,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         folderWorkspaces: args.visibleFolderWorkspacesForRows,
         hostLabelById,
         defaultHostId,
-        pinnedDisplayPolicy: args.pinnedDisplayPolicy,
+        pinnedDisplayPolicy,
         filterRepoIds: args.filterRepoIds,
         hiddenProjects: indexHiddenProjects(repos, defaultHostId)
       }),
@@ -203,7 +209,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.newExternalWorktreesInboxByRepo,
       pendingCreations,
       hostLabelById,
-      args.pinnedDisplayPolicy,
+      pinnedDisplayPolicy,
       args.filterRepoIds
     ]
   )
@@ -212,8 +218,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     hostScopedGroups,
     collapsedGroups: args.effectiveCollapsedGroups,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId ?? null,
-    groupBy: args.groupBy,
-    pinnedDisplayPolicy: args.pinnedDisplayPolicy,
+    groupBy: getSectionGroupBy(args.groupBy),
+    pinnedDisplayPolicy,
     worktrees,
     visibleWorktrees: worktrees,
     filterRepoIds: args.filterRepoIds,
@@ -264,8 +270,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       localHostLabel: getLocalExecutionHostLabel(),
       collapsedHostKeys: effectiveCollapsedGroups,
       forceCollapseHosts: hostDragActive,
-      // Why: projects/workspaces are the primary sidebar object; host sections are only an explicit host-filter view.
-      preferProjectGrouping: true
+      groupByHost
     })
     return hostScopedGroups
       ? scopeHostSectionCollapse({
@@ -278,6 +283,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     args.workspaceHostScope,
     defaultHostId,
     effectiveCollapsedGroups,
+    groupByHost,
     hostDragActive,
     hostScopedGroups,
     orderedHostOptions,

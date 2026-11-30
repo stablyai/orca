@@ -7,7 +7,21 @@ import type { DetectedWorktree, WorkspaceStatus, Worktree } from '../worktree/ty
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 
-export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status'
+export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'host'
+/** How rows group before host sections wrap them; Host plans its rows flat. */
+export type SectionGroupBy = Exclude<WorktreeGroupBy, 'host'>
+
+export function getSectionGroupBy(groupBy: WorktreeGroupBy): SectionGroupBy {
+  return groupBy === 'host' ? 'none' : groupBy
+}
+
+/** Host sections list each workspace once, so a pin leads its host instead of repeating. */
+export function getSectionPinnedDisplayPolicy(
+  policy: PinnedWorktreeDisplayPolicy,
+  groupBy: WorktreeGroupBy
+): PinnedWorktreeDisplayPolicy {
+  return groupBy === 'host' ? 'single-location' : policy
+}
 /** A row's own registration of its repo; the same repo id can be registered on several hosts. */
 export type RepoOfWorktree = (worktree: Worktree) => Repo | undefined
 export type PinnedWorktreeDisplayPolicy = 'single-location' | 'duplicate-in-groups'

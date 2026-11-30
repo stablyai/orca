@@ -8,7 +8,6 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   getLocalExecutionHostLabel,
   getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -19,6 +18,8 @@ import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-r
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import {
   getPinnedWorktreeDisplayPolicy,
+  getSectionGroupBy,
+  getSectionPinnedDisplayPolicy,
   type ImportedWorktreesCardCandidate,
   type NewExternalWorktreesInboxCandidate,
   type PendingCreationRef
@@ -39,11 +40,20 @@ import {
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { resolveWorkspaceGroupBy } from '../../../../../../shared/workspace-view/workspace-view-options'
+import { deferHostSectionCollapse } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 
 const EMPTY_REPO_ID_SET: ReadonlySet<string> = Object.freeze(new Set<string>())
 const EMPTY_IMPORTED_BY_REPO: ReadonlyMap<string, ImportedWorktreesCardCandidate> = new Map()
 const EMPTY_INBOX_BY_REPO: ReadonlyMap<string, NewExternalWorktreesInboxCandidate> = new Map()
 const EMPTY_PENDING_CREATIONS: readonly PendingCreationRef[] = []
+
+function getSidebarPinnedDisplayPolicy(state: AppState) {
+  return getSectionPinnedDisplayPolicy(
+    getPinnedWorktreeDisplayPolicy(state.settings),
+    resolveWorkspaceGroupBy(state)
+  )
+}
 
 /** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
 export function computeRenderedSidebarWorktrees(
@@ -53,7 +63,7 @@ export function computeRenderedSidebarWorktrees(
 ): Worktree[] {
   return getRenderedWorktreesInSidebarOrder(
     computeRenderedSidebarRows(state, statuses, visibleWorktrees),
-    getPinnedWorktreeDisplayPolicy(state.settings)
+    getSidebarPinnedDisplayPolicy(state)
   )
 }
 
@@ -63,7 +73,9 @@ export function computeRenderedSidebarRows(
   visibleWorktrees: readonly Worktree[]
 ): HostSectionRow[] {
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
-  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(state.settings)
+  const groupBy = resolveWorkspaceGroupBy(state)
+  const groupByHost = groupBy === 'host'
+  const pinnedDisplayPolicy = getSidebarPinnedDisplayPolicy(state)
   const projection = getProjectHostSetupProjectionFromState(state)
   const visibleHostIdSet = getVisibleSidebarHostIdSet(
     state.visibleWorkspaceHostIds,
@@ -72,13 +84,13 @@ export function computeRenderedSidebarRows(
   const projectGroups = state.projectGroups ?? []
   const { prCache } = selectWorktreeListReviewCacheInputs(
     state,
-    state.groupBy,
+    groupBy,
     state.worktreeCardProperties
   )
 
   const repoMap = getIndexedRepoMap(state.repos)
   const rows = planSidebarRows({
-    groupBy: state.groupBy,
+    groupBy: getSectionGroupBy(groupBy),
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
     repoMap,
@@ -112,12 +124,13 @@ export function computeRenderedSidebarRows(
     pinnedDisplayPolicy,
     filterRepoIds: state.filterRepoIds,
     hiddenProjects: indexHiddenProjects(state.repos, defaultHostId)
-  }).render(state.collapsedGroups)
+  }).render(
+    // Host sections drop the flat plan's lane headers, so their collapse must not hide rows.
+    groupByHost ? deferHostSectionCollapse(state.collapsedGroups) : state.collapsedGroups
+  )
 
-  // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const needsHostSections =
-    state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || state.visibleWorkspaceHostIds != null
-  return needsHostSections
+  // Only Group by Host reorders rows; build the host registry for it alone.
+  return groupByHost
     ? addHostSectionRows({
         rows,
         hostOptions: orderHostSectionOptions(
@@ -138,7 +151,7 @@ export function computeRenderedSidebarRows(
         localHostLabel: getLocalExecutionHostLabel(),
         collapsedHostKeys: state.collapsedGroups,
         forceCollapseHosts: false,
-        preferProjectGrouping: true
+        groupByHost
       })
     : rows
 }

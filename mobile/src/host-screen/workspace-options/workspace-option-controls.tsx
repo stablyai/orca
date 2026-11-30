@@ -305,7 +305,15 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
       const t = useMobileTranslation()
       return (
         <MobileSegmentedControl
-          segments={groupByChoices(t).map(({ id, label }) => ({ value: id, label }))}
+          segments={groupByChoices(t)
+            // An older desktop's strict ui.set refuses the Host flag.
+            .filter(
+              ({ id }) =>
+                id !== 'host' ||
+                controller.state.view.groupByHostSupported === true ||
+                controller.state.view.groupBy === 'host'
+            )
+            .map(({ id, label }) => ({ value: id, label }))}
           selected={controller.state.view.groupBy}
           onSelect={controller.settings.handleGroupChange}
           fill
