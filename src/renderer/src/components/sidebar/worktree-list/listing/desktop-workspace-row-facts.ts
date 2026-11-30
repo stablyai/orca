@@ -19,12 +19,15 @@ import {
   hiddenProjectRowFacts,
   type HiddenProjects
 } from '../../../../../../shared/project/catalog/hidden-projects'
+import { isWorktreeHidden } from '../../../../../../shared/worktree/visibility/hidden-worktrees'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
 
 export type DesktopWorkspaceRowFactInputs = {
   repoMap: ReadonlyMap<string, Repo>
   /** indexHiddenProjects over every repo row; repoMap keeps one row per id. */
   hiddenProjects: HiddenProjects
+  /** Lists workspaces the user hid one by one, for readers that want what notifies, not what shows. */
+  listHiddenWorktrees?: boolean
   defaultHostId: ExecutionHostId
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   tabsByWorktree: Record<string, Pick<TerminalTab, 'id'>[]> | null
@@ -46,6 +49,7 @@ export function buildDesktopWorkspaceRowFactReader(
   return {
     isArchived: (worktree) => worktree.isArchived || isWorktreeRetiredByRemoval(worktree),
     ...hiddenProjectRowFacts(inputs.hiddenProjects),
+    isHiddenWorktree: inputs.listHiddenWorktrees ? () => false : isWorktreeHidden,
     isFolderWorkspace: (worktree) => parseWorkspaceKey(worktree.id)?.type === 'folder',
     repoId: (worktree) => worktree.repoId,
     hostId,

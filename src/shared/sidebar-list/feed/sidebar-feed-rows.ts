@@ -17,6 +17,7 @@ import {
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { hiddenProjectRowFacts, indexHiddenProjects } from '../../project/catalog/hidden-projects'
+import { isWorktreeHidden } from '../../worktree/visibility/hidden-worktrees'
 import { collectActiveRowKeys } from '../selection/active-workspace'
 import {
   buildFeedHostOptions,
@@ -126,7 +127,7 @@ export function planSidebarFeedRows(
     if (!worktreeMap.has(worktree.id)) {
       worktreeMap.set(worktree.id, worktree)
     }
-    if (!worktree.isArchived) {
+    if (!worktree.isArchived && !isWorktreeHidden(worktree)) {
       ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
     }
     const repoWorktrees = worktreesByRepo[worktree.repoId]
@@ -152,6 +153,7 @@ export function planSidebarFeedRows(
     facts: {
       isArchived: (worktree) => worktree.isArchived,
       ...hiddenProjectRowFacts(hiddenProjects),
+      isHiddenWorktree: isWorktreeHidden,
       isFolderWorkspace: () => false,
       repoId: (worktree) => worktree.repoId,
       hostId: (worktree) => feedWorktreeHostId(index, worktree, defaultHostId),

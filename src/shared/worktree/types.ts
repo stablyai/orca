@@ -131,6 +131,8 @@ export type Worktree = {
   linkedItems?: WorkspaceAttachment[]
   linkedTaskSourceContext?: TaskSourceContext | null
   isArchived: boolean
+  /** When the user hid it from the sidebar (WorktreeMeta.hiddenAt); read it through isWorktreeHidden. */
+  hiddenAt?: number | null
   isUnread: boolean
   isPinned: boolean
   sortOrder: number
