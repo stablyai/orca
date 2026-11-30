@@ -11,7 +11,7 @@ import {
   scheduleWorktreeHistoryTreeDeletion
 } from './terminal-history-deletion'
 import { readHistoryMetaAsync } from './terminal-history'
-import { resolveFishHistoryDir, sweepOrphanedFishHistoryFiles } from './fish-history-session'
+import { resolveFishHistoryDir, sweepOrphanedFishHistoryFilesAsync } from './fish-history-session'
 import { hashWorktreeId } from './terminal-history-id'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
@@ -204,7 +204,7 @@ async function executeHistoryGc(
     for (const dir of liveFishHistoryDirs) {
       fishDirs.add(dir)
     }
-    const fishOrphans = sweepOrphanedFishHistoryFiles(
+    const fishOrphans = await sweepOrphanedFishHistoryFilesAsync(
       new Set([...liveWorktreeIds].map(hashWorktreeId)),
       fishDirs,
       GC_MIN_AGE_MS

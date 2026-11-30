@@ -1,7 +1,6 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { readNodeFileSyncWithinLimit } from '../../../file-content/node-bounded-file-reader'
-import { writeSecureJsonFile } from '../../../secure-storage/secure-file'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { readNodeFileWithinLimit } from '../../../file-content/node-bounded-file-reader'
 import type { PairedE2EEV2LatchStore } from '../paired-e2ee-framing-policy'
 
 export type NodeE2EEV2HostLatchStore = PairedE2EEV2LatchStore & {
@@ -40,58 +39,82 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
  * app and the CLI through the profile directory; a null path keeps the latch in memory only.
  */
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
-  let latched: Set<string> | null = null
-  const load = (): Set<string> => {
-    const current = latched ?? new Set<string>()
-    for (const key of readLatchedHosts(filePath)) {
-      current.add(key)
+  let latched = new Set<string>()
+  let persistQueue: Promise<void> = Promise.resolve()
+
+  const hydrateFromDisk = async (): Promise<Set<string>> => {
+    for (const key of await readLatchedHostsAsync(filePath)) {
+      latched.add(key)
     }
-    latched = current
-    return current
+    return latched
   }
+
+  const enqueuePersist = (): void => {
+    if (!filePath) {
+      return
+    }
+    const snapshot = [...latched].slice(-MAX_LATCHED_HOSTS)
+    persistQueue = persistQueue
+      .catch(() => {})
+      .then(async () => {
+        await writeLatchedHostsAsync(filePath, snapshot)
+      })
+      .catch((error) => {
+        // The in-memory latch still applies for this process.
+        console.warn('[remote-runtime] Could not save the E2EE v2 host list:', error)
+      })
+  }
+
+  if (filePath) {
+    void hydrateFromDisk()
+  }
+
   return {
     // Why re-read: the other process (desktop or CLI) may have latched the host since.
     hydrate: async () => {
-      load()
+      await hydrateFromDisk()
     },
-    // Why never null: the file read is synchronous, so the answer is always known.
-    isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
+    isLatched: (hostPublicKeyB64) => latched.has(hostPublicKeyB64),
     latch: (hostPublicKeyB64) => {
-      const current = latched ?? load()
-      if (!hostPublicKeyB64 || current.has(hostPublicKeyB64)) {
+      if (!hostPublicKeyB64 || latched.has(hostPublicKeyB64)) {
         return
       }
-      current.add(hostPublicKeyB64)
-      persist(filePath, load())
+      latched.add(hostPublicKeyB64)
+      enqueuePersist()
     },
     unlatch: (hostPublicKeyB64) => {
-      const current = load()
-      if (current.delete(hostPublicKeyB64)) {
-        persist(filePath, current)
+      if (latched.delete(hostPublicKeyB64)) {
+        enqueuePersist()
       }
     }
   }
 }
 
-function persist(filePath: string | null, hosts: Set<string>): void {
-  if (!filePath) {
-    return
-  }
+async function writeLatchedHostsAsync(filePath: string, hosts: readonly string[]): Promise<void> {
+  await mkdir(dirname(filePath), { recursive: true })
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`
+  let renamed = false
   try {
-    writeSecureJsonFile(filePath, { version: 1, hosts: [...hosts].slice(-MAX_LATCHED_HOSTS) })
-  } catch (error) {
-    // The in-memory latch still applies for this process.
-    console.warn('[remote-runtime] Could not save the E2EE v2 host list:', error)
+    await writeFile(tempPath, `${JSON.stringify({ version: 1, hosts })}\n`, {
+      encoding: 'utf8',
+      mode: 0o600
+    })
+    await rename(tempPath, filePath)
+    renamed = true
+  } finally {
+    if (!renamed) {
+      await rm(tempPath, { force: true }).catch(() => {})
+    }
   }
 }
 
-function readLatchedHosts(filePath: string | null): string[] {
-  if (!filePath || !existsSync(filePath)) {
+async function readLatchedHostsAsync(filePath: string | null): Promise<string[]> {
+  if (!filePath) {
     return []
   }
   try {
     const parsed: unknown = JSON.parse(
-      readNodeFileSyncWithinLimit(filePath, MAX_FILE_BYTES).buffer.toString('utf8')
+      (await readNodeFileWithinLimit(filePath, MAX_FILE_BYTES)).buffer.toString('utf8')
     )
     const hosts =
       typeof parsed === 'object' && parsed !== null && 'hosts' in parsed ? parsed.hosts : null

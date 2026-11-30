@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
@@ -23,6 +24,41 @@ function stillNamesRegisteredCheckout(repo: Repo, gitRoot: string): boolean {
   } catch {
     return false
   }
+}
+
+async function stillNamesRegisteredCheckoutAsync(repo: Repo, gitRoot: string): Promise<boolean> {
+  if (areWorktreePathsEqual(repo.path, gitRoot)) {
+    return true
+  }
+  if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
+    return false
+  }
+  try {
+    const [realRepo, realRoot] = await Promise.all([realpath(repo.path), realpath(gitRoot)])
+    return areWorktreePathsEqual(realRepo, realRoot)
+  } catch {
+    return false
+  }
+}
+
+export async function preserveFolderUpgradeWorktreePathAsync(
+  repo: Repo,
+  worktrees: GitWorktreeInfo[]
+): Promise<GitWorktreeInfo[]> {
+  const gitRoot = repo.folderUpgradeGitRootPath
+  if (
+    repo.kind !== 'git' ||
+    typeof gitRoot !== 'string' ||
+    !gitRoot ||
+    !(await stillNamesRegisteredCheckoutAsync(repo, gitRoot))
+  ) {
+    return worktrees
+  }
+  return dedupeWorktreesByPath(
+    worktrees.map((worktree) =>
+      areWorktreePathsEqual(worktree.path, gitRoot) ? { ...worktree, path: repo.path } : worktree
+    )
+  )
 }
 
 export function preserveFolderUpgradeWorktreePath(

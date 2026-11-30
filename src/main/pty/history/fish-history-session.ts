@@ -1,4 +1,5 @@
 import { lstatSync, readdirSync, rmSync } from 'node:fs'
+import { lstat, readdir, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
@@ -90,6 +91,61 @@ export function sweepOrphanedFishHistoryFiles(
         continue
       }
       if (removeHistoryFile(path)) {
+        removed += 1
+      }
+    }
+  }
+  return removed
+}
+
+async function removeHistoryFileAsync(path: string): Promise<boolean> {
+  try {
+    if (!(await lstat(path)).isFile()) {
+      return false
+    }
+    await rm(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function isOlderThanAsync(path: string, minAgeMs: number, now: number): Promise<boolean> {
+  try {
+    return now - (await lstat(path)).mtimeMs >= minAgeMs
+  } catch {
+    return false
+  }
+}
+
+/** Async counterpart to sweepOrphanedFishHistoryFiles for timer-driven GC. */
+export async function sweepOrphanedFishHistoryFilesAsync(
+  liveWorktreeHashes: ReadonlySet<string>,
+  dirs: Iterable<string>,
+  minAgeMs = 0,
+  now = Date.now()
+): Promise<number> {
+  if (liveWorktreeHashes.size === 0) {
+    return 0
+  }
+  let removed = 0
+  for (const dir of new Set(dirs)) {
+    let entries: string[]
+    try {
+      entries = await readdir(dir)
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const hash = ORCA_HISTORY_FILE.exec(entry)?.[1]
+      if (!hash || liveWorktreeHashes.has(hash)) {
+        continue
+      }
+      const path = join(dir, entry)
+      if (minAgeMs > 0 && !(await isOlderThanAsync(path, minAgeMs, now))) {
+        continue
+      }
+      if (await removeHistoryFileAsync(path)) {
         removed += 1
       }
     }
