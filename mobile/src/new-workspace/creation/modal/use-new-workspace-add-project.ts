@@ -6,14 +6,20 @@ import { useHostDisplay } from '../../../host-descriptors/use-host-display'
 import type { AddProjectWay } from '../../../project-admission/AddProjectChoices'
 import { useAddProjectFlow } from '../../../project-admission/use-add-project-flow'
 import { useAddProjectBackClaim } from '../../../project-admission/use-add-project-back-claim'
-import { useProjectAdmissionHosts } from '../../../project-admission/use-project-admission-hosts'
+import {
+  useProjectAdmissionHosts,
+  type ProjectAdmissionHost
+} from '../../../project-admission/use-project-admission-hosts'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { isAddProjectView, type NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
 import type { AddProjectPage } from '../../../project-admission/add-project-flow-types'
 import { useKeptByKey } from '../../../hooks/use-kept-by-key'
+import { useNewWorkspaceGroupPick } from './use-new-workspace-group-target'
 
 const NO_CAPABILITIES: readonly string[] = []
+const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
+const NO_HOST_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
 const ADD_PROJECT_VIEW_OF: Record<AddProjectPage, Exclude<NewWorktreeDrawerView, 'transition'>> = {
   choose: 'addChoose',
@@ -39,10 +45,12 @@ export function useNewWorkspaceAddProject(args: {
   client: RpcClient | null
   hostId: string | undefined
   hostCapabilities: readonly string[] | undefined
-  serverClients: ReadonlyMap<ExecutionHostId, RpcClient>
-  hostLabelById: ReadonlyMap<ExecutionHostId, string>
+  serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
   admitRepo: (repo: MobileWorkspaceRepo, executionHost?: ExecutionHostId) => unknown
   relist: (executionHost?: ExecutionHostId) => void
+  /** Every listed repo, for the groups' project counts. */
+  repos: readonly MobileWorkspaceRepo[]
   /** The form drawer's settled view (formContentView): during a transition, the one it is leaving. */
   drawerView: NewWorktreeDrawerView
   transitionDrawer: (view: Exclude<NewWorktreeDrawerView, 'transition'>) => void
@@ -52,23 +60,25 @@ export function useNewWorkspaceAddProject(args: {
   // Servers are asked whether they take projects only once Add project opens, not on every form.
   const [opened, setOpened] = useState(false)
   // The relay feed rebuilds its label map every poll; an equal one keeps the hosts as they are.
+  const hostLabels = args.hostLabelById ?? NO_HOST_LABELS
   // Hidden, the key stays put and keeps the last map: nothing reads the labels then.
   const labelsKey = useMemo(() => {
     if (!args.visible) {
       return ''
     }
     let key = ''
-    for (const [id, name] of args.hostLabelById) {
-      key += `${id}\t${name}\n`
+    for (const [id, name] of hostLabels) {
+      key += `${id}	${name}
+`
     }
     return key
-  }, [args.hostLabelById, args.visible])
-  const serverLabels = useKeptByKey(labelsKey, args.hostLabelById)
+  }, [hostLabels, args.visible])
+  const serverLabels = useKeptByKey(labelsKey, hostLabels)
   const hosts = useProjectAdmissionHosts({
     client: args.client,
     label,
     capabilities: args.hostCapabilities ?? NO_CAPABILITIES,
-    serverClients: args.serverClients,
+    serverClients: args.serverClients ?? NO_SERVER_CLIENTS,
     serverLabels,
     active: args.visible && opened
   })
@@ -106,5 +116,29 @@ export function useNewWorkspaceAddProject(args: {
     setOpened(true)
     flow.open(way)
   }
-  return { flow, available: hosts.length > 0, open }
+  // Groups list on the paired computer and every server it relays once it takes projects itself: a server
+  // too old for folderWorkspace.create refuses the create, which says so.
+  const paired = hosts[0]?.key === 'paired' ? hosts[0] : null
+  const serverClients = args.serverClients ?? NO_SERVER_CLIENTS
+  const groupHosts = useMemo<ProjectAdmissionHost[]>(
+    () =>
+      paired
+        ? [
+            paired,
+            ...[...serverClients].map(([id, client]) => ({
+              key: id,
+              executionHost: id,
+              client,
+              label: serverLabels.get(id) ?? id
+            }))
+          ]
+        : [],
+    [paired, serverClients, serverLabels]
+  )
+  const groupPick = useNewWorkspaceGroupPick({
+    hosts: groupHosts,
+    active: args.visible,
+    repos: args.repos
+  })
+  return { flow, groupPick, available: hosts.length > 0, open }
 }

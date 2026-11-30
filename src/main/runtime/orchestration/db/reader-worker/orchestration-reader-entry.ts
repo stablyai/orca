@@ -8,6 +8,7 @@ import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readBotItemMailUids } from '../messages/bot-item-mail-payload-read'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
+import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -69,6 +70,8 @@ function runRead(
       return readWorkerTerminalListPage(connection, request.args)
     case 'botItemMailUids':
       return readBotItemMailUids(connection, request.args.messageIds)
+    case 'workerReportWaitRows':
+      return readWorkerReportWaitRows(connection, request.args.runId)
   }
 }
 

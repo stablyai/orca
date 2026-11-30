@@ -56,12 +56,7 @@ export function botItemOwnerDepsForRuntime(
           ? {
               key: db,
               readMessageUids: (messageIds, signal) =>
-                attributionOrchestrationReader().read(
-                  db,
-                  'botItemMailUids',
-                  { messageIds },
-                  { signal, cancelQueuedOnly: true }
-                )
+                attributionOrchestrationReader().read(db, 'botItemMailUids', { messageIds }, signal)
             }
           : null
       } catch {

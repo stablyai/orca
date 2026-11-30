@@ -28,7 +28,8 @@ function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName: string | undefined,
   statedFailures: readonly AgentSessionFailureFact[],
-  t: Translate
+  t: Translate,
+  hostUpdate: string | undefined
 ): string | null {
   switch (card.hold) {
     case 'returned': {
@@ -38,7 +39,7 @@ function queuedMessageCardCaption(
       }
       return notice === 'withdrawn'
         ? 'Stopped before it was sent'
-        : mobileAgentSessionWriteNoticeText(notice, t)
+        : mobileAgentSessionWriteNoticeText(notice, t, hostUpdate)
     }
     case 'paused':
       // Absent or unknown (newer host) marker: a plain pause, promising no release rule.
@@ -65,6 +66,8 @@ export function mobileQueuedMessageCards(
     queuePaused?: boolean
     agentName?: string
     statedFailures?: readonly AgentSessionFailureFact[]
+    /** The chat's computer's shared update line, so a returned card's update notice names it. */
+    hostUpdate?: string
   } = {}
 ): MobileQueuedMessageCard[] {
   return projectQueuedMessageCards(queuedMessages, submissions, facts).map((card) => ({
@@ -77,6 +80,12 @@ export function mobileQueuedMessageCards(
       )
     }),
     needsAttention: queuedMessageCardNeedsAttention(card),
-    caption: queuedMessageCardCaption(card, facts.agentName, facts.statedFailures ?? [], t)
+    caption: queuedMessageCardCaption(
+      card,
+      facts.agentName,
+      facts.statedFailures ?? [],
+      t,
+      facts.hostUpdate
+    )
   }))
 }

@@ -10,7 +10,7 @@ import {
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
 import {
-  sendWithOptionalItemOwner,
+  readMailAdmissionFacts,
   type StructuredMailFollowUp,
   type StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
@@ -268,42 +268,44 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   ): Promise<AdmitStep> {
     const sessionId = target.sessionId
     // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
-    const [reportItem, itemOwner] = await Promise.all([
-      this.deps.reportItem?.(db, message).catch(() => null) ?? null,
-      this.deps.itemOwner?.(message).catch(() => null) ?? null
-    ])
+    const [reportItem, itemOwner] = await readMailAdmissionFacts(this.deps, db, message)
     const fence = this.deps.host.currentFence(sessionId)
     if (fence === null) {
       return 'park'
     }
-    const { body } = structuredMailMessage({
+    // Re-read after the await above: the message could have moved and been offered whole elsewhere.
+    const current = db.getMessageById(message.id) ?? message
+    const { body, whole } = structuredMailMessage({
       db,
       mailboxHandle,
       ...target,
-      message,
+      message: current,
+      allowWhole:
+        current.whole_offer_operation_id == null ||
+        again?.row.operation_id === current.whole_offer_operation_id,
       cliCommand: this.deps.getCliCommand(),
       senderSnapshot,
-      followUp: this.replyFollowUp(db, message, sessionId),
+      followUp: this.replyFollowUp(db, current, sessionId),
       reportItem,
       itemOwner,
       conversationPlace: (from) => this.deps.conversationPlace?.(sessionId, from) ?? null
     })
-    const reuse = again && !again.renew ? again.row : null
     const attempt: StructuredMailSendRow = {
       mailbox_handle: mailboxHandle,
       message_id: message.id,
       session_id: sessionId,
-      operation_id: reuse?.operation_id ?? mintAgentSessionOperationId(Date.now()),
-      minted_at_ms: reuse?.minted_at_ms ?? Date.now()
+      operation_id:
+        again?.renew === false ? again.row.operation_id : mintAgentSessionOperationId(Date.now()),
+      minted_at_ms: again?.renew === false ? again.row.minted_at_ms : Date.now()
     }
     // Reserved before the send, with its delivered stamp, so a crash after it lands finds the card
     // instead of sending twice. Only the pass whose reservation lands sends.
-    if (!db.reserveStructuredMailSend(attempt, again?.row.operation_id)) {
+    if (!db.reserveStructuredMailSend(attempt, again?.row.operation_id, whole)) {
       return 'next'
     }
     // The host's last answer, set inside its own check: a holder, so the read after the send sees it.
     const last: { owed: QueuedMessageOwed } = { owed: 'owed' }
-    const outcome = await sendWithOptionalItemOwner(this.deps.host, {
+    const outcome = await this.deps.host.send({
       sessionId,
       dispatchId: target.dispatchId,
       operationId: attempt.operation_id,

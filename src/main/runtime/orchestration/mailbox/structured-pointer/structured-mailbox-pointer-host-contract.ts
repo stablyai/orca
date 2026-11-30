@@ -6,10 +6,7 @@ import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-poi
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import {
-  withoutMailNoticeItemOwner,
-  type BotItemOwner
-} from '../../../../../shared/bots/bot-item-owner'
+import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
 /** What the structured mailbox lane needs from a chat host: ordinary sends, and reads of what became of them. */
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
@@ -84,17 +81,16 @@ export type StructuredMailReportItem = (
 /** The owning bot of an Orca-authored item-mail message; null when none or unresolved. */
 export type StructuredMailItemOwner = (message: MessageRow) => Promise<BotItemOwner | null>
 
-/** Retry a refused send once without optional `itemOwner` so display metadata never trips `queueTooLarge`. */
-export async function sendWithOptionalItemOwner(
-  host: StructuredMailboxPointerHost,
-  input: Parameters<StructuredMailboxPointerHost['send']>[0]
-): ReturnType<StructuredMailboxPointerHost['send']> {
-  const first = await host.send(input)
-  if (first.kind !== 'refused') {
-    return first
-  }
-  const stripped = withoutMailNoticeItemOwner(input.body)
-  return stripped ? host.send({ ...input, body: stripped }) : first
+/** Read optional report-item and owning-bot facts in parallel before the send fence; never throws. */
+export function readMailAdmissionFacts(
+  deps: { reportItem?: StructuredMailReportItem; itemOwner?: StructuredMailItemOwner },
+  db: OrchestrationDb,
+  message: MessageRow
+): Promise<readonly [BotItemReportFact | null, BotItemOwner | null]> {
+  return Promise.all([
+    deps.reportItem?.(db, message).catch(() => null) ?? null,
+    deps.itemOwner?.(message).catch(() => null) ?? null
+  ])
 }
 
 export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {

@@ -39,6 +39,7 @@ import {
   legacyAttachmentRefusal,
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
+import { supersededReplyWarning } from './superseded-reply-warning'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -186,6 +187,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       replyFrom,
       runtime.getTerminalPaneKey(replyFrom) ?? undefined
     )?.id
+    // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
+    const supersededWarning = supersededReplyWarning(db, original)
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
@@ -199,20 +202,23 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         threadId: original.thread_id ?? original.id,
         replyTo: original.id,
         runId: recipient.runId,
-        // Refuses a second answer to a bot request, before the original is marked read.
+        // Refuses a group room's second answer, before the original is marked read.
         payload: botAnswerPayload(db, original, answerTurn !== null)
       })
       db.markAsRead([original.id], { kind: 'reply' })
       return stored
     })
-    // Written only now, so a reply refused above (a second answer) never shows in the room.
+    // Written only now, so a reply refused above (the room's second answer) never shows in it.
     if (answerTurn) {
       runtimeBotGroups(runtime).saveAnswer(answerTurn, params.body)
     }
 
+    const warnings = [recipient.warning, supersededWarning].filter(
+      (warning) => warning !== undefined
+    )
     const receipt = {
       message: exposeMessage(reply),
-      ...(recipient.warning ? { warnings: [recipient.warning] } : {})
+      ...(warnings.length > 0 ? { warnings } : {})
     }
     return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
       runtime.notifyMessageArrived(reply.to_handle, reply.type)

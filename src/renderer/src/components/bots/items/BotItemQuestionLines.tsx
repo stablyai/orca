@@ -22,7 +22,11 @@ import {
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
-import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
+import {
+  BOT_ITEM_OPEN_QUESTION_BLOCK,
+  BOT_ITEM_OPEN_QUESTION_TEXT,
+  BotItemQuickReplyRows
+} from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { useBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
@@ -134,11 +138,16 @@ export function BotItemQuestionLines({
           }
           return (
             // A decision's question is unique within its ask.
-            <div key={decision.question}>
+            <div
+              key={decision.question}
+              className={open && actions ? BOT_ITEM_OPEN_QUESTION_BLOCK : undefined}
+            >
               <div
                 className={cn(
                   open
-                    ? 'font-semibold [&_p]:font-semibold'
+                    ? actions
+                      ? BOT_ITEM_OPEN_QUESTION_TEXT
+                      : 'font-semibold [&_p]:font-semibold'
                     : 'font-medium text-muted-foreground [&_*]:text-muted-foreground [&_p]:font-medium'
                 )}
               >

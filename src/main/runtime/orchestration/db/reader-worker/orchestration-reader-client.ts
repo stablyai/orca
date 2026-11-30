@@ -14,6 +14,7 @@ import type {
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readBotItemMailUids } from '../messages/bot-item-mail-payload-read'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
+import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -45,7 +46,8 @@ const IN_PLACE: {
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
-  botItemMailUids: (connection, args) => readBotItemMailUids(connection, args.messageIds)
+  botItemMailUids: (connection, args) => readBotItemMailUids(connection, args.messageIds),
+  workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId)
 }
 
 /** The file a connection reads; empty for an in-memory database. */
@@ -91,7 +93,8 @@ export class OrchestrationReaderClient {
     connection: OrchestrationDbConnection,
     read: K,
     args: OrchestrationReads[K]['args'],
-    options?: { signal?: AbortSignal; cancelQueuedOnly?: boolean }
+    /** Withdraws the read while it is still queued; a read already running finishes. */
+    signal?: AbortSignal
   ): Promise<OrchestrationReads[K]['value']> {
     let path = this.files.get(connection)
     if (path === undefined) {
@@ -105,9 +108,9 @@ export class OrchestrationReaderClient {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
       (id) => ({ id, path, read, args }) as OrchestrationReaderRequest,
       this.timeoutMs,
-      options?.signal,
+      signal,
       undefined,
-      options?.cancelQueuedOnly === true
+      true
     )
     if (!response.ok) {
       throw new Error(response.error)

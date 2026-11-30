@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import type { CreatedWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import type { Repo as SharedRepo } from '../../../../../src/shared/repository/repo-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { resolveRepoBadgeColor } from '../../../../../src/shared/repository/appearance/repo-badge-color'
@@ -16,6 +17,7 @@ export type MobileWorkspaceRepo = Pick<SharedRepo, 'id' | 'displayName' | 'path'
       | 'gitRemoteIdentity'
       | 'hiddenAt'
       | 'hookSettings'
+      | 'projectGroupId'
     >
   >
 
@@ -60,7 +62,7 @@ export type NewWorktreeModalProps = {
   onCreated: (
     worktreeId: string,
     name: string,
-    warning?: string,
+    warning?: CreatedWorkspaceWarning,
     executionHost?: ExecutionHostId
   ) => void
   onClose: () => void

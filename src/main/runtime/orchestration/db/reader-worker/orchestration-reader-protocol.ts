@@ -2,7 +2,8 @@
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type {
   WorkerTerminalListPageReadArgs,
-  WorkerTerminalListPageReadResult
+  WorkerTerminalListPageReadResult,
+  WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
@@ -18,6 +19,10 @@ export type OrchestrationReads = {
   botItemMailUids: {
     args: { messageIds: readonly string[] }
     value: Record<string, string[]>
+  }
+  workerReportWaitRows: {
+    args: { runId: string }
+    value: WorkerTerminalListRow[][]
   }
 }
 
