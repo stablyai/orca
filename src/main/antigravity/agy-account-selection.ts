@@ -147,12 +147,14 @@ export class AgyAccountSelection {
       return
     }
     this.recheck = setTimeout(() => {
+      // Only holds from before the lists were asked for: a later one may be missing from them.
+      const asked = [...this.unproven].filter(([, process]) => this.relayed.has(process))
       void providerRelayRunningChats()
         .catch(() => null)
         .then((running) => {
           this.recheck = null
-          for (const [chat, process] of this.unproven) {
-            if (running && !running.has(chat) && this.relayed.has(process)) {
+          for (const [chat, process] of asked) {
+            if (running && !running.has(chat) && this.unproven.get(chat) === process) {
               this.unproven.delete(chat)
               this.ended(process)
             }

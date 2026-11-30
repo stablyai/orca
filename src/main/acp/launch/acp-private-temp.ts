@@ -102,7 +102,7 @@ async function sweepRunFolders(root: string, logger?: StructuredAgentSessionLogg
 
 /** Chat folders whose agent no terminal host runs now go (a chat's agent kept through a restart
  *  goes on in its folder), each removal one its chat's next spawn waits for. Until every daemon
- *  answers, they stay and a later launch sweeps again. */
+ *  answers and no earlier run's agent runs, a later launch sweeps again. */
 async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLogger) {
   const chats = (await listRoot(root))?.filter((name) => CHAT_FOLDER.test(name))
   if (!chats?.length) {
@@ -121,7 +121,9 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
     return [removingChat.get(join(root, name))]
   })
   await Promise.allSettled(removals)
-  return true
+  // An earlier run's agent still running may never be reattached here, so its exit leaves its
+  // folder to a later launch's sweep.
+  return !chats.some((name) => kept.has(name) && !launchedThisRun.get(root)?.has(name))
 }
 
 /** Runs a root's sweep once it succeeds; a failed one is tried again by a later launch. */

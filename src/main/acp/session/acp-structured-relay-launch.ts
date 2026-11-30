@@ -35,15 +35,23 @@ export async function relayAcpStructuredLaunch(
   const shared = acpSharedToolLaunch(launch, { sessionId })
   try {
     // A relayed agent spawns before the connection, so its login follows a newer selection first.
-    const accountReady = spec.launchAccount
+    let accountReady = spec.launchAccount
       ? await shared.beforeSpawn(currentAcpLaunchAccount(launch, closedBeforeSpawn))
       : launch
+    // The selection may move while the host start is awaited; the spawn follows it.
+    const beforeRelaySpawn = async () => {
+      await beforeHostSpawn?.()
+      if (spec.launchAccount) {
+        accountReady = await currentAcpLaunchAccount(accountReady, closedBeforeSpawn)
+      }
+      return accountReady.preparedAccount
+    }
     const relayed = await shared.relay((kept) =>
       launchRelayedAcpAgent(
         input,
         { ...kept, preparedAccount: accountReady.preparedAccount },
         processLaunch,
-        beforeHostSpawn
+        beforeRelaySpawn
       )
     )
     if (!relayed) {

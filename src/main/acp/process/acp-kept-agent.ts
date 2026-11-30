@@ -262,8 +262,9 @@ export async function launchRelayedAcpAgent(
     | 'preparedAccount'
   >,
   processLaunch: ProviderProcessLaunch,
-  /** Right before the host spawns a fresh agent; see `ProviderRelayLaunch.beforeSpawn`. */
-  beforeSpawn?: () => Promise<void>
+  /** Right before the host spawns a fresh agent (see `ProviderRelayLaunch.beforeSpawn`); gives the
+   *  account preparation it spawns on. */
+  beforeSpawn?: () => Promise<AcpStructuredLaunch['preparedAccount']>
 ): Promise<AcpRelayedProcess | null> {
   const { spec } = input.deps
   const versionSkipped = takeAcpKeptVersionSkip(input.acquire.identity.sessionId)
@@ -284,6 +285,16 @@ export async function launchRelayedAcpAgent(
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let floor = Number.POSITIVE_INFINITY
   const { turns, continuation, ackFloor } = acpRelayFloors(Boolean(spec.dialect.childSessionStop))
+  const noteFor = (preparedAccount: AcpStructuredLaunch['preparedAccount']) =>
+    acpLaunchNote(launch.fullAccess, launch.toolsKey, {
+      ...(launch.spec.launchAccount
+        ? {
+            account:
+              acpLaunchAccountKey(preparedAccount ? { ...launch, preparedAccount } : launch) ?? null
+          }
+        : {}),
+      ...(auth === undefined ? {} : { auth })
+    })
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
     markers: { ...acpRelayWorkMarkers(spec.agent), ackFloor, continuation },
@@ -291,13 +302,18 @@ export async function launchRelayedAcpAgent(
       ...acpRelayKeep(spec.dialect),
       // An agent whose saved accounts share one login says which it launched on, so a later app
       // waits for it to exit before trusting that login again.
-      note: acpLaunchNote(launch.fullAccess, launch.toolsKey, {
-        ...(launch.spec.launchAccount ? { account: acpLaunchAccountKey(launch) ?? null } : {}),
-        ...(auth === undefined ? {} : { auth })
-      })
+      note: noteFor(launch.preparedAccount)
     },
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
-    ...(beforeSpawn ? { beforeSpawn } : {}),
+    ...(beforeSpawn
+      ? {
+          // The account is prepared again right before the spawn, so the note names the login
+          // the agent actually starts on.
+          beforeSpawn: async () => {
+            relay.keep = { ...relay.keep, note: noteFor(await beforeSpawn()) }
+          }
+        }
+      : {}),
     ...(appBound ? { only: 'reattach' as const } : {})
   }
   const relayed = await launchRelayedProviderProcess(processLaunch, relay).catch(refuse)

@@ -13,7 +13,7 @@ export function acpSpecRelays(spec: Pick<AcpLaunchSpec, 'signIn'>): boolean {
 }
 
 /** Recorded with each ACP relay, per agent, so a build can stop relaying one and still end its relay. */
-const acpRelayAgent = (agent: string): string => `acp:${agent}`
+export const acpRelayAgent = (agent: string): string => `acp:${agent}`
 
 /** Each ACP agent this build relays reattaches; called as its adapter is registered. */
 export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
