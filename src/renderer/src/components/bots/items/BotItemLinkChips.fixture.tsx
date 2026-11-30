@@ -366,7 +366,7 @@ export const automationCard = defineFixture({
   }
 })
 
-/** Enter on a live wait opens its card as a popover; its Cancel takes keyboard focus. */
+/** Enter on a live wait opens its card as a popover; Cancel takes focus, and Escape returns focus to the chip. */
 export const automationCardKeyboard = defineFixture({
   width: 520,
   store,
@@ -385,5 +385,16 @@ export const automationCardKeyboard = defineFixture({
     if (!cancel || document.activeElement !== cancel || cancel.tabIndex < 0) {
       throw new Error('Cancel is not keyboard-focusable')
     }
+    escape(cancel)
+    await wait(100)
+    if (document.activeElement !== target || target.getAttribute('aria-expanded') !== 'false') {
+      throw new Error('Escape did not return focus to the automation chip')
+    }
+    target.click()
+    await wait(300)
+    const reopenedCancel = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')
+    ].find((button) => button.textContent === 'Cancel')
+    reopenedCancel?.focus()
   }
 })

@@ -149,9 +149,7 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'server-pr':
       return serverPrTitle(t)
     case 'automation':
-      return [row.name ? null : automationTitle(row, t), automationStatusLine(t)]
-        .filter(Boolean)
-        .join('\n')
+      return [automationTitle(row, t), automationStatusLine(t)].filter(Boolean).join('\n')
     case 'worker': {
       const state = botItemWorkerState(row.link.state)
       const fallbackTitle =
