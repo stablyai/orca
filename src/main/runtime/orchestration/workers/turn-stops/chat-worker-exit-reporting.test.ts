@@ -446,7 +446,7 @@ it('owes no stall wake for a usage limit with no reset time: its one escalation 
   expect(first).toMatchObject({ failureKind: 'usageLimitReached' })
   expect(first).not.toHaveProperty('orcaContinues')
   worker.restart()
-  worker.advanceTo(Date.now() + 2 * USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
+  worker.advanceTo(NOW + 2 * USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
   expect(await worker.readReports()).toHaveLength(1)
 })
 
