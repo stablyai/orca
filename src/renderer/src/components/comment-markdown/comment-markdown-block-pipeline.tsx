@@ -11,7 +11,8 @@ import {
 } from './comment-markdown-code-fence'
 import {
   MAX_CACHED_HAST_SOURCE_LENGTH,
-  renderCachedCommentMarkdown
+  renderCachedCommentMarkdown,
+  stableMarkdownOptionId
 } from './comment-markdown-hast-cache'
 import {
   splitMarkdownTopLevelBlocks,
@@ -133,11 +134,11 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
     cacheKeyPrefix !== undefined &&
     !block?.tree &&
     fadeFrom === undefined &&
-    !math &&
     drawn.length <= MAX_CACHED_HAST_SOURCE_LENGTH
+  const mathPluginId = math ? stableMarkdownOptionId(renderMath) : 0
   const markdown = canUseHastCache ? (
     renderCachedCommentMarkdown({
-      cacheKey: `${cacheKeyPrefix}\0${drawn}`,
+      cacheKey: `${cacheKeyPrefix}:${mathPluginId}\0${drawn}`,
       source: drawn,
       remarkPlugins: props.remarkPlugins ?? [],
       rehypePlugins: plugins,

@@ -132,6 +132,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   unknownHtmlAsText?: boolean
   /** GitHub strikes ~single~ tildes; agent text turns this off so ranges like 1~2 stay literal. */
   singleTildeStrikethrough?: boolean
+  /** Stable semantic scope for HAST caching across remounts when extension/fileLinkExists are per-mount closures. */
+  cacheScopeKey?: string
 }
 
 // Why forwardRef + rest props: Radix's HoverCardTrigger asChild merges a ref
@@ -160,6 +162,7 @@ const CommentMarkdown = React.memo(
       onCopy,
       unknownHtmlAsText = false,
       singleTildeStrikethrough = true,
+      cacheScopeKey,
       ...rest
     },
     ref
@@ -226,10 +229,12 @@ const CommentMarkdown = React.memo(
       setHadWordFade(true)
     }
     const blockComponents = hadWordFade || fadeFrom !== undefined ? fadingComponents : components
+    const scopeSuffix =
+      cacheScopeKey ??
+      `${stableMarkdownOptionId(fileLinkExists)}:${stableMarkdownOptionId(extension)}`
     const cacheKeyPrefix =
       `${unknownHtmlAsText ? 1 : 0}:${singleTildeStrikethrough ? 1 : 0}:${allowFileUriLinks ? 1 : 0}:` +
-      `${trackCodeFences ? 1 : 0}:${stableMarkdownOptionId(fileLinkExists)}:` +
-      `${stableMarkdownOptionId(extension)}:${githubRepo ? `${githubRepo.owner}/${githubRepo.repo}` : ''}`
+      `${trackCodeFences ? 1 : 0}:${scopeSuffix}:${githubRepo ? `${githubRepo.owner}/${githubRepo.repo}` : ''}`
 
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
