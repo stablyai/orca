@@ -31,8 +31,13 @@ it('round-trips the issue type qualifier and clears it', () => {
   expect(withQualifier(query, 'issueType', null)).toBe('is:issue is:open')
 })
 
-it('keeps the legacy kind and repeated type tokens when re-serializing', () => {
+it('keeps the legacy kind token but drops repeated type tokens', () => {
   expect(withQualifier('is:issue type:Bug type:Task type:pr', 'assignee', '@me')).toBe(
-    'is:issue type:Bug assignee:@me type:Task type:pr'
+    'is:issue type:Bug assignee:@me type:pr'
   )
+})
+
+it('keeps an issue type containing a double quote from swallowing later qualifiers', () => {
+  const query = withQualifier(`is:issue type:'a"b'`, 'assignee', '@me')
+  expect(parseTaskQuery(query)).toMatchObject({ issueType: 'a"b', assignee: '@me' })
 })

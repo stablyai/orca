@@ -169,6 +169,10 @@ export function SingleSelectList({
         {customValue ? (
           <CustomValueItem value={customValue} onSelect={() => onSelect(customValue)} />
         ) : null}
+        {/* Why: the Clear item registers with cmdk, which suppresses CommandEmpty's status text. */}
+        {activeValue && !customValue && filtered.length === 0 && fallback ? (
+          <div className="py-6 text-center text-xs text-muted-foreground">{fallback}</div>
+        ) : null}
         {activeValue ? (
           <CommandItem
             value="__clear__"

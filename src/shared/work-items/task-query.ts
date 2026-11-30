@@ -133,9 +133,9 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       query[listKey].push(value)
       continue
     }
-    // Why: type:pr/issue is GitHub's legacy kind qualifier and a repeated type: has no slot; both stay free text so re-serializing drops nothing.
-    if (key === 'type' && query.issueType === null && !/^(?:pr|issue)$/i.test(value)) {
-      query.issueType = value
+    // Why: type:pr/issue is GitHub's legacy kind qualifier and stays free text; the filter is single-valued, so extra type: tokens are dropped rather than leaking back after Clear.
+    if (key === 'type' && !/^(?:pr|issue)$/i.test(value)) {
+      query.issueType ??= value
       continue
     }
     if (key === 'review-requested') {
@@ -179,6 +179,10 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
 }
 
 function quoteIfNeeded(value: string): string {
+  // Why: the tokenizer has no escapes, so a value holding " round-trips only inside single quotes.
+  if (value.includes('"') && !value.includes("'")) {
+    return `'${value}'`
+  }
   return /\s/.test(value) ? `"${value.replaceAll('"', '\\"')}"` : value
 }
 
@@ -190,14 +194,8 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
   } else if (q.scope === 'issue') {
     parts.push('is:issue')
   }
-  if (q.state === 'open') {
-    parts.push('is:open')
-  } else if (q.state === 'closed') {
-    parts.push('is:closed')
-  } else if (q.state === 'merged') {
-    parts.push('is:merged')
-  } else if (q.state === 'all') {
-    parts.push('state:all')
+  if (q.state) {
+    parts.push(q.state === 'all' ? 'state:all' : `is:${q.state}`)
   }
   if (q.draft) {
     parts.push('is:draft')
