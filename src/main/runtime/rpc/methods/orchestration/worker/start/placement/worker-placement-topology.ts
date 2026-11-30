@@ -1,6 +1,5 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { ANTIGRAVITY_LEVEL_SUFFIX } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import {
   narrowStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
@@ -113,22 +112,15 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
-  // A leveled Antigravity id names its effort, so saved or default effort must not override it (#45701).
-  const selection =
-    requested?.model &&
-    !(args.agent === 'antigravity' && ANTIGRAVITY_LEVEL_SUFFIX.test(requested.model))
-      ? {
-          ...supportedStructuredSeedOptions(
-            args.agent,
-            structuredLaunchModelSeedOptions(
-              args.runtime.requireStore().getSettings(),
-              args.agent,
-              { model: requested.model }
-            )
-          ),
-          ...requested
-        }
-      : requested
+  const selection = requested?.model
+    ? supportedStructuredSeedOptions(
+        args.agent,
+        structuredLaunchModelSeedOptions(args.runtime.requireStore().getSettings(), args.agent, {
+          ...requested,
+          model: requested.model
+        })
+      )
+    : requested
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
   // Another agent's own settings say nothing about this one's: it takes the new-chat default.
