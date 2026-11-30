@@ -9,7 +9,6 @@ import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import {
   isRecordedCheckoutRoot,
   toRecordedCheckoutRoot,
-  type HostRootStats,
   type RecordedCheckoutRoot
 } from '../../filesystem/checkout-root-identity'
 import {
@@ -155,12 +154,18 @@ export async function captureAcceptedCheckoutGuard(
     : await readCheckoutRootState(worktreePath, options)
   const stats = rootState?.kind === 'directory' ? rootState.stats : undefined
   const root = acceptedRoot ?? (stats ? toRecordedCheckoutRoot(stats) : undefined)
-  const assertRootIsAccepted = async (current: HostRootStats | undefined): Promise<void> => {
-    if (root && current && !(await isRecordedCheckoutRoot(worktreePath, current, root))) {
+  // A missing folder passes; a symlink or file swapped in for it does not.
+  const assertRootIsAccepted = async (state: CheckoutRootState | undefined): Promise<void> => {
+    const current = state?.kind === 'directory' ? state.stats : undefined
+    if (
+      root &&
+      (state?.kind === 'other' ||
+        (current && !(await isRecordedCheckoutRoot(worktreePath, current, root))))
+    ) {
       throw differentCheckoutAtPathError(worktreePath)
     }
   }
-  await assertRootIsAccepted(stats)
+  await assertRootIsAccepted(rootState)
   return {
     gitdir,
     root,
@@ -170,8 +175,9 @@ export async function captureAcceptedCheckoutGuard(
       ...(root ? { recordedRoot: root } : {})
     },
     verify: async () => {
-      const rootNow = root ? await readCheckoutRootState(worktreePath, options) : undefined
-      await assertRootIsAccepted(rootNow?.kind === 'directory' ? rootNow.stats : undefined)
+      await assertRootIsAccepted(
+        root ? await readCheckoutRootState(worktreePath, options) : undefined
+      )
       const current = await readCheckoutMarkerState(worktreePath, options)
       if (current.kind === 'absent') {
         return
