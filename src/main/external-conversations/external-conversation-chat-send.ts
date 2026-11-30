@@ -5,6 +5,7 @@ import { leaveEligibleBatch } from './external-conversation-leave-eligibility'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
+import { isConnectorFileId } from '../../shared/connector-asker-file-validation'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { refusalOf } from './external-conversation-chain'
@@ -20,12 +21,12 @@ import { callerFor, type ConversationChat } from './external-conversation-chat'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
 import type { ConnectorImage, EarlierImageSpace } from './connector-asker-images'
 import { PI_UNSHRUNK_IMAGE_LIMITS } from '../pi/rpc/prompts/rpc-prompt'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 
 export type PreparedConnectorCarry = {
   sessionId: string
   messages: CarriedMessages
   space?: EarlierImageSpace
+  isCurrent: () => boolean
 }
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
@@ -77,19 +78,19 @@ export async function deliverToChat(
         return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'delivery_expired')
       }
       const prepared =
-        attempt === 1 && delivery.preparedCarry?.sessionId === link.sessionId
+        attempt === 1 &&
+        delivery.preparedCarry?.sessionId === link.sessionId &&
+        delivery.preparedCarry.isCurrent()
           ? delivery.preparedCarry
           : undefined
       const carry =
         !prepared && link.bot && attempt <= CARRY_READS
           ? readCarriedMessages(chat, link, delivery.reply?.account, direct.length, carrySignal)
           : undefined
-      const carried =
-        prepared?.messages ??
-        (carry ? await waitForPromiseWithSignal(carry, carrySignal) : NOTHING_CARRIED)
+      const carried = prepared?.messages ?? (carry ? await carry : NOTHING_CARRIED)
       const attachments = delivery.imagePreparation
         ? attachedImages(link.agent, images, direct, carried, prepared?.space)
-        : { images, positions: undefined }
+        : images
       if (delivery.signal.aborted || expired()) {
         return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'delivery_expired')
       }
@@ -163,11 +164,7 @@ function attachedImages(
           return true
         })
       : candidates
-  const positions = new Map(space?.positions)
-  for (const [index, image] of selected.entries()) {
-    positions.set(image.fileId, carriedCount + index + 1)
-  }
-  return { images: selected, positions }
+  return selected
 }
 
 function sendConnectorTurn(
@@ -175,12 +172,12 @@ function sendConnectorTurn(
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
-  attachments: { images: readonly ConnectorImage[]; positions?: ReadonlyMap<string, number> },
+  attachments: readonly ConnectorImage[],
   admit: () => void
 ) {
   const { asker, note, signal } = delivery
   const text = asker
-    ? connectorAskerPrompt(link.source, asker, note, delivery, attachments.positions)
+    ? connectorAskerPrompt(link.source, asker, note, delivery)
     : connectorPlainMessages([delivery, ...(delivery.later ?? [])], note)
   // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
@@ -201,7 +198,13 @@ function sendConnectorTurn(
         blocks: [
           ...carried.blocks,
           { type: 'text', text },
-          ...attachments.images.map(({ path }) => ({ type: 'image-ref' as const, path }))
+          ...attachments.map(({ path, fileId }) => ({
+            type: 'image-ref' as const,
+            path,
+            ...(link.source === 'slack' && isConnectorFileId(fileId)
+              ? { connectorFileId: fileId }
+              : {})
+          }))
         ],
         // An event no one asked through is the connector's too, so the turn finds its conversation;
         // a bot's message whose asker didn't parse is someone unknown's, never the owner's.

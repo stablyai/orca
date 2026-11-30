@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import { withConnectorImagePositions } from '../../../../shared/connector-attachment-positions'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
@@ -71,7 +72,9 @@ export async function beginSubmissionHandover(
   let carried: StoppedHistoryDelivery | null = null
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
   const outgoing = (): AgentJournalMessageItem =>
-    rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
+    withConnectorImagePositions(
+      rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
+    )
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false

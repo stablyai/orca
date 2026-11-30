@@ -10,7 +10,7 @@ import type { AgentJournalCarriedCard } from '../../shared/agent-session/journal
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../shared/agent-session/agent-session-attachments'
 import { connectorSentLine } from '../../shared/connector-asker-prompt'
-import { shiftConnectorImagePositions } from '../../shared/connector-attachment-positions'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureKind
@@ -97,7 +97,6 @@ export function carriedMessages(
   if (carried.length === 0) {
     return NOTHING_CARRIED
   }
-  let offset = 0
   return {
     blocks: carried.flatMap(({ card, submittedAt }) => {
       const sent =
@@ -106,23 +105,16 @@ export function carriedMessages(
           : connectorSentLine({ askedAt: submittedAt, waitedMs: now - submittedAt }, true)
       // On its own words: a card that carried earlier ones holds their lines before its last text.
       const own = card.body.blocks.findLastIndex((block) => block.type === 'text')
-      const images = card.body.blocks.filter(({ type }) => type === 'image-ref').length
-      const shift =
-        images > 0 && offset > 0 && card.body.origin === 'connector' && link.source === 'slack'
-      if (!sent && !shift) {
-        offset += images
+      if (!sent) {
         return card.body.blocks
       }
-      const blocks = card.body.blocks.map((block, index) => {
-        if (block.type !== 'text') {
-          return block
-        }
-        const text = shift ? shiftConnectorImagePositions(block.text, offset) : block.text
-        const stamped = index === own && sent ? `${sent}\n${text}` : text
-        return stamped === block.text ? block : { ...block, text: stamped }
-      })
-      offset += images
-      return own === -1 && sent ? [{ type: 'text' as const, text: sent }, ...blocks] : blocks
+      return own === -1
+        ? [{ type: 'text' as const, text: sent }, ...card.body.blocks]
+        : card.body.blocks.map((block, index) =>
+            index === own && block.type === 'text'
+              ? { ...block, text: `${sent}\n${block.text}` }
+              : block
+          )
     }),
     cards: carried.map(({ card }) => ({
       messageId: card.messageId,
@@ -185,22 +177,26 @@ export async function readCarriedMessages(
   ownImages: number,
   signal?: AbortSignal
 ): Promise<CarriedMessages> {
-  const returned = await readReturnedCards(chat, link.sessionId, signal)
-  return carriedMessages(link, returned, account, Date.now(), ownImages)
+  const { cards } = await readReturnedSnapshot(chat, link.sessionId, signal)
+  return carriedMessages(link, cards, account, Date.now(), ownImages)
 }
 
-export async function readReturnedCards(
+export async function readReturnedSnapshot(
   chat: ConversationChat,
   sessionId: string,
   signal?: AbortSignal
-): Promise<readonly JournalReturnedCard[]> {
+): Promise<{ cards: readonly JournalReturnedCard[]; isCurrent(): boolean }> {
   try {
+    // An opening session cannot be withdrawn. Keep its lane until the open settles.
     const { journal } = await chat.conversation(sessionId)
     signal?.throwIfAborted()
-    return await journal.queuedMessages.returned(signal)
+    const queue = journal.queuedMessages
+    const revision = queue.revision()
+    const cards = await waitForPromiseWithSignal(queue.returned(signal), signal)
+    return { cards, isCurrent: () => queue.revision() === revision }
   } catch (error) {
     signal?.throwIfAborted()
     console.warn('[connectors] could not read the chat’s unsent messages', error)
-    return []
+    return { cards: [], isCurrent: () => false }
   }
 }

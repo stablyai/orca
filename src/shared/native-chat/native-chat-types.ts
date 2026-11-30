@@ -138,6 +138,7 @@ export type NativeChatImageRefBlock = {
   path?: string
   url?: string
   alt?: string
+  connectorFileId?: string
 }
 
 /** Collapse in-flight provider states to working. idle means existing but inactive; unverifiable means contact lost without proof of exit

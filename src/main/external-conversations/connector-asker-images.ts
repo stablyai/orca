@@ -237,7 +237,7 @@ export function connectorAskerImages(deps: {
       try {
         const stage = async (): Promise<ConnectorImage | null | undefined> => {
           // The permit belongs to the underlying work, even if the delivery's wait ends first.
-          const release = preparation ? await staging.acquire(bounded) : undefined
+          const release = earlier ? await staging.acquire(bounded) : undefined
           if (release === null) {
             return undefined
           }

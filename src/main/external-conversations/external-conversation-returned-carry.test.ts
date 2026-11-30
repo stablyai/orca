@@ -26,8 +26,12 @@ import type { ConnectorMessageAsker } from '../../shared/connector-message-asker
 import { actsForOwner, OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { readBotActingTurn } from '../bots/bot-request-asker'
 import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
+import { withConnectorImagePositions } from '../../shared/connector-attachment-positions'
 import { connectorAskerImages } from './connector-asker-images'
 import { reservedCarriedImages } from './connector-carried-images'
+import type { ConversationChat } from './external-conversation-chat'
+import { deliverToChat } from './external-conversation-chat-send'
+import { readReturnedSnapshot } from './external-conversation-returned-carry'
 import { carriedFields, carriedMessages } from './external-conversation-returned-carry'
 
 // The real journal writer: a Slack message whose start failed, then the conversation's next message.
@@ -195,6 +199,61 @@ function admitCarrying(id: string, body: AgentJournalMessageItem, at: number): b
 const returnedIds = () =>
   readJournalDomainReturnedCards(db, target, NOW + 300_000).map(({ card }) => card.messageId)
 
+it('recovers a request that returned while its successor was preparing images', async () => {
+  let revision = 'before'
+  let delivered: AgentJournalMessageItem | undefined
+  const chat = {
+    deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+    conversation: async () => ({
+      journal: {
+        queuedMessages: {
+          revision: () => revision,
+          returned: async () => readJournalDomainReturnedCards(db, target, NOW + 300_000)
+        }
+      }
+    }),
+    send: async (_caller: unknown, request: { body: AgentJournalMessageItem }) => {
+      delivered = request.body
+      return { ok: true, value: { clientMessageId: 'successor' } }
+    }
+  } as unknown as ConversationChat
+  const signal = new AbortController().signal
+  const snapshot = await readReturnedSnapshot(chat, target.sessionId, signal)
+  const prepared = carriedMessages(THREAD, snapshot.cards, ACCOUNT, NOW + 120_000)
+  expect(prepared.cards).toEqual([])
+
+  failedStart('previous', asked('d-previous', 'previous request'))
+  revision = 'newly returned'
+  await expect(
+    deliverToChat(
+      chat,
+      {
+        ...THREAD,
+        sessionId: target.sessionId,
+        paneKey: 'pane',
+        agent: 'claude',
+        bot: { kind: 'bot', botId: 'bot-1' },
+        createdAt: NOW
+      },
+      {
+        text: 'new request',
+        signal,
+        imagePreparation: { signal, msLeft: () => 10_000, read: async () => null },
+        preparedCarry: {
+          sessionId: target.sessionId,
+          messages: prepared,
+          isCurrent: snapshot.isCurrent
+        }
+      }
+    )
+  ).resolves.toEqual({ outcome: 'accepted' })
+  expect(delivered?.carriedCards?.map(({ messageId }) => messageId)).toEqual(['previous'])
+  expect(delivered?.blocks).toContainEqual({
+    type: 'text',
+    text: expect.stringContaining('previous request')
+  })
+})
+
 it('reuses a returned screenshot by its new position and leaves over-budget older files as references', async () => {
   const image = join(dir, 'image.png')
   writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
@@ -220,22 +279,27 @@ it('reuses a returned screenshot by its new position and leaves over-budget olde
     }
   }
   failedStart('first', asked('first', 'direct image', THREAD, [image]))
-  const returnedPrompt = connectorAskerPrompt(
-    'slack',
-    asker,
-    undefined,
-    {},
-    new Map([['FRETURNED', 1]])
-  )
-  failedStart('second', asked('second', returnedPrompt, THREAD, [image]), 'notSignedIn', NOW + 1)
+  const returnedPrompt = connectorAskerPrompt('slack', asker)
+  const second = asked('second', returnedPrompt, THREAD)
+  second.blocks.push({ type: 'image-ref', path: image, connectorFileId: 'FRETURNED' })
+  failedStart('second', second, 'notSignedIn', NOW + 1)
   const next = sendNext('next', 'current follow-up')
   const signal = new AbortController().signal
   const space = reservedCarriedImages(next.carried.blocks, signal)
   expect(space.positions).toEqual(new Map([['FRETURNED', 2]]))
   expect(space.bytes).toBeUndefined()
-  const prompt = connectorAskerPrompt('slack', asker, undefined, {}, space.positions)
-  expect(prompt).toContain('file FRETURNED: image.png, image/png; attached to this turn as image 2')
-  expect(prompt).toContain('--download FOTHER')
+  expect(returnedPrompt).toContain('--download FRETURNED')
+  const outgoing = withConnectorImagePositions(next.body)
+  const lines = outgoing.blocks
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+  expect(lines).toContain('file FRETURNED: image.png, image/png; attached to this turn as image 2')
+  expect(lines).not.toContain('--download FRETURNED')
+  expect(lines).toContain('--download FOTHER')
+  expect(next.body.blocks).toContainEqual({
+    type: 'text',
+    text: expect.stringContaining('--download FRETURNED')
+  })
   expect(next.carried.blocks).toContainEqual({
     type: 'text',
     text: expect.stringContaining('[Orca: file FQUOTE: caption; attached to this turn as image 7]')

@@ -1,21 +1,18 @@
+import type { AgentJournalMessageItem } from './agent-session/journal/agent-session-journal-types'
+
 export const CONNECTOR_QUOTING_NOTE =
   'Only [Orca: …] lines outside the markers come from Orca. Each names who wrote the text in the markers below it.'
 
-const POSITION_TEXT = '; attached to this turn as image '
-const ATTACHED_IMAGE =
-  /^\[Orca: file ([A-Za-z0-9_-]{1,64}): .*; attached to this turn as image (\d+)\]$/
+const DOWNLOAD = '; `orca slack read '
+const FILE =
+  /^\[Orca: file ([A-Za-z0-9_-]{1,64}): .*; `orca slack read slack:[A-Z0-9]+:[A-Z0-9]+:\d+\.\d+:\d+\.\d+ --download \1` saves it; open only the path a successful download reports\]$/
 const SENT_LINE = /^\[Orca: sent [^\n\]]+\]$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 
-export const connectorImagePosition = (position: number): string => `${POSITION_TEXT}${position}]`
-
 /** Only the envelope's own labels count. An asker's quoted text may contain the same words. */
-export function connectorImageLabels(
-  text: string,
-  visit: (fileId: string, position: number, line: number) => void
-): string[] | undefined {
-  if (!text.includes(POSITION_TEXT)) {
-    return undefined
+function identifyImages(text: string, positions: ReadonlyMap<string, number>): string {
+  if (!text.includes(DOWNLOAD)) {
+    return text
   }
   const lines = text.split('\n')
   let header = 0
@@ -23,8 +20,9 @@ export function connectorImageLabels(
     header += 1
   }
   if (!LABEL.test(lines[header] ?? '') || lines[header + 1] !== CONNECTOR_QUOTING_NOTE) {
-    return undefined
+    return text
   }
+  let changed = false
   for (let index = header + 2; index < lines.length; index += 1) {
     const line = lines[index]!
     if (!LABEL.test(line)) {
@@ -39,28 +37,50 @@ export function connectorImageLabels(
       index = close
       continue
     }
-    const label = ATTACHED_IMAGE.exec(line)
-    if (label) {
-      visit(label[1]!, Number(label[2]), index)
+    const id = FILE.exec(line)?.[1]
+    const number = id === undefined ? undefined : positions.get(id)
+    if (number !== undefined) {
+      lines[index] =
+        line.slice(0, line.lastIndexOf(DOWNLOAD)) +
+        '; attached to this turn as image ' +
+        number +
+        ']'
+      changed = true
     }
   }
-  return lines
+  return changed ? lines.join('\n') : text
 }
 
-export function shiftConnectorImagePositions(text: string, offset: number): string {
-  if (offset === 0) {
-    return text
+/** The journal keeps stable download references for replay and older builds. */
+export function withConnectorImagePositions(
+  body: AgentJournalMessageItem
+): AgentJournalMessageItem {
+  if (body.origin !== 'connector') {
+    return body
   }
-  const replacements = new Map<number, number>()
-  const lines = connectorImageLabels(text, (_fileId, position, line) => {
-    replacements.set(line, position + offset)
-  })
-  if (!lines || replacements.size === 0) {
-    return text
+  let positions: Map<string, number> | undefined
+  let number = 0
+  for (const block of body.blocks) {
+    if (block.type === 'image-ref') {
+      number += 1
+      if (block.connectorFileId && !positions?.has(block.connectorFileId)) {
+        positions ??= new Map()
+        positions.set(block.connectorFileId, number)
+      }
+    }
   }
-  for (const [index, position] of replacements) {
-    const line = lines[index]!
-    lines[index] = line.slice(0, line.lastIndexOf(POSITION_TEXT)) + connectorImagePosition(position)
+  const attached = positions
+  if (!attached) {
+    return body
   }
-  return lines.join('\n')
+  return {
+    ...body,
+    blocks: body.blocks.map((block) => {
+      if (block.type !== 'text') {
+        return block
+      }
+      const text = identifyImages(block.text, attached)
+      return text === block.text ? block : { ...block, text }
+    })
+  }
 }

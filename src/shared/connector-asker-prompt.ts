@@ -229,8 +229,7 @@ export function connectorAskerPrompt(
   asker: ConnectorAsker,
   note?: string,
   // When it was sent, and the same person's later messages that waited with it: one turn reads all.
-  timing: { sent?: ConnectorMessageTiming; later?: readonly ConnectorLaterMessage[] } = {},
-  imagePositions?: ReadonlyMap<string, number>
+  timing: { sent?: ConnectorMessageTiming; later?: readonly ConnectorLaterMessage[] } = {}
 ): string {
   const later = timing.later ?? []
   const together = later.length > 0
@@ -242,9 +241,7 @@ export function connectorAskerPrompt(
     connectorAskerHeader(source, asker),
     CONNECTOR_QUOTING_NOTE,
     ...asker.context.map((item) => contextPart(source, asker, item)),
-    ...(asker.earlierOwn
-      ? connectorEarlierOwnParts(asker.earlierOwn, shownName, imagePositions)
-      : []),
+    ...(asker.earlierOwn ? connectorEarlierOwnParts(asker.earlierOwn, shownName) : []),
     ...message(asker, timing.sent),
     ...later.flatMap(({ asker: from, sent }) =>
       from

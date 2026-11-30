@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types'
 import { connectorAskerImages } from './connector-asker-images'
@@ -57,6 +56,60 @@ it.each([100, 1000])(
 )
 
 describe('carried connector image sizing', () => {
+  it('keeps current images when older uploads fill all staging slots and waiters', async () => {
+    const held = Promise.withResolvers<null>()
+    const stop = new AbortController()
+    const conversation = { source: 'slack', externalId: 'T1:C1:1.0:UBOT' }
+    const stage = connectorAskerImages({
+      read: async () => null,
+      fetch: async () =>
+        new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+      store: async (name) => `/store/${name}`
+    })
+    const prep = { read: () => held.promise, signal: stop.signal, msLeft: () => 10_000 }
+    const background = Array.from({ length: 20 }, () =>
+      stage({ botId: 'B1', conversation, asker, signal: stop.signal, preparation: prep })
+    )
+    try {
+      const signal = new AbortController().signal
+      const images = await stage({
+        botId: 'B2',
+        conversation,
+        signal,
+        asker: {
+          ...asker,
+          text: '<@UBOT>\n[image: direct.png, file FD]',
+          messageRef: 'slack:T1:C1:1.0:1.2'
+        },
+        preparation: {
+          signal,
+          msLeft: () => 10_000,
+          read: async ({ fileId }) =>
+            fileId === 'FD'
+              ? {
+                  ok: true,
+                  value: {
+                    ok: true,
+                    result: {
+                      download: {
+                        name: 'direct.png',
+                        url: 'https://fixture.invalid/direct',
+                        ticket: 'fixture'
+                      }
+                    }
+                  }
+                }
+              : null
+        }
+      })
+      expect(images.map(({ path }) => path)).toEqual(['/store/direct.png'])
+    } finally {
+      stop.abort()
+      held.resolve(null)
+      await Promise.all(background)
+    }
+  })
+
   it.each([100, 1000])(
     'does no stats for repeated IDs or full carries across %i owners',
     async (owners) => {
@@ -66,7 +119,6 @@ describe('carried connector image sizing', () => {
         return 10
       }
       const signal = new AbortController().signal
-      const prompt = connectorAskerPrompt('slack', asker, undefined, {}, new Map([['F1', 1]]))
       const stage = connectorAskerImages({
         read: async () => {
           throw new Error('no new image to read')
@@ -81,7 +133,7 @@ describe('carried connector image sizing', () => {
           path: `/store/${owner}/${index}.png`
         }))
         const repeated = reservedCarriedImages(
-          [{ type: 'text', text: prompt }, images[0]!],
+          [{ type: 'image-ref', path: `/store/${owner}/0.png`, connectorFileId: 'F1' }],
           signal,
           size
         )

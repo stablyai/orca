@@ -8,6 +8,7 @@
 import { BOT_JOURNAL_ITEM_BODIES } from './agent-session-journal-bot-item-schemas'
 import { BoundedPayload, ProviderFrame } from './agent-session-journal-bounded-payload-schema'
 import * as z from 'zod'
+import { isConnectorFileId } from '../../connector-asker-file-validation'
 import { AgentSessionContextUsageSchema } from '../conversation-context/agent-session-context-usage-schema'
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
@@ -62,7 +63,8 @@ const Block = openDiscriminatedUnion(
       type: z.literal('image-ref'),
       path: z.string().optional(),
       url: z.string().optional(),
-      alt: z.string().optional()
+      alt: z.string().optional(),
+      connectorFileId: z.string().refine(isConnectorFileId).optional().catch(undefined)
     }),
     z.object({
       type: z.literal('subagent-group'),

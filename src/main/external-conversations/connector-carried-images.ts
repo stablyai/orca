@@ -1,6 +1,5 @@
 import { stat } from 'node:fs/promises'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../shared/agent-session/agent-session-attachments'
-import { connectorImageLabels } from '../../shared/connector-attachment-positions'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types'
 import type { EarlierImageSpace } from './connector-asker-images'
@@ -15,19 +14,18 @@ export function reservedCarriedImages(
   signal: AbortSignal,
   sizeOf = pathSize
 ): EarlierImageSpace {
-  const paths = blocks.flatMap((block) => (block.type === 'image-ref' ? [block.path] : []))
+  const paths: (string | undefined)[] = []
   const positions = new Map<string, number>()
+  for (const block of blocks) {
+    if (block.type === 'image-ref') {
+      paths.push(block.path)
+      if (block.connectorFileId) {
+        positions.set(block.connectorFileId, paths.length)
+      }
+    }
+  }
   if (paths.length === 0) {
     return { count: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT, positions, measureBytes: async () => 0 }
-  }
-  for (const block of blocks) {
-    if (block.type === 'text') {
-      connectorImageLabels(block.text, (fileId, position) => {
-        if (position >= 1 && position <= paths.length) {
-          positions.set(fileId, position)
-        }
-      })
-    }
   }
 
   return {

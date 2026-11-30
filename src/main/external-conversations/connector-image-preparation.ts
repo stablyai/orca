@@ -5,7 +5,7 @@ import { refusalOf, type ConversationChain } from './external-conversation-chain
 import type { PreparedConnectorCarry } from './external-conversation-chat-send'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from './external-conversation-host'
-import { carriedMessages, readReturnedCards } from './external-conversation-returned-carry'
+import { carriedMessages, readReturnedSnapshot } from './external-conversation-returned-carry'
 import {
   conversationId,
   refused,
@@ -81,28 +81,24 @@ export function runConnectorRequest({
     const sessionId = target?.sessionId
     // The journal read has the delivery's lease. Only sizing and downloads share the media budget.
     const lease = AbortSignal.any([signal, AbortSignal.timeout(remaining)])
-    const returned =
-      target && host.chat
-        ? await waitForPromiseWithSignal(
-            host.chat.ensure().then((chat) => {
-              lease.throwIfAborted()
-              return sessionId && chat ? readReturnedCards(chat, sessionId, lease) : null
-            }),
-            lease
-          ).catch((error: unknown) => {
-            if (!lease.aborted) {
-              throw error
-            }
-            return null
-          })
-        : null
-    if (lease.aborted) {
-      return refused(signal.aborted ? refusalOf(signal) : 'delivery_expired')
+    let snapshot: Awaited<ReturnType<typeof readReturnedSnapshot>> | undefined
+    try {
+      const chat =
+        target && host.chat ? await waitForPromiseWithSignal(host.chat.ensure(), lease) : null
+      lease.throwIfAborted()
+      if (sessionId && chat) {
+        snapshot = await readReturnedSnapshot(chat, sessionId, lease)
+      }
+    } catch (error) {
+      if (lease.aborted) {
+        return refused(signal.aborted ? refusalOf(signal) : 'delivery_expired')
+      }
+      throw error
     }
     let carry: PreparedConnectorCarry | undefined
     const selectCarry = (count: number) =>
-      returned
-        ? carriedMessages(key, returned, message.reply?.account, Date.now(), count)
+      snapshot
+        ? carriedMessages(key, snapshot.cards, message.reply?.account, Date.now(), count)
         : undefined
     const images = target
       ? await fetchAskerImages(askerImages, target, key, message, signal, {
@@ -110,8 +106,8 @@ export function runConnectorRequest({
           earlierSpace: (direct, bounded) => {
             const messages = selectCarry(direct.length)
             const space = reservedCarriedImages(messages?.blocks ?? [], bounded)
-            if (sessionId && messages && !bounded.aborted) {
-              carry = { sessionId, messages, space }
+            if (sessionId && snapshot && messages && !bounded.aborted) {
+              carry = { sessionId, messages, space, isCurrent: snapshot.isCurrent }
             }
             return space
           }
@@ -120,10 +116,10 @@ export function runConnectorRequest({
     if (signal.aborted || preparation.msLeft() <= 0) {
       return refused(signal.aborted ? refusalOf(signal) : 'delivery_expired')
     }
-    if (sessionId && !carry) {
+    if (sessionId && snapshot && !carry) {
       const messages = selectCarry(images?.filter((image) => !image.earlier).length ?? 0)
       if (messages) {
-        carry = { sessionId, messages }
+        carry = { sessionId, messages, isCurrent: snapshot.isCurrent }
       }
     }
     const prepared = images ? { images, carry } : undefined
