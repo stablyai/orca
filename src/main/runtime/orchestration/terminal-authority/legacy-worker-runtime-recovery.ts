@@ -15,7 +15,10 @@ import {
   reportDismissedCutWorkers,
   reportWorkerStopsAcrossRestart
 } from '../workers/turn-stops/restart-worker-stop-report'
-import { reconsiderRestAfterWait } from '../workers/turn-stops/worker-presence-report'
+import {
+  observeWorker,
+  reconsiderRestAfterWait
+} from '../workers/turn-stops/worker-presence-report'
 import type { TerminalWorkerTurnStops } from '../workers/turn-stops/terminal-worker-turn-stops'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
@@ -36,6 +39,7 @@ import {
   type UnconfirmedStartDelivery
 } from '../workers/turn-stops/unconfirmed-start-evidence'
 import { isTerminalHandle } from '../../../../shared/terminal/terminal-handle-prefix'
+import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
 import type { RuntimeTerminalPromptSubmitHold } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 
@@ -51,6 +55,9 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   abstract readTerminalAgentPromptAftermath(
     ...args: Parameters<PromptCorrelation['readTerminalAgentPromptAftermath']>
   ): ReturnType<PromptCorrelation['readTerminalAgentPromptAftermath']>
+  abstract observeTerminalAgentPrompt(
+    ...args: Parameters<PromptCorrelation['observeTerminalAgentPrompt']>
+  ): ReturnType<PromptCorrelation['observeTerminalAgentPrompt']>
 
   /** Continues after startup restoration, whichever path ran it, and off the startup path. A failed
    *  restoration only lets waiters go on, so a retry that reconciles leases still continues. */
@@ -183,6 +190,31 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
     const dispatch = db.getDispatchContextById(dispatchId)
     // A chat's Dispatch names its session; only a terminal worker has a screen to read.
     const handle = dispatch?.assignee_orca_session_id ? null : dispatch?.assignee_handle
+    const prompt = delivery?.prompt
+    if (
+      dispatch &&
+      handle &&
+      isTerminalHandle(handle) &&
+      !isStructuredWorkerHandle(handle) &&
+      prompt?.submit &&
+      !('withheldFor' in prompt.submit)
+    ) {
+      // A slow turn start can land right after the first observation ends; look once more (#52515).
+      const observed = await this.observeTerminalAgentPrompt(
+        handle,
+        prompt,
+        AGENT_PROMPT_EFFECT_TIMEOUT_MS
+      ).catch(() => null)
+      if (observed?.stages.includes('turn_started')) {
+        observeWorker(
+          db,
+          { kind: 'local', dispatch },
+          { presence: 'working' },
+          this.workerTurnStopReportDeps
+        )
+        return
+      }
+    }
     const start: UnconfirmedWorkerStart =
       handle && isTerminalHandle(handle) && !isStructuredWorkerHandle(handle)
         ? {

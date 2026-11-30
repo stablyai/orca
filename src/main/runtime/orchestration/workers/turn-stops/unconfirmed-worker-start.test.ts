@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -8,6 +8,8 @@ import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awa
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeHeldMailNotice, observeUnconfirmedWorkerStart } from './unconfirmed-worker-start'
 import { observeWorker } from './worker-presence-report'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeTerminalPromptDelivery } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 
 describe('a start whose agent was still starting when Orca restarted', () => {
   let db: OrchestrationDb
@@ -118,5 +120,82 @@ describe('a mailbox notice still in a terminal worker prompt after its Enters', 
       .all('dsp_remote')
       .map((row) => JSON.parse(String(row?.payload)).subject)
     expect(relayed).toEqual(["Worker's mailbox notice may not have been submitted"])
+  })
+})
+
+describe('a live start whose turn began after observation timed out', () => {
+  let db: OrchestrationDb
+
+  afterEach(() => db?.close())
+
+  function unobservedStart() {
+    db = new OrchestrationDb(':memory:')
+    const run = db.createRun({
+      objective: 'work',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: null
+    })
+    const task = db.createTask({ runId: run.id, spec: 'work' })
+    const { dispatch } = db.createStartingWorkerDispatch({
+      taskId: task.id,
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      startOptions: {}
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: 'term_worker',
+      paneKey: 'tab_worker:11111111-1111-4111-8111-111111111111',
+      processIncarnation: 'worker:1',
+      worktreeId: 'repo::worktree',
+      setupState: 'not_applicable',
+      effects: []
+    })
+    db.markWorkerStartUnknown(dispatch.id, 'turn_start_unobserved', 'no turn start seen')
+    const prompt: RuntimeTerminalPromptDelivery = {
+      requestId: 'req_1',
+      stages: ['input_accepted'],
+      provider: 'codex',
+      observation: 'supported',
+      processIncarnation: 'worker:1',
+      generation: 1,
+      baselineWorkingSequence: 0,
+      submit: { pastedAt: 1_000, enteredAt: 2_000 }
+    }
+    const runtime = new OrcaRuntimeService()
+    runtime.setOrchestrationDb(db)
+    const observe = vi
+      .spyOn(runtime, 'observeTerminalAgentPrompt')
+      .mockResolvedValue({ ...prompt, stages: ['input_accepted', 'turn_started'] })
+    return { dispatchId: dispatch.id, prompt, runtime, observe }
+  }
+
+  const alerts = () =>
+    db.db
+      .prepare('SELECT subject FROM messages WHERE from_handle = ?')
+      .all('term_worker')
+      .map((row) => String(row?.subject))
+
+  it('confirms the start and sends no escalation when the recheck sees the turn', async () => {
+    const { dispatchId, prompt, runtime } = unobservedStart()
+
+    await runtime.reportUnconfirmedWorkerStart(dispatchId, { readyAt: 900, prompt })
+
+    expect(db.getWorkerDispatch(dispatchId)?.state).toBe('ready')
+    expect(readWorkerPresence(db, dispatchId)?.presence).toBe('working')
+    expect(alerts()).toEqual([])
+  })
+
+  it('still escalates once when the recheck sees no turn', async () => {
+    const { dispatchId, prompt, runtime, observe } = unobservedStart()
+    observe.mockResolvedValue({ ...prompt })
+
+    await runtime.reportUnconfirmedWorkerStart(dispatchId, { readyAt: 900, prompt })
+
+    expect(readWorkerPresence(db, dispatchId)).toMatchObject({
+      presence: 'resting',
+      fence: 'start-unconfirmed'
+    })
+    expect(alerts()).toEqual(["Worker's brief may not have been submitted"])
   })
 })
