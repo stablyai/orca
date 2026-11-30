@@ -204,14 +204,14 @@ function ProviderRateLimitWindowSection({
           {caption ? <span className={mutedClass}>{` · ${caption}`}</span> : null}
         </span>
         <UsageValue
-          usedPercent={window.usedPercent}
+          usedPercent={window.quotaUnavailable ? null : window.usedPercent}
           display={usagePercentageDisplay}
           className={`shrink-0 font-semibold ${textClass}`}
         />
       </div>
       {/* Why: fill follows the selected percentage; only this card colors it by consumption. */}
       <UsageBar
-        usedPercent={window.usedPercent}
+        usedPercent={window.quotaUnavailable ? null : window.usedPercent}
         display={usagePercentageDisplay}
         tone="health"
         className="h-[6px] w-full"

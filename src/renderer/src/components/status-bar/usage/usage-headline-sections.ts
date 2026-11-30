@@ -17,7 +17,7 @@ export type UsageSection = { label: string; window: RateLimitWindow }
 // Drop null and missing windows from partial/rehydrated snapshots before reading percentages.
 export function usedSections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
   return getWindowSections(p, t).filter(
-    (s): s is UsageSection => s.window !== null && s.window !== undefined
+    (s): s is UsageSection => s.window != null && !s.window.quotaUnavailable
   )
 }
 

@@ -1,6 +1,8 @@
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
+  /** The provider reported a pool but no usable quota denominator. */
+  quotaUnavailable?: boolean
   /** Window duration in minutes: 300 (5h) or 10080 (7d). */
   windowMinutes: number
   /** Unix ms timestamp when the window resets, if known. */

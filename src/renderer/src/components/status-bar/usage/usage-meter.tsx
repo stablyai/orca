@@ -24,7 +24,7 @@ export function UsageBar({
   className,
   trackClassName = 'bg-muted'
 }: {
-  usedPercent: number
+  usedPercent: number | null
   display: UsagePercentageDisplay
   tone?: UsageBarTone
   className?: string
@@ -35,10 +35,12 @@ export function UsageBar({
       data-usage-bar
       className={cn('block overflow-hidden rounded-full', trackClassName, className)}
     >
-      <span
-        className={`block h-full rounded-full transition-all duration-300 ${usageBarClass(usedPercent, tone)}`}
-        style={{ width: `${getDisplayedUsagePercentage(usedPercent, display)}%` }}
-      />
+      {usedPercent != null ? (
+        <span
+          className={`block h-full rounded-full transition-all duration-300 ${usageBarClass(usedPercent, tone)}`}
+          style={{ width: `${getDisplayedUsagePercentage(usedPercent, display)}%` }}
+        />
+      ) : null}
     </span>
   )
 }
@@ -49,14 +51,14 @@ export function UsageValue({
   display,
   className
 }: {
-  usedPercent: number
+  usedPercent: number | null
   display: UsagePercentageDisplay
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <span className={cn('tabular-nums', className)}>
-      {formatBareUsagePercentage(usedPercent, display, t)}
+      {usedPercent == null ? '—' : formatBareUsagePercentage(usedPercent, display, t)}
     </span>
   )
 }

@@ -79,13 +79,13 @@ export function QoderUsageSummary({
                   ) : null}
                 </span>
                 <UsageValue
-                  usedPercent={bucket.usedPercent}
+                  usedPercent={bucket.quotaUnavailable ? null : bucket.usedPercent}
                   display={display}
                   className="shrink-0 font-semibold text-foreground"
                 />
               </div>
               <UsageBar
-                usedPercent={bucket.usedPercent}
+                usedPercent={bucket.quotaUnavailable ? null : bucket.usedPercent}
                 display={display}
                 tone="health"
                 className="h-[6px] w-full"

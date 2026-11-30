@@ -71,8 +71,8 @@ export function getUsageBarState(
   const fetching =
     isFetchingOverride ?? (limits?.status === 'fetching' || limits?.status === 'idle')
   return {
-    usedPercent: window?.usedPercent ?? null,
-    unavailable: window == null && !fetching,
+    usedPercent: window?.quotaUnavailable ? null : (window?.usedPercent ?? null),
+    unavailable: window?.quotaUnavailable === true || (window == null && !fetching),
     loading: fetching && window == null
   }
 }

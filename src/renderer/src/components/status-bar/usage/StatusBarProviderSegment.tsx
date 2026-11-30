@@ -64,7 +64,7 @@ function WindowLabel({
   compact?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const text = formatBareUsagePercentage(w.usedPercent, display, t)
+  const text = w.quotaUnavailable ? '—' : formatBareUsagePercentage(w.usedPercent, display, t)
   if (compact) {
     const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
     const at = text.indexOf(value)

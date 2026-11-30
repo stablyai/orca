@@ -32,7 +32,15 @@ describe('qoder usage parser', () => {
     expect(limits.planType).toBe('Teams')
     expect(limits.buckets).toEqual([
       {
-        name: 'Org Credits (35 / 20,000)',
+        name: 'Plan Credits (0 / 0)',
+        usedPercent: 0,
+        quotaUnavailable: true,
+        windowMinutes: 43_200,
+        resetsAt: Date.parse('Dec 23, 2026 00:00:00 +08:00'),
+        resetDescription: 'Dec 23, 2026 at 00:00:00 GMT+8'
+      },
+      {
+        name: 'Shared Credits (35 / 20,000)',
         usedPercent: 0.2,
         windowMinutes: 43_200,
         resetsAt: Date.parse('Dec 23, 2026 00:00:00 +08:00'),
@@ -47,7 +55,7 @@ describe('qoder usage parser', () => {
       'PlanExpiresAt:Dec23,2026at00:00:00GMT+8',
       'PlanCreditsUsed:450/2000',
       'Add-onCreditsUsed:25/500',
-      'OrgResourcePackage:N/A'
+      'OrgResourcePackage:200/1000'
     ].join('\n')
 
     const parsed = parseQoderUsageText(raw)
@@ -60,12 +68,14 @@ describe('qoder usage parser', () => {
       limits.buckets?.map((bucket) => ({ name: bucket.name, usedPercent: bucket.usedPercent }))
     ).toEqual([
       { name: 'Plan Credits (450 / 2,000)', usedPercent: 22.5 },
+      { name: 'Shared Credits (200 / 1,000)', usedPercent: 20 },
       { name: 'Add-on Credits (25 / 500)', usedPercent: 5 }
     ])
   })
 
   it('returns null for unrecognized output and N/A timestamps', () => {
     expect(parseQoderUsageText('Loading...')).toBeNull()
+    expect(parseQoderUsageText('QoderPlan:Teams')).toBeNull()
     expect(parseQoderExpiryTimestamp('N/A')).toBeNull()
   })
 

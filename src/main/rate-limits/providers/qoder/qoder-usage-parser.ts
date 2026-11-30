@@ -89,7 +89,7 @@ export function parseQoderUsageText(raw: string): ParsedQoderUsage | null {
   const addOnCreditsRaw = extractFieldValue(lines, /^Add-?on\s*Credits\s*Used\s*:\s*(.+)$/i)
   const orgCreditsRaw = extractFieldValue(lines, /^Org\s*Resource\s*Package\s*:\s*(.+)$/i)
 
-  if (!plan && !planCreditsRaw && !orgCreditsRaw && !addOnCreditsRaw) {
+  if (!planCreditsRaw && !orgCreditsRaw && !addOnCreditsRaw) {
     return null
   }
   const planCredits = planCreditsRaw ? parseCreditFraction(planCreditsRaw) : null
@@ -120,13 +120,16 @@ function computeUsedPercent(pool: QoderCreditPool): number {
 
 function makeCreditBucket(
   label: string,
-  pool: QoderCreditPool,
+  pool: QoderCreditPool | null,
   resetsAt: number | null,
   resetDescription: string | null
 ): RateLimitBucket {
   return {
-    name: `${label} (${formatCreditNumber(pool.used)} / ${formatCreditNumber(pool.total)})`,
-    usedPercent: computeUsedPercent(pool),
+    name: pool
+      ? `${label} (${formatCreditNumber(pool.used)} / ${formatCreditNumber(pool.total)})`
+      : label,
+    usedPercent: pool ? computeUsedPercent(pool) : 0,
+    ...(!pool?.total ? { quotaUnavailable: true } : {}),
     windowMinutes: MONTHLY_WINDOW_MINUTES,
     resetsAt,
     resetDescription
@@ -138,41 +141,27 @@ export function buildQoderRateLimits(
   updatedAt: number,
   usageMetadata?: UsageRateLimitMetadata
 ): ProviderRateLimits {
-  const buckets: RateLimitBucket[] = []
-  if (parsed.planCredits && parsed.planCredits.total > 0) {
-    buckets.push(
-      makeCreditBucket(
-        'Plan Credits',
-        parsed.planCredits,
-        parsed.planExpiresAtMs,
-        parsed.planExpiresDescription
-      )
+  const buckets = [
+    makeCreditBucket(
+      'Plan Credits',
+      parsed.planCredits,
+      parsed.planExpiresAtMs,
+      parsed.planExpiresDescription
     )
-  }
-  if (parsed.orgResourcePackage && parsed.orgResourcePackage.total > 0) {
+  ]
+  if (parsed.orgResourcePackage) {
     buckets.push(
       makeCreditBucket(
-        'Org Credits',
+        'Shared Credits',
         parsed.orgResourcePackage,
         parsed.planExpiresAtMs,
         parsed.planExpiresDescription
       )
     )
   }
-  if (parsed.addOnCredits && parsed.addOnCredits.total > 0) {
+  if (parsed.addOnCredits) {
     buckets.push(makeCreditBucket('Add-on Credits', parsed.addOnCredits, null, null))
   }
-  if (buckets.length === 0) {
-    buckets.push(
-      makeCreditBucket(
-        'Plan Credits',
-        parsed.planCredits ?? { used: 0, total: 0 },
-        parsed.planExpiresAtMs,
-        parsed.planExpiresDescription
-      )
-    )
-  }
-
   return {
     provider: 'qoder',
     session: null,
