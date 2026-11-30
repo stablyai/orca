@@ -12,6 +12,9 @@ const EVENT_PIECE_CHARS = 1024 * 1024
 /** A paused relay asks its client again after this, backing off to the max until it resumes. */
 export const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
+/** Asks of one unchanged seq before a paused relay stops asking: a client that saves more acks by
+ *  itself, so asking again only wakes a stalled one for nothing. */
+const RELAY_ACK_UNCHANGED_ASKS = 6
 
 /** A piece never ends between the halves of a surrogate pair, so each piece encodes as UTF-8. */
 function pieceEnd(line: string, offset: number): number {
@@ -55,6 +58,7 @@ export class ProviderRelayAttachment {
   private nudge: ReturnType<typeof setTimeout> | null = null
   /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
   private onDrain: (() => void) | null = null
+  private unchangedAsk: { seq: number; count: number } | null = null
 
   release(): void {
     if (this.released) {
@@ -137,6 +141,7 @@ export class ProviderRelayAttachment {
    */
   whilePaused(paused: boolean, askedSeq: () => number | null, delayMs = RELAY_ACK_NUDGE_MS): void {
     if (!paused || this.released) {
+      this.unchangedAsk = null
       if (this.nudge) {
         clearTimeout(this.nudge)
         this.nudge = null
@@ -167,12 +172,21 @@ export class ProviderRelayAttachment {
         return
       }
       const seq = askedSeq()
+      if (seq !== null && this.askedUnchangedTooOften(seq)) {
+        return
+      }
       if (seq !== null) {
         this.askForAck(seq)
       }
       this.whilePaused(true, askedSeq, next)
     }, delayMs)
     this.nudge.unref?.()
+  }
+
+  private askedUnchangedTooOften(seq: number): boolean {
+    const count = this.unchangedAsk?.seq === seq ? this.unchangedAsk.count + 1 : 1
+    this.unchangedAsk = { seq, count }
+    return count > RELAY_ACK_UNCHANGED_ASKS
   }
 
   askForAck(seq: number): void {

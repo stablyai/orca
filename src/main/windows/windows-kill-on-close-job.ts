@@ -33,6 +33,11 @@ export class WindowsKillOnCloseJob {
     return child
   }
 
+  /** Puts one more process in the job; false when it couldn't (or it already ended). */
+  assign(pid: number): boolean {
+    return this.api.assignProcessToJob(this.job, pid)
+  }
+
   /** null when the process could not be opened. */
   holds(pid: number): boolean | null {
     return this.api.isProcessInJob(this.job, pid)
