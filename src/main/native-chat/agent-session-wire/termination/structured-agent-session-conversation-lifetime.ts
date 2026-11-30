@@ -187,6 +187,7 @@ export function createStructuredAgentSessionConversationLifetime(
     deliveryActive: host.deliveryActive,
     childWorkOpen: host.childWorkOpen,
     viewed: host.viewed,
+    hasOpenTab: (sessionId) => deps().store.isSessionTabVisible(sessionId),
     store: {
       getConversation: (sessionId) => deps().store.getConversation(sessionId),
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)

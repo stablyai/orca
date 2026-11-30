@@ -1,10 +1,7 @@
 // Derive owed work each tick, independent of viewers; retire quiet children and cached folds,
 // preserving durable conversations for the next send.
 
-import {
-  DEFAULT_MAX_IDLE_NATIVE_CHAT_CHILDREN,
-  DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
-} from '../../../../shared/native-chat/settings/native-chat-idle-stop'
+import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { AgentSessionIdleConfirmation } from '../providers/structured-agent-session-adapter'
@@ -12,12 +9,12 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import { StructuredAgentSessionIdleCap } from './structured-agent-session-idle-cap'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 
 export const STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS = 5 * 60_000
 export const STRUCTURED_AGENT_SESSION_IDLE_MS = DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES * 60_000
-const IDLE_CAP_CHECK_DEBOUNCE_MS = 2_000
 
 export type StructuredAgentSessionIdleSweepDeps = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
@@ -47,10 +44,13 @@ export type StructuredAgentSessionIdleSweepDeps = {
   intervalMs?: number
   /** Read every tick so a settings change applies without a restart; null never stops a chat. */
   idleMs?: () => number | null
-  /** A client is subscribed to the chat; an early release leaves it to the window. Every chat a client keeps
-   *  loaded holds its subscription, so a loaded chat's agent is never stopped early. */
+  /** A client is subscribed to the chat; an early release leaves it to the window. */
   viewed?: (sessionId: string) => boolean
-  /** Idle agents nobody views kept running; past it the least recently active stop and resume on their next send. */
+  /** The chat has an open tab. A window keeps every chat it showed loaded until its tab closes but subscribes
+   *  only while shown, so this keeps a loaded chat's agent from an early release. */
+  hasOpenTab?: (sessionId: string) => boolean
+  /** Idle agents of tabless, unviewed chats kept running; past it the least recently active stop and resume on
+   *  their next send. */
   maxIdleChildren?: number
 }
 
@@ -79,11 +79,18 @@ export function structuredAgentSessionChildHasOpenWork(
 
 export class StructuredAgentSessionIdleSweep {
   private timer: ReturnType<typeof setInterval> | null = null
-  private capTimer: ReturnType<typeof setTimeout> | null = null
-  private stopObservingWork: (() => void) | null = null
   private running = false
+  private readonly cap: StructuredAgentSessionIdleCap
 
-  constructor(private readonly deps: StructuredAgentSessionIdleSweepDeps) {}
+  constructor(private readonly deps: StructuredAgentSessionIdleSweepDeps) {
+    this.cap = new StructuredAgentSessionIdleCap({
+      ...deps,
+      idleWindow: () => this.idleWindow(),
+      loaded: (sessionId) => this.loaded(sessionId),
+      release: (sessionId) => this.release(sessionId),
+      exclusive: (task) => this.exclusive(task)
+    })
+  }
 
   start(): void {
     this.timer = setInterval(
@@ -91,8 +98,7 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.intervalMs ?? STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS
     )
     this.timer.unref?.()
-    this.stopObservingWork ??=
-      this.deps.sessions.observeWorkChanged?.(() => this.scheduleCapCheck()) ?? null
+    this.cap.start()
   }
 
   dispose(): void {
@@ -100,19 +106,12 @@ export class StructuredAgentSessionIdleSweep {
       clearInterval(this.timer)
       this.timer = null
     }
-    this.clearCapTimer()
-    this.stopObservingWork?.()
-    this.stopObservingWork = null
+    this.cap.dispose()
   }
 
   /** Run sessions concurrently; skip overlapping ticks so one locked start cannot delay others. */
-  async tick(): Promise<void> {
-    if (this.running || this.deps.isDisposed()) {
-      return
-    }
-    this.clearCapTimer()
-    this.running = true
-    try {
+  tick(): Promise<void> {
+    return this.exclusive(async () => {
       const agentIdleMs = this.idleWindow()
       await Promise.allSettled(
         [...this.deps.sessions.keys()].map((sessionId) =>
@@ -125,84 +124,24 @@ export class StructuredAgentSessionIdleSweep {
           )
         )
       )
-      await this.enforceIdleChildCap()
+      await this.cap.enforce()
+    })
+  }
+
+  private async exclusive(task: () => Promise<void>): Promise<void> {
+    if (this.running || this.deps.isDisposed()) {
+      return
+    }
+    this.running = true
+    try {
+      await task()
     } finally {
       this.running = false
     }
   }
 
-  /** Between ticks, a burst of new chats stops the oldest idle agents within seconds instead of minutes. */
-  private scheduleCapCheck(): void {
-    if (this.capTimer || !this.timer || this.deps.sessions.size <= this.maxIdleChildren()) {
-      return
-    }
-    this.capTimer = setTimeout(() => {
-      this.capTimer = null
-      if (this.running || this.deps.isDisposed()) {
-        return
-      }
-      this.running = true
-      void this.enforceIdleChildCap().finally(() => (this.running = false))
-    }, IDLE_CAP_CHECK_DEBOUNCE_MS)
-    this.capTimer.unref?.()
-  }
-
-  private clearCapTimer(): void {
-    if (this.capTimer) {
-      clearTimeout(this.capTimer)
-      this.capTimer = null
-    }
-  }
-
-  private maxIdleChildren(): number {
-    return this.deps.maxIdleChildren ?? DEFAULT_MAX_IDLE_NATIVE_CHAT_CHILDREN
-  }
-
-  /** Idle agents that `release` would stop, least recently active first. */
-  private idleUnviewedChildren(): string[] {
-    const idle: { sessionId: string; at: number }[] = []
-    for (const [sessionId, session] of this.deps.sessions) {
-      if (
-        session.child &&
-        session.child.phase !== 'starting' &&
-        session.child.close === undefined &&
-        !this.deps.viewed?.(sessionId) &&
-        !this.deps.deliveryActive(sessionId) &&
-        !this.deps.childWorkOpen(sessionId) &&
-        !this.deps.hasOpenDispatch(sessionId) &&
-        !this.deps.providerHoldsDispatch(sessionId)
-      ) {
-        idle.push({ sessionId, at: this.deps.sessions.lastActivityAt(sessionId) ?? 0 })
-      }
-    }
-    return idle.sort((a, b) => a.at - b.at).map(({ sessionId }) => sessionId)
-  }
-
-  /** Release the oldest past the cap; one that turns out busy is touched, so the next round takes the next oldest. */
-  private async enforceIdleChildCap(): Promise<void> {
-    try {
-      for (;;) {
-        if (this.deps.isDisposed() || this.idleWindow() === null) {
-          return
-        }
-        const idle = this.idleUnviewedChildren()
-        const over = idle.slice(0, Math.max(0, idle.length - this.maxIdleChildren()))
-        if (over.length === 0) {
-          return
-        }
-        const before = over.map((sessionId) => this.deps.sessions.get(sessionId)?.child)
-        await Promise.allSettled(over.map((sessionId) => this.release(sessionId)))
-        if (over.every((sessionId, i) => this.deps.sessions.get(sessionId)?.child === before[i])) {
-          return
-        }
-      }
-    } catch (error) {
-      this.deps.logger.warn('enforcing the idle agent cap failed', { scope: 'idle-sweep', error })
-    }
-  }
-
-  /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps
-   *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
+  /** Stop now what a sweep past the window would, for a finished run nobody has loaded; Never keeps
+   *  it. `anyway` also stops a loaded or Never chat's idle agent, e.g. after an account switch. */
   async release(sessionId: string, anyway = false): Promise<void> {
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
@@ -210,12 +149,16 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
+  private loaded(sessionId: string): boolean {
+    return !!this.deps.viewed?.(sessionId) || !!this.deps.hasOpenTab?.(sessionId)
+  }
+
   private idleWindow(): number | null {
     return this.deps.idleMs ? this.deps.idleMs() : STRUCTURED_AGENT_SESSION_IDLE_MS
   }
 
   private releaseWindow(sessionId: string): 0 | null {
-    return this.idleWindow() === null || this.deps.viewed?.(sessionId) ? null : 0
+    return this.idleWindow() === null || this.loaded(sessionId) ? null : 0
   }
 
   /** Ask outside serialization so a slow provider never delays user actions; recheck before stopping. */

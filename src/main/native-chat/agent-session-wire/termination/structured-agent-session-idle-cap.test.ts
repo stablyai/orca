@@ -28,7 +28,8 @@ afterEach(async () => {
 async function attachIdleSession(
   currentRig: RestTestRig,
   sessionId: string,
-  index: number
+  index: number,
+  openTab = false
 ): Promise<number> {
   const attached = await currentRig.host.attach(
     REST_TEST_CALLER,
@@ -50,6 +51,9 @@ async function attachIdleSession(
   }
   await currentRig.store.setSessionTabVisibility(sessionId, true)
   await vi.waitFor(() => expect(childOf(currentRig, sessionId)?.phase).toBe('ready'))
+  if (!openTab) {
+    await currentRig.store.setSessionTabVisibility(sessionId, false)
+  }
   return attached.fence
 }
 
@@ -107,6 +111,38 @@ describe('idle agent cap', () => {
       'session-03',
       'session-04'
     ])
+  })
+
+  it('keeps the agent of a chat whose tab is open but hidden', async () => {
+    rig = await createRestTestRig({ idleSweep: { intervalMs: 3_600_000, maxIdleChildren: 1 } })
+    for (let i = 1; i <= 3; i += 1) {
+      rig.clock.now = HOST_TEST_NOW + i * 1_000
+      await attachIdleSession(rig, `session-0${i}`, i, i === 1)
+    }
+
+    await sweepOnce(rig.host)
+
+    expect(childOf(rig, 'session-01')).not.toBeNull()
+    expect(childOf(rig, 'session-02')).toBeNull()
+    expect(childOf(rig, 'session-03')).not.toBeNull()
+  })
+
+  it('stops the next oldest when the oldest cannot say it is idle', async () => {
+    rig = await createRestTestRig({ idleSweep: { intervalMs: 3_600_000, maxIdleChildren: 1 } })
+    for (let i = 1; i <= 3; i += 1) {
+      rig.clock.now = HOST_TEST_NOW + i * 1_000
+      await attachIdleSession(rig, `session-0${i}`, i)
+    }
+    rig.adapter.confirmIdle.mockImplementation(async (sessionId) =>
+      sessionId === 'session-01' ? 'unknown' : 'idle'
+    )
+
+    await sweepOnce(rig.host)
+
+    expect(childOf(rig, 'session-01')).not.toBeNull()
+    expect(childOf(rig, 'session-02')).toBeNull()
+    expect(childOf(rig, 'session-03')).not.toBeNull()
+    expect(rig.adapter.confirmIdle.mock.calls.filter(([id]) => id === 'session-01')).toHaveLength(1)
   })
 
   it('protects viewed sessions and evicts oldest unviewed sessions instead', async () => {
@@ -227,6 +263,11 @@ describe('idle agent cap', () => {
 
     // Case 2: Concurrent subscribe (viewed) & concurrent send during confirmIdle abort eviction.
     confirmGates.clear()
+    // Declined agents wait for new activity before the cap asks again.
+    rig.clock.now = HOST_TEST_NOW + 6_000
+    rig.host.collaboratorsForTests().sessions.touch('confirm-unknown')
+    rig.clock.now = HOST_TEST_NOW + 7_000
+    rig.host.collaboratorsForTests().sessions.touch('confirm-newest')
     const dispatchGate = Promise.withResolvers<ReturnType<typeof acceptedDispatch>>()
     rig.adapter.dispatch.mockImplementationOnce(() => dispatchGate.promise)
     const secondSweep = sweepOnce(rig.host)
