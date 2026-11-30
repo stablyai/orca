@@ -41,7 +41,8 @@ import { contextStructuredAgentSessionCurrentWork } from '../observations/struct
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 import {
   finishStructuredWorkerInterrupt,
-  type StructuredWorkerInterrupt
+  type StructuredWorkerInterrupt,
+  type StructuredWorkerInterruptResult
 } from '../termination/structured-worker-turn-interrupt'
 import type { AgentSessionCloseObserver } from '../providers/structured-agent-session-adapter-stop'
 import {
@@ -186,14 +187,28 @@ export function mutateWithChatStop<TValue>(
             stopChild:
               workerInterrupt && capturedTurn !== null
                 ? async () => {
-                    workerInterrupt.onResult(
-                      await finishStructuredWorkerInterrupt(
+                    let result: StructuredWorkerInterruptResult
+                    try {
+                      result = await finishStructuredWorkerInterrupt(
                         { ...ctx, readWork: readAfterInterrupt },
                         { turnId: capturedTurn, stoppedAt: owed.stoppedAt },
                         stopChild,
                         workerInterrupt
                       )
-                    )
+                    } catch (error) {
+                      logChildEnd(error)
+                      result = { state: 'refused', message: 'Orca could not confirm the turn ended.' }
+                    }
+                    if (result.state === 'refused') {
+                      await refuseWorkerChatInterrupt(
+                        ctx,
+                        workerInterrupt,
+                        capturedTurn,
+                        result.message
+                      )
+                    } else {
+                      workerInterrupt.onResult(result)
+                    }
                   }
                 : stopChild
           }

@@ -129,9 +129,10 @@ export async function checkRunMailbox(
   }
   const acknowledged = pending.acknowledged
   if (params.all || (params.unread === false && !params.peek)) {
+    const history = db.getRunMailboxHistory(run.id, 100, typeFilter)
     const messages = db.interruptingMailboxes.has(address)
-      ? []
-      : db.getRunMailboxHistory(run.id, 100, typeFilter)
+      ? history.filter((message) => message.read)
+      : history
     const result = {
       messages: exposeMessages(messages),
       count: messages.length,
@@ -208,6 +209,7 @@ export async function checkRunMailbox(
   const waitResult = await runtime
     .waitForMessage(address, {
       typeFilter: typeFilter as string[] | undefined,
+      peek: params.peek,
       timeoutMs: params.timeoutMs ?? undefined,
       signal
     })

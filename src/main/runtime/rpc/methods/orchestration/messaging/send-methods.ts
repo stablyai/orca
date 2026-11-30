@@ -279,7 +279,9 @@ export const ORCHESTRATION_SEND_METHODS = [
           return federatedControl
         }
         const recipient = to
-        const waitingForMail = () => runtime.hasMessageWaiterFor(recipient, params.type ?? 'status')
+        const messageType = params.type ?? 'status'
+        const waitingForMail = () =>
+          runtime.hasMessageWaiterFor(recipient, messageType, params.interrupt === true)
         let takenByWaiter = false
         const send = (
           interrupt?: WorkerInterruptReceipt,
@@ -301,7 +303,23 @@ export const ORCHESTRATION_SEND_METHODS = [
             revalidateLegacyCoordinator,
             recordMutationReceipt,
             markWorkerDoneMutationEffectFree,
-            deferNudge,
+            deferNudge: params.interrupt
+              ? (nudge) => {
+                  const wake = () => {
+                    const observedOnly =
+                      runtime.hasMessageWaiterFor(recipient, messageType) && !waitingForMail()
+                    nudge()
+                    if (observedOnly) {
+                      runtime.deliverPendingMessagesForHandle(recipient)
+                    }
+                  }
+                  if (deferNudge) {
+                    deferNudge(wake)
+                  } else {
+                    wake()
+                  }
+                }
+              : deferNudge,
             withSendWarnings: (sent) => {
               const receipt = withSendWarnings(interrupt ? { ...sent, interrupt } : sent)
               return finished?.receipt(receipt) ?? receipt

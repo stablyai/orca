@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
@@ -6,6 +7,7 @@ import { settleTakenStop } from './structured-agent-session-taken-stop-settle'
 
 export const WORKER_INTERRUPT_GRACE_MS = 5_000
 const FALLBACK_READ_MS = 1_000
+export const WORKER_INTERRUPT_MINIMUM_MS = WORKER_INTERRUPT_GRACE_MS + FALLBACK_READ_MS
 
 export type StructuredWorkerInterruptResult =
   | { state: 'settled' }
@@ -47,16 +49,19 @@ export async function finishStructuredWorkerInterrupt(
   const answer = await withTimeoutResult(
     ctx.journal.readInOrder(async () => {
       signal.throwIfAborted()
-      return readContextStructuredAgentSessionTurn({
-        readWork: readWork && ((operation) => readWork(operation, signal))
-      })
+      return waitForPromiseWithSignal(
+        readContextStructuredAgentSessionTurn({
+          readWork: readWork && ((operation) => readWork(operation, signal))
+        }),
+        signal
+      )
     }),
     FALLBACK_READ_MS
   )
   if (!answer.ok) {
     return {
       state: 'refused',
-      message: 'Orca could not verify the current turn within 1 second after the interrupt grace.'
+      message: `Orca could not verify the current turn within ${FALLBACK_READ_MS / 1_000} second after the interrupt grace.`
     }
   }
   if (answer.value.activeTurnId !== turnId) {

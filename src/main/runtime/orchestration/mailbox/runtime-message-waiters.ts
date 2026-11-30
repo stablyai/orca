@@ -43,6 +43,7 @@ export type MessageWaitResult = MessageWake | 'timed_out' | 'cancelled'
 export type RuntimeMessageWaiter = {
   handle: string
   typeFilter: string[] | undefined
+  peek?: boolean
   resolve: (result: MessageWaitResult) => void
   timeout: NodeJS.Timeout | null
   abortCleanup: (() => void) | null
@@ -82,6 +83,7 @@ export class RuntimeMessageWaiters {
     handle: string,
     options?: {
       typeFilter?: string[]
+      peek?: boolean
       timeoutMs?: number
       signal?: AbortSignal
     }
@@ -90,6 +92,7 @@ export class RuntimeMessageWaiters {
       const waiter: RuntimeMessageWaiter = {
         handle,
         typeFilter: options?.typeFilter,
+        peek: options?.peek,
         resolve,
         timeout: null,
         abortCleanup: null

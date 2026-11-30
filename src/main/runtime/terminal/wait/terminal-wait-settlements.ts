@@ -169,9 +169,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   /** Whether a waiting `check --wait` takes mail of this type stored for this mailbox, as arrival would. */
-  hasMessageWaiterFor(mailbox: string, messageType: string): boolean {
+  hasMessageWaiterFor(mailbox: string, messageType: string, consumingOnly = false): boolean {
     return [...(this.messageWaiters.get(mailbox) ?? [])].some(
-      (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(messageType)
+      (waiter) =>
+        (!consumingOnly || !waiter.peek) &&
+        (!waiter.typeFilter || waiter.typeFilter.includes(messageType))
     )
   }
 

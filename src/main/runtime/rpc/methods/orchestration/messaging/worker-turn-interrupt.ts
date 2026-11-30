@@ -1,5 +1,5 @@
 import { assertBotGroupSessionAccess } from '../../../../../bots/bot-group-session-access'
-import { WORKER_INTERRUPT_GRACE_MS } from '../../../../../native-chat/agent-session-wire/termination/structured-worker-turn-interrupt'
+import { WORKER_INTERRUPT_MINIMUM_MS } from '../../../../../native-chat/agent-session-wire/termination/structured-worker-turn-interrupt'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { shouldIgnoreInterruptIntent } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
@@ -259,9 +259,9 @@ async function prepareChatInterrupt(
           requireCurrent,
           beforeInterrupt: () => {
             signal.throwIfAborted()
-            if (remainingMs() < WORKER_INTERRUPT_GRACE_MS) {
+            if (remainingMs() < WORKER_INTERRUPT_MINIMUM_MS) {
               throw new Error(
-                `Orca could not reach the turn in time for the ${WORKER_INTERRUPT_GRACE_MS / 1_000}-second interrupt grace within its ${INTERRUPT_AND_WAKE_TIMEOUT_MS / 1_000}-second wait.`
+                `Orca could not reach the turn with ${WORKER_INTERRUPT_MINIMUM_MS / 1_000} seconds left to interrupt it and verify the result within its ${INTERRUPT_AND_WAKE_TIMEOUT_MS / 1_000}-second wait.`
               )
             }
             try {

@@ -223,9 +223,10 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     }
   }
   if (showAll) {
+    const history = db.getAllMessagesForHandle(address, 100, typeFilter)
     const messages = db.interruptingMailboxes.has(address)
-      ? []
-      : db.getAllMessagesForHandle(address, 100, typeFilter)
+      ? history.filter((message) => message.read)
+      : history
     return {
       ...mailboxIdentity,
       messages: exposeMessages(messages),
@@ -258,6 +259,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       ? 'cancelled'
       : await runtime.waitForMessage(address, {
           typeFilter: typeFilter as string[] | undefined,
+          peek: params.peek,
           timeoutMs: params.timeoutMs ?? undefined,
           signal
         })

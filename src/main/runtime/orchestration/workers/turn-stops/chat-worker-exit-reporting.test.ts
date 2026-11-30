@@ -462,12 +462,14 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   })
   const interruptedTurn = (await current.host.currentWork(SESSION))?.activeTurnId()
   expect(interruptedTurn).toEqual(expect.any(String))
+  const observer = runtime.waitForMessage(to, { peek: true, timeoutMs: 10_000 })
   const result = await harness.call(
     'orchestration.send',
     { from: 'term_coordinator', to, interrupt: true, subject: 'Continue the dispatched task' },
     ctx
   )
   expect(result).toMatchObject({ interrupt: { state: 'interrupted' } })
+  expect(await observer).toBeInstanceOf(MessageWake)
   expect(database.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
   expect(database.getDispatchContextById(dispatch.id)?.process_incarnation).toBe(
     identity.processIncarnation
@@ -593,7 +595,7 @@ it.each(['settled', 'fallback', 'error', 'refused', 'guard-error'] as const)(
     expect(result).toMatchObject({
       interrupt: { state: interrupted ? 'interrupted' : 'unconfirmed' }
     })
-    if (outcome === 'refused' || outcome === 'guard-error') {
+    if (!interrupted) {
       const turnId = (await current.host.currentWork(SESSION))?.activeTurnId()
       expect(turnId).toEqual(expect.any(String))
       expect(await worker.journal.stopMarks.personStopDecides(turnId ?? null)).toBe(false)
