@@ -5822,7 +5822,7 @@
       "botFolderMissing": "봇의 폴더를 더 이상 사용할 수 없습니다.",
       "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
       "agentModelUnavailable": "{{model}}을(를) 사용할 수 없습니다. 편집에서 변경하세요.",
-      "unknownModel": "선택한 모델"
+      "unknownModel": "이 모델"
     },
     "botTarget": {
       "fieldLabel": "봇 또는 프로젝트",

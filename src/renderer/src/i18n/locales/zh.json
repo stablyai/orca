@@ -27032,7 +27032,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "agentModelUnavailable": "{{model}} 不可用，请在“编辑”中更改",
-      "unknownModel": "所选模型"
+      "unknownModel": "此模型"
     },
     "extraAgentArgs": {
       "errors": {

@@ -27485,7 +27485,7 @@
       "botFolderMissing": "The bot's folder is no longer available.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "agentModelUnavailable": "{{model}} isn't available. Change it in Edit.",
-      "unknownModel": "The selected model"
+      "unknownModel": "This model"
     },
     "extraAgentArgs": {
       "errors": {

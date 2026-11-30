@@ -5812,7 +5812,7 @@
       "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
       "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
       "agentModelUnavailable": "{{model}} は利用できません。「編集」で変更してください。",
-      "unknownModel": "選択したモデル"
+      "unknownModel": "このモデル"
     },
     "botTarget": {
       "fieldLabel": "ボットまたはプロジェクト",

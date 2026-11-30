@@ -388,7 +388,8 @@ const modelRuns = {
   short: modelFailedRun({ model: 'opus-4' }),
   longest: modelFailedRun({ model: 'claude-opus-4-1-20250805-thinking' }),
   unknown: modelFailedRun(),
-  olderRecord: { ...failedRun, error: MODEL_STORED_ERROR }
+  olderRecord: { ...failedRun, error: MODEL_STORED_ERROR },
+  unknownCode: { ...failedRun, errorCode: 'sampleNewerCode' }
 }
 const modelFixture = (run: Partial<AutomationRun>, width: number) =>
   defineFixture({ width, render: () => renderRunPage('run-23', { run }) })
@@ -398,5 +399,7 @@ export const modelUnavailableShort720 = modelFixture(modelRuns.short, 720)
 export const modelUnavailableLongest360 = modelFixture(modelRuns.longest, 360)
 export const modelUnavailableLongest720 = modelFixture(modelRuns.longest, 720)
 export const modelUnavailableUnknown360 = modelFixture(modelRuns.unknown, 360)
-/** Older hosts and records have no code: the stored sentence shows, with its label, as before. */
+/** A run stored before the code: its Chat sentence reads as the same message. */
 export const modelUnavailableOlderRecord360 = modelFixture(modelRuns.olderRecord, 360)
+/** A code this build does not know: the stored sentence shows, with its label, as before. */
+export const unknownCodeStoredError360 = modelFixture(modelRuns.unknownCode, 360)

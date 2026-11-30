@@ -5812,7 +5812,7 @@
       "botFolderMissing": "機器人的資料夾已無法使用。",
       "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
       "agentModelUnavailable": "{{model}} 無法使用。請在「編輯」中變更。",
-      "unknownModel": "所選模型"
+      "unknownModel": "此模型"
     },
     "botTarget": {
       "fieldLabel": "機器人或專案",

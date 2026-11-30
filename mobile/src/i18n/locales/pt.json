@@ -5987,7 +5987,7 @@
       "botFolderMissing": "A pasta do bot não está mais disponível.",
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
       "agentModelUnavailable": "{{model}} não está disponível. Altere em Editar.",
-      "unknownModel": "O modelo selecionado"
+      "unknownModel": "Este modelo"
     },
     "botTarget": {
       "fieldLabel": "Bot ou projeto",

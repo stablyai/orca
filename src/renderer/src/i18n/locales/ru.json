@@ -28288,7 +28288,7 @@
       "botFolderMissing": "Папка бота больше недоступна.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустил этот запуск.",
       "agentModelUnavailable": "{{model}} недоступна. Измените её в «Редактировать».",
-      "unknownModel": "Выбранная модель"
+      "unknownModel": "Эта модель"
     },
     "extraAgentArgs": {
       "errors": {

@@ -47,7 +47,7 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
 } as const
 
 /** Stands in for {{model}} when the run did not record which model was refused. */
-export const AUTOMATION_RUN_UNKNOWN_MODEL = 'The selected model'
+export const AUTOMATION_RUN_UNKNOWN_MODEL = 'This model'
 
 export type AutomationRunFailureCode = keyof typeof AUTOMATION_RUN_FAILURE_COPY
 

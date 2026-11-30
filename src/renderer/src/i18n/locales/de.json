@@ -27382,7 +27382,7 @@
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
       "agentModelUnavailable": "{{model}} ist nicht verfügbar. Ändere es unter „Bearbeiten“.",
-      "unknownModel": "Das ausgewählte Modell"
+      "unknownModel": "Dieses Modell"
     },
     "extraAgentArgs": {
       "errors": {
