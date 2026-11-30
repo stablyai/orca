@@ -17,6 +17,9 @@ export function createComposerUsageChoiceStore<T extends string>(
   let current: T = normalize(undefined)
   let revision = 0
   let writeChain: Promise<void> = Promise.resolve()
+  // A page write the shell has not echoed. shellAtWrite is the shell value seen when it was set.
+  let intent: T | null = null
+  let shellAtWrite: string | null | undefined
   const listeners = new Set<() => void>()
 
   const publish = (next: T): void => {
@@ -60,6 +63,8 @@ export function createComposerUsageChoiceStore<T extends string>(
   return {
     set: (next) => {
       revision += 1
+      intent = next
+      shellAtWrite = undefined
       publish(next)
       writeChain = writeChain
         .then(() => persistMirrored(key, next))
@@ -67,9 +72,25 @@ export function createComposerUsageChoiceStore<T extends string>(
     },
     use: () => {
       // A page reads the shell's copy. Settings republishes these keys into an open chat.
+      // Until that echo, the local write wins. A later shell value that is not this write is settings.
       const shellStorage = useShellStorage()
       const saved = useSyncExternalStore(subscribe, read, read)
-      return shellStorage === null ? saved : normalize(shellStorage[key])
+      if (shellStorage === null) {
+        return saved
+      }
+      const raw = shellStorage[key]
+      const fromShell = normalize(raw)
+      if (intent !== null) {
+        if (shellAtWrite === undefined) {
+          shellAtWrite = raw ?? null
+        }
+        if (fromShell === intent || (raw ?? null) !== shellAtWrite) {
+          intent = null
+          return fromShell
+        }
+        return intent
+      }
+      return fromShell
     }
   }
 }
