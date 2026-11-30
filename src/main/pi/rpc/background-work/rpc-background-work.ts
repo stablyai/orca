@@ -110,12 +110,13 @@ export class PiRpcBackgroundWork {
         }
       }
     })
+    // The bridge only reads complete requests, so stage under another suffix and rename.
+    const staged = `${request}.${randomUUID()}.tmp`
     try {
-      // The bridge only reads complete requests, so stage under another suffix and rename.
-      const staged = `${request}.${randomUUID()}.tmp`
       await writeFile(staged, '')
       await rename(staged, request)
     } catch {
+      await rm(staged, { force: true }).catch(() => {})
       this.probe?.settle('unknown')
     }
     const answer = await answered

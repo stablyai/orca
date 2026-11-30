@@ -102,6 +102,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       scheduleAck: (run) => options.channel.scheduleAck(run),
       ...(options.durable ? { durable: options.durable } : {}),
       ...(options.passWhileHeld ? { passWhileHeld: options.passWhileHeld } : {}),
+      ...(options.maxLineChars ? { maxLineChars: options.maxLineChars } : {}),
       ...(options.ackFloor ? { ackFloor: options.ackFloor } : {}),
       onHeldCut: (through) =>
         options.continuation &&

@@ -42,6 +42,16 @@ export function cutHeldOutput(
 
 /** Output held until the chat is ready, handed on in order by `next()`. */
 export class RelayedProviderHeldOutput {
+  /** The cap grows by the agent's longest line, so no single line it may write is cut on its own. */
+  constructor(private readonly max = HELD_MAX_CHARS) {}
+
+  /** Held output for a relay that holds any (`passWhileHeld`); null if not. */
+  static of(relay: { passWhileHeld?: unknown; maxLineChars?: number }) {
+    return relay.passWhileHeld
+      ? new RelayedProviderHeldOutput(HELD_MAX_CHARS + (relay.maxLineChars ?? 0))
+      : null
+  }
+
   private lines: HeldOutputLine[] = []
   private releasedTo = 0
   private chars = 0
@@ -57,9 +67,7 @@ export class RelayedProviderHeldOutput {
   hold(seq: number | null, line: string, mayCut: boolean): number | null {
     this.lines.push({ seq, line })
     this.chars += line.length + HELD_LINE_COST
-    const cut = mayCut
-      ? cutHeldOutput(this.lines, this.chars, HELD_MAX_CHARS, HELD_LINE_COST)
-      : null
+    const cut = mayCut ? cutHeldOutput(this.lines, this.chars, this.max, HELD_LINE_COST) : null
     if (cut) {
       this.lines = cut.held
       this.chars = cut.chars

@@ -51,6 +51,8 @@ type OutputOptions = {
   stdout: Readable
   /** Holds output until `release()`, except the lines this lets through (answers to new requests). */
   passWhileHeld?: (line: string) => boolean
+  /** The agent's longest line, when its reader allows more than the held cap's margin. */
+  maxLineChars?: number
   /**
    * True once everything handed on is saved; false (streamed text still live) or a rejection
    * leaves it unacked. `force` saves live text first, for when the daemon needs the ack.
@@ -114,7 +116,7 @@ export class RelayedProviderOutput {
   private stopped = false
 
   constructor(private readonly options: OutputOptions) {
-    this.held = options.passWhileHeld ? new RelayedProviderHeldOutput() : null
+    this.held = RelayedProviderHeldOutput.of(options)
     options.ackFloor?.wake?.(() => this.scheduleAck())
   }
 
