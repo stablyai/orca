@@ -34,6 +34,8 @@ import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host
 import { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 import { preparationPathAbsent } from './worktree-preparation-path-state'
 
+export { gitCleanupOptions } from './worktree-preparation-cleanup-options'
+
 async function verifyDiscardPreparationOwner(
   repoPath: string,
   worktreePath: string,
