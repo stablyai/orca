@@ -30,8 +30,19 @@ export function botRequestNotStartedText(
 ): string {
   const bot = record.toBotName
   const yours = `your ${record.purpose} ${request.id} (${JSON.stringify(request.subject)})`
-  const couldnt = `${bot}'s chat didn't hand ${yours} to its agent${why.reason ? ` (${why.reason})` : ''}, so ${bot} hasn't read it yet.`
+  const reason = why.reason ? withoutResendAdvice(why.reason) : ''
+  const couldnt = `${bot}'s chat didn't hand ${yours} to its agent${reason ? ` (${reason})` : ''}, so ${bot} hasn't read it yet.`
   return why.card
     ? `${couldnt} It waits as a Retry card in that chat, and a later turn won't send it on its own: ask ${bot}'s owner to press Retry there, or decide without it and tell ${bot} so it doesn't also do it.`
     : `${couldnt} Orca hands it over on that chat's next turn that starts, so don't send it again. To prompt one, send a short status follow-up to that chat.`
+}
+
+/** A failure's words are written for the chat's owner, and many end by telling them to send or try
+ *  again. Quoted to a sender told not to send it again, those sentences contradict the notice, so
+ *  only the sentences that say what went wrong are kept. */
+function withoutResendAdvice(reason: string): string {
+  return reason
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !/\b(again|once more|resend)\b/i.test(sentence))
+    .join(' ')
 }

@@ -6,6 +6,16 @@ import {
   botRequestNotStartedText,
   sentRequestAwaitsWord
 } from './bot-request-pending-view'
+import {
+  AGENT_SESSION_FAILURE_KINDS,
+  isSubmissionRejectionKind
+} from '../../shared/agent-session/failures/agent-session-failure'
+import {
+  AGENT_SESSION_FAILURE_COPY,
+  sayAgentSessionFailureEnglish
+} from '../../shared/agent-session/failures/agent-session-failure-copy'
+import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
+import { classifyDispatchRejection } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 
 // A sent request's receipt says it was delivered, not read; only questions and handoffs outside a
 // room expect the notice Orca sends when the chat's agent never starts for it.
@@ -73,4 +83,58 @@ it('the not-started notice names its request and never says it ended', () => {
   expect(words[0]).toContain('Claude never finished starting')
   expect(words[0]).toContain("next turn that starts, so don't send it again")
   expect(words[1]).toContain('waits as a Retry card in that chat')
+})
+
+// The reason is the chat owner's failure words; quoted to a sender told not to send it again, it
+// must not tell them to send or try again.
+const RESEND_ADVICE = /\bagain\b|\bonce more\b|\bresend\b|\bsend (your|it)\b|\btry\b/i
+
+/** The reason a not-started notice quotes, or '' when it quotes none. */
+function quotedReason(reason: string): string {
+  const text = botRequestNotStartedText(
+    record({}),
+    { id: 'msg_1', subject: 'Fix it' },
+    {
+      card: false,
+      reason
+    }
+  )
+  const open = 'to its agent ('
+  const at = text.indexOf(open)
+  return at === -1 ? '' : text.slice(at + open.length, text.indexOf('), so Helper'))
+}
+
+it('quotes every start failure without its advice to send again, still saying what went wrong', () => {
+  const kinds = AGENT_SESSION_FAILURE_KINDS.filter(isSubmissionRejectionKind).filter(
+    (kind) =>
+      kind === 'hostStopped' ||
+      classifyDispatchRejection({ reason: null, rejection: { kind } }).category === 'startFailed'
+  )
+  expect(kinds).toEqual(expect.arrayContaining(['hostStopped', 'startFailed', 'notSignedIn']))
+  for (const kind of kinds) {
+    const { reason } = agentSessionFailureWords(
+      { kind },
+      { surface: 'rejection', agentName: 'Claude' }
+    )
+    const quoted = quotedReason(reason)
+    expect(quoted, kind).not.toMatch(RESEND_ADVICE)
+    expect(quoted.startsWith(reason.split(/(?<=[.!?])\s+/)[0] ?? reason), kind).toBe(true)
+  }
+})
+
+it('quotes no failure sentence Orca writes with its advice to send or try again', () => {
+  for (const id of Object.keys(
+    AGENT_SESSION_FAILURE_COPY
+  ) as (keyof typeof AGENT_SESSION_FAILURE_COPY)[]) {
+    const words = sayAgentSessionFailureEnglish(id, {
+      agent: 'Claude',
+      command: 'resume',
+      detail: 'x'
+    })
+    expect(quotedReason(`Claude couldn't start. ${words}`), id).not.toMatch(RESEND_ADVICE)
+  }
+  expect(quotedReason('The agent is not signed in. Sign in, then send your message again.')).toBe(
+    'The agent is not signed in.'
+  )
+  expect(quotedReason('Send your message to try again.')).toBe('')
 })

@@ -592,6 +592,11 @@ it('a send refused by any start failure before handover gets the pending word', 
   expect(notices()).toEqual(
     Array.from({ length: 3 }, () => expect.stringContaining(`Helper's chat didn't hand your`))
   )
+  // Each quotes its reason without the owner's advice to send it again, which the notice forbids.
+  expect(notices()[2]).toContain('not signed in')
+  for (const notice of notices()) {
+    expect(notice).not.toMatch(/send your message|try again|once more/i)
+  }
 })
 
 it('a refused send whose journal rows cannot be read tells no one to take it over', async () => {
