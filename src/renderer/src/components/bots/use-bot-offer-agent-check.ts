@@ -87,14 +87,20 @@ const REASONS: readonly (ChatUnavailableReason | 'off')[] = [
   'off'
 ]
 
-/** `agent` on `hostId`: checking until the computer answers; a failed read is never "ready". */
+/** `agent` on `hostId` (null: no card asks, so nothing is read): checking until the computer
+ *  answers; a failed read is never "ready". `recheck` asks again, the shared answer still counting
+ *  for its minute; a failed one is asked again at once. */
 export function useBotOfferAgentCheck(
   hostId: ExecutionHostId,
-  agent: BotAgent
-): BotOfferAgentAvailability {
-  const key = useAppStore((state) => readKey(state.runtimeEnvironments, hostId))
+  agent: BotAgent | null
+): { check: BotOfferAgentAvailability; recheck: () => void } {
+  const key = useAppStore((state) => (agent ? readKey(state.runtimeEnvironments, hostId) : ''))
+  const [asked, setAsked] = useState(0)
   const [answer, setAnswer] = useState<{ key: string; value: HostAnswer } | null>(null)
   useEffect(() => {
+    if (!key) {
+      return
+    }
     let live = true
     void readHostAnswer(hostId, key).then((value) => {
       if (live) {
@@ -104,7 +110,19 @@ export function useBotOfferAgentCheck(
     return () => {
       live = false
     }
-  }, [hostId, key])
+  }, [hostId, key, asked])
+  const recheck = (): void => setAsked((count) => count + 1)
+  return { check: availability(agent, key, answer), recheck }
+}
+
+function availability(
+  agent: BotAgent | null,
+  key: string,
+  answer: { key: string; value: HostAnswer } | null
+): BotOfferAgentAvailability {
+  if (!agent) {
+    return { kind: 'ready' }
+  }
   if (!answer || answer.key !== key) {
     return { kind: 'checking' }
   }

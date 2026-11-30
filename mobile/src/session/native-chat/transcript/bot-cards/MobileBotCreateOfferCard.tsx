@@ -1,10 +1,11 @@
 // The card a bot shows with `orca bot create --offer`: a new bot it proposes. Nothing is made until
 // the owner presses Create bot (or creates from Edit); the card then reads Created, from the bots there are.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
 import {
+  type BotOfferAgentCheck,
   botCreateOfferAgent,
   botCreateOfferOrigin,
   botCreateOfferTakenOver,
@@ -42,11 +43,40 @@ import {
 } from './MobileBotCardFrame'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNewBotAgentChoices } from '../../../../bots/MobileNewBotPickers'
-import { readOfferAgentChoices } from '../../../../bots/new-bot-host-reads'
+import { readOfferAgentChoices, type NewBotAgentChoices } from '../../../../bots/new-bot-host-reads'
+import type { Translate } from '../../../../i18n/mobile-i18n'
+import type { BotAgent } from '../../../../../../src/shared/bot-types'
 import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 
 const NO_BOTS: readonly PhoneBot[] = []
+
+/** Whether `host` can run the agent a card asks for, from its New bot answer; a failed read is
+ *  never able, and the host's own reason is said in the phone's words. */
+function offerAgentCheck(
+  asked: BotAgent | undefined,
+  choices: NewBotAgentChoices | null,
+  t: Translate,
+  computer: string
+): BotOfferAgentCheck {
+  if (!asked) {
+    return { kind: 'ready' }
+  }
+  if (!choices) {
+    return { kind: 'checking' }
+  }
+  const said = choices.unavailable?.[asked]
+  if (!choices.failed && choices.agents.includes(asked) && said === undefined) {
+    return { kind: 'ready' }
+  }
+  const reason =
+    choices.failed || said === 'check-failed'
+      ? t('chat.botCards.offer.checkFailed', 'Couldn’t check {{computer}}', { computer })
+      : said === 'off'
+        ? t('chat.botCards.offer.agentOff', 'Off in Agent settings on {{computer}}', { computer })
+        : t('chat.botCards.offer.notOnComputer', 'Not on {{computer}}', { computer })
+  return { kind: 'unavailable', reason }
+}
 
 /** How many of the asked-for workspaces are under the new bot now; read once it exists. */
 function useTakenOver(
@@ -113,10 +143,10 @@ export function MobileBotCreateOfferCard({
   const taken = useTakenOver(client, created?.folderWorkspaceId, offer.proposal.worktrees)
   // Only an open card that asks for an agent asks the computer whether it can run it.
   const asked = offer.proposal.agent
-  const choices = useNewBotAgentChoices(
-    asked && state?.kind === 'open' ? client : null,
-    readOfferAgentChoices
-  )
+  // Tapping a card that can't run its agent asks again (an agent installed, a computer back since).
+  const [askedAgain, setAskedAgain] = useState(0)
+  const read = useMemo(() => (from: RpcClient) => readOfferAgentChoices(from), [askedAgain])
+  const choices = useNewBotAgentChoices(asked && state?.kind === 'open' ? client : null, read)
   if (!proposer || !state || !host) {
     return (
       <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>
@@ -133,25 +163,7 @@ export function MobileBotCreateOfferCard({
     ? botCreateOfferAgent(
         proposal,
         proposer,
-        !asked ||
-          (choices &&
-            !choices.failed &&
-            choices.agents.includes(asked) &&
-            !choices.notRunnable?.includes(asked))
-          ? { kind: 'ready' }
-          : choices
-            ? {
-                kind: 'unavailable',
-                // A failed check never counts as able: Create stays off, as on the desktop.
-                reason: choices.failed
-                  ? t('chat.botCards.offer.checkFailed', 'Couldn’t check {{computer}}', {
-                      computer: host.hostLabel
-                    })
-                  : t('chat.botCards.offer.notOnComputer', 'Not on {{computer}}', {
-                      computer: host.hostLabel
-                    })
-              }
-            : { kind: 'checking' },
+        offerAgentCheck(asked, choices, t, host.hostLabel),
         botAgentLabel,
         say
       )
@@ -229,7 +241,12 @@ export function MobileBotCreateOfferCard({
         </View>
       }
       fontScale={fontScale}
-      onToggle={() => setOpen(!open)}
+      onToggle={() => {
+        setOpen(!open)
+        if (runs?.create === 'unavailable') {
+          setAskedAgain(askedAgain + 1)
+        }
+      }}
       expanded={open}
       testID={`bot-create-offer-card:${cardId}`}
     >

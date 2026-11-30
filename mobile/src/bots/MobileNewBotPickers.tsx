@@ -288,7 +288,9 @@ export function askedNotRunnable(
   agent: BotAgent,
   answer: NewBotAgentChoices | null
 ): boolean {
-  return Boolean(seed?.askedBy && seed.agent === agent && answer?.notRunnable?.includes(agent))
+  return Boolean(
+    seed?.askedBy && seed.agent === agent && answer?.unavailable?.[agent] !== undefined
+  )
 }
 
 /** The owner's pick, else the seed's agent, while the computer offers it; until it answers, kept. A

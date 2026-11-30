@@ -30,7 +30,11 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
           return {
             agents: known,
             defaultAgent: picked,
-            notRunnable: BOT_AGENTS.filter((agent) => unavailable?.[agent] !== undefined)
+            unavailable: Object.fromEntries(
+              BOT_AGENTS.flatMap((agent) =>
+                unavailable?.[agent] === undefined ? [] : [[agent, unavailable[agent]]]
+              )
+            )
           }
         })
     )
@@ -43,8 +47,9 @@ export type NewBotAgentChoices = {
   defaultAgent?: BotAgent
   /** The host couldn't say; `agents` is then every agent. */
   failed?: true
-  /** Agents among `agents` the host can't run as it is now (one it would install first); older hosts don't say. */
-  notRunnable?: BotAgent[]
+  /** Why each agent the host can't run as it is now can't (one among `agents` it would only
+   *  install first included): its New bot reason, `off` when turned off. Older hosts don't say. */
+  unavailable?: Partial<Record<BotAgent, string>>
 }
 
 /** The agents the host's own New bot offers there. A host that can't say (an older build, a failed

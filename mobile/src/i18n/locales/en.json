@@ -4145,7 +4145,8 @@
         "asksFor": "Asks for {{agent}}",
         "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
         "notOnComputer": "Not on {{computer}}",
-        "checkFailed": "Couldn’t check {{computer}}"
+        "checkFailed": "Couldn’t check {{computer}}",
+        "agentOff": "Off in Agent settings on {{computer}}"
       },
       "toolAdded": {
         "added": "Added",
