@@ -20,6 +20,9 @@ export function getCombinedSetupIds(
   groupingSettings: ProjectGroupingSettings | undefined
 ): Set<string> {
   const ids = new Set<string>()
+  if (!groupingSettings) {
+    return ids
+  }
   for (const setup of projectHostSetups) {
     if (
       setup.projectId === projectId &&
