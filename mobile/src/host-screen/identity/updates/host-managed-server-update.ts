@@ -10,7 +10,6 @@ import {
   type ManagedServerUpdateStatus
 } from './host-managed-server-operations'
 import { createKeyedUpdateListeners } from './keyed-update-listeners'
-import { triggerError } from '../../../platform/haptics/haptics'
 
 /** One SSH-managed server's update, as the phone follows it through the computer that runs it. */
 export type ManagedServerUpdate = {
@@ -108,20 +107,24 @@ async function readStatus(
   }
 }
 
-/** Asks the computer to update its server; a deferral over live terminals waits for Update anyway. */
+/**
+ * Asks the computer to update its server; a deferral over live terminals waits for Update anyway.
+ * Resolves true when the computer refused the update.
+ */
 export async function runManagedServerUpdate(
   desktopClient: RpcClient,
   key: string,
   environmentId: string,
   pastLiveTerminals?: OrcadManagedPastLiveTerminals
-): Promise<void> {
+): Promise<boolean> {
   if (read(key).run.phase === 'updating') {
-    return
+    return false
   }
   const owner = ownerOf(key)
   const incumbentVersion = read(key).status?.activeVersion ?? null
   write(key, owner, (update) => ({ ...update, run: { phase: 'updating' } }))
   let lost: ManagedServerUpdate['run'] | null = null
+  let refused = false
   try {
     const outcome = managedServerUpdate.interpret(
       await managedServerUpdate.request(
@@ -146,9 +149,7 @@ export async function runManagedServerUpdate(
             }
           : { phase: 'failed', reason: outcome.reason }
       }))
-      if (!confirmation) {
-        triggerError()
-      }
+      refused = confirmation === null
     }
   } catch (error) {
     // A lost reply proves nothing: the desktop may still have updated it, so the read below decides.
@@ -158,7 +159,7 @@ export async function runManagedServerUpdate(
   }
   // A server forgotten meanwhile (its computer removed) is not asked again, nor kept.
   if (owners.get(key) !== owner) {
-    return
+    return refused
   }
   // The server may have moved on (or been moved on by another desktop): read what it runs now.
   await readStatus(desktopClient, key, environmentId, owner)
@@ -173,6 +174,7 @@ export async function runManagedServerUpdate(
       ? { ...update, run: { phase: 'updated' } }
       : update
   )
+  return refused
 }
 
 /** Closes a confirm or a finished result; an update in flight keeps going. */

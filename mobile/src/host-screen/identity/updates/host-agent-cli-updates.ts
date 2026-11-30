@@ -18,7 +18,6 @@ import {
 import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
-import { triggerError } from '../../../platform/haptics/haptics'
 
 /** A computer's CLIs as Edit computer shows them; `done` keeps "Updated to" rows until the screen opens again. */
 export type HostAgentCliUpdates = AgentCliUpdateHost & {
@@ -209,15 +208,18 @@ function settleRun(
   return null
 }
 
-/** Runs one CLI's update on the computer, at most a few at a time; a second tap while queued does nothing. */
+/**
+ * Runs one CLI's update on the computer, at most a few at a time; a second tap while queued does nothing.
+ * Resolves true when the computer answered in time that the update failed.
+ */
 export async function runHostAgentCliUpdate(
   hostId: string,
   client: RpcClient,
   agent: AgentCliUpdateAgent
-): Promise<void> {
+): Promise<boolean> {
   const entry = entryFor(hostId)
   if (busy(entry.state.runs[agent])) {
-    return
+    return false
   }
   entry.client = client
   const target = entry.state.updates.find((u) => u.agent === agent)?.latestVersion ?? ''
@@ -230,10 +232,6 @@ export async function runHostAgentCliUpdate(
       .then((reply) => agentCliUpdateRun.interpret(reply))
   ).finally(release)
   const settled = settleRun(hostId, entry, agent, result, target)
-  // A late or unanswered run isn't a failure yet; the rows say so when it is.
-  if (settled && answered && !late) {
-    triggerError()
-  }
   if (late && settled) {
     // The ceiling only means the answer is late: a check can already read the CLI, and a later
     // answer from the host still decides the row unless something replaced it.
@@ -249,6 +247,8 @@ export async function runHostAgentCliUpdate(
     // An answered run reads the rest again: another client may have updated a CLI meanwhile.
     void checkEntry(hostId, entry, entry.client ?? client, true)
   }
+  // A late or unanswered run isn't a failure yet; the row says so when it is.
+  return settled !== null && answered && !late
 }
 
 function settleAnswer(

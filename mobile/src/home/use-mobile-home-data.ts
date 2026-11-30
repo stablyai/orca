@@ -43,14 +43,11 @@ import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
 import { projectHomeHostConnections } from './home-host-connection-projection'
-import { restoreHomeQueries } from './home-query-restore'
+import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { homeWorktreeRead } from './home-worktree-read'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
 import { useHomeActiveAgents } from './use-home-active-agents'
-
-// How long Feed's lists wait for the stored counts before drawing without them.
-const STORED_COUNTS_WAIT_MS = 400
 
 export type MobileHomeData = ReturnType<typeof useMobileHomeData>
 
@@ -91,30 +88,11 @@ export function useMobileHomeData() {
     [hostLastConnected]
   )
 
-  // Once the first desktop list is up: counts show only after a desktop connects, so the rows never wait
-  // for the store, and its keychain read doesn't compete with the list's. Before the queries below, whose
-  // observers then join this batched read instead of each reading its own row.
-  const storeRestoredRef = useRef(false)
-  const [storedCountsSettled, setStoredCountsSettled] = useState(false)
-  useEffect(() => {
-    if (storeRestoredRef.current || hostCatalog.length === 0) {
-      return
-    }
-    storeRestoredRef.current = true
-    const restored = restoreHomeQueries(
-      queryClient,
-      hostCatalog.map((host) => host.id)
-    )
-    // A slow keychain never holds the lists back for long.
-    let cap: ReturnType<typeof setTimeout> | undefined
-    const capped = new Promise<void>((resolve) => {
-      cap = setTimeout(resolve, STORED_COUNTS_WAIT_MS)
-    })
-    void Promise.race([restored, capped]).finally(() => {
-      clearTimeout(cap)
-      setStoredCountsSettled(true)
-    })
-  }, [hostCatalog, queryClient])
+  const storedCountsSettled = useHomeStoredCountsRestore(
+    queryClient,
+    hostCatalog,
+    hostCatalogLoaded
+  )
 
   const countsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeWorktreeCountsQuery, host)),
@@ -315,8 +293,12 @@ export function useMobileHomeData() {
     connectedHosts,
     hostCatalog,
     hostCatalogLoaded,
-    // The first frame of Feed's lists already knows the stored counts, so Active's room is kept from it.
-    homeListsReady: hostCatalogLoaded && (hostCatalog.length === 0 || storedCountsSettled),
+    // Feed's lists draw once every computer's counts are known (stored or live) or the store settles.
+    homeListsReady:
+      hostCatalogLoaded &&
+      (hostCatalog.length === 0 ||
+        storedCountsSettled ||
+        sortedHosts.every((host) => worktreeInfo[host.id] !== undefined)),
     hostConnections,
     hostsConnecting,
     needsYouByHost,

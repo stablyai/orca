@@ -43,7 +43,7 @@ import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { hostOrcaUpdateKey, hostOrcaUpdateKeyOwnedBy } from './host-orca-update-transport'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import { useDueHostOrcaUpdateKeys, useHostOrcaUpdate } from './use-host-orca-update'
-import { triggerSelection } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 
 /** A failed update the server has since reached (updated some other way): only the offer counts. */
 function failureReached(update: HostOrcaUpdate): boolean {
@@ -225,7 +225,11 @@ function ManagedServerRow(props: {
         props.updateKey,
         environmentIdOf(props.host),
         pastLiveTerminals
-      )
+      ).then((refused) => {
+        if (refused) {
+          triggerError()
+        }
+      })
     }
   }
   // The computer moves the server to its own Orca, so the versions read as Orca's; only when those
