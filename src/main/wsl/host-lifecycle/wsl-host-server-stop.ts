@@ -1,4 +1,4 @@
-/** Stop terminals by handle, then managed-decommission orcad/daemon. Claim stopped only with zero-session census, exact serving-orcad identity and retired daemon evidence. */
+/** End chats, stop terminals by handle, then managed-decommission orcad/daemon. Claim stopped only with zero-session census, exact serving-orcad identity and retired daemon evidence. */
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -9,6 +9,8 @@ import {
   type OrcadTerminalCensus
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { RuntimeTerminalListResult } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { ORCAD_END_HOST_CHATS_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { ORCAD_END_HOST_CHATS_METHOD } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-end-host-chats-contract'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslHostServerStop } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
@@ -28,6 +30,8 @@ export type WslHostTerminalLeftover = { handle: string; worktreeId: string; reas
 export type WslHostServerStopSteps = {
   /** Which other desktops share this server; throws when it can't say. */
   peerDesktops: () => Promise<WslHostPeerDesktops>
+  /** Ends every chat orcad runs (open or kept by its daemon); an older orcad has none to end. */
+  endChats?: () => Promise<void>
   /** Closes every terminal orcad runs; returns the ones that refused instead of stopping. */
   endTerminals: () => Promise<WslHostTerminalLeftover[]>
   census: () => Promise<OrcadTerminalCensus>
@@ -75,6 +79,11 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
     console.warn(
       '[wsl-hosts] This WSL host’s server predates the shared-host check; removing it ends its terminals for every Orca using it.'
     )
+  }
+  try {
+    await steps.endChats?.()
+  } catch (error) {
+    problems.push(`Orca couldn’t end the host’s chats: ${errorMessage(error)}`)
   }
   let leftovers: WslHostTerminalLeftover[] = []
   try {
@@ -140,16 +149,32 @@ const TerminalHandlesSchema = lazyZodSchema(
     }>
 )
 
+const StatusCapabilitiesSchema = lazyZodSchema(() =>
+  z.looseObject({ capabilities: z.array(z.string()).optional() })
+)
+
 const RuntimeIdSchema = lazyZodSchema(() => z.object({ runtimeId: z.string().min(1) }))
 
 /** Closing terminals, counting what is left and naming the serving orcad, all through its RPC. */
 export function wslHostRuntimeStopSteps(
   access: WslHostRuntimeAccess,
   environmentId: string
-): Pick<WslHostServerStopSteps, 'peerDesktops' | 'endTerminals' | 'census' | 'servingRuntimeId'> {
+): Pick<
+  WslHostServerStopSteps,
+  'peerDesktops' | 'endChats' | 'endTerminals' | 'census' | 'servingRuntimeId'
+> {
   return {
     peerDesktops: () =>
       readWslHostPeerDesktops((method, params) => access.call(environmentId, method, params)),
+    endChats: async () => {
+      const status = StatusCapabilitiesSchema.parse(
+        await access.call(environmentId, 'status.get', undefined)
+      )
+      // An orcad from before chats outlived it ends them with itself; the census still decides.
+      if (status.capabilities?.includes(ORCAD_END_HOST_CHATS_RUNTIME_CAPABILITY)) {
+        await access.call(environmentId, ORCAD_END_HOST_CHATS_METHOD, undefined)
+      }
+    },
     endTerminals: async () => {
       const list = TerminalHandlesSchema.parse(
         await access.call(environmentId, 'terminal.list', { limit: 1000, includePreview: false })
