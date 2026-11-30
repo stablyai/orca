@@ -188,7 +188,8 @@ export function readCrewRuntimeInputs(
   db: OrchestrationDb | null,
   retainedDbExists: boolean,
   hostKey: string,
-  previous?: CrewReadDependencies
+  previous?: CrewReadDependencies,
+  deferNames = false
 ): CrewReadDependencies {
   const store = peekOpenedAgentSessionRecordStore()
   const openContext =
@@ -198,7 +199,8 @@ export function readCrewRuntimeInputs(
       return () => runtime.createTerminalIdentityReadContext(raw)
     })()
   let capturedMaxDepth: number | undefined
-  const name = runtime.orchestrationSenderNames.captureCrewInputs()
+  let name = deferNames ? undefined : runtime.orchestrationSenderNames.captureCrewInputs()
+  const captureName = () => (name ??= runtime.orchestrationSenderNames.captureCrewInputs())
   const openIdentityRead = () => {
     const context = openContext()
     return {
@@ -221,7 +223,7 @@ export function readCrewRuntimeInputs(
       handleForPane: (pane: string) => runtime.getTerminalHandleForPaneKey(pane, context),
       paneForHandle: (handle: string) => runtime.getPaneKeyForTerminalHandle(handle, context),
       name: (...args: Parameters<CrewReadDependencies['name']>) =>
-        name(...args, (handle) => runtime.getTerminalPaneKey(handle, context))
+        captureName()(...args, (handle) => runtime.getTerminalPaneKey(handle, context))
     }
   }
   return {
@@ -239,7 +241,9 @@ export function readCrewRuntimeInputs(
     liveHandle: (handle) => runtime.getTerminalWorktreeIdForHandle(handle) !== null,
     handleForPane: (pane) => runtime.getTerminalHandleForPaneKey(pane),
     paneForHandle: (handle) => runtime.getPaneKeyForTerminalHandle(handle),
-    name,
+    get name() {
+      return captureName()
+    },
     get statuses() {
       return runtime.getOrchestrationFleetAgentStatusSnapshot(openContext())
     }

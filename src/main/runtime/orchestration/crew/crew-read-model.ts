@@ -7,8 +7,9 @@ import {
   type CrewInvalidation
 } from './crew-changes'
 import { buildCrewSnapshot } from './crew-party-snapshot'
+import { crewGraphIdentityMoved } from './crew-graph-identity'
 import { admitCrewWake, crewIdentityMoved, type CrewWakeSkips } from './crew-wake-admission'
-import type { CrewReadDependencies } from './crew-read-dependencies'
+import type { CrewIdentityRead, CrewReadDependencies } from './crew-read-dependencies'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationCrewSnapshot } from '../../../../shared/orchestration/orchestration-crew'
 import {
@@ -39,6 +40,7 @@ export class CrewReadModel {
   /** Dispatches whose writes were skipped since the host was built; a read that shows one rebuilds. */
   private readonly stale = new Set<string>()
   private readonly staleParties = new Set<string>()
+  private readonly stalePartyLeaves = new Set<string>()
   private readonly staleTraffic = new Set<string>()
   private staleTrafficBroad = false
   /** One-shot readers have no subscription relevance to remember their identity check. */
@@ -67,7 +69,10 @@ export class CrewReadModel {
   private readonly hosts = crewHostBuilder(() => this.listeners.size)
 
   constructor(
-    private readonly readDependencies: (previous?: CrewReadDependencies) => CrewReadDependencies,
+    private readonly readDependencies: (
+      previous?: CrewReadDependencies,
+      deferNames?: boolean
+    ) => CrewReadDependencies,
     private readonly watch: (
       wake: (facets: CrewInvalidation) => void,
       relevance: () => CrewRelevance | null,
@@ -93,6 +98,7 @@ export class CrewReadModel {
           break
         }
         this.staleParties.add(party)
+        this.stalePartyLeaves.add(party.slice(party.indexOf(':') + 1))
       }
     },
     traffic: (addresses) => {
@@ -255,39 +261,43 @@ export class CrewReadModel {
     const { snapshot, shown } = this.readOnce(address)
     if (
       (this.stale.size > 0 && shown.dispatches.values().some((id) => this.stale.has(id))) ||
-      this.staleParties.has(address) ||
-      shown.showsParty(this.staleParties)
+      this.showsStaleParty(address, shown)
     ) {
       this.dirty.add('topology')
       return this.readOnce(address, 'stale-dispatch').snapshot
     }
-    const identity = this.host?.identity
-    if (joining && this.generation === generation && identity) {
+    const graphIdentity = this.host?.graphIdentity
+    if (joining && this.generation === generation && graphIdentity) {
       if (!this.partyRelevance.has(address)) {
         if (this.joinChecked.has(address)) {
           return snapshot
         }
         this.joinChecked.add(address)
       }
-      const fresh = this.readDependencies()
-      const probe =
-        parseOrcaSessionAddress(address) || shown.handles.has(address)
-          ? shown
-          : { panes: shown.panes, handles: new Set([...shown.handles, address]) }
-      if (
-        crewIdentityFingerprint(probe, identity) !==
-        crewIdentityFingerprint(probe, fresh.openIdentityRead?.() ?? fresh)
-      ) {
+      const deps = this.readDependencies(undefined, true)
+      const identity = deps.openIdentityRead?.() ?? deps
+      const selfHandle = parseOrcaSessionAddress(address) ? null : address
+      if (crewGraphIdentityMoved(graphIdentity, shown, address, selfHandle, identity)) {
         this.dirty.add('topology')
-        return this.readOnce(address, 'party-joined', fresh).snapshot
+        return this.readOnce(address, 'party-joined', { deps, identity }).snapshot
       }
     }
     return snapshot
   }
 
+  private showsStaleParty(address: string, shown: CrewRelevance): boolean {
+    return this.staleParties.size > 0 &&
+      (this.staleParties.has(address) ||
+        [shown.runs, shown.sessions, shown.handles, shown.panes].some((keys) =>
+          keys.values().some((key) => this.staleParties.has(key))
+        ) ||
+        shown.leaves.values().some((leaf) => this.stalePartyLeaves.has(leaf)))
+  }
+
   private clearJoinLedger(): void {
     this.stale.clear()
     this.staleParties.clear()
+    this.stalePartyLeaves.clear()
     this.staleTraffic.clear()
     this.staleTrafficBroad = false
     this.joinChecked.clear()
@@ -307,7 +317,7 @@ export class CrewReadModel {
   private readOnce(
     address: string,
     cause?: CrewRebuildTrigger,
-    fresh?: CrewReadDependencies
+    fresh?: { deps: CrewReadDependencies; identity: CrewIdentityRead }
   ): { snapshot: OrchestrationCrewSnapshot; shown: CrewRelevance } {
     if (this.identityDeferred) {
       this.identityDeferred = false
@@ -342,7 +352,7 @@ export class CrewReadModel {
     ) {
       const previous = this.host
       this.host = undefined
-      let deps = fresh ?? this.readDependencies()
+      let deps = fresh?.deps ?? this.readDependencies()
       this.identitySkipped = false
       if (previous && this.listeners.size && !dirty.has('records') && !this.forced) {
         previous.registry.refreshRecordNames(deps.records, renamed)
@@ -351,7 +361,8 @@ export class CrewReadModel {
       // A one-shot read has no watch to keep captured truth current.
       const host = this.hosts.build(
         crewRebuildTrigger(previous, this.listeners.size > 0, dirty, now, cause ?? this.forced),
-        deps
+        deps,
+        fresh?.identity
       )
       this.forced = undefined
       this.host = this.rebuilt(host)

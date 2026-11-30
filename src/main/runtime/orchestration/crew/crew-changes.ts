@@ -53,6 +53,7 @@ export function crewStatusRowChange(mutation: {
 
 /** What the mounted crews' rows read: wakes about anything else cannot change a row. */
 export class CrewRelevance {
+  selfTerminalHandle: string | null = null
   readonly panes = new Set<string>()
   readonly leaves = new Set<string>()
   readonly tabs = new Set<string>()
@@ -116,6 +117,7 @@ export class CrewRelevance {
     aliases: readonly string[],
     remoteAttachment: string | undefined
   ): void {
+    this.selfTerminalHandle = party.terminalHandle ?? null
     this.addParty(party)
     for (const alias of aliases) {
       this.addresses.add(alias)

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { createCrewRecipientInputs } from './crew-recipient-inputs'
 import { captureCrewIdentityInputs } from './crew-identity-inputs'
+import { captureCrewGraphIdentity } from './crew-graph-identity'
 import type { FleetDurableWorker } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { createFleetStatusIndex } from '../../../../shared/orchestration/fleet/orchestration-fleet-status-index'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
@@ -8,17 +9,21 @@ import { creatorFirstParent } from './crew-rules'
 import { createCrewPartyRegistry, type Party } from './crew-parties'
 import { readCrewAssignmentIds, readCrewAssignments, type CrewAssignmentRow } from './crew-query'
 import { createCrewSourceInputs } from './crew-source-inputs'
-import type { CrewReadDependencies } from './crew-read-dependencies'
+import type { CrewIdentityRead, CrewReadDependencies } from './crew-read-dependencies'
 
-export function createCrewHostDerivation(deps: CrewReadDependencies, capacity?: () => number) {
+export function createCrewHostDerivation(
+  deps: CrewReadDependencies,
+  capacity?: () => number,
+  identity?: CrewIdentityRead
+) {
   const { statuses, ...sources } = captureCrewIdentityInputs(deps)
   // Reading statuses can refresh the same source; capture its cutoff afterwards.
   const now = deps.now ?? Date.now()
   const registry = createCrewPartyRegistry({ ...sources, statuses })
   const { alias } = registry
-  const identity = deps.openIdentityRead?.()
-  const party: typeof registry.party = (session, handle, pane, fallback, process) =>
-    registry.party(session, handle, pane, fallback, process, identity)
+  const identityRead = identity ?? deps.openIdentityRead?.()
+  const graphIdentity = identityRead && captureCrewGraphIdentity(identityRead, registry.party)
+  const party = graphIdentity?.recordParty ?? registry.party
   const selected = (rows: CrewAssignmentRow[]) =>
     rows.sort(
       (a, b) =>
@@ -152,7 +157,7 @@ export function createCrewHostDerivation(deps: CrewReadDependencies, capacity?: 
   return indexCrewStatuses(
     {
       registry,
-      identity,
+      graphIdentity: graphIdentity?.facts,
       sourceInputs,
       recipientInputs: deps.db
         ? createCrewRecipientInputs(

@@ -1,7 +1,7 @@
 import { startSpan, type ActiveSpan } from '../../../observability/tracer'
 import type { CrewFacet } from './crew-changes'
 import { createCrewHostDerivation, type CrewHostDerivation } from './crew-host-derivation'
-import type { CrewReadDependencies } from './crew-read-dependencies'
+import type { CrewIdentityRead, CrewReadDependencies } from './crew-read-dependencies'
 
 export type CrewRebuildTrigger =
   | 'first-subscribe'
@@ -56,13 +56,17 @@ export function crewHostBuilder(listeners: () => number) {
     span.setAttribute('rebuilds', ++rebuilds)
     span.end()
   }
-  const build = (trigger: CrewRebuildTrigger, deps: CrewReadDependencies): CrewHostDerivation => {
+  const build = (
+    trigger: CrewRebuildTrigger,
+    deps: CrewReadDependencies,
+    identity?: CrewIdentityRead
+  ): CrewHostDerivation => {
     settle()
     const span = startSpan('orchestration.crew.rebuild', { attributes: { trigger } })
     const started = performance.now()
     let host: CrewHostDerivation
     try {
-      host = createCrewHostDerivation(deps, () => Math.max(32, listeners() * 2))
+      host = createCrewHostDerivation(deps, () => Math.max(32, listeners() * 2), identity)
     } catch (error) {
       span.fail(error instanceof Error ? error : String(error))
       throw error

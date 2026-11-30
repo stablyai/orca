@@ -19,13 +19,14 @@ function getCrewReadModel(runtime: OrcaRuntimeWithCrewOperations): CrewReadModel
   if (!model) {
     const host = runtime.getCrewReadModelHost()
     model = new CrewReadModel(
-      (previous) =>
+      (previous, deferNames) =>
         readCrewRuntimeInputs(
           host.crewRuntimeReaders(),
           host.getOrchestrationDb(),
           host.hasUnboundOrchestrationDbFile(),
           getPublishedHostDescriptor(host.runtimeId)?.installationId ?? host.runtimeId,
-          previous
+          previous,
+          deferNames
         ),
       (wake, relevance, idle) =>
         watchCrewRuntimeSources(
