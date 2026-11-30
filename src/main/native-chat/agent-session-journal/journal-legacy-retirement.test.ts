@@ -705,3 +705,30 @@ it('converts nothing for the proof or its copies below the disk floor, and both 
     expect(String(copy.errors.at(-1) ?? '')).toContain(converted ? '' : 'deferred for storage')
   }
 })
+
+it('a kill switch that lands after the lock is taken keeps the original', async () => {
+  const { filename, launch, errors } = await profile()
+  let admitted = true
+  const lock = async (name: string) => {
+    // The rollout block turns deletion off while the delete is being prepared.
+    admitted = false
+    return fakeLease(name)
+  }
+  await launch('1.0.1', true, lock, undefined, () => admitted).run()
+
+  expect(errors).toEqual([])
+  expect(existsSync(filename)).toBe(true)
+})
+
+it('a launch whose cohort kept the original deletes it once the rollout block admits it', async () => {
+  const { filename, launch, errors } = await profile()
+  let admitted = false
+  const retirement = launch('1.0.1', true, undefined, undefined, () => admitted)
+  await retirement.run()
+  expect(existsSync(filename)).toBe(true)
+
+  admitted = true
+  await retirement.run()
+  expect(errors).toEqual([])
+  expect(existsSync(filename)).toBe(false)
+})

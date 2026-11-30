@@ -259,7 +259,7 @@ export async function profile(
     lock = native ? acquireJournalLegacyFileLock : fakeLease,
     eligibility?: ConstructorParameters<typeof JournalLegacyRetirement>[9],
     // A build that deletes unless a test says otherwise: most of these test what the proof requires.
-    deletes = true
+    deletes: boolean | (() => boolean) = true
   ) =>
     new JournalLegacyRetirement(
       root,

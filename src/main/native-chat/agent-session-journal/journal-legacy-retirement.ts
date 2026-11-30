@@ -39,6 +39,7 @@ import {
   legacyProofWaits,
   provenOutcome,
   readRetirementState,
+  saveLegacyRetirementHold,
   sourceBytes
 } from './journal-legacy-retirement-held'
 
@@ -72,6 +73,8 @@ export class JournalLegacyRetirement {
   /** This install's rollout cohort, read again at each attempt and right before deleting. */
   private readonly resolveDeletes: () => boolean
   private deletes: boolean
+  // Done because a cohort that keeps the file finished its proof; a later admission reopens it.
+  private kept = false
 
   constructor(
     private readonly directory: string,
@@ -140,6 +143,9 @@ export class JournalLegacyRetirement {
   }
 
   private async attempt(): Promise<void> {
+    if (this.done && this.kept && !this.stopped.signal.aborted && this.resolveDeletes()) {
+      this.done = this.kept = false
+    }
     if (this.done && !this.stopped.signal.aborted) {
       // Rides the maintenance tick: a report the usage client refused goes once it would take it.
       return this.reporter.resendUnsent()
@@ -161,7 +167,8 @@ export class JournalLegacyRetirement {
       const { reported, retirement } = await readRetirementState(this.writer)
       this.reporter.saved(reported)
       if (await legacyCompanionsPresent(this.filename)) {
-        // Finishing a removal cut short deletes too, so a build that keeps the file keeps these.
+        // Finishing a removal cut short deletes too, so a cohort that keeps the file keeps these.
+        this.deletes = this.resolveDeletes()
         if (!this.deletes) {
           this.done = true
           return this.outcome({ outcome: 'deferred', defer: 'leftover_files' })
@@ -207,7 +214,7 @@ export class JournalLegacyRetirement {
     // Proven before and held: a build that keeps the file reads that instead of walking again.
     const held = heldFor(saved.retirement, observation)
     if (held && !this.deletes) {
-      this.done = true
+      this.done = this.kept = true
       return this.outcome(provenOutcome('proof_complete', held, observation, null, true))
     }
     await this.eligibility.present()
@@ -236,6 +243,7 @@ export class JournalLegacyRetirement {
       counts: walked.counts,
       whole: walked.whole
     }
+    this.deletes = this.resolveDeletes() // a kill switch during the walk stops before any commit
     if (!this.deletes) {
       return this.hold(proven, observation, walked.resumed)
     }
@@ -272,10 +280,10 @@ export class JournalLegacyRetirement {
       lease = await this.lock(this.filename, signal)
       // Checked again while held: from here no SQLite connection can open or write the original.
       if (
-        !this.resolveDeletes() ||
         !lease.held() ||
         !this.ownsProfile() ||
-        !(await legacySourceUnchanged(this.filename, this.directory, observation))
+        !(await legacySourceUnchanged(this.filename, this.directory, observation)) ||
+        !this.resolveDeletes() // last: nothing awaited between it and the delete
       ) {
         return this.later()
       }
@@ -308,17 +316,8 @@ export class JournalLegacyRetirement {
     observation: LegacyProofObservation & { walBytes: string },
     resumed: boolean
   ): Promise<void> {
-    if (
-      (await this.writer.maintain({
-        kind: 'legacy-retirement-save',
-        value: JSON.stringify(proven),
-        durable: false
-      })) !== true
-    ) {
-      // Reported and retried like one that threw: unsaved, the next launch would walk again.
-      throw new Error('legacy retirement hold was not acknowledged')
-    }
-    this.done = true
+    await saveLegacyRetirementHold(this.writer, proven)
+    this.done = this.kept = true
     await this.outcome(provenOutcome('proof_complete', proven, observation, this.activeMs, resumed))
   }
 
