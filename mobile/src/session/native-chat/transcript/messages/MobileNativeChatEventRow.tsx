@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
-import { AGENT_WORKING_COLOR, WorkingRing } from '../../../../agents/presentation/AgentStateDot'
+import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -39,7 +39,7 @@ function MobileNativeChatEventIcon({
       {badge ? (
         <View style={styles.badge}>
           {badge === 'running' ? (
-            <WorkingRing color={AGENT_WORKING_COLOR} style={styles.spinner} />
+            <WorkingRing color={colors.agentWorking} style={styles.spinner} />
           ) : (
             <View style={styles.failed}>
               <X size={6} color={colors.bgBase} strokeWidth={4} />

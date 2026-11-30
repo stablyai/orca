@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { CircleAlert, SearchX, WifiOff, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { describeLoadError } from './load-error-description'
@@ -51,7 +51,7 @@ export function MobileStateView({
       {loading ? (
         <ActivityIndicator size="small" color={colors.textSecondary} />
       ) : Icon ? (
-        <Icon size={24} color={colors.textMuted} strokeWidth={1.75} />
+        <Icon size={28} color={colors.textMuted} strokeWidth={1.75} />
       ) : (
         iconElement
       )}
@@ -253,17 +253,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 6
   },
   title: {
+    ...type.emptyTitle,
     marginTop: spacing.xs,
     color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600',
     textAlign: 'center'
   },
   message: {
+    ...type.emptyBody,
     maxWidth: 280,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 17,
     textAlign: 'center'
   },
   detailsToggle: {
