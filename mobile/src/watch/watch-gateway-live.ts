@@ -13,6 +13,7 @@ import type {
 import { startWatchHostActivity, type WatchHostActivity } from './watch-host-activity'
 import { agentPromptRespond } from './watch-agent-prompt-operations'
 import { createWatchGatewayController, type WatchGatewayController } from './watch-gateway'
+import type { WatchGatewayHandlers } from './watch-gateway'
 import {
   assembleWatchSources,
   readWatchPrompts,
@@ -43,22 +44,13 @@ export function startWatchGateway(options: {
   subscribeCommands: (
     onCommand: (event: { replyToken: string; command: unknown }) => void
   ) => () => void
-  openSession: (target: {
-    hostId: string
-    kind?: 'chat' | 'term' | 'item'
-    id?: string
-    workspaceId?: string
-    paneKey?: string
-  }) => void
-}): {
-  setHosts: (hosts: readonly WatchLiveHost[]) => void
-  stop: () => void
-} {
+  openSession: WatchGatewayHandlers['openSession']
+}) {
   const now = options.now ?? Date.now
   const hosts = new Map<string, WatchLiveHost>()
   const rows = new Map<string, WatchWorktreeRow[]>()
   const prompts = new Map<string, WatchStoredPrompt[]>()
-  const feed: WatchFeedItem[] = []
+  let feed: WatchFeedItem[] = []
   const activity = new Map<string, WatchHostActivity>()
   const usage = new Map<string, WatchUsage[]>()
   const stops = new Map<string, () => void>()
@@ -218,6 +210,9 @@ export function startWatchGateway(options: {
     }
     const status = mobileStructuredSessionStatusFeed(host.client)
     const stopStatus = status.subscribe(() => {
+      if (stopped) {
+        return
+      }
       controller.publish()
       pump()
     })
@@ -225,6 +220,9 @@ export function startWatchGateway(options: {
       'notifications.subscribe',
       { includeDesktopSuppressed: true },
       (data) => {
+        if (stopped) {
+          return
+        }
         rememberFeed(host.hostId, data)
         pump()
       }
@@ -268,7 +266,7 @@ export function startWatchGateway(options: {
   })
 
   return {
-    setHosts(next) {
+    setHosts(next: readonly WatchLiveHost[]) {
       const seen = new Set<string>()
       for (const host of next) {
         seen.add(host.hostId)
@@ -280,8 +278,6 @@ export function startWatchGateway(options: {
           prompts.delete(host.hostId)
           usage.delete(host.hostId)
           stops.set(host.hostId, watchHost(host))
-        } else if (previous.connection !== host.connection || previous.name !== host.name) {
-          controller.publish()
         }
       }
       for (const hostId of hosts.keys()) {
@@ -293,11 +289,13 @@ export function startWatchGateway(options: {
           prompts.delete(hostId)
           activity.delete(hostId)
           usage.delete(hostId)
+          feed = feed.filter((item) => item.hostId !== hostId)
         }
       }
       controller.publish()
     },
     stop() {
+      hosts.clear()
       stopCommands()
       for (const stop of stops.values()) {
         stop()

@@ -68,7 +68,10 @@ export function WatchGatewayHost() {
       return
     }
     let stopped = false
+    let startedLoad = 0
+    let appliedLoad = 0
     const load = () => {
+      const loadId = ++startedLoad
       void AsyncStorage.getItem('orca:usagePaceColorThresholds')
         .then((raw) => {
           if (!stopped) {
@@ -79,9 +82,10 @@ export function WatchGatewayHost() {
         .catch(() => {})
       void loadHostCatalog()
         .then((hosts) => {
-          if (stopped) {
+          if (stopped || loadId < appliedLoad) {
             return
           }
+          appliedLoad = loadId
           setCatalog(
             hosts.map((host) => ({
               id: host.id,

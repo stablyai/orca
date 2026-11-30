@@ -66,13 +66,13 @@ final class WatchSessionModel: ObservableObject {
 
   static func make() -> WatchSessionModel {
     let launch = WatchLaunch.parse()
-    let cache = WatchSnapshotCache(defaults: WatchAppGroup.defaults())
     #if DEBUG
     let releaseBuild = false
     #else
     let releaseBuild = true
     #endif
     if watchUsesPhoneTransport(launch, release: releaseBuild) {
+      let cache = WatchSnapshotCache(defaults: WatchAppGroup.defaults())
       let phone = PhoneWatchTransport()
       let model = WatchSessionModel(
         launch: launch,
@@ -84,6 +84,9 @@ final class WatchSessionModel: ObservableObject {
       model.attach(phone)
       return model
     }
+    let cache = WatchSnapshotCache(
+      defaults: UserDefaults(suiteName: "OrcaWatchProofFixture") ?? .standard
+    )
     let transport = MockWatchTransport()
     return WatchSessionModel(
       launch: launch,
@@ -137,6 +140,9 @@ final class WatchSessionModel: ObservableObject {
   }
 
   func replace(_ snapshot: WatchSnapshot) {
+    guard snapshot.generatedAt >= (self.snapshot?.generatedAt ?? 0) else {
+      return
+    }
     self.snapshot = snapshot
     if !screenshot {
       now = Date()

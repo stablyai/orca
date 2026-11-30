@@ -14,24 +14,46 @@ import {
   type TerminalAgentPromptAnswerRuntime
 } from '../terminal/input/terminal-agent-prompt-answer'
 import type { LocatedAgentPrompt } from './located-agent-prompt'
+import type { OrcaRuntimeService } from '../orca-runtime'
 
-export type AgentPromptRuntime = TerminalAgentPromptAnswerRuntime & {
-  agentTransitions: {
-    trackedPanes(): readonly { paneKey: string; worktreeId: string }[]
-    latestRow(paneKey: string): AgentStatusIpcPayload | null
+export type AgentPromptRuntime = TerminalAgentPromptAnswerRuntime &
+  Pick<
+    OrcaRuntimeService,
+    'getTerminalProcessIncarnation' | 'readObservedAgentStatusPaneIdentityFn'
+  > & {
+    agentTransitions: {
+      trackedPanes(): readonly { paneKey: string; worktreeId: string }[]
+      latestRow(paneKey: string): AgentStatusIpcPayload | null
+    }
   }
-}
 
 const answerers = new WeakMap<object, TerminalAgentPromptAnswers>()
+
+function readBoundPromptRow(
+  runtime: AgentPromptRuntime,
+  paneKey: string
+): AgentStatusIpcPayload | null {
+  const row = runtime.agentTransitions.latestRow(paneKey)
+  const observed = runtime.readObservedAgentStatusPaneIdentityFn(paneKey)
+  if (!row || observed.kind !== 'observed' || !observed.statusRow) {
+    return null
+  }
+  const handle = runtime.getTerminalHandleForPaneKey(paneKey)
+  return handle === observed.terminalHandle &&
+    runtime.getTerminalProcessIncarnation(handle) === observed.processIncarnation &&
+    row.connectionId === observed.statusRow.connectionId &&
+    row.receivedAt === observed.statusRow.receivedAt &&
+    row.observation === observed.statusRow.observation
+    ? row
+    : null
+}
 
 export function terminalPromptAnswersFor(runtime: AgentPromptRuntime): TerminalAgentPromptAnswers {
   const existing = answerers.get(runtime)
   if (existing) {
     return existing
   }
-  const created = new TerminalAgentPromptAnswers((paneKey) =>
-    runtime.agentTransitions.latestRow(paneKey)
-  )
+  const created = new TerminalAgentPromptAnswers((paneKey) => readBoundPromptRow(runtime, paneKey))
   answerers.set(runtime, created)
   return created
 }
@@ -40,7 +62,7 @@ export function listTerminalPrompts(runtime: AgentPromptRuntime): LocatedAgentPr
   const answers = terminalPromptAnswersFor(runtime)
   const located: LocatedAgentPrompt[] = []
   for (const pane of runtime.agentTransitions.trackedPanes()) {
-    const row = runtime.agentTransitions.latestRow(pane.paneKey)
+    const row = readBoundPromptRow(runtime, pane.paneKey)
     const agent = row?.agentType
     if (!row || !agent || resolveNativeChatTranscriptAgent(agent) === null) {
       continue
