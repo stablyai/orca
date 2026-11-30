@@ -10,6 +10,54 @@ import type { OrderedGroupEntry } from './worktree-group-entry'
 import { appendWorktreeRows } from './row-builders'
 import { getFolderLaneSectionKey } from '../folders/folder-workspace-occurrences'
 import { walkProjectGroupTree } from './project-group-tree'
+import { getLaneHostWorktreeScope } from '../hosts/host-worktree-scope'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { Worktree } from '../../worktree/types'
+import type { RepoOfWorktree } from '../row-types'
+
+/**
+ * Worktree host scope of a project group and its descendants. Host sections need it on the
+ * header itself: a collapsed group has no following host-owned row to assign its header to.
+ */
+export function getProjectGroupHostWorktreeScope(args: {
+  projectGroup: ProjectGroup
+  orderedGroups: readonly OrderedGroupEntry[]
+  projectGroups: readonly ProjectGroup[]
+  folderWorkspaces: readonly RenderableFolderWorkspace[]
+  repoOf: RepoOfWorktree
+  defaultHostId: ExecutionHostId
+}) {
+  const knownGroupIds = new Set(args.projectGroups.map((group) => group.id))
+  const childrenByParent = new Map<string | null, string[]>()
+  for (const group of args.projectGroups) {
+    const parent =
+      group.parentGroupId && knownGroupIds.has(group.parentGroupId) ? group.parentGroupId : null
+    const list = childrenByParent.get(parent) ?? []
+    list.push(group.id)
+    childrenByParent.set(parent, list)
+  }
+  const groupIds = new Set<string>([args.projectGroup.id])
+  const pending = [args.projectGroup.id]
+  while (pending.length > 0) {
+    for (const childId of childrenByParent.get(pending.pop() ?? '') ?? []) {
+      if (!groupIds.has(childId)) {
+        groupIds.add(childId)
+        pending.push(childId)
+      }
+    }
+  }
+  const worktrees: Worktree[] = args.orderedGroups
+    .filter(([, entry]) => {
+      const id = entry.repo?.projectGroupId
+      return typeof id === 'string' && groupIds.has(id)
+    })
+    .flatMap(([, entry]) => entry.items)
+  const folderPairs = args.folderWorkspaces.filter(({ folderWorkspace }) => {
+    const id = folderWorkspace.projectGroupId
+    return typeof id === 'string' && groupIds.has(id)
+  })
+  return getLaneHostWorktreeScope(worktrees, folderPairs, args.repoOf, args.defaultHostId)
+}
 
 export function appendProjectGroupSections(
   ctx: SectionAppendContext,
@@ -46,7 +94,15 @@ export function appendProjectGroupSections(
           count,
           icon: { kind: 'project' },
           projectGroup,
-          projectGroupDepth: depth
+          projectGroupDepth: depth,
+          ...getProjectGroupHostWorktreeScope({
+            projectGroup,
+            orderedGroups: args.orderedGroups,
+            projectGroups: args.projectGroups,
+            folderWorkspaces: args.folderWorkspaces,
+            repoOf: ctx.repoOf,
+            defaultHostId: ctx.defaultHostId
+          })
         })
         if (collapsedGroups.has(key)) {
           return false
