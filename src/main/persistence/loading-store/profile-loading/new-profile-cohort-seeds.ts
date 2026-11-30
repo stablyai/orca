@@ -15,6 +15,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
+  showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false
 } as const satisfies Partial<GlobalSettings>
