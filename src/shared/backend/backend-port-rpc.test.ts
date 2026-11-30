@@ -1,0 +1,177 @@
+import { describe, expect, it, vi } from 'vitest'
+import { BackendPortRpc, type BackendPort } from './backend-port-rpc'
+
+function createLinkedPorts(): [BackendPort, BackendPort] {
+  const listenersA = new Set<(message: unknown) => void>()
+  const listenersB = new Set<(message: unknown) => void>()
+  const closeA = new Set<() => void>()
+  const closeB = new Set<() => void>()
+  let closed = false
+
+  const closeBoth = (): void => {
+    if (closed) {
+      return
+    }
+    closed = true
+    for (const fn of [...closeA]) {
+      fn()
+    }
+    for (const fn of [...closeB]) {
+      fn()
+    }
+  }
+
+  const makePort = (
+    ownListeners: Set<(message: unknown) => void>,
+    peerListeners: Set<(message: unknown) => void>,
+    ownClose: Set<() => void>
+  ): BackendPort => ({
+    postMessage(message: unknown) {
+      if (closed) {
+        throw new Error('Port is closed.')
+      }
+      queueMicrotask(() => {
+        if (closed) {
+          return
+        }
+        for (const fn of [...peerListeners]) {
+          fn(message)
+        }
+      })
+    },
+    onMessage(listener) {
+      ownListeners.add(listener)
+      return () => ownListeners.delete(listener)
+    },
+    onClose(listener) {
+      ownClose.add(listener)
+      return () => ownClose.delete(listener)
+    },
+    close: closeBoth
+  })
+
+  return [makePort(listenersA, listenersB, closeA), makePort(listenersB, listenersA, closeB)]
+}
+
+describe('BackendPortRpc', () => {
+  it('isolates per-channel concurrency so one saturated channel never starves another', async () => {
+    const [clientPort, serverPort] = createLinkedPorts()
+    const releases: (() => void)[] = []
+    const limits = {
+      defaultLimit: 2,
+      channels: {
+        'orchestration-db': 2,
+        usage: 2
+      }
+    }
+
+    const server = new BackendPortRpc(
+      serverPort,
+      'inc-1',
+      async (method) => {
+        if (method.startsWith('orchestration-db:')) {
+          await new Promise<void>((resolve) => {
+            releases.push(resolve)
+          })
+          return 'db-ok'
+        }
+        return `ok:${method}`
+      },
+      undefined,
+      undefined,
+      { limits }
+    )
+
+    const client = new BackendPortRpc(
+      clientPort,
+      'renderer',
+      async () => null,
+      undefined,
+      'inc-1',
+      { limits }
+    )
+
+    // Saturate orchestration-db channel completely (2/2 in flight).
+    const db1 = client.call('orchestration-db:write')
+    const db2 = client.call('orchestration-db:write')
+    await expect(client.call('orchestration-db:write')).rejects.toThrow(
+      /Too many orchestration-db requests/
+    )
+
+    // Other configured channels and the default bucket still proceed immediately.
+    await expect(client.call('usage:getSummary')).resolves.toBe('ok:usage:getSummary')
+    await expect(client.call('other:ping')).resolves.toBe('ok:other:ping')
+
+    // Releasing orchestration-db frees its credits for subsequent requests.
+    for (const release of releases) {
+      release()
+    }
+    await expect(Promise.all([db1, db2])).resolves.toEqual(['db-ok', 'db-ok'])
+    await expect(client.call('orchestration-db:read')).resolves.toBe('db-ok')
+
+    client.close()
+    server.close()
+  })
+
+  it('arms stall detection only while an RPC or stream is in flight and never polls while idle', async () => {
+    vi.useFakeTimers()
+    try {
+      const [clientPort, serverPort] = createLinkedPorts()
+      let releaseHanging: (() => void) | undefined
+      const onStall = vi.fn()
+
+      const server = new BackendPortRpc(serverPort, 'inc-1', async (method) => {
+        if (method === 'usage:hang') {
+          await new Promise<void>((resolve) => {
+            releaseHanging = resolve
+          })
+        }
+        return 'ok'
+      })
+
+      const client = new BackendPortRpc(
+        clientPort,
+        'renderer',
+        async () => null,
+        undefined,
+        'inc-1',
+        { stallTimeoutMs: 5_000, onStall }
+      )
+
+      // Idle: hours pass with zero stall triggers.
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(onStall).not.toHaveBeenCalled()
+
+      // In-flight RPC resets deadline when peer replies to another call, then disarms when idle.
+      const fast = client.call('usage:fast')
+      await vi.advanceTimersByTimeAsync(1_000)
+      await expect(fast).resolves.toBe('ok')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(onStall).not.toHaveBeenCalled()
+
+      // Active stream keeps stall check armed until ended, and peer activity extends deadline.
+      const endStream = client.beginStream()
+      await vi.advanceTimersByTimeAsync(4_000)
+      client.notePeerActivity()
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(onStall).not.toHaveBeenCalled()
+      endStream()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(onStall).not.toHaveBeenCalled()
+
+      // Hung RPC triggers onStall once stallTimeoutMs elapses without peer activity.
+      const hung = client.call('usage:hang')
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(onStall).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(onStall).toHaveBeenCalledTimes(1)
+
+      releaseHanging?.()
+      await expect(hung).resolves.toBe('ok')
+      client.close()
+      server.close()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

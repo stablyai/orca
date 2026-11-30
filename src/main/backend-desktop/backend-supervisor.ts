@@ -1,8 +1,10 @@
 import { app, ipcMain, MessageChannelMain, utilityProcess, type WebContents } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
-  BACKEND_CONNECTION_CHANGED,
+  BackendPortRpc,
+  type BackendChannelLimits
+} from '../../shared/backend/backend-port-rpc'
+import {
   BACKEND_PORT_REQUEST,
   BACKEND_UTILITY_PROCESS_NAME,
   type AutomationUsageClient
@@ -17,15 +19,22 @@ import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop
 import {
   BackendIdleStopTimer,
   createBackendDesktopCapabilities,
-  handleBackendPortRequest,
   stopBackendUtilityChild,
-  terminateBackendChild,
-  type BackendDocument
+  terminateBackendChild
 } from './backend-desktop-capabilities'
+import { BackendDocumentPortBroker } from './backend-document-port-broker'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export { captureBackendBootstrap } from './backend-bootstrap'
 import { capturedBootstrap, sendBackendBootstrap } from './backend-bootstrap'
+
+/** In-flight RPC stall timeout; no timer runs while the backend is idle. */
+export const BACKEND_RPC_STALL_TIMEOUT_MS = 30_000
+
+export type BackendSupervisorOptions = {
+  rpcLimits?: BackendChannelLimits
+  stallTimeoutMs?: number
+}
 
 export class BackendSupervisor {
   private child: ReturnType<typeof utilityProcess.fork> | null = null
@@ -37,36 +46,43 @@ export class BackendSupervisor {
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(10 * 60_000, Date.now)
   private incarnation: string | undefined
-  private readonly documents = new Map<number, BackendDocument>()
+  private readonly documents: BackendDocumentPortBroker
   private readonly idleStop = new BackendIdleStopTimer()
   private readonly idleRetired = new WeakSet<ReturnType<typeof utilityProcess.fork>>()
+  private readonly rpcLimits: BackendChannelLimits | undefined
+  private readonly stallTimeoutMs: number
   private activeControlCalls = 0
   private stopping?: Promise<void>
 
   private readonly retireRenderer = (_event: unknown, contents: WebContents): void =>
-    this.documents.get(contents.id)?.retire()
+    this.documents.retireContents(contents.id)
 
-  constructor(private readonly store: UsageWorktreeSource) {
+  constructor(
+    private readonly store: UsageWorktreeSource,
+    options?: BackendSupervisorOptions
+  ) {
     if (!capturedBootstrap) {
       throw new Error('Backend paths were not captured during preflight.')
     }
+    this.rpcLimits = options?.rpcLimits
+    this.stallTimeoutMs = options?.stallTimeoutMs ?? BACKEND_RPC_STALL_TIMEOUT_MS
+    this.documents = new BackendDocumentPortBroker({
+      isDesiredRunning: () => this.desiredRunning,
+      onActivity: () => this.idleStop.clear(),
+      onDocumentRetired: (id) => {
+        this.child?.postMessage({ type: 'retire', document: id })
+        this.scheduleIdleStopIfUnused()
+      },
+      acquireReady: (admittedPurpose) => ({
+        ready: admittedPurpose === 'recovery' ? this.ready : this.ensureReady(true),
+        child: this.child
+      }),
+      getCurrentChild: () => this.child,
+      getIncarnation: () => this.incarnation
+    })
     app.on('render-process-gone', this.retireRenderer)
     ipcMain.handle(BACKEND_PORT_REQUEST, (event, token: unknown, purpose: unknown = 'demand') =>
-      handleBackendPortRequest(event, token, purpose, {
-        documents: this.documents,
-        isDesiredRunning: () => this.desiredRunning,
-        onActivity: () => this.idleStop.clear(),
-        onDocumentRetired: (id) => {
-          this.child?.postMessage({ type: 'retire', document: id })
-          this.scheduleIdleStopIfUnused()
-        },
-        acquireReady: (admittedPurpose) => ({
-          ready: admittedPurpose === 'recovery' ? this.ready : this.ensureReady(true),
-          child: this.child
-        }),
-        getCurrentChild: () => this.child,
-        getIncarnation: () => this.incarnation
-      })
+      this.documents.handlePortRequest(event, token, purpose)
     )
     // Start the usage utility process on first demand (BACKEND_PORT_REQUEST or callControl)
     // rather than eagerly at launch, saving ~28 MiB physical footprint when Usage is unused.
@@ -139,9 +155,7 @@ export class BackendSupervisor {
       clearTimeout(this.restartTimer)
       this.restartTimer = undefined
       const child = this.child
-      for (const document of this.documents.values()) {
-        document.retire()
-      }
+      this.documents.retireAll()
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
       await stopBackendUtilityChild({
         child,
@@ -155,11 +169,7 @@ export class BackendSupervisor {
   }
 
   private notify(connected: boolean, unavailable = false): void {
-    for (const document of this.documents.values()) {
-      if (!document.contents.isDestroyed() && document.contents.mainFrame === document.frame) {
-        document.frame.postMessage(BACKEND_CONNECTION_CHANGED, { connected, unavailable })
-      }
-    }
+    this.documents.notifyConnectionChanged(connected, unavailable)
   }
 
   private async ensureReady(explicit: boolean): Promise<void> {
@@ -193,7 +203,19 @@ export class BackendSupervisor {
     this.control = new BackendPortRpc(
       backendMessagePort(port1),
       'desktop',
-      createBackendDesktopCapabilities(this.store)
+      createBackendDesktopCapabilities(this.store),
+      undefined,
+      undefined,
+      {
+        limits: this.rpcLimits,
+        stallTimeoutMs: this.stallTimeoutMs,
+        onStall: () => {
+          if (this.child !== child || !this.desiredRunning) {
+            return
+          }
+          terminateBackendChild(child, this.control)
+        }
+      }
     )
     let childPid = child.pid
     child.once('spawn', () => {
