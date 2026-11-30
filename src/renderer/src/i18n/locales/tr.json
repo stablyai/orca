@@ -21005,7 +21005,8 @@
         "conversationGoneShort": "Kayıtlı konuşması artık yok.",
         "otherAccountShort": "Konuşması başka bir hesapta.",
         "folderGoneShort": "Klasörü artık yok.",
-        "startFailedShort": "Ajan başlamadı."
+        "startFailedShort": "Ajan başlamadı.",
+        "commandNotRunnableShort": "Ayarlar’daki komutu çalıştırılamıyor."
       },
       "task-page": {
         "checksPill": {

@@ -24,8 +24,11 @@ const MAX_RUNTIME_RECORD_BYTES = 4 * 1024
 // Reap temp files left by writers dying before rename.
 const STALE_TEMP_FILE_MS = 60_000
 const RECORD_FILE = /^([A-Za-z0-9-]{1,64})\.json$/
-// Boot time from uptime drifts by the clock's resolution; a reboot moves it far more.
+// Boot time from uptime drifts by the clock's resolution; a reboot moves it far more. A run with
+// no end may have started just before a clock sync, so it needs the wider margin.
 const BOOT_TOLERANCE_MS = 60_000
+// A recorded quit is at most seconds from its boot when the OS restart quit Orca.
+const QUIT_BOOT_TOLERANCE_MS = 5_000
 // A quit this close before the boot was the OS shutting Orca down on its way to restarting.
 const SHUTDOWN_BEFORE_BOOT_MS = 10 * 60_000
 
@@ -133,13 +136,12 @@ export function agentSessionRuntimeEndAcrossBoot(
   agentsOutliveQuit: boolean
 ): AgentSessionOrcaStopCause | undefined {
   const { end } = reading
-  const bootAfter = (at: number) => at < bootedAt - BOOT_TOLERANCE_MS
   if (end?.cause === 'crash') {
-    return bootAfter(reading.startedAt) ? 'reboot' : 'crash'
+    return reading.startedAt < bootedAt - BOOT_TOLERANCE_MS ? 'reboot' : 'crash'
   }
   if (
     end?.at !== undefined &&
-    bootAfter(end.at) &&
+    end.at < bootedAt - QUIT_BOOT_TOLERANCE_MS &&
     (agentsOutliveQuit || bootedAt - end.at <= SHUTDOWN_BEFORE_BOOT_MS)
   ) {
     return 'reboot'

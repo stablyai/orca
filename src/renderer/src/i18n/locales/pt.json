@@ -22210,7 +22210,8 @@
         "conversationGoneShort": "A conversa salva não existe mais.",
         "otherAccountShort": "A conversa está em outra conta.",
         "folderGoneShort": "A pasta não existe mais.",
-        "startFailedShort": "O agente não iniciou."
+        "startFailedShort": "O agente não iniciou.",
+        "commandNotRunnableShort": "O comando nas Configurações não pode ser executado."
       }
     },
     "startup": {

@@ -98,19 +98,36 @@ export function findInNativeChatTurn<T>(
   return null
 }
 
+/** A cut turn, or a finished lead whose background work was cut: its stop row says which. */
+export function nativeChatOrcaStopCutVerdict(verdict: AgentTurnOutcome | null): boolean {
+  return verdict === 'interruption' || verdict === 'success'
+}
+
 export function latestNativeChatOrcaStopCut(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
   bodyOf?: AgentJournalBodyLookup
 ): NativeChatOrcaStopCut | null {
   const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf)
-  // A lead that finished can still have had its background work cut; its stop row says so.
-  if (!latest || (latest.verdict !== 'interruption' && latest.verdict !== 'success')) {
+  if (!latest || !nativeChatOrcaStopCutVerdict(latest.verdict)) {
     return null
   }
   const turnItemId = latest.turnItem.itemId
-  const cause = findInNativeChatTurn(items, turnItemId, orcaStopCauseOfRow)
-  return cause ? { turnItemId, cause } : null
+  // A turn's rows follow its turn row, so only the tail after the latest turn is read.
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]!
+    if (item === latest.turnItem) {
+      break
+    }
+    const cause =
+      item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turnItemId
+        ? orcaStopCauseOfRow(item)
+        : null
+    if (cause) {
+      return { turnItemId, cause }
+    }
+  }
+  return null
 }
 
 /** Intentional shutdown is cancellation in status; retain raw cut verdicts for Continue. */

@@ -36,7 +36,7 @@ describe('runtime ends across an OS reboot', () => {
         'unended-this-boot': { startedAt: BOOTED_AT + HOUR },
         'shutdown-quit': {
           startedAt: BOOTED_AT - HOUR,
-          end: { trigger: 'quit', at: BOOTED_AT - 2 * 60_000 }
+          end: { trigger: 'quit', at: BOOTED_AT - 20_000 }
         },
         'quit-this-boot': {
           startedAt: BOOTED_AT + HOUR,

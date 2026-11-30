@@ -59,13 +59,9 @@ function cancelledPrompts(
     .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS)
 }
 
-/** Live work the settlement marked lost, including a background task the turn left running. */
-function lostTasks(
-  items: readonly AgentJournalRenderItem[],
-  turnItemId: string
-): AgentSessionRestartTask[] {
+/** Live work the settlement marked lost, including background tasks earlier turns left running. */
+function lostTasks(items: readonly AgentJournalRenderItem[]): AgentSessionRestartTask[] {
   return items
-    .filter((item) => inTurn(item, turnItemId))
     .flatMap(({ body }): AgentSessionRestartTask[] =>
       body.kind !== 'message'
         ? []
@@ -110,7 +106,7 @@ export function crashCutResumeMarker(input: {
     return null
   }
   const prompts = cancelledPrompts(settled, turnItem.itemId)
-  const tasks = lostTasks(settled, turnItem.itemId)
+  const tasks = lostTasks(settled)
   // Only this turn's cut counts; a cut turn is itself settled, so a row outside it adds nothing.
   const provenCut =
     settled.some(
@@ -121,8 +117,12 @@ export function crashCutResumeMarker(input: {
   // No proof its agent exited: it may still be running, so only a person may continue it.
   const exitUnproven = !provenCut && settled.includes(turnItem) && turn.state === 'unverifiable'
   const leadCut = provenCut || exitUnproven
+  // A finished lead whose background work this settlement cut has a stop row of its own.
+  const workCut = settled.some(
+    (item) => inTurn(item, turnItem.itemId) && orcaStopCauseOfRow(item) !== null
+  )
   // A finished turn with nothing left running was not interrupted.
-  if (!leadCut && tasks.length === 0) {
+  if (!leadCut && tasks.length === 0 && !workCut) {
     return null
   }
   return {

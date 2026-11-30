@@ -20770,7 +20770,8 @@
         "conversationGoneShort": "已儲存的對話不見了。",
         "otherAccountShort": "對話在另一個帳號中。",
         "folderGoneShort": "資料夾不見了。",
-        "startFailedShort": "代理程式未能啟動。"
+        "startFailedShort": "代理程式未能啟動。",
+        "commandNotRunnableShort": "設定中的命令無法執行。"
       }
     },
     "i18n": {

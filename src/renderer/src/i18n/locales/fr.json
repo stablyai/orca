@@ -20919,7 +20919,8 @@
         "conversationGoneShort": "Sa conversation enregistrée a disparu.",
         "otherAccountShort": "Sa conversation se trouve dans un autre compte.",
         "folderGoneShort": "Son dossier a disparu.",
-        "startFailedShort": "L’agent n’a pas démarré."
+        "startFailedShort": "L’agent n’a pas démarré.",
+        "commandNotRunnableShort": "Sa commande dans les Réglages ne peut pas s’exécuter."
       }
     },
     "i18n": {

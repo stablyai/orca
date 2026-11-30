@@ -21619,7 +21619,8 @@
         "conversationGoneShort": "Сохранённый разговор пропал.",
         "otherAccountShort": "Разговор находится в другой учётной записи.",
         "folderGoneShort": "Папка пропала.",
-        "startFailedShort": "Агент не запустился."
+        "startFailedShort": "Агент не запустился.",
+        "commandNotRunnableShort": "Его команду из настроек нельзя запустить."
       },
       "task-page": {
         "checksPill": {

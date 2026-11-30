@@ -20051,7 +20051,8 @@
         "conversationGoneShort": "保存された会話が見つかりません。",
         "otherAccountShort": "会話は別のアカウントにあります。",
         "folderGoneShort": "フォルダーが見つかりません。",
-        "startFailedShort": "Agent が起動しませんでした。"
+        "startFailedShort": "Agent が起動しませんでした。",
+        "commandNotRunnableShort": "設定のコマンドを実行できません。"
       }
     },
     "i18n": {

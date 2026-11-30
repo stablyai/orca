@@ -20551,7 +20551,8 @@
         "conversationGoneShort": "Su conversación guardada ya no existe.",
         "otherAccountShort": "Su conversación está en otra cuenta.",
         "folderGoneShort": "Su carpeta ya no existe.",
-        "startFailedShort": "El agente no se inició."
+        "startFailedShort": "El agente no se inició.",
+        "commandNotRunnableShort": "Su comando en Ajustes no se puede ejecutar."
       }
     },
     "i18n": {

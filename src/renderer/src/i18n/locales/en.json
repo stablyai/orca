@@ -20820,7 +20820,8 @@
         "conversationGoneShort": "Its saved conversation is gone.",
         "otherAccountShort": "Its conversation is in another account.",
         "folderGoneShort": "Its folder is gone.",
-        "startFailedShort": "The agent didn’t start."
+        "startFailedShort": "The agent didn’t start.",
+        "commandNotRunnableShort": "Its Command in Settings can’t run."
       },
       "web": {
         "preloadApi": {

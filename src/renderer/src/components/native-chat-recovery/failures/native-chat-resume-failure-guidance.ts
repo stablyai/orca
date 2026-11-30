@@ -57,7 +57,7 @@ function detailReason(failure: GuidedFailure): string | undefined {
     : undefined
 }
 
-const NOT_INSTALLED = new Set(['cliMissing', 'agentCommandNotRunnable', 'runtimeNotInstalled'])
+const NOT_INSTALLED = new Set(['cliMissing', 'runtimeNotInstalled'])
 const CONVERSATION_GONE = new Set(['savedConversationMissing', 'transcriptNotFound'])
 const MAY_STILL_RUN = new Set(['ownerUnproven', 'previousExitUnverifiable'])
 
@@ -78,6 +78,14 @@ function startGuidance(detail: string | undefined, t: Translate): ResumeFailureG
       t(
         'auto.components.NativeChatResumeFailureGuidance.notInstalledShort',
         'The agent isn’t installed.'
+      )
+    )
+  }
+  if (detail === 'agentCommandNotRunnable') {
+    return open(
+      t(
+        'auto.components.NativeChatResumeFailureGuidance.commandNotRunnableShort',
+        'Its Command in Settings can’t run.'
       )
     )
   }

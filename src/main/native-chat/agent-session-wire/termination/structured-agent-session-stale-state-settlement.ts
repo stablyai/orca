@@ -9,6 +9,8 @@ import {
   type AgentJournalItemBody
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionDeathEvidence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { journalPendingSubmissionResolutions } from '../../agent-session-journal/submissions/journal-pending-submission-recovery'
@@ -151,7 +153,11 @@ function staleMutations(
       ? { by: 'replaced', fence }
       : null
   }
-  // A finished lead's live background work is cut too; its row goes in that work's turn.
+  // A finished lead's live background work is cut too, from whichever turn started it; its row
+  // goes in the newest turn, the one Continue and restart recovery read.
+  const newestTurn = items.findLast(
+    (item) => isRootAgentJournalItem(item) && readAgentJournalTurn(item.body) !== null
+  )
   const cutWork: { scope?: AgentJournalTurnScope } = {}
   const stopRow = staleStopRow(input, items, (item) => {
     const unverifiable = isUnverifiableTurn(item)
@@ -160,8 +166,8 @@ function staleMutations(
       return null
     }
     const cut = staleCutOf(item, unverifiable)
-    if (cut && lostWork && item.turnScope?.kind === 'turn') {
-      cutWork.scope = item.turnScope
+    if (cut && lostWork && newestTurn) {
+      cutWork.scope = { kind: 'turn', turnItemId: newestTurn.itemId }
     }
     return cut
   })

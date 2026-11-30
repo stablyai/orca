@@ -8,8 +8,8 @@ import {
 
 const FENCE = 3
 
-// The lead finished its turn, but a background task it started was still running when the
-// machine went down.
+// A background task the first turn started was still running when the machine went down, after
+// a later turn had finished.
 const items: AgentJournalRenderItem[] = [
   {
     itemId: 'turn-1',
@@ -37,6 +37,13 @@ const items: AgentJournalRenderItem[] = [
     turnScope: { kind: 'turn', turnItemId: 'turn-1' },
     sequence: 2,
     observedAt: 0
+  },
+  {
+    itemId: 'turn-2',
+    revision: 1,
+    body: { kind: 'turn', turnId: 't2', state: 'completed', outcome: 'success' },
+    sequence: 3,
+    observedAt: 0
   }
 ]
 
@@ -44,14 +51,14 @@ const journal: StaleStructuredAgentSessionStateJournal = {
   itemFence: () => FENCE,
   lastProviderActivityAt: () => undefined,
   stopMarks: { latest: () => null, personStopDecides: () => false },
-  cursor: () => ({ epoch: 'e', sequence: 2 }),
+  cursor: () => ({ epoch: 'e', sequence: 3 }),
   statusRead: () => ({ items }),
   itemBody: (itemId) => items.find((item) => item.itemId === itemId)?.body ?? null,
   inputOrder: { recoverableSubmissions: () => [] }
 }
 
 describe('a dead agent whose finished lead left background work running', () => {
-  it('gets a stop row in that turn, which offers Continue', () => {
+  it('gets a stop row in the newest turn, which offers Continue', () => {
     const { mutations } = planStaleStructuredAgentSessionState({
       journal,
       sessionId: 'chat',
@@ -70,7 +77,7 @@ describe('a dead agent whose finished lead left background work running', () => 
     )
     expect(row?.kind === 'item' ? row.turnScope : null).toEqual({
       kind: 'turn',
-      turnItemId: 'turn-1'
+      turnItemId: 'turn-2'
     })
     const settled: AgentJournalRenderItem[] =
       row?.kind === 'item'
@@ -81,13 +88,13 @@ describe('a dead agent whose finished lead left background work running', () => 
               revision: 1,
               body: row.body,
               turnScope: row.turnScope,
-              sequence: 3,
+              sequence: 4,
               observedAt: 0
             }
           ]
         : items
     expect(latestNativeChatOrcaStopCut(settled, [])).toEqual({
-      turnItemId: 'turn-1',
+      turnItemId: 'turn-2',
       cause: 'reboot'
     })
   })
