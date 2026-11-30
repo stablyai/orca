@@ -129,10 +129,7 @@ export class WatcherProcessSupervisor {
     if (ipc.isWatcherChildConnected(this.slot.child)) {
       return this.slot.child
     }
-    if (this.crashFuse.isOpen()) {
-      return null
-    }
-    if (!watcherProcessEntryExists(entryPath)) {
+    if (this.crashFuse.isOpen() || !watcherProcessEntryExists(entryPath)) {
       return null
     }
     const launched = launchWatcherChild(
@@ -143,7 +140,8 @@ export class WatcherProcessSupervisor {
           this.handleChildMessage(message)
         }
       },
-      (child, code, signal) => this.handleChildGone(child, code, signal)
+      (child, code, signal) => this.handleChildGone(child, code, signal),
+      this.options.entryPath === undefined
     )
     if (!launched) {
       this.slot.canaryDir = null

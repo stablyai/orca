@@ -9,7 +9,6 @@ import {
 } from './parcel-watcher-canary-directory'
 import { reserveWatcherChild, WatcherChildCapacityError } from './parcel-watcher-child-registry'
 import { registerWatcherChildPhysicalExit } from './parcel-watcher-child-termination'
-import { getWatcherProcessEntryPath } from '../parcel-watcher-entry-path'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 
 export type LaunchedWatcherChild = {
@@ -60,12 +59,8 @@ if (isRustSidecarEnabled()) {
   startRustSidecarProbe()
 }
 
-function resolveRustSidecarPath(entryPath: string): string | null {
-  if (
-    !isRustSidecarEnabled() ||
-    rustSidecarDisabledAfterFailure ||
-    entryPath !== getWatcherProcessEntryPath()
-  ) {
+function resolveRustSidecarPath(allowRustSidecar: boolean): string | null {
+  if (!allowRustSidecar || !isRustSidecarEnabled() || rustSidecarDisabledAfterFailure) {
     return null
   }
   if (process.env.ORCA_SIDECAR_BIN) {
@@ -79,7 +74,8 @@ export function launchWatcherChild(
   entryPath: string,
   currentCanaryDir: string | null,
   onMessage: (child: ChildProcess, message: WatcherToHostMessage) => void,
-  onGone: (child: ChildProcess, code?: number | null, signal?: NodeJS.Signals | null) => void
+  onGone: (child: ChildProcess, code?: number | null, signal?: NodeJS.Signals | null) => void,
+  allowRustSidecar = true
 ): LaunchedWatcherChild | null {
   const releaseReservation = reserveWatcherChild()
   if (!releaseReservation) {
@@ -87,7 +83,7 @@ export function launchWatcherChild(
     // Preserve transient capacity errors so callers retry instead of caching the root as unavailable.
     throw new WatcherChildCapacityError()
   }
-  const sidecarPath = resolveRustSidecarPath(entryPath)
+  const sidecarPath = resolveRustSidecarPath(allowRustSidecar)
   const canaryDir = sidecarPath ? null : (currentCanaryDir ?? createWatcherCanaryDirectory())
   let child: ChildProcess
   try {
