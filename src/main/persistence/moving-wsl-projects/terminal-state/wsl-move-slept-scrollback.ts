@@ -5,7 +5,7 @@
  */
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { createHash } from 'node:crypto'
-import { closeSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, open, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import {
@@ -152,11 +152,11 @@ export function wslMoveTerminalHistoryBlobs(
         }
         const length = Math.max(0, Math.min(maxBytes, entry.byteLength - offset))
         const chunk = Buffer.alloc(length)
-        const fd = openSync(entry.path, 'r')
+        const handle = await open(entry.path, 'r')
         try {
-          readSync(fd, chunk, 0, length, offset)
+          await handle.read(chunk, 0, length, offset)
         } finally {
-          closeSync(fd)
+          await handle.close()
         }
         return chunk
       }
@@ -182,13 +182,15 @@ export async function readWslMoveSleptScrollbackFromHistory(
   const buffers = new Map<string, WslMoveSleptBuffer>()
   const problems: string[] = []
   const noCheckpoint: string[] = []
-  const dispose = (): void => rmSync(spoolRoot, { recursive: true, force: true })
+  const dispose = (): void => {
+    void rm(spoolRoot, { recursive: true, force: true }).catch(() => {})
+  }
   const tabName = (tabId: string): string => {
     const title = tabTitle(tabId)
     return title ? `"${title}"` : tabId
   }
   try {
-    mkdirSync(spoolRoot, { recursive: true, mode: 0o700 })
+    await mkdir(spoolRoot, { recursive: true, mode: 0o700 })
     for (const [index, pane] of panes.entries()) {
       const leaf = parsePaneKey(pane.paneKey)
       if (!leaf) {
@@ -227,7 +229,7 @@ export async function readWslMoveSleptScrollbackFromHistory(
         continue
       }
       const path = join(spoolRoot, `${index}.json`)
-      writeFileSync(path, bytes, { mode: 0o600 })
+      await writeFile(path, bytes, { mode: 0o600 })
       buffers.set(pane.paneKey, {
         path,
         sha256: createHash('sha256').update(bytes).digest('hex'),

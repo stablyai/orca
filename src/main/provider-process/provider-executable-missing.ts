@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
+import { access, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { findInErrorChain } from './provider-error-chain'
@@ -55,6 +56,57 @@ export function isMissingProviderExecutable(
   cwd?: string
 ): boolean {
   return providerSpawnAbsence(error, command, cwd) === 'executable'
+}
+
+async function folderGoneAsync(cwd: string): Promise<boolean> {
+  try {
+    await stat(cwd)
+    return false
+  } catch (error) {
+    return isDefinitiveAbsence(error)
+  }
+}
+
+export async function providerSpawnAbsenceAsync(
+  error: unknown,
+  command: string,
+  cwd?: string
+): Promise<ProviderSpawnAbsence | null> {
+  if (typeof error === 'object' && error !== null && 'providerSpawnAbsence' in error) {
+    const absence = error.providerSpawnAbsence
+    return absence === 'executable' || absence === 'launchFolder' ? absence : null
+  }
+  if (
+    typeof error !== 'object' ||
+    error === null ||
+    !('code' in error) ||
+    error.code !== 'ENOENT'
+  ) {
+    return null
+  }
+  if ('path' in error && error.path !== command) {
+    return null
+  }
+  if (cwd !== undefined && (await folderGoneAsync(cwd))) {
+    return 'launchFolder'
+  }
+  if (!isAbsolute(command)) {
+    return 'executable'
+  }
+  try {
+    await access(command)
+    return null
+  } catch {
+    return 'executable'
+  }
+}
+
+export async function isMissingProviderExecutableAsync(
+  error: unknown,
+  command: string,
+  cwd?: string
+): Promise<boolean> {
+  return (await providerSpawnAbsenceAsync(error, command, cwd)) === 'executable'
 }
 
 export function withMissingProviderExecutable<TError extends Error>(error: TError): TError {

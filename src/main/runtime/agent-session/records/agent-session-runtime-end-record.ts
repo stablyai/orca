@@ -2,9 +2,13 @@
 // Only a recorded start without end implies crash; missing/unreadable/pruned records leave cause unknown.
 
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { durableWriteTempPath, writeFileDurableSync } from '../../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  writeFileDurable,
+  writeFileDurableSync
+} from '../../../filesystem/durable-file-write'
 import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
@@ -101,6 +105,30 @@ export function recordAgentSessionRuntimeEnd(
     // If end persistence failed, remove the start so it cannot falsely imply crash.
     try {
       rmSync(current.path, { force: true })
+    } catch {
+      // Failed removal leaves only the start, so later readers infer crash.
+    }
+  }
+}
+
+/** Async counterpart to recordAgentSessionRuntimeEnd for timer-triggered shutdowns. */
+export async function recordAgentSessionRuntimeEndAsync(
+  trigger: AgentSessionResumeTrigger,
+  now = Date.now()
+): Promise<void> {
+  if (!current || current.record.end) {
+    return
+  }
+  current.record = { ...current.record, end: { trigger, at: now } }
+  try {
+    await writeFileDurable(
+      durableWriteTempPath(current.path),
+      current.path,
+      JSON.stringify(current.record)
+    )
+  } catch {
+    try {
+      await rm(current.path, { force: true })
     } catch {
       // Failed removal leaves only the start, so later readers infer crash.
     }

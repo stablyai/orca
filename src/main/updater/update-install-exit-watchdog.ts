@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
-import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
+import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import {
   clearRuntimeRestartMarker,
   writeRuntimeRestartMarker
@@ -40,8 +40,15 @@ export function armUpdateInstallExitWatchdog(timeoutMs = updateInstallExitTimeou
       }
     )
     // Exit successfully so ShipIt/launchd can follow the normal relaunch path.
-    recordAgentSessionRuntimeEnd('update')
-    app.exit(0)
+    void Promise.race([
+      recordAgentSessionRuntimeEndAsync('update'),
+      new Promise<void>((resolve) => {
+        const cap = setTimeout(resolve, 250)
+        cap.unref?.()
+      })
+    ]).finally(() => {
+      app.exit(0)
+    })
   }, timeoutMs)
   exitTimer.unref?.()
 }

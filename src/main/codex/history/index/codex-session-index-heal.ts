@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { resolveCodexCommand } from '../../../codex-cli/command'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
-import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
+import { isMissingProviderExecutableAsync } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { buildWslCodexAppServerArgs } from '../../../codex-cli/wsl-codex-command'
 import { resolveWslExecutablePath } from '../../../wsl/execution/wsl-executable-path'
@@ -214,7 +214,7 @@ export async function readCodexThreadsForIndexHeal<T extends { threadId: string 
         return 'unsupported'
       }
       // Without a Codex CLI there is nothing to heal yet; retry quietly once it is installed.
-      if (isMissingProviderExecutable(error, invocation.command)) {
+      if (await isMissingProviderExecutableAsync(error, invocation.command)) {
         return 'aborted'
       }
       console.warn('[codex-session-index-heal] Heal batch aborted:', error)
