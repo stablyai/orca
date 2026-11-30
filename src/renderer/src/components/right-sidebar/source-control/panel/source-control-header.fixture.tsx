@@ -5,10 +5,10 @@ import type {
   GitStatusEntry
 } from '../../../../../../shared/git/status/git-status-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BranchPicker } from '../branches/BranchPicker'
-import { UncommittedEntryRow } from '../listing/uncommitted-entry-row'
 import type { PrimaryAction } from '../review/source-control-primary-action-types'
 import { GitGraphOpenButton } from '../sync/git-graph-open-button'
 import { SourceControlChangeScopeBar } from './change-scope-bar'
@@ -16,8 +16,13 @@ import { ALL_CHANGES_SCOPE, type SourceControlChangeScope } from './change-scope
 import { SourceControlHeaderOverflowMenu } from './header-overflow-menu'
 import { SourceControlHeaderToolbar } from './header-toolbar'
 import { OperationRow } from './operation-row'
+import { SourceControlViewModeToggle } from './view-mode-toggle'
 import type { SourceControlPanelReadyProps } from './panel-props'
-import { FixtureCommitComposer, FixtureFolderCard } from './source-control-header-fixture-layout'
+import {
+  FixtureCommitComposer,
+  FixtureFileRows,
+  FixtureFolderCard
+} from './source-control-header-fixture-layout'
 
 type Scenario = {
   branch?: string
@@ -31,6 +36,7 @@ type Scenario = {
   filterQuery?: string
   scope?: SourceControlChangeScope
   graphSupported?: boolean
+  viewMode?: SourceControlViewMode
   layout?: 'folderCard' | 'noGit'
   clean?: boolean
   /** A paused rebase on this branch, which replaces the HEAD row. */
@@ -98,6 +104,7 @@ function Panel(scenario: Scenario) {
   const [filterExpanded, setFilterExpanded] = useState(scenario.filterExpanded ?? false)
   const [changeScope, setChangeScope] = useState(scenario.scope ?? ALL_CHANGES_SCOPE)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [viewMode, setViewMode] = useState(scenario.viewMode ?? 'list')
   const isFolderCard = scenario.layout === 'folderCard'
   const hasGit = scenario.layout !== 'noGit'
   const files = scenario.clean ? [] : FILES
@@ -113,9 +120,9 @@ function Panel(scenario: Scenario) {
     hasGit && lines ? { ...lines, mergeBase: 'm1' } : null
   const graphSupport = { support: scenario.graphSupported ?? true, recheck: () => {} }
   const panelActions = {
-    sourceControlViewMode: 'list' as const,
+    sourceControlViewMode: viewMode,
     viewModeToggleDisabled: false,
-    onToggleViewMode: () => {},
+    onToggleViewMode: () => setViewMode((mode) => (mode === 'tree' ? 'list' : 'tree')),
     onChangeBaseRef: () => {},
     onRefreshBranchCompare: () => {},
     branchCompareRefreshDisabled: !hasGit,
@@ -231,30 +238,18 @@ function Panel(scenario: Scenario) {
               filter={isFolderCard ? null : filter}
               overflowMenu={
                 isFolderCard ? null : (
-                  <SourceControlHeaderOverflowMenu
-                    panelActions={panelActions}
-                    triggerClassName="size-5"
-                  />
+                  <>
+                    <SourceControlViewModeToggle panelActions={panelActions} className="size-5" />
+                    <SourceControlHeaderOverflowMenu
+                      panelActions={panelActions}
+                      triggerClassName="size-5"
+                    />
+                  </>
                 )
               }
             />
           </div>
-          {files.map((entry) => (
-            <UncommittedEntryRow
-              key={entry.path}
-              entryKey={entry.path}
-              entry={entry}
-              currentWorktreeId="fixture-workspace"
-              worktreePath="/workspace/settings-panel"
-              onRevealInExplorer={() => {}}
-              onOpen={() => {}}
-              onStage={async () => {}}
-              onResolveConflict={async () => {}}
-              onUnstage={async () => {}}
-              onDiscard={() => {}}
-              commentCount={0}
-            />
-          ))}
+          <FixtureFileRows files={files} viewMode={viewMode} />
         </div>
       ) : null}
     </div>
@@ -371,6 +366,11 @@ export const uncommittedStandard = uncommitted.standard
 export const uncommittedWide = uncommitted.wide
 
 const folderCard = variants({ layout: 'folderCard', filterExpanded: true, filterQuery: 'settings' })
+export const treeView = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel scope={{ kind: 'uncommitted' }} behind={45} viewMode="tree" />
+})
+
 export const folderCardMinimum = folderCard.minimum
 export const folderCardNarrow = folderCard.narrow
 export const folderCardStandard = folderCard.standard
