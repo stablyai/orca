@@ -125,6 +125,11 @@ export const BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY = 'bots.remote-offer-ac
 // Host supports reassigning bot items to another bot or to the owner (bots.items.reassign / bots.items.owner.reassign).
 export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
 
+// Host takes bots.items.owner.comment `answersOpenQuestion`: an answer refused unless its ask still waits.
+// A client answers an item's question from a chat only where this is advertised.
+export const BOTS_ITEM_ANSWER_OPEN_QUESTION_RUNTIME_CAPABILITY =
+  'bots.item-answer-open-question.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
@@ -158,5 +163,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
-  BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
+  BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
+  BOTS_ITEM_ANSWER_OPEN_QUESTION_RUNTIME_CAPABILITY
 ] as const

@@ -89,7 +89,8 @@ async function postOwnerComment(
     params.questionId === undefined ? undefined : (parseBotItemEventId(params.questionId) ?? -1),
     params.plain === true,
     params.skills,
-    params.skipped
+    params.skipped,
+    params.answersOpenQuestion === true
   )
   if (attached.claimed && outcome.eventId !== null) {
     rememberAdmittedCommentClaim(store, outcome.eventId, attached.claimed)

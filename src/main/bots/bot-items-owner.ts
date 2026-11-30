@@ -59,7 +59,10 @@ export class BotItemsOwner extends BotItemsWrites {
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
-    skipped: readonly number[] = []
+    skipped: readonly number[] = [],
+    /** With `questionEventId`: an answer only, refused unless that ask still waits, so a reply to a
+     *  closed, answered or replaced question never lands as a plain comment. */
+    answersOpenQuestion = false
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -79,6 +82,17 @@ export class BotItemsOwner extends BotItemsWrites {
       // item on with a line still open: replies go to it.
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
       const asking = question !== null || waitingAsk !== null
+      if (
+        answersOpenQuestion &&
+        (questionEventId === undefined ||
+          plain ||
+          (question?.id !== questionEventId && waitingAsk !== questionEventId))
+      ) {
+        throw new BotItemError(
+          'item_changed',
+          `Item ${item.number} no longer waits on that question. Read it, then reply.`
+        )
+      }
       if (questionEventId !== undefined) {
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
