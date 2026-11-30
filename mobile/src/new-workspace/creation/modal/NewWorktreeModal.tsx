@@ -179,7 +179,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     repoIsGit: selectedRepoIsGit,
     selection: composer.createSelection
   })
-  const projectDefaultAgent = selectedRepo?.agentLaunchDefaults?.defaultTuiAgent
+  const projectDefaultAgent = group ? undefined : selectedRepo?.agentLaunchDefaults?.defaultTuiAgent
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
     runtimeSettings: withProjectDefaultAgent(runtime.runtimeSettings, projectDefaultAgent),
