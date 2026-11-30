@@ -18,7 +18,7 @@ import {
   relaysToServers,
   scopeRpcClientToExecutionHost
 } from '../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { useRelayHosts } from '../../../worktree/execution-hosts/relay-hosts-feed'
+import { relayHostsFeed, useRelayHosts } from '../../../worktree/execution-hosts/relay-hosts-feed'
 import {
   forgetManagedServerUpdates,
   readManagedServerUpdate,
@@ -216,12 +216,19 @@ function ManagedServerRow(props: {
   const colors = useMobileColors()
   const { status, run } = props.update
   const leading = <Server size={18} color={colors.textPrimary} />
-  const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[3]) => {
-    if (props.client) {
+  const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[4]) => {
+    const { client, host } = props
+    if (client) {
+      // Asked when the update ends, from the computer's list as it stands then: a reply lost to the
+      // phone's own reconnect waits for that list, as the read itself would.
+      const connected = async () =>
+        (await relayHostsFeed(client).readAll())?.find((listed) => listed.hostId === host.hostId)
+          ?.health === 'available'
       void runManagedServerUpdate(
-        props.client,
+        client,
         props.updateKey,
-        environmentIdOf(props.host),
+        environmentIdOf(host),
+        connected,
         pastLiveTerminals
       )
     }

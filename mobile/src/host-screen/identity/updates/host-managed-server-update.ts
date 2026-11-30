@@ -112,6 +112,8 @@ export async function runManagedServerUpdate(
   desktopClient: RpcClient,
   key: string,
   environmentId: string,
+  /** Whether the computer's own list says its SSH to the server is up, once the phone can ask it. */
+  serverConnected: () => Promise<boolean>,
   pastLiveTerminals?: OrcadManagedPastLiveTerminals
 ): Promise<void> {
   if (read(key).run.phase === 'updating') {
@@ -130,7 +132,18 @@ export async function runManagedServerUpdate(
       )
     )
     if (outcome.outcome !== 'deferred') {
-      write(key, owner, (update) => ({ ...update, run: { phase: 'updated' } }))
+      // The reply names the build the server now runs, so "Updated to" never waits on the read below.
+      const { activeVersion } = outcome
+      write(key, owner, (update) => ({
+        ...update,
+        status: update.status && {
+          ...update.status,
+          activeVersion,
+          availableUpdate:
+            update.status.availableUpdate === activeVersion ? null : update.status.availableUpdate
+        },
+        run: { phase: 'updated' }
+      }))
     } else {
       const confirmation = pastLiveTerminals ? null : orcadUpdateAnywayConfirmation(outcome)
       write(key, owner, (update) => ({
@@ -152,8 +165,9 @@ export async function runManagedServerUpdate(
     const failed = lost
     write(key, owner, (update) => ({ ...update, run: failed }))
   }
-  // A server forgotten meanwhile (its computer removed) is not asked again, nor kept.
-  if (owners.get(key) !== owner) {
+  // A server forgotten meanwhile (its computer removed) is not asked again, nor kept. After a lost
+  // reply the desktop's SSH may be down, and a read would make it dial; the next visit reads instead.
+  if (owners.get(key) !== owner || (lost !== null && !(await serverConnected()))) {
     return
   }
   // The server may have moved on (or been moved on by another desktop): read what it runs now.
