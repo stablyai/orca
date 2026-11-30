@@ -4,7 +4,6 @@ import { readdir } from 'node:fs/promises'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { deleteFishHistoryFile, resolveFishHistoryDir } from './fish-history-session'
 import { readHistoryMeta, readHistoryMetaAsync } from './terminal-history'
-export { scheduleWorktreeHistoryTreeDeletionAsync } from './terminal-history-deletion-async'
 import {
   getHistoryRoot,
   listWslHistoryRoots,

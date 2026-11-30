@@ -336,9 +336,9 @@ async function prepare(
   }
 }
 
-export {
-  forgetPreparedBrowserExtensionDirectory,
-  prepareBrowserExtensionDirectory
-} from './browser-extension-load-cache'
+import { createBrowserExtensionLoadCache } from './browser-extension-load-cache'
 
-export const prepareBrowserExtensionDirectoryUncached = prepare
+export const { forgetPreparedBrowserExtensionDirectory, prepareBrowserExtensionDirectory } =
+  createBrowserExtensionLoadCache<BrowserExtensionLoadSource, PreparedBrowserExtensionDirectory>(
+    prepare
+  )

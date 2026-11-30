@@ -12,7 +12,7 @@ import type {
 import { relaunchApp } from '../../startup/quit/app-relaunch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
-import { getOrcaProfileListStateAsync } from '../../orca-profiles/profile-index-store'
+import { getOrcaProfileListStateAsync } from '../../orca-profiles/profile-index-store-async'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'

@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
+import { getDaemonPidPath } from './daemon-spawner'
 import {
-  getDaemonPidPath,
   unlinkDaemonPidFileWhenAsync,
   unlinkOwnedDaemonPidFileAsync
-} from './daemon-spawner'
+} from './daemon-pid-cleanup-async'
 import {
   endpointIsProvenDead,
   probeSocketConnect,

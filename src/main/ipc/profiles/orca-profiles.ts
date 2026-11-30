@@ -5,7 +5,7 @@ import type {
   OrcaProfileAuthStatus,
   OrcaProfileListResult
 } from '../../../shared/orca-profiles/orca-profiles'
-import { getOrcaProfileListStateAsync } from '../../orca-profiles/profile-index-store'
+import { getOrcaProfileListStateAsync } from '../../orca-profiles/profile-index-store-async'
 import { isMultiProfileUiEnabled } from '../../orca-profiles/profile-ui-scope'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { onOrcaCloudSessionInvalidated } from '../../orca-profiles/cloud-session/profile-cloud-session-invalidation'

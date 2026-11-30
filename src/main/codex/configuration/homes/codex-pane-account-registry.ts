@@ -1,9 +1,4 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-export {
-  forgetCodexPaneAccountAsync,
-  getCodexPaneAccountAsync,
-  recordCodexPaneAccountAsync
-} from './codex-pane-account-registry-async'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { getOrcaUserDataPath } from './codex-home-paths'

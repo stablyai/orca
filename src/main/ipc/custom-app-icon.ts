@@ -7,7 +7,7 @@ import {
 } from '../../shared/app-lifecycle/identity/app-icon'
 import { translateMain } from '../i18n/main-i18n'
 import { showSingleFlightOpenDialog } from './dialogs/single-flight-open-dialog'
-import { applyAppIconAsync } from '../window/desktop-integration/app-icon'
+import { applyAppIconAsync } from '../window/desktop-integration/app-icon-async'
 import {
   CUSTOM_APP_ICON_FILE_EXTENSIONS,
   importCustomAppIcon,

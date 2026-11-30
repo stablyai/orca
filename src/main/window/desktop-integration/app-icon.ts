@@ -83,14 +83,9 @@ const defaultExecFile: ExecFile = (file, args, optionsOrCallback, callback) => {
 let macDockIconPersistenceGeneration = 0
 let macDockIconPersistenceQueue = Promise.resolve()
 
-import { applyAppIconFromPath } from './app-icon-async'
-export { applyAppIconAsync } from './app-icon-async'
-
-export function getBuiltInAppIconPath(
+export const getBuiltInAppIconPath = (
   iconId: Exclude<ReturnType<typeof normalizeAppIconId>, typeof CUSTOM_APP_ICON_ID>
-): string {
-  return APP_ICON_PATHS[iconId]
-}
+): string => APP_ICON_PATHS[iconId]
 
 export function getAppIconPath(value: unknown): string {
   const iconId = normalizeAppIconId(value)
@@ -123,28 +118,17 @@ function getMacAppBundlePath(): string | undefined {
   return appBundlePath.endsWith('.app') ? appBundlePath : undefined
 }
 
-function runMacCustomIconCommand(
-  execFile: ExecFile,
-  appBundlePath: string,
-  iconPath: string
-): Promise<boolean> {
-  return runBoundedMacDockIconCommand({
+const runMacCustomIconCommand = (execFile: ExecFile, appBundlePath: string, iconPath: string) =>
+  runBoundedMacDockIconCommand({
     args: MAC_DOCK_ICON_SCRIPT.flatMap((line) => ['-e', line]),
     execFile,
     file: '/usr/bin/osascript',
-    onError: (error) => {
-      console.warn('[app-icon] failed to persist macOS dock icon:', error)
-    },
+    onError: (error) => console.warn('[app-icon] failed to persist macOS dock icon:', error),
     options: {
-      env: {
-        ...process.env,
-        ORCA_APP_BUNDLE_PATH: appBundlePath,
-        ORCA_APP_ICON_PATH: iconPath
-      }
+      env: { ...process.env, ORCA_APP_BUNDLE_PATH: appBundlePath, ORCA_APP_ICON_PATH: iconPath }
     },
     timeoutWarning: '[app-icon] timed out persisting macOS dock icon'
   })
-}
 
 type BoundedMacDockIconCommandOptions = {
   args: string[]
@@ -332,5 +316,17 @@ export function persistMacDockIcon(value: unknown, options: PersistMacDockIconOp
 }
 
 export function applyAppIcon(value: unknown): void {
-  applyAppIconFromPath(getAppIconPath(value), value)
+  const image = createAppIconImage(value)
+  if (image.isEmpty()) {
+    return
+  }
+  if (process.platform === 'darwin') {
+    app.dock?.setIcon(image)
+  }
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.setIcon(image)
+    }
+  }
+  persistMacDockIcon(value)
 }

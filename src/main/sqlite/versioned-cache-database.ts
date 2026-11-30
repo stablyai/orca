@@ -45,6 +45,19 @@ export function prepareVersionedCacheDirectoryAsync(path: string, directoryMode?
     .catch(() => {})
 }
 
+function isSqliteCantOpenError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  if ('code' in error && error.code === 'SQLITE_CANTOPEN') {
+    return true
+  }
+  if ('errcode' in error && error.errcode === 14) {
+    return true
+  }
+  return error instanceof Error && /unable to open database file/i.test(error.message)
+}
+
 /** Rebuild unreadable/stale cache schemas: source files remain authoritative, so replacement costs only a rescan instead of stranding the feature. */
 export function openVersionedCacheDatabase(
   path: string,
@@ -57,13 +70,7 @@ export function openVersionedCacheDatabase(
     }
     return db
   } catch (error) {
-    if (
-      path !== ':memory:' &&
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      error.code === 'SQLITE_CANTOPEN'
-    ) {
+    if (path !== ':memory:' && isSqliteCantOpenError(error)) {
       const dir = dirname(path)
       preparedCacheDirs.delete(dir)
       mkdirSync(dir, { recursive: true, mode: schema.directoryMode })

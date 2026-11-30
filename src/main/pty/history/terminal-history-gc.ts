@@ -6,10 +6,8 @@ import {
   listWslHistoryRootsAsync,
   PENDING_DELETE_DIR_NAME
 } from './terminal-history-paths'
-import {
-  schedulePendingHistoryTreeRemovals,
-  scheduleWorktreeHistoryTreeDeletionAsync
-} from './terminal-history-deletion'
+import { schedulePendingHistoryTreeRemovals } from './terminal-history-deletion'
+import { scheduleWorktreeHistoryTreeDeletionAsync } from './terminal-history-deletion-async'
 import { readHistoryMetaAsync } from './terminal-history'
 import { resolveFishHistoryDir, sweepOrphanedFishHistoryFilesAsync } from './fish-history-session'
 import { hashWorktreeId } from './terminal-history-id'

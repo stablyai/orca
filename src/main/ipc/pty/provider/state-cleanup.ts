@@ -1,6 +1,6 @@
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { unregisterPty } from '../../../memory/pty-registry'
-import { forgetCodexPaneAccountAsync } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { forgetCodexPaneAccountAsync } from '../../../codex/configuration/homes/codex-pane-account-registry-async'
 import { openCodeHookService } from '../../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'

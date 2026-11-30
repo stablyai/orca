@@ -10,10 +10,6 @@ import {
   writeFileSync
 } from 'node:fs'
 import { join } from 'node:path'
-export {
-  unlinkDaemonPidFileWhenAsync,
-  unlinkOwnedDaemonPidFileAsync
-} from './daemon-pid-cleanup-async'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from './daemon-respawn-throttle'

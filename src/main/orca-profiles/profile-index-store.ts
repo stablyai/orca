@@ -230,8 +230,6 @@ export function getOrcaProfileListState(
   }
 }
 
-export { getOrcaProfileListStateAsync } from './profile-index-store-async'
-
 export function createLocalOrcaProfile(
   args: CreateLocalOrcaProfileArgs = {},
   userDataPath = getProfileUserDataPath()

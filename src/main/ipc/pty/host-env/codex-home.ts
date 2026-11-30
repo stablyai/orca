@@ -7,12 +7,14 @@ import {
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
   forgetCodexPaneAccount,
-  forgetCodexPaneAccountAsync,
   getCodexPaneAccount,
-  getCodexPaneAccountAsync,
-  recordCodexPaneAccount,
-  recordCodexPaneAccountAsync
+  recordCodexPaneAccount
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import {
+  forgetCodexPaneAccountAsync,
+  getCodexPaneAccountAsync,
+  recordCodexPaneAccountAsync
+} from '../../../codex/configuration/homes/codex-pane-account-registry-async'
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { resolveCodexPaneLaunchAccount } from '../../../codex/configuration/homes/codex-pane-launch-account'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
