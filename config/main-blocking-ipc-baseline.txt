@@ -3,9 +3,11 @@
 3 src/main/host/native-chat-visual-guest-theme.ts
 1 src/main/ipc/browser/browser-guest-discard-ipc.ts
 1 src/main/ipc/renderer-shutdown-checkpoint.ts
+1 src/main/ipc/session.ts # one in-memory owner reply per document, before hydration; immutable tags prevent queued outgoing writes from entering a later Store generation
 1 src/main/ipc/settings/settings.ts
 1 src/preload/api/app-bridge.ts
 1 src/preload/api/browser/browser-bridge-guest-discard.ts
 1 src/preload/api/native-chat/native-chat-bridge.ts
 1 src/preload/api/preferences/settings-bridge.ts
 1 src/preload/native-chat/native-chat-visual-guest-theme.ts
+1 src/preload/renderer/profile-session-writes.ts # one startup sync query captures the Store generation before any renderer hydration reads; never runs per write or during rendering
