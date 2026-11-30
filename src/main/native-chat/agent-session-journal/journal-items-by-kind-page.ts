@@ -43,6 +43,22 @@ export function budgetItemsByKindPage(
   return { items, nextOrdinal }
 }
 
+function itemHeadersSql(running: boolean, byKind: boolean): string {
+  const index = running
+    ? 'journal_items_unsettled'
+    : byKind
+      ? 'journal_items_kind'
+      : 'journal_items_ordinal'
+  const runningFilter = running
+    ? `AND (lifecycle_state IN ('running','pending') OR live_work=1)
+        AND lifecycle_state='running'`
+    : ''
+  return `SELECT item_id,ordinal FROM journal_items INDEXED BY ${index}
+    WHERE session_id=? AND epoch=? AND hidden=0 ${runningFilter}
+      ${byKind ? 'AND kind=?' : ''} AND ordinal>?
+    ORDER BY ordinal LIMIT ?`
+}
+
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
 export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${boundedStoredJsonSql('payload_json', 'payload_json', { shortenColumn: 'payload_json' })},
   ordinal,output_blob FROM journal_items
@@ -65,23 +81,19 @@ export function* itemsByKindPayloads(
 export function readItemsByKindPage(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
-  { kinds, afterOrdinal, limit }: JournalItemFilter & { afterOrdinal: number; limit: number }
+  {
+    kinds,
+    running,
+    afterOrdinal,
+    limit
+  }: JournalItemFilter & { afterOrdinal: number; limit: number }
 ): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
+  const readHeaders = db.prepare(itemHeadersSql(running === true, kinds !== undefined))
   const headers = kinds
     ? [...new Set(kinds)]
-        .flatMap((kind) =>
-          db
-            .prepare(`SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
-      WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
-      ORDER BY ordinal LIMIT ?`)
-            .all(...prefix, kind, afterOrdinal, limit + 1)
-        )
+        .flatMap((kind) => readHeaders.all(...prefix, kind, afterOrdinal, limit + 1))
         .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
-    : db
-        .prepare(`SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_ordinal
-      WHERE session_id=? AND epoch=? AND hidden=0 AND ordinal>?
-      ORDER BY ordinal LIMIT ?`)
-        .all(...prefix, afterOrdinal, limit + 1)
+    : readHeaders.all(...prefix, afterOrdinal, limit + 1)
   const chosen = headers.slice(0, limit)
   const nextOrdinal = headers.length > limit ? Number(chosen.at(-1)!.ordinal) : null
   const payload = db.prepare(ITEMS_BY_KIND_PAYLOAD_SQL)

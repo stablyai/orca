@@ -34,9 +34,11 @@ import type {
   JournalRestartProgress
 } from './journal-lifecycle-reads'
 
-/** Which visible items a visit decodes. Omit kinds to visit all visible items in bounded pages. */
+/** Which visible items a visit decodes in ordinal order, in bounded pages. */
 export type JournalItemFilter = {
   kinds?: readonly AgentJournalItemBody['kind'][]
+  /** Only rows still saved as running, found through the unsettled-row index. */
+  running?: boolean
 }
 
 export type JournalNamedTurn = {

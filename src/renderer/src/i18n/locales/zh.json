@@ -21551,7 +21551,7 @@
         "staysDefault": "{{email}} 仍为默认账户"
       },
       "workerDock": {
-        "commandOutputPending": "命令输出暂不可用",
+        "commandOutputPending": "暂无输出。",
         "notNow": "暂不",
         "retry": "重试",
         "dismiss": "关闭",
@@ -23177,12 +23177,8 @@
           "updateFailed": "无法更新 {{host}} 上的设置",
           "recommended": "推荐",
           "unsupported": "请更新 {{host}} 上的 Orca 以在那里使用此设置",
-          "confirmTitle": "要删除已删除工作区的智能体历史记录吗？",
-          "confirmDescription": "Orca 将删除已不存在的工作区中的 Orca、Claude Code 和 Codex 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复",
           "cancel": "取消",
           "turnOn": "开启",
-          "title": "删除工作区时一并删除智能体历史记录",
-          "description": "已删除工作区中的 Orca、Claude Code 和 Codex 聊天会被自动移除，以释放磁盘空间。移除后无法恢复",
           "codexHistoryBadge": "Codex 历史记录：{{size}}",
           "codexHistoryBadgeAtLeast": "Codex 历史记录：{{size}}+",
           "codexHistoryTooltip": "Codex 在 {{host}} 上用于存储自身聊天记录的空间，包括你现有工作区中的聊天",
@@ -23191,7 +23187,19 @@
           "transcripts": "对话记录",
           "diskSpace": "磁盘空间",
           "cleanup": "清理",
-          "chatHistory": "删除聊天记录"
+          "chatHistory": "删除聊天记录",
+          "orcaConfirmTitle": "要删除已删除工作区的 Orca 聊天吗？",
+          "orcaConfirmDescription": "Orca 将删除已不存在的工作区中的 Orca 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复。",
+          "cliConfirmTitle": "要删除已删除工作区的 Claude Code 和 Codex 历史记录吗？",
+          "cliConfirmDescription": "Orca 将删除已不存在的工作区中的 Claude Code 和 Codex 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复。",
+          "cliTitle": "删除工作区时一并删除 Claude Code 和 Codex 历史记录",
+          "cliDescription": "已删除工作区中的 Claude Code 和 Codex 对话记录会被自动移除，以释放磁盘空间。移除后无法恢复。",
+          "orcaTitle": "删除工作区时一并删除 Orca 聊天",
+          "orcaDescription": "已删除工作区中的 Orca 聊天会被自动移除，以释放磁盘空间。移除后无法恢复。",
+          "legacyTitle": "删除工作区时一并删除智能体历史记录",
+          "legacyDescription": "已删除工作区中的 Orca、Claude Code 和 Codex 聊天会被自动移除，以释放磁盘空间。移除后无法恢复",
+          "legacyConfirmTitle": "要删除已删除工作区的智能体历史记录吗？",
+          "legacyConfirmDescription": "Orca 将删除已不存在的工作区中的 Orca、Claude Code 和 Codex 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复"
         }
       },
       "notifications": {
@@ -31080,6 +31088,9 @@
     "hideList": "收起列表",
     "manualSection": "需手动更新",
     "queued": "已排队",
+    "unreadAfterUpdate": "更新后，Orca 无法读取 {{location}} 的版本",
+    "readsVersion": "Orca 从 {{location}} 读取到 {{agent}} {{version}}",
+    "readsBehindLatest": "Orca 从 {{location}} 读取到 {{agent}} {{version}}；最新版本为 {{latest}}",
     "showList": "展开列表",
     "toastClose": "关闭",
     "toastDone_other": "已更新 {{count}} 个 CLI",
