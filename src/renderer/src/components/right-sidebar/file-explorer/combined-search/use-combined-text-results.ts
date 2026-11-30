@@ -62,7 +62,8 @@ export function useCombinedTextResults({
   // must come from the current owner.
   const settledError =
     textQueryActive && committedQuery === query ? (searchState?.error ?? null) : null
-  const textNotice = settledError && storedResultOwner === null ? settledError : null
+  const textNotice =
+    typeof settledError === 'string' && storedResultOwner === null ? settledError : null
   const textError = settledError && isCurrentOwner(storedResultOwner) ? settledError : null
   // Pending only while the runner holds an admitted request for this query, so an abort,
   // workspace switch or owner change can never leave the field spinning.

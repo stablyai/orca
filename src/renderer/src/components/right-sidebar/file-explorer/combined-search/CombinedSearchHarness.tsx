@@ -127,11 +127,10 @@ export function CombinedSearchHarness({
   }, [options, query, textOutcome])
   const notice = textUnavailable
     ? t('fileSearch.unavailable', 'Not available here')
-    : textOutcome === 'timeout-paired'
-      ? getTextSearchTimeoutMessage()
-      : textOutcome === 'too-long'
-        ? getTextSearchTooLongMessage()
-        : null
+    : textOutcome === 'too-long'
+      ? getTextSearchTooLongMessage()
+      : null
+  const timedOut = textOutcome === 'timeout-paired'
   const settled = textActive && !pending
   const model = useMemo(
     () =>
@@ -144,9 +143,11 @@ export function CombinedSearchHarness({
         nameQuerySkipped,
         textIntent: textActive,
         canSearchText,
-        textResult: settled && !cappedNames && !notice ? text : null,
-        textRows: settled && !notice ? buildSearchRows(text, collapsed) : [],
+        textResult: settled && !cappedNames && !notice && !timedOut ? text : null,
+        textRows: settled && !notice && !timedOut ? buildSearchRows(text, collapsed) : [],
         textPending: textActive && pending,
+        textError:
+          settled && timedOut ? { kind: 'deadline', message: getTextSearchTimeoutMessage() } : null,
         textNotice: settled ? notice : null
       }),
     [
@@ -159,7 +160,8 @@ export function CombinedSearchHarness({
       pending,
       settled,
       text,
-      textActive
+      textActive,
+      timedOut
     ]
   )
   const retireLatch = useCallback(() => {

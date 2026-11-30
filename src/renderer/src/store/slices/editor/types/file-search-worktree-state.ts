@@ -1,6 +1,8 @@
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
 
+export type FileSearchError = string | { kind: 'deadline'; message: string }
+
 export type FileSearchWorktreeState = {
   query: string
   caseSensitive: boolean
@@ -10,7 +12,7 @@ export type FileSearchWorktreeState = {
   excludePattern: string
   results: SearchResult | null
   resultOwner: FileSearchResultOwner | null
-  error?: string | null
+  error?: FileSearchError | null
   loading: boolean
   collapsedFiles: Set<string>
   seedRequestId?: number

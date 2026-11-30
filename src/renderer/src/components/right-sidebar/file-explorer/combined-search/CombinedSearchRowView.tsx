@@ -214,14 +214,13 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         </div>
       )
     case 'error':
-      // A known limit reads like No results; only real failures are red. Text outcomes are
-      // announced once by the results' live region, so their virtualized rows carry no role.
+      // The live region already announces text outcomes.
       return row.muted ? (
         <div
           role={row.section === 'files' ? 'status' : undefined}
           className="flex h-6 items-center px-2 text-xs text-muted-foreground"
         >
-          {row.message}
+          <span className="truncate">{row.message}</span>
         </div>
       ) : (
         <div

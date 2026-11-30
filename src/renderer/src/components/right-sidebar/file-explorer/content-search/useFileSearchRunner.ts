@@ -10,6 +10,7 @@ import {
 import { getRuntimeFileSearchRejectedField } from '@/runtime/files/search/runtime-file-search-bounds'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
 import { useAppStore } from '@/store/index'
+import type { FileSearchError } from '@/store/slices/editor/types/file-search-worktree-state'
 import {
   getExecutionHostIdForWorktree,
   runtimeEnvironmentIdOrLocalUnlessTwin
@@ -42,7 +43,7 @@ export function getTextSearchTooLongMessage(): string {
 
 type UpdateSearchState = (updates: {
   query?: string
-  error?: string | null
+  error?: FileSearchError | null
   loading?: boolean
   results?: SearchResult | null
   resultOwner?: FileSearchResultOwner | null
@@ -256,22 +257,17 @@ export function useFileSearchRunner({
               if (controller.signal.aborted) {
                 return
               }
-              if (err instanceof RuntimeRpcDeadlineError) {
-                if (canPublish()) {
-                  updateActiveSearchState({
-                    error: getTextSearchTimeoutMessage(),
-                    resultOwner: null
-                  })
-                }
-                return
+              const timedOut = err instanceof RuntimeRpcDeadlineError
+              if (!timedOut) {
+                console.error('Search failed:', err)
               }
-              console.error('Search failed:', err)
               if (canPublish()) {
                 updateActiveSearchState({
                   results: null,
-                  error:
-                    readIpcErrorDetail(err) ??
-                    translate('fileSearch.failed', 'Search failed. Try again.'),
+                  error: timedOut
+                    ? { kind: 'deadline', message: getTextSearchTimeoutMessage() }
+                    : (readIpcErrorDetail(err) ??
+                      translate('fileSearch.failed', 'Search failed. Try again.')),
                   resultOwner
                 })
               }

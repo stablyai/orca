@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
 import type React from 'react'
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import {
+  createCompatibleRuntimeStatusResponse,
+  createCompatibleRuntimeStatusResponseIfNeeded
+} from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
-import { getCombinedSearchOptionId } from './combined-search-rows'
+import { getCombinedSearchOptionId, type CombinedSearchRowModel } from './combined-search-rows'
 import { findNameMatches, type NameMatchResults } from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
@@ -57,10 +62,20 @@ afterEach(() => {
   useAppStore.setState(initial, true)
 })
 
-type Host = { names?: 'hits' | 'none'; worktreePath?: string | null; nameQuerySkipped?: boolean }
+type Host = {
+  names?: 'hits' | 'none'
+  worktreePath?: string | null
+  nameQuerySkipped?: boolean
+  onCommit?: (model: CombinedSearchRowModel) => void
+}
 const mounted: { field: ReturnType<typeof useCombinedSearch> | null } = { field: null }
 
-function FieldHost({ names = 'hits', worktreePath = '/repo', nameQuerySkipped }: Host): null {
+function FieldHost({
+  names = 'hits',
+  worktreePath = '/repo',
+  nameQuerySkipped,
+  onCommit
+}: Host): null {
   const [start] = useState(() => getInitialSearchDraft(WT))
   const [query, setQuery] = useState(start.text)
   const nameMatches = !query.trim()
@@ -75,7 +90,7 @@ function FieldHost({ names = 'hits', worktreePath = '/repo', nameQuerySkipped }:
           showDotfiles: true,
           limit: 5
         })
-  mounted.field = useCombinedSearch({
+  const search = useCombinedSearch({
     activeWorktreeId: WT,
     worktreePath,
     query,
@@ -88,6 +103,10 @@ function FieldHost({ names = 'hits', worktreePath = '/repo', nameQuerySkipped }:
     onShowAllNames: () => undefined,
     initial: start
   })
+  mounted.field = search
+  useLayoutEffect(() => {
+    onCommit?.(search.results.model)
+  }, [onCommit, search.results.model])
   return null
 }
 
@@ -293,6 +312,116 @@ describe('seeds invalidate scans admitted before them', () => {
   })
 })
 
+describe('C12-01 paired search deadline', () => {
+  const environment = 'env-search-deadline'
+
+  function routeTo(environmentId: string): void {
+    useAppStore.setState({
+      repos: [
+        {
+          id: WT,
+          path: '/repo',
+          displayName: 'repo',
+          badgeColor: '#000',
+          addedAt: 0,
+          executionHostId: `runtime:${environmentId}`
+        }
+      ]
+    })
+    expect(runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), WT)).toBe(environmentId)
+  }
+
+  function holdPairedSearches(): string[] {
+    const scans: string[] = []
+    routeTo(environment)
+    Object.assign(window, {
+      api: {
+        ...window.api,
+        runtimeEnvironments: {
+          ...window.api?.runtimeEnvironments,
+          call: async (args: { method: string }) =>
+            createCompatibleRuntimeStatusResponseIfNeeded(args) ?? { ok: true, result: null },
+          cancelSubscription: async () => undefined,
+          subscribe: async (
+            args: { method: string; params?: { query?: string } },
+            handlers: { onResponse: (response: unknown) => void }
+          ) => {
+            if (args.method === 'status.get') {
+              queueMicrotask(() => handlers.onResponse(createCompatibleRuntimeStatusResponse()))
+            } else if (args.method === 'files.search') {
+              scans.push(args.params?.query ?? '')
+            }
+            return { unsubscribe: () => undefined }
+          }
+        }
+      }
+    })
+    return scans
+  }
+
+  it('offers a clickable retry and accepts Ctrl+Enter after a paired deadline', async () => {
+    const scans = holdPairedSearches()
+    render(<FieldHost />)
+    type('cart')
+    press('Enter', { ctrlKey: true })
+    await advanceSearchTimers()
+    expect(scans).toEqual(['cart'])
+    await advanceSearchTimers(15_000)
+    press('Enter', { ctrlKey: true })
+    await advanceSearchTimers()
+    expect(scans).toEqual(['cart', 'cart'])
+    await advanceSearchTimers(15_000)
+
+    const { model, onActivateRow } = field().results
+    const keys = rowKeys()
+    expect(model.getRow(keys.indexOf('error:text'))).toEqual({
+      type: 'error',
+      section: 'text',
+      message: 'Search timed out',
+      muted: true
+    })
+    const index = keys.indexOf('search-text')
+    const retry = model.getRow(index)
+    expect(retry?.type).toBe('search-text')
+    if (!retry) {
+      throw new Error('Missing text retry row')
+    }
+    act(() => onActivateRow(retry, index))
+    await advanceSearchTimers()
+    expect(scans).toEqual(['cart', 'cart', 'cart'])
+  })
+
+  it('hides a previous owner deadline in the first commit after a same-worktree handoff', async () => {
+    const scans = holdPairedSearches()
+    const handoffCommits: string[][] = []
+    let recording = false
+    render(
+      <FieldHost
+        onCommit={(model) => {
+          if (recording) {
+            handoffCommits.push(
+              Array.from({ length: model.count }, (_, index) => model.getKey(index))
+            )
+          }
+        }}
+      />
+    )
+    type('cart')
+    act(() => field().field.onSearchText())
+    await advanceSearchTimers()
+    expect(scans).toEqual(['cart'])
+    await advanceSearchTimers(15_000)
+    expect(rowKeys()).toContain('error:text')
+
+    recording = true
+    act(() => routeTo('env-search-after-handoff'))
+    expect(handoffCommits.length).toBeGreaterThan(0)
+    expect(handoffCommits.every((keys) => !keys.includes('error:text'))).toBe(true)
+    expect(rowKeys()).toContain('search-text')
+    expect(scans).toEqual(['cart'])
+  })
+})
+
 describe('skipped searches are never described as misses', () => {
   it('T-SKIP-1: a name query too large to list shows no No files and no No results', () => {
     render(<FieldHost names="none" nameQuerySkipped />)
@@ -302,7 +431,7 @@ describe('skipped searches are never described as misses', () => {
     expect(rowKeys()).toContain('search-text')
   })
 
-  it('T-SKIP-3: a text query too long to search settles a notice, and Ctrl+Enter does not retry it', async () => {
+  it('T-SKIP-3 / C12-01: a text query too long to search suppresses both retry paths', async () => {
     render(<FieldHost />)
     type('x'.repeat(9000))
     press('Enter', { ctrlKey: true })

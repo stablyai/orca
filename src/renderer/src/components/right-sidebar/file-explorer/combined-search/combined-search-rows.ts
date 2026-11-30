@@ -1,3 +1,4 @@
+import type { FileSearchError } from '@/store/slices/editor/types/file-search-worktree-state'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import type { SearchRow } from '../content-search/search-rows'
 import type { NameMatch, NameMatchResults } from './name-match-results'
@@ -71,7 +72,7 @@ export function createCombinedSearchRows({
   /** A text search for this query is debouncing or running. */
   textPending: boolean
   namesError?: string | null
-  textError?: string | null
+  textError?: FileSearchError | null
   /** A known limit (scan skipped), shown muted rather than as a failure. */
   textNotice?: string | null
 }): CombinedSearchRowModel {
@@ -124,7 +125,12 @@ export function createCombinedSearchRows({
     head.push({ type: 'text-pending' })
   } else if (textMessage) {
     head.push({ type: 'section', section: 'text', count: '' })
-    head.push({ type: 'error', section: 'text', message: textMessage, muted: !textError })
+    head.push({
+      type: 'error',
+      section: 'text',
+      message: typeof textMessage === 'string' ? textMessage : textMessage.message,
+      muted: !textError || typeof textMessage !== 'string'
+    })
     // A notice is a deterministic limit, so only a real failure offers a retry.
     if (textError && canSearchText) {
       head.push({ type: 'search-text' })
