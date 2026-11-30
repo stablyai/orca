@@ -40,6 +40,7 @@ export type AutomaticRunFlags = {
 export type AutoUpdateHost = {
   enabled(): boolean
   busy(): boolean
+  hostHasBuild?(): boolean
   /** Fresh status; `source` says whether new chats run Orca's copy. */
   status(): Promise<ManagedRuntimeInstallState>
   install(options?: { automatic: true }): ManagedRuntimeOperation
@@ -72,40 +73,50 @@ export class ManagedRuntimeAutoUpdater {
   /** Bring Orca's own copy to the latest or pinned release; never installs one nobody asked for,
    *  touches a user's own, or updates a copy new chats don't run. */
   async updateIfBehind(publishedRelease: () => Promise<boolean>): Promise<void> {
+    const { runtime, host, pinned, reportedPending } = this
     if (this.checking) {
       return
     }
     this.checking = true
-    const { reportedPending } = this
-    const previousPin = this.runtime.refreshPin ? this.runtime.pin() : null
     this.checked = true
     this.reportedPending = false
     let started = false
+    let before: { pin: ManagedRuntimePin | null; hostHasBuild: boolean | undefined } | null = null
     try {
-      started = await this.check(publishedRelease)
+      if ((!runtime.refreshPin && !pinned) || host.busy() || !host.enabled()) {
+        return
+      }
+      // Nothing installed has nothing to update, so the latest release isn't looked up.
+      if (!(await publishedRelease()) || host.busy() || !host.enabled()) {
+        return
+      }
+      if (runtime.refreshPin) {
+        before = { pin: runtime.pin(), hostHasBuild: host.hostHasBuild?.() }
+        if (!(await this.refreshLatest()) || host.busy() || !host.enabled()) {
+          return
+        }
+      }
+      started = await this.installIfBehind()
     } finally {
       this.checking = false
-      const pin = this.runtime.refreshPin ? this.runtime.pin() : null
       // A check that installs publishes its operation and the newly known release together.
-      if (!started && (reportedPending || !samePin(previousPin, pin))) {
-        this.host.changed()
+      if (!started) {
+        const pin = before ? runtime.pin() : null
+        if (
+          reportedPending ||
+          (before &&
+            (!samePin(before.pin, pin) ||
+              (pin === null && before.hostHasBuild !== host.hostHasBuild?.())))
+        ) {
+          host.changed()
+        }
       }
     }
   }
 
   /** Whether it started an install. */
-  private async check(publishedRelease: () => Promise<boolean>): Promise<boolean> {
+  private async installIfBehind(): Promise<boolean> {
     const { runtime, host, pinned } = this
-    if ((!runtime.refreshPin && !pinned) || host.busy() || !host.enabled()) {
-      return false
-    }
-    // Nothing installed has nothing to update, so the latest release isn't looked up.
-    if (!(await publishedRelease()) || host.busy() || !host.enabled()) {
-      return false
-    }
-    if (runtime.refreshPin && (!(await this.refreshLatest()) || host.busy() || !host.enabled())) {
-      return false
-    }
     const state = await host.status()
     if (
       state.source !== 'managed' ||

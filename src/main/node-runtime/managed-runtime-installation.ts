@@ -79,6 +79,7 @@ export class ManagedRuntimeInstallation {
     this.autoUpdater = new ManagedRuntimeAutoUpdater(runtime, this.root, {
       enabled: () => this.deps.updatesEnabled?.() !== false,
       busy: () => this.running !== null,
+      hostHasBuild: deps.hostHasBuild,
       status: () => this.status(),
       install: (options) => this.install(options),
       ...(deps.watchUpdatesEnabled && { watchEnabled: deps.watchUpdatesEnabled }),

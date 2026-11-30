@@ -4,7 +4,11 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ManagedRuntimeInstallation } from './managed-runtime-installation'
+import {
+  ManagedRuntimeInstallation,
+  type ManagedRuntimeInstallationDeps
+} from './managed-runtime-installation'
+import { followLatestRelease } from './managed-runtime-latest-release'
 import {
   ManagedRuntimeStartError,
   resolveInstalledRuntimeRelease,
@@ -83,6 +87,7 @@ function installation(
   options: {
     runtime?: ManagedRuntime
     updatesEnabled?: () => boolean
+    watchUpdatesEnabled?: ManagedRuntimeInstallationDeps['watchUpdatesEnabled']
     external?: boolean
   } = {}
 ) {
@@ -92,7 +97,8 @@ function installation(
     findExternal: async () => options.external === true,
     fence: (work) => work(),
     fetcher,
-    ...(options.updatesEnabled ? { updatesEnabled: options.updatesEnabled } : {})
+    updatesEnabled: options.updatesEnabled,
+    watchUpdatesEnabled: options.watchUpdatesEnabled
   })
 }
 
@@ -437,15 +443,39 @@ describe('the managed CLI, which follows its latest release', () => {
     })
   })
 
-  it('skips a disabled installed copy until a user explicitly updates it', async () => {
+  it('stops a release lookup when the agent is disabled and still permits an explicit update', async () => {
     await seedRelease(OLD)
-    const refreshPin = vi.fn(async () => undefined)
-    const subject = installation(serve(), {
-      runtime: runtime({ updatesToPin: undefined, refreshPin }),
-      updatesEnabled: () => false
+    let enabled = true
+    const watchers = new Set<() => void>()
+    const started = Promise.withResolvers<AbortSignal | undefined>()
+    const answer = Promise.withResolvers<ManagedRuntimePin>()
+    const fetchLatest = vi.fn((signal?: AbortSignal) => {
+      if (!enabled) {
+        return Promise.resolve(PINNED.pin)
+      }
+      started.resolve(signal)
+      return answer.promise
     })
+    const subject = installation(serve(), {
+      runtime: runtime({ updatesToPin: undefined, ...followLatestRelease(fetchLatest) }),
+      updatesEnabled: () => enabled,
+      watchUpdatesEnabled: (listener) => {
+        watchers.add(listener)
+        return () => watchers.delete(listener)
+      }
+    })
+    const checking = subject.updateIfBehind()
+    const signal = await started.promise
+    enabled = false
+    watchers.forEach((listener) => listener())
+    answer.resolve(PINNED.pin)
+    await checking
+    expect(signal?.aborted).toBe(true)
+    expect((await subject.status()).operation).toBeNull()
+
+    fetchLatest.mockClear()
     await subject.updateIfBehind()
-    expect(refreshPin).not.toHaveBeenCalled()
+    expect(fetchLatest).not.toHaveBeenCalled()
     subject.install()
     expect(await settled(subject)).toMatchObject({
       installedVersion: '1.5.2',
@@ -467,6 +497,41 @@ describe('the managed CLI, which follows its latest release', () => {
       }
     )
     expect((await subject.status()).available).toBe(false)
+  })
+
+  it('publishes when an automatic lookup learns that a host build is unavailable', async () => {
+    await seedRelease(OLD)
+    let hostHasBuild = true
+    const subject = new ManagedRuntimeInstallation(
+      'server-agent',
+      runtime({
+        updatesToPin: undefined,
+        pin: () => null,
+        refreshPin: async () => {
+          hostHasBuild = false
+        }
+      }),
+      {
+        dataDirectory: data,
+        program: 'cli',
+        findExternal: async () => false,
+        hostHasBuild: () => hostHasBuild,
+        fence: (work) => work(),
+        fetcher: serve()
+      }
+    )
+    const initial = await subject.status()
+    expect(initial).toMatchObject({ available: true, installedVersion: '1.5.0' })
+    let changed = false
+    const stop = subject.subscribe(() => {
+      changed = true
+    })
+    await subject.updateIfBehind()
+    stop()
+    const next = await subject.status(false)
+    expect(next).toMatchObject({ available: false, installedVersion: '1.5.0' })
+    expect(changed).toBe(true)
+    expect(next.revision).toBeGreaterThan(initial.revision)
   })
 
   it('keeps retrying a failed update hourly, without lengthening the wait', async () => {
