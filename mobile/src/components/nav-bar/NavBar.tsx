@@ -272,8 +272,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 5,
     minWidth: 0
   },
+  // A blank subtitle (a host name still loading) keeps its line, so the title never jumps when it arrives.
   subtitle: {
     ...type.navSubtitle,
+    minHeight: type.navSubtitle.lineHeight,
     color: colors.textSecondary,
     flexShrink: 1
   },
