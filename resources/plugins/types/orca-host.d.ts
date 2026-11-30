@@ -322,6 +322,12 @@ declare module 'orca/host' {
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
+    /** Opens one file's diff in an editor tab of Orca's window: a commit against its parent, or the working tree (`staged` reads the index); desktop app only. Since host API 1.13. */
+    "editor.openDiff": {
+      params: { workspaceId: string; repo: string; path: string; target: string; staged?: boolean }
+      result: { opened: true }
+      surfaces: "worker"
+    }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. Since host API 1.6. */
     "editor.readTypography": {
       params: Record<string, never> | undefined
