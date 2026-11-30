@@ -9,8 +9,7 @@ type Slot = {
   pending?: Promise<WatchReply>
 }
 
-// A repeated command id returns the reply the phone already produced. phone_unavailable is not a
-// result: the watch retries that same id after the cold wake, and terminal.send must not run twice.
+// Keep each accepted ID until its TTL ends. At capacity, refuse new work before executing it.
 export function createWatchCommandDedupe(now: () => number = Date.now) {
   const slots = new Map<string, Slot>()
 
@@ -19,16 +18,6 @@ export function createWatchCommandDedupe(now: () => number = Date.now) {
       if (!slot.pending && time - slot.at >= WATCH_COMMAND_DEDUPE_TTL_MS) {
         slots.delete(id)
       }
-    }
-    while (slots.size > WATCH_COMMAND_DEDUPE_MAX) {
-      const oldest = slots.keys().next().value
-      if (oldest === undefined) {
-        break
-      }
-      if (slots.get(oldest)?.pending) {
-        break
-      }
-      slots.delete(oldest)
     }
   }
 
@@ -42,6 +31,9 @@ export function createWatchCommandDedupe(now: () => number = Date.now) {
       }
       if (existing?.pending) {
         return existing.pending
+      }
+      if (slots.size >= WATCH_COMMAND_DEDUPE_MAX) {
+        return Promise.resolve({ v: 1, id, ok: false, reason: 'unavailable' })
       }
       const slot: Slot = { at: time }
       const pending = Promise.resolve()
