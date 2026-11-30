@@ -22,6 +22,7 @@ export type GitHubPRLaneInput = Pick<
   | 'state'
   | 'author'
   | 'reviewRequests'
+  | 'viewerTeamReviewRequested'
   | 'reviewDecision'
   | 'mergeable'
   | 'mergeStateStatus'
@@ -55,6 +56,15 @@ const READY_KINDS: ReadonlySet<GitHubPRMergeStateKind> = new Set([
 
 function sameLogin(a: string | null | undefined, b: string): boolean {
   return a?.trim().toLowerCase() === b
+}
+
+/** Whether any requested `org/slug` team is one of the viewer's; GitHub treats both parts case-insensitively. */
+export function requestsViewerTeam(
+  requestedTeams: readonly string[] | undefined,
+  viewerTeams: readonly string[]
+): boolean {
+  const teams = new Set(viewerTeams.map((team) => team.trim().toLowerCase()))
+  return (requestedTeams ?? []).some((team) => teams.has(team.trim().toLowerCase()))
 }
 
 function resolveAuthorLane(pr: GitHubPRLaneInput): GitHubPRLane {
@@ -96,6 +106,7 @@ export function resolveGitHubPRLane(
   }
   const requested =
     viewer.reviewRequestedFromViewer === true ||
+    pr.viewerTeamReviewRequested === true ||
     (login !== null && (pr.reviewRequests ?? []).some((user) => sameLogin(user.login, login)))
   return requested ? 'your_review' : 'other'
 }

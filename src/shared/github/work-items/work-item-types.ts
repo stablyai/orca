@@ -44,6 +44,10 @@ export type GitHubWorkItem = {
   commentCount?: number
   reviewDecision?: PRReviewDecision | null
   reviewRequests?: GitHubAssignableUser[]
+  /** Requested teams as `org/slug`; users stay in reviewRequests. */
+  reviewTeamRequests?: string[]
+  /** List reads set it when someone else's PR requests one of the viewer's teams on its host. */
+  viewerTeamReviewRequested?: boolean
   latestReviews?: GitHubPRReviewSummary[]
   assignees?: GitHubAssignableUser[]
   checksSummary?: ProviderCheckSummary

@@ -120,9 +120,19 @@ const ROW_MODEL: Omit<TaskPageGitHubRowsModel, 'githubListRows' | 'toggleGitHubP
   handleOpenOrUseGitHubWorkItem: () => {}
 }
 
-function LaneListFrame(): React.JSX.Element {
+// GitHub requested a team the viewer is on, not the viewer; the list read marks it.
+const TEAM_REQUESTED_PR = pr({
+  title: 'Add audit log export to the admin API',
+  author: 'sample-contributor',
+  reviewDecision: 'REVIEW_REQUIRED',
+  reviewTeamRequests: ['sample-org/api-reviewers'],
+  viewerTeamReviewRequested: true,
+  checksSummary: checks('success')
+})
+
+function LaneListFrame({ items = SAMPLE_PRS }: { items?: GitHubWorkItem[] }): React.JSX.Element {
   const lanes = useTaskPageGitHubPRLanes({
-    items: SAMPLE_PRS,
+    items,
     kind: 'prs',
     query: OPEN_QUERY,
     viewerLogin: VIEWER,
@@ -177,6 +187,16 @@ export const ungrouped = defineFixture({
   width: 1240,
   setup: () => saveGitHubPRListView({ groupBy: 'none', collapsedLanes: [] }),
   render: () => <LaneListFrame />
+})
+
+export const teamReview = defineFixture({
+  width: 1240,
+  setup: () =>
+    saveGitHubPRListView({
+      groupBy: 'lane',
+      collapsedLanes: ['ready_to_merge', 'waiting', 'draft', 'other']
+    }),
+  render: () => <LaneListFrame items={[TEAM_REQUESTED_PR, ...SAMPLE_PRS]} />
 })
 
 export const groupByMenu = defineFixture({

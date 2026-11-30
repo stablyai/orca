@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ProviderCheckSummary } from '../pull-request-types'
 import {
+  requestsViewerTeam,
   resolveGitHubPRLane,
   type GitHubPRLane,
   type GitHubPRLaneInput,
@@ -19,6 +20,7 @@ const me: GitHubPRLaneViewer = { login: 'Viewer' }
 const mine = { state: 'open', author: 'viewer', mergeable: 'MERGEABLE' } as const
 const theirs = { state: 'open', author: 'teammate', mergeable: 'MERGEABLE' } as const
 const requested = { ...theirs, reviewRequests: [{ login: 'VIEWER', name: null, avatarUrl: '' }] }
+const teamRequested = { ...theirs, viewerTeamReviewRequested: true }
 
 it('puts each PR in the one lane that says what it waits on', () => {
   const cases: [GitHubPRLaneInput, GitHubPRLaneViewer, GitHubPRLane][] = [
@@ -31,6 +33,11 @@ it('puts each PR in the one lane that says what it waits on', () => {
       'your_review'
     ],
     [theirs, { login: null, reviewRequestedFromViewer: true }, 'your_review'],
+    // A request for one of the viewer's teams waits on the viewer like a personal one, on any host.
+    [{ ...teamRequested, checksSummary: summary('failure') }, me, 'your_review'],
+    [teamRequested, { login: null }, 'your_review'],
+    [{ ...teamRequested, state: 'draft' }, me, 'draft'],
+    [{ ...teamRequested, viewerTeamReviewRequested: false }, me, 'other'],
     [theirs, me, 'other'],
     [{ ...requested, state: 'merged' }, me, 'other'],
     [
@@ -76,4 +83,12 @@ it('puts each PR in the one lane that says what it waits on', () => {
   expect(cases.map(([pr, viewer]) => resolveGitHubPRLane(pr, viewer))).toEqual(
     cases.map(([, , lane]) => lane)
   )
+})
+
+it("matches requested teams to the viewer's as org/slug, ignoring case", () => {
+  const viewerTeams = ['Sample-Org/Reviewers', 'other-org/platform']
+  expect(requestsViewerTeam(['sample-org/reviewers'], viewerTeams)).toBe(true)
+  expect(requestsViewerTeam(['sample-org/platform'], viewerTeams)).toBe(false)
+  expect(requestsViewerTeam(['sample-org/reviewers-core'], viewerTeams)).toBe(false)
+  expect(requestsViewerTeam(undefined, viewerTeams)).toBe(false)
 })
