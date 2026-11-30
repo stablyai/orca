@@ -199,7 +199,9 @@ it('a pairing change replaces the slot with the new device id', () => {
   const environments = store.getState().runtimeEnvironments
   store.getState().setRuntimeEnvironments([...environments, environment('env-new', 'dev-new')])
   expect(store.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-new')).toBe('dev-new')
-  expect(store.getState().pairedDeviceIdByEnvironmentId.resolve().size).toBe(environments.length + 1)
+  expect(store.getState().pairedDeviceIdByEnvironmentId.resolve().size).toBe(
+    environments.length + 1
+  )
 })
 
 it.each([100, 1_000])('an unread flip in one repo reads only that repo at %i', (size) => {

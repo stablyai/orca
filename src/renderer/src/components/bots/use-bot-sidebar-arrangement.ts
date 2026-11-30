@@ -85,7 +85,10 @@ export function useBotSidebarArrangement(
           ),
           entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
           ...workers.map((worker) =>
-            selectWorkspaceLastActivityAt(selectActivityStampsFor(activityStamps, worker.id), worker)
+            selectWorkspaceLastActivityAt(
+              selectActivityStampsFor(activityStamps, worker.id),
+              worker
+            )
           )
         )
       }

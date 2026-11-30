@@ -45,7 +45,13 @@ export function useWorkspaceKanbanBoardProjection(args: {
         workspaceStatuses: args.workspaceStatuses,
         sortBy: args.sortBy
       }),
-    [worktreeActivityStamps, args.allWorktrees, args.sortBy, args.workspaceStatuses, visibleWorktreeIds]
+    [
+      worktreeActivityStamps,
+      args.allWorktrees,
+      args.sortBy,
+      args.workspaceStatuses,
+      visibleWorktreeIds
+    ]
   )
   const worktreeById = useMemo(
     () => buildUnambiguousWorktreeIdIndex(args.allWorktrees),

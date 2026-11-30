@@ -3,7 +3,10 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import {
+  NO_ACTIVITY_STAMPS,
+  selectWorkspaceLastActivityAt
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   toRuntimeExecutionHostId,
@@ -74,6 +77,7 @@ function mountWorker(executionHostId: ExecutionHostId): () => number | undefined
   }
   useAppStore.setState({
     activeWorktreeId: 'repo::/b',
+    worktreeActivityStamps: NO_ACTIVITY_STAMPS,
     worktreesByRepo: {
       repo: [
         makeWorktree({ id: 'repo::/a', repoId: 'repo', lastActivityAt: 1 }),

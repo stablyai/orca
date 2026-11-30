@@ -217,7 +217,10 @@ export function withWorkspaceActivityStamps<T extends ActivityRow>(
   let result: T[] | null = null
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!
-    const lastActivityAt = selectWorkspaceLastActivityAt(selectActivityStampsFor(slots, row.id), row)
+    const lastActivityAt = selectWorkspaceLastActivityAt(
+      selectActivityStampsFor(slots, row.id),
+      row
+    )
     if (lastActivityAt !== row.lastActivityAt) {
       result ??= rows.slice()
       result[index] = { ...row, lastActivityAt }

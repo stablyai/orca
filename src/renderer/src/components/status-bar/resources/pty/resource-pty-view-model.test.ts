@@ -11,15 +11,13 @@ it('orders workspaces by their live activity stamp, not the stale record', () =>
   store.setState({ worktreesByRepo: { repo: [older, newer] } })
   store.getState().bumpWorktreeActivity(older.id)
   const rows = buildResourcePtyRows({
-    sessions: [older, newer].map(
-      (worktree): PtyListedSession => ({
-        id: `pty-${worktree.id}`,
-        cwd: '/tmp',
-        title: 'shell',
-        worktreeId: worktree.id,
-        agentOwnership: 'absent'
-      })
-    ),
+    sessions: [older, newer].map((worktree): PtyListedSession => ({
+      id: `pty-${worktree.id}`,
+      cwd: '/tmp',
+      title: 'shell',
+      worktreeId: worktree.id,
+      agentOwnership: 'absent'
+    })),
     bindings: { tabsByWorktree: {}, ptyIdsByTabId: {}, workspaceSessionReady: true },
     worktrees: [older, newer],
     repos: [],
