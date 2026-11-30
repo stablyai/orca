@@ -38,6 +38,8 @@ export function useMobileCommitFailureRecovery({
   // Guard synchronously: launching state commits next render, leaving a gap for duplicate taps.
   const inFlightRef = useRef(false)
   const [launchError, setLaunchError] = useState<string | null>(null)
+  // The last launch for this failure found the computer's Orca too old to start an agent from a phone.
+  const [hostUpdate, setHostUpdate] = useState(false)
   // Retain prompts for manual paste after launch failure; key by failed commit so a new failure cannot inherit them.
   const [undelivered, setUndelivered] = useState<{
     failure: MobileCommitFailureRecovery
@@ -66,6 +68,7 @@ export function useMobileCommitFailureRecovery({
   if (launchErrorFailure !== failure) {
     setLaunchErrorFailure(failure)
     setLaunchError(null)
+    setHostUpdate(false)
   }
 
   const hasDetails = useMemo(
@@ -92,12 +95,14 @@ export function useMobileCommitFailureRecovery({
     }
     if (!client || connState !== 'connected') {
       setLaunchError(translate('common.waitingForHost', 'Waiting for host…'))
+      setHostUpdate(false)
       triggerError()
       return false
     }
     inFlightRef.current = true
     setLaunching(true)
     setLaunchError(null)
+    setHostUpdate(false)
     setWarning(null)
     setSuccess(null)
     setOpened(null)
@@ -118,6 +123,7 @@ export function useMobileCommitFailureRecovery({
         triggerError()
       }
       setLaunchError(notice.error)
+      setHostUpdate(notice.hostUpdate)
       setWarning(failure && notice.warning ? { failure, text: notice.warning } : null)
       setSuccess(failure && notice.success ? { failure, text: notice.success } : null)
       setOpened(failure && notice.opens ? { failure, opens: notice.opens } : null)
@@ -148,6 +154,7 @@ export function useMobileCommitFailureRecovery({
     launching,
     availability,
     launchError,
+    hostUpdate,
     launchWarning,
     launchSuccess,
     launchOpens,

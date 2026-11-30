@@ -15,12 +15,16 @@ import {
   ABANDONED_HERE,
   getRemoteDispatch,
   isRemoteDispatchActive,
+  markRemoteAskerProven,
   type RemoteDispatchRow
 } from './remote-dispatch-records'
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
 import {
   currentRemoteAttempt,
+  getRemotePlacement,
+  noteRemoteRunLinkPeerRun,
   remoteHoldOnTask,
+  resendRemoteReservation,
   type RemotePlacementRow
 } from './remote-placement-hold'
 export { currentRemoteAttempt, remoteHoldOnTask }
@@ -31,16 +35,6 @@ import {
   assertBotWorkerConcurrencyLimit,
   type BotWorkerConcurrencyPolicy
 } from '../worker-dispatch/bot-worker-concurrency'
-
-export function getRemotePlacement(
-  db: OrchestrationDb,
-  taskId: string
-): RemotePlacementRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM remote_placements WHERE task_id = ?').get(taskId) as
-    | RemotePlacementRow
-    | undefined
-}
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
@@ -82,11 +76,10 @@ export function reserveRemotePlacement(
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
+      resendRemoteReservation(db, existing, params.creator)
       const sendAttempt = existing.send_attempt + 1
       db.db
-        .prepare(
-          'UPDATE remote_placements SET never_sent_at = NULL, send_attempt = ? WHERE task_id = ?'
-        )
+        .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
         .run(sendAttempt, params.taskId)
       commitLifecycleWriteTransaction(db.db, transaction)
       return {
@@ -115,15 +108,17 @@ export function reserveRemotePlacement(
       .prepare(
         `INSERT INTO remote_placements (
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
-           dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, bot_id
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?)
+           dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
+           creator_turn_source, bot_id
+         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
            conversation_id = excluded.conversation_id, state = 'reserved',
            request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
-           creator_pane_key = excluded.creator_pane_key,
+           creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
+           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0,
            bot_id = excluded.bot_id`
       )
       .run(
@@ -137,6 +132,8 @@ export function reserveRemotePlacement(
         retriesAttemptHere ? null : (retryOf ?? null),
         creator.creatorOrcaSessionId,
         creator.creatorPaneKey,
+        creator.creatorHandle,
+        creator.creatorTurnSource,
         params.botConcurrency?.botId ?? null
       )
     transitionLifecycleWithDb(db.db, {
@@ -227,6 +224,10 @@ export function recordRemoteStart(
       placement?.conversation_id === params.conversationId &&
       (placement.request_key === params.requestKey || placement.dispatch_id === params.dispatchId)
     const record = link && ours ? adoptRemoteAttempt(db, link, params) : undefined
+    // This Orca's own receipt of the start it sent: its asker is the attempt's, as a local creator.
+    if (record && placement?.request_key === params.requestKey && !placement.asker_unproven) {
+      markRemoteAskerProven(db, record.dispatch_id, placement)
+    }
     if (record && params.peerRunId) {
       noteRemoteRunLinkPeerRun(db, params.conversationId, params.peerRunId)
     }
@@ -294,18 +295,6 @@ export function adoptRemoteAttempt(
     })
   }
   return record
-}
-
-export function noteRemoteRunLinkPeerRun(
-  db: OrchestrationDb,
-  conversationId: string,
-  peerRunId: string
-): void {
-  db.db
-    .prepare(
-      `UPDATE remote_run_links SET peer_run_id = ? WHERE conversation_id = ? AND peer_run_id IS NULL`
-    )
-    .run(peerRunId, conversationId)
 }
 
 /**

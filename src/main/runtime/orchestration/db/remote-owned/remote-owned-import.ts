@@ -21,11 +21,8 @@ import {
   recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { resolveReservedFollowUpHoldOnImport } from './remote-follow-up-holds'
-import {
-  adoptRemoteAttempt,
-  currentRemoteAttempt,
-  noteRemoteRunLinkPeerRun
-} from './remote-placements'
+import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
+import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
 import {

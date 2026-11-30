@@ -1,4 +1,4 @@
-// The card a bot's request leaves in the chat that sent it: Orca's line of what was sent and to whom,
+// The card a request to a bot leaves in the chat that sent it: Orca's line of what was sent and to whom,
 // or why it wasn't, never the bot's. Connector conversations' turns, workers' requests, group rooms
 // and status mail get none.
 import { writeInChat } from '../../../../../bots/bot-chat-status-line'
@@ -24,10 +24,9 @@ export function ownerChatCard(
   // A worker's request is the worker's: its answer comes back to the worker, not the chat.
   const sessionId =
     !acting.worker &&
-    acting.bot &&
     acting.sessionId &&
     !acting.sessionId.startsWith('bot-group-member-') &&
-    (target.id !== acting.bot.id || toOtherChat(receiving, acting.sessionId)) &&
+    (target.id !== acting.bot?.id || toOtherChat(receiving, acting.sessionId)) &&
     answeredOnCard(asked)
       ? acting.sessionId
       : null
