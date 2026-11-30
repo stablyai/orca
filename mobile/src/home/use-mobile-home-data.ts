@@ -268,6 +268,7 @@ export function useMobileHomeData() {
   const { activeAgents, activeRowsExpected } = useHomeActiveAgents(
     agentList,
     autoConnectHostIds,
+    hostAttempts,
     unreachableHosts
   )
   const { bots, botsByHost } = useHomeBots({

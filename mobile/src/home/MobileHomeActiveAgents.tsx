@@ -1,5 +1,5 @@
 import { Fragment, memo, useState } from 'react'
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 import type { AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRows, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { ArrivalFade } from '../components/motion/ArrivalFade'
@@ -17,10 +17,26 @@ import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 const ACTIVE_ROWS_SHOWN = 3
 // One per row Active may show: the room a row that hasn't arrived yet keeps.
 const RESTING_SLOTS = ['first', 'second', 'third'] as const
-// An agent row at rest: title, one preview line and its place line, inside the row's 9 + 10 padding.
-const RESTING_ROW_HEIGHT =
-  9 + type.rowTitle.lineHeight + 3 + type.rowSubtitle.lineHeight + 3 + type.meta.lineHeight + 10
-const restingRow = { height: RESTING_ROW_HEIGHT }
+// An agent row's text box: its top and bottom padding and the gap between its lines.
+const restingRowStyle = { paddingTop: 9, paddingBottom: 10, gap: 3 }
+/**
+ * Room for one agent row: its three lines (title, one preview line, place) drawn empty in the row's own
+ * type, so the room scales with the reader's text size as the row that fills it does. Hidden from
+ * screen readers.
+ */
+function RestingRow() {
+  return (
+    <View
+      style={restingRowStyle}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text style={type.rowTitle}> </Text>
+      <Text style={type.rowSubtitle}> </Text>
+      <Text style={type.meta}> </Text>
+    </View>
+  )
+}
 
 /**
  * Feed's short list of agents waiting on the user or working, those waiting first. Before a computer's
@@ -73,7 +89,7 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
             {RESTING_SLOTS.slice(shown.length, slots).map((slot) => (
               <Fragment key={slot}>
                 {slot !== RESTING_SLOTS[0] ? <View style={styles.separator} /> : null}
-                <View style={restingRow} />
+                <RestingRow />
               </Fragment>
             ))}
           </View>
