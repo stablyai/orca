@@ -62,6 +62,18 @@ describe('a linked project skill scan', () => {
     expect(await scannedNames()).toEqual(['own'])
   })
 
+  it('skips them when .claude/skills/synced is a link to an outside cache', async () => {
+    await writeSkill('.claude/skills/own', 'own')
+    await writeSkill('../account-cache/acc-A/pdf', 'pdf')
+    await writeSkill('../account-cache/acc-B/pdf', 'pdf')
+    await symlink(
+      join(root, 'account-cache'),
+      join(project, '.claude', 'skills', 'synced'),
+      dirLink
+    )
+    expect(await scannedNames()).toEqual(['own'])
+  })
+
   it('keeps a skill under a real .agents/skills/synced folder', async () => {
     await writeSkill('.agents/skills/synced/x', 'x')
     expect(await scannedNames()).toEqual(['x'])

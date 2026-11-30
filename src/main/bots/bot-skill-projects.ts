@@ -91,8 +91,8 @@ export async function scanSkillProject(
 ): Promise<ScannedProject | null> {
   // Why: Claude repeats each claude.ai account's skills in .claude/skills/synced/<account>/, so they'd
   // link as pdf, pdf-2... Matched by real path, so every link into that folder is skipped too.
-  const claudeSkills = await realpath(join(repoPath, '.claude', 'skills')).catch(() => null)
-  const syncedDir = claudeSkills && join(claudeSkills, 'synced') + sep
+  const synced = await realpath(join(repoPath, '.claude', 'skills', 'synced')).catch(() => null)
+  const syncedDir = synced && synced + sep
   for (const folder of SKILL_FOLDERS) {
     const skillsDir = join(repoPath, folder, 'skills')
     const skills = (await scanSkillsFolder(skillsDir, signal)).filter(
