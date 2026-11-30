@@ -46,6 +46,8 @@ type ModelWaitAgent = 'claude' | 'codex'
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
 
 type PaneModelWait = {
+  /** Where the wait lives now: a pane move rekeys it. */
+  paneKey: string
   agent: ModelWaitAgent
   tools: Set<string>
   since: number
@@ -190,7 +192,10 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       return
     }
     this.modelWaits.delete(from)
+    // The destination's own wait, if any, is replaced: its watch goes with it.
+    this.modelWaits.get(toPaneKey)?.watcher?.dispose()
     this.modelWaits.set(toPaneKey, wait)
+    wait.paneKey = toPaneKey
     this.modelWaitTimers.move(from, toPaneKey)
     this.startScreenTimers.move(from, toPaneKey)
     // A wait whose timer already fired (its screen look still running) needs one at its new key.
@@ -227,6 +232,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   /** One timer per pane: a hook only moves `since`, and the timer finds the rest when it runs. */
   private startModelWait(paneKey: string, now: number, agent: ModelWaitAgent): PaneModelWait {
     const wait = this.modelWaits.get(paneKey) ?? {
+      paneKey,
       agent,
       tools: new Set<string>(),
       since: now,
@@ -257,25 +263,24 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
    *  when that change could be ten quiet minutes old. False where the watch can't bind (remote). */
   private suspendModelWait(wait: PaneModelWait): boolean {
     if (!wait.watcher && wait.transcriptPath) {
-      const watcher = watchTranscriptOnce(wait.transcriptPath, wait.transcriptRead?.read.stamp, () => {
+      const stamp = wait.transcriptRead?.read.stamp
+      const watcher = watchTranscriptOnce(wait.transcriptPath, stamp, () => {
         if (wait.watcher !== watcher) {
           return
         }
         wait.watcher = undefined
-        const key = [...this.modelWaits].find(([, value]) => value === wait)?.[0]
         // Replaces the sparse check: ten minutes from the change is when it could be quiet enough.
-        if (key) {
-          this.modelWaitTimers.defer(key, TERMINAL_MODEL_WAIT_MS, (k) => {
+        if (this.modelWaits.get(wait.paneKey) === wait) {
+          this.modelWaitTimers.defer(wait.paneKey, TERMINAL_MODEL_WAIT_MS, (k) => {
             void this.modelWaitElapsed(k)
           })
         }
       })
       wait.watcher = watcher ?? undefined
     }
-    const key = [...this.modelWaits].find(([, value]) => value === wait)?.[0]
     // A sparse check while it sleeps: a pane that closed or crashed with no hook still ends.
-    if (wait.watcher && key) {
-      this.modelWaitTimers.deferUnlessPending(key, SUSPENDED_CHECK_MS, (k) => {
+    if (wait.watcher && this.modelWaits.get(wait.paneKey) === wait) {
+      this.modelWaitTimers.deferUnlessPending(wait.paneKey, SUSPENDED_CHECK_MS, (k) => {
         void this.modelWaitElapsed(k)
       })
     }
