@@ -54,14 +54,30 @@ export function listProcesses() {
     }))
 }
 
-/** Main thread only: user + system ms (the first thread on macOS, the oldest on Windows); null if unreadable. */
-export function mainThreadCpuMs(pid) {
+/** Windows: the thread that owns a window handle (Electron's UI thread owns its BrowserWindows). */
+export function windowThreadId(hwnd) {
+  const text = powershell(
+    `Add-Type -Namespace OffmainRig -Name User32 -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);'; $p = 0; [OffmainRig.User32]::GetWindowThreadProcessId([System.IntPtr]${BigInt(hwnd)}, [ref]$p)`
+  )
+  const id = Number(text.trim())
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+/**
+ * Main thread only: user + system ms; null if unreadable. macOS: the first thread. Windows: the given thread id
+ * (Electron's UI thread, see windowThreadId), else the oldest thread, which is right for plain Node.
+ */
+export function mainThreadCpuMs(pid, threadId = null) {
   try {
     if (process.platform === 'win32') {
+      const pick = threadId
+        ? `Where-Object { $_.Id -eq ${Number(threadId)} }`
+        : 'Sort-Object StartTime | Select-Object -First 1'
       const text = powershell(
-        `(Get-Process -Id ${Number(pid)}).Threads | Sort-Object StartTime | Select-Object -First 1 | ForEach-Object { $_.TotalProcessorTime.TotalMilliseconds }`
+        `(Get-Process -Id ${Number(pid)}).Threads | ${pick} | ForEach-Object { $_.TotalProcessorTime.TotalMilliseconds }`
       )
-      return Number(text.trim())
+      const value = Number(text.trim())
+      return text.trim() === '' || !Number.isFinite(value) ? null : value
     }
     const lines = execFileSync('ps', ['-M', '-p', String(pid)], {
       encoding: 'utf8',

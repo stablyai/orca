@@ -17,7 +17,7 @@ import {
 import { appendPidLog, launchRigApp, repoRoot } from './rig-app.mjs'
 import { newWindowsSince, onScreenWindows, suspiciousWindows } from './rig-onscreen-windows.mjs'
 import { parseMainThread, sampleMainThread } from './rig-native-sample.mjs'
-import { diffTree, mainThreadCpuMs, sampleTree } from './rig-process-sampling.mjs'
+import { diffTree, mainThreadCpuMs, sampleTree, windowThreadId } from './rig-process-sampling.mjs'
 import {
   findActivePty,
   openBrowserBeside,
@@ -177,6 +177,14 @@ class RigRun {
       pidLog: this.pidLog
     })
     this.checkScreen(`launch ${label}`)
+    this.mainThreadId = null
+    if (process.platform === 'win32') {
+      const hwnd = await this.rig.app.evaluate(({ BrowserWindow }) => {
+        const handle = BrowserWindow.getAllWindows()[0]?.getNativeWindowHandle()
+        return handle ? handle.readBigUInt64LE(0).toString() : null
+      })
+      this.mainThreadId = hwnd ? windowThreadId(hwnd) : null
+    }
     return this.rig
   }
 
@@ -205,7 +213,7 @@ class RigRun {
     const { app, child } = this.rig
     const daemons = this.rig.daemonPids()
     const treeBefore = sampleTree(child.pid, daemons)
-    const threadBefore = mainThreadCpuMs(child.pid)
+    const threadBefore = mainThreadCpuMs(child.pid, this.mainThreadId)
     await app.evaluate(
       (_electron, options) => globalThis.__offmainRig.startWindow(options.window, options),
       { window, profile, spans, stallMs, loopResolutionMs }
@@ -261,7 +269,7 @@ class RigRun {
     const main = await app.evaluate(() => globalThis.__offmainRig.stopWindow())
     await sampler
     const nativeFile = await native
-    const threadAfter = mainThreadCpuMs(child.pid)
+    const threadAfter = mainThreadCpuMs(child.pid, this.mainThreadId)
     const tree = diffTree(treeBefore, sampleTree(child.pid, daemons))
     fs.writeFileSync(path.join(main.dir, 'keys.json'), JSON.stringify(keys))
     const echo = summarize(keys.map((key) => key.ms))

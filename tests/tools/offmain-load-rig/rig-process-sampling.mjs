@@ -1,7 +1,7 @@
 // CPU and RSS of the rig copy's processes from ps: main's own thread, every app helper, and the daemon tree.
-import { listProcesses, mainThreadCpuMs } from './rig-process-table.mjs'
+import { listProcesses, mainThreadCpuMs, windowThreadId } from './rig-process-table.mjs'
 
-export { mainThreadCpuMs }
+export { mainThreadCpuMs, windowThreadId }
 
 /** One process-table read of every process under the app and the daemons, classed by role. */
 export function sampleTree(appPid, daemonPids) {
