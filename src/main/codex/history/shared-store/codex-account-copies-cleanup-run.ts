@@ -17,7 +17,7 @@ import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-m
 const DELAY_MS = 2 * 60_000
 const RETRY_MS = 60_000
 const MAX_RETRIES = 10
-// A stopped run ends within one open check (5 s) and its lock release.
+// A stopped move answers at once and its helper is killed; this bounds the rest of the run.
 const STOP_WAIT_MS = 12_000
 const inRootContext = AsyncLocalStorage.snapshot()
 
@@ -27,6 +27,7 @@ export class CodexAccountCopiesCleanupRun {
   private retries = 0
   private worker: CodexAccountCopiesWorker | null = null
   private running: Promise<void> | null = null
+  private holding = false
 
   constructor(
     private readonly deps: {
@@ -60,8 +61,9 @@ export class CodexAccountCopiesCleanupRun {
     const worker = this.worker
     this.worker = null
     await worker?.stop().catch(() => {})
-    // A batch may still hold Codex's lock for its open check; the pass starts after it lets go.
-    if (this.running) {
+    // Only a move may hold Codex's lock (its helper is killed once the stop answers it); the
+    // checks before it hold nothing, so a pass never waits on them.
+    if (this.holding && this.running) {
       await withTimeoutResult(this.running, STOP_WAIT_MS)
     }
   }
@@ -94,6 +96,9 @@ export class CodexAccountCopiesCleanupRun {
         shouldStop: () => this.worker !== worker || isCodexAccountHistoryWorkStopping(),
         worker,
         managedAccountsRoot: join(getAppEnvironment().getPath('userData'), 'codex-accounts'),
+        onHold: (holding) => {
+          this.holding = holding
+        },
         onDeleted: () => {
           deletedAny = true
         }

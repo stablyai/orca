@@ -58,16 +58,34 @@ async function volumeOnMac(
 ): Promise<{ type: string; local: boolean } | null> {
   const df = await run('/bin/df', ['-P', '--', path])
   const mountPoint = df?.trim().split('\n').at(-1)?.match(DF_LINE)?.[2]
-  const mounts = mountPoint && !shouldStop() ? await run('/sbin/mount', []) : null
+  const mounts = mountPoint && !shouldStop() ? await mountTable() : null
   return mountPoint && mounts !== null ? parseMount(mounts, mountPoint) : null
 }
 
+// One `mount` listing, and one probe per Windows drive, for the life of the process using them.
+let mounts: Promise<string | null> | null = null
+const drives = new Map<string, Promise<{ type: string; local: boolean } | null>>()
+
+function mountTable(): Promise<string | null> {
+  mounts ??= run('/sbin/mount', [])
+  return mounts
+}
+
 async function volumeOnWindows(path: string): Promise<{ type: string; local: boolean } | null> {
-  const drive = /^([A-Za-z]):[\\/]/.exec(path)?.[1]
+  const drive = /^([A-Za-z]):[\\/]/.exec(path)?.[1]?.toUpperCase()
   // UNC paths (\\server\share, \\?\UNC\...) and anything without a drive letter are remote.
   if (!drive) {
     return { type: '', local: false }
   }
+  let probe = drives.get(drive)
+  if (!probe) {
+    probe = probeDrive(drive)
+    drives.set(drive, probe)
+  }
+  return probe
+}
+
+async function probeDrive(drive: string): Promise<{ type: string; local: boolean } | null> {
   const out = await run(windowsPowerShellPath(), [
     '-NoLogo',
     '-NoProfile',

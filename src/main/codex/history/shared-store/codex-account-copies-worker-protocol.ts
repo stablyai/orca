@@ -1,11 +1,14 @@
 import type { ComparedCopy, CopyCandidate, TrashedCopy } from './codex-account-copy-checks'
 import type { CopiesTally } from './codex-account-copies-tally'
+import type { VolumeVerdict } from '../../../filesystem/local-volume-check'
 
 /**
  * One call at a time between the cleanup and its worker: per home, list the copies, then per batch
  * move them to the trash (under the lock), compare them, and delete or put back each one.
  */
 export type CodexAccountCopiesRequest =
+  /** The worst volume verdict of `paths` (each resolved), probed on the worker. */
+  | { op: 'volume'; paths: string[] }
   | {
       op: 'list'
       accountHome: string
@@ -48,6 +51,7 @@ export type CodexAccountCopiesRequest =
   | { op: 'prune'; accountHome: string; folders: string[] }
 
 export type CodexAccountCopiesResponse =
+  | { ok: true; op: 'volume'; verdict: VolumeVerdict }
   | { ok: true; op: 'list'; candidates: CopyCandidate[]; tally: CopiesTally }
   | {
       ok: true

@@ -10,6 +10,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   writeFileSync
 } from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -20,6 +21,7 @@ import type * as NodeFs from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'
 import { runCodexAccountCopiesRequest } from './codex-account-copies-requests'
+import { listCodexAccountCopies } from './codex-account-copies'
 import { compareTrashedCopies } from './codex-account-copies-delete'
 import { originalHoldsCopy } from './codex-account-copy-content'
 import type { CodexAccountCopiesRequest } from './codex-account-copies-worker-protocol'
@@ -82,6 +84,8 @@ function run(
   } = {}
 ) {
   let moved = false
+  const volume = async (path: string) =>
+    path === home && options.volume !== undefined ? options.volume : ('ok' as const)
   const holdLocks = async () => {
     if (options.locks === false) {
       return null
@@ -101,10 +105,12 @@ function run(
     managedAccountsRoot: join(root, 'codex-accounts'),
     moveOutcome: () => options.outcome ?? 'moved',
     shouldStop: () => false,
-    findOpen: async (paths) =>
-      options.open ? options.open(paths, moved ? 'delete' : 'move') : new Set(),
+    findOpen: async (paths) => {
+      options.events?.push('open')
+      return options.open ? options.open(paths, moved ? 'delete' : 'move') : new Set()
+    },
     findAcl: async (paths) => (options.acl ? options.acl([...paths]) : new Set()),
-    volume: async (path) => (path === home && options.volume !== undefined ? options.volume : 'ok'),
+    onHold: (holding) => options.events?.push(holding ? 'hold-on' : 'hold-off'),
     random: () => 0.5,
     lockHoldMs: 50,
     lockSlackMs: 20,
@@ -120,7 +126,7 @@ function run(
         if (options.fail === request.op) {
           return { ok: false as const, message: 'Codex account copies cleanup stopped' }
         }
-        return runCodexAccountCopiesRequest(request, holdLocks).catch((error: unknown) => ({
+        return runCodexAccountCopiesRequest(request, holdLocks, volume).catch((error: unknown) => ({
           ok: false as const,
           message: String(error)
         }))
@@ -342,6 +348,47 @@ describe('cleanUpCodexAccountCopies', () => {
     }
   )
 
+  it('marks the lock held only around the move, never during the checks before it', async () => {
+    put(storeFile(), LINE_1)
+    put(conflictCopy(), LINE_1)
+    const events: string[] = []
+
+    await run({ events })
+
+    expect(events.slice(events.indexOf('hold-on') - 1, events.indexOf('hold-off') + 1)).toEqual([
+      'open',
+      'hold-on',
+      'trash',
+      'hold',
+      'release',
+      'hold-off'
+    ])
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'never reads a pair larger than the oversized ceiling, on any turn',
+    () => {
+      const huge = 9 * 1024 ** 3
+      truncateSync(put(storeFile(), ''), huge)
+      const copy = put(conflictCopy(), '')
+      truncateSync(copy, huge)
+      const list = (oversizedTurn: boolean) =>
+        listCodexAccountCopies({
+          accountHome: home,
+          storeHome: store,
+          managedAccountsRoot: join(root, 'codex-accounts'),
+          maxBytes: 4 * 1024 ** 3,
+          launchBytes: 4 * 1024 ** 3,
+          oversizedTurn,
+          deadline: Date.now() + 60_000
+        })
+
+      expect(list(false).candidates).toEqual([])
+      expect(list(true).candidates).toEqual([])
+      expect(existsSync(copy)).toBe(true)
+    }
+  )
+
   it('prunes only the folders it moved copies out of', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
@@ -387,7 +434,13 @@ describe('cleanUpCodexAccountCopies', () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
 
-    expect(await run({ volume: 'network' })).toMatchObject({ stuckNetworkVolume: 1, deleted: 0 })
+    const events: string[] = []
+    // Asked of the worker, so no probe (PowerShell on Windows) ever starts on main.
+    expect(await run({ volume: 'network', events })).toMatchObject({
+      stuckNetworkVolume: 1,
+      deleted: 0
+    })
+    expect(events).toContain('volume')
     expect(await run({ volume: null })).toMatchObject({ stuckNetworkVolume: 1, deleted: 0 })
     expect(await run({ volume: 'volume-type' })).toMatchObject({ stuckVolumeType: 1, deleted: 0 })
     expect(existsSync(copy)).toBe(true)

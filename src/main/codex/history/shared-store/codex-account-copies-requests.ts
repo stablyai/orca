@@ -7,6 +7,7 @@ import {
 import { moveCopiesToTrash } from './codex-account-copies-trash'
 import { removeEmptiedCopyFolders } from './codex-account-copy-roots'
 import { holdThreadLockFolders } from './codex-thread-writer-locks'
+import { checkVolume, worstVolume } from '../../../filesystem/local-volume-check'
 import type {
   CodexAccountCopiesRequest,
   CodexAccountCopiesResponse
@@ -14,9 +15,16 @@ import type {
 
 export async function runCodexAccountCopiesRequest(
   request: CodexAccountCopiesRequest,
-  holdLocks: typeof holdThreadLockFolders = holdThreadLockFolders
+  holdLocks: typeof holdThreadLockFolders = holdThreadLockFolders,
+  volume: typeof checkVolume = checkVolume
 ): Promise<CodexAccountCopiesResponse> {
   switch (request.op) {
+    case 'volume':
+      return {
+        ok: true,
+        op: 'volume',
+        verdict: worstVolume(await Promise.all(request.paths.map((path) => volume(path))))
+      }
     case 'list':
       return { ok: true, op: 'list', ...listCodexAccountCopies(request) }
     case 'trash':

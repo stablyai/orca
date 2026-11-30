@@ -1,7 +1,6 @@
 import { join } from 'node:path'
 import { findOpenFiles } from '../../../filesystem/open-file-check'
 import { findFilesWithAcl } from '../../../filesystem/macos-file-acl'
-import { checkVolume, worstVolume } from '../../../filesystem/local-volume-check'
 import { distinctFolders } from '../bridges/codex-legacy-session-copy-writer-locks'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -43,8 +42,6 @@ export async function cleanUpCodexAccountCopies(args: {
   worker: CodexAccountCopiesWorker
   findOpen?: typeof findOpenFiles
   findAcl?: typeof findFilesWithAcl
-  /** Where a folder lives: only `ok` (local, fine timestamps) is cleaned; null when unknown. */
-  volume?: typeof checkVolume
   /** The longest Codex's lock coordination is held for one batch, from asking for it on. */
   lockHoldMs?: number
   /** How long past that a move may take to answer before its lock helper is killed. */
@@ -53,6 +50,8 @@ export async function cleanUpCodexAccountCopies(args: {
   pause?: (ms: number) => Promise<void>
   /** How long a step outside the locks may run past its deadline before the run is abandoned. */
   stepWaitMs?: number
+  /** True while a move may hold Codex's lock: only then does a stop wait for the run. */
+  onHold?: (holding: boolean) => void
   /** Called after any batch deleted a copy, so a stop midway still refreshes disk usage. */
   onDeleted?: () => void
   platform?: NodeJS.Platform
@@ -99,8 +98,6 @@ export async function cleanUpCodexAccountCopies(args: {
     )
     total.error += 1
   }
-  const volume = args.volume ?? checkVolume
-  const storeVolume = volume(args.storeHome, args.shouldStop)
   const random = args.random ?? Math.random
   const start = Math.floor(random() * args.homes.length)
   const homes = [...args.homes.slice(start), ...args.homes.slice(0, start)]
@@ -154,6 +151,7 @@ export async function cleanUpCodexAccountCopies(args: {
       return 'skip-home'
     }
     const helperPid = new Int32Array(new SharedArrayBuffer(4))
+    args.onHold?.(true)
     try {
       const answer = await withTimeoutResult(
         args.worker.call({
@@ -188,6 +186,7 @@ export async function cleanUpCodexAccountCopies(args: {
       }
       return trashed.trashed
     } finally {
+      args.onHold?.(false)
       await pause(GAP_BETWEEN_HOLDS_MS)
     }
   }
@@ -274,14 +273,16 @@ export async function cleanUpCodexAccountCopies(args: {
     }
     // Both the copies' and the originals' volumes: a remote writer is invisible to the open
     // checks, and coarse timestamps can hide a same-size rewrite from the keys.
+    // On the worker: its probes (PowerShell on Windows) never start on main.
     const checked = await settle(
-      Promise.all([storeVolume, volume(accountHome, args.shouldStop)]).then(worstVolume)
+      args.worker.call({ op: 'volume', paths: [args.storeHome, accountHome] })
     )
     if (!checked || args.shouldStop()) {
       return null
     }
-    if (checked.value !== 'ok') {
-      total[checked.value === 'volume-type' ? 'stuckVolumeType' : 'stuckNetworkVolume'] += 1
+    const verdict = checked.value.ok && checked.value.op === 'volume' ? checked.value.verdict : null
+    if (verdict !== 'ok') {
+      total[verdict === 'volume-type' ? 'stuckVolumeType' : 'stuckNetworkVolume'] += 1
       continue
     }
     const listAnswer = await settle(

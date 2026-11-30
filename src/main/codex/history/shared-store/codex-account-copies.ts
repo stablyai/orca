@@ -31,6 +31,8 @@ import { assertOwnedHostCodexManagedHomePath } from '../../../codex-accounts/man
 const FULL_SLACK_BYTES = 4 * 1024 ** 2
 // Eight batches: what a launch moves, compares and deletes for one home in its time.
 const MAX_CANDIDATES = 1_024
+// The most one oversized turn reads (both files together); anything larger is kept.
+const OVERSIZED_MAX_BYTES = 16 * 1024 ** 3
 
 // Throws unless this is Orca's own account home (its marker names its account).
 function assertOwnedHome(args: {
@@ -120,7 +122,10 @@ function oversizedCandidate(
   return {
     name,
     candidate:
-      found && 'candidate' in found && 2 * found.candidate.size > args.launchBytes
+      found &&
+      'candidate' in found &&
+      2 * found.candidate.size > args.launchBytes &&
+      2 * found.candidate.size <= OVERSIZED_MAX_BYTES
         ? found.candidate
         : null
   }
@@ -191,6 +196,11 @@ export function listCodexAccountCopies(args: {
       continue
     }
     const { candidate } = found
+    // Past the ceiling a pair is never read at all: it stays, whatever its bytes.
+    if (2 * candidate.size > OVERSIZED_MAX_BYTES) {
+      tally.deferred += 1
+      continue
+    }
     if (2 * candidate.size > args.launchBytes) {
       // Remembered for an oversized turn, which then needn't walk the home to find it.
       oversized.add(homePath(args.accountHome, copy))
