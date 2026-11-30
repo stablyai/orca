@@ -6,6 +6,7 @@ import {
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayKeptState } from './provider-relay-kept-state'
 import { ProviderRelayDialogAsks, rpcId } from './provider-relay-dialog-asks'
+import { mayCarryKey, mayHideKey } from './provider-relay-line-keys'
 import {
   isObject,
   parseObject,
@@ -36,18 +37,6 @@ const ROUTING_KEYS = new Set(['id', 'method', 'type', 'request_id', 'result', 'e
 
 /** A client line longer than this is forwarded but not classified, so it can't grow without bound. */
 const MAX_CLIENT_LINE_CHARS = 256 * 1024 * 1024
-/** JSON may spell a key or method with escapes (`"m\u0065thod"`, `\u002f`); such lines take the slow path. */
-const ESCAPED_LETTER = /\\u00[2-7][0-9a-fA-F]/
-
-export function mayHideKey(line: string): boolean {
-  return line.includes('\\u00') && ESCAPED_LETTER.test(line)
-}
-
-/** A client line without these substrings can't be a request, a cancel or an answer. */
-function mayCarryKey(line: string): boolean {
-  return line.includes('"id"') || line.includes('control_') || mayHideKey(line)
-}
-
 /** A held request and the record it was when its answer was seen. */
 type AnsweredRequest = { key: string; record: ProviderRelayRecord }
 
@@ -249,6 +238,9 @@ export class ProviderRelayPendingRequests {
       properties.find((property) => property.key === key)
     const method = field('method')?.value
     const type = field('type')?.value
+    if (this.kept.dialogs && typeof method === 'string') {
+      return ProviderRelayDialogAsks.asks(this.kept.dialogs, type, method, field('id'))
+    }
     if (typeof method === 'string') {
       return method === RESOLVED_METHOD || field('id') !== undefined
     }
@@ -263,6 +255,9 @@ export class ProviderRelayPendingRequests {
   }
 
   private mayClassifyBySubstring(line: string): boolean {
+    if (this.kept.dialogs) {
+      return ProviderRelayDialogAsks.mayAsk(this.kept.dialogs, line)
+    }
     const maybeRequest =
       line.includes('"method"') &&
       (line.includes('"id"') ||
@@ -342,7 +337,7 @@ export class ProviderRelayPendingRequests {
   }
 
   private observeClientLine(line: string): string | null {
-    if (!mayCarryKey(line)) {
+    if (!mayCarryKey(line) || !ProviderRelayDialogAsks.mayAnswer(this.kept.dialogs, line)) {
       return null
     }
     const message = parseObject(line)

@@ -27,6 +27,8 @@ export type ProviderRelaySink = {
   ackWanted: (seq: number) => void
   /** The stream to the daemon dropped; the daemon detached this relay. */
   disconnected: () => void
+  /** Longer lines arrive cut to this plus one character: the reader drops them whole anyway. */
+  maxLineChars?: number
 }
 
 /** What of `piece` still fits a line already `chars` long, under the sink's cap plus one. */
@@ -56,8 +58,6 @@ export class ProviderRelayChannel {
   private readonly sinks = new Map<string, ProviderRelaySink>()
   /** Pieces of one long line, joined until the piece without `more`. */
   private readonly partial = new Map<string, { seq: number; pieces: string[]; chars: number }>()
-  /** Per relay, the longest line its reader takes: longer ones arrive cut to it plus one. */
-  private readonly lineCaps = new Map<string, number>()
   private stopEvents: (() => void) | null = null
   private stopDisconnects: (() => void) | null = null
   /** The client forgets its daemon's identity on disconnect, before telling us; a reattach compares against this. */
@@ -100,17 +100,11 @@ export class ProviderRelayChannel {
     }
   }
 
-  /** The relay's reader drops lines longer than `max` (characters), so none is joined whole. */
-  capLines(relayId: string, max: number): void {
-    this.lineCaps.set(relayId, max)
-  }
-
   /** Forgets an attach nobody took (it failed, or its agent had ended): its child and held output
    *  are no longer reachable from here. */
   release(relayId: string): void {
     this.sinks.delete(relayId)
     this.partial.delete(relayId)
-    this.lineCaps.delete(relayId)
     if (this.sinks.size === 0) {
       this.stopListening()
     }
@@ -229,7 +223,6 @@ export class ProviderRelayChannel {
       return
     }
     if (event.event === 'relayExit') {
-      this.lineCaps.delete(event.sessionId)
       sink.exit(event.payload)
       return
     }
@@ -240,7 +233,7 @@ export class ProviderRelayChannel {
     }
     const { seq, line, more } = event.payload
     const held = this.partial.get(event.sessionId)
-    const max = this.lineCaps.get(event.sessionId)
+    const max = sink.maxLineChars
     if (more) {
       if (held && held.seq === seq) {
         const piece = fitted(line, held.chars, max)

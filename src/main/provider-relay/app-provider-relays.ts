@@ -175,11 +175,9 @@ function relayedChild(
     durable: launch.durable ?? ((force) => providerRelayChatDurable(launch.chatKey, force)),
     ackFloor: carried.withFloor(launch.markers.ackFloor?.()),
     ...(launch.markers.continuation ? { continuation: launch.markers.continuation } : {}),
-    ...(passWhileHeld ? { passWhileHeld } : {})
+    ...(passWhileHeld ? { passWhileHeld } : {}),
+    maxLineChars: launch.maxLineChars
   })
-  if (launch.maxLineChars) {
-    channel.capLines(relayId, launch.maxLineChars)
-  }
   carriedFor.set(child, carried)
   return child
 }

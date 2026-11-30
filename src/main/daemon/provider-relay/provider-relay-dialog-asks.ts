@@ -1,5 +1,6 @@
 import type { ProviderRelayDialogSpec } from '../protocol/daemon-provider-relay-protocol'
 import { isProviderRelayDialogAsk } from './provider-relay-keep-spec'
+import { mayHideKey } from './provider-relay-line-keys'
 
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
 
@@ -27,6 +28,22 @@ export class ProviderRelayDialogAsks {
     private readonly release: (key: string) => void,
     private readonly onExpire: () => void
   ) {}
+
+  /** From a line's complete leading envelope: an ask, not a notice (a status, a title), which has
+   *  an id and a method too and is never held. */
+  static asks(dialogs: ProviderRelayDialogSpec, type: unknown, method: string, id: unknown) {
+    return id !== undefined && type === dialogs.request && dialogs.methods.includes(method)
+  }
+
+  /** A line whose envelope can't be read: false when it names none of the asked methods. */
+  static mayAsk(dialogs: ProviderRelayDialogSpec, line: string): boolean {
+    return dialogs.methods.some((method) => line.includes(`"${method}"`)) || mayHideKey(line)
+  }
+
+  /** A client line that may answer an ask (any line, outside an envelope): never parsed if not. */
+  static mayAnswer(dialogs: ProviderRelayDialogSpec | null, line: string): boolean {
+    return !dialogs || line.includes(`"${dialogs.answer}"`) || mayHideKey(line)
+  }
 
   /** The agent ended: none of its asks expires any more. */
   clear(): void {
