@@ -6577,6 +6577,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
             "showUsed": "Show used usage"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Not shown",
+            "notShown": "Not shown, per Google's guidance",
+            "why": "To follow Google's guidance, Orca doesn't read Antigravity's live quota. You'll still see a notice when you run out."
           }
         }
       },

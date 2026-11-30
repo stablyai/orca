@@ -6748,6 +6748,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Показать оставшийся лимит",
             "showUsed": "Показать использованный лимит"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Не показывается",
+            "notShown": "Не показывается по рекомендации Google",
+            "why": "Следуя рекомендациям Google, Orca не считывает текущую квоту Antigravity. Когда она закончится, вы всё равно увидите уведомление."
           }
         }
       },

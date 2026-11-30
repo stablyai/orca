@@ -5783,6 +5783,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "남은 사용량 표시",
             "showUsed": "사용한 사용량 표시"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "표시 안 함",
+            "notShown": "Google 안내에 따라 표시하지 않음",
+            "why": "Google 안내에 따라 Orca는 Antigravity의 실시간 할당량을 읽지 않습니다. 할당량을 모두 사용하면 계속 알림이 표시됩니다."
           }
         }
       },
