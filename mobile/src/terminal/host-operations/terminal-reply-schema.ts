@@ -51,9 +51,35 @@ export const terminalProcessInspectionSchema = z
   .transform((reply) => reply.process)
 
 // Only an exact boolean answers; a malformed reply leaves the chat's last verdict standing.
+// The host's chat watchdog verdict; a malformed one reads as absent so the running flag still counts.
+const chatAgentWatchdogSchema = z
+  .looseObject({
+    phase: z.enum(['running', 'exited', 'restarting', 'gave-up']),
+    exit: z
+      .looseObject({
+        exitCode: z.number().nullable(),
+        cause: z.enum(['clean', 'interrupted', 'killed', 'crashed', 'gone']),
+        oom: z.boolean()
+      })
+      .optional(),
+    attempts: z.array(z.number()),
+    nextAttemptAt: z.number().optional(),
+    lastFailure: z.string().optional(),
+    transcriptPath: z.string().optional()
+  })
+  .optional()
+  .catch(undefined)
+
+export type MobileChatAgentWatchdog = NonNullable<z.infer<typeof chatAgentWatchdogSchema>>
+
 export const terminalAgentRunningSchema = z
-  .looseObject({ agentStatus: z.looseObject({ isRunningAgent: z.boolean() }) })
-  .transform((reply) => reply.agentStatus.isRunningAgent)
+  .looseObject({
+    agentStatus: z.looseObject({ isRunningAgent: z.boolean(), chatAgent: chatAgentWatchdogSchema })
+  })
+  .transform((reply) => ({
+    running: reply.agentStatus.isRunningAgent,
+    chatAgent: reply.agentStatus.chatAgent ?? null
+  }))
 
 const PANE_AGENT_RESTART_REFUSALS = [
   'no_resume',

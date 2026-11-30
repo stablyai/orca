@@ -86,7 +86,11 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.retirePtyAgentLaunchAuthority(ptyId, true)
     this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
+    this.onShellCommandFinished(ptyId, exitCode)
   }
+
+  /** A shell in this pane finished a command; a chat's watchdog reads it as its agent's exit. */
+  protected onShellCommandFinished(_ptyId: string, _exitCode: number | null): void {}
 
   /** A transient fact the daemon detected while it held scan authority —
    *  emitted through the same fact channel as byte-scanned facts. Arrives

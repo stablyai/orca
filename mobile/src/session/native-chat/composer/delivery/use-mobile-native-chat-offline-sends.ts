@@ -47,7 +47,8 @@ export type MobileNativeChatOfflineQueue = {
   edit: (id: string) => Promise<boolean>
 }
 
-/** Sends typed while the desktop is out wait here, in order, and go once the chat can send again. */
+/** Sends typed while the desktop is out, or the chat's agent is gone, wait here in order and go once the chat can
+ *  send again. */
 export function useMobileNativeChatOfflineQueue(args: {
   scope: string | null
   /** The input lock as the chat reports it; the queue settles it for the composer too. */
@@ -58,7 +59,8 @@ export function useMobileNativeChatOfflineQueue(args: {
 }): MobileNativeChatOfflineQueue {
   const { scope, inputLockReason, held, send } = args
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
-  const offline = inputLockReason === 'disconnected'
+  // A gone agent holds sends as a dropped connection does: queued here, sent once it is back.
+  const holding = inputLockReason === 'disconnected' || inputLockReason === 'agent-exited'
   // Wait out the settle too, so a connection that blinks back doesn't send into a stale chat.
   const ready = inputLockReason === null && lockReason === null && !held
   const sends = useMobileNativeChatOfflineSends(scope)
@@ -115,11 +117,8 @@ export function useMobileNativeChatOfflineQueue(args: {
     async (text, intent) => {
       // Behind anything already queued, paused or not, so messages reach the agent in the order sent.
       const waiting = readMobileNativeChatOfflineSends(scope).length > 0
-      // The settled lock can lag the exit; the raw one already refuses typing into a bare shell.
-      if (inputLockReason === 'agent-exited') {
-        return false
-      }
-      if (!scope || !(offline || waiting || drainingRef.current)) {
+      // The raw lock, not the settled one: it already holds a send that would type into a bare shell.
+      if (!scope || !(holding || waiting || drainingRef.current)) {
         return send(text, intent)
       }
       // A send that carries its own inputs leaves the composer alone; else the composer's chips go with it.
@@ -144,7 +143,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       return true
     },
-    [inputLockReason, offline, scope, send]
+    [holding, scope, send]
   )
 
   const sendNow = useCallback(
@@ -209,8 +208,8 @@ export function useMobileNativeChatOfflineQueue(args: {
     ready,
     lockReason,
     composerLock: {
-      disabled: lockReason === 'waiting' || lockReason === 'agent-exited',
-      offline: lockReason === 'disconnected'
+      disabled: lockReason === 'waiting',
+      offline: lockReason === 'disconnected' || lockReason === 'agent-exited'
     },
     send: queueSend,
     sendNow,

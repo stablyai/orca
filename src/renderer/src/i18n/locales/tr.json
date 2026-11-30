@@ -23236,7 +23236,6 @@
         "restartedNewSession": "{{agent}} yeni bir oturumda yeniden başladı. Önceki mesajlar bağlamının parçası değil.",
         "runningAgain": "{{agent}} yeniden çalışıyor.",
         "resumeSession": "Oturumu sürdür",
-        "startNewSession": "Yeni oturum başlat",
         "resumePreviousSession": "Önceki oturumu sürdür",
         "resuming": "{{agent}} sürdürülüyor…",
         "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",
@@ -23248,6 +23247,24 @@
           "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip tekrar deneyin.",
           "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin."
         }
+      },
+      "agentWatchdog": {
+        "killedOom": "Sistemin belleği bittiği için {{agent}} sonlandırıldı.",
+        "killed": "{{agent}} sonlandırıldı (çıkış {{code}}).",
+        "crashed": "{{agent}} beklenmedik şekilde durdu (çıkış {{code}}).",
+        "clean": "{{agent}} çıktı.",
+        "interrupted": "{{agent}} Ctrl+C ile durduruldu.",
+        "gone": "{{agent}} artık çalışmıyor.",
+        "restarting": "{{cause}} Aynı oturumda sürdürülüyor ({{max}} denemeden {{attempt}}.)…",
+        "cannotResume": "{{cause}} Oturumu sürdürülemiyor: geçmiş dosyası yok ya da başka bir hesaba ait.",
+        "gaveUp": "{{cause}} {{minutes}} dakikada {{count}} kez durdu, bu yüzden Orca yeniden başlatmayı bıraktı.",
+        "exited": "{{cause}} Kabuğa bir şey yazılmasın diye gönderim duraklatıldı.",
+        "held": "Bekleyen mesajlarınız {{agent}} yeniden çalışınca gönderilir.",
+        "stopRetrying": "Denemeyi bırak",
+        "restartWithHistory": "Geçmişle yeniden başlat",
+        "startFresh": "Sıfırdan başla",
+        "discardHeld": "Bekleyen mesajları at",
+        "closeChat": "Sohbeti kapat"
       }
     },
     "tab": {
@@ -23797,7 +23814,12 @@
         "ciResultLinesTitle": "CI sonuç satırları",
         "ciResultLinesCopy": "Ajanın açtığı veya push ettiği bir pull request'te CI tamamlandığında sohbette bir sonuç satırı gösterilir.",
         "ciResultLinesSearchChecks": "kontroller",
-        "ciResultLinesSearchPr": "PR"
+        "ciResultLinesSearchPr": "PR",
+        "agentAutoRestartTitle": "Duran sohbet ajanlarını yeniden başlat",
+        "agentAutoRestartCopy": "Bir sohbetin ajanı sonlandırılır veya çökerse Orca onu aynı ayarlarla aynı oturumda sürdürür; 10 dakikada en fazla 3 kez. /exit veya Ctrl+C sonrasında asla.",
+        "agentAutoRestartToggle": "Sohbet ajanlarının otomatik yeniden başlatılmasını aç/kapat",
+        "agentAutoRestartSearchCrash": "çökme",
+        "agentAutoRestartSearchMemory": "bellek yetersiz"
       },
       "voice": {
         "dictationLanguage": {

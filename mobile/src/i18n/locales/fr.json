@@ -586,7 +586,8 @@
       "waitingFor": "Sera envoyé au retour de {{host}}",
       "waiting": "Sera envoyé au retour de l'ordinateur",
       "behind": "En attente — un message précédent requiert votre attention",
-      "closed": "Non envoyé avant la fermeture d'Orca"
+      "closed": "Non envoyé avant la fermeture d'Orca",
+      "waitingForAgent": "Envoyé quand l'agent fonctionne de nouveau"
     },
     "receipt": {
       "cancelled": "Annulé",
@@ -1397,7 +1398,6 @@
       "restartedNewSession": "{{agent}} a redémarré dans une nouvelle session. Les messages précédents ne font pas partie de son contexte.",
       "runningAgain": "{{agent}} s'exécute à nouveau.",
       "resumeSession": "Reprendre la session",
-      "startNewSession": "Démarrer une nouvelle session",
       "resumePreviousSession": "Reprendre la session précédente",
       "resuming": "Reprise de {{agent}}…",
       "starting": "Démarrage d'une nouvelle session {{agent}}…",
@@ -1409,6 +1409,22 @@
         "didNotStart": "{{agent}} n'a pas démarré. Vérifiez le terminal, puis réessayez.",
         "suspended": "{{agent}} est suspendu dans ce terminal. Ramenez-le avec fg au lieu de le reprendre à nouveau."
       }
+    },
+    "agentWatchdog": {
+      "killedOom": "{{agent}} a été arrêté car le système manquait de mémoire.",
+      "killed": "{{agent}} a été arrêté (code {{code}}).",
+      "crashed": "{{agent}} s'est arrêté de façon inattendue (code {{code}}).",
+      "clean": "{{agent}} s'est terminé.",
+      "interrupted": "{{agent}} a été arrêté avec Ctrl+C.",
+      "gone": "{{agent}} ne fonctionne plus.",
+      "restarting": "{{cause}} Reprise dans la même session (essai {{attempt}} sur {{max}})…",
+      "cannotResume": "{{cause}} Sa session ne peut pas être reprise : le fichier d'historique a disparu ou appartient à un autre compte.",
+      "gaveUp": "{{cause}} Il s'est arrêté {{count}} fois en {{minutes}} minutes, Orca ne le redémarre donc plus.",
+      "exited": "{{cause}} L'envoi est en pause pour que rien ne soit tapé dans le shell.",
+      "stopRetrying": "Ne plus réessayer",
+      "restartWithHistory": "Redémarrer avec l'historique",
+      "startFresh": "Repartir de zéro",
+      "closeChat": "Fermer le chat"
     }
   },
   "common": {

@@ -20,6 +20,7 @@ export function MobileNativeChatOfflineQueue({
   // A message on its way leaves the box; it comes back paused only if it didn't go.
   const sends = useMemo(() => queue.sends.filter((send) => !send.sending), [queue.sends])
   const { offline } = queue.composerLock
+  const agentGone = queue.lockReason === 'agent-exited'
   const cards = useMemo(
     () =>
       sends.map((send, position): MobileQueuedMessageCard => {
@@ -34,15 +35,17 @@ export function MobileNativeChatOfflineQueue({
             ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
             : send.paused === 'closed'
               ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
-              : offline
-                ? hostName
-                  ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                      host: hostName
-                    })
-                  : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                : behindPaused
-                  ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
-                  : null
+              : agentGone
+                ? t('chat.offlineQueue.waitingForAgent', 'Sends when the agent is running again')
+                : offline
+                  ? hostName
+                    ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                        host: hostName
+                      })
+                    : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                  : behindPaused
+                    ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
+                    : null
         return {
           messageId: send.id,
           position,
@@ -59,7 +62,7 @@ export function MobileNativeChatOfflineQueue({
           caption
         }
       }),
-    [hostName, offline, ready, sends, t]
+    [agentGone, hostName, offline, ready, sends, t]
   )
   if (cards.length === 0) {
     return null

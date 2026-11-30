@@ -1055,6 +1055,7 @@ import {
 } from './terminal/terminal-unary-params'
 import { TerminalGetAutoRestoreFitParams } from './terminal/terminal-viewport-methods-params'
 import {
+  TerminalChatAgentState,
   TerminalRestartAgent,
   TerminalSetAutoRestoreFit,
   TerminalSetDisplayMode,
@@ -2259,6 +2260,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.adoptOrphans': TerminalAdoptOrphans,
   'terminal.agentId': TerminalAgentId,
   'terminal.agentStatus': TerminalHandle,
+  'terminal.chatAgentState': TerminalChatAgentState,
   'terminal.clearBuffer': TerminalHandle,
   'terminal.close': TerminalHandle,
   'terminal.closeAll': TerminalCloseAll,

@@ -571,7 +571,8 @@
       "waitingFor": "{{host}} geri geldiğinde gönderilecek",
       "waiting": "Masaüstü geri geldiğinde gönderilecek",
       "behind": "Bekliyor — öndeki bir mesajın ilgilenilmesi gerekiyor",
-      "closed": "Orca kapanmadan önce gönderilmedi"
+      "closed": "Orca kapanmadan önce gönderilmedi",
+      "waitingForAgent": "Ajan yeniden çalışınca gönderilir"
     },
     "receipt": {
       "cancelled": "İptal edildi",
@@ -1353,7 +1354,6 @@
       "restartedNewSession": "{{agent}} yeni bir oturumda yeniden başladı. Önceki mesajlar bağlamının parçası değil.",
       "runningAgain": "{{agent}} yeniden çalışıyor.",
       "resumeSession": "Oturumu sürdür",
-      "startNewSession": "Yeni oturum başlat",
       "resumePreviousSession": "Önceki oturumu sürdür",
       "resuming": "{{agent}} sürdürülüyor…",
       "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",
@@ -1365,6 +1365,22 @@
         "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip yeniden deneyin.",
         "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin."
       }
+    },
+    "agentWatchdog": {
+      "killedOom": "Sistemin belleği bittiği için {{agent}} sonlandırıldı.",
+      "killed": "{{agent}} sonlandırıldı (çıkış {{code}}).",
+      "crashed": "{{agent}} beklenmedik şekilde durdu (çıkış {{code}}).",
+      "clean": "{{agent}} çıktı.",
+      "interrupted": "{{agent}} Ctrl+C ile durduruldu.",
+      "gone": "{{agent}} artık çalışmıyor.",
+      "restarting": "{{cause}} Aynı oturumda sürdürülüyor ({{max}} denemeden {{attempt}}.)…",
+      "cannotResume": "{{cause}} Oturumu sürdürülemiyor: geçmiş dosyası yok ya da başka bir hesaba ait.",
+      "gaveUp": "{{cause}} {{minutes}} dakikada {{count}} kez durdu, bu yüzden Orca yeniden başlatmayı bıraktı.",
+      "exited": "{{cause}} Kabuğa bir şey yazılmasın diye gönderim duraklatıldı.",
+      "stopRetrying": "Denemeyi bırak",
+      "restartWithHistory": "Geçmişle yeniden başlat",
+      "startFresh": "Sıfırdan başla",
+      "closeChat": "Sohbeti kapat"
     }
   },
   "common": {

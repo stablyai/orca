@@ -23236,7 +23236,6 @@
         "restartedNewSession": "{{agent}} wurde in einer neuen Sitzung neu gestartet. Frühere Nachrichten gehören nicht zu seinem Kontext.",
         "runningAgain": "{{agent}} läuft wieder.",
         "resumeSession": "Sitzung fortsetzen",
-        "startNewSession": "Neue Sitzung starten",
         "resumePreviousSession": "Vorherige Sitzung fortsetzen",
         "resuming": "{{agent}} wird fortgesetzt…",
         "starting": "Neue {{agent}}-Sitzung wird gestartet…",
@@ -23248,6 +23247,24 @@
           "didNotStart": "{{agent}} wurde nicht gestartet. Prüfe das Terminal und versuche es dann erneut.",
           "suspended": "{{agent}} ist in diesem Terminal angehalten. Hole es mit fg zurück, statt es erneut fortzusetzen."
         }
+      },
+      "agentWatchdog": {
+        "killedOom": "{{agent}} wurde beendet, weil dem System der Arbeitsspeicher ausging.",
+        "killed": "{{agent}} wurde beendet (Exit {{code}}).",
+        "crashed": "{{agent}} wurde unerwartet beendet (Exit {{code}}).",
+        "clean": "{{agent}} wurde beendet.",
+        "interrupted": "{{agent}} wurde mit Strg+C gestoppt.",
+        "gone": "{{agent}} läuft nicht mehr.",
+        "restarting": "{{cause}} Er wird in derselben Sitzung fortgesetzt (Versuch {{attempt}} von {{max}})…",
+        "cannotResume": "{{cause}} Seine Sitzung kann nicht fortgesetzt werden: Die Verlaufsdatei fehlt oder gehört zu einem anderen Konto.",
+        "gaveUp": "{{cause}} Er wurde {{count}}-mal in {{minutes}} Minuten beendet, daher startet Orca ihn nicht mehr neu.",
+        "exited": "{{cause}} Senden ist pausiert, damit nichts in die Shell getippt wird.",
+        "held": "Deine wartenden Nachrichten werden gesendet, sobald {{agent}} wieder läuft.",
+        "stopRetrying": "Nicht mehr versuchen",
+        "restartWithHistory": "Mit Verlauf neu starten",
+        "startFresh": "Neu beginnen",
+        "discardHeld": "Wartende Nachrichten verwerfen",
+        "closeChat": "Chat schließen"
       }
     },
     "tab": {
@@ -23797,7 +23814,12 @@
         "promptSuggestionsTitle": "Vorgeschlagene Prompts",
         "promptSuggestionsCopy": "Nachdem Claude oder Codex geantwortet hat, erscheint ein Vorschlag für deine nächste Nachricht im leeren Eingabefeld. Drücke Tab, um ihn zu übernehmen. Jeder Vorschlag ist eine zusätzliche Anfrage, die auf die Nutzung dieses Agenten angerechnet wird.",
         "promptSuggestionsSearchNext": "nächster Prompt",
-        "promptSuggestionsSearchGhost": "Geistertext"
+        "promptSuggestionsSearchGhost": "Geistertext",
+        "agentAutoRestartTitle": "Gestoppte Chat-Agenten neu starten",
+        "agentAutoRestartCopy": "Wird der Agent eines Chats beendet oder stürzt er ab, setzt Orca ihn in derselben Sitzung mit denselben Einstellungen fort, bis zu 3-mal in 10 Minuten. Nie nach /exit oder Strg+C.",
+        "agentAutoRestartToggle": "Automatischen Neustart von Chat-Agenten umschalten",
+        "agentAutoRestartSearchCrash": "Absturz",
+        "agentAutoRestartSearchMemory": "Speichermangel"
       },
       "voice": {
         "dictationLanguage": {

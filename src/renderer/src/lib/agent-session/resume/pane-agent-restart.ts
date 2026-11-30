@@ -43,6 +43,12 @@ type PaneAgentRestartExecutor = {
 }
 
 const executors = new Map<string, PaneAgentRestartExecutor>()
+
+/** The paired host's terminal behind a pane, or null when this window's own host runs it. */
+export function paneAgentHostTerminal(paneKey: string): PaneHostTerminal | null {
+  const pane = parsePaneKey(paneKey)
+  return pane ? (executors.get(pane.tabId)?.hostTerminal(pane.leafId) ?? null) : null
+}
 // Why: an exit can drop the pane's status row, which held the session and launch recipe.
 const lastRunningByPaneKey = new Map<string, PaneAgentRestartSource>()
 const REMEMBERED_PANES_MAX = 256

@@ -11,6 +11,9 @@ import type { NativeChatComposerNotice } from '../../composer/controls/native-ch
 import { nativeChatAgentPresenceNotices } from './native-chat-agent-presence-notices'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatAgentRestart } from './use-native-chat-agent-restart'
+import { useNativeChatHostWatchdog } from './use-native-chat-host-watchdog'
+import { useNativeChatAgentWatchdogControls } from './use-native-chat-agent-watchdog-controls'
+import type { ChatAgentWatchdogState } from '../../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
 /** An exited agent pauses sending and working state; the notices say why and what changed. */
 export function useNativeChatAgentPresenceStatus(args: {
@@ -21,10 +24,12 @@ export function useNativeChatAgentPresenceStatus(args: {
   onShowTerminal?: () => void
 }): { exited: boolean; notices: readonly NativeChatComposerNotice[] } {
   const { paneKey, agent, sessionId, transcriptPath, onShowTerminal } = args
+  const hostState = useNativeChatHostWatchdog(paneKey)
   const { presence, dismissRestart } = useNativeChatAgentPresence(
     paneKey,
     sessionId,
-    transcriptPath
+    transcriptPath,
+    hostState
   )
   const t = useTranslate()
   const left = presence.exit ?? presence.restartFrom
@@ -39,6 +44,12 @@ export function useNativeChatAgentPresenceStatus(args: {
     exited: presence.exit !== null,
     onRestored: dismissRestart
   })
+  const watchdog = useNativeChatAgentWatchdogControls({
+    paneKey,
+    state: hostState,
+    transcriptPath: left?.transcriptPath ?? hostState?.transcriptPath ?? transcriptPath,
+    restart
+  })
   const notices = useMemo(
     () =>
       nativeChatAgentPresenceNotices({
@@ -48,9 +59,10 @@ export function useNativeChatAgentPresenceStatus(args: {
         onShowTerminal,
         onDismissRestart: dismissRestart,
         restart,
+        watchdog,
         t
       }),
-    [presence, agent, sessionId, onShowTerminal, dismissRestart, restart, t]
+    [presence, agent, sessionId, onShowTerminal, dismissRestart, restart, watchdog, t]
   )
   return { exited: presence.exit !== null, notices }
 }
@@ -59,7 +71,8 @@ export function useNativeChatAgentPresenceStatus(args: {
 export function useNativeChatAgentPresence(
   paneKey: string,
   sessionId: string | null,
-  transcriptPath: string | null
+  transcriptPath: string | null,
+  hostState: ChatAgentWatchdogState | null
 ): { presence: NativeChatAgentPresence; dismissRestart: () => void } {
   const foreground = useAppStore(
     useShallow((state) => {
@@ -79,22 +92,35 @@ export function useNativeChatAgentPresence(
   })
   const [presence, setPresence] = useState<NativeChatAgentPresence>(NATIVE_CHAT_AGENT_PRESENT)
   const { gone, agent, exitCode, suspended } = foreground
+  // The host's watchdog saw the exit even when this window never mounted the pane's terminal.
+  const hostDown = hostState !== null && hostState.phase !== 'running'
+  const hostExitCode = hostState?.exit?.exitCode ?? null
   // Why an effect: stamping the exit reads the clock, which render must not.
   useEffect(() => {
     setPresence((current) =>
       nextNativeChatAgentPresence(current, {
-        agentGone: gone,
+        agentGone: gone || hostDown,
         agentRunning:
-          agent ||
+          (agent && !hostDown) ||
           (current.exit !== null && workingSince !== null && workingSince > current.exit.at),
-        exitCode,
+        exitCode: exitCode ?? hostExitCode,
         suspended,
         sessionId,
         transcriptPath,
         now: Date.now()
       })
     )
-  }, [gone, agent, exitCode, suspended, workingSince, sessionId, transcriptPath])
+  }, [
+    gone,
+    agent,
+    exitCode,
+    hostDown,
+    hostExitCode,
+    suspended,
+    workingSince,
+    sessionId,
+    transcriptPath
+  ])
   const dismissRestart = useCallback(
     () =>
       setPresence((current) => (current.restartFrom ? { ...current, restartFrom: null } : current)),

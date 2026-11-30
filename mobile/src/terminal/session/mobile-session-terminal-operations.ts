@@ -41,6 +41,17 @@ export const nativeChatTerminalAgentRestart = bindDeferredRpcOperation(
   })
 )
 
+// Stop retrying: the host's watchdog makes no further automatic resume; its reply is read again by presence.
+export const nativeChatAgentRestartsStop = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.native-chat-agent-restarts-stop',
+    method: 'terminal.chatAgentState',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-chat-agent-state', sessionWriteUnreadReplySchema)
+  })
+)
+
 // Skip refused inventories as no news; an empty list would erase the existing strip.
 export const sessionTerminalListRead = bindDeferredRpcOperation(
   defineRpcOperation({

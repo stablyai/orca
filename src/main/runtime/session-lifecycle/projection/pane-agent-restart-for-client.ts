@@ -16,7 +16,7 @@ import type {
   PaneAgentRestartResult
 } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 
-const HOST_RESTART_REFUSALS: Record<AgentPaneRestartRefusal, PaneAgentRestartRefusal> = {
+export const HOST_RESTART_REFUSALS: Record<AgentPaneRestartRefusal, PaneAgentRestartRefusal> = {
   not_local: 'pane_unavailable',
   viewer_cannot_follow: 'pane_unavailable',
   saved_layout_differs: 'pane_unavailable',
@@ -55,7 +55,7 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
   }
 
   /** The named conversation, keeping the transcript path the pane's own rows recorded for it. */
-  private paneAgentRestartSession(
+  protected paneAgentRestartSession(
     pty: RuntimePtyWorktreeRecord,
     agent: string,
     request: Pick<PaneAgentRestartRequest, 'sessionId' | 'transcriptPath'>

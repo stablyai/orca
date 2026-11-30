@@ -273,7 +273,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       caret,
       imageAttachments,
       disabled,
-      held: mentions.sendHeld || sendBlocked,
+      held: mentions.sendHeld,
+      agentGone: sendBlocked,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -295,7 +296,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       canStop: hasPty && onStop !== undefined,
       orcaCommand: !pending && !launchPrompt && orcaCommands.matchesDraft(draft),
       goalMode: goalMode.active,
-      mentionHold: mentions.sendHeld || sendBlocked
+      mentionHold: mentions.sendHeld
     })
 
     const { send, chooseEditItem, fieldOverrides, dispatchPickerCommand } =
