@@ -89,6 +89,10 @@ export function useClientHostedPageAttachment(
       stopWakeRef.current = () => {
         stopShown()
         stopWake()
+        if (ownsRetry && retryRef.current === 'waking') {
+          // A pane or generation change cancelled this Reload; nothing is left loading for it.
+          updatePageStateRef.current(browserPageId, { loading: false })
+        }
         settleRetry()
       }
       return stopWakeRef.current
@@ -113,14 +117,16 @@ export function useClientHostedPageAttachment(
   // Why: main re-parks a page whose reopen failed without telling us; attaching again wakes it.
   const retryAttachment = useCallback(
     (intent: ClientHostedMissingGuestIntent): void => {
-      if (retryRef.current !== 'idle') {
-        // One retry owns the wake; a repeat Reload joins it and Stop cannot cancel main's remake.
+      if (intent === 'stop') {
+        // Stop always drops a typed URL waiting for a guest, but cannot cancel main's remake.
+        consumeBrowserPageDeferredNavigation(browserPageId)
+        if (retryRef.current === 'idle') {
+          updatePageStateRef.current(browserPageId, { loading: false })
+        }
         return
       }
-      if (intent === 'stop') {
-        // Nothing is loading here but a typed URL waiting for a guest; dropping it makes Stop true.
-        consumeBrowserPageDeferredNavigation(browserPageId)
-        updatePageStateRef.current(browserPageId, { loading: false })
+      if (retryRef.current !== 'idle') {
+        // One retry owns the wake; a repeat Reload joins it.
         return
       }
       retryRef.current = 'pending'

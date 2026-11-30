@@ -216,14 +216,16 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
     expect(consumeBrowserPageDeferredNavigation(PAGE_ID)).toBeNull()
   })
 
-  it('keeps a Reload in flight when Stop is pressed, since main is already remaking the page', () => {
+  it('keeps a Reload in flight when Stop is pressed, but drops a URL typed meanwhile', () => {
     const { hook, state } = renderPane({ loading: false, loadError: null })
     act(() => hook.result.current.reload.runReloadTrigger('button'))
+    deferBrowserPageNavigation(PAGE_ID, 'https://example.com/')
     hook.rerender({ generation: 3 })
 
     act(() => hook.result.current.reload.runReloadTrigger('button'))
     expect(wakeClientPage).toHaveBeenCalledTimes(1)
     expect(state.loading).toBe(true)
+    expect(consumeBrowserPageDeferredNavigation(PAGE_ID)).toBeNull()
   })
 
   it('hands no retry to a newer generation, so a late wake reply changes nothing', async () => {
@@ -233,6 +235,7 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
 
     hook.rerender({ generation: 4 })
     expect(wakeClientPage).toHaveBeenCalledTimes(2)
+    expect(state.loading).toBe(false)
     attachedGenerations.add(3)
     await settleWake(true)
     expect(state.loadError).toBe(STALE_FAILURE)
