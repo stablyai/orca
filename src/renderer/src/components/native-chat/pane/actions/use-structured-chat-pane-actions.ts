@@ -6,8 +6,7 @@ import { useBotForChatTab } from '../../../bots/bot-workspace'
 import { isBotHomeTab } from '../../../../../../shared/bots/bot-home-tab'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { projectChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout'
-import { useChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout-state'
+import { useChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
 
 const EMPTY_TABS: Tab[] = []
 const EMPTY_GROUPS: TabGroup[] = []
@@ -34,11 +33,7 @@ export function useStructuredChatPaneActions(tabId: string, worktreeId: string, 
   // offers a close that does nothing.
   const bot = useBotForChatTab(worktreeId, tab?.executionHostId)
   const lockedHome = tab !== undefined && isBotHomeTab(tab, bot)
-  const layouts = useChatTabLayouts(worktreeId)
-  const split = useMemo(
-    () => projectChatTabLayouts(layouts, groupTabs).rootByTabId.has(tabId),
-    [layouts, groupTabs, tabId]
-  )
+  const split = useChatTabProjection(worktreeId, groupTabs).rootByTabId.has(tabId)
   const { closeItem } = useTabGroupTabCloseCommands({ worktreeId })
   const closeLabel =
     !split && (groups.length < 2 || groupTabs.length > 1)

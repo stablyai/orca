@@ -7,8 +7,8 @@ import { displayedTabOrder } from '../../bots/bot-home-tab-order'
 import { directionalCloseIds } from './directional-close-ids'
 import type { BulkTabCloseScope } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
 import { closeTabsAfterConfirmation } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
-import { chatTabPaneIds, projectChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout'
-import { getChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout-state'
+import { chatTabPaneIds } from '@/lib/workspace/tabs/chat-tab-layout'
+import { readChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
 import { useConfirmationDialog } from '../../dismiss/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 
@@ -16,7 +16,7 @@ function groupChatCloseProjection(worktreeId: string, groupId: string) {
   const tabs = (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).filter(
     (tab) => tab.groupId === groupId
   )
-  const { rootByTabId, panesByRoot } = projectChatTabLayouts(getChatTabLayouts(worktreeId), tabs)
+  const { rootByTabId, panesByRoot } = readChatTabProjection(worktreeId, tabs)
   const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
   const rootOf = (id: string): string => rootByTabId.get(id) ?? id
   const closable = (id: string): boolean =>
@@ -84,8 +84,9 @@ export function useTabGroupCloseScopeCommands({
         closeItem(id)
         return
       }
+      const selected = initial.paneIds(id)
       void closeTabsAfterConfirmation(
-        () => groupChatCloseProjection(worktreeId, groupId).paneIds(id),
+        () => selected.filter(groupChatCloseProjection(worktreeId, groupId).closable),
         () =>
           confirm({
             title: translate('components.native-chat.closeSplitTab.title', 'Close this chat tab?'),

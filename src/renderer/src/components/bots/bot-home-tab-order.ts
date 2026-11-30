@@ -7,8 +7,7 @@ import type { HostlessChatsAreLocal } from '../../../../shared/bots/bot-home-tab
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findBotByWorkspace, findBotForChatTab } from './bot-workspace'
 import { withBotHomeFirstTabIds, type HomeBotLookup } from '../tab-bar/model/pinned-home-tab'
-import { getChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout-state'
-import { projectChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout'
+import { readChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
 
 const NO_HOSTLESS_CHATS: HostlessChatsAreLocal = () => false
 
@@ -52,9 +51,8 @@ export function displayedTabOrder(
 ): string[] {
   const listed = new Set(tabOrder)
   const unlisted = groupTabs.filter((tab) => !listed.has(tab.id)).map((tab) => tab.id)
-  const layouts = getChatTabLayouts(worktreeId)
   const order = unlisted.length === 0 ? tabOrder : [...tabOrder, ...unlisted]
-  const { rootByTabId } = projectChatTabLayouts(layouts, groupTabs)
+  const { rootByTabId } = readChatTabProjection(worktreeId, groupTabs)
   return withBotHomeFirstTabIds(
     rootByTabId.size === 0 ? order : order.filter((id) => (rootByTabId.get(id) ?? id) === id),
     groupTabs,

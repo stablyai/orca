@@ -17,8 +17,8 @@ import { isStructuredTab } from '../../../../../../shared/agent-session/view/str
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import { chatViewRetention, useRetainedChatViewKey } from './native-chat-view-retention'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
-import { chatTabPaneIds, projectChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout'
-import { useChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout-state'
+import { chatTabPaneIds } from '@/lib/workspace/tabs/chat-tab-layout'
+import { useChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
 import { activateStructuredAgentSessionTabOnOwner } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { ChatTabPaneTree } from './ChatTabPaneTree'
 
@@ -180,11 +180,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       () => unifiedTabs.filter((tab): tab is StructuredAgentSessionTab => isStructuredTab(tab)),
       [unifiedTabs]
     )
-    const layouts = useChatTabLayouts(worktreeId)
-    const projection = useMemo(
-      () => projectChatTabLayouts(layouts, structuredTabs),
-      [layouts, structuredTabs]
-    )
+    const projection = useChatTabProjection(worktreeId, structuredTabs)
     const backdropActive = useWindowBackdropActive()
     const roomTabs = useMemo(
       () => unifiedTabs.filter((tab) => tab.contentType === 'room'),

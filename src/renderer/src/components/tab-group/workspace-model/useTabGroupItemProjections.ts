@@ -7,8 +7,7 @@ import { resolveUnifiedTabLabel } from '../../../../../shared/workspace-layout/t
 import type { useAppStore } from '../../../store/index'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
-import { projectChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout'
-import { useChatTabLayouts } from '@/lib/workspace/tabs/chat-tab-layout-state'
+import { useChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
 
 type TabGroupAppState = ReturnType<typeof useAppStore.getState>
 
@@ -47,11 +46,7 @@ export function useTabGroupItemProjections({
     () => worktreeState.unifiedTabs.filter((item) => item.groupId === groupId),
     [groupId, worktreeState.unifiedTabs]
   )
-  const layouts = useChatTabLayouts(worktreeId)
-  const { rootByTabId } = useMemo(
-    () => projectChatTabLayouts(layouts, groupTabs),
-    [layouts, groupTabs]
-  )
+  const { rootByTabId } = useChatTabProjection(worktreeId, groupTabs)
   const activeMember = group?.activeTabId ?? null
   const activeItemId =
     activeMember === null ? null : (rootByTabId.get(activeMember) ?? activeMember)

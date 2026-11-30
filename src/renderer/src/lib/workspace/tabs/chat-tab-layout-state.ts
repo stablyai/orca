@@ -1,13 +1,18 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
+import { useAppStore } from '@/store'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { resolveStructuredAgentSessionOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
+  chatTabGroupKey,
   chatTabLayoutsSchema,
   chatTabPaneIds,
   mapChatTabPane,
   projectChatTabLayouts,
   pruneChatTabPane,
-  shareChatTabGroup,
   type ChatPaneDirection,
   type ChatTabPane
 } from './chat-tab-layout'
@@ -30,12 +35,30 @@ const useChatTabLayoutState = create<{ layouts: ChatTabLayouts }>(() => ({
   layouts: readChatTabLayouts()
 }))
 
-export function useChatTabLayouts(worktreeId: string): readonly ChatTabPane[] {
-  return useChatTabLayoutState((state) => state.layouts[worktreeId] ?? EMPTY)
+export function useChatTabProjection(worktreeId: string, tabs: readonly Tab[]) {
+  const layouts = useChatTabLayoutState((state) => state.layouts[worktreeId] ?? EMPTY)
+  const needsOwner = layouts.length > 0 && tabs.some(needsWorkspaceOwner)
+  const host = useAppStore((state) =>
+    needsOwner ? resolveStructuredAgentSessionOwner(state, worktreeId) : null
+  )
+  return useMemo(() => projectChatTabLayouts(layouts, tabs, host), [layouts, tabs, host])
 }
 
-export function getChatTabLayouts(worktreeId: string): readonly ChatTabPane[] {
-  return useChatTabLayoutState.getState().layouts[worktreeId] ?? EMPTY
+export function readChatTabProjection(
+  worktreeId: string,
+  tabs: readonly Tab[],
+  state?: WorktreeRuntimeOwnerState
+) {
+  const layouts = useChatTabLayoutState.getState().layouts[worktreeId] ?? EMPTY
+  const host =
+    layouts.length > 0 && tabs.some(needsWorkspaceOwner)
+      ? resolveStructuredAgentSessionOwner(state ?? useAppStore.getState(), worktreeId)
+      : null
+  return projectChatTabLayouts(layouts, tabs, host)
+}
+
+function needsWorkspaceOwner(tab: Tab): boolean {
+  return isStructuredTab(tab) && tab.executionHostId === undefined
 }
 
 function updateChatTabLayouts(
@@ -71,18 +94,21 @@ export function addChatTabPane(
   tabs: readonly Tab[],
   sourceTab: Tab,
   addedTab: Tab,
-  direction: ChatPaneDirection
+  direction: ChatPaneDirection,
+  state: WorktreeRuntimeOwnerState
 ): boolean {
-  if (!shareChatTabGroup(sourceTab, addedTab)) {
+  const host = tabs.some(needsWorkspaceOwner)
+    ? resolveStructuredAgentSessionOwner(state, worktreeId)
+    : null
+  const group = chatTabGroupKey(sourceTab, host)
+  if (group === null || group !== chatTabGroupKey(addedTab, host)) {
     return false
   }
   return updateChatTabLayouts(worktreeId, (current) => {
-    const projection = projectChatTabLayouts(current, tabs)
+    const projection = projectChatTabLayouts(current, tabs, host)
     if (projection.rootByTabId.has(addedTab.id) || sourceTab.id === addedTab.id) {
       return current
     }
-    const root = projection.rootByTabId.get(sourceTab.id)
-    const visibleLayout = root === undefined ? undefined : projection.panesByRoot.get(root)
     const split: ChatTabPane = {
       type: 'split',
       id: createBrowserUuid(),
@@ -91,7 +117,7 @@ export function addChatTabPane(
       second: { type: 'leaf', tabId: addedTab.id },
       ratio: 0.5
     }
-    if (!visibleLayout) {
+    if (!projection.rootByTabId.has(sourceTab.id)) {
       const others = current.flatMap((node) => {
         const pruned = pruneChatTabPane(node, (id) => id !== sourceTab.id)
         return pruned?.type === 'split' ? [pruned] : []
@@ -99,10 +125,13 @@ export function addChatTabPane(
       return [...others, split]
     }
     const index = current.findIndex((node) => chatTabPaneIds(node).includes(sourceTab.id))
-    const next = mapChatTabPane(visibleLayout, (node) =>
-      node.type === 'leaf' && node.tabId === sourceTab.id ? split : node
+    return current.map((layout, i) =>
+      i === index
+        ? mapChatTabPane(layout, (node) =>
+            node.type === 'leaf' && node.tabId === sourceTab.id ? split : node
+          )
+        : layout
     )
-    return current.map((node, i) => (i === index ? next : node))
   })
 }
 

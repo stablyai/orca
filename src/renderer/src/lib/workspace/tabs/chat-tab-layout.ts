@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export type ChatPaneDirection = 'horizontal' | 'vertical'
 
@@ -32,13 +32,9 @@ const paneSchema: z.ZodType<ChatTabPane> = z.lazy(() =>
 
 export const chatTabLayoutsSchema = z.record(z.string(), z.array(paneSchema))
 
-export function shareChatTabGroup(first: Tab, second: Tab): boolean {
-  return (
-    first.worktreeId === second.worktreeId &&
-    first.groupId === second.groupId &&
-    (first.executionHostId ?? LOCAL_EXECUTION_HOST_ID) ===
-      (second.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
-  )
+export function chatTabGroupKey(tab: Tab, legacyHost: ExecutionHostId | null): string | null {
+  const host = tab.executionHostId ?? legacyHost
+  return host ? JSON.stringify([tab.worktreeId, tab.groupId, host]) : null
 }
 
 export function chatTabPaneIds(pane: ChatTabPane): string[] {
@@ -62,7 +58,11 @@ export function pruneChatTabPane(
   return first === pane.first && second === pane.second ? pane : { ...pane, first, second }
 }
 
-export function projectChatTabLayouts(layouts: readonly ChatTabPane[], tabs: readonly Tab[]) {
+export function projectChatTabLayouts(
+  layouts: readonly ChatTabPane[],
+  tabs: readonly Tab[],
+  legacyHost: ExecutionHostId | null
+) {
   const rootByTabId = new Map<string, string>()
   const panesByRoot = new Map<string, ChatTabPane>()
   if (layouts.length === 0) {
@@ -70,25 +70,33 @@ export function projectChatTabLayouts(layouts: readonly ChatTabPane[], tabs: rea
   }
   const chats = new Map(tabs.filter(isStructuredTab).map((tab) => [tab.id, tab]))
   for (const layout of layouts) {
-    const ids = chatTabPaneIds(layout)
-    const rootId = ids.find((id) => chats.has(id) && !rootByTabId.has(id))
-    const root = rootId === undefined ? undefined : chats.get(rootId)
-    if (!root) {
-      continue
-    }
-    const used = new Set<string>()
-    const visible = pruneChatTabPane(layout, (id) => {
+    const membersByGroup = new Map<string, Set<string>>()
+    for (const id of chatTabPaneIds(layout)) {
       const tab = chats.get(id)
-      if (!tab || !shareChatTabGroup(tab, root) || rootByTabId.has(id) || used.has(id)) {
-        return false
+      const key = tab && !rootByTabId.has(id) ? chatTabGroupKey(tab, legacyHost) : null
+      if (key === null) {
+        continue
       }
-      used.add(id)
-      return true
-    })
-    if (visible?.type === 'split') {
-      panesByRoot.set(root.id, visible)
-      for (const id of used) {
-        rootByTabId.set(id, root.id)
+      const members = membersByGroup.get(key)
+      if (members) {
+        members.add(id)
+      } else {
+        membersByGroup.set(key, new Set([id]))
+      }
+    }
+    for (const members of membersByGroup.values()) {
+      if (members.size < 2) {
+        continue
+      }
+      const [root] = members
+      const remaining = new Set(members)
+      const visible = pruneChatTabPane(layout, (id) => remaining.delete(id))
+      if (visible?.type !== 'split') {
+        continue
+      }
+      panesByRoot.set(root, visible)
+      for (const id of members) {
+        rootByTabId.set(id, root)
       }
     }
   }

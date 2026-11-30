@@ -61,7 +61,7 @@ export function splitChatWithinTab(
       if (!source || !added || !isStructuredTab(added)) {
         return
       }
-      if (addChatTabPane(worktreeId, tabs, source, added, direction)) {
+      if (addChatTabPane(worktreeId, tabs, source, added, direction, latest)) {
         latest.recordFeatureInteraction('tab-splits')
         if (
           latest.activeWorktreeId === worktreeId &&

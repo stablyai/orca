@@ -18,7 +18,7 @@ function chat(id: string): Tab {
   }
 }
 
-it('keeps surviving chats reachable when a saved split has lost its first pane', () => {
+it.each(['closed', 'moved'])('restores a saved split after its first chat %s', (change) => {
   const saved = chatTabLayoutsSchema.parse({
     workspace: [
       {
@@ -26,7 +26,7 @@ it('keeps surviving chats reachable when a saved split has lost its first pane',
         id: 'outer',
         direction: 'horizontal',
         ratio: 0.25,
-        first: { type: 'leaf', tabId: 'closed' },
+        first: { type: 'leaf', tabId: 'first' },
         second: {
           type: 'split',
           id: 'inner',
@@ -39,7 +39,16 @@ it('keeps surviving chats reachable when a saved split has lost its first pane',
     ]
   })
 
-  const projection = projectChatTabLayouts(saved.workspace, [chat('top'), chat('bottom')])
+  const tabs = [
+    { ...chat('first'), groupId: 'other', executionHostId: 'runtime:remote' as const },
+    chat('top'),
+    { ...chat('bottom'), executionHostId: 'runtime:remote' as const }
+  ]
+  const projection = projectChatTabLayouts(
+    saved.workspace,
+    change === 'moved' ? tabs : tabs.slice(1),
+    'runtime:remote'
+  )
 
   expect([...projection.rootByTabId]).toEqual([
     ['top', 'top'],

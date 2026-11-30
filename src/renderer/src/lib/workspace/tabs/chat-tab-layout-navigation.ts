@@ -1,13 +1,13 @@
 import type { AppState } from '@/store/types'
-import { projectChatTabLayouts } from './chat-tab-layout'
-import { getChatTabLayouts } from './chat-tab-layout-state'
+import { readChatTabProjection } from './chat-tab-layout-state'
 import { getActiveTabNavOrder } from './order/group-tab-order'
 
 export function getDesktopTabNavOrder(state: AppState, worktreeId: string) {
   const entries = getActiveTabNavOrder(state, worktreeId)
-  const { rootByTabId } = projectChatTabLayouts(
-    getChatTabLayouts(worktreeId),
-    state.unifiedTabsByWorktree[worktreeId] ?? []
+  const { rootByTabId } = readChatTabProjection(
+    worktreeId,
+    state.unifiedTabsByWorktree[worktreeId] ?? [],
+    state
   )
   const visible =
     rootByTabId.size === 0
