@@ -15,8 +15,8 @@ describe("a bot's first run gate", () => {
     expect(gate.rules('bot-1', 'chat')).toBe(RULES)
   })
 
-  it('keeps the rules off when the end could not be written, and writes again later', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('keeps the rules off when the end could not be written, and writes again later', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const writes: string[] = []
     const gate = createBotFirstRunGate({
       rules: RULES,
@@ -27,9 +27,14 @@ describe("a bot's first run gate", () => {
       }
     })
     gate.ended('bot-1', 'chat')
+    await Promise.resolve()
+    expect(warning).toHaveBeenCalledTimes(1)
     expect(writes).toEqual(['bot-1'])
     expect(gate.rules('bot-1', 'chat')).toBeNull()
+    await Promise.resolve()
+    expect(warning).toHaveBeenCalledTimes(2)
     expect(writes).toEqual(['bot-1', 'bot-1'])
+    warning.mockRestore()
   })
 
   it('does not end first run when a different session ends', () => {
