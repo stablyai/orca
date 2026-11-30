@@ -21,10 +21,10 @@ export function pairedLabelParts(address: string): { own: string; suffix: string
 /** What a sender's mail address calls it when nothing else names it: a script's `--from qa-gate`
  *  reads "qa-gate", a Dispatch or run its id, a chat its short session id. */
 export function senderAddressName(address: string): string | null {
-  const { own, suffix } = pairedLabelParts(address)
-  if (own === UNNAMED_SENDER) {
+  if (address === UNNAMED_SENDER) {
     return null
   }
+  const { own, suffix } = pairedLabelParts(address)
   const sessionId = parseOrcaSessionAddress(own)
   const name = sessionId
     ? sessionId.slice(0, SHOWN_SESSION_ID_LENGTH)
