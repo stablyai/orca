@@ -5,6 +5,7 @@ import {
 import { listEveryDaemonGeneration } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { countOutstandingRelays } from '../daemon/orcad-finished-relays'
 
 /** One daemon generation's live terminals and the chat agents it keeps, from one atomic reply. */
 export type OrcadDaemonGenerationCensus = {
@@ -21,37 +22,6 @@ async function listDaemonGenerations(): Promise<OrcadDaemonGenerationCensus[] | 
         const { sessions, liveRelays } = await adapter.listSessionsAndRelays()
         return [{ protocolVersion: adapter.protocolVersion, sessions, liveRelays }]
       })
-    : null
-}
-
-/**
- * Kept chats still running or holding output for a chat, across every daemon start; null when any
- * start can't say. A daemon keeps an ended agent's record (a shared server that idle-stopped) for
- * a day, and that record is no chat to wait for.
- */
-async function countOutstandingRelays(): Promise<number | null> {
-  const [{ providerRelayRoute }, { providerRelayChannel }, { keptProviderRelayOutstanding }] =
-    await Promise.all([
-      import('../../provider-relay/provider-relay-route'),
-      import('../../provider-relay/provider-relay-channel'),
-      import('../../provider-relay/provider-relay-launch-inventory')
-    ])
-  const route = providerRelayRoute()
-  if (!route) {
-    return null
-  }
-  const listings = await Promise.all(
-    (await route.all()).map((client) =>
-      providerRelayChannel(client)
-        .list()
-        .catch(() => null)
-    )
-  )
-  return listings.every((listing) => listing !== null)
-    ? listings.reduce(
-        (sum, listing) => sum + listing.relays.filter(keptProviderRelayOutstanding).length,
-        0
-      )
     : null
 }
 
@@ -111,4 +81,19 @@ export async function collectOrcadTerminalCensus(
     inProcessSessions: inProcess,
     liveRelays
   }
+}
+
+/** Daemon terminals plus the kept chats still running or holding output; null if one can't say. */
+export async function countLiveOrcadDaemonWork(
+  listGenerations: () => Promise<OrcadDaemonGenerationCensus[] | null> = listDaemonGenerations,
+  countOutstanding: () => Promise<number | null> = countOutstandingRelays
+): Promise<number | null> {
+  const generations = await listGenerations()
+  if (!generations) {
+    return null
+  }
+  const sessions = generations.reduce((sum, generation) => sum + generation.sessions.length, 0)
+  const recorded = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
+  const outstanding = recorded > 0 ? await countOutstanding().catch(() => null) : 0
+  return sessions + (outstanding === null ? recorded : Math.min(recorded, outstanding))
 }

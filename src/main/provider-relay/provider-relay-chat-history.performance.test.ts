@@ -67,7 +67,7 @@ it.skipIf(process.platform === 'win32')(
       })
       await inventory.listKeptProviderRelays(async () => [client])
       for (const key of keys) {
-        relays.noteProviderRelayReattachedFromLastRun(key)
+        inventory.noteProviderRelayReattachedFromLastRun(key)
       }
       // Only chats' own agents are history; the shared servers' keys aren't.
       expect(relays.providerRelayChatsIdleStoppedThisRun().size).toBe(chats)
