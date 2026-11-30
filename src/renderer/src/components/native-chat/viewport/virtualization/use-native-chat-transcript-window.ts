@@ -20,6 +20,7 @@ import {
 import { UNSEEN_SCROLL_PX, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
 import {
+  syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   useNativeChatKeptRowSizesState
 } from './use-native-chat-kept-row-sizes'
@@ -148,6 +149,7 @@ export function useNativeChatTranscriptWindow({
       }
     }
   })
+  syncVirtualizerKeptRowSizesOnSwap(virtualizer, transcriptKey, kept)
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
