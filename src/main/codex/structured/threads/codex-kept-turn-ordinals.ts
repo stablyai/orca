@@ -46,17 +46,44 @@ export type KeptCodexTurn = {
 export async function seedKeptCodexCommandOutput(
   translator: Pick<CodexJournalTranslator, 'seedRunningOutput'>,
   journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> } | null,
-  turns: readonly KeptCodexTurn[]
+  turns: readonly KeptCodexTurn[],
+  /** Outputs read earlier (before a history import rewrote the rows), by row key. */
+  saved?: ReadonlyMap<string, KeptCommandOutput>
 ): Promise<void> {
   for (const { threadId, running = [] } of journal ? turns : []) {
     for (const { itemId, identity } of running) {
-      const body = await journal!.reads.itemBody(agentJournalItemKey(identity)).catch(() => null)
-      const output = body?.kind === 'tool-call' ? body.output : undefined
+      const key = agentJournalItemKey(identity)
+      const output = saved?.has(key) ? saved.get(key) : await keptCommandOutput(journal!, key)
       if (output) {
         translator.seedRunningOutput(threadId, itemId, output.truncated ? null : output.head)
       }
     }
   }
+}
+
+type KeptCommandOutput = { head: string; truncated?: boolean } | undefined
+
+async function keptCommandOutput(
+  journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> },
+  key: string
+): Promise<KeptCommandOutput> {
+  const body = await journal.reads.itemBody(key).catch(() => null)
+  return body?.kind === 'tool-call' ? body.output : undefined
+}
+
+/** Saved output of the turns' running commands, by row key, as the journal holds it now. */
+export async function keptCodexCommandOutputs(
+  journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> } | null,
+  turns: readonly KeptCodexTurn[]
+): Promise<Map<string, KeptCommandOutput>> {
+  const outputs = new Map<string, KeptCommandOutput>()
+  for (const { running = [] } of journal ? turns : []) {
+    for (const { identity } of running) {
+      const key = agentJournalItemKey(identity)
+      outputs.set(key, await keptCommandOutput(journal!, key))
+    }
+  }
+  return outputs
 }
 
 /**

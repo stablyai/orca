@@ -9,6 +9,7 @@ import {
   type CodexHelperCatchUp
 } from './codex-kept-helper-rebuild'
 import {
+  keptCodexCommandOutputs,
   settleKeptCodexHelperTurns,
   seedCarriedKeptCodexCommands,
   seedKeptCodexCommandOutput,
@@ -56,6 +57,11 @@ export async function reopenKeptCodexState(input: {
   if (!helpers) {
     return kept
   }
+  // Read before the import rewrites rows: live output continues what was saved, as on a replay.
+  const before = await keptCodexCommandOutputs(
+    input.journal,
+    kept.turns.filter(({ threadId }) => threadId !== input.threadId)
+  )
   const {
     helpers: rebuilt,
     spawns,
@@ -84,7 +90,7 @@ export async function reopenKeptCodexState(input: {
   // Seeded from the rows the rebuild just repaired, so live output continues what Codex had.
   const all = [...kept.turns, ...turns]
   const helperTurns = all.filter(({ threadId }) => threadId !== input.threadId)
-  await seedKeptCodexCommandOutput(input.translator, input.journal, helperTurns)
+  await seedKeptCodexCommandOutput(input.translator, input.journal, helperTurns, before)
   const open = kept.open ? await stillRunning(input.journal, kept.open) : undefined
   await seedCarriedKeptCodexCommands(
     input.translator,
