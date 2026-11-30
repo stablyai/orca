@@ -786,6 +786,13 @@
     "count": 1
   },
   {
+    "filePath": "mobile/src/project-admission/AddProjectFormViews.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "https://github.com/owner/repo",
+    "dynamic": false,
+    "count": 1
+  },
+  {
     "filePath": "mobile/src/composer-usage/ComposerUsageMeter.tsx",
     "kind": "object-property:label",
     "text": "full",

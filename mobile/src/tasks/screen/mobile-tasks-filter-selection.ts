@@ -14,7 +14,7 @@ import {
 } from '../../../../src/shared/work-items/task-github-search'
 import { normalizeJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
-import { trackerAccountClient } from '../task-list/tracker-account-host'
+import { trackerAccountWriteClient } from '../task-list/tracker-account-host'
 import type {
   GitHubMode,
   GitHubPreset,
@@ -161,10 +161,12 @@ export function selectMobileTasksLinearWorkspace(
   if (!client) {
     return
   }
-  void trackerAccountClient(linearAccountBindingRef.current, client)
+  void trackerAccountWriteClient(linearAccountBindingRef, client)
     .then((target) => linearWorkspaceSelect.request(target, { workspaceId }))
     .then(() => loadLinearContext())
     .catch((err) => {
+      // Show the workspace the desktop kept, not the one picked here.
+      void loadLinearContext().catch(() => {})
       setError(
         err instanceof Error
           ? err.message

@@ -25,6 +25,7 @@ import {
 } from './host-bot-entries'
 import { lazyHostBotLineage } from './host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
+import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -35,6 +36,8 @@ export type HostBotSections = {
   listedIdentities: ReadonlySet<string>
   /** A search's paused bots the options hide, when they are its only bot matches. */
   pausedMatches?: number
+  /** The section's rows as a phone first draws a long list; the full rows stay in `sections`. */
+  capped?: HostBotsCap
 }
 
 const NO_BOTS: HostBotSections = { sections: [], listedIdentities: new Set() }
@@ -187,6 +190,19 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           : []),
         ...endLines
       ]
+  const entryRows = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
+    ? []
+    : arranged.map((entry, index) => ({
+        entry,
+        // Each bot or group after the first draws the divider above it.
+        items: entry.items.map((item, at) =>
+          index > 0 && at === 0
+            ? { row: item.row, view: { ...item.view, botDivider: true as const } }
+            : item
+        )
+      }))
+  // A search shows every match.
+  const capped = searching ? null : capHostBotEntries(entryRows, Date.now())
   return {
     sections: [
       botsSection(t, {
@@ -197,19 +213,11 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
         // Groups are this computer's: New group counts its bots alone, whatever the search hides.
         botCount: local?.kind === 'listed' ? local.bots.length : 0,
         botPreview: arranged.flatMap(({ preview }) => preview ?? []),
-        data: inputs.collapsedGroups.has(BOTS_GROUP_KEY)
-          ? []
-          : arranged.flatMap(({ items }, index) =>
-              // Each bot or group after the first draws the divider above it.
-              items.map((item, at) =>
-                index > 0 && at === 0
-                  ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-                  : item
-              )
-            )
+        data: entryRows.flatMap(({ items }) => items)
       })
     ],
-    listedIdentities
+    listedIdentities,
+    ...(capped ? { capped } : {})
   }
 }
 

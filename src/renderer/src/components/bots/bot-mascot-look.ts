@@ -10,11 +10,13 @@ import {
 import { BOT_AVATAR_OUTFITS, type BotAvatarOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import {
+  getBotOutfitSheetUrl,
   useBotOutfitLargeArt,
   useBotOutfitLayers,
   type BotOutfitLargeArt,
   type BotOutfitLayer,
-  type BotOutfitLayers
+  type BotOutfitLayers,
+  type BotOutfitSprite
 } from './bot-outfit-art'
 
 type MascotSvgEntry = {
@@ -134,23 +136,22 @@ export async function readBotMascotSvg(
   return outfit ? faceMascotSvg(tiled, outfit) : tiled
 }
 
-function artSrc(art: string): string {
-  return `data:image/webp;base64,${art}`
-}
-
 /** Which bake of an outfit's art a picture draws: small for a sidebar row or chat (up to about 48 px),
  *  large for the picker and other big pictures. */
 export type BotPictureSize = 'small' | 'large'
 
-/** An outfit's art as its own image over the picture, at x, y, width, height of the 128 px tile. */
-export type BotOutfitArt = { src: string; at: readonly [number, number, number, number] }
+/** An outfit's art as its own sprite slice over the picture, at x, y, width, height of the 128 px tile. */
+export type BotOutfitArt = {
+  sprite: BotOutfitSprite
+  at: readonly [number, number, number, number]
+}
 
 /** A mascot's picture in two layers, so a new tile color redraws only the mascot, never the outfit's art. */
 export type BotMascotLook = { src: string; outfit: BotOutfitArt | null }
 
 /** A picker tile's layers: the mascot's bitmap on the tile color (`face`, the bitmap of the mascot the
  *  outfit redraws, the eyes looking down), then the outfit's art over it. */
-export type BotMascotTileLook = { face: string | null; outfit: BotOutfitArt | null }
+export type BotMascotTileLook = { face: BotOutfitSprite | null; outfit: BotOutfitArt | null }
 
 // Bounded, since dragging the custom color makes a new one per step; an evicted entry is rebuilt on its next read.
 const MAX_CACHED = 300
@@ -207,11 +208,11 @@ function wornLayer(
   largeArt: BotOutfitLargeArt | null | undefined,
   size: BotPictureSize
 ): BotOutfitLayer | undefined {
-  const layer = outfit && layers ? layers[id] : undefined
-  return size === 'large' && !largeArt?.[id] ? undefined : layer
+  const layer = outfit && layers ? layers.layers[id] : undefined
+  return size === 'large' && !largeArt?.layers[id] ? undefined : layer
 }
 
-const faces = new Map<string, string>()
+const faces = new Map<string, BotOutfitSprite>()
 
 // No mascot SVG is built here, so dragging the color builds none and the picker draws no SVG blur.
 function tileLook(
@@ -222,19 +223,27 @@ function tileLook(
   size: BotPictureSize
 ): BotMascotTileLook {
   const layer = wornLayer(id, outfit, layers, largeArt, size)
-  if (!layer) {
+  const sheet = outfit ? getBotOutfitSheetUrl(outfit, size) : undefined
+  if (!layer || !layers || !sheet) {
     return { face: null, outfit: null }
   }
-  const large = size === 'large' ? largeArt?.[id] : undefined
+  const large = size === 'large' ? largeArt?.layers[id] : undefined
+  const sheetSize = size === 'large' && largeArt ? largeArt.sheet : layers.sheet
+  const rect = large ? large.rect : layer.rect
   const image = cached(
     arts,
     `${id}|${outfit}|${size}`,
-    () => ({ src: artSrc(large ? large.art : layer.art), at: layer.at }),
+    () => ({ sprite: { sheet, sheetSize, rect }, at: layer.at }),
     MAX_OUTFIT_ART
   )
-  const faceArt = large ? large.faceArt : layer.faceArt
-  const face = faceArt
-    ? cached(faces, `${id}|${outfit}|${size}`, () => artSrc(faceArt), MAX_OUTFIT_ART)
+  const faceRect = large ? large.faceRect : layer.faceRect
+  const face = faceRect
+    ? cached(
+        faces,
+        `${id}|${outfit}|${size}`,
+        () => ({ sheet, sheetSize, rect: faceRect }),
+        MAX_OUTFIT_ART
+      )
     : null
   return { face, outfit: image }
 }
