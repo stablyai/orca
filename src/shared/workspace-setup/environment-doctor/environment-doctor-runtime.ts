@@ -2,3 +2,4 @@
 export const ENVIRONMENT_DOCTOR_METHOD = 'environment.doctor' as const
 // Hosts that run the environment doctor on their own checkout; older hosts skip the build checks.
 export const ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY = 'environment.doctor.v1' as const
+export const ENVIRONMENT_DOCTOR_GIT_ACCESS_RUNTIME_CAPABILITY = 'environment.doctor.git-access.v1'

@@ -14,6 +14,7 @@ import {
 } from './orca-yaml-file-limit'
 import { parseEphemeralVmRecipeTimeoutSeconds } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import { parseRecipePassEnv } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
+import { isGitAccess } from './environment-doctor/git-access'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -170,6 +171,15 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         })
         return null
       }
+      const gitAccess = record.gitAccess
+      if (gitAccess !== undefined && !isGitAccess(gitAccess)) {
+        diagnostics.push({
+          index,
+          field: 'gitAccess',
+          message: `Recipe "${id}" gitAccess must be "write", "read", or "none".`
+        })
+        return null
+      }
       const suspend = asTrimmedString(record.suspend)
       const resume = asTrimmedString(record.resume)
       const destroyValue = asTrimmedString(record.destroy) ?? asTrimmedString(record.cleanup)
@@ -200,6 +210,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         name,
         create,
         ...(checkoutMode ? { checkoutMode } : {}),
+        ...(gitAccess ? { gitAccess } : {}),
         ...(description ? { description } : {}),
         ...(suspend ? { suspend } : {}),
         ...(resume ? { resume } : {}),

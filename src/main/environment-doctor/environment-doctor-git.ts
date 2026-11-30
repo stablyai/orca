@@ -1,4 +1,5 @@
 import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
+import type { GitAccess } from '../../shared/workspace-setup/environment-doctor/git-access'
 import { getGitCurrentBranchName } from '../../shared/git/refs/git-current-branch'
 import {
   check,
@@ -54,7 +55,8 @@ export async function probeGitCheckout(
 
 export async function checkGit(
   probe: GitCheckoutProbe,
-  deps: EnvironmentDoctorDeps
+  deps: EnvironmentDoctorDeps,
+  gitAccess: GitAccess
 ): Promise<EnvironmentDoctorCheck[]> {
   if (probe.kind === 'not-checkout') {
     return [check('git', 'git.repo', 'pass', 'Not a Git checkout; Git checks skipped.')]
@@ -66,18 +68,24 @@ export async function checkGit(
       })
     ]
   }
+  if (gitAccess === 'none') {
+    return []
+  }
   const git = gitRunner(probe.root, deps)
-  const remote = await resolvePushRemote(git)
+  const remote = await resolveRemote(git, gitAccess)
   if (!remote) {
     return [
       check('git', 'git.remote', 'warn', 'No Git remote is configured.', {
-        remediation: 'Add a remote (git remote add origin <url>) so agents can push their work.'
+        remediation:
+          gitAccess === 'write'
+            ? 'Add a remote (git remote add origin <url>) so agents can push their work.'
+            : 'Add a remote (git remote add origin <url>) so agents can fetch updates.'
       })
     ]
   }
   const [fetch, head] = await Promise.all([
     git(['ls-remote', remote, 'HEAD'], NETWORK_TIMEOUT_MS),
-    git(['rev-parse', '--verify', '--quiet', 'HEAD'])
+    gitAccess === 'write' ? git(['rev-parse', '--verify', '--quiet', 'HEAD']) : null
   ])
   if (fetch.code !== 0) {
     // A fetch failure already explains why a push would fail.
@@ -91,6 +99,9 @@ export async function checkGit(
     ]
   }
   const checks = [check('git', 'git.fetch', 'pass', `Remote "${remote}" is reachable.`)]
+  if (!head) {
+    return checks
+  }
   if (head.code !== 0) {
     checks.push(
       check('git', 'git.push', 'warn', 'No commits yet, so push access was not checked.', {
@@ -116,18 +127,21 @@ export async function checkGit(
   return checks
 }
 
-/** Where `git push` would go: pushRemote, then pushDefault, then the upstream remote, then origin. */
-async function resolvePushRemote(git: GitRunner): Promise<string | null> {
+async function resolveRemote(git: GitRunner, gitAccess: 'read' | 'write'): Promise<string | null> {
   const config = async (key: string): Promise<string | null> => {
     const result = await git(['config', '--get', key])
     const value = result.stdout.trim()
-    return result.code === 0 && value && value !== '.' ? value : null
+    // A branch can fetch from its own repository through ".".
+    return result.code === 0 && value && (gitAccess === 'read' || value !== '.') ? value : null
   }
   const name = await getGitCurrentBranchName(git)
-  const configured =
-    (name ? await config(`branch.${name}.pushRemote`) : null) ??
-    (await config('remote.pushDefault')) ??
-    (name ? await config(`branch.${name}.remote`) : null)
+  // Read-only VMs can fetch their upstream even when their push destination is inaccessible.
+  const pushRemote =
+    gitAccess === 'write'
+      ? ((name ? await config(`branch.${name}.pushRemote`) : null) ??
+        (await config('remote.pushDefault')))
+      : null
+  const configured = pushRemote ?? (name ? await config(`branch.${name}.remote`) : null)
   if (configured) {
     return configured
   }

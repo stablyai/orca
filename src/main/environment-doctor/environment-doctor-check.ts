@@ -4,6 +4,7 @@ import type {
   EnvironmentDoctorCheckStatus
 } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { stripCredentialsFromMessage } from '../../shared/git/remotes/git-remote-error'
+import type { GitAccess } from '../../shared/workspace-setup/environment-doctor/git-access'
 
 export type EnvironmentDoctorCommandResult = {
   code: number | null
@@ -44,6 +45,7 @@ export type EnvironmentDoctorDeps = {
 
 export type EnvironmentDoctorOptions = {
   worktreePath: string
+  gitAccess?: GitAccess
   /** Re-run scripts.setup and gate on its exit code; it can take minutes and mutate the checkout. */
   runSetup?: boolean
 }

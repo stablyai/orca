@@ -12,6 +12,7 @@ import {
   getEphemeralVmRecipeResultProjectRoot
 } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { EphemeralVmRecipeResultWarning } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
+import type { GitAccess } from '../../../../shared/workspace-setup/environment-doctor/git-access'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY
@@ -39,6 +40,7 @@ export type PrepareEphemeralVmWorkspaceTargetResult =
       setup: ProjectHostSetupResult
       runtimeId: string
       checkoutMode: 'orca-worktree' | 'provisioned-root'
+      gitAccess: GitAccess
       environmentId?: string
       expectedRefHead?: string
       stderr: string
@@ -148,6 +150,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
     setup,
     runtimeId: provisioned.runtime.id,
     checkoutMode,
+    gitAccess: provisioned.gitAccess,
     ...(checkoutMode === 'provisioned-root' &&
     provisioned.connectionType === 'ssh' &&
     provisioned.expectedRefHead

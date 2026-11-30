@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ORCA_VM_RECIPE_ID_PATTERN, ORCA_VM_RECIPE_ID_RULE } from '../../workspace-setup/orca-yaml'
 import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
+import { GIT_ACCESS_MODES } from '../../workspace-setup/environment-doctor/git-access'
 
 const recipeCommandSchema = lazyZodSchema(() =>
   z
@@ -20,6 +21,7 @@ const pluginVmRecipeArtifactSchema = lazyZodSchema(() =>
       name: z.string().trim().min(1).max(128),
       description: z.string().trim().min(1).max(1024).optional(),
       checkoutMode: z.enum(['orca-worktree', 'provisioned-root']).optional(),
+      gitAccess: z.enum(GIT_ACCESS_MODES).optional(),
       create: recipeCommandSchema,
       suspend: recipeCommandSchema.optional(),
       resume: recipeCommandSchema.optional(),
@@ -50,6 +52,7 @@ export function parsePluginVmRecipeArtifact(raw: string): OrcaVmRecipe {
     name: parsed.name,
     create: parsed.create,
     ...(parsed.checkoutMode ? { checkoutMode: parsed.checkoutMode } : {}),
+    ...(parsed.gitAccess ? { gitAccess: parsed.gitAccess } : {}),
     ...(parsed.description ? { description: parsed.description } : {}),
     ...(parsed.suspend ? { suspend: parsed.suspend } : {}),
     ...(parsed.resume ? { resume: parsed.resume } : {}),

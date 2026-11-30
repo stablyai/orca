@@ -2,12 +2,17 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import {
+  runtimeEnvironmentCapabilityProof,
+  runtimeEnvironmentSupportsCapability
+} from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type {
   EnvironmentDoctorCheck,
   EnvironmentDoctorResult
 } from '../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
+import type { GitAccess } from '../../../../shared/workspace-setup/environment-doctor/git-access'
 import {
+  ENVIRONMENT_DOCTOR_GIT_ACCESS_RUNTIME_CAPABILITY,
   ENVIRONMENT_DOCTOR_METHOD,
   ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY
 } from '../../../../shared/workspace-setup/environment-doctor/environment-doctor-runtime'
@@ -37,16 +42,37 @@ async function supportsEnvironmentChecks(environmentId: string): Promise<boolean
 /** A call that could not finish is reported as a failed check, so the user decides instead of a silent skip. */
 async function runVmEnvironmentCheck(
   creationId: string,
-  environmentId: string,
-  path: string
+  environmentId: string | undefined,
+  path: string,
+  gitAccess: GitAccess
 ): Promise<EnvironmentDoctorResult> {
   const signal = beginVmEnvironmentCheckRun(creationId)
   try {
+    const proof =
+      environmentId && gitAccess !== 'write'
+        ? await runtimeEnvironmentCapabilityProof(
+            environmentId,
+            ENVIRONMENT_DOCTOR_GIT_ACCESS_RUNTIME_CAPABILITY
+          )
+        : null
+    if (!environmentId || (proof && !proof.supported)) {
+      throw new Error(
+        translate(
+          'auto.lib.ephemeralVmEnvironmentCheck.gitAccessNeedsUpdate',
+          'Update Orca on the VM to run checks with the Git access declared by this recipe.'
+        )
+      )
+    }
     return await callRuntimeRpc<EnvironmentDoctorResult>(
       { kind: 'environment', environmentId },
       ENVIRONMENT_DOCTOR_METHOD,
-      { path },
-      { timeoutMs: ENVIRONMENT_CHECK_TIMEOUT_MS, signal }
+      { path, ...(gitAccess === 'write' ? {} : { gitAccess }) },
+      {
+        timeoutMs: ENVIRONMENT_CHECK_TIMEOUT_MS,
+        signal,
+        expectedEnvironmentRuntimeId: proof?.runtimeId,
+        expectedEnvironmentPairingRevision: proof?.pairingRevision
+      }
     )
   } catch (error) {
     const unreachable: EnvironmentDoctorCheck = {
@@ -59,7 +85,7 @@ async function runVmEnvironmentCheck(
         { error: error instanceof Error ? error.message : String(error) }
       )
     }
-    return { worktreePath: path, ok: false, checks: [unreachable] }
+    return { worktreePath: path, gitAccess, ok: false, checks: [unreachable] }
   } finally {
     endVmEnvironmentCheckRun(creationId, signal)
   }
@@ -72,14 +98,18 @@ async function runVmEnvironmentCheck(
  */
 export async function gateVmCreateOnEnvironmentCheck(
   creationId: string,
-  environmentId: string,
-  path: string
+  environmentId: string | undefined,
+  path: string,
+  gitAccess: GitAccess
 ): Promise<boolean> {
   const update = useAppStore.getState().updatePendingWorktreeCreation
   const isPending = (): boolean =>
     Boolean(useAppStore.getState().pendingWorktreeCreations[creationId])
-  if (!(await supportsEnvironmentChecks(environmentId))) {
-    update(creationId, { environmentCheck: { status: 'skipped' } })
+  if (
+    gitAccess === 'write' &&
+    (!environmentId || !(await supportsEnvironmentChecks(environmentId)))
+  ) {
+    update(creationId, { environmentCheck: { status: 'skipped', gitAccess } })
     return isPending()
   }
   for (;;) {
@@ -87,16 +117,18 @@ export async function gateVmCreateOnEnvironmentCheck(
     if (!isPending()) {
       return false
     }
-    update(creationId, { environmentCheck: { status: 'running' } })
-    const result = await runVmEnvironmentCheck(creationId, environmentId, path)
+    update(creationId, { environmentCheck: { status: 'running', gitAccess } })
+    const result = await runVmEnvironmentCheck(creationId, environmentId, path, gitAccess)
     if (!isPending()) {
       return false
     }
     if (result.ok) {
-      update(creationId, { environmentCheck: { status: 'passed', checks: result.checks } })
+      update(creationId, {
+        environmentCheck: { status: 'passed', gitAccess, checks: result.checks }
+      })
       return true
     }
-    update(creationId, { environmentCheck: { status: 'failed', checks: result.checks } })
+    update(creationId, { environmentCheck: { status: 'failed', gitAccess, checks: result.checks } })
     if (useAppStore.getState().activePendingCreationId !== creationId) {
       // The paused build keeps its VM running, so a background create must say it needs the user.
       toast.error(

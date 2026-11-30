@@ -45,6 +45,7 @@ export type EphemeralVmRecipeStartSuccess = {
   ok: true
   context: EphemeralVmRecipeContext
   result: EphemeralVmRecipeResult
+  gitAccess?: GitAccess
   stdout: string
   stderr: string
 }
@@ -135,6 +136,7 @@ export async function runEphemeralVmRecipeStart(
     ok: true,
     context,
     result: parsed.result,
+    ...(parsed.gitAccess ? { gitAccess: parsed.gitAccess } : {}),
     stdout: processResult.stdout,
     stderr: processResult.stderr
   }
@@ -273,3 +275,4 @@ function validateRepoPath(repoPath: string): void {
     throw new Error(`Recipe repo path is not a directory: ${repoPath}`)
   }
 }
+import type { GitAccess } from '../../workspace-setup/environment-doctor/git-access'

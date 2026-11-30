@@ -6,6 +6,7 @@ import {
   MIN_SSH_RELAY_GRACE_PERIOD_SECONDS
 } from '../ssh/ssh-types'
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
+import { isGitAccess, type GitAccess } from '../../workspace-setup/environment-doctor/git-access'
 import { ephemeralVmFailure, type EphemeralVmFailure } from './ephemeral-vm-failure-copy'
 
 const JsonValueSchema: z.ZodType<JsonValue> = lazyZodSchema(() =>
@@ -159,7 +160,7 @@ export const EphemeralVmRecipeResultSchema = lazyZodSchema(() =>
 export type EphemeralVmRecipeResult = z.infer<typeof EphemeralVmRecipeResultSchema>
 
 export type EphemeralVmRecipeResultParseResult =
-  | { ok: true; result: EphemeralVmRecipeResult }
+  | { ok: true; result: EphemeralVmRecipeResult; gitAccess?: GitAccess }
   | ({ ok: false } & EphemeralVmFailure)
 
 export type EphemeralVmRecipeDoctorCheckStatus = 'pass' | 'warn' | 'fail'
@@ -190,6 +191,16 @@ export function parseEphemeralVmRecipeResult(stdout: string): EphemeralVmRecipeR
   } catch {
     return { ok: false, ...ephemeralVmFailure('recipeResultNotJsonObject') }
   }
+  let gitAccess: GitAccess | undefined
+  // Create-time check metadata is transient so older builds can still read the saved recipe result.
+  if (parsed && typeof parsed === 'object' && 'gitAccess' in parsed) {
+    const { gitAccess: declaredAccess, ...connectionResult } = parsed
+    if (!isGitAccess(declaredAccess)) {
+      return { ok: false, error: 'Recipe result gitAccess must be "write", "read", or "none".' }
+    }
+    gitAccess = declaredAccess
+    parsed = connectionResult
+  }
   const result = EphemeralVmRecipeResultSchema.safeParse(parsed)
   if (!result.success) {
     return { ok: false, error: result.error.issues[0]?.message ?? 'Invalid recipe result.' }
@@ -201,7 +212,7 @@ export function parseEphemeralVmRecipeResult(stdout: string): EphemeralVmRecipeR
   if (!isAbsoluteRuntimePath(connection.projectRoot)) {
     return { ok: false, ...ephemeralVmFailure('recipeResultProjectRootNotAbsolute') }
   }
-  return { ok: true, result: result.data }
+  return { ok: true, result: result.data, ...(gitAccess ? { gitAccess } : {}) }
 }
 
 export function getEphemeralVmRecipeResultConnection(

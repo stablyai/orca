@@ -86,6 +86,7 @@ export function VmBuildSheet({
   const t = useTranslate()
   const steps = deriveVmBuildSteps(entry)
   const checkStatus = entry.environmentCheck?.status
+  const gitAccess = entry.environmentCheck?.gitAccess
   const checksFailed = checkStatus === 'failed'
   const recipe = entry.request.ephemeralVmRecipe
   const problems = (entry.environmentCheck?.checks ?? []).filter((check) => check.status !== 'pass')
@@ -172,6 +173,15 @@ export function VmBuildSheet({
                 >
                   {stepLabel(step, t)}
                 </span>
+                {step.id === 'checks' && gitAccess && (
+                  <span className="text-xs text-muted-foreground">
+                    {t(
+                      'auto.components.worktree.creation.VmBuildSheet.gitAccess',
+                      'Git access: {{mode}}',
+                      { mode: gitAccess }
+                    )}
+                  </span>
+                )}
               </li>
             ))}
           </ol>

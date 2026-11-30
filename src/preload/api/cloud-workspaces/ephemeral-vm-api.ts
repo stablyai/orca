@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { GitAccess } from '../../../shared/workspace-setup/environment-doctor/git-access'
 
 export type EphemeralVmApi = {
   listRecipes: (args: { repoId: string }) => Promise<{
@@ -45,6 +46,7 @@ export type EphemeralVmApi = {
     | {
         ok: true
         connectionType: 'orca-server'
+        gitAccess: GitAccess
         runtime: EphemeralVmProvisionedRuntimeRecord
         environment: PublicKnownRuntimeEnvironment
         stderr: string
@@ -53,6 +55,7 @@ export type EphemeralVmApi = {
     | {
         ok: true
         connectionType: 'ssh'
+        gitAccess: GitAccess
         runtime: EphemeralVmProvisionedRuntimeRecord
         sshTargetId: string
         /** The managed Orca server the host runs; its workspace lives there. */

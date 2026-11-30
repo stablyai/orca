@@ -32,11 +32,13 @@ import {
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { GitAccess } from '../../../shared/workspace-setup/environment-doctor/git-access'
 
 export type EphemeralVmProvisionIpcResult =
   | {
       ok: true
       connectionType: 'orca-server'
+      gitAccess: GitAccess
       runtime: EphemeralVmProvisionedRuntimeRecord
       environment: PublicKnownRuntimeEnvironment
       stderr: string
@@ -45,6 +47,7 @@ export type EphemeralVmProvisionIpcResult =
   | {
       ok: true
       connectionType: 'ssh'
+      gitAccess: GitAccess
       runtime: EphemeralVmProvisionedRuntimeRecord
       sshTargetId: string
       /** The managed Orca server the host runs; its workspace lives there. */
@@ -167,6 +170,7 @@ export async function handleEphemeralVmProvision(
       }
     }
     const connection = getEphemeralVmRecipeResultConnection(result.start.result)
+    const gitAccess = result.start.gitAccess ?? recipe.gitAccess ?? 'write'
     if (connection.type === 'ssh') {
       try {
         const ssh = await connectRuntimeOwnedSshTarget({
@@ -182,6 +186,7 @@ export async function handleEphemeralVmProvision(
         return {
           ok: true,
           connectionType: 'ssh',
+          gitAccess,
           runtime,
           sshTargetId: ssh.targetId,
           environmentId: ssh.environmentId,
@@ -234,6 +239,7 @@ export async function handleEphemeralVmProvision(
     return {
       ok: true,
       connectionType: 'orca-server',
+      gitAccess,
       runtime,
       environment: redactRuntimeEnvironment(environment),
       stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),

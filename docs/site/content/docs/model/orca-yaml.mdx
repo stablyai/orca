@@ -45,6 +45,12 @@ All keys are optional. Script, title, command, and path values must be strings; 
 
 `scripts` and `worktree` must be mappings; `defaultTabs`, `environmentRecipes`, and `sharedDirectories` must be lists. `setupRunPolicy` and `commandSourcePolicy` are **Settings values**, not accepted `orca.yaml` keys.
 
+An environment recipe can declare `gitAccess` for its VM's creation checks. The default `write`
+checks whether Git can reach the push remote and perform a dry-run push. Use `read` to check fetch
+access to the upstream remote, or `none` for a checkout delivered by the recipe that needs no
+Git network access. The create script can override the recipe's value with a top-level
+`gitAccess` field in its JSON result.
+
 ### Parse failures and limits
 
 **Invalid YAML or a duplicate mapping key anywhere rejects the whole file.** Orca does not keep the last duplicate value. A non-mapping root, excessive alias expansion, or an oversized file also produces no configuration. A YAML checker that accepts duplicate keys does not establish that Orca will accept the file.

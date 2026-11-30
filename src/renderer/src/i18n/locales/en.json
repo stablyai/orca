@@ -3264,7 +3264,8 @@
       "ephemeralVmEnvironmentCheck": {
         "backgroundFailed": "Environment checks failed for a new VM workspace. Open it in the sidebar to continue.",
         "openedDegraded": "Creating the workspace on a VM whose environment checks failed.",
-        "unreachable": "The environment checks could not finish: {{error}}"
+        "unreachable": "The environment checks could not finish: {{error}}",
+        "gitAccessNeedsUpdate": "Update Orca on the VM to run checks with the Git access declared by this recipe."
       },
       "cli": {
         "detail": {
@@ -5261,7 +5262,8 @@
             "openAnywayHint": "Open anyway keeps this VM and creates the workspace on it as is. Dismiss destroys the VM.",
             "provision": "Provision VM",
             "retryChecks": "Retry checks",
-            "title": "Building your VM"
+            "title": "Building your VM",
+            "gitAccess": "Git access: {{mode}}"
           }
         }
       },
