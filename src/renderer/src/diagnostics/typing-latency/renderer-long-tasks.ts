@@ -50,6 +50,8 @@ export type RendererLongTaskLog = {
   /** Samples starting before this time may overlap evicted tasks. */
   incompleteBefore: number
   flush: () => void
+  /** Resolves once queued main-window reads for recorded frames have landed. */
+  settled: () => Promise<void>
   dispose: () => void
 }
 
@@ -104,7 +106,14 @@ export function observeRendererLongTasks(): RendererLongTaskLog {
   const tasks: RendererLongTask[] = []
   const history = { droppedTasks: 0, incompleteBefore: 0 }
   if (source === 'unavailable') {
-    return { source, tasks, ...history, flush: () => undefined, dispose: () => undefined }
+    return {
+      source,
+      tasks,
+      ...history,
+      flush: () => undefined,
+      settled: () => Promise.resolve(),
+      dispose: () => undefined
+    }
   }
   const windowContext = trackLongFrameWindowContext()
   const record = (entries: readonly LongTaskEntryLike[]): void => {
@@ -116,7 +125,7 @@ export function observeRendererLongTasks(): RendererLongTaskLog {
           typeof entry.blockingDuration === 'number' ? entry.blockingDuration : null,
         renderStartMs: readRenderStartMs(entry),
         scripts: readScripts(entry),
-        windowContext: windowContext.capture(entry.startTime, entry.duration)
+        windowContext: windowContext.capture(entry.startTime)
       }
       tasks.push(task)
       windowContext.attachMain(task)
@@ -145,6 +154,7 @@ export function observeRendererLongTasks(): RendererLongTaskLog {
       return history.incompleteBefore
     },
     flush,
+    settled: windowContext.settled,
     dispose: () => {
       flush()
       observer.disconnect()
