@@ -1,4 +1,5 @@
 import { DEFAULT_TERMINAL_FONT_STYLE } from '../terminal/preferences/terminal-font-style'
+import type { ToastContent } from '../components/feedback/toast-content'
 import { useState, useRef, useMemo } from 'react'
 import { useTerminalSplitLayout } from '../terminal/session/pane-layout/use-terminal-split-layout'
 import { createLiveInputCapture } from '../terminal/session/input-controls/live-input-capture'
@@ -105,7 +106,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   // Only known hold/toggle modes bind mic handlers; preserve unknown/absent host values as inert until setup resolves.
   const [dictationMode, setDictationMode] = useState<string | undefined>('toggle')
   const [dictationEnabled, setDictationEnabled] = useState(true)
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [toast, setToast] = useState<ToastContent | null>(null)
   const toastOpacityRef = useRef<MobileAnimatedValue>(new Animated.Value(0))
   const toastHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const toastSeqRef = useRef(0)
@@ -208,8 +209,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setDictationMode,
     dictationEnabled,
     setDictationEnabled,
-    toastMessage,
-    setToastMessage,
+    toast,
+    setToast,
     toastOpacityRef,
     toastHideTimerRef,
     toastSeqRef

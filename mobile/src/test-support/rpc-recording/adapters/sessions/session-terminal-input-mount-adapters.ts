@@ -1,4 +1,5 @@
 import type * as UseMobileSessionAccessorySelectionModule from '../../../../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as UseMobileTerminalPasteModule from '../../../../terminal/session/input-controls/use-mobile-terminal-paste'
 import type * as UseMobileSessionTerminalSendActionsModule from '../../../../terminal/session/input-controls/use-mobile-session-terminal-send-actions'
 import type * as MobileTerminalOperations from '../../../../terminal/host-operations/mobile-terminal-operations'
@@ -66,8 +67,8 @@ function mountTerminalClipboard(
         ptyModesRef,
         setCanPaste: (value) => effect('can-paste', { value }),
         setSelectModeActive: (value) => effect('select-mode', { value }),
-        showToast: (message: string, durationMs?: number) =>
-          effect('toast', { message, durationMs: durationMs ?? null })
+        showToast: (toast: string | ToastContent, durationMs?: number) =>
+          effect('toast', { message: toastContent(toast).message, durationMs: durationMs ?? null })
       })
     )
     selection = model
@@ -95,8 +96,8 @@ function mountTerminalClipboard(
         },
         ptyModesRef,
         refreshCanPaste: () => effect('refresh-can-paste', {}),
-        showToast: (message: string, durationMs?: number) =>
-          effect('toast', { message, durationMs: durationMs ?? null })
+        showToast: (toast: string | ToastContent, durationMs?: number) =>
+          effect('toast', { message: toastContent(toast).message, durationMs: durationMs ?? null })
       })
     )
   }, effect)
@@ -176,8 +177,8 @@ function mountTerminalInputSend(
         activeHandleRef,
         activeSessionTabTypeRef: { current: 'terminal' },
         getSendCompletionGeneration: () => 0,
-        showToast: (message: string, durationMs?: number) =>
-          effect('toast', { message, durationMs: durationMs ?? null })
+        showToast: (toast: string | ToastContent, durationMs?: number) =>
+          effect('toast', { message: toastContent(toast).message, durationMs: durationMs ?? null })
       })
     )
   }, effect)
