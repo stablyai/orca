@@ -191,8 +191,10 @@ describe('OpenCode reactive wakeups', () => {
       for (const [kind, id, text] of [
         ['agent', 'msg_initial', 'Watching CI in the background.'],
         ['agent', 'msg_shell_wakeup', 'CI passed on main. All checks green.'],
+        ['agent', 'msg_shell_wakeup_2', 'Offline background follow-up 2.'],
         ['user', 'msg_auto_1', 'Reply with scheduled-turn-test'],
         ['agent', 'msg_auto_reply', 'scheduled-turn-test'],
+        ['agent', 'msg_auto_reply_2', 'Offline scheduled follow-up 2.'],
         ['user', 'msg_auto_2', 'Missed scheduled prompt'],
         ['agent', 'msg_auto_2_reply', 'Missed scheduled reply']
       ] as const) {
@@ -202,18 +204,66 @@ describe('OpenCode reactive wakeups', () => {
 
     const prompt2 = await sendPrompt('Follow-up after reopen.', 1)
     agent().reply(prompt2, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      const settled = await turns()
-      expect(settled).toHaveLength(5)
-      expect(settled.every((t) => t.state === 'completed')).toBe(true)
-      const texts = (await items()).flatMap((i) =>
+    const messageTexts = async () =>
+      (await items()).flatMap((i) =>
         i.body.kind === 'message'
           ? i.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : []))
           : []
       )
+    await eventually(async () => {
+      const settled = await turns()
+      expect(settled).toHaveLength(7)
+      expect(settled.every((t) => t.state === 'completed')).toBe(true)
+      const texts = await messageTexts()
+      for (const text of [
+        'Watching CI in the background.',
+        'CI passed on main. All checks green.',
+        'Offline background follow-up 2.',
+        'scheduled-turn-test',
+        'Offline scheduled follow-up 2.',
+        'Missed scheduled prompt',
+        'Missed scheduled reply'
+      ]) {
+        expect(texts.filter((t) => t === text)).toHaveLength(1)
+      }
+    })
+    // Reopen catch-up must not fire spurious turn completion notifications.
+    expect(completions).toEqual(['success', 'success', 'success', 'success'])
+
+    // Second disconnect + another offline background reply on the same turn must still catch up idempotently.
+    await host.releaseIdleSession(HOST_TEST_SESSION, true)
+    onLoad = () => {
+      chunk('user', 'msg_u1', 'Watch the CI run in the background.')
+      emitBgShell('pending')
+      for (const [kind, id, text] of [
+        ['agent', 'msg_initial', 'Watching CI in the background.'],
+        ['agent', 'msg_shell_wakeup', 'CI passed on main. All checks green.'],
+        ['agent', 'msg_shell_wakeup_2', 'Offline background follow-up 2.'],
+        ['agent', 'msg_shell_wakeup_3', 'Offline background follow-up 3.'],
+        ['user', 'msg_auto_1', 'Reply with scheduled-turn-test'],
+        ['agent', 'msg_auto_reply', 'scheduled-turn-test'],
+        ['agent', 'msg_auto_reply_2', 'Offline scheduled follow-up 2.'],
+        ['user', 'msg_auto_2', 'Missed scheduled prompt'],
+        ['agent', 'msg_auto_2_reply', 'Missed scheduled reply'],
+        ['user', 'msg_u2', 'Follow-up after reopen.']
+      ] as const) {
+        chunk(kind, id, text)
+      }
+    }
+
+    const prompt3 = await sendPrompt('Third turn after second reopen.', 2)
+    agent().reply(prompt3, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      const settled = await turns()
+      expect(settled).toHaveLength(9)
+      expect(settled.every((t) => t.state === 'completed')).toBe(true)
+      const texts = await messageTexts()
       for (const text of [
         'CI passed on main. All checks green.',
+        'Offline background follow-up 2.',
+        'Offline background follow-up 3.',
         'scheduled-turn-test',
+        'Offline scheduled follow-up 2.',
         'Missed scheduled prompt',
         'Missed scheduled reply'
       ]) {
