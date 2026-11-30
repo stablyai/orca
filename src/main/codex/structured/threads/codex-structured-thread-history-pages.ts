@@ -94,6 +94,7 @@ export async function discoverCodexHistory(
   const cursors = new Set<string | null>()
   let cursor: string | null = null
   let count = 0
+  let knownNewer = false
   do {
     if (cursors.has(cursor)) {
       throw new Error('invalid-cursor')
@@ -111,14 +112,12 @@ export async function discoverCodexHistory(
         !anchor.assistants?.has(id) &&
         Array.isArray(turn.items) &&
         turn.items.some((item) => readCodexJournalRecord(item).type === 'agentMessage')
-      const newest = anchor.newestOpen === true && seen.size === 1
+      // By Codex's order (newest first): a known turn is settled once a newer one was known too.
+      const settled = anchor.newestOpen === true ? knownNewer : anchor.terminal?.has(id)
+      knownNewer ||= anchor.known.has(id)
       if (
         !selectCodexHistoryTurn(turn, anchor) ||
-        (!newest &&
-          anchor.known.has(id) &&
-          anchor.terminal?.has(id) &&
-          !missingAnswer &&
-          !anchor.openTools?.has(id))
+        (anchor.known.has(id) && settled && !missingAnswer && !anchor.openTools?.has(id))
       ) {
         continue
       }

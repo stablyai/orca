@@ -100,6 +100,18 @@ it("rebuilds a helper's commands that ended while no app was attached onto their
   ])
   const later = await readTestJournalItems(c.journal)
   expect(later.some((item) => JSON.stringify(item.body).includes('final answer'))).toBe(true)
+
+  // An older turn backfilled after a newer one's saved rows never makes the newer one read settled.
+  const older = turn('d-1', 'completed', [message('m-d1', 'older answer')])
+  await rebuild('helper-d', [turn('d-2', 'inProgress', [message('m-d2', 'working on it')])])
+  await rebuild('helper-d', [older, turn('d-2', 'inProgress', [message('m-d2', 'working on it')])])
+  await rebuild('helper-d', [
+    older,
+    turn('d-2', 'completed', [message('m-d2', 'working on it'), message('m-d3', 'its result')]),
+    turn('d-3', 'inProgress', [message('m-d4', 'a follow-up')])
+  ])
+  const last = await readTestJournalItems(c.journal)
+  expect(last.some((item) => JSON.stringify(item.body).includes('its result'))).toBe(true)
 })
 
 it('claims and rebuilds every helper of the tree, each under the parent that spawned it', async () => {
