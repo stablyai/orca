@@ -10,6 +10,7 @@ type Grid = { cols: number; rows: number }
 type MeasurablePane = {
   container: ManagedPane['container']
   fitAddon: Pick<ManagedPane['fitAddon'], 'proposeDimensions'>
+  terminal: Pick<ManagedPane['terminal'], 'element'>
 }
 
 /** Only a visibly different grid needs explaining; an equal owner grid looks native here. */
@@ -84,6 +85,11 @@ export function HeldPaneRemoteViewportChip({
     remeasure()
     const observer = new ResizeObserver(remeasure)
     observer.observe(pane.container)
+    // Title and image rows resize only the terminal host.
+    const host = pane.terminal.element?.parentElement
+    if (host) {
+      observer.observe(host)
+    }
     return () => observer.disconnect()
   }, [pane])
   const heldGrid = shouldShowRemoteViewportHeldChip(

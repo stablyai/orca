@@ -81,7 +81,7 @@ function mountPane(paneHeight: number, paneWidth: number) {
     layout()
     act(() => resizeCallbacks.forEach((callback) => callback()))
   }
-  return { pane: { container, fitAddon }, fitAddon, resizePane }
+  return { pane: { container, fitAddon, terminal: { element } }, fitAddon, resizePane }
 }
 
 function renderHeldPane(ownerGrid: { cols: number; rows: number }, paneHeight: number) {
