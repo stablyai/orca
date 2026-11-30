@@ -25,6 +25,12 @@ import { listCodexAccountCopies } from './codex-account-copies'
 import { compareTrashedCopies } from './codex-account-copies-delete'
 import { originalHoldsCopy } from './codex-account-copy-content'
 import { stopCopiesWorker } from './codex-account-copies-worker'
+import {
+  addKeptCopies,
+  foldKeptCopies,
+  readKeptCopies,
+  writeKeptCopies
+} from './codex-account-copies-kept'
 import type { CodexAccountCopiesRequest } from './codex-account-copies-worker-protocol'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
@@ -382,6 +388,27 @@ describe('cleanUpCodexAccountCopies', () => {
     await run({ events })
 
     expect(events).not.toContain('trash')
+  })
+
+  it('notes differing copies without rewriting the record, until the home is done', () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 1000 }, (_, n) => [`old/${n}.jsonl`, `key-${n}`])
+    )
+    writeKeptCopies(home, { differs: many, oversized: [] })
+    const record = join(home, '.orca-history-copies-kept.json')
+    const before = lstatSync(record)
+
+    addKeptCopies(home, { 'new/a.jsonl': 'key-a' })
+    addKeptCopies(home, { 'new/b.jsonl': 'key-b' })
+
+    expect(lstatSync(record).ino).toBe(before.ino)
+    expect(lstatSync(join(home, '.orca-history-copies-kept.added.jsonl')).size).toBe(
+      '["new/a.jsonl","key-a"]\n["new/b.jsonl","key-b"]\n'.length
+    )
+    expect(Object.keys(readKeptCopies(home).differs)).toHaveLength(1002)
+    foldKeptCopies(home)
+    expect(existsSync(join(home, '.orca-history-copies-kept.added.jsonl'))).toBe(false)
+    expect(readKeptCopies(home).differs['new/b.jsonl']).toBe('key-b')
   })
 
   it('offers the oversized turn to the next home when the first remembers no such pair', async () => {

@@ -2,12 +2,7 @@ import { unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
 import { originalHoldsCopy } from './codex-account-copy-content'
-import {
-  keptKey,
-  readKeptCopies,
-  writeKeptCopies,
-  type KeptCopies
-} from './codex-account-copies-kept'
+import { addKeptCopies, keptKey, type KeptCopies } from './codex-account-copies-kept'
 import { emptyTally, type CopiesTally, type KeptReason } from './codex-account-copies-tally'
 import { busyOnWindows, linkBack } from './codex-account-copies-trash'
 import {
@@ -41,14 +36,6 @@ export function putBack(
     } catch (error) {
       tally[busyOnWindows(error) ? 'open' : 'error'] += 1
     }
-  }
-}
-
-/** Adds newly differing copies to the home's kept-copies record, in one write per compare. */
-function noteDiffering(accountHome: string, noted: KeptCopies): void {
-  if (Object.keys(noted).length > 0) {
-    const record = readKeptCopies(accountHome)
-    writeKeptCopies(accountHome, { ...record, differs: { ...record.differs, ...noted } })
   }
 }
 
@@ -149,7 +136,7 @@ export function compareTrashedCopies(
       noted[copy.from] = keptKey(fileKey(there), copy.original, originalKey)
     }
   }
-  noteDiffering(accountHome, noted)
+  addKeptCopies(accountHome, noted)
   return { passed, tally, bytesRead: read.bytes }
 }
 

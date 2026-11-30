@@ -1,5 +1,6 @@
 import { listCodexAccountCopies } from './codex-account-copies'
 import { compareTrashedCopies, finishTrashedCopies } from './codex-account-copies-delete'
+import { foldKeptCopies } from './codex-account-copies-kept'
 import { moveCopiesToTrash } from './codex-account-copies-trash'
 import { removeEmptiedCopyFolders } from './codex-account-copy-roots'
 import { holdThreadLockFolders } from './codex-thread-writer-locks'
@@ -66,6 +67,7 @@ export async function runCodexAccountCopiesRequest(
         )
       }
     case 'prune':
+      foldKeptCopies(request.accountHome)
       removeEmptiedCopyFolders(request.accountHome, request.folders)
       return { ok: true, op: 'prune' }
   }

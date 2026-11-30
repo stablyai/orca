@@ -1,8 +1,19 @@
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 
 /** What later launches may skip or go straight to, by home-relative name; only ever a hint. */
 const KEPT_COPIES_FILE = '.orca-history-copies-kept.json'
+// Differing copies found since the record was last written, a `[name, keptKey]` line each:
+// appending costs only the new notes, and the next write of the record takes them in.
+const ADDED_FILE = '.orca-history-copies-kept.added.jsonl'
 
 /** Name to `keptKey` as last compared. */
 export type KeptCopies = Record<string, string>
@@ -17,6 +28,44 @@ export const keptKey = (copyKey: string, original: string, originalKey: string):
   `${copyKey}|${original}|${originalKey}`
 
 export function readKeptCopies(accountHome: string): KeptRecord {
+  const record = readRecord(accountHome)
+  try {
+    for (const line of readFileSync(join(accountHome, ADDED_FILE), 'utf8').split('\n')) {
+      try {
+        const entry: unknown = JSON.parse(line)
+        if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string') {
+          record.differs[entry[0]] = entry[1]
+        }
+      } catch {
+        // A torn last line: that copy is compared again.
+      }
+    }
+  } catch {
+    // Nothing added.
+  }
+  return record
+}
+
+/** Notes newly differing copies at the cost of only their own lines. */
+export function addKeptCopies(accountHome: string, noted: KeptCopies): void {
+  const lines = Object.entries(noted).map((entry) => `${JSON.stringify(entry)}\n`)
+  if (lines.length > 0) {
+    try {
+      appendFileSync(join(accountHome, ADDED_FILE), lines.join(''))
+    } catch {
+      // Only a hint: those copies are compared again.
+    }
+  }
+}
+
+/** Takes the added notes into the record: once per home and launch, not once per batch. */
+export function foldKeptCopies(accountHome: string): void {
+  if (existsSync(join(accountHome, ADDED_FILE))) {
+    writeKeptCopies(accountHome, readKeptCopies(accountHome))
+  }
+}
+
+function readRecord(accountHome: string): KeptRecord {
   try {
     const parsed: unknown = JSON.parse(readFileSync(join(accountHome, KEPT_COPIES_FILE), 'utf8'))
     if (parsed && typeof parsed === 'object') {
@@ -49,6 +98,8 @@ export function writeKeptCopies(accountHome: string, record: KeptRecord): void {
   try {
     writeFileSync(staged, `${JSON.stringify({ version: 2, ...record })}\n`)
     renameSync(staged, target)
+    // The record just written was read with the added notes in it.
+    rmSync(join(accountHome, ADDED_FILE), { force: true })
   } catch {
     try {
       unlinkSync(staged)
