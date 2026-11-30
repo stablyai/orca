@@ -7,11 +7,7 @@ import type { BotController } from '../bots/bot-controller'
 import type { BotSlackIcons } from '../bots/bot-slack-icon-store'
 import type { BotSlackIconShownRecords } from '../bots/bot-slack-icon-shown'
 import { BotAvatarOwed } from './bot-avatar-owed'
-import {
-  connectorStopNeedsSignIn,
-  SIGNED_OUT,
-  type ConnectorResult
-} from './connector-cloud-request'
+import { connectorStopNeedsSignIn, SIGNED_OUT } from './connector-cloud-request'
 import { BotAvatarSent, lookOf, pictureKey } from './bot-avatar-sent'
 import { BotAvatarQueue, type SyncedBot } from './bot-avatar-queue'
 import type { ConnectorBack } from './connector-reach'
@@ -222,8 +218,8 @@ export class BotAvatarSync {
         !icon &&
         shown?.account === account &&
         shown.mascot === parsed.id
-      const result: ConnectorResult<unknown> | { ok: true } | null = left
-        ? { ok: true }
+      const result = left
+        ? ({ ok: true } as const)
         : body && (await botsCloudClient(cloud).setAvatar(bot.id, body))
       sent = result?.ok === true
       // Signing out leaves the acknowledged account; a different account invalidates it.
