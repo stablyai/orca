@@ -9,10 +9,11 @@ const state: BotLookState = {
 }
 
 describe('resolve', () => {
-  it('refuses an open suggestion past its age, so no 30-day dismissal is recorded', () => {
+  it('refuses an open suggestion past its age and expires it, recording no 30-day dismissal', () => {
     expect(resolve(state, 's', 'dismissed', OPEN_FOR_MS).outcome.ok).toBe(true)
-    const late = resolve(state, 's', 'dismissed', OPEN_FOR_MS + 1)
+    const late = resolve(state, 's', 'started', OPEN_FOR_MS + 1)
     expect(late.outcome).toEqual({ ok: false, refusal: 'no_longer_listed' })
-    expect(late.state).toBe(state)
+    expect(late.state.dismissals).toEqual([])
+    expect(late.state.suggestions[0].status).toBe('replaced')
   })
 })
