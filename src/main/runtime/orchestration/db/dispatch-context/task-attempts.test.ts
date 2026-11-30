@@ -44,8 +44,8 @@ it("keeps a Task's attempts in write order across a VACUUM", () => {
     orchestration.db.prepare('DELETE FROM dispatch_contexts WHERE id = ?').run(gap)
   }
   const order = () =>
-    [...(readTaskAttempts(orchestration, [task]).get(task) ?? [])]
-      .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
+    [...(readTaskAttempts(orchestration, [task]).get(task)?.local ?? [])]
+      .sort((a, b) => a.seq - b.seq)
       .map((entry) => entry.id)
   expect(order()).toEqual(ids)
 

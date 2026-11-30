@@ -3,39 +3,50 @@
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import { botChatTreeCursor, finishedOrder, type BotChatTreePlaced } from './bot-chat-tree-model'
 
-/** One attempt at a Task. `seq` is a local Dispatch's write order (absent for a paired server's);
- *  `createdAt` is when it was made, in whole seconds (null when unreadable). */
-export type BotTaskAttempt = {
-  id: string
-  createdAt: number | null
-  seq?: number
-  workerSessionId?: string
+/** A Task's attempts with the order Orca records for them, and no clock. */
+export type BotTaskAttempts = {
+  /** The server attempt the Task's placement holds. A server start or retry needs the placement,
+   *  and a local start retires it, so this attempt came after every local one. */
+  placed: string | null
+  /** Local Dispatches: `seq` is write order; `retryOf` the attempt it retried. */
+  local: readonly { id: string; seq: number; retryOf?: string; workerSessionId?: string }[]
+  /** Server attempts in the order this Orca first recorded them. */
+  remote: readonly { id: string; seq: number }[]
 }
 
-/** Whether `later` was certainly made after `earlier`: two local attempts by write order, anything
- *  with a paired server's attempt by strictly later creation. A tie or an unknown says no. */
-function certainlyAfter(later: BotTaskAttempt, earlier: BotTaskAttempt): boolean {
-  if (later.seq !== undefined && earlier.seq !== undefined) {
-    return later.seq > earlier.seq
+type Attempt = { id: string; workerSessionId?: string }
+
+/** The attempts of `task` certainly made after `id`; with no record of an order, none. */
+function attemptsAfter(task: BotTaskAttempts, id: string): Attempt[] {
+  const local = task.local.find((attempt) => attempt.id === id)
+  if (local) {
+    const later: Attempt[] = task.local.filter((attempt) => attempt.seq > local.seq)
+    return task.placed ? [...later, { id: task.placed }] : later
   }
-  return (
-    later.createdAt !== null && earlier.createdAt !== null && later.createdAt > earlier.createdAt
-  )
+  const remote = task.remote.find((attempt) => attempt.id === id)
+  if (!remote) {
+    return []
+  }
+  // A local retry of it, and every local attempt written after that retry.
+  const retry = task.local.find((attempt) => attempt.retryOf === id)
+  const later: Attempt[] = retry ? task.local.filter((attempt) => attempt.seq >= retry.seq) : []
+  // The placement's attempt, when this Orca recorded it later.
+  const placed = task.remote.find((attempt) => attempt.id === task.placed)
+  return placed && placed.seq > remote.seq ? [...later, placed] : later
 }
 
 /** The failed attempts whose Task ran a newer attempt since, so their error no longer stands. Only an
- *  attempt certainly made later retires one, so a failure is never hidden by one that may be older.
- *  Attempts `hidden` (their chat deleted, any bot's) show nothing, so they retire nothing. */
+ *  attempt Orca's own records place after it retires one, so a failure is never hidden by one that
+ *  may be older. Attempts `hidden` (their chat deleted, any bot's) show nothing, so retire nothing. */
 export function retriedFailures(
   placed: readonly BotChatTreePlaced[],
-  attempts: ReadonlyMap<string, readonly BotTaskAttempt[]>,
-  hidden: (attempt: BotTaskAttempt) => boolean = () => false
+  attempts: ReadonlyMap<string, BotTaskAttempts>,
+  hidden: (attempt: Attempt) => boolean = () => false
 ): Set<string> {
   const retired = new Set<string>()
   for (const { dispatch } of placed) {
     const task = dispatch.failed && dispatch.taskId ? attempts.get(dispatch.taskId) : undefined
-    const self = task?.find((attempt) => attempt.id === dispatch.id)
-    if (self && task!.some((other) => !hidden(other) && certainlyAfter(other, self))) {
+    if (task && attemptsAfter(task, dispatch.id).some((attempt) => !hidden(attempt))) {
       retired.add(dispatch.id)
     }
   }

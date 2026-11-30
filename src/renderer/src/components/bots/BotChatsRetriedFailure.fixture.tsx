@@ -77,10 +77,14 @@ const RETIRED = retriedFailures(
   new Map([
     [
       'task_relay',
-      [
-        { id: 'failed-attempt', createdAt: now - 6 * min, seq: 1 },
-        { id: 'retry', createdAt: now - 4 * min, seq: 2 }
-      ]
+      {
+        placed: null,
+        local: [
+          { id: 'failed-attempt', seq: 1 },
+          { id: 'retry', seq: 2 }
+        ],
+        remote: []
+      }
     ]
   ])
 )
