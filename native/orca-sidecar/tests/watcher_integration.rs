@@ -19,13 +19,19 @@ struct TestSidecar {
 
 impl TestSidecar {
     fn spawn() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_orca-sidecar"))
-            .arg("watch")
+        Self::spawn_with_env(&[])
+    }
+
+    fn spawn_with_env(extra_env: &[(&str, &str)]) -> Self {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_orca-sidecar"));
+        cmd.arg("watch")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("spawn orca-sidecar");
+            .stderr(Stdio::piped());
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+        let mut child = cmd.spawn().expect("spawn orca-sidecar");
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let stderr_pipe = child.stderr.take().expect("stderr");
@@ -289,4 +295,40 @@ fn cross_platform_watcher_parity_and_handle_release() {
 
     sidecar.shutdown();
     let _ = fs::remove_dir_all(Path::new(&root));
+}
+
+#[test]
+fn delivery_canary_proves_healthy_when_configured() {
+    let root = unique_temp_dir("canary");
+    let canary_dir = root.join("canary");
+    let watch_dir = root.join("watched");
+    fs::create_dir_all(&canary_dir).unwrap();
+    fs::create_dir_all(&watch_dir).unwrap();
+
+    let canary_str = canary_dir.to_string_lossy().into_owned();
+    let mut sidecar = TestSidecar::spawn_with_env(&[("ORCA_WATCHER_CANARY_DIR", &canary_str)]);
+    let t = Duration::from_secs(5);
+
+    // Without active subscriptions, the canary stays idle and does not emit healthy early.
+    assert!(
+        sidecar.rx.recv_timeout(Duration::from_millis(250)).is_err(),
+        "canary must stay idle before any subscription is active"
+    );
+
+    sidecar.send(json!({
+        "op": "subscribe",
+        "id": 1,
+        "dir": watch_dir.to_string_lossy(),
+        "opts": {},
+        "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
+    }));
+    sidecar.wait_for("sub-1", t, |m| m["op"] == "subscribed" && m["id"] == 1);
+    sidecar.wait_for("canary-healthy", Duration::from_secs(8), |m| {
+        m["op"] == "delivery-health" && m["state"] == "healthy"
+    });
+
+    sidecar.shutdown();
+    // Must succeed immediately without locked handles on Windows.
+    fs::remove_dir_all(&canary_dir).expect("rmdir canary_dir after shutdown");
+    let _ = fs::remove_dir_all(&root);
 }
