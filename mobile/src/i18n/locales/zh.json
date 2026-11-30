@@ -1998,6 +1998,7 @@
       "hostOfflineDetail": "请确认电脑已唤醒、Orca 正在运行且已登录",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "配对无效，请重新与桌面配对",
+      "relayAccessRefreshDetail": "请在与 {{host}} 相同的网络上连接一次以刷新 Relay 访问权限。如果 Relay 仍然拒绝，请重新配对",
       "rePairDetail": "请重新与桌面配对",
       "reconnecting": "正在重新连接…",
       "relayAccessRefused": "Relay 拒绝了对 {{host}} 的访问",
@@ -3292,7 +3293,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "关闭工作区创建警告",
-      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。"
+      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "关闭更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行添加注释",
@@ -5477,6 +5479,7 @@
       "repositoryServer": "运行此仓库的服务器"
     },
     "trackerAccount": {
+      "destinationChanged": "保存此账户的计算机已更改。请重新打开设置以确认新目标。",
       "destinationUnconfirmed": "无法确认由哪台电脑保存此账户。请重新连接后再试。"
     }
   },
@@ -5554,7 +5557,6 @@
       "automaticName": "自动命名",
       "existing": "现有分支",
       "existingHint": "新提交将添加到此分支",
-      "hostUpdateRequired": "请更新工作区主机上的 Orca，以复用分支或明确选择创建独立分支",
       "newHint": "创建新的本地分支",
       "newName": "新分支名称",
       "title": "此工作树使用的分支"
@@ -6925,6 +6927,7 @@
         "madeNeedsYou": "添加了此事项，并标记为“需要你”",
         "made": "添加了此事项",
         "linked": "关联了 {{links}}",
+        "onPr": "PR #{{number}}",
         "workerStarted": "工作者已启动：",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -6969,7 +6972,7 @@
         "fileOutside": "{{path}} 不在此 bot 的文件夹中",
         "automation": "自动化",
         "automationOn": "会为这个事项唤醒智能体",
-        "automationEnded": "已结束"
+        "watchingPr": "正在关注 PR #{{number}}"
       },
       "open": {
         "failed": "无法打开此事项",

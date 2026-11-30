@@ -8,15 +8,13 @@ import {
 } from './terminal-webgl-auto-policy'
 import { safeFit, safeFitAndThen } from '../terminal-fit/pane-fit'
 import { setPaneFitWebglAttachHook } from '../terminal-fit/pane-fit-webgl-attach-signal'
-import {
-  repairPaneWebglCanvasDprMismatch,
-  restoreReleasedPaneWebglCanvas
-} from './terminal-canvas-dpr-repair'
+import { restoreReleasedPaneWebglCanvas } from './terminal-canvas-dpr-repair'
 import { recordPaneWebglContextLoss } from './pane-webgl-context-loss-policy'
 import { presentPaneViewport } from './pane-viewport-present'
 import { presentEmptiedCanvas } from './terminal-render-pause-release'
 import {
   releaseWebglCanvasBackingWhileHidden,
+  shrinkHiddenWebglAtlasTextures,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
 import { canReleaseHiddenWorktreeWebglBacking } from './hidden-worktree-webgl-budget'
@@ -243,11 +241,7 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
   }
 }
 
-setPaneFitWebglAttachHook((pane) => {
-  attachWebglAfterFitIfMissing(pane)
-  // A fit proves a live box, the first safe chance to repair canvas DPR after a hidden-time display change.
-  repairPaneWebglCanvasDprMismatch(pane)
-})
+setPaneFitWebglAttachHook(attachWebglAfterFitIfMissing)
 
 export function attachWebgl(pane: ManagedPaneInternal): void {
   if (
@@ -312,7 +306,8 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
           const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
           return hiddenSurface === null || canReleaseHiddenWorktreeWebglBacking(hiddenSurface)
         },
-        (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize)
+        (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
+        () => shrinkHiddenWebglAtlasTextures(addon)
       )
     }
     refreshTerminalAfterWebglAttach(pane)

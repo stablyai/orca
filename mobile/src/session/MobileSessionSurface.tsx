@@ -133,7 +133,7 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
           keyboardInset={keyboardInset}
           onBack={onRailBack}
         />
-        <DuoRailJumpOverlay />
+        {sidebarOpen && !sidebarDocked ? null : <DuoRailJumpOverlay />}
         <MobileSessionSheets controller={controller} />
       </View>
     </DuoRailJumpHost>

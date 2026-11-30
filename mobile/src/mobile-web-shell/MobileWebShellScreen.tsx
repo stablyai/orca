@@ -27,13 +27,12 @@ import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
 import { usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
-import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
+import { useShellPageStorageAndSideRelease } from './page-storage/use-shell-page-storage-refresh'
 import { usePageHostSnapshot } from './host-gates/use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-gates/host-area-serving'
 import { isHostRouteOf } from './routing/page-route-policy'
 import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
 import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
-import { useShellSideRelease } from './use-shell-side-release'
 import { useShellNativeVerbs } from './use-shell-native-verbs'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { ShellPageCover } from './presentation/ShellWaitingFrame'
@@ -312,15 +311,12 @@ export function MobileWebShellScreen({
   })
 
   // paneKey changes keep the session mounted; the host deduplicates routes and preserves in-flight frames.
-  useShellPageStorageRefresh(refreshStorage, bridge.publishStorage)
-  useShellSideRelease(overlay, routeGrants, bridge.publishStorage)
+  useShellPageStorageAndSideRelease(refreshStorage, bridge.publishStorage, overlay, routeGrants)
   useEffect(() => bridge.publishRoute(pageRoute), [bridge.publishRoute, pageRoute])
 
   usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)
   const publishKeyboardInset = bridge.publishKeyboardInset
-  useEffect(() => {
-    publishKeyboardInset(keyboardInset)
-  }, [publishKeyboardInset, keyboardInset])
+  useEffect(() => publishKeyboardInset(keyboardInset), [publishKeyboardInset, keyboardInset])
   usePublishedFoldDivision(bridge.publishFoldDivision, pageFold.division)
   usePublishedShellKeyRail(keyRail.keys, bridge, keyRail.inputOwner, keyRail.toolbar)
 
