@@ -112,6 +112,8 @@ export function bindPluginRuntime(
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
+  hookServer.syncPluginToolDecisionInterest()
+  service.onChanged(() => hookServer.syncPluginToolDecisionInterest())
   installPluginOpenedTerminalPruning(service)
   installPluginAutomationOwnershipEnd(service, runtime)
   installPluginMcpServerSync(service, () => {

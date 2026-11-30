@@ -45,7 +45,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       this.applyRestatedStatus(event)
     },
     listening: () =>
-      this.server?.listening === true && this.statusHooksEnabled && this.ownerStateInitialized
+      this.isTransportListening() && this.statusHooksEnabled && this.ownerStateInitialized
   })
 
   private readonly transcriptPollScheduler = new AgentTranscriptPollScheduler<TranscriptPoll>(
@@ -138,7 +138,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     if (!codexReplayLeftTranscriptWork(this.state, original.paneKey)) {
       return
     }
-    if (this.server) {
+    if (this.hasActiveTransport()) {
       this.scheduleTranscriptPoll('codex', body, original)
     } else {
       this.replayTranscriptPolls.set(original.paneKey, { body, original })
@@ -221,7 +221,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   private ownsTranscriptPoll(paneKey: string, { original }: TranscriptPoll): boolean {
     return (
       paneKey === original.paneKey &&
-      Boolean(this.server) &&
+      this.hasActiveTransport() &&
       this.state.lastStatusByPaneKey.get(original.paneKey) === original
     )
   }
@@ -271,7 +271,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
         // Discovery may outlast flush timers; retry as soon as it completes.
         void discovery
           .then(() => {
-            if (this.server) {
+            if (this.hasActiveTransport()) {
               this.applyAssistantMessageRetry(source, body, original, 1, true)
             }
           })
