@@ -111,16 +111,18 @@ export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
     let candidate = item
     let candidateBytes = bytes
     if (bytes > BOUNDED_FRAME_ROW_BYTES) {
-      const stripped = stripOptionalRowOwner(item)
-      if (stripped !== item) {
-        const measured = measureHistoryItem(stripped)
-        if (measured.bytes <= BOUNDED_FRAME_ROW_BYTES) {
+      const ownerBytes = optionalRowOwnerBytes(item)
+      if (ownerBytes > 0) {
+        const stripped = stripOptionalRowOwner(item)
+        const strippedBytes = bytes - ownerBytes
+        if (strippedBytes <= BOUNDED_FRAME_ROW_BYTES) {
+          const measured: HistoryItemForm = { item: stripped, bytes: strippedBytes }
           bounded.set(item, measured)
           bounded.set(measured.item, measured)
           return measured
         }
         candidate = stripped
-        candidateBytes = measured.bytes
+        candidateBytes = strippedBytes
       }
     }
     const fitted =

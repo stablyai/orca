@@ -19,18 +19,24 @@ installWorkerSendLedger('orca-orchestration-reader')
 
 // Main's own lock wait; a longer one is the client's timeout to report.
 const BUSY_TIMEOUT_MS = 5000
+// Best-effort attribution lookups have a 50 ms caller budget; never hold SQLite or quit teardown for 5 s.
+const ATTRIBUTION_BUSY_TIMEOUT_MS = 50
 // Active reader cache (16 MiB) reduces random page faults against checkpoint fsyncs; released on idle by idleShrink.
 const ACTIVE_READER_CACHE_SIZE_KIB = -16384
 
-let opened: { path: string; connection: OrchestrationDbConnection } | null = null
+let opened: { path: string; busyTimeoutMs: number; connection: OrchestrationDbConnection } | null =
+  null
 const idleShrink = new SqliteIdleShrinkTimer()
 
-function connectionFor(path: string): OrchestrationDbConnection {
+function connectionFor(path: string, busyTimeoutMs: number): OrchestrationDbConnection {
   if (opened?.path !== path) {
     closeOrchestrationReader()
-    const db = new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+    const db = new Database(path, { readonly: true, fileMustExist: true, timeout: busyTimeoutMs })
     db.pragma(`cache_size = ${ACTIVE_READER_CACHE_SIZE_KIB}`)
-    opened = { path, connection: { db } }
+    opened = { path, busyTimeoutMs, connection: { db } }
+  } else if (opened.busyTimeoutMs !== busyTimeoutMs) {
+    opened.connection.db.pragma(`busy_timeout = ${busyTimeoutMs}`)
+    opened.busyTimeoutMs = busyTimeoutMs
   }
   return opened.connection
 }
@@ -40,7 +46,9 @@ export function handleOrchestrationRead(
   request: OrchestrationReaderRequest
 ): OrchestrationReaderResponse {
   try {
-    const connection = connectionFor(request.path)
+    const busyTimeoutMs =
+      request.read === 'botItemMailUids' ? ATTRIBUTION_BUSY_TIMEOUT_MS : BUSY_TIMEOUT_MS
+    const connection = connectionFor(request.path, busyTimeoutMs)
     // One snapshot per read, so its queries agree; it ends before the answer leaves.
     connection.db.exec('BEGIN')
     try {

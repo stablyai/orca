@@ -253,6 +253,7 @@ export function boundedFrames(
   if (event.type === 'end') {
     return [event]
   }
+  let frameEvent: Exclude<AgentSessionSubscribeEvent, { type: 'end' }> = event
   if (event.type === 'batch' && !fittingBatches.has(event.batch)) {
     const batchBytes = measuredBatchBytes.get(event.batch) ?? jsonBytes(event.batch)
     if (batchBytes > BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
@@ -301,7 +302,7 @@ export function boundedFrames(
         ]
       }
       if (activeBatch !== event.batch) {
-        event = { ...event, batch: activeBatch }
+        frameEvent = { ...event, batch: activeBatch }
       }
     }
   }
@@ -311,13 +312,13 @@ export function boundedFrames(
       ? []
       : [{ backgroundTasks: boundedBackgroundTasks(side.backgroundTasks) }])
   ]
-  const history = boundedHistoryFrame(event)
+  const history = boundedHistoryFrame(frameEvent)
   const carrier = (fields: SideFields): BatchFrame => ({
     type: 'batch',
-    sessionId: event.sessionId,
-    batch: emptyAgentSessionBatch(cursorAfter(event)),
-    ...(event.fence === undefined ? {} : { fence: event.fence }),
-    ...(event.hostNow === undefined ? {} : { hostNow: event.hostNow }),
+    sessionId: frameEvent.sessionId,
+    batch: emptyAgentSessionBatch(cursorAfter(frameEvent)),
+    ...(frameEvent.fence === undefined ? {} : { fence: frameEvent.fence }),
+    ...(frameEvent.hostNow === undefined ? {} : { hostNow: frameEvent.hostNow }),
     ...fields
   })
   if (lists.length > 0 && isEmptyBatch(history)) {
