@@ -72,7 +72,8 @@ function useNativeChatAgentPresence(
   paneKey: string,
   sessionId: string | null,
   transcriptPath: string | null,
-  hostState: ChatAgentWatchdogState | null
+  /** A chat's host watchdog verdict; terminals have none. */
+  hostState: ChatAgentWatchdogState | null = null
 ): { presence: NativeChatAgentPresence; dismissRestart: () => void } {
   const foreground = useAppStore(
     useShallow((state) => {
