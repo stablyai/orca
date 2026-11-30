@@ -132,9 +132,8 @@ export class ProviderRelayHost {
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
-    const unowned = job && this.windowsJobs.adopt(relayId, job, managed)
-    if (unowned && (await unowned)) {
-      return { refused: 'unavailable' }
+    if (job) {
+      this.windowsJobs.adopt(relayId, job, managed, this.options.log)
     }
     const failure: { error: (Error & { code?: unknown }) | null } = { error: null }
     managed.child.on('error', (error: Error & { code?: unknown }) => void (failure.error ??= error))
