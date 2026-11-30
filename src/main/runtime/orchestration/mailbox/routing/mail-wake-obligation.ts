@@ -17,15 +17,6 @@ export type SleptMailRecord = SleepingAgentSessionRecord & {
   hostLost?: true
 }
 
-/** A local agent pane's own resume note, which survives the terminal host losing its process. */
-export function isHostLostCandidate(record: SleepingAgentSessionRecord): boolean {
-  return (
-    (record.origin === 'live' || record.origin === 'quit') &&
-    !record.connectionId &&
-    !isWorkspaceSleepRecord(record)
-  )
-}
-
 /** Custody is independent of whether its pane currently owns a shell. */
 export function mailWakeObligation(record: SleptMailRecord | null | undefined) {
   if (!record) {

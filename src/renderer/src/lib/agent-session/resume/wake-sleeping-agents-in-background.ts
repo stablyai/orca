@@ -2,7 +2,10 @@ import { waitForAgentPaneSleep } from '@/store/terminals/agent-pane-sleep-in-fli
 import { dispatchHibernatedAgentWake } from './hibernated-agent-wake-owners'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 import { useAppStore } from '@/store/index'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import {
+  isWorkspaceSleepRecord,
+  targetedWakeResumesRecord
+} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 import { getSleepingRecordTabId } from './sleeping-agent-wake-requests'
 import { resolveActivationPtyListScope } from '../../workspace/activation/worktree-activation-pty-inventory'
@@ -250,14 +253,8 @@ async function wakeSleepingPaneInBackground(
     return true
   }
   const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]
-  // An Agent-slept pane, or a local agent whose process went with the terminal host; the pane's
-  // own connect still reattaches instead when its host has the session.
-  if (
-    !record ||
-    record.worktreeId !== worktreeId ||
-    isWorkspaceSleepRecord(record) ||
-    (record.origin !== 'worktree-sleep' && !!record.connectionId)
-  ) {
+  // The pane's own connect still reattaches instead when its host has the session.
+  if (!record || record.worktreeId !== worktreeId || !targetedWakeResumesRecord(record)) {
     return false
   }
   wakeSleepingAgentsForWorktreeInBackground(worktreeId, paneKey)

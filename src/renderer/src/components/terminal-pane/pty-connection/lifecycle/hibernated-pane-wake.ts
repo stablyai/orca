@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store'
-import { isWorkspaceSleepRecord } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { targetedWakeResumesRecord } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getProviderSessionClaimKey } from '../../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentTurnEndedUncleanly } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
@@ -12,11 +12,6 @@ export function noteArmsHibernatedPaneWake(record: SleepingAgentSessionRecord): 
     record.origin !== 'quit' &&
     !(record.origin === 'live' && agentTurnEndedUncleanly(record))
   )
-}
-
-/** A pane's own Agent Sleep record: a targeted wake resumes it. Workspace Sleep waits for its tab. */
-export function resumesSleptAgentRecord(record: SleepingAgentSessionRecord): boolean {
-  return record.origin === 'worktree-sleep' && !isWorkspaceSleepRecord(record)
 }
 
 export function installHibernatedPaneWake(session: ConnectPanePtySession): void {
@@ -112,7 +107,7 @@ export function wakeHibernatedPaneIfArmed(
   if (
     paneKey === session.cacheKey &&
     recordEntry &&
-    resumesSleptAgentRecord(recordEntry.record) &&
+    targetedWakeResumesRecord(recordEntry.record) &&
     !session.transport.isConnected() &&
     !session.disposed &&
     session.wakeHibernatedAgentPane &&

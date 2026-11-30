@@ -1,6 +1,7 @@
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { isHostLostCandidate, type SleptMailRecord } from './mail-wake-obligation'
+import type { SleptMailRecord } from './mail-wake-obligation'
+import { isLocalAgentResumeNote } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mailboxOwnerPane } from './mailbox-owner-pane'
 
 type HostLostPane = { note: SleepingAgentSessionRecord; record: SleptMailRecord }
@@ -37,7 +38,7 @@ export class HostLostAgentPanes {
     if (
       !pane ||
       note?.paneKey !== pane ||
-      !isHostLostCandidate(note) ||
+      !isLocalAgentResumeNote(note) ||
       sleeping(pane) ||
       this.deps.runsProcess(pane) ||
       this.byPane.get(pane)?.note === note

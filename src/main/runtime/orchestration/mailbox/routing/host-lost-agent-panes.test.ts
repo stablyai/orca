@@ -6,7 +6,11 @@ import type { RuntimeNotifier } from '../../../client/events/runtime-notifier-co
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { isHostLostCandidate, mailWakeObligation } from './mail-wake-obligation'
+import { mailWakeObligation } from './mail-wake-obligation'
+import {
+  isLocalAgentResumeNote,
+  targetedWakeResumesRecord
+} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 
 const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
 const note: SleepingAgentSessionRecord = {
@@ -84,8 +88,15 @@ describe('mail to an agent its terminal host lost', () => {
   })
 
   it('only a local agent pane own resume note qualifies; Agent Sleep keeps its own path', () => {
-    expect(isHostLostCandidate(note)).toBe(true)
-    expect(isHostLostCandidate({ ...note, origin: 'worktree-sleep' })).toBe(false)
+    expect(isLocalAgentResumeNote(note)).toBe(true)
+    expect(isLocalAgentResumeNote({ ...note, origin: 'worktree-sleep' })).toBe(false)
+    // A wake aimed at the pane resumes an Agent Sleep or a local agent's own note; Workspace Sleep waits for its tab.
+    expect(targetedWakeResumesRecord(note)).toBe(true)
+    expect(targetedWakeResumesRecord({ ...note, connectionId: 'ssh-1' })).toBe(false)
+    expect(targetedWakeResumesRecord({ ...note, origin: 'worktree-sleep' })).toBe(true)
+    expect(
+      targetedWakeResumesRecord({ ...note, origin: 'worktree-sleep', restoreOnTabOpenOnly: true })
+    ).toBe(false)
     expect(mailWakeObligation(note)).toBeNull()
     expect(mailWakeObligation({ ...note, hostLost: true })).toBe('automatic')
   })
