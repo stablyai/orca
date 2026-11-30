@@ -58,21 +58,8 @@ import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storag
 import type { AntigravityChatSignInHost } from '../../../../antigravity/antigravity-chat-sign-in'
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
-import { endDetachedProviderRelays } from '../../../../provider-relay/provider-relay-detached-end'
-import { acpRelayAgent } from '../../../../acp/process/acp-relay-work-markers'
 
-// A chat not reopened since a restart still runs its agy under the terminal host on the old setting.
-const stopLiveChats = async (): Promise<void> => {
-  // Both settle before the caller's fence releases, even when one rejects.
-  const stops = await Promise.allSettled([
-    stopStructuredAgentChats('antigravity', 'Antigravity'),
-    endDetachedProviderRelays(acpRelayAgent('antigravity'))
-  ])
-  const failed = stops.find((stop) => stop.status === 'rejected')
-  if (failed) {
-    throw failed.reason
-  }
-}
+const stopLiveChats = () => stopStructuredAgentChats('antigravity', 'Antigravity')
 
 // Running chats hold the old key until they start again; unrelated auth methods keep running.
 const restartLiveKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>

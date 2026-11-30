@@ -280,10 +280,7 @@ export async function launchRelayedAcpAgent(
   const refuse = async (refused: unknown): Promise<never> => {
     // Nothing of this launch ran, so its files go.
     await launch.release?.().catch(() => undefined)
-    // A refusal with its own reason (a sign-in prompt) keeps it.
-    throw refused instanceof AgentSessionPreSpawnError
-      ? refused
-      : new AgentSessionPreSpawnError(refused)
+    throw new AgentSessionPreSpawnError(refused)
   }
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let floor = Number.POSITIVE_INFINITY

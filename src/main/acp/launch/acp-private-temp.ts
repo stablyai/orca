@@ -41,6 +41,12 @@ const madeThisRun = new Map<string, Set<string>>()
 /** Per root: its run folders' sweep, and its chat folders', in flight or done (true). */
 const runSweeps = new Map<string, Promise<void> | true>()
 const chatSweeps = new Map<string, Promise<void> | true>()
+/** Per root: a chat folder left behind while its sweep ran, so that sweep can't mark it done. */
+const resweepRoots = new Set<string>()
+/** Per root: when a chat folders' sweep that couldn't finish may run again. */
+const chatSweepNext = new Map<string, number>()
+// Why: an earlier run's agent left running keeps a sweep from finishing; each one lists every daemon.
+const CHAT_RESWEEP_MS = 5 * 60_000
 /** Per chat folder: its removal under way, which a fresh spawn of that chat waits for. */
 const removingChat = new Map<string, Promise<void>>()
 
@@ -139,6 +145,28 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
   // An earlier run's agent still running may never be reattached here, so its exit leaves its
   // folder to a later launch's sweep.
   return !chats.some((name) => kept.has(name) && !liveLaunch(root, name))
+}
+
+/** Sweeps a root's chat folders in the background until one sweep finishes with nothing left to
+ *  ask about; one that couldn't waits CHAT_RESWEEP_MS before a launch tries again. */
+function sweepChatFoldersSoon(root: string, logger?: StructuredAgentSessionLogger): void {
+  if (chatSweeps.has(root) || Date.now() < (chatSweepNext.get(root) ?? 0)) {
+    return
+  }
+  resweepRoots.delete(root)
+  const attempt = sweepChatFolders(root, logger)
+    .catch(() => false)
+    .then((swept) => {
+      if (swept && !resweepRoots.has(root)) {
+        chatSweeps.set(root, true)
+        return
+      }
+      chatSweeps.delete(root)
+      if (!swept) {
+        chatSweepNext.set(root, Date.now() + CHAT_RESWEEP_MS)
+      }
+    })
+  chatSweeps.set(root, attempt)
 }
 
 /** Runs a root's sweep once it succeeds; a failed one is tried again by a later launch. */
@@ -253,8 +281,11 @@ export async function acpPrivateTempConnect<
     if (!released && chat !== null) {
       released = true
       countLaunch(root, chat, -1)
-      if (left && chatSweeps.get(root) === true) {
-        chatSweeps.delete(root)
+      if (left) {
+        resweepRoots.add(root)
+        if (chatSweeps.get(root) === true) {
+          chatSweeps.delete(root)
+        }
       }
     }
   }
@@ -263,7 +294,7 @@ export async function acpPrivateTempConnect<
   await Promise.all(roots.map((at) => sweepOnce(runSweeps, at, () => sweepRunFolders(at, logger))))
   // No launch waits on the daemons' lists; a chat's own folder is never one this sweeps.
   for (const at of roots) {
-    void sweepOnce(chatSweeps, at, () => sweepChatFolders(at, logger))
+    sweepChatFoldersSoon(at, logger)
   }
   const own = await mkdir(root, { recursive: true })
     .then(() => (chat === null ? oneRunFolder(root, logger) : null))
