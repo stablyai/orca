@@ -68,8 +68,9 @@ export function readBotItemOwner(value: unknown): BotItemOwner | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null
   }
-  const record = value as { botId?: unknown; name?: unknown }
-  return typeof record.botId === 'string' ? normalizeBotItemOwner(record.botId, record.name) : null
+  return 'botId' in value && typeof value.botId === 'string' && 'name' in value
+    ? normalizeBotItemOwner(value.botId, value.name)
+    : null
 }
 
 /** Read the optional Orca-authored owning-bot descriptor persisted in an item-mail JSON payload. */
