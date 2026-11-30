@@ -14,11 +14,13 @@ export type ExternalLanguageServer = CatalogEntryBase & {
   initializationOptions: unknown
   workspaceConfiguration?: Readonly<Record<string, unknown>>
   installShells?: readonly AgentStartupShell[]
+  /** Where installCommand writes the program, tried when PATH misses it; `~/` is the home directory. */
+  installedProgramPath?: string
 }
 
+const PHPACTOR_PHAR_PATH = '~/.local/bin/phpactor'
 // Why: the PHAR needs PHP 8.1+; downloading to a temp file keeps a working binary if an update is cut off.
-const PHPACTOR_PHAR_INSTALL_COMMAND =
-  'mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/phpactor.download https://github.com/phpactor/phpactor/releases/latest/download/phpactor.phar && chmod +x ~/.local/bin/phpactor.download && mv -f ~/.local/bin/phpactor.download ~/.local/bin/phpactor'
+const PHPACTOR_PHAR_INSTALL_COMMAND = `mkdir -p ~/.local/bin && curl -fsSL -o ${PHPACTOR_PHAR_PATH}.download https://github.com/phpactor/phpactor/releases/latest/download/phpactor.phar && chmod +x ${PHPACTOR_PHAR_PATH}.download && mv -f ${PHPACTOR_PHAR_PATH}.download ${PHPACTOR_PHAR_PATH}`
 
 export const LANGUAGE_SERVER_CATALOG: Record<
   LanguageServerId,
@@ -85,6 +87,8 @@ export const LANGUAGE_SERVER_CATALOG: Record<
     installCommand: PHPACTOR_PHAR_INSTALL_COMMAND,
     updateCommand: PHPACTOR_PHAR_INSTALL_COMMAND,
     installShells: ['posix'],
+    // Why: macOS logins, and zsh logins on Linux, often leave ~/.local/bin off PATH.
+    installedProgramPath: PHPACTOR_PHAR_PATH,
     // Why: set explicitly so a user-level phpactor.json cannot turn analysers back on for navigation.
     initializationOptions: {
       'language_server_phpstan.enabled': false,

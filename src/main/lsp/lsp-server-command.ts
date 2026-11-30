@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { LANGUAGE_SERVER_CATALOG } from '../../shared/language-server-catalog'
 import type {
@@ -18,8 +19,14 @@ export type LspServerCommandDeps = {
   loginShellEnv: () => Promise<NodeJS.ProcessEnv>
   resolveOnPath: (command: string, options: ResolveCommandOptions) => Promise<string | null>
   fileExists: (path: string) => Promise<boolean>
+  homeDir: () => string
   bundledTypescriptPaths: () => { cliPath: string; tsserverPath: string }
 }
+
+export type LspProgramDeps = Pick<
+  LspServerCommandDeps,
+  'platform' | 'resolveOnPath' | 'fileExists' | 'homeDir'
+>
 
 const requireFromMain = createRequire(__filename)
 
@@ -38,21 +45,47 @@ function installedPackageDir(name: string): string {
   throw new Error(`${name} is not installed`)
 }
 
-const defaultDeps: LspServerCommandDeps = {
+export const localProgramDeps: LspProgramDeps = {
   platform: process.platform,
-  loginShellEnv: () => resolveLoginShellEnvironment(),
   resolveOnPath: resolveCommandOnLocalPath,
   fileExists: (path) =>
     access(path).then(
       () => true,
       () => false
     ),
+  homeDir: homedir
+}
+
+const defaultDeps: LspServerCommandDeps = {
+  ...localProgramDeps,
+  loginShellEnv: () => resolveLoginShellEnvironment(),
   bundledTypescriptPaths: () => ({
     cliPath: unpackedPath(
       join(installedPackageDir('typescript-language-server'), 'lib', 'cli.mjs')
     ),
     tsserverPath: unpackedPath(join(installedPackageDir('typescript-6'), 'lib', 'tsserver.js'))
   })
+}
+
+/** PATH first, so the user's own install wins; then where Orca's Install button put the server. */
+export async function resolveServerProgram(
+  serverId: LanguageServerId,
+  name: string,
+  options: ResolveCommandOptions,
+  deps: LspProgramDeps
+): Promise<string | null> {
+  const onPath = await deps.resolveOnPath(name, options)
+  const entry = LANGUAGE_SERVER_CATALOG[serverId]
+  // Why: on Windows the Git Bash install leaves a PHAR without an extension, which cannot be spawned.
+  if (onPath || deps.platform === 'win32' || entry.kind !== 'external') {
+    return onPath
+  }
+  const installed = entry.installedProgramPath
+  if (!installed || name !== entry.defaultCommand[0]) {
+    return null
+  }
+  const path = installed.startsWith('~/') ? join(deps.homeDir(), installed.slice(2)) : installed
+  return (await deps.fileExists(path)) ? path : null
 }
 
 export async function resolveLspServerCommand(
@@ -79,7 +112,12 @@ export async function resolveLspServerCommand(
   const [name, ...args] = settings?.command?.[serverId] ?? entry.defaultCommand
   const env = await deps.loginShellEnv()
   // Why: version-manager shims pick the project's Ruby from cwd, and win32 needs an absolute program.
-  const program = await deps.resolveOnPath(name, { env, cwd: rootPath, platform: deps.platform })
+  const program = await resolveServerProgram(
+    serverId,
+    name,
+    { env, cwd: rootPath, platform: deps.platform },
+    deps
+  )
   if (!program) {
     return null
   }

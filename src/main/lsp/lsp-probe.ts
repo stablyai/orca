@@ -13,17 +13,16 @@ import type { Repo } from '../../shared/repo-types'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { resolveLoginShellEnvironment } from '../startup/login-shell-environment'
-import { resolveCommandOnLocalPath, type ResolveCommandOptions } from '../ipc/command-path-resolver'
+import { localProgramDeps, resolveServerProgram, type LspProgramDeps } from './lsp-server-command'
 
-export type LspProbeDeps = {
+export type LspProbeDeps = LspProgramDeps & {
   loginShellEnv: () => Promise<NodeJS.ProcessEnv>
-  resolveOnPath: (command: string, options: ResolveCommandOptions) => Promise<string | null>
   run: (spec: ProcessSpec) => Promise<ProcessResult>
 }
 
 const defaultDeps: LspProbeDeps = {
+  ...localProgramDeps,
   loginShellEnv: () => resolveLoginShellEnvironment(),
-  resolveOnPath: resolveCommandOnLocalPath,
   run: runProcess
 }
 
@@ -35,7 +34,9 @@ async function probeExternal(
 ): Promise<LanguageServerProbe> {
   const [name, ...args] = repo.languageServers?.command?.[id] ?? entry.defaultCommand
   const env = await deps.loginShellEnv()
-  const program = name ? await deps.resolveOnPath(name, { env, cwd: repo.path }) : null
+  const program = name
+    ? await resolveServerProgram(id, name, { env, cwd: repo.path, platform: deps.platform }, deps)
+    : null
   if (!program) {
     return { status: 'missing' }
   }

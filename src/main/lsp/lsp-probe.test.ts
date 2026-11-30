@@ -13,6 +13,9 @@ const repo: Repo = {
 
 function deps(overrides: Partial<LspProbeDeps> = {}): LspProbeDeps {
   return {
+    platform: 'linux',
+    fileExists: async () => false,
+    homeDir: () => '/home/u',
     loginShellEnv: async () => ({ PATH: '/shims' }),
     resolveOnPath: async (name) => (name === 'ruby-lsp' ? '/shims/ruby-lsp' : null),
     run: vi.fn(async () => ({
