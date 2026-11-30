@@ -4,7 +4,7 @@
  * cold-restores the checkpoint once (history, screen and cwd); the daemon's own checkpoints take over.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import {
@@ -17,7 +17,11 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
 import { isTerminalCheckpointFile } from '../../../daemon/history/restoration/terminal-history-checkpoint-reader'
 import type { SessionMeta } from '../../../daemon/history/storage/terminal-history-metadata'
-import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  syncDirectoryDurablySync,
+  writeFileDurableSync
+} from '../../../filesystem/durable-file-write'
 import {
   getOrcadMigrationReceivedBlobPath,
   listOrcadMigrationReceivedBlobNames
@@ -121,9 +125,13 @@ function writeSessionFolder(
   // A crash before meta.json left no session yet; redo the folder whole.
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  writeAtomically(
-    join(dir, 'checkpoint.json'),
-    JSON.stringify({ ...document.checkpoint, cwd: document.cwd })
+  // fsync both files before the source blob is deleted, or a crash can lose the moved history.
+  const checkpointPath = join(dir, 'checkpoint.json')
+  writeFileDurableSync(
+    durableWriteTempPath(checkpointPath),
+    checkpointPath,
+    JSON.stringify({ ...document.checkpoint, cwd: document.cwd }),
+    0o600
   )
   const meta: SessionMeta = {
     cwd: document.cwd,
@@ -135,13 +143,8 @@ function writeSessionFolder(
     exitCode: null
   }
   // Why last: meta.json is what makes the folder a session.
-  writeAtomically(metaPath, JSON.stringify(meta))
+  writeFileDurableSync(durableWriteTempPath(metaPath), metaPath, JSON.stringify(meta), 0o600)
   syncDirectoryDurablySync(dir)
-}
-
-function writeAtomically(path: string, text: string): void {
-  writeFileSync(`${path}.tmp`, text, { mode: 0o600 })
-  renameSync(`${path}.tmp`, path)
 }
 
 function readDocument(path: string): OrcadMigrationTerminalHistoryDocument {
