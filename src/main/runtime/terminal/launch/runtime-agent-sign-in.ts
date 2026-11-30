@@ -7,6 +7,7 @@ import { freshProgramSpawnOwner } from '../../../daemon/providers/lifecycle/daem
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 
 /** Sign-in panes: one host-owned login per agent and account, run as that agent's chat runs. */
 export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHostNotices {
@@ -45,7 +46,14 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
           wslUserAct: true,
           ...(input.targetGroupId ? { targetGroupId: input.targetGroupId } : {})
         })
-        return { ptyId: created.ptyId ?? input.ptyId, tabId: created.tabId ?? input.tabId }
+        const incarnationId = created.incarnationId ?? null
+        if (created.completedProgram) {
+          // Its exit came before its pane registered; replay it now that the pane is known.
+          void this.onPtyExit(input.ptyId, created.completedProgram.exitCode, incarnationId ?? undefined, {
+            providerExitObserved: true
+          })
+        }
+        return { tabId: created.tabId ?? input.tabId, incarnationId }
       },
       revealPane: async (pane, focused) => {
         await this.notifier?.revealTerminalSession?.(pane.worktreeId, {
@@ -69,6 +77,7 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
           }
         }
       },
+      refreshAccountStatus: (agent, accountHome) => this.refreshSignedInAccountStatus(agent, accountHome),
       readModel: async (ptyId, scrollbackRows) => {
         const screen = await this.serializeHeadlessTerminalBuffer(ptyId, {
           scrollbackRows,
@@ -78,6 +87,23 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
       }
     })
     return this.agentSignInPanes
+  }
+
+  /** Claude and Codex read their selected account's usage, which reports its sign-in state; one
+   *  read follows a login that landed in that account. Other agents expose no status read. */
+  private refreshSignedInAccountStatus(agent: string, accountHome: string | null): void {
+    if ((agent !== 'claude' && agent !== 'codex') || !accountHome) {
+      return
+    }
+    const rateLimits = this.accounts.usageRateLimits()
+    const reading = rateLimits?.usageReadingAccount(agent)
+    if (
+      reading &&
+      normalizeRuntimePathForComparison(reading.home) ===
+        normalizeRuntimePathForComparison(accountHome)
+    ) {
+      rateLimits?.requestUsageReading(agent)
+    }
   }
 
   private signInPaneOpen(pane: {

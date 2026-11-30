@@ -100,6 +100,7 @@ export function terminalLaunchPublicFacts(
     ...(result.agentSessionEnsure
       ? { agentSessionDisposition: result.agentSessionEnsure.disposition }
       : {}),
-    ...(adoptedStablePane ? { isReattach: true as const } : {})
+    ...(adoptedStablePane ? { isReattach: true as const } : {}),
+    ...(result.programCompleted ? { completedProgram: { exitCode: result.exitCode ?? -1 } } : {})
   }
 }

@@ -53,7 +53,8 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
 }
 
 export function assertSpawnReplyWasLive(result: PtySpawnResult): void {
-  if (!result.exitedBeforeSpawnReply) {
+  // A program pane that already ended is a finished create, not a failed one.
+  if (!result.exitedBeforeSpawnReply || result.programCompleted) {
     return
   }
   // Lower layers may canonicalize IDs; controller-local pending identity cannot prove this exit.
@@ -70,6 +71,9 @@ export function assertSpawnRegistrationAllowed(
   runtime: Pick<OrcaRuntimeService, 'assertPtyRegistrationAllowed'> | undefined,
   result: PtySpawnResult
 ): void {
+  if (result.programCompleted) {
+    return
+  }
   try {
     runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
   } catch (error) {

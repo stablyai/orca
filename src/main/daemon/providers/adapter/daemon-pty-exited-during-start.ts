@@ -36,6 +36,7 @@ export function replayProgramExitedDuringStart(
   return {
     id: sessionId,
     exitedBeforeSpawnReply: true,
+    exitCode: code,
     ...(cause ? { exitCause: cause } : {}),
     ...incarnation
   }

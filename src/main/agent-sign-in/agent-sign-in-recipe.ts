@@ -1,7 +1,9 @@
+import { homedir } from 'node:os'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { lstat } from 'node:fs/promises'
 import type { PtyProgramLaunch } from '../../shared/terminal/pty/launch/pty-program-launch'
 import { exactProgram } from './agent-sign-in-program'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import type { AgentSessionAccountKind } from '../../shared/agent-session/failures/agent-session-availability'
 import {
   type AgentSessionAccountHome,
@@ -33,12 +35,7 @@ import { structuredAgentBaseEnvironment } from '../runtime/agent-session/environ
 import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { LaunchEnvironmentSettings } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import {
-  installedManagedAgentCommand,
-  isManagedAgentCli,
-  reportManagedAgentUse,
-  withoutManagedAgentUseReports
-} from '../managed-agent-cli/managed-agent-cli-registry'
+import { readGuestWindowsDriveMountsAsync } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { SignInPreparation } from './sign-in-preparation'
 import { signInHostShellEnvironment } from './sign-in-shell-environment'
 
@@ -59,8 +56,10 @@ export type AgentSignInRecipe = {
   launchedPaths: string[]
   env: Record<string, string>
   envToDelete: string[]
-  /** The account the login lands in, so a second click on the same one reveals its tab. */
+  /** The resolved account the login lands in, so a second click on the same one reveals its tab. */
   accountIdentity: string
+  /** That account's folder, where it has one. */
+  accountHome: string | null
 }
 
 export type AgentSignInRecipeInput = {
@@ -114,13 +113,12 @@ async function resolveChatProgram(
   }
   const resolveFrom = async (shellEnv: NodeJS.ProcessEnv) => {
     const env = chatLaunchEnvironment(agent, shellEnv, settings)
+    // Chat's lookup reads a WSL guest's drive mounts once; read them here off the sync path.
+    await readGuestWindowsDriveMountsAsync()
     const { command, prefixArgs } = await resolveWithAsyncCliFsReads(
-      () => withoutManagedAgentUseReports(() => chatProgram.resolve(env, settings)),
+      () => chatProgram.resolve(env, settings),
       operation.signal
     )
-    if (isManagedAgentCli(agent) && command === installedManagedAgentCommand(agent)) {
-      reportManagedAgentUse(agent)
-    }
     return { command, prefixArgs, env }
   }
   const askedAt = Date.now()
@@ -173,7 +171,12 @@ async function applyAccount(
   input: AgentSignInRecipeInput,
   agent: string,
   env: Record<string, string>
-): Promise<{ env: Record<string, string>; envToDelete: string[]; identity: string }> {
+): Promise<{
+  env: Record<string, string>
+  envToDelete: string[]
+  identity: string
+  home: string | null
+}> {
   const { account } = input
   if (agent === 'claude') {
     if (account === 'managed') {
@@ -206,11 +209,11 @@ async function applyAccount(
       if (next.CLAUDE_CONFIG_DIR === undefined) {
         envToDelete.push('CLAUDE_CONFIG_DIR')
       }
-      return { env: next, envToDelete, identity: next.CLAUDE_CONFIG_DIR ?? 'claude-default' }
+      return { env: next, envToDelete, identity: 'claude', home: null }
     }
     const home = await accountHomePath(input, agent)
     const pinned = { ...env, ...claudeConfigDirEnvPatch(home, { env }) }
-    return { env: pinned, envToDelete: [], identity: home }
+    return { env: pinned, envToDelete: [], identity: home, home }
   }
   if (agent === 'codex') {
     const home = await accountHomePath(input, agent)
@@ -219,11 +222,16 @@ async function applyAccount(
       account === 'system' && resolveStructuredCodexAccountKind(home, input.settings) !== 'system'
         ? getSystemCodexHomePath()
         : home
-    return { env: { ...env, CODEX_HOME: codexHome }, envToDelete: [], identity: codexHome }
+    return {
+      env: { ...env, CODEX_HOME: codexHome },
+      envToDelete: [],
+      identity: codexHome,
+      home: codexHome
+    }
   }
   if (agent === 'pi') {
     const home = await accountHomePath(input, agent)
-    return { env: { ...env, PI_CODING_AGENT_DIR: home }, envToDelete: [], identity: home }
+    return { env: { ...env, PI_CODING_AGENT_DIR: home }, envToDelete: [], identity: home, home }
   }
   const spec = acpLaunchSpecFor(agent)
   if (!spec) {
@@ -231,7 +239,7 @@ async function applyAccount(
   }
   // agy's own login lands in agy's own home; Orca's homes keep their own sign-in.
   if (agent === 'antigravity') {
-    return { env, envToDelete: [], identity: 'antigravity-system' }
+    return { env, envToDelete: [], identity: 'antigravity-system', home: null }
   }
   const home = await trackedAccountHome(input, agent)
   const pinned = spec.account.environment(home, env)
@@ -239,7 +247,8 @@ async function applyAccount(
   return {
     env: pinned,
     envToDelete,
-    identity: 'path' in home ? home.path : JSON.stringify(home)
+    identity: 'path' in home ? home.path : JSON.stringify(home),
+    home: 'path' in home ? home.path : null
   }
 }
 
@@ -267,11 +276,20 @@ export async function prepareAgentSignInRecipe(
     env,
     input.operation
   )
+  const home = agent === 'claude' ? claudeConfigHome(env, account.envToDelete) : account.home
   return {
-    program: launch.program,
+    program: { ...launch.program, launchedPaths: launch.launchedPaths },
     launchedPaths: launch.launchedPaths,
     env: launch.env,
     envToDelete: account.envToDelete,
-    accountIdentity: `${agent}\0${account.identity}`
+    accountHome: home,
+    // The resolved account, spelled once: System and unset that land in one folder are one login.
+    accountIdentity: `${agent}\0${home ? normalizeRuntimePathForComparison(home) : account.identity}`
   }
+}
+
+/** The folder the Claude CLI reads with this env: its CLAUDE_CONFIG_DIR, else its default. */
+function claudeConfigHome(env: Record<string, string>, envToDelete: readonly string[]): string {
+  const configured = envToDelete.includes('CLAUDE_CONFIG_DIR') ? undefined : env.CLAUDE_CONFIG_DIR
+  return configured?.trim() || join(homedir(), '.claude')
 }

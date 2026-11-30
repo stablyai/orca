@@ -3,6 +3,9 @@ export type PtyProgramLaunch = {
   file: string
   /** A string is a prequoted Windows command line (cmd.exe /d /s /c "…"), passed to ConPTY as is. */
   args: string[] | string
+  /** Host-side only: the files this program runs (the program, a shim's script), for whoever tracks
+   *  their use by pid after spawn. Never sent to a daemon. */
+  launchedPaths?: string[]
 }
 
 const MAX_PROGRAM_FIELD_LENGTH = 32_768

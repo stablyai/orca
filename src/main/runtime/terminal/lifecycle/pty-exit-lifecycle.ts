@@ -37,7 +37,10 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
   protected notePtyEndedOnItsOwn(_pty: RuntimePtyWorktreeRecord): void {}
 
   /** Told each exit of these PTYs, registered or not, before their models are released. */
-  protected readonly programPaneExitObservers = new Map<string, (exitCode: number) => void>()
+  protected readonly programPaneExitObservers = new Map<
+    string,
+    (exitCode: number, incarnationId: string | null) => void
+  >()
 
   /** A program pane whose tab stays open after its process ends, showing what it printed. */
   protected keepsPaneAfterExit(_ptyId: string): boolean {
@@ -68,7 +71,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       return
     }
     pending?.exitedIncarnations.add(exitIncarnationId ?? candidateIncarnation ?? null)
-    this.programPaneExitObservers.get(ptyId)?.(exitCode)
+    this.programPaneExitObservers.get(ptyId)?.(exitCode, exitIncarnationId ?? null)
     // A stop's cleanup can report the exit again, after its stop request is spent.
     const priorExit = this.getPtyLivenessVerdict(ptyId)
     this.invalidatePtyControllerInventoryForLifecycle(ptyId, pty?.connectionId)

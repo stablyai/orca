@@ -10,7 +10,7 @@ import {
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
-import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { publishCompletedTerminal } from './terminal-subscribe-completed'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
@@ -90,14 +90,12 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         // A finished sign-in pane has no stream; its kept last screen answers before any live wait.
         const completed = await runtime.settledAgentSignInOutput(ptyId)
         if (completed) {
-          if (!registration.released) {
-            emit({
-              type: 'subscribed',
-              streamId: null,
-              lines: stripAnsiEscapeSequences(completed.data).split(/\r?\n/),
-              truncated: completed.truncated
-            })
-          }
+          publishCompletedTerminal({
+            completed,
+            registration,
+            emit,
+            sendBinary: useBinaryStream ? sendBinary : undefined
+          })
           return
         }
         registration.releaseOnPtyExit(ptyId)

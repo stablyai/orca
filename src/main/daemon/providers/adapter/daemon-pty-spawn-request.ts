@@ -132,7 +132,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         env: context.attachOnly ? undefined : opts.env,
         envToDelete: context.attachOnly ? undefined : opts.envToDelete,
         command: context.attachOnly || program ? undefined : opts.command,
-        ...(program ? { program } : {}),
+        ...(program ? { program: { file: program.file, args: program.args } } : {}),
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,

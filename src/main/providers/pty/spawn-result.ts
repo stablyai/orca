@@ -23,6 +23,10 @@ export type PtySpawnResult = TerminalLaunchResult & {
   exitedBeforeSpawnReply?: true
   /** Observed cause for this exact early-dead process. */
   exitCause?: TerminalExitCause
+  /** That early-dead process's exit code, where the provider saw it. */
+  exitCode?: number
+  /** A program pane that ended before its reply: the create succeeds with its finished pane. */
+  programCompleted?: true
   /** Host marker proof: false means inspected/unarmed; absent means legacy and retains the client guess. */
   shellReadyArmed?: boolean
   /** OS shell PID for subtree memory collection; null when the host cannot publish one during spawn. */

@@ -134,31 +134,11 @@ export function managedAgentCommand(agent: ManagedAgentCliId): string | null {
   if (!folder) {
     return null
   }
-  if (managedUseReportsHeld === 0) {
-    managedUseListener?.(agent)
-  }
+  managedUseListener?.(agent)
   return MANAGED_AGENT_CLIS[agent].executable(folder)
 }
 
 let managedUseListener: ((agent: ManagedAgentCliId) => void) | null = null
-let managedUseReportsHeld = 0
-
-/** Runs a lookup that may be replayed without counting each pass as use; report the settled one. */
-export function withoutManagedAgentUseReports<T>(lookup: () => T): T {
-  managedUseReportsHeld += 1
-  try {
-    return lookup()
-  } finally {
-    managedUseReportsHeld -= 1
-  }
-}
-
-/** A launch settled on Orca's copy of `agent`. */
-export function reportManagedAgentUse(agent: string): void {
-  if (isManagedAgentCli(agent)) {
-    managedUseListener?.(agent)
-  }
-}
 
 /** Told each time a launch resolves to Orca's copy, so updates follow real use instead of a timer. */
 export function onManagedAgentUse(listener: (agent: ManagedAgentCliId) => void): void {

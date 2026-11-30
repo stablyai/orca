@@ -157,9 +157,11 @@ export function activateLocalPtySession(args: {
 
   let exitedBeforeSpawnReply = false
   let exitCause: TerminalExitCause | undefined
+  let earlyExitCode = -1
   let staging: StartupCommandStaging | undefined
   const onExitDisposable = proc.onExit(({ exitCode, signal }) => {
     exitedBeforeSpawnReply = true
+    earlyExitCode = exitCode
     discardStagedStartupCommand(staging)
     // node-pty may pair exitCode 0 with a fatal signal; classify while signal and spawn provenance are available.
     let cause = resolveProcessExitCause({
@@ -249,7 +251,9 @@ export function activateLocalPtySession(args: {
     incarnationId,
     pid,
     startupCwdSource: 'request',
-    ...(exitedBeforeSpawnReply ? { exitedBeforeSpawnReply: true, exitCause } : {}),
+    ...(exitedBeforeSpawnReply
+      ? { exitedBeforeSpawnReply: true, exitCause, exitCode: earlyExitCode }
+      : {}),
     ...(spawnedWslDistro !== undefined ? { wslDistro: spawnedWslDistro } : {})
   }
 }

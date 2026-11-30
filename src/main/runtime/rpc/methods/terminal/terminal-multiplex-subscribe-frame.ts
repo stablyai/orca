@@ -6,6 +6,7 @@ import { initializeMultiplexStream } from './terminal-multiplex-stream-initializ
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { activateMultiplexStream } from './terminal-multiplex-live-stream'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { sendSnapshotFrames } from './terminal-snapshot-publication'
 
 export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnection): void {
   state.handleSubscribeFrame = async (payload) => {
@@ -19,6 +20,26 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
     const ptyId =
       typeof resolution === 'string' || resolution === null ? resolution : await resolution
     if (!ptyId) {
+      return
+    }
+    // A finished sign-in pane: its kept last screen is the stream's one snapshot, then `end`.
+    const completed = await state.runtime.settledAgentSignInOutput(ptyId)
+    if (completed) {
+      state.emit({
+        type: 'subscribed',
+        streamId: request.streamId,
+        terminal: request.terminal,
+        cols: completed.cols,
+        rows: completed.rows
+      })
+      sendSnapshotFrames((opcode, bytes) => state.sendFrame(request.streamId, opcode, bytes), {
+        kind: 'scrollback',
+        cols: completed.cols,
+        rows: completed.rows,
+        truncated: completed.truncated,
+        data: completed.data
+      })
+      state.emit({ type: 'end', streamId: request.streamId })
       return
     }
     const incarnationId = state.runtime.getPtyExecutionHostMetadata(ptyId).incarnationId

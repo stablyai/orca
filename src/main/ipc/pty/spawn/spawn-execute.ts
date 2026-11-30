@@ -191,6 +191,9 @@ export async function executePtySpawn(
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
         : await ctx.provider.spawn(ctx.spawnOptions)
+      if (ctx.spawnOptions.program && ctx.result.exitedBeforeSpawnReply) {
+        ctx.result.programCompleted = true
+      }
       facts.reportPtySpawnCommitted?.()
       ctx.stablePaneOwner = null
       ctx.rejectedRegistrationCandidate = ctx.result

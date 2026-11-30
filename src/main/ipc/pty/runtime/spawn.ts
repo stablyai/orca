@@ -57,7 +57,11 @@ export async function spawnPtyFromRuntimeController(
     releaseHiddenMark: () => releaseRuntimeSpawnPreSpawnHiddenMark(ctx),
     adoption: () => ({ completed: args.adoptedStablePane })
   })
-  const result = requireAcceptedSpawn(outcome)
+  // Its registration refused the dead PTY; the create still succeeds with the finished pane.
+  const result =
+    outcome.kind === 'registration-exited' && ctx.result.programCompleted
+      ? outcome.result
+      : requireAcceptedSpawn(outcome)
   let stablePaneOwner = result.stablePaneOwner
   if (outcome.owner && args.worktreeId) {
     const handle = stablePaneOwner?.handle ?? outcome.owner.handle ?? args.preAllocatedHandle
