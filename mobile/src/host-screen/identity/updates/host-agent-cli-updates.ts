@@ -9,6 +9,7 @@ import {
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   AGENT_CLI_UPDATES_AT_ONCE,
   agentCliUpdateRunAfter,
+  agentCliUpdateRunsAfterCheck,
   callAgentCliUpdateRun,
   sameAgentCliUpdates,
   type AgentCliUpdateHost,
@@ -132,7 +133,8 @@ function checkEntry(
   if (!force && Date.now() - entry.checkedAt < CHECK_REUSE_MS) {
     return Promise.resolve()
   }
-  entry.checkedAt = Date.now()
+  const sentClock = Date.now()
+  entry.checkedAt = sentClock
   const sentAt = entry.revision
   // Only runs already unanswered when this check is sent can be read from its reply.
   const lost = [...entry.unanswered]
@@ -144,19 +146,20 @@ function checkEntry(
     )
     .then((reply) => {
       // An update that landed after this check was sent is newer than the check's answer.
-      const updates = agentCliUpdatesCheck
-        .interpret(reply)
-        .filter((update) => (entry.updatedAt.get(update.agent) ?? 0) <= sentAt)
+      const answer = agentCliUpdatesCheck.interpret(reply)
+      const updates = answer.updates.filter(
+        (update) => (entry.updatedAt.get(update.agent) ?? 0) <= sentAt
+      )
       for (const [agent, row] of lost) {
         if (entry.unanswered.get(agent) === row) {
           entry.unanswered.delete(agent)
         }
       }
       write(hostId, entry, (host) => {
+        const runs = { ...agentCliUpdateRunsAfterCheck(host.runs, answer.current, sentClock) }
         // A run whose answer was lost is unknown, not failed: once the computer no longer offers that
         // update the row goes (its CLI may have updated, or no longer reads), never claiming success.
         // Only that run's own row goes; a retry's failure since then is the host's real answer.
-        const runs = { ...host.runs }
         for (const [agent, row] of lost) {
           if (runs[agent] === row && !updates.some((u) => u.agent === agent)) {
             delete runs[agent]

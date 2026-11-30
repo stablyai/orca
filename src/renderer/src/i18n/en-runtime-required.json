@@ -42,8 +42,6 @@
     "devinProduct": "Devin CLI",
     "gooseProduct": "Goose CLI",
     "grokProduct": "Grok Build",
-    "heading_one": "{{count}} CLI update available",
-    "heading_other": "{{count}} CLI updates available",
     "hermesProduct": "Hermes Agent",
     "kiloProduct": "Kilo CLI",
     "kimiProduct": "Kimi Code",
@@ -1200,20 +1198,12 @@
       "status": {
         "bar": {
           "NativeChatResumeStatusSegment": {
-            "ariaLabelCount_one": "{{count}} agent available to resume",
-            "ariaLabelCount_other": "{{count}} agents available to resume",
-            "chatsFailedAria_one": "{{count}} agent failed to resume. Click for details.",
-            "chatsFailedAria_other": "{{count}} agents failed to resume. Click for details.",
             "chatsFailedLabel_one": "{{count}} agent failed to resume",
             "chatsFailedLabel_other": "{{count}} agents failed to resume",
-            "checkAriaCount_one": "{{count}} agent to check after resuming. Click for details.",
-            "checkAriaCount_other": "{{count}} agents to check after resuming. Click for details.",
             "checkLabelCount_one": "{{count}} agent to check",
             "checkLabelCount_other": "{{count}} agents to check",
             "labelCount_one": "{{count}} agent to resume",
             "labelCount_other": "{{count}} agents to resume",
-            "resumedAriaCount_one": "{{count}} agent resumed. Click to see it.",
-            "resumedAriaCount_other": "{{count}} agents resumed. Click to see them.",
             "resumedLabelCount_one": "{{count}} agent resumed",
             "resumedLabelCount_other": "{{count}} agents resumed"
           },
@@ -1230,12 +1220,6 @@
             "failedCount_other": "{{count}} server updates failed",
             "updatedCount_one": "{{count}} server updated",
             "updatedCount_other": "{{count}} servers updated"
-          },
-          "ResourceUsageStatusSegment": {
-            "endOrphanTerminals_one": "End {{count}} orphan terminal",
-            "endOrphanTerminals_other": "End {{count}} orphan terminals",
-            "orphanCount_one": "{{count}} orphan",
-            "orphanCount_other": "{{count}} orphans"
           },
           "SkillUpdateStatusSegment": {
             "runningSkills_one": "Updating {{count}} skill…",
@@ -1493,6 +1477,8 @@
         "githubRepo": "{{count}} repositories",
         "githubRepo_one": "a repository",
         "githubRepo_other": "{{count}} repositories",
+        "linearProject_one": "a Linear project",
+        "linearProject_other": "{{count}} Linear projects",
         "linearTeam": "{{count}} Linear teams",
         "linearTeam_one": "a Linear team",
         "linearTeam_other": "{{count}} Linear teams",
@@ -1833,7 +1819,18 @@
     },
     "items": {
       "activity": {
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "onPr": "on PR #{{number}}",
+        "setWait": "set wait {{name}}",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}"
+      },
+      "link": {
+        "automation": "Automation",
+        "watchingPr": "Watching PR #{{number}}"
       },
       "pill": {
         "moveCount_one": "Move {{count}} item to",
@@ -2614,7 +2611,6 @@
         "updatedAutomation": "Updated automation",
         "waitOver": "Wait over",
         "waiting": "Waiting",
-        "waitsFor": "Waits for",
         "webhook": "Webhook",
         "webhookCall": "Webhook call",
         "what": {
@@ -2968,6 +2964,8 @@
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
         "orcaStopQuit": "Orca on {{machine}} was closed while this response was in progress.",
+        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopUnnamedServer": "the remote server",
         "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
@@ -3595,10 +3593,16 @@
     }
   },
   "resourceManager": {
+    "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
+    "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "pty": {
+      "localOwnedCountShort_one": "{{count}} Orca PTY",
+      "localOwnedCountShort_other": "{{count}} Orca PTYs",
       "localOwnedCount_one": "{{count}} Orca PTY on this computer",
       "localOwnedCount_other": "{{count}} Orca PTYs on this computer"
-    }
+    },
+    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
+    "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },
   "runtime": {
     "remoteServerPairingErrors": {
@@ -4025,6 +4029,22 @@
       "sessions_other": "{{count}} sessions",
       "turns_one": "{{count}} turn",
       "turns_other": "{{count}} turns"
+    }
+  },
+  "statusBar": {
+    "attention": {
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "needAttention_one": "{{count}} needs attention",
+      "needAttention_other": "{{count}} need attention",
+      "resumed_one": "{{count}} resumed",
+      "resumed_other": "{{count}} resumed",
+      "toCheck_one": "{{count}} to check",
+      "toCheck_other": "{{count}} to check",
+      "updatesCount_one": "{{count}} update",
+      "updatesCount_other": "{{count}} updates",
+      "updatesNeedAttention_one": "{{count}} update needs attention",
+      "updatesNeedAttention_other": "{{count}} updates need attention"
     }
   },
   "tabHoverCard": {

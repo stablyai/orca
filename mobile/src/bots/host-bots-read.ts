@@ -150,7 +150,9 @@ const botHomeChatOpen = bindDeferredRpcOperation(
 export async function ensureBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions
+  options?: SendRequestOptions,
+  /** The computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
 ): Promise<string | null> {
   try {
     botHomeChatOpen.interpret(await botHomeChatOpen.request(client, { botId }, options))
@@ -158,7 +160,7 @@ export async function ensureBotHomeChat(
   } catch (error) {
     // Opening the workspace without the chat beats not opening it.
     const refusal = readAgentSessionErrorRefusal(error)
-    return refusal ? mobileAgentSessionRefusalText(refusal, translate) : null
+    return refusal ? mobileAgentSessionRefusalText(refusal, translate, hostUpdate) : null
   }
 }
 

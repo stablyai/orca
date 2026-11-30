@@ -527,6 +527,8 @@
       "canContinue": "Die Unterhaltung kann fortgesetzt werden.",
       "crash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
       "quit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
+      "reboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+      "rebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
       "remote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
       "unnamedServer": "dem entfernten Server",
       "update": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet."
@@ -560,9 +562,6 @@
     "queuedMessages": {
       "deleteAll": "Alle löschen",
       "editMessage": "Nachricht bearbeiten",
-      "showLess": "Weniger anzeigen",
-      "moreCount_one": "{{count}} weitere",
-      "moreCount_other": "{{count}} weitere",
       "deleteMessage": "Nachricht löschen",
       "queuedCount_one": "{{count}} Nachricht in der Warteschlange",
       "queuedCount_other": "{{count}} Nachrichten in der Warteschlange",
@@ -570,7 +569,9 @@
       "pausedState": "Pausiert",
       "queuedState": "In der Warteschlange",
       "resume": "Fortsetzen",
-      "resumeSending": "Senden der Nachrichten in der Warteschlange fortsetzen"
+      "resumeSending": "Senden der Nachrichten in der Warteschlange fortsetzen",
+      "foldedNextFrom": "{{summary}}, als Nächstes von {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, als Nächstes: {{message}}"
     },
     "offlineQueue": {
       "failed": "Nicht gesendet – zum erneuten Versuch auf Senden tippen",
@@ -2003,6 +2004,7 @@
       "hostOfflineDetail": "Prüfen, ob der Computer wach ist, Orca läuft und du angemeldet bist",
       "labelWithHint": "{{label}} – {{hint}}",
       "pairingInvalid": "Kopplung ungültig – erneut mit dem Computer koppeln",
+      "relayAccessRefreshDetail": "Verbinde dich einmal im selben Netzwerk wie {{host}}, um den Relay-Zugriff zu erneuern. Wenn Relay weiterhin ablehnt, kopple erneut",
       "rePairDetail": "Erneut mit dem Computer koppeln",
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "relayAccessRefused": "Relay hat den Zugriff für {{host}} verweigert",
@@ -2603,7 +2605,8 @@
       "chat": "Chat",
       "terminals_one": "{{count}} Terminal",
       "terminals_other": "{{count}} Terminals",
-      "upToDate": "Aktuell"
+      "upToDate": "Aktuell",
+      "updateComputerFirst": "Zuerst {{computer}} aktualisieren"
     },
     "updateNotice": {
       "toast": "Erfordert eine neuere Orca-Version auf {{host}}",
@@ -3296,7 +3299,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Warnung zur Erstellung des Arbeitsbereichs ausblenden",
-      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig."
+      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig.",
+      "dismissSetupUpdateNotice": "Update-Hinweis schließen"
     },
     "diffLineRow": {
       "addNoteLabel": "Notiz zu Zeile {{line}} hinzufügen",
@@ -3591,11 +3595,9 @@
       "images_other": "{{count}} Bilder",
       "moreActions": "Weitere Aktionen",
       "you": "Du",
-      "send": "Senden",
       "sendAgainHint": "Diese Nachricht erneut senden",
-      "sendHint": "Diese Nachricht senden",
-      "steer": "Steuern",
-      "steerHint": "Ohne Unterbrechung des Modells übermitteln"
+      "steerHint": "Ohne Unterbrechung des Modells übermitteln",
+      "sendNow": "Jetzt senden"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Befehle können nicht in einer Nachricht in der Warteschlange gespeichert werden.",
@@ -5483,6 +5485,7 @@
       "repositoryServer": "dem Server, auf dem dieses Repository läuft"
     },
     "trackerAccount": {
+      "destinationChanged": "Der Computer, der dieses Konto speichert, hat sich geändert. Öffne die Einrichtung erneut, um das neue Ziel zu bestätigen.",
       "destinationUnconfirmed": "Es konnte nicht bestätigt werden, welcher Computer dieses Konto speichert. Verbinde dich neu und versuche es dann erneut."
     }
   },
@@ -5560,7 +5563,6 @@
       "automaticName": "Automatischer Name",
       "existing": "Bestehender Branch",
       "existingHint": "Neue Commits werden diesem Branch hinzugefügt.",
-      "hostUpdateRequired": "Orca auf dem Host des Arbeitsbereichs aktualisieren, um einen Branch wiederzuverwenden oder explizit einen separaten Branch zu erstellen.",
       "newHint": "Einen neuen lokalen Branch erstellen",
       "newName": "Name des neuen Branches",
       "title": "Branch für diesen Worktree"
@@ -6556,6 +6558,14 @@
         "madeNeedsYou": "· Eintrag mit Status „Braucht dich“ hinzugefügt",
         "made": "· Eintrag hinzugefügt",
         "linked": "· Verknüpft: {{links}}",
+        "openChat": "Chat öffnen",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "onPr": "auf PR #{{number}}",
         "workerStarted": "Worker gestartet:",
         "workerFailed": "Worker gestoppt:",
         "workerFinished": "Worker beendet:",
@@ -6600,7 +6610,7 @@
         "fileOutside": "{{path}} liegt nicht im Ordner dieses Bots",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für diesen Eintrag",
-        "automationEnded": "Beendet"
+        "watchingPr": "Beobachtet PR #{{number}}"
       },
       "open": {
         "failed": "Dieser Eintrag konnte nicht geöffnet werden.",

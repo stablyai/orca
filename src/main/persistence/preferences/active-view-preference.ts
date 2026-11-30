@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
 import { isTopLevelView } from '../../../shared/ui-chrome/top-level-view'
 
@@ -113,9 +114,12 @@ export class ActiveViewPreference {
       if (generation !== this.writeGeneration) {
         return
       }
-      await rename(tmpFile, this.file)
-      renamed = true
-      if (generation === this.writeGeneration) {
+      renamed = await renameFileWithWindowsRetryAsync(
+        tmpFile,
+        this.file,
+        () => generation === this.writeGeneration
+      )
+      if (renamed && generation === this.writeGeneration) {
         this.persistedActiveView = activeView
       }
     } finally {

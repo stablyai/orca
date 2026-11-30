@@ -30,6 +30,7 @@ import {
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageDisplayToggle, UsageValue } from './usage-meter'
+import { AntigravityUsageNoticeRow } from './AntigravityUsageNoticeRow'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -258,6 +259,7 @@ export function UsageRosterPanel({
   onManageAccounts,
   onUsageDetails,
   actionsAvailable = true,
+  showAntigravityNotice = false,
   renderRow
 }: {
   providers: ProviderRateLimits[]
@@ -272,6 +274,8 @@ export function UsageRosterPanel({
   onManageAccounts: () => void
   actionsAvailable?: boolean
   onUsageDetails: () => void
+  // Why separate from providers: Antigravity has no reading, so it must stay out of sorting and chips.
+  showAntigravityNotice?: boolean
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
   renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
 }): React.JSX.Element {
@@ -383,6 +387,7 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         )
       })}
+      {showAntigravityNotice ? <AntigravityUsageNoticeRow mode={statusBarUsageMode} /> : null}
       <div className="border-t border-border/70" />
       <DropdownMenuItem
         disabled={!actionsAvailable}

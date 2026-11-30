@@ -28,7 +28,6 @@ import {
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
   WorktreeRunApprovedSetup,
-  WorktreeShow,
   WorktreeSortOrder,
   WorktreeTeardownMissingTerminalsParams,
   WorktreeResolveCallerParent
@@ -38,6 +37,7 @@ import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-me
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
+import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKSPACE_CLEANUP_SCAN_METHOD } from './workspace-cleanup-scan-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
@@ -87,16 +87,7 @@ export const WORKTREE_METHODS = [
         await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
       )
   }),
-  defineMethod({
-    name: 'worktree.show',
-    permission: 'workspace',
-    params: WorktreeShow,
-    handler: async (params, { runtime }) => ({
-      worktree: await runtime.showManagedWorktree(params.worktree, undefined, {
-        matchFolders: params.matchFolderWorkspaces === true
-      })
-    })
-  }),
+  WORKTREE_SHOW_METHOD,
   WORKTREE_SLEEP_METHOD,
   WORKSPACE_CLEANUP_SCAN_METHOD,
   defineMethod({
