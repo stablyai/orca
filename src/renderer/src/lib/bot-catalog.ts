@@ -333,7 +333,7 @@ export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Pr
       console.error('Failed to open the bot chat:', error)
       return null
     })
-    if (intent.moved()) {
+    if (!chatSessionId || intent.moved()) {
       return false
     }
     // The home must be in the catalog before it can open.
@@ -348,7 +348,7 @@ export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Pr
       const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
       // An open Home switches here; one not in this window yet opens when the host's activation arrives.
       if (!activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })) {
-        activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
+        await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
       }
       if (options?.draft) {
         appendNativeChatDraftCache(

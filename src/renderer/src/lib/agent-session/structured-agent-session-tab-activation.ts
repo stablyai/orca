@@ -59,9 +59,9 @@ export function activateStructuredAgentSessionTabOnOwner(
   sessionId: string,
   target?: RuntimeClientTarget,
   options?: { callerOnly?: boolean }
-): void {
+): Promise<void> {
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), worktreeId)
-  void callRuntimeRpc(
+  return callRuntimeRpc(
     target ?? runtimeTargetForOwnerEnvironment(environmentId),
     'session.tabs.activate',
     {
@@ -70,7 +70,7 @@ export function activateStructuredAgentSessionTabOnOwner(
       // Why both: navigation scopes new hosts to this client; notifyClients:false protects old hosts.
       ...(options?.callerOnly ? { notifyClients: false, navigation: 'caller' as const } : {})
     }
-  )
+  ).then(() => undefined)
 }
 
 export function activateStructuredAgentSessionById(args: {
