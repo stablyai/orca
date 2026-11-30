@@ -104,7 +104,7 @@ function botSentence({ added, ...act }: { added: boolean } & BotAct, t: Translat
             })
           : t('bots.items.chat.unlinked', 'Removed {{link}} from {{items}}', {
               items: ITEMS,
-              link: act.link.name ?? 'a link'
+              link: act.link.name ?? t('bots.items.chat.aLink', 'a link')
             }),
         undefined,
         act.link
@@ -154,7 +154,7 @@ function chatSentence(act: BotAct, chat: string, t: Translate): string {
           )
         : t('bots.items.chat.byChat.unlinked', '{{chat}} removed {{link}} from {{items}}', {
             ...v,
-            link: act.link.name ?? 'a link'
+            link: act.link.name ?? t('bots.items.chat.aLink', 'a link')
           })
   }
 }

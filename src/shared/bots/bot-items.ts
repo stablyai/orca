@@ -51,7 +51,8 @@ export const BOT_ITEM_WRITE_METHOD_NAMES = [
   'bots.items.comment',
   'bots.items.done',
   'bots.items.cancel',
-  'bots.items.link'
+  'bots.items.link',
+  'bots.items.unlink'
 ] as const
 
 /** Longer text is refused, so details go in a file the item links. */

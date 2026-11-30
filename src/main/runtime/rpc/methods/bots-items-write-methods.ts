@@ -12,7 +12,9 @@ import {
 import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
-  linksOutsideLinkedChains
+  heldLinksNamed,
+  linksOutsideLinkedChains,
+  releaseDispatchesFromItem
 } from '../../../bots/bot-item-dispatch-facts'
 import { defineMethod } from '../core'
 import { addItem } from './bots-items-add'
@@ -210,7 +212,12 @@ const UNLINK = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const outcome = await store.unlink(item.uid, params.refs.map(parseItemLink), writer.actor)
+    const db = context.runtime.getOrchestrationDb()
+    const named = heldLinksNamed(db, await store.links(item.uid), params.refs.map(parseItemLink))
+    const outcome = await store.unlink(item.uid, named, writer.actor)
+    if (!outcome.unchanged) {
+      releaseDispatchesFromItem(db, item.uid, named)
+    }
     return writeResult(context, outcome, writer)
   }
 })

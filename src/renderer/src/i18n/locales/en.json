@@ -30956,7 +30956,8 @@
         "anotherChat": "Another chat",
         "anotherAgent": "Another agent",
         "unlinkedMany": "Removed {{count}} links from {{items}}",
-        "unlinked": "Removed {{link}} from {{items}}"
+        "unlinked": "Removed {{link}} from {{items}}",
+        "aLink": "a link"
       },
       "chatFallback": "Chat",
       "comment": {

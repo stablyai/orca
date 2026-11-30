@@ -199,6 +199,7 @@ export class BotItemsWrites extends BotItemsEdits {
       ) {
         return null
       }
+      // Unlink clears the Dispatch's item in another database: this holds a link already in flight.
       const lastLinkEvent = this.db
         .prepare(
           `SELECT kind FROM item_events
