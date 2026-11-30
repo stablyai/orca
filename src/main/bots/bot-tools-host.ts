@@ -42,7 +42,7 @@ import { redactBotToolProblems } from './bot-tool-redaction'
 import { cliWithLaunchTools, withRelayProblems } from './bot-launch-tools'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import type { BotAgent } from '../../shared/bot-types'
-import { botToolCredentialsReader } from './bot-tool-credentials'
+import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { lostBotToolLoginProblems, lostBotToolLogins } from './tool-oauth/bot-tool-lost-login'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
@@ -226,7 +226,7 @@ export async function botToolProblems(
   // A tool Orca signs in to has its state from Orca's own store; checking it would start it. One
   // whose saved login is lost is known without a check, which would only meet the relay's refusal.
   signal?.throwIfAborted()
-  const reader = botToolCredentialsReader(cli.folder)
+  const reader = await readBotToolCredentialsReader(cli.folder, scoped)
   const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped))
   const taken = { ...codexTakenToolProblems(scoped, ownerStdioNames), ...lost }
   const servers = scoped.filter(

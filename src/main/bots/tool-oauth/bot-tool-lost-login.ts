@@ -6,9 +6,9 @@ import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
   botToolCredentialsTransaction,
-  commitBotToolOAuth,
   type BotToolCredentialsReader
 } from '../bot-tool-credentials'
+import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
 
@@ -108,12 +108,15 @@ export async function adoptLostBotToolSignIn(
   lost: BotToolLostLogin,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const need = await discoverBotToolAuth(url, discoveryOptions(signal))
+  const need = await discoverBotToolAuth(url, {
+    ...discoveryOptions(signal),
+    clientRefusalIsUnsupported: true
+  })
   if (need.kind !== 'oauth') {
     throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
   }
   const adopted = await botToolCredentialsTransaction(folder, () =>
-    commitBotToolOAuth(
+    commitBotToolOAuthAsync(
       folder,
       credentialId,
       (current) => (current ? undefined : { url, grant: 0, record: { resource: url } }),

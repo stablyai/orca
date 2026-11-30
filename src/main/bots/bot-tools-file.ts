@@ -28,6 +28,7 @@ import {
   type BotToolCredential,
   type BotToolCredentialsReader
 } from './bot-tool-credentials'
+import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { lostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
 
 /** A credential saved with a tools change: saved or sourced headers, or a new Orca sign-in. */
@@ -281,7 +282,7 @@ export async function listedBotOwnTools(
   servers: readonly BotToolServer[],
   folder: string
 ): Promise<BotOwnTool[]> {
-  const reader = botToolCredentialsReader(folder)
+  const reader = await readBotToolCredentialsReader(folder, servers)
   const lost = await lostBotToolLogins(reader, servers)
   return servers.map((server) => ownTool(server, reader, false, lost))
 }

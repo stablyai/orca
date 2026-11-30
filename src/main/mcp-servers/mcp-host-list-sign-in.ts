@@ -3,7 +3,7 @@
 import { resolve } from 'node:path'
 import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
 import { botToolSignInUnreadable } from '../../shared/bot-tool-sign-in'
-import { botToolCredentialsReader } from '../bots/bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../bots/bot-tool-credentials-async'
 import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
 import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
 import { adoptLostBotToolSignIn } from '../bots/tool-oauth/bot-tool-lost-login'
@@ -33,7 +33,7 @@ export async function mcpServerSignInKey(
     return null
   }
   const key = { folder, credentialId }
-  const stored = botToolCredentialsReader(folder)
+  const stored = await readBotToolCredentialsReader(folder)
   if (stored.oauth(credentialId)) {
     return key
   }

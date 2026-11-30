@@ -7,7 +7,8 @@ import {
   type BotToolSignInFailure,
   type BotToolSignInProgress
 } from '../../../shared/bot-tool-sign-in'
-import { botToolCredentialsReader, newBotToolCredentialId } from '../bot-tool-credentials'
+import { newBotToolCredentialId } from '../bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../bot-tool-credentials-async'
 import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../bot-tools-file'
 import { addBotTool, type BotToolsHome } from '../bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
@@ -84,7 +85,7 @@ export async function ownedSignInKey(
     return null
   }
   const key = { folder, credentialId: server.credential }
-  const reader = botToolCredentialsReader(folder)
+  const reader = await readBotToolCredentialsReader(folder)
   if (reader.oauth(server.credential)) {
     return key
   }
