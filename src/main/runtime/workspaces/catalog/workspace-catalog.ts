@@ -9,12 +9,13 @@ import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-h
 import { getWorktreeScanMutationRevision } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import {
-  resolveRepoWorktreeRows,
+  joinRepoWorktreeRows,
   scanRepoWorktreeRows,
   worktreeRowMemoRepoKey,
   type RepoWorktreeRow,
   type RepoWorktreeRowDeps
 } from './repo-worktree-row-resolution'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isWorktreeCatalogHostAvailable } from '../../../workspaces/catalog/worker/worktree-catalog-host-client'
 import { resolveFleetWorktreeRowsHosted } from './hosted-resolved-worktree-projection'
 import { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
@@ -145,27 +146,23 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(this.requireStore(), repos)
     const platformByRepoId = platformsByRepoId(repos, projectRuntimeByRepoId)
     const deps = this.repoWorktreeRowDeps()
+    const scanRepo = (repo: Repo, repoOwnerCount: number) =>
+      scanRepoWorktreeRows(deps, repo, projectRuntimeByRepoId, repoOwnerCount)
     const perRepoWorktrees =
       isWorktreeCatalogHostAvailable() && repos.length > 0
         ? await resolveFleetWorktreeRowsHosted(
             deps,
             repos,
             metaById,
-            (repo, repoOwnerCount) =>
-              scanRepoWorktreeRows(deps, repo, projectRuntimeByRepoId, repoOwnerCount),
+            scanRepo,
             (repoId) => repoOwners.rowsFor(repoId).length
           )
         : await Promise.all(
-            repos.map(
-              async (repo) =>
-                await resolveRepoWorktreeRows(
-                  deps,
-                  repo,
-                  metaById,
-                  projectRuntimeByRepoId,
-                  repoOwners.rowsFor(repo.id).length
-                )
-            )
+            repos.map(async (repo) => {
+              const count = repoOwners.rowsFor(repo.id).length
+              const scan = isFolderRepo(repo) ? null : await scanRepo(repo, count)
+              return joinRepoWorktreeRows(deps, repo, scan, metaById, count)
+            })
           )
     // Repos registered while scans awaited keep their rows.
     this.worktreeRowMemo.retainRepos(

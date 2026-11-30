@@ -123,57 +123,72 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<U
   return 'upgraded'
 }
 
-async function pollOnce(watch: UpgradeWatch): Promise<void> {
-  // Closed macOS windows leave the app running; idle rather than probing Git during recreation.
-  const candidates = watch.mainWindow.isDestroyed()
-    ? []
-    : watch.store.getRepos().filter(isUpgradeCandidate)
-  watch.hasCandidates = candidates.length > 0
-  const liveKeys = new Set<string>()
-  for (const repo of candidates) {
-    if (watch.disposed) {
-      return
-    }
-    const key = normalizeRuntimePathForComparison(repo.path)
-    liveKeys.add(key)
-    const signature = await readGitMarkerSignature(repo.path)
-    if (watch.disposed) {
-      return
-    }
-    if (signature === null || rejectedMarkers.get(key) === signature) {
-      continue
-    }
-    const untrusted = untrustedMarkers.get(key)
-    const backingOff = untrusted?.signature === signature
-    if (backingOff && performance.now() < untrusted.retryAtMs) {
-      continue
-    }
-    const result = await upgradeFolderRepo(watch, repo.id)
-    if (watch.disposed) {
-      return
-    }
-    if (result === 'rejected') {
-      rejectedMarkers.set(key, signature)
-    }
-    if (result === 'untrusted') {
-      const retryDelayMs = backingOff
-        ? Math.min(untrusted.retryDelayMs * 2, UNTRUSTED_RETRY_MAX_MS)
-        : UNTRUSTED_RETRY_MIN_MS
-      untrustedMarkers.set(key, {
-        signature,
-        retryAtMs: performance.now() + retryDelayMs,
-        retryDelayMs
-      })
-    } else {
-      untrustedMarkers.delete(key)
-    }
+async function runTick(watch: UpgradeWatch): Promise<void> {
+  watch.timer = null
+  if (watch.disposed || watch.hostedBridge) {
+    return
   }
-  for (const markers of [rejectedMarkers, untrustedMarkers]) {
-    for (const key of markers.keys()) {
-      if (!liveKeys.has(key)) {
-        markers.delete(key)
+  if (!watch.visibility.isWindowVisible()) {
+    watch.parkedWhileHidden = true
+    return
+  }
+  try {
+    // Closed macOS windows leave the app running; idle rather than probing Git during recreation.
+    const candidates = watch.mainWindow.isDestroyed()
+      ? []
+      : watch.store.getRepos().filter(isUpgradeCandidate)
+    watch.hasCandidates = candidates.length > 0
+    const liveKeys = new Set<string>()
+    for (const repo of candidates) {
+      if (watch.disposed) {
+        return
+      }
+      const key = normalizeRuntimePathForComparison(repo.path)
+      liveKeys.add(key)
+      const signature = await readGitMarkerSignature(repo.path)
+      if (watch.disposed) {
+        return
+      }
+      if (signature === null || rejectedMarkers.get(key) === signature) {
+        continue
+      }
+      const untrusted = untrustedMarkers.get(key)
+      const backingOff = untrusted?.signature === signature
+      if (backingOff && performance.now() < untrusted.retryAtMs) {
+        continue
+      }
+      const result = await upgradeFolderRepo(watch, repo.id)
+      if (watch.disposed) {
+        return
+      }
+      if (result === 'rejected') {
+        rejectedMarkers.set(key, signature)
+      }
+      if (result === 'untrusted') {
+        const retryDelayMs = backingOff
+          ? Math.min(untrusted.retryDelayMs * 2, UNTRUSTED_RETRY_MAX_MS)
+          : UNTRUSTED_RETRY_MIN_MS
+        untrustedMarkers.set(key, {
+          signature,
+          retryAtMs: performance.now() + retryDelayMs,
+          retryDelayMs
+        })
+      } else {
+        untrustedMarkers.delete(key)
       }
     }
+    for (const markers of [rejectedMarkers, untrustedMarkers]) {
+      for (const key of markers.keys()) {
+        if (!liveKeys.has(key)) {
+          markers.delete(key)
+        }
+      }
+    }
+  } catch {
+    // Transient fs error: retry on the next tick.
+  }
+  if (!watch.disposed) {
+    scheduleTick(watch)
   }
 }
 
@@ -201,25 +216,6 @@ function wakeWatch(watch: UpgradeWatch): void {
   clearTimeout(watch.timer)
   watch.timer = null
   scheduleTick(watch)
-}
-
-async function runTick(watch: UpgradeWatch): Promise<void> {
-  watch.timer = null
-  if (watch.disposed || watch.hostedBridge) {
-    return
-  }
-  if (!watch.visibility.isWindowVisible()) {
-    watch.parkedWhileHidden = true
-    return
-  }
-  try {
-    await pollOnce(watch)
-  } catch {
-    // Transient fs error: retry on the next tick.
-  }
-  if (!watch.disposed) {
-    scheduleTick(watch)
-  }
 }
 
 /** Poll one .git stat per local folder project, park when hidden, and replace window ownership on reattachment. */
