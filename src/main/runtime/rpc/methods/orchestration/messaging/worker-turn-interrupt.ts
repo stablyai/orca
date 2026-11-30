@@ -312,9 +312,11 @@ function prepareTerminalInterrupt(
           const current = status()
           if (
             !current ||
+            current.agentType !== turn.agentType ||
             current.turnStartedAt !== turn.turnStartedAt ||
-            current.stateStartedAt !== turn.stateStartedAt ||
-            current.state !== turn.state
+            (current.state !== 'working' && current.state !== 'blocked' && current.state !== 'waiting') ||
+            (turn.turnStartedAt === undefined &&
+              (current.stateStartedAt !== turn.stateStartedAt || current.state !== turn.state))
           ) {
             throw refuseWorkerInterrupt('The terminal worker’s turn changed before the interrupt.')
           }
