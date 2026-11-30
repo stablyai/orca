@@ -261,12 +261,15 @@ export class ProviderRelayHost {
     await this.requireRelay(relayId).detach(clientId, readProviderRelayDetachPolicy(policy))
   }
 
-  list(): ProviderRelayListResult {
-    const kept = this.toolRelayFront?.kept
+  /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows. */
+  list(named?: readonly string[]): ProviderRelayListResult {
+    const relays = named
+      ? named.flatMap((relayId) => this.relays.get(relayId) ?? [])
+      : [...this.relays.values()]
     return {
-      relays: [...this.relays.values()].map((relay) =>
+      relays: relays.map((relay) =>
         // Its tools answer only through this start's front, which an older app can't serve.
-        kept?.holds(relay.relayId)
+        this.toolRelayFront?.kept.holds(relay.relayId)
           ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
           : relay.info()
       )
