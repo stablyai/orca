@@ -69,21 +69,27 @@ export function beginMutationReceipt(
     if (requireExisting) {
       throw retryNotReplayable(params.requestId, 'receipt_absent')
     }
+    if (carried.length > 0) {
+      const keys = new Set([JSON.stringify([params.callerFingerprint, params.requestId])])
+      for (const { callerFingerprint, requestId } of carried) {
+        const key = JSON.stringify([callerFingerprint, requestId])
+        if (keys.has(key) || this.getMutationReceipt(callerFingerprint, requestId)) {
+          throw new OrchestrationError(
+            'request_mismatch',
+            `Carried mutation request ${requestId} already has a receipt.`
+          )
+        }
+        keys.add(key)
+      }
+    }
     const insert = this.db.prepare(
       `INSERT INTO mutation_receipts (
          caller_fingerprint, request_id, method, payload_hash, state
        ) VALUES (?, ?, ?, ?, 'pending')`
     )
-    ensureMutationReceiptCapacity(this.db)
+    ensureMutationReceiptCapacity(this.db, 1 + carried.length)
     insert.run(params.callerFingerprint, params.requestId, params.method, params.payloadHash)
     for (const identity of carried) {
-      if (this.getMutationReceipt(identity.callerFingerprint, identity.requestId)) {
-        throw new OrchestrationError(
-          'request_mismatch',
-          `Carried mutation request ${identity.requestId} already has a receipt.`
-        )
-      }
-      ensureMutationReceiptCapacity(this.db)
       insert.run(
         identity.callerFingerprint,
         identity.requestId,

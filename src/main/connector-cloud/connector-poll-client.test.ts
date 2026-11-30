@@ -62,7 +62,7 @@ describe('ConnectorPollClient', () => {
       prompt: 'hi',
       target: { kind: 'bot', botId: 'b1' },
       asker,
-      later: [{ text: 'more', asker }]
+      later: [{ text: 'more', asker, deliveryId: 'd2' }]
     })
     expect(calls.carried.mock.calls.map((call) => call.slice(1, 3))).toEqual([['d2', 'more']])
     expect(calls.send.mock.calls.map((call) => call.slice(2))).toEqual([['d3', { text: 'again' }]])

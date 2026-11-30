@@ -173,8 +173,8 @@ export function connectorAskerImages(deps: {
     earlierSpace
   }) => {
     const requests = imageRequests(conversation.source, asker, later, directOnly)
-    const first = requests.next()
-    if (first.done) {
+    let next = requests.next()
+    if (next.done) {
       return []
     }
     // Supported Pi before 1.5.1 enforces tighter unshrunk image limits; exceeding them rejects the whole turn.
@@ -200,7 +200,7 @@ export function connectorAskerImages(deps: {
     const seen = new Set<string>()
     let reserved: EarlierImageSpace | undefined
     let attempts = 0
-    for (let next = first; !next.done && attempts < MAX_ASKER_IMAGES; next = requests.next()) {
+    for (; !next.done && attempts < MAX_ASKER_IMAGES; next = requests.next()) {
       const { ref, fileId, earlier, size } = next.value
       if (seen.has(fileId) || bounded.aborted) {
         continue

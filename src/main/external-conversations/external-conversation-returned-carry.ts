@@ -16,7 +16,15 @@ import {
   type AgentSessionFailureKind
 } from '../../shared/agent-session/failures/agent-session-failure'
 import type { JournalReturnedCard } from '../native-chat/agent-session-journal/journal-domain-queue-reads'
-import type { ConversationChat } from './external-conversation-chat'
+import type { AgentSessionJournal } from '../native-chat/agent-session-journal/journal-store'
+
+export type ReturnedCardChat = {
+  conversation(sessionId: string): Promise<{
+    journal: Pick<AgentSessionJournal, 'isClosed'> & {
+      queuedMessages: Pick<AgentSessionJournal['queuedMessages'], 'revision' | 'returned'>
+    }
+  }>
+}
 
 // What a later send can get past: the agent itself couldn't take the message. A refusal of the
 // message's own content (too large, too many images, empty) would fail again, so it stays a card.
@@ -171,7 +179,7 @@ export function carriedFields({
 
 /** The chat's returned cards this conversation's message carries; none when the chat can't say. */
 export async function readCarriedMessages(
-  chat: ConversationChat,
+  chat: ReturnedCardChat,
   link: Pick<ExternalConversationLink, 'sessionId' | 'source' | 'externalId'>,
   account: string | undefined,
   ownImages: number,
@@ -182,7 +190,7 @@ export async function readCarriedMessages(
 }
 
 export async function readReturnedSnapshot(
-  chat: ConversationChat,
+  chat: ReturnedCardChat,
   sessionId: string,
   signal?: AbortSignal
 ): Promise<{ cards: readonly JournalReturnedCard[]; isCurrent(): boolean }> {

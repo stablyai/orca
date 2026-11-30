@@ -3,7 +3,7 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { connectorAskerImages } from './connector-asker-images'
 import { runConnectorRequest } from './connector-image-preparation'
 import { ConversationChain } from './external-conversation-chain'
-import type { ConversationChat } from './external-conversation-chat'
+import type { ReturnedCardChat } from './external-conversation-returned-carry'
 import {
   CONNECTOR_PENDING_RECEIPT_LIMIT,
   DeliveryReceipts
@@ -29,15 +29,18 @@ it.each([
       externalId: `T1:C1:${index}.0:UBOT`
     }))
     const opened = new Map<string, number>()
-    const chat = {
+    const chat: ReturnedCardChat = {
       conversation: async (id: string) => {
         opened.set(id, (opened.get(id) ?? 0) + 1)
         await opening.promise
         return {
-          journal: { queuedMessages: { revision: () => 'current', returned: async () => [] } }
+          journal: {
+            isClosed: false,
+            queuedMessages: { revision: () => 'current', returned: async () => [] }
+          }
         }
       }
-    } as unknown as ConversationChat
+    }
     const receipts = new DeliveryReceipts(() => db)
     const reader = connectorAskerImages({
       read: async () => null,
@@ -48,7 +51,7 @@ it.each([
     const start = (key: ConversationKey, deliveryId: string, msLeft = () => 10_000) =>
       runConnectorRequest({
         host: {
-          chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} }
+          chat: { ensure: async () => chat }
         },
         chain,
         receipts,

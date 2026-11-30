@@ -4,8 +4,11 @@ import { reservedCarriedImages } from './connector-carried-images'
 import { refusalOf, type ConversationChain } from './external-conversation-chain'
 import type { PreparedConnectorCarry } from './external-conversation-chat-send'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
-import type { ExternalConversationHost } from './external-conversation-host'
-import { carriedMessages, readReturnedSnapshot } from './external-conversation-returned-carry'
+import {
+  carriedMessages,
+  readReturnedSnapshot,
+  type ReturnedCardChat
+} from './external-conversation-returned-carry'
 import {
   conversationId,
   refused,
@@ -31,7 +34,7 @@ export function runConnectorRequest({
   destination,
   deliver
 }: {
-  host: ExternalConversationHost
+  host: { chat?: { ensure: () => Promise<ReturnedCardChat | null> } }
   chain: ConversationChain
   receipts: DeliveryReceipts
   askerImages?: AskerImages

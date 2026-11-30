@@ -34,10 +34,12 @@ import { QueuedMessageUpdateParams } from '../../shared/rpc-contract/structured-
 import { queuedMessageWithEdit } from '../../shared/native-chat/input/queued-messages/queued-message-edit'
 import { connectorAskerImages } from './connector-asker-images'
 import { reservedCarriedImages } from './connector-carried-images'
-import type { ConversationChat } from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
-import { readReturnedSnapshot } from './external-conversation-returned-carry'
-import { carriedFields, carriedMessages } from './external-conversation-returned-carry'
+import {
+  carriedFields,
+  carriedMessages,
+  readReturnedSnapshot
+} from './external-conversation-returned-carry'
 
 // The real journal writer: a Slack message whose start failed, then the conversation's next message.
 const NOW = 1_800_000_000_000
@@ -207,21 +209,46 @@ const returnedIds = () =>
 it('recovers a request that returned while its successor was preparing images', async () => {
   let revision = 'before'
   let delivered: AgentJournalMessageItem | undefined
-  const chat = {
+  const chat: NonNullable<Parameters<typeof deliverToChat>[0]> = {
     deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
     conversation: async () => ({
       journal: {
+        isClosed: false,
         queuedMessages: {
           revision: () => revision,
           returned: async () => readJournalDomainReturnedCards(db, target, NOW + 300_000)
         }
       }
     }),
-    send: async (_caller: unknown, request: { body: AgentJournalMessageItem }) => {
+    send: async (_caller, request) => {
       delivered = request.body
-      return { ok: true, value: { clientMessageId: 'successor' } }
+      return {
+        ok: true,
+        replayed: false,
+        fence: 1,
+        cursor: { epoch: 'e', sequence: 11 },
+        value: {
+          clientMessageId: 'successor',
+          submission: {
+            clientMessageId: 'successor',
+            fence: 1,
+            payloadFingerprint: request.envelope.payloadFingerprint,
+            dispatchState: 'accepted',
+            providerItemId: null,
+            reason: null,
+            submittedAt: NOW,
+            resolvedAt: NOW
+          }
+        }
+      }
+    },
+    journalReads: async () => {
+      throw new Error('No Stop on this delivery')
+    },
+    waitForSendSettlement: async () => {
+      throw new Error('This delivery already settled')
     }
-  } as unknown as ConversationChat
+  }
   const signal = new AbortController().signal
   const snapshot = await readReturnedSnapshot(chat, target.sessionId, signal)
   const prepared = carriedMessages(THREAD, snapshot.cards, ACCOUNT, NOW + 120_000)

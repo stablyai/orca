@@ -15,12 +15,16 @@ import {
   carriedFields,
   type CarriedMessages,
   NOTHING_CARRIED,
-  readCarriedMessages
+  readCarriedMessages,
+  type ReturnedCardChat
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
 import type { ConnectorImage, EarlierImageSpace } from './connector-asker-images'
 import { PI_UNSHRUNK_IMAGE_LIMITS } from '../pi/rpc/prompts/rpc-prompt'
+
+type ConnectorDeliveryChat = ReturnedCardChat &
+  Pick<ConversationChat, 'deps' | 'send' | 'waitForSendSettlement' | 'journalReads'>
 
 export type PreparedConnectorCarry = {
   sessionId: string
@@ -34,7 +38,7 @@ export type PreparedConnectorCarry = {
  *  conversation's messages that failed to start go first, in the same turn
  *  (external-conversation-returned-carry). */
 export async function deliverToChat(
-  chat: ConversationChat | null,
+  chat: ConnectorDeliveryChat | null,
   link: ExternalConversationLink,
   // admitted: told the moment the chat takes the message, before its turn can begin; what it
   // returns takes that back when the writer then refused the attempt.
@@ -168,7 +172,7 @@ function attachedImages(
 }
 
 function sendConnectorTurn(
-  chat: ConversationChat,
+  chat: ConnectorDeliveryChat,
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,

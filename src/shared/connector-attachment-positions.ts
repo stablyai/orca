@@ -123,10 +123,7 @@ export function withConnectorImagePositions(
           if (position !== undefined) {
             changes.set(
               index,
-              line.slice(0, line.lastIndexOf(DOWNLOAD)) +
-                '; attached to this turn as image ' +
-                position +
-                ']'
+              `${line.slice(0, line.lastIndexOf(DOWNLOAD))}; attached to this turn as image ${position}]`
             )
           }
         }
