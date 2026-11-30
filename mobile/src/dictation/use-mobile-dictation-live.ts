@@ -13,7 +13,7 @@ export function useMobileDictationLive(
   dictation: Pick<UseMobileDictationResult, 'meter' | 'engine' | 'failure' | 'retry'>,
   cancel: () => void,
   hostId: string,
-  autoSend: MobileDictationAutoSend
+  autoSend: MobileDictationAutoSend | null = null
 ): MobileDictationLive {
   const cancelLatest = useRef(cancel)
   useLayoutEffect(() => {

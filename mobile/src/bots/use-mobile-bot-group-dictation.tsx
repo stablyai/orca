@@ -12,9 +12,6 @@ import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSet
 import { focusMobileNativeChatTextDestination } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { View } from 'react-native'
-import type { Bot } from '../../../src/shared/bot-types'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
-import { botGroupSendTarget } from '../../../src/shared/bots/bot-group-send-target'
 
 const noTerminal = () => Promise.resolve(false)
 
@@ -25,7 +22,6 @@ export function useMobileBotGroupDictation({
   hostId,
   groupId,
   threadId,
-  audience,
   title,
   draft
 }: {
@@ -34,8 +30,6 @@ export function useMobileBotGroupDictation({
   hostId: string
   groupId: string
   threadId: string | undefined
-  /** The room and the names its mentions resolve against: who a post reaches. A change ends the countdown. */
-  audience: { group: BotGroup | undefined; bots: readonly Pick<Bot, 'id' | 'name'>[] }
   title: string
   draft: { key: string; edit: Dispatch<SetStateAction<string>> }
 }) {
@@ -81,18 +75,14 @@ export function useMobileBotGroupDictation({
       paneKey: undefined,
       // The room it started in, so the pill reopens the thread whose draft gets the words.
       href: `/h/${encodeURIComponent(hostId)}/group/${encodeURIComponent(groupId)}${threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''}`,
-      conversation: botGroupSendTarget(groupId, threadId, audience.group, audience.bots)
+      conversation: JSON.stringify([groupId, threadId ?? null])
     }
   )
   const { dictation, dictationLeaveHold: leaveHold } = screen
   // Leaving the room's page ends its dictation, so the first Back stops it and inserts what was said.
   useBackClaim(leaveHold.holdsLeave ? leaveHold.hold : null)
-  const live = useMobileDictationLive(
-    dictation,
-    screen.cancelDictation,
-    hostId,
-    screen.dictationAutoSend
-  )
+  // No auto-send: the host resolves who a post reaches when it sends, so the words stay a draft.
+  const live = useMobileDictationLive(dictation, screen.cancelDictation, hostId)
   // The mic makes this room's draft the target before it starts, as focusing its field does; another
   // room's field may still hold the page's focus.
   const here = (start: () => void) => () => {

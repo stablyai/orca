@@ -60,24 +60,24 @@ describe('MobileDictationAutoSend', () => {
     replaced()
   })
 
-  it('never sends a draft whose composer has no Send of its own, like a queued-message edit', () => {
+  it('never sends a draft whose composer registers no Send, like a queued-message edit or a group room', () => {
     autoSend.arm('queued-edit:1', 2000)
     expect(autoSend.start({ partial: false })).toBeNull()
     vi.advanceTimersByTime(2000)
     expect(sent).toEqual([])
   })
-  it("keeps the draft when something besides the field edits it mid-countdown, like a transcript's Reply", () => {
-    const room = 'host\0bot-groups:group-1\0group-1'
+  it('keeps the draft when something besides the field edits it mid-countdown, like a queued edit handing text back', () => {
+    const chat = 'host\0worktree-1\0tab-1'
     autoSend.register(
-      room,
-      () => sent.push(readMobileNativeChatDraftText(room)),
-      () => readMobileNativeChatDraftText(room)
+      chat,
+      () => sent.push(readMobileNativeChatDraftText(chat)),
+      () => readMobileNativeChatDraftText(chat)
     )
-    setMobileNativeChatDraftText(room, 'what was dictated')
-    autoSend.arm(room, 2000)
+    setMobileNativeChatDraftText(chat, 'what was dictated')
+    autoSend.arm(chat, 2000)
     autoSend.start({ partial: false })
-    // Reply puts the bot's mention in front, as the room does, outside the field's handlers.
-    editMobileNativeChatDraft(room, (draft) => `@Ada ${draft}`)
+    // A queued message's edit returns its text to the chat's draft, outside the field's handlers.
+    editMobileNativeChatDraft(chat, (draft) => `${draft}\n\nthe queued message`)
     expect(autoSend.getSnapshot()).toBeNull()
     vi.advanceTimersByTime(2000)
     expect(sent).toEqual([])

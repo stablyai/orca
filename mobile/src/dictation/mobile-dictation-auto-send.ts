@@ -104,7 +104,7 @@ export class MobileDictationAutoSend {
     return countdown
   }
 
-  /** `readDraft` lets any edit to the draft besides its own dictation (a Reply's mention) take over. */
+  /** `readDraft` lets any edit to the draft besides its own dictation (a queued edit's returned text) take over. */
   register(scope: string, send: () => void, readDraft: () => string): () => void {
     const sender: AutoSendSender = { send, readDraft }
     this.senders.set(scope, sender)
