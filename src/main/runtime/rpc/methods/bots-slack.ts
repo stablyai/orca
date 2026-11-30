@@ -47,6 +47,7 @@ type SlackRecordChange =
   | {
       remove: string | undefined
       expected: readonly BotSlackLink[]
+      account: string | null
       accountChanged: () => boolean
     }
 
@@ -72,7 +73,7 @@ async function recordSlack(
             (saved) =>
               saved.teamId === app.teamId &&
               saved.appId === app.appId &&
-              saved.ownerUserId === app.ownerUserId
+              (saved.ownerUserId ?? change.account) === (app.ownerUserId ?? change.account)
           )
           if (!inSnapshot) {
             error = BOT_SLACK_DESKTOP_ERRORS.failed
@@ -179,8 +180,8 @@ export const BOT_SLACK_METHODS = [
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
-      const account = cloud?.knownAccount()
-      const accountChanged = (): boolean => cloud?.knownAccount() !== account
+      const account = cloud?.knownAccount() ?? null
+      const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
       const bot = context.runtime.bots.list().find((saved) => saved.id === botId)
       const expected = bot ? botSlackApps(bot) : []
       const removed = await withHostCloudClient(context, async (client) => {
@@ -213,7 +214,12 @@ export const BOT_SLACK_METHODS = [
           'account_inactive'
         ].includes(removed.error)
       ) {
-        return recordSlack(context.runtime, botId, { remove: teamId, expected, accountChanged })
+        return recordSlack(context.runtime, botId, {
+          remove: teamId,
+          expected,
+          account,
+          accountChanged
+        })
       }
       return removed
     }
