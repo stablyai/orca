@@ -26,7 +26,12 @@ const at = (second: number) => new Date(NOW + second * 1000).toISOString()
 const numbers = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => String(from + index)).join('\n')
 
-const row = (uuid: string, parentUuid: string | null, second: number, rest: object) => ({
+const row = (
+  uuid: string,
+  parentUuid: string | null,
+  second: number,
+  rest: Record<string, unknown>
+) => ({
   uuid,
   parentUuid,
   sessionId: PROVIDER,
@@ -70,7 +75,7 @@ afterEach(async () => {
   }
 })
 
-async function relaunchAfter(transcript: object[]) {
+async function relaunchAfter(transcript: Record<string, unknown>[]) {
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
   roots.push(root)
   const configDir = join(root, 'claude')
@@ -96,7 +101,7 @@ async function relaunchAfter(transcript: object[]) {
   } as AgentSessionRecord
   const view = agentSessionConversationView(record)
   const journalDatabase = await openTestAgentSessionDatabase(join(root, 'state'))
-  const { logger } = recordingStructuredAgentSessionLogger()
+  const { logger, entries } = recordingStructuredAgentSessionLogger()
 
   // The live run, as Orca saved it before quitting.
   const live = (
@@ -128,6 +133,11 @@ async function relaunchAfter(transcript: object[]) {
   )
   await live.close()
 
+  const store = {
+    getConversation: () => view,
+    replacedRuntime: () => undefined,
+    usageLimitContinueCancelReceipt: () => undefined
+  }
   // Relaunch: the chat opens at rest with its run gone; Claude's adapter is reached by its agent.
   const agents = {
     registration: (agent: string) =>
@@ -139,7 +149,10 @@ async function relaunchAfter(transcript: object[]) {
         : null
   }
   const journal = (
-    await openStructuredAgentSessionConversationJournal({ journalDatabase, logger, agents }, view)
+    await openStructuredAgentSessionConversationJournal(
+      { journalDatabase, logger, agents, store },
+      view
+    )
   ).session.journal
   closers.push(() => journal.close())
   const frame = await journal.history({ direction: 'tail' })
@@ -149,6 +162,7 @@ async function relaunchAfter(transcript: object[]) {
       ? item.body.blocks.map((block) => ('text' in block ? block.text : '')).join('')
       : ''
   return {
+    warnings: entries.map((entry) => `${entry.message} ${JSON.stringify(entry.fields)}`),
     state: readAgentJournalTurn(items.find((item) => item.itemId === turn.itemId)?.body)?.state,
     stopRows: items.filter((item) => item.body.kind === 'status' && item.body.tone === 'error'),
     replies: items.map(text).filter(Boolean),
@@ -171,6 +185,7 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
     lastPart,
     turnEnded('d1', 'a2', 7)
   ])
+  expect(relaunched.warnings).toEqual([])
 
   expect(relaunched.state).toBe('completed')
   expect(relaunched.stopRows).toEqual([])
@@ -182,6 +197,7 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
 
 it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {
   const relaunched = await relaunchAfter([...before, asked, firstPart])
+  expect(relaunched.warnings).toEqual([])
 
   expect(relaunched.state).toBe('interrupted')
   expect(relaunched.stopRows).toHaveLength(1)

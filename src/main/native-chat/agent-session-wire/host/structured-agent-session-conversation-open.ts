@@ -48,6 +48,7 @@ export type StructuredAgentSessionConversationOpenDeps = {
 export type StructuredAgentSessionGoneRun = {
   record: AgentSessionConversationView
   journal: AgentSessionJournal
+  logger: StructuredAgentSessionHostDeps['logger']
 }
 
 /** Acquisition retains prior death evidence because reservation clears it. */
@@ -230,7 +231,7 @@ async function catchUpGoneRun(
   try {
     const running = await journal.reads.runningTurn()
     if (running && isRootAgentJournalItem(running.item)) {
-      await adapter.catchUpGoneRun({ record, journal })
+      await adapter.catchUpGoneRun({ record, journal, logger: deps.logger })
     }
   } catch (error) {
     // Settlement goes on as it would without the history.

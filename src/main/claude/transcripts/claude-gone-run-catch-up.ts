@@ -19,7 +19,6 @@ import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/c
 import { usableJournalHistoryOrigin } from '../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { restoreJournalSqlFailure } from '../../native-chat/agent-session-journal/journal-sql-failure'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
@@ -31,9 +30,7 @@ type Journal = StructuredAgentSessionGoneRun['journal']
 /** Startup opens many chats at once; each reads at most one transcript tail. */
 const CATCH_UPS = new PrioritySemaphore(4)
 
-export async function catchUpClaudeGoneRun(
-  input: StructuredAgentSessionGoneRun & { logger?: StructuredAgentSessionLogger }
-): Promise<void> {
+export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun): Promise<void> {
   const { record, journal } = input
   const home = record.accountHome
   const head = activeProviderContext(record).head?.handle
@@ -51,6 +48,10 @@ export async function catchUpClaudeGoneRun(
     const providerSessionId = head.nativeId
     const claudeConfigDir = await transcriptHome(providerSessionId, home.path)
     if (!claudeConfigDir) {
+      input.logger.warn("a gone Claude run's transcript was not found", {
+        scope: 'claude-gone-run',
+        sessionId: record.sessionId
+      })
       return
     }
     const leafUuid = claudeProviderHandleLeafUuid(head) ?? ''
@@ -64,7 +65,7 @@ export async function catchUpClaudeGoneRun(
       claudeConfigDir,
       sink: atRestHistorySink(journal, record.currentFence),
       observeRow: turnEnd.observe,
-      ...(input.logger ? { logger: input.logger } : {})
+      logger: input.logger
     })
     const end = turnEnd.ended()
     // Only a whole import may end the turn: a reply cut short by the caps stays the death's to settle.
