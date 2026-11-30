@@ -114,10 +114,13 @@ export function isWorkspaceRelativeRepo(repo: string): boolean {
 /**
  * The one dispatch point: address the workspace, then run `method` on its owner.
  *
+ * `T` is the part of the runtime answer the caller reads; the plugin binding re-validates the
+ * projected result against the method's own schema before it leaves, so nothing untyped escapes.
+ *
  * @throws PluginHostCallError `invalid_params` for a path outside the workspace, `unavailable`
  *   when the owner cannot be reached, and the runtime's own refusal otherwise.
  */
-export async function callGitOnWorkspace(
+export async function callGitOnWorkspace<T = unknown>(
   deps: PluginGitHostDeps,
   input: {
     workspaceId: string
@@ -127,7 +130,7 @@ export async function callGitOnWorkspace(
     params?: Record<string, unknown>
     signal?: AbortSignal
   }
-): Promise<unknown> {
+): Promise<T> {
   if (!isWorkspaceRelativeRepo(input.repo)) {
     throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
   }
@@ -137,10 +140,17 @@ export async function callGitOnWorkspace(
   const repoParams = input.repo === '' ? {} : { repoPath: input.repo }
   const params = { worktree: address.selector, ...repoParams, ...input.params }
   if (address.kind === 'local') {
-    return deps.callLocal(input.method, params, input.signal)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T names the fields the caller reads; the binding re-validates the projected result against the method schema.
+    return (await deps.callLocal(input.method, params, input.signal)) as T
   }
   if (!deps.callRuntimeEnvironment) {
     throw new PluginHostCallError('unavailable', 'this Orca cannot reach the paired server')
   }
-  return deps.callRuntimeEnvironment(address.environmentId, input.method, params, input.signal)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired server answers the same runtime method, so T describes it the same way.
+  return (await deps.callRuntimeEnvironment(
+    address.environmentId,
+    input.method,
+    params,
+    input.signal
+  )) as T
 }
