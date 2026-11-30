@@ -31563,8 +31563,11 @@
     "account": "Account",
     "signIn": "Sign in",
     "activity": "Activity",
-    "activityNew": "New activity",
-    "profiles": {
+    "activityNew": "New activity"
+  },
+  "orcaProfiles": {
+    "switcher": {
+      "menu": "Profiles",
       "new": "New profile",
       "switching": "Switching…"
     }
