@@ -108,11 +108,12 @@ export class TerminalLineRing {
     this.assertMutable()
     const existingLen = this._length
     if (appended.length === 0) {
-      if (charCapPartialChars === null || this._totalChars <= maxChars - charCapPartialChars) {
+      const charBudget =
+        charCapPartialChars === null ? Number.POSITIVE_INFINITY : maxChars - charCapPartialChars
+      if (this._length <= maxLines && this._totalChars <= charBudget) {
         return false
       }
-      const charBudget = maxChars - charCapPartialChars
-      while (this._length > 0 && this._totalChars > charBudget) {
+      while (this._length > maxLines || (this._length > 0 && this._totalChars > charBudget)) {
         this.shiftOne()
       }
       this.sentinels?.pruneBefore(this._baseSeq)
@@ -310,15 +311,14 @@ export class TerminalLineRing {
     while (nextCapacity < required) {
       nextCapacity *= 2
     }
-    if (required <= MAX_RING_CAPACITY) {
-      nextCapacity = Math.min(nextCapacity, MAX_RING_CAPACITY)
-    }
-    const nextSlots = Array.from<string | undefined>({ length: nextCapacity })
+    const capped =
+      required <= MAX_RING_CAPACITY ? Math.min(nextCapacity, MAX_RING_CAPACITY) : nextCapacity
+    const nextSlots = Array.from<string | undefined>({ length: capped })
     for (let i = 0; i < this._length; i += 1) {
       nextSlots[i] = this.at(i)
     }
     this.slots = nextSlots
-    this.mask = nextCapacity - 1
+    this.mask = capped - 1
     this.head = 0
   }
 }

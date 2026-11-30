@@ -247,11 +247,7 @@ function buildSyntheticMixedCorpus(): string {
     if (i % 40 === 0) {
       parts.push(`${ESC}]0;agent ⠋ step ${i}\u0007`)
     }
-    if (i % 7 === 0) {
-      parts.push(`\r${ESC}[2K⠋ working step ${i}${ESC}[K\r\n`)
-    } else if (i % 13 === 0) {
-      parts.push(`${ESC}[32m[build ${String(i).padStart(6, '0')}]${ESC}[0m ok   \r\n`)
-    } else if (i === 500 || i === MAX_TAIL_LINES + 250) {
+    if (i === 500 || i === MAX_TAIL_LINES + 250) {
       parts.push(`Update available! Press Enter to continue.\r\n`)
     } else if (i === MAX_TAIL_LINES + 100) {
       // Windowed vertical cursor-up redraw overwriting 2 lines with erase-line and cursor moves.
@@ -265,6 +261,10 @@ function buildSyntheticMixedCorpus(): string {
           `abc\u0008d${ESC}[2Kcleared-mid-line\n` +
           `keep-me${ESC}[2K\n`
       )
+    } else if (i % 7 === 0) {
+      parts.push(`\r${ESC}[2K⠋ working step ${i}${ESC}[K\r\n`)
+    } else if (i % 13 === 0) {
+      parts.push(`${ESC}[32m[build ${String(i).padStart(6, '0')}]${ESC}[0m ok   \r\n`)
     } else {
       parts.push(`${ESC}[2m${i}${ESC}[0m log line payload alpha beta gamma\r\n`)
     }
@@ -556,6 +556,11 @@ describe('terminal tail ring equivalence and invariants', () => {
     // Scratch buffer copier preserves lone surrogates and CJK code units byte-for-byte.
     const probe = `\ud800hello\udfff\u0000\u6f22${'x'.repeat(30)}`
     expect(ownRetainedString(probe)).toBe(probe)
+
+    // Empty-replacement replaceSuffix still enforces maxLines.
+    const capped = TerminalLineRing.fromLines(['a', 'b', 'c'])
+    expect(capped.replaceSuffix(3, [], 2, MAX_TAIL_CHARS, null)).toBe(true)
+    expect(capped.toArray()).toEqual(['b', 'c'])
   })
 
   it('matches reference behavior on untrimmed-prefix windowed redraws and single-chunk cap overflows', () => {

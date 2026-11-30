@@ -30,42 +30,50 @@ export function splitRetainedTerminalTailSegments(value: string): {
     }
   }
 
-  const completeSegments: string[] = []
-  let completeLineCount = 0
-  let segmentStart = 0
-  while (newlineIndex !== -1) {
-    completeLineCount += 1
-    if (completeLineCount <= MAX_TAIL_LINES) {
+  // A chunk with <= MAX_TAIL_LINES code units cannot exceed MAX_TAIL_LINES newlines; slice in one pass.
+  if (value.length <= MAX_TAIL_LINES) {
+    const completeSegments: string[] = []
+    let segmentStart = 0
+    while (newlineIndex !== -1) {
       completeSegments.push(value.slice(segmentStart, newlineIndex))
+      segmentStart = newlineIndex + 1
+      newlineIndex = value.indexOf('\n', segmentStart)
     }
-    segmentStart = newlineIndex + 1
-    newlineIndex = value.indexOf('\n', segmentStart)
+    return {
+      completeSegments,
+      partialSegment: segmentStart === value.length ? '' : value.slice(segmentStart),
+      completeLineCount: completeSegments.length
+    }
   }
 
-  if (completeLineCount > MAX_TAIL_LINES) {
-    const omittedCompleteCount = completeLineCount - MAX_TAIL_LINES
-    let startIndex = 0
+  // Larger chunks may exceed MAX_TAIL_LINES newlines: count first so dropped lines are never sliced.
+  let completeLineCount = 0
+  let pos = newlineIndex
+  while (pos !== -1) {
+    completeLineCount += 1
+    pos = value.indexOf('\n', pos + 1)
+  }
+  const omittedCompleteCount = Math.max(0, completeLineCount - MAX_TAIL_LINES)
+  let segmentStart = 0
+  if (omittedCompleteCount > 0) {
     let seen = 0
-    let pos = value.indexOf('\n')
+    pos = newlineIndex
     while (pos !== -1) {
       seen += 1
       if (seen === omittedCompleteCount) {
-        startIndex = pos + 1
+        segmentStart = pos + 1
         break
       }
       pos = value.indexOf('\n', pos + 1)
     }
-    completeSegments.length = 0
-    let cursor = startIndex
-    let nextNewline = value.indexOf('\n', cursor)
-    while (nextNewline !== -1) {
-      completeSegments.push(value.slice(cursor, nextNewline))
-      cursor = nextNewline + 1
-      nextNewline = value.indexOf('\n', cursor)
-    }
-    segmentStart = cursor
   }
-
+  const completeSegments: string[] = []
+  let nextNewline = omittedCompleteCount > 0 ? value.indexOf('\n', segmentStart) : newlineIndex
+  while (nextNewline !== -1) {
+    completeSegments.push(value.slice(segmentStart, nextNewline))
+    segmentStart = nextNewline + 1
+    nextNewline = value.indexOf('\n', segmentStart)
+  }
   return {
     completeSegments,
     partialSegment: segmentStart === value.length ? '' : value.slice(segmentStart),
