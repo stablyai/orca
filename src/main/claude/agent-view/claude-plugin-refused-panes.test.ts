@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { claudePluginRefusedForPane } from './claude-plugin-refused-panes'
+import {
+  claudePluginMissingReason,
+  markClaudePluginRefusedPane
+} from './claude-plugin-refused-panes'
 import { createClaudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-support'
 
-describe('claudePluginRefusedForPane', () => {
+describe('claudePluginMissingReason', () => {
   it('recognizes a reattached pane from its session folder after the launch mark is gone', () => {
     const support = createClaudeCliFlagSupport({
       probe: async () => '2.1.325',
@@ -18,19 +21,28 @@ describe('claudePluginRefusedForPane', () => {
     )
     return new Promise<void>((resolve) => setImmediate(resolve)).then(() => {
       expect(
-        claudePluginRefusedForPane(
+        claudePluginMissingReason(
           'tab-1:leaf-1',
           '/accounts/work/projects/-project/session.jsonl',
           support
         )
-      ).toBe(true)
+      ).toBe('policy')
       expect(
-        claudePluginRefusedForPane(
+        claudePluginMissingReason(
           'tab-1:leaf-1',
           '/accounts/personal/projects/-project/session.jsonl',
           support
         )
-      ).toBe(false)
+      ).toBe(null)
+      markClaudePluginRefusedPane('tab-1:leaf-1', true)
+      // The launch left the plugin out, but this session's own folder isn't refused.
+      expect(
+        claudePluginMissingReason(
+          'tab-1:leaf-1',
+          '/accounts/personal/projects/-project/session.jsonl',
+          support
+        )
+      ).toBe('omitted')
     })
   })
 })

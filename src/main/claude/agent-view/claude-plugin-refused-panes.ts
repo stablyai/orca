@@ -22,21 +22,26 @@ export function markClaudePluginRefusedPane(paneKey: string | undefined, refused
   }
 }
 
-/** The pane's launch left the plugin out, or the session's own config folder refuses it; the
- *  folder check also survives an Orca restart that kept the terminal alive. */
-export function claudePluginRefusedForPane(
+/** Why this session has no plugin: its config folder refuses it, or the launch left it out for a
+ *  refused folder and the session's folder is unknown (`policy`); or the launch left it out but the
+ *  session runs under another, unrefused folder (`omitted`), after an in-shell account switch. The folder
+ *  check also survives an Orca restart that kept the terminal alive. */
+export function claudePluginMissingReason(
   paneKey: string,
   transcriptPath: string | undefined,
   support = claudeCliFlagSupport
-): boolean {
-  if (refusedPanes.has(paneKey)) {
-    return true
-  }
+): 'policy' | 'omitted' | null {
   // Claude writes transcripts to <config folder>/projects/<project>/<session>.jsonl.
   const at = transcriptPath ? transcriptPath.search(/[\\/]projects[\\/][^\\/]+[\\/][^\\/]+$/) : -1
-  if (!transcriptPath || at <= 0) {
-    return false
+  const folder = transcriptPath && at > 0 ? transcriptPath.slice(0, at) : undefined
+  if (
+    folder &&
+    support.sideloadRefused?.({ env: {}, cwd: folder, accountConfigDir: folder }) === true
+  ) {
+    return 'policy'
   }
-  const folder = transcriptPath.slice(0, at)
-  return support.sideloadRefused?.({ env: {}, cwd: folder, accountConfigDir: folder }) === true
+  if (!refusedPanes.has(paneKey)) {
+    return null
+  }
+  return folder ? 'omitted' : 'policy'
 }

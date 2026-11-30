@@ -12,10 +12,11 @@ import {
   terminalInputSourceForClient
 } from './terminal-input-delivery'
 import {
+  CLAUDE_AGENT_VIEW_PLUGIN_OMITTED,
   CLAUDE_AGENT_VIEW_PLUGIN_REFUSED,
   type ClaudeAgentViewResult
 } from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
-import { claudePluginRefusedForPane } from '../../../../claude/agent-view/claude-plugin-refused-panes'
+import { claudePluginMissingReason } from '../../../../claude/agent-view/claude-plugin-refused-panes'
 
 export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
   defineStreamingMethod({
@@ -113,8 +114,18 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
         const transcriptPath = rows.find(
           (row) => row.agentType === 'claude' && row.providerSession?.id === params.sessionId
         )?.providerSession?.transcriptPath
-        if (view.status === 'unsupported' && claudePluginRefusedForPane(paneKey, transcriptPath)) {
-          return { view: { status: 'unsupported', reason: CLAUDE_AGENT_VIEW_PLUGIN_REFUSED } }
+        const missing =
+          view.status === 'unsupported' ? claudePluginMissingReason(paneKey, transcriptPath) : null
+        if (missing) {
+          return {
+            view: {
+              status: 'unsupported',
+              reason:
+                missing === 'policy'
+                  ? CLAUDE_AGENT_VIEW_PLUGIN_REFUSED
+                  : CLAUDE_AGENT_VIEW_PLUGIN_OMITTED
+            }
+          }
         }
         return { view }
       } catch (error) {

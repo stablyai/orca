@@ -10,6 +10,7 @@ import { findActiveRuntimeTerminal } from '../messaging/terminal/active-agent-no
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { authorityKey } from '../../../../../shared/execution-host/host-authority'
 import {
+  CLAUDE_AGENT_VIEW_PLUGIN_OMITTED,
   CLAUDE_AGENT_VIEW_PLUGIN_REFUSED,
   type ClaudeAgentViewResult
 } from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
@@ -141,8 +142,12 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
       return
     }
     // Parent and subagent rows both need the plugin, so both explain why it is missing.
-    if (result.status === 'unsupported' && result.reason === CLAUDE_AGENT_VIEW_PLUGIN_REFUSED) {
-      showClaudePluginRefusedNotice()
+    if (
+      result.status === 'unsupported' &&
+      (result.reason === CLAUDE_AGENT_VIEW_PLUGIN_REFUSED ||
+        result.reason === CLAUDE_AGENT_VIEW_PLUGIN_OMITTED)
+    ) {
+      showClaudePluginRefusedNotice(result.reason === CLAUDE_AGENT_VIEW_PLUGIN_REFUSED)
       return
     }
     if (!parentDestination && result.status === 'denied') {
