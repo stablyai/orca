@@ -1,6 +1,6 @@
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import { app, BrowserWindow, nativeTheme, type WebContents, type Event } from 'electron'
-import { join } from 'node:path'
+import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import {
   isBackgroundLaunch,
@@ -69,7 +69,7 @@ function loadDashboardPopout(window: BrowserWindow): void {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/popout.html`)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/popout.html'))
+    void window.loadFile(desktopRendererHtmlPath('popout.html'))
   }
 }
 
@@ -128,7 +128,7 @@ export function createOrFocusDashboardPopout(
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
     // Use native movable/closable chrome on every platform; the popout renders no custom titlebar.
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: desktopPreloadPath(),
       sandbox: true,
       // Chromium shares zoom by origin; isolate the session to keep popout zoom local.
       partition: DASHBOARD_POPOUT_PARTITION,
