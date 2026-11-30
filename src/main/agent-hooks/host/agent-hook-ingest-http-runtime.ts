@@ -20,6 +20,7 @@ import { AgentHookIngestBatcher } from './agent-hook-ingest-batcher'
 import { normalizeIngestHookRequest } from './agent-hook-ingest-normalize'
 import { IngestPendingRpcTable, sendIngestHttpResponse } from './agent-hook-ingest-rpc-table'
 import {
+  isMainToIngestHostMessage,
   unwrapIngestPortMessage,
   type IngestHostMessagePort,
   type IngestHostToMainMessage,
@@ -92,7 +93,14 @@ export function createAgentHookIngestHttpRuntime(
       }
       if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
         batcher.flush()
-        rpcs.dispatch(req, res, { kind: 'startup-prompt-claim', body }, STANDARD_RPC_TIMEOUT_MS, 200, '{"allowed":false}')
+        rpcs.dispatch(
+          req,
+          res,
+          { kind: 'startup-prompt-claim', body },
+          STANDARD_RPC_TIMEOUT_MS,
+          200,
+          '{"allowed":false}'
+        )
         return
       }
       if (!isStatusCurrent()) {
@@ -183,13 +191,11 @@ export function createAgentHookIngestHttpRuntime(
         return
       }
       if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {
-        const err = error as Error & { code?: string }
         batcher.enqueue({
           kind: 'transport-interference',
           source: resolveHookSource(pathname) ?? null,
-          errorName: err?.name ?? 'Error',
-          errorMessage: err?.message ?? String(error),
-          ...(typeof err?.code === 'string' ? { errorCode: err.code } : {})
+          bytesRead: error.bytesRead,
+          contentLength: error.contentLength
         })
       }
       sendIngestHttpResponse(res, 204)
@@ -250,8 +256,8 @@ export function createAgentHookIngestHttpRuntime(
   }
 
   const onMessage = (eventOrData: unknown): void => {
-    const message = unwrapIngestPortMessage(eventOrData) as MainToIngestHostMessage | null
-    if (!message || typeof message !== 'object' || !('type' in message)) {
+    const message = unwrapIngestPortMessage(eventOrData)
+    if (!isMainToIngestHostMessage(message)) {
       return
     }
     switch (message.type) {

@@ -1,15 +1,11 @@
 import { installFatalSignalListenerGuard } from '../../crash-reporting/fatal-signal-listener-guard'
 import { dropE2eSpawnLogOutsideE2e } from '../../startup/testing/e2e-spawn-log-env'
-import { clearWindowsStdHandleInheritance } from '../../startup/windows-startup/windows-std-handle-inheritance'
-import { installWindowsIsolatedSpawner } from '../../startup/windows-startup/windows-isolated-spawner'
 import { ignoreInheritedWslHostsGateState } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { createAgentHookIngestHttpRuntime } from './agent-hook-ingest-http-runtime'
 import type { IngestHostMessagePort } from './agent-hook-ingest-host-protocol'
 
 installFatalSignalListenerGuard()
 dropE2eSpawnLogOutsideE2e()
-clearWindowsStdHandleInheritance()
-installWindowsIsolatedSpawner()
 ignoreInheritedWslHostsGateState()
 
 const parent:

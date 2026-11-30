@@ -4,7 +4,10 @@ import type { IngestHostConfig } from '../host/agent-hook-ingest-host-protocol'
 import { getAgentHookIngestHostSpawner } from '../host/agent-hook-ingest-host-spawn'
 import { HostedIngestDispatcher } from './server-hosted-ingest'
 import type { HostedIngestServerBridge } from './server-hosted-ingest-bridge'
-import { startInProcessAgentHookHttpServer, type InProcessHttpBridge } from './server-in-process-http'
+import {
+  startInProcessAgentHookHttpServer,
+  type InProcessHttpBridge
+} from './server-in-process-http'
 
 export type HostedTransportCallbacks = {
   isCurrent(): boolean
@@ -62,7 +65,12 @@ export class AgentHookTransportController {
   }
 
   private async startFallback(callbacks: HostedTransportCallbacks): Promise<void> {
-    if (!callbacks.isCurrent() || this.fallbackServer || this.hostedReady || this.fallbackStarting) {
+    if (
+      !callbacks.isCurrent() ||
+      this.fallbackServer ||
+      this.hostedReady ||
+      this.fallbackStarting
+    ) {
       return
     }
     this.fallbackStarting = true
@@ -135,7 +143,10 @@ export class AgentHookTransportController {
       callbacks.onInitialReady(boundPort)
       return true
     } catch (error) {
-      console.warn('[agent-hooks] ingest host unavailable; falling back to in-process listener', error)
+      console.warn(
+        '[agent-hooks] ingest host unavailable; falling back to in-process listener',
+        error
+      )
       client.stop()
       if (this.ingestHostClient === client) {
         this.ingestHostClient = null

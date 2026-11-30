@@ -1,6 +1,6 @@
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { ClaudeStatusLineRateLimitsEvent } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import type { ClaudeStatusLineModelReport } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { ClaudeStatusLineModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
 
 export type IngestHostConfig = {
   statusHooksEnabled: boolean
@@ -38,41 +38,39 @@ export type IngestBatchItem =
     }
   | {
       kind: 'claude-statusline'
-      statusLineEvent: ClaudeStatusLineRateLimitsEvent | null
-      modelReport: ClaudeStatusLineModelReport | null
+      statusLineEvent: ClaudeStatusLineRateLimits | null
+      modelReport: ClaudeStatusLineModel | null
       statusHookGeneration: number
     }
   | {
       kind: 'transport-interference'
       source: AgentHookSource | null
-      errorName: string
-      errorMessage: string
-      errorCode?: string
+      bytesRead: number
+      contentLength: number
     }
 
-export type IngestHostRpcRequest =
+export type IngestHostRpcPayload =
   | {
-      type: 'rpc'
-      id: number
       kind: 'startup-prompt-claim'
       body: unknown
     }
   | {
-      type: 'rpc'
-      id: number
       kind: 'claude-agent-view'
       body: unknown
       statusHookGeneration: number
     }
   | {
-      type: 'rpc'
-      id: number
       kind: 'blocking-hook'
       source: AgentHookSource
       hookBody: unknown
       decisionHeader?: string
       statusHookGeneration: number
     }
+
+export type IngestHostRpcRequest = IngestHostRpcPayload & {
+  type: 'rpc'
+  id: number
+}
 
 export type IngestHostToMainMessage =
   | {
@@ -107,15 +105,36 @@ export type IngestHostMessagePort = {
   close?(): void
 }
 
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 /** Electron MessagePortMain emits `{ data }`; Node worker_threads MessagePort emits the message directly. */
 export function unwrapIngestPortMessage(eventOrData: unknown): unknown {
-  if (
-    typeof eventOrData === 'object' &&
-    eventOrData !== null &&
-    'data' in eventOrData &&
-    !('type' in eventOrData)
-  ) {
-    return (eventOrData as { data: unknown }).data
+  if (isPlainObject(eventOrData) && 'data' in eventOrData && !('type' in eventOrData)) {
+    return eventOrData.data
   }
   return eventOrData
+}
+
+const MAIN_TO_HOST_TYPES = new Set(['start', 'config', 'rpc-reply', 'stop'])
+const HOST_TO_MAIN_TYPES = new Set([
+  'ready',
+  'start-error',
+  'batch',
+  'rpc',
+  'rpc-cancel',
+  'stopped'
+])
+
+export function isMainToIngestHostMessage(value: unknown): value is MainToIngestHostMessage {
+  return (
+    isPlainObject(value) && typeof value.type === 'string' && MAIN_TO_HOST_TYPES.has(value.type)
+  )
+}
+
+export function isIngestHostToMainMessage(value: unknown): value is IngestHostToMainMessage {
+  return (
+    isPlainObject(value) && typeof value.type === 'string' && HOST_TO_MAIN_TYPES.has(value.type)
+  )
 }

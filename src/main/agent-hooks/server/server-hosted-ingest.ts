@@ -1,15 +1,13 @@
 import type { IncomingHttpHeaders } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import { HookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { withPrefetchedRolloutReads } from '../../../shared/agent-hook-listener/providers/codex/codex-rollout-prefetch-scope'
 import {
   AGENT_TOOL_DECISION_HEADER,
   answerAgentToolPluginHooks
 } from '../tool-events/agent-tool-plugin-hooks'
 import { pluginHookWanted } from '../../plugins/hooks/plugin-hook-dispatch'
-import type {
-  IngestBatchItem,
-  IngestHostRpcRequest
-} from '../host/agent-hook-ingest-host-protocol'
+import type { IngestBatchItem, IngestHostRpcRequest } from '../host/agent-hook-ingest-host-protocol'
 import type { IngestHostRpcReply } from '../host/agent-hook-ingest-host-client'
 import type { HostedIngestServerBridge } from './server-hosted-ingest-bridge'
 import type { NormalizedLocalHook } from './server-types'
@@ -17,13 +15,10 @@ import type { NormalizedLocalHook } from './server-types'
 const decisionHeaders = (decisionHeader: string | undefined): IncomingHttpHeaders =>
   decisionHeader ? { [AGENT_TOOL_DECISION_HEADER]: decisionHeader } : {}
 
-function reconstructError(item: Extract<IngestBatchItem, { kind: 'transport-interference' }>): Error {
-  const error = new Error(item.errorMessage) as Error & { code?: string }
-  error.name = item.errorName
-  if (item.errorCode !== undefined) {
-    error.code = item.errorCode
-  }
-  return error
+function reconstructError(
+  item: Extract<IngestBatchItem, { kind: 'transport-interference' }>
+): HookRequestTruncatedError {
+  return new HookRequestTruncatedError(item.bytesRead, item.contentLength)
 }
 
 /**
@@ -158,7 +153,8 @@ export class HostedIngestDispatcher {
       return { consumedByTmux: true, toolCallOwner: null }
     }
     await (ownerCheck ?? (checkTmux ? this.bridge.checkHookOwner(source, aliasedBody) : undefined))
-    const prefetch = source === 'codex' ? await this.bridge.prefetchCodexRollout(aliasedBody) : undefined
+    const prefetch =
+      source === 'codex' ? await this.bridge.prefetchCodexRollout(aliasedBody) : undefined
     try {
       if (!this.bridge.isStatusCurrent(generation)) {
         return { consumedByTmux: false, toolCallOwner: null }
@@ -275,7 +271,10 @@ export class HostedIngestDispatcher {
     ) {
       return
     }
-    if (!toolCallOwner || (!pluginHookWanted('agent.tool.before') && !pluginHookWanted('agent.tool.after'))) {
+    if (
+      !toolCallOwner ||
+      (!pluginHookWanted('agent.tool.before') && !pluginHookWanted('agent.tool.after'))
+    ) {
       reply({ status: 204 })
       return
     }

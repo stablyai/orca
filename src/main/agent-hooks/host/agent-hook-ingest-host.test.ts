@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../server/agent-hook-server'
+import { LEAF_1, LEAF_2, PANE } from '../server/testing/server.test-fixtures'
+import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   AGENT_TOOL_DECISION_HEADER,
   CLAUDE_PERMISSION_REQUEST_DECISION,
@@ -14,6 +16,7 @@ import { normalizeIngestHookRequest } from './agent-hook-ingest-normalize'
 import { createAgentHookIngestHttpRuntime } from './agent-hook-ingest-http-runtime'
 import { setAgentHookIngestHostSpawner } from './agent-hook-ingest-host-spawn'
 import { AgentHookIngestHostClient } from './agent-hook-ingest-host-client'
+import { isPlainObject, type IngestBatchItem } from './agent-hook-ingest-host-protocol'
 
 type FakeHostHandle = {
   crash(code?: number): void
@@ -67,17 +70,6 @@ function installFakeIngestHost(options?: { batchFlushMs?: number }): {
   return { handles, spawnCount: () => handles.length }
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) {
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 15))
-  }
-  throw new Error('Timed out waiting for condition')
-}
-
 async function postHook(
   port: number,
   token: string,
@@ -89,12 +81,15 @@ async function postHook(
     method: 'POST',
     headers: {
       'content-type': 'application/json',
+      Connection: 'close',
       'x-orca-agent-hook-token': token,
       ...headers
     },
     body: JSON.stringify(body)
   })
 }
+
+const PANE_2 = makePaneKey('tab-2', LEAF_2)
 
 describe('agent-hook stateless ingest host', () => {
   const tempDirs: string[] = []
@@ -114,7 +109,7 @@ describe('agent-hook stateless ingest host', () => {
     const parsed = normalizeIngestHookRequest(
       'claude',
       {
-        paneKey: 'tab-1:pane-1',
+        paneKey: PANE,
         payload: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'hello' })
       },
       {},
@@ -123,7 +118,7 @@ describe('agent-hook stateless ingest host', () => {
     expect(parsed.drop).toBe(false)
     if (!parsed.drop) {
       expect(parsed.needsBlockingRpc).toBe(false)
-      expect((parsed.hookBody as { payload: Record<string, unknown> }).payload).toEqual({
+      expect(isPlainObject(parsed.hookBody) ? parsed.hookBody.payload : null).toEqual({
         hook_event_name: 'UserPromptSubmit',
         prompt: 'hello'
       })
@@ -132,7 +127,7 @@ describe('agent-hook stateless ingest host', () => {
     const dropped = normalizeIngestHookRequest(
       'claude',
       {
-        paneKey: 'tab-1:pane-1',
+        paneKey: PANE,
         payload: { hook_event_name: 'UserPromptSubmit', session_id: 'ses_abc123' }
       },
       {},
@@ -142,7 +137,7 @@ describe('agent-hook stateless ingest host', () => {
 
     const permission = normalizeIngestHookRequest(
       'claude',
-      { paneKey: 'tab-1:pane-1', payload: { hook_event_name: 'PermissionRequest' } },
+      { paneKey: PANE, payload: { hook_event_name: 'PermissionRequest' } },
       { [AGENT_TOOL_DECISION_HEADER]: CLAUDE_PERMISSION_REQUEST_DECISION },
       false
     )
@@ -153,7 +148,7 @@ describe('agent-hook stateless ingest host', () => {
 
     const preToolNoPlugin = normalizeIngestHookRequest(
       'claude',
-      { paneKey: 'tab-1:pane-1', payload: { hook_event_name: 'PreToolUse' } },
+      { paneKey: PANE, payload: { hook_event_name: 'PreToolUse' } },
       { [AGENT_TOOL_DECISION_HEADER]: CLAUDE_PRE_TOOL_USE_DECISION },
       false
     )
@@ -164,7 +159,7 @@ describe('agent-hook stateless ingest host', () => {
 
     const preToolWithPlugin = normalizeIngestHookRequest(
       'claude',
-      { paneKey: 'tab-1:pane-1', payload: { hook_event_name: 'PreToolUse' } },
+      { paneKey: PANE, payload: { hook_event_name: 'PreToolUse' } },
       { [AGENT_TOOL_DECISION_HEADER]: CLAUDE_PRE_TOOL_USE_DECISION },
       true
     )
@@ -177,32 +172,44 @@ describe('agent-hook stateless ingest host', () => {
   it('preserves hook order and coalesces statusline items within one batch window', () => {
     vi.useFakeTimers()
     try {
-      const flushed: unknown[][] = []
+      const flushed: IngestBatchItem[][] = []
       const batcher = new AgentHookIngestBatcher((items) => flushed.push(items), 16, 64)
-      batcher.enqueue({ kind: 'hook', source: 'claude', hookBody: { seq: 1 }, statusHookGeneration: 0 })
       batcher.enqueue({
-        kind: 'claude-statusline',
-        statusLineEvent: null,
-        modelReport: { sessionId: 's1', model: 'sonnet', paneKey: 't:p' } as never,
+        kind: 'hook',
+        source: 'claude',
+        hookBody: { seq: 1 },
         statusHookGeneration: 0
       })
-      batcher.enqueue({ kind: 'hook', source: 'claude', hookBody: { seq: 2 }, statusHookGeneration: 0 })
       batcher.enqueue({
         kind: 'claude-statusline',
         statusLineEvent: null,
-        modelReport: { sessionId: 's1', model: 'opus', paneKey: 't:p' } as never,
+        modelReport: { paneKey: PANE, model: 'sonnet', sessionId: 's1' },
+        statusHookGeneration: 0
+      })
+      batcher.enqueue({
+        kind: 'hook',
+        source: 'claude',
+        hookBody: { seq: 2 },
+        statusHookGeneration: 0
+      })
+      batcher.enqueue({
+        kind: 'claude-statusline',
+        statusLineEvent: null,
+        modelReport: { paneKey: PANE, model: 'opus', sessionId: 's1' },
         statusHookGeneration: 0
       })
 
       expect(flushed).toHaveLength(0)
       vi.advanceTimersByTime(16)
       expect(flushed).toHaveLength(1)
-      expect(flushed[0]).toHaveLength(3)
-      expect((flushed[0]![0] as { hookBody: { seq: number } }).hookBody.seq).toBe(1)
-      expect((flushed[0]![2] as { hookBody: { seq: number } }).hookBody.seq).toBe(2)
-      expect(
-        (flushed[0]![1] as { modelReport: { model: string } }).modelReport.model
-      ).toBe('opus')
+      const batch = flushed[0]!
+      expect(batch).toHaveLength(3)
+      const first = batch[0]!
+      const second = batch[1]!
+      const third = batch[2]!
+      expect(first.kind === 'hook' ? first.hookBody : null).toEqual({ seq: 1 })
+      expect(second.kind === 'claude-statusline' ? second.modelReport?.model : null).toBe('opus')
+      expect(third.kind === 'hook' ? third.hookBody : null).toEqual({ seq: 2 })
       batcher.dispose()
     } finally {
       vi.useRealTimers()
@@ -225,46 +232,52 @@ describe('agent-hook stateless ingest host', () => {
     expect(fake.spawnCount()).toBe(1)
 
     const res1 = await postHook(initialPort, token, '/hook/claude', {
-      paneKey: 'tab-1:pane-1',
+      paneKey: PANE,
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       env: 'test',
       payload: {
         hook_event_name: 'UserPromptSubmit',
         prompt: 'first hosted prompt',
-        session_id: '11111111-1111-4111-8111-111111111111'
+        session_id: LEAF_1
       }
     })
     expect(res1.status).toBe(204)
 
-    await waitFor(() => server.getStatusSnapshotForPane('tab-1:pane-1').length === 1)
-    expect(server.getStatusSnapshotForPane('tab-1:pane-1')[0]?.state).toBe('working')
+    await vi.waitFor(() => {
+      expect(server.getStatusSnapshotForPane(PANE)).toHaveLength(1)
+    })
+    expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
 
     // Crash the utility host: main immediately brings up the in-process fallback listener.
     fake.handles[0]!.crash(1)
 
-    await waitFor(() => Number(server.buildPtyEnv().ORCA_AGENT_HOOK_PORT) !== initialPort)
+    await vi.waitFor(() => {
+      expect(Number(server.buildPtyEnv().ORCA_AGENT_HOOK_PORT)).not.toBe(initialPort)
+    })
     const fallbackPort = Number(server.buildPtyEnv().ORCA_AGENT_HOOK_PORT)
     expect(fallbackPort).toBeGreaterThan(0)
 
     // A hook sent during the restart gap lands on the fallback listener with zero state loss.
     const resGap = await postHook(fallbackPort, token, '/hook/claude', {
-      paneKey: 'tab-1:pane-1',
+      paneKey: PANE,
       tabId: 'tab-1',
       worktreeId: 'wt-1',
       env: 'test',
       payload: {
         hook_event_name: 'Stop',
         last_assistant_message: 'finished during fallback',
-        session_id: '11111111-1111-4111-8111-111111111111'
+        session_id: LEAF_1
       }
     })
     expect(resGap.status).toBe(204)
-    expect(server.getStatusSnapshotForPane('tab-1:pane-1')[0]?.state).toBe('done')
+    expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('done')
 
     // The utility host restarts, rebinds a new port, and updates the endpoint file.
-    await waitFor(() => fake.spawnCount() === 2)
-    await waitFor(() => Number(server.buildPtyEnv().ORCA_AGENT_HOOK_PORT) !== fallbackPort)
+    await vi.waitFor(() => {
+      expect(fake.spawnCount()).toBe(2)
+      expect(Number(server.buildPtyEnv().ORCA_AGENT_HOOK_PORT)).not.toBe(fallbackPort)
+    })
     const recoveredPort = Number(server.buildPtyEnv().ORCA_AGENT_HOOK_PORT)
     expect(recoveredPort).toBeGreaterThan(0)
     const endpointContent = readFileSync(server.endpointFilePath!, 'utf8')
@@ -273,23 +286,23 @@ describe('agent-hook stateless ingest host', () => {
     // Disabling hooks propagates to the live host and survives a subsequent crash/restart.
     server.setStatusHooksEnabled(false)
     const resDisabled = await postHook(recoveredPort, token, '/hook/claude', {
-      paneKey: 'tab-1:pane-1',
+      paneKey: PANE,
       env: 'test',
       payload: { hook_event_name: 'UserPromptSubmit', prompt: 'ignored' }
     })
     expect(resDisabled.status).toBe(404)
 
     fake.handles[1]!.crash(1)
-    await waitFor(() => fake.spawnCount() === 3)
-    await waitFor(() => {
+    await vi.waitFor(() => {
+      expect(fake.spawnCount()).toBe(3)
       const content = readFileSync(server.endpointFilePath!, 'utf8')
-      return !content.includes(`ORCA_AGENT_HOOK_PORT=${recoveredPort}`)
+      expect(content).not.toContain(`ORCA_AGENT_HOOK_PORT=${recoveredPort}`)
     })
     const afterDisabledRestartPort = Number(
       readFileSync(server.endpointFilePath!, 'utf8').match(/ORCA_AGENT_HOOK_PORT=(\d+)/)?.[1] ?? 0
     )
     const resStillDisabled = await postHook(afterDisabledRestartPort, token, '/hook/claude', {
-      paneKey: 'tab-1:pane-1',
+      paneKey: PANE,
       env: 'test',
       payload: { hook_event_name: 'UserPromptSubmit', prompt: 'still ignored' }
     })
@@ -307,9 +320,9 @@ describe('agent-hook stateless ingest host', () => {
       observe: () => undefined,
       admit: (hold) => {
         const channel = hold.openChannel()
-        setTimeout(() => {
+        queueMicrotask(() => {
           void channel.answer({ behavior: 'allow' })
-        }, 20)
+        })
         return true
       }
     })
@@ -321,14 +334,14 @@ describe('agent-hook stateless ingest host', () => {
       env.ORCA_AGENT_HOOK_TOKEN!,
       '/hook/claude',
       {
-        paneKey: 'tab-2:pane-2',
+        paneKey: PANE_2,
         tabId: 'tab-2',
         worktreeId: 'wt-2',
         env: 'test',
         payload: {
           hook_event_name: 'PermissionRequest',
           tool_name: 'Bash',
-          session_id: '22222222-2222-4222-8222-222222222222'
+          session_id: LEAF_2
         }
       },
       { [AGENT_TOOL_DECISION_HEADER]: CLAUDE_PERMISSION_REQUEST_DECISION }
@@ -391,14 +404,13 @@ describe('agent-hook stateless ingest host', () => {
 
     await client.start()
     handles[0]!.crash(1)
-    await waitFor(() => handles.length === 2)
+    await vi.waitFor(() => expect(handles).toHaveLength(2))
     handles[1]!.crash(1)
-    await waitFor(() => handles.length === 3)
+    await vi.waitFor(() => expect(handles).toHaveLength(3))
     handles[2]!.crash(1)
 
     expect(lostEvents).toEqual([true, true, false])
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    expect(handles.length).toBe(3)
+    expect(handles).toHaveLength(3)
     client.stop()
   })
 })

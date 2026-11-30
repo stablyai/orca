@@ -4,17 +4,20 @@ import {
   CLAUDE_STATUSLINE_PATHNAME,
   readClaudeStatusLineForm,
   readClaudeStatusLineRateLimits,
-  type ClaudeStatusLineRateLimitsEvent
+  type ClaudeStatusLineRateLimits
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import {
   readClaudeStatusLineModel,
-  type ClaudeStatusLineModelReport
+  type ClaudeStatusLineModel
 } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
 import { readRequestBody } from '../../../shared/agent-hook-listener/request-body'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
-import { isHookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
+import {
+  isHookRequestTruncatedError,
+  type HookRequestTruncatedError
+} from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch/startup/opencode-startup-prompt'
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import {
@@ -31,17 +34,23 @@ export type InProcessHttpBridge = {
   initializeStatusHookOwner(): Promise<void>
   onStartupPromptClaim(body: unknown): boolean | 'pending' | undefined
   receiveClaudeAgentView(body: unknown): Promise<Record<string, unknown>>
-  onClaudeStatusLine(event: ClaudeStatusLineRateLimitsEvent): void
-  applyClaudeStatusLineModel(report: ClaudeStatusLineModelReport): void
-  recordTransportInterference(source: AgentHookSource | null, error: unknown): void
+  onClaudeStatusLine(event: ClaudeStatusLineRateLimits): void
+  applyClaudeStatusLineModel(report: ClaudeStatusLineModel): void
+  recordTransportInterference(
+    source: AgentHookSource | null,
+    error: HookRequestTruncatedError
+  ): void
   trackEmptyPaneKey(body: unknown): void
   normalizePaneKeyAlias(body: unknown): unknown
   ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean>
   checkHookOwner(source: AgentHookSource, body: unknown): Promise<unknown> | undefined
-  prefetchCodexRollout(body: unknown): Promise<{
-    reads: PrefetchedRolloutReads
-    release: () => void
-  } | undefined>
+  prefetchCodexRollout(body: unknown): Promise<
+    | {
+        reads: PrefetchedRolloutReads
+        release: () => void
+      }
+    | undefined
+  >
   ingestLocalHook(source: AgentHookSource, body: unknown): NormalizedLocalHook['event']
   respondToHook(
     req: IncomingMessage,

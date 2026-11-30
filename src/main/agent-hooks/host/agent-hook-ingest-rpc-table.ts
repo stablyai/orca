@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { IngestHostRpcRequest } from './agent-hook-ingest-host-protocol'
+import type { IngestHostRpcPayload, IngestHostRpcRequest } from './agent-hook-ingest-host-protocol'
 
 type PendingRpc = {
   res: ServerResponse
@@ -39,7 +39,7 @@ export class IngestPendingRpcTable {
   dispatch(
     req: IncomingMessage,
     res: ServerResponse,
-    request: Omit<IngestHostRpcRequest, 'type' | 'id'>,
+    request: IngestHostRpcPayload,
     timeoutMs: number,
     fallbackStatus: number,
     fallbackBody?: string
@@ -63,7 +63,7 @@ export class IngestPendingRpcTable {
     timer.unref?.()
     this.pending.set(id, { res, fallbackStatus, fallbackBody, timer, onClose })
     res.once('close', onClose)
-    this.postRpc({ ...request, type: 'rpc', id } as IngestHostRpcRequest)
+    this.postRpc({ ...request, type: 'rpc', id })
   }
 
   settle(id: number, status: number, body?: string, contentType?: string): void {
@@ -78,7 +78,7 @@ export class IngestPendingRpcTable {
   }
 
   drainAll(): void {
-    for (const [id, current] of [...this.pending.entries()]) {
+    for (const [id, current] of this.pending.entries()) {
       this.settle(id, current.fallbackStatus, current.fallbackBody)
     }
   }

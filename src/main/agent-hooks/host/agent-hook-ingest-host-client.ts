@@ -1,11 +1,11 @@
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { AGENT_HOOK_INGEST_HOST_NAME } from './agent-hook-ingest-host-name'
 import {
+  isIngestHostToMainMessage,
   unwrapIngestPortMessage,
   type IngestBatchItem,
   type IngestHostConfig,
   type IngestHostRpcRequest,
-  type IngestHostToMainMessage,
   type MainToIngestHostMessage
 } from './agent-hook-ingest-host-protocol'
 import type {
@@ -138,8 +138,8 @@ export class AgentHookIngestHostClient {
         if (active.retired || this.stopped || this.active !== active) {
           return
         }
-        const message = unwrapIngestPortMessage(eventOrData) as IngestHostToMainMessage | null
-        if (!message || typeof message !== 'object' || !('type' in message)) {
+        const message = unwrapIngestPortMessage(eventOrData)
+        if (!isIngestHostToMainMessage(message)) {
           return
         }
         switch (message.type) {
@@ -180,7 +180,9 @@ export class AgentHookIngestHostClient {
         const wasReady = active.ready
         this.retireProcess(active, false)
         if (!wasReady) {
-          settle(() => reject(new Error(`${AGENT_HOOK_INGEST_HOST_NAME} exited before ready (${code})`)))
+          settle(() =>
+            reject(new Error(`${AGENT_HOOK_INGEST_HOST_NAME} exited before ready (${code})`))
+          )
           return
         }
         if (!this.stopped) {

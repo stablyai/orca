@@ -66,9 +66,10 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       ) => this.applyClaudeStatusLineModel(report),
       recordTransportInterference: (
         source: Parameters<typeof this.transportInterference.record>[0]['source'],
-        error: unknown
+        error: Parameters<typeof this.transportInterference.record>[0]['error']
       ) => this.transportInterference.record({ source, error }),
-      trackEmptyPaneKey: (body: unknown) => trackEmptyPaneKeyHook(body, this.attributionDiagnostics),
+      trackEmptyPaneKey: (body: unknown) =>
+        trackEmptyPaneKeyHook(body, this.attributionDiagnostics),
       normalizePaneKeyAlias: (body: unknown) => this.normalizeHookBodyPaneKeyAlias(body),
       ingestTmuxHook: (
         source: Parameters<AgentHookServerLifecycle['ingestTmuxHook']>[0],

@@ -8,6 +8,7 @@ import {
   CLAUDE_PERMISSION_REQUEST_DECISION,
   CLAUDE_PRE_TOOL_USE_DECISION
 } from '../../../shared/agent-hook-listener/transport/agent-hook-decision-headers'
+import { isPlainObject } from './agent-hook-ingest-host-protocol'
 
 export type NormalizedIngestHookRequest =
   | {
@@ -52,7 +53,7 @@ export function normalizeIngestHookRequest(
   const merged = mergeAgentHookRequestHeaders(body, headers)
   const decisionHeader = readHeaderString(headers, AGENT_TOOL_DECISION_HEADER)
 
-  if (typeof merged !== 'object' || merged === null || Array.isArray(merged)) {
+  if (!isPlainObject(merged)) {
     return {
       drop: false,
       hookBody: merged,
@@ -61,26 +62,25 @@ export function normalizeIngestHookRequest(
     }
   }
 
-  const record = merged as Record<string, unknown>
-  let hookBody: Record<string, unknown> = record
+  let hookBody: Record<string, unknown> = merged
   let parsedPayload: Record<string, unknown> | null = null
 
-  const rawPayload = record.payload
+  const rawPayload = merged.payload
   if (typeof rawPayload === 'string') {
     const trimmed = rawPayload.trim()
     if (trimmed.length > 0) {
       try {
         const parsed = parseAgentHookJson(rawPayload)
-        if (typeof parsed === 'object' && parsed !== null) {
-          parsedPayload = parsed as Record<string, unknown>
-          hookBody = { ...record, payload: parsedPayload }
+        if (isPlainObject(parsed)) {
+          parsedPayload = parsed
+          hookBody = { ...merged, payload: parsedPayload }
         }
       } catch {
         // Leave malformed string payloads untouched so main's existing rejection/muse handling runs.
       }
     }
-  } else if (typeof rawPayload === 'object' && rawPayload !== null) {
-    parsedPayload = rawPayload as Record<string, unknown>
+  } else if (isPlainObject(rawPayload)) {
+    parsedPayload = rawPayload
   }
 
   // OpenCode plugins can invoke ~/.claude hooks with OpenCode session ids (`ses_`); drop off main.
