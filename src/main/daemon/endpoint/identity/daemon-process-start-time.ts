@@ -1,10 +1,14 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { promisify } from 'node:util'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
 } from '../../../../shared/process-observation/process-output-field-scanner'
-import { getPsProcessIdentity } from './daemon-process-identity-query'
+import { getPsProcessIdentity, getPsProcessIdentityAsync } from './daemon-process-identity-query'
+
+const execFileAsync = promisify(execFile)
 
 export const START_TIME_TOLERANCE_MS = 1_500
 
@@ -82,6 +86,64 @@ export function getProcessStartedAtMs(pid: number): number | null {
 export function startTimeMatches(pid: number, expectedStartedAtMs: number | null): boolean {
   return startTimesWithinTolerance(
     getProcessStartedAtMs(pid),
+    expectedStartedAtMs,
+    START_TIME_TOLERANCE_MS
+  )
+}
+
+async function getLinuxTicksPerSecondAsync(): Promise<number | null> {
+  if (cachedLinuxTicksPerSecond !== null) {
+    return cachedLinuxTicksPerSecond
+  }
+  const { stdout } = await execFileAsync('getconf', ['CLK_TCK'], {
+    encoding: 'utf8',
+    timeout: 1_000
+  })
+  const ticksPerSecond = Number(stdout.trim())
+  if (Number.isFinite(ticksPerSecond) && ticksPerSecond > 0) {
+    cachedLinuxTicksPerSecond = ticksPerSecond
+  }
+  return cachedLinuxTicksPerSecond
+}
+
+async function getLinuxProcessStartedAtMsAsync(pid: number): Promise<number | null> {
+  try {
+    const [statText, procStatText, ticksPerSecond] = await Promise.all([
+      readFile(`/proc/${pid}/stat`, 'utf8'),
+      readFile('/proc/stat', 'utf8'),
+      getLinuxTicksPerSecondAsync()
+    ])
+    const startTicks = parseLinuxProcStartTicks(statText)
+    const bootTimeSeconds = parseLinuxBootTimeSeconds(procStatText)
+    if (
+      !Number.isFinite(startTicks) ||
+      !Number.isFinite(bootTimeSeconds) ||
+      ticksPerSecond === null
+    ) {
+      return null
+    }
+    return bootTimeSeconds * 1000 + (startTicks / ticksPerSecond) * 1000
+  } catch {
+    return null
+  }
+}
+
+export async function getProcessStartedAtMsAsync(pid: number): Promise<number | null> {
+  if (process.platform === 'linux') {
+    return getLinuxProcessStartedAtMsAsync(pid)
+  }
+  if (process.platform === 'win32') {
+    return null
+  }
+  return (await getPsProcessIdentityAsync(pid))?.startedAtMs ?? null
+}
+
+export async function startTimeMatchesAsync(
+  pid: number,
+  expectedStartedAtMs: number | null
+): Promise<boolean> {
+  return startTimesWithinTolerance(
+    await getProcessStartedAtMsAsync(pid),
     expectedStartedAtMs,
     START_TIME_TOLERANCE_MS
   )

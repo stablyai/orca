@@ -1,7 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { reportSecurePathHardening as report } from './secure-path-hardening-report'
-import { loadWindowsSecurity, type WindowsSecurity } from './windows-security-addon'
+import {
+  loadWindowsSecurity,
+  loadWindowsSecurityAsync,
+  type WindowsSecurity
+} from './windows-security-addon'
 import {
   findPrivateDaclViolation,
   findSecureDaclViolation,
@@ -9,9 +13,9 @@ import {
 } from './windows-secure-dacl'
 
 /** Restrict directories off-thread because propagation walks all descendants; report failures and resolve false for retry. */
-export function restrictWindowsDirectory(dirPath: string): Promise<boolean> {
-  const security = securityFor(dirPath)
-  return security ? restrictAsync(security, dirPath, true) : Promise.resolve(false)
+export async function restrictWindowsDirectory(dirPath: string): Promise<boolean> {
+  const security = await securityForAsync(dirPath)
+  return security ? restrictAsync(security, dirPath, true) : false
 }
 
 async function restrictAsync(
@@ -102,7 +106,7 @@ export async function writeRestrictedWindowsFileAsync(
   strict = false,
   options: { ownerOnly?: boolean } = {}
 ): Promise<boolean> {
-  const security = securityFor(targetPath)
+  const security = await securityForAsync(targetPath)
   if (!security) {
     if (strict) {
       throw new Error('Private Windows credential-file protection is unavailable.')
@@ -184,4 +188,24 @@ function securityFor(targetPath: string): WindowsSecurity | null {
     return null
   }
   return loaded
+}
+
+async function securityForAsync(targetPath: string): Promise<WindowsSecurity | null> {
+  const loaded = await loadWindowsSecurityAsync()
+  if ('error' in loaded) {
+    if (!reportedLoadFailure) {
+      reportedLoadFailure = true
+      report(targetPath, 'addon', loaded.error)
+    }
+    return null
+  }
+  return loaded
+}
+
+export async function restrictWindowsPathAsync(
+  targetPath: string,
+  isDirectory: boolean
+): Promise<boolean> {
+  const security = await securityForAsync(targetPath)
+  return security ? restrictAsync(security, targetPath, isDirectory) : false
 }

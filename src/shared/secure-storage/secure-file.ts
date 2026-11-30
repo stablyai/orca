@@ -24,6 +24,7 @@ import {
 } from './secure-path-hardening-retry-budget'
 import {
   restrictWindowsDirectory,
+  restrictWindowsPathAsync,
   restrictWindowsPathSync,
   writeRestrictedWindowsFile,
   writeRestrictedWindowsFileAsync
@@ -216,7 +217,7 @@ async function hardenExistingWindowsFileAsync(targetPath: string): Promise<boole
   if (!mayAttemptHardening(targetPath)) {
     return false
   }
-  const restricted = restrictWindowsPathSync(targetPath, false)
+  const restricted = await restrictWindowsPathAsync(targetPath, false)
   recordHardeningOutcome(targetPath, restricted)
   if (restricted) {
     await rememberHardenedPathAsync(targetPath, false)

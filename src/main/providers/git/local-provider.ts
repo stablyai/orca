@@ -8,7 +8,6 @@ import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
 import { gitPullRebaseFromBase } from '../../git/remotes/remote-rebase'
 import { getRemoteCommitUrl, getRemoteFileUrl } from '../../git/remotes/repo-remote-queries'
-import { isGitRepo } from '../../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -159,7 +158,6 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     getCommitDiff: (worktreePath, args) => getCommitDiff(worktreePath, args, interactive),
     listWorktrees: (repoPath, listOptions) =>
       listWorktrees(repoPath, listOptions?.signal ? { ...base, signal: listOptions.signal } : base),
-    isGitRepo: (path) => isGitRepo(path),
     exec: (args, cwd, execOptions) =>
       gitExecFileAsync(args, {
         ...base,

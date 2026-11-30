@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { parseDaemonPidFile, type ParsedDaemonPid } from './daemon-pid-file-parse'
 import { getPsProcessIdentityAsync, type ProcessIdentity } from './daemon-process-identity-query'
 import { queryWindowsProcess } from './daemon-process-inspection'
 import {
   START_TIME_TOLERANCE_MS,
-  startTimeMatches,
+  startTimeMatchesAsync,
   startTimesWithinTolerance
 } from './daemon-process-start-time'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -83,9 +84,10 @@ export async function inspectDaemonProcessIdentity(
   }
 
   try {
-    const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
+    const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8')
     return verdict(
-      commandLineMatchesDaemon(cmdline, socketPath, tokenPath) && startTimeMatches(pid, startedAtMs)
+      commandLineMatchesDaemon(cmdline, socketPath, tokenPath) &&
+        (await startTimeMatchesAsync(pid, startedAtMs))
     )
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)

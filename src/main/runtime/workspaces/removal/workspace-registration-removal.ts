@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
-import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
@@ -139,7 +139,7 @@ export async function removeOrphanOrFolderWorktree({
     !archive.runHooks &&
     isRepoOnCatalogHost(repo) &&
     !(await blockedWslDistroForPath(repo.path)) &&
-    Boolean(getEffectiveHooks(repo)?.scripts.archive)
+    Boolean((await getEffectiveHooksAsync(repo))?.scripts.archive)
   // Use the resolved SSH owner, including executionHostId-only rows; runtime-nested targets belong to that environment's namespace.
   const folderHost = parseExecutionHostId(removalHostId)
   const folderConnectionId = folderHost?.kind === 'ssh' ? folderHost.targetId : null
