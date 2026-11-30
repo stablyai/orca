@@ -157,11 +157,7 @@ export async function captureAcceptedCheckoutGuard(
   // A missing folder passes; a symlink or file swapped in for it does not.
   const assertRootIsAccepted = async (state: CheckoutRootState | undefined): Promise<void> => {
     const current = state?.kind === 'directory' ? state.stats : undefined
-    if (
-      root &&
-      (state?.kind === 'other' ||
-        (current && !(await isRecordedCheckoutRoot(worktreePath, current, root))))
-    ) {
+    if (root && (state?.kind === 'other' || (current && !isRecordedCheckoutRoot(current, root)))) {
       throw differentCheckoutAtPathError(worktreePath)
     }
   }

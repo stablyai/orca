@@ -84,7 +84,7 @@ async function inspectHostDirectoryRoot(
   ) {
     throw new Error(`Refusing to delete unregistered worktree path: ${targetPath}`)
   }
-  if (!(await isPinnedHostRoot(root, entry, expected))) {
+  if (!isPinnedHostRoot(entry, expected)) {
     throw differentCheckoutAtPathError(targetPath)
   }
   return entry
@@ -116,7 +116,7 @@ export async function removeHostCheckout(
               return
             }
             if (!initialRoot) {
-              await assertHostRootIsRecorded(targetPath, currentRoot, recordedRoot)
+              assertHostRootIsRecorded(targetPath, currentRoot, recordedRoot)
               initialRoot = currentRoot
             }
             const names = await namesExceptCheckoutMarker(root)
@@ -149,11 +149,7 @@ export async function removeHostCheckout(
           return
         }
         // A root first read with its marker already gone was never pinned.
-        await assertHostRootIsRecorded(
-          targetPath,
-          emptyRoot,
-          initialRoot ? undefined : recordedRoot
-        )
+        assertHostRootIsRecorded(targetPath, emptyRoot, initialRoot ? undefined : recordedRoot)
         await removeHostEmptyDirectory(root)
       }
     })
@@ -236,7 +232,7 @@ export async function removeUnregisteredHostCheckout(
   if (!initialRoot) {
     return
   }
-  await assertHostRootIsRecorded(targetPath, initialRoot, markerOptions.recordedRoot)
+  assertHostRootIsRecorded(targetPath, initialRoot, markerOptions.recordedRoot)
 
   const markerPath = join(root, '.git')
   const initial = await inspectHostCheckoutMarker(markerPath, targetPath)
