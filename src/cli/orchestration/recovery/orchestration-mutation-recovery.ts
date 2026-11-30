@@ -70,7 +70,7 @@ export function orchestrationMutationRecoveryError(
     ) === true
   const retryStep = retryCommand
     ? asksQuestion
-      ? `Run ${renderCommand(retryCommand)} from this same terminal to learn the question's id; it does not ask again. Then wait for the answer with the \`orchestration ask --resume <message_id>\` command it prints.`
+      ? `If request-show reports completed or pending, run ${renderCommand(retryCommand)} from this same terminal to learn the question's id; it does not ask again. Then wait for the answer with the \`orchestration ask --resume <message_id>\` command it prints. If request-show reports absent, do not run it: the question may already have been asked, so check your mail before asking again.`
       : dispatchId
         ? `After inspecting the Dispatch, if keyed recovery is still needed, run ${renderCommand(retryCommand)} from this same terminal. --retry-request reuses the same operation identity so Orca can replay, join, or safely recover it without starting a separate duplicate.`
         : `If request-show reports completed or pending, run ${renderCommand(retryCommand)} from this same terminal. --retry-request reuses the same operation identity so Orca can replay, join, or safely recover it without starting a separate duplicate. If request-show reports absent, inspect the affected state before deciding whether to retry; absence does not prove a retry is safe.`

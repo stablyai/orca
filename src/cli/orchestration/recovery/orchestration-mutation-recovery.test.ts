@@ -157,6 +157,7 @@ describe('ask recovery after a lost connection', () => {
     }
     expect(recovered.message).toContain('--retry-request req-ask')
     expect(recovered.message).toContain('orchestration ask --resume <message_id>')
+    expect(recovered.message).toContain('If request-show reports absent, do not run it')
 
     const replayed = askView({ from: 'term_w', dispatchCapability: undefined, timeoutMs: 60_000 })
     const value = {

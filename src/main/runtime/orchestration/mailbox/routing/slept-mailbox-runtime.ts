@@ -123,10 +123,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
   /** Agent panes a reboot or daemon crash left without their process; mail wakes them as it wakes a slept agent. */
   private readonly hostLostPanes = new HostLostAgentPanes({
     db: () => this._orchestrationDb,
-    note: (pane) =>
-      this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.sleepingAgentSessionsByPaneKey?.[
-        pane
-      ],
+    note: (pane) => this.sleptRecordsOf(LOCAL_EXECUTION_HOST_ID)[pane],
     runsProcess: (pane) => this.getPtyRecordForPaneKey(pane)?.connected === true
   })
 
@@ -242,8 +239,12 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     ownerTerminalAbsent = false
   ): void {
     this.watchSleepingMail()
-    if (ownerTerminalAbsent) {
-      this.hostLostPanes.noteOwner(mailbox, (pane) => this.sleepingRecords.has(pane))
+    // A pane already in a wake's custody keeps it; a newly noted one gets a pass that reads its arrival.
+    const owned = (pane: string) =>
+      this.sleepingRecords.has(pane) || !!this.mailWakeAttempts.get(pane)
+    const noted = ownerTerminalAbsent ? this.hostLostPanes.noteOwner(mailbox, owned) : null
+    if (noted) {
+      this.publishSleepingMail({ panes: [noted] })
     }
     if (this.owesAnySleepingMail()) {
       this.sleptMailboxWake.request(mailbox, reservedTypes)

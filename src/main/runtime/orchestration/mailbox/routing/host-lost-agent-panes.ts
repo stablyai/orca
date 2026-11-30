@@ -31,8 +31,9 @@ export class HostLostAgentPanes {
     return [...this.byPane.keys()]
   }
 
-  /** Mail reached a Run or Dispatch whose terminal is gone; `sleeping` panes keep their own wake. */
-  noteOwner(mailbox: string, sleeping: (paneKey: string) => boolean): void {
+  /** Mail reached a Run or Dispatch whose terminal is gone; `sleeping` panes keep their own wake.
+   *  Returns a newly noted pane, whose first check must name it so its arrival is read. */
+  noteOwner(mailbox: string, sleeping: (paneKey: string) => boolean): string | null {
     const db = this.deps.db()
     const pane = db ? mailboxOwnerPane(db, mailbox) : null
     const note = pane ? this.deps.note(pane) : undefined
@@ -44,11 +45,12 @@ export class HostLostAgentPanes {
       this.deps.runsProcess(pane) ||
       this.stands(pane, note)
     ) {
-      return
+      return null
     }
     this.byPane.set(pane, { note, record: { ...note, hostLost: true } })
     // Its first re-check also reads the Runs and Dispatches the pane owns.
     this.arrivals.add(pane)
+    return pane
   }
 
   /** The pane's wake record, or null once its note changed or a process runs there again. */
