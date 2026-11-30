@@ -178,7 +178,8 @@ function MobileDictationToast({
     <View style={[styles.toastRow, { bottom }]} pointerEvents="box-none">
       {toast ? (
         <View style={styles.toast}>
-          <Text style={styles.toastText} numberOfLines={2}>
+          {/* Room for the longest refusal with its computer's name already cut short, so the cut lands in the name. */}
+          <Text style={styles.toastText} numberOfLines={4}>
             {toast.message}
           </Text>
           {toast.open || toast.action ? (
