@@ -29,18 +29,28 @@ export function PhoneDockKey({ style, onFocus, onBlur, ...props }: PressableProp
   )
 }
 
-export function PhoneDockShortcutGrid({ title, children }: { title: string; children: ReactNode }) {
+export function PhoneDockSection({
+  title,
+  pinned = false,
+  children
+}: {
+  title: string | null
+  pinned?: boolean
+  children: ReactNode
+}) {
   const styles = useThemedStyles(terminalDockStylesSheet)
   return (
-    <View style={styles.phoneDockShortcuts}>
-      <Text
-        style={[styles.phoneDockHeading, styles.phoneDockShortcutHeading]}
-        allowFontScaling={false}
-        numberOfLines={1}
-        accessibilityRole="header"
-      >
-        {title}
-      </Text>
+    <View style={pinned && styles.phoneDockShortcuts}>
+      {title ? (
+        <Text
+          style={styles.phoneDockHeading}
+          allowFontScaling={false}
+          numberOfLines={1}
+          accessibilityRole="header"
+        >
+          {title}
+        </Text>
+      ) : null}
       <View style={styles.phoneDockGrid}>{children}</View>
     </View>
   )

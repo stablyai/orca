@@ -31,6 +31,7 @@ export function MobileSessionLatchKeys({
   onPressIn,
   onPress,
   keyStyle,
+  labelSize,
   KeyComponent = Pressable
 }: {
   modifiers: StickyModifiers
@@ -39,6 +40,7 @@ export function MobileSessionLatchKeys({
   onPress: (modifier: TerminalShortcutModifier, event: GestureResponderEvent) => void
   /** The phone dock's full-size key, which also draws the lock. */
   keyStyle?: StyleProp<ViewStyle>
+  labelSize?: number
   /** The phone dock's key, which draws its own focus ring. */
   KeyComponent?: ComponentType<PressableProps>
 }) {
@@ -83,7 +85,16 @@ export function MobileSessionLatchKeys({
         accessibilityState={{ selected: latch !== 'off' }}
         aria-valuetext={!keyStyle && latch !== 'off' ? states[latch] : undefined}
       >
-        <Text style={[styles.keyText, latch === 'locked' && styles.keyTextLocked]}>{label}</Text>
+        <Text
+          allowFontScaling={labelSize === undefined}
+          style={[
+            styles.keyText,
+            latch === 'locked' && styles.keyTextLocked,
+            labelSize === undefined ? null : { fontSize: labelSize }
+          ]}
+        >
+          {label}
+        </Text>
         {keyStyle && latch === 'locked' ? (
           <Lock size={12} color={colors.bgBase} strokeWidth={2.4} />
         ) : null}

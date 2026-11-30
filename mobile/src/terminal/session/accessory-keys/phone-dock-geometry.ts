@@ -5,19 +5,18 @@ import {
   PHONE_BAR_KEY_SIZE,
   PHONE_BAR_PADDING,
   PHONE_DOCK_BORDER_WIDTH,
+  PHONE_DOCK_HEADING_GAP,
+  PHONE_DOCK_HEADING_HEIGHT,
   PHONE_DOCK_PADDING,
-  PHONE_DOCK_SHORTCUT_HEADING_GAP,
-  PHONE_DOCK_SHORTCUT_HEADING_HEIGHT
+  TERMINAL_KEY_FONT_SIZE
 } from './terminal-dock-styles'
 
 /** The open keys' tallest height; past it they scroll. */
 export const PHONE_DOCK_MAX_HEIGHT = 445
-// Three pinned rows plus the heading, well edge and padding. Keep one key's height to scroll the rest.
+// The pinned grid and the first Keys row each need their heading and padding.
 export const PHONE_DOCK_MIN_HEIGHT =
   PHONE_DOCK_BORDER_WIDTH +
-  2 * PHONE_DOCK_PADDING +
-  PHONE_DOCK_SHORTCUT_HEADING_HEIGHT +
-  PHONE_DOCK_SHORTCUT_HEADING_GAP +
+  2 * (2 * PHONE_DOCK_PADDING + PHONE_DOCK_HEADING_HEIGHT + PHONE_DOCK_HEADING_GAP) +
   4 * PHONE_BAR_KEY_SIZE +
   2 * PHONE_BAR_GAP
 // Even without Delete, the five primary controls need more width than the shortcut grid.
@@ -27,6 +26,11 @@ export const PHONE_DOCK_MIN_WIDTH =
 const KEPT_TERMINAL_ROWS = 3
 // A terminal that hasn't reported its row pitch yet: about one row of 13 pt mono.
 const FALLBACK_ROW_PITCH = 18
+
+export function phoneDockOptionalKeyTypography(fontScale: number) {
+  const renderedScale = Math.min(Math.max(1, fontScale), 1.5)
+  return { renderedScale, fontSize: TERMINAL_KEY_FONT_SIZE * renderedScale }
+}
 
 /**
  * How tall the open keys may be: what the terminal has above the keyboard (the dock's own row and

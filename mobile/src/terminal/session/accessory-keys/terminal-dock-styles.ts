@@ -12,9 +12,10 @@ export const PHONE_BAR_PADDING = spacing.sm
 export const PHONE_BAR_GAP = KEY_GAP
 export const PHONE_DOCK_PADDING = spacing.sm
 export const PHONE_DOCK_SHORTCUT_COLUMNS = 3
-export const PHONE_DOCK_SHORTCUT_HEADING_HEIGHT = 20
-export const PHONE_DOCK_SHORTCUT_HEADING_GAP = spacing.xs
+export const PHONE_DOCK_HEADING_HEIGHT = 20
+export const PHONE_DOCK_HEADING_GAP = spacing.xs
 export const PHONE_DOCK_BORDER_WIDTH = 1
+export const TERMINAL_KEY_FONT_SIZE = 13
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
@@ -155,7 +156,7 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   },
   keyText: {
     color: colors.textPrimary,
-    fontSize: 13,
+    fontSize: TERMINAL_KEY_FONT_SIZE,
     fontWeight: '500',
     fontFamily: typography.monoFamily
   },
@@ -233,12 +234,6 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
     padding: PHONE_DOCK_PADDING,
     flexShrink: 0
   },
-  phoneDockShortcutHeading: {
-    height: PHONE_DOCK_SHORTCUT_HEADING_HEIGHT,
-    lineHeight: PHONE_DOCK_SHORTCUT_HEADING_HEIGHT,
-    includeFontPadding: false,
-    marginBottom: PHONE_DOCK_SHORTCUT_HEADING_GAP
-  },
   phoneDockShortcutKey: {
     height: PHONE_BAR_KEY_SIZE,
     paddingHorizontal: spacing.xs
@@ -248,10 +243,13 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
     padding: PHONE_DOCK_PADDING
   },
   phoneDockHeading: {
+    height: PHONE_DOCK_HEADING_HEIGHT,
+    lineHeight: PHONE_DOCK_HEADING_HEIGHT,
+    includeFontPadding: false,
     color: colors.textSecondary,
     fontSize: typography.metaSize,
     fontWeight: '600',
-    marginBottom: spacing.xs
+    marginBottom: PHONE_DOCK_HEADING_GAP
   },
   phoneDockGrid: {
     flexDirection: 'row',

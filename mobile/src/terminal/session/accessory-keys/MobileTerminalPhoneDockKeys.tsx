@@ -34,7 +34,7 @@ import { TERMINAL_RAIL_KEY_IDS } from '../../key-input/terminal-accessory-layout
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
-import { phoneDockColumns } from './phone-dock-geometry'
+import { phoneDockColumns, phoneDockOptionalKeyTypography } from './phone-dock-geometry'
 import type { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 import type { useKeyboardHoldRelease } from './use-keyboard-hold-release'
 import {
@@ -45,7 +45,7 @@ import {
 } from './terminal-dock-styles'
 import { useTerminalKeyRowTouch, type KeyRowTouch } from './use-terminal-key-row-touch'
 import { usePhoneDockKeyPresses } from './use-phone-dock-key-presses'
-import { PhoneDockAction, PhoneDockKey, PhoneDockShortcutGrid } from './PhoneDockKey'
+import { PhoneDockAction, PhoneDockKey, PhoneDockSection } from './PhoneDockKey'
 import {
   PHONE_DOCK_SHORTCUTS,
   phoneDockShortcutLabel,
@@ -163,13 +163,14 @@ export function MobileTerminalPhoneDockKeys({
   }, [t])
 
   const gridWidth = screen.width - insets.left - insets.right - 2 * PHONE_DOCK_PADDING
-  const keyWidth = (columns: number, longestLabel: number) => {
+  const { renderedScale, fontSize } = phoneDockOptionalKeyTypography(screen.fontScale)
+  const keyWidth = (columns: number, longestLabel: number, fontScale = screen.fontScale) => {
     const fitted = phoneDockColumns({
       columns,
       width: gridWidth,
       gap: PHONE_BAR_GAP,
       longestLabel,
-      fontScale: screen.fontScale
+      fontScale
     })
     return Math.floor((gridWidth - PHONE_BAR_GAP * (fitted - 1)) / fitted)
   }
@@ -183,7 +184,9 @@ export function MobileTerminalPhoneDockKeys({
       !canSend && styles.disabled
     ]
   const label = (text: string) => (
-    <Text style={[styles.keyText, styles.phoneDockKeyText]}>{text}</Text>
+    <Text allowFontScaling={false} style={[styles.keyText, styles.phoneDockKeyText, { fontSize }]}>
+      {text}
+    </Text>
   )
   const onceKey = (
     id: string,
@@ -263,17 +266,10 @@ export function MobileTerminalPhoneDockKeys({
     }
   }
   const section = (title: string | null, children: React.ReactNode) => (
-    <View>
-      {title ? (
-        <Text style={styles.phoneDockHeading} accessibilityRole="header">
-          {title}
-        </Text>
-      ) : null}
-      <View style={styles.phoneDockGrid}>{children}</View>
-    </View>
+    <PhoneDockSection title={title}>{children}</PhoneDockSection>
   )
-  const editWidth = keyWidth(4, 5)
-  const functionWidth = keyWidth(4, 3)
+  const editWidth = keyWidth(4, 5, renderedScale)
+  const functionWidth = keyWidth(4, 3, renderedScale)
   const actionWidth = keyWidth(3, 16)
   const desktopWidth = !isTerminalPhoneDisplayMode(activeHandle, terminalModes)
   const smartKeys = touch.shown
@@ -289,9 +285,9 @@ export function MobileTerminalPhoneDockKeys({
       accessibilityLabel={t('session.terminalMoreKeys.title', 'More keys')}
       {...touch.rowTouchHandlers}
     >
-      <PhoneDockShortcutGrid title={t('session.terminalMoreKeys.shortcuts', 'Shortcuts')}>
+      <PhoneDockSection pinned title={t('session.terminalMoreKeys.shortcuts', 'Shortcuts')}>
         {PHONE_DOCK_SHORTCUTS.map(chordKey)}
-      </PhoneDockShortcutGrid>
+      </PhoneDockSection>
       <ScrollView
         ref={scrollRef}
         style={styles.keyScroll}
@@ -301,6 +297,26 @@ export function MobileTerminalPhoneDockKeys({
         onScroll={touch.onScroll}
         scrollEventThrottle={16}
       >
+        {section(t('session.terminalMoreKeys.keys', 'Keys'), [
+          ...LEADING_EDIT_KEYS.map((key) => dockKey(key, editWidth)),
+          showDelete ? dockKey(BACKSPACE_KEY, editWidth) : null,
+          <MobileSessionLatchKeys
+            key="latches"
+            modifiers={dockKeys.modifiers}
+            disabled={!canSend}
+            keyStyle={[styles.phoneDockKey, { width: editWidth }]}
+            labelSize={fontSize}
+            KeyComponent={PhoneDockKey}
+            onPressIn={() => touch.arm('latch')}
+            onPress={(modifier, event) =>
+              touch.fire('latch', event, () => dockKeys.tapModifier(modifier))
+            }
+          />,
+          dockKey(builtIn('arrowLeft'), editWidth),
+          dockKey(builtIn('arrowRight'), editWidth),
+          ...editingKeys.map((key) => dockKey(key, editWidth)),
+          ...specialKeys.edit.map((key) => dockKey(key, editWidth))
+        ])}
         {smartKeys ? (
           <MobileSessionSmartKeys
             keySet={smartKeys}
@@ -312,25 +328,6 @@ export function MobileTerminalPhoneDockKeys({
             onPress={(key, event) => touch.fire(`smart:${key.id}`, event, () => sendSmartKey(key))}
           />
         ) : null}
-        {section(t('session.terminalMoreKeys.keys', 'Keys'), [
-          ...LEADING_EDIT_KEYS.map((key) => dockKey(key, editWidth)),
-          <MobileSessionLatchKeys
-            key="latches"
-            modifiers={dockKeys.modifiers}
-            disabled={!canSend}
-            keyStyle={[styles.phoneDockKey, { width: editWidth }]}
-            KeyComponent={PhoneDockKey}
-            onPressIn={() => touch.arm('latch')}
-            onPress={(modifier, event) =>
-              touch.fire('latch', event, () => dockKeys.tapModifier(modifier))
-            }
-          />,
-          dockKey(builtIn('arrowLeft'), editWidth),
-          dockKey(builtIn('arrowRight'), editWidth),
-          ...editingKeys.map((key) => dockKey(key, editWidth)),
-          ...specialKeys.edit.map((key) => dockKey(key, editWidth)),
-          showDelete ? dockKey(BACKSPACE_KEY, editWidth) : null
-        ])}
         {section(
           t('session.terminalMoreKeys.functionKeys', 'Function keys'),
           specialKeys.function.map((key) => dockKey(key, functionWidth))
