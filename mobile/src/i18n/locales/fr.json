@@ -567,10 +567,6 @@
     "queuedMessages": {
       "deleteAll": "Tout supprimer",
       "editMessage": "Modifier le message",
-      "showLess": "Afficher moins",
-      "moreCount_one": "{{count}} de plus",
-      "moreCount_other": "{{count}} de plus",
-      "moreCount_many": "{{count}} de plus",
       "deleteMessage": "Supprimer le message",
       "queuedCount_one": "{{count}} message en attente",
       "queuedCount_other": "{{count}} messages en attente",
@@ -579,7 +575,9 @@
       "pausedState": "En pause",
       "queuedState": "En file d'attente",
       "resume": "Reprendre",
-      "resumeSending": "Reprendre l'envoi des messages en file d'attente"
+      "resumeSending": "Reprendre l'envoi des messages en file d'attente",
+      "foldedNextFrom": "{{summary}}, suivant de {{sender}} : {{message}}",
+      "foldedNext": "{{summary}}, suivant : {{message}}"
     },
     "offlineQueue": {
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
@@ -1707,7 +1705,8 @@
       "note": "Note",
       "notePlaceholder": "Écrire une note",
       "workspaceName": "Nom de l'espace de travail",
-      "branchChoiceNeedsNewerOrca": "Le choix d’une branche nécessite une version plus récente."
+      "branchChoiceNeedsNewerOrca": "Le choix d’une branche nécessite une version plus récente.",
+      "noProjectsYet": "Aucun projet pour l’instant"
     },
     "newWorktreeModal": {
       "remoteRepository": "Dépôt distant"
@@ -1715,7 +1714,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agent",
       "project": "Projet",
-      "runOn": "Exécuter sur"
+      "runOn": "Exécuter sur",
+      "addProject": "Ajouter un projet…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Projet",
@@ -2059,6 +2059,7 @@
       "hostOfflineDetail": "Vérifiez que l'ordinateur n'est pas en veille, qu'Orca est en cours d'exécution et que vous êtes connecté",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "Appairage invalide — refaites l'appairage avec votre ordinateur",
+      "relayAccessRefreshDetail": "Connectez-vous une fois sur le même réseau que {{host}} pour renouveler l'accès Relay. Si Relay refuse encore, refaites l'appairage",
       "rePairDetail": "Refaites l'appairage avec votre ordinateur",
       "reconnecting": "Reconnexion…",
       "relayAccessRefused": "Relay a refusé l'accès pour {{host}}",
@@ -2874,7 +2875,12 @@
       "hostUnsupported": "Approuvé. Mettez à jour Orca sur l'hôte de l'espace de travail pour exécuter le setup d'un espace de travail existant.",
       "changedAgain": "Le setup n'a pas été exécuté : le fichier orca.yaml de cet espace de travail a de nouveau changé depuis que vous l'avez examiné.",
       "runFailed": "Impossible de lancer le setup."
-    }
+    },
+    "groupProjects_one": "Groupe · {{count}} projet",
+    "groupProjects_other": "Groupe · {{count}} projets",
+    "groupSetupSkipped": "La configuration ne s’est pas lancée, car celle de ce groupe n’est pas encore approuvée sur cet ordinateur.",
+    "groupProjects_many": "Groupe · {{count}} projets",
+    "groupCreateUnconfirmed": "L’ordinateur n’a pas indiqué quel espace de travail il a créé. Vérifiez vos espaces de travail avant d’en créer un autre."
   },
   "notifications": {
     "desktopChannel": {
@@ -3700,11 +3706,9 @@
       "images_other": "{{count}} images",
       "moreActions": "Plus d'actions",
       "you": "Vous",
-      "send": "Envoyer",
       "sendAgainHint": "Renvoyer ce message",
-      "sendHint": "Envoyer ce message",
-      "steer": "Envoyer maintenant",
-      "steerHint": "Envoyer sans interrompre le modèle"
+      "steerHint": "Envoyer sans interrompre le modèle",
+      "sendNow": "Envoyer maintenant"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Les commandes ne peuvent pas être enregistrées dans un message en attente.",
@@ -5426,7 +5430,10 @@
       "repositoryNotInOrca": "Dépôt absent d'Orca",
       "status": "Statut",
       "type": "Type",
-      "workspaceCreationRequirement": "Les espaces de travail ne peuvent être créés qu'à partir d'issues et de pull requests GitHub."
+      "workspaceCreationRequirement": "Les espaces de travail ne peuvent être créés qu'à partir d'issues et de pull requests GitHub.",
+      "notInOrca": "Pas dans Orca",
+      "cloneTo": "Cloner sur {{host}}",
+      "chooseItsFolder": "Choisir son dossier…"
     },
     "projectFieldEditors": {
       "clearField": "Effacer le champ",
@@ -5625,6 +5632,10 @@
     "github": {
       "needsNewerOrca": "Modifier les éléments GitHub nécessite une version plus récente.",
       "repositoryServer": "le serveur qui exécute ce dépôt"
+    },
+    "trackerAccount": {
+      "destinationChanged": "L'ordinateur qui enregistre ce compte a changé. Rouvrez la configuration pour confirmer la nouvelle destination.",
+      "destinationUnconfirmed": "Impossible de confirmer quel ordinateur enregistre ce compte. Reconnectez-vous, puis réessayez."
     }
   },
   "terminal": {
@@ -5701,7 +5712,6 @@
       "automaticName": "Nom automatique",
       "existing": "Branche existante",
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
-      "hostUpdateRequired": "Mettez à jour Orca sur l'hôte de l'espace de travail pour réutiliser une branche ou créer explicitement une branche distincte.",
       "newHint": "Créer une nouvelle branche locale",
       "newName": "Nom de la nouvelle branche",
       "title": "Branche pour cet arbre de travail"
@@ -7359,8 +7369,6 @@
       "leftMoved": "{{reason}} {{name}} est maintenant sous {{bot}} ; remettez-le en place depuis son menu."
     },
     "import": {
-      "onHost": "Sur {{host}}",
-      "selectFolder": "Sélectionner un dossier",
       "oldBot": "Ancien bot",
       "importedAs": "déjà importé sous le nom {{bot}}",
       "defaultProfile": "profil par défaut",
@@ -7383,8 +7391,6 @@
       "update": "Mettre à jour {{bot}}",
       "updateDraft": "Importe tout ce qui est nouveau de {{name}} dans {{app}}.",
       "keysStay": "Les clés et identifiants restent sur place",
-      "chooseFolderTitle": "Choisir un dossier",
-      "loadingFolders": "Chargement des dossiers…",
       "lookingOn": "Recherche sur {{host}}…",
       "foundOn": "Bots trouvés sur {{host}} : {{count}}",
       "copyAgain": "Copier à nouveau",
@@ -7394,7 +7400,6 @@
       "chooseFolderRow": "Choisir un dossier…",
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
       "nudgeMany": "Nous avons trouvé {{count}} bots dans {{app}}.",
-      "noFolders": "Aucun dossier",
       "more": "Plus d’actions",
       "makeNew": "Créer plutôt un nouveau bot",
       "folderItems_many": "{{count}} éléments",
@@ -8385,7 +8390,11 @@
       "offline": "Hors ligne",
       "offEnd": "Les bots sont désactivés sur {{host}}.",
       "readFailed": "Impossible de charger les bots de {{host}}.",
-      "updateToSee": "Mettez à jour Orca sur {{host}} pour voir ses bots."
+      "updateToSee": "Mettez à jour Orca sur {{host}} pour voir ses bots.",
+      "showMore": "Afficher {{count}} de plus",
+      "showMoreBots_one": "Afficher {{count}} bot de plus",
+      "showMoreBots_many": "Afficher {{count}} bots de plus",
+      "showMoreBots_other": "Afficher {{count}} bots de plus"
     },
     "search": {
       "pausedMatches_many": "{{count}} bots en pause correspondants",
@@ -8516,5 +8525,41 @@
     "headerMissing": "Renseignez {{header}} pour ajouter ce serveur.",
     "servers": "Serveurs",
     "unreadable": "La connexion ou la clé enregistrée ne peut pas être ouverte. Reconnectez-vous."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Choisir un dossier",
+    "onHost": "Sur {{host}}",
+    "loadingFolders": "Chargement des dossiers…",
+    "noFolders": "Aucun dossier",
+    "computer": "Ordinateur",
+    "enclosingFolder": "Dossier parent",
+    "chooseADrive": "Choisissez un lecteur",
+    "selectFolder": "Sélectionner un dossier"
+  },
+  "projectAdmission": {
+    "openFolder": "Ouvrir un dossier",
+    "cloneFromUrl": "Cloner depuis une URL",
+    "newRepository": "Nouveau dépôt",
+    "addRepo": "Ajouter « {{name}} »",
+    "addAsFolder": "Ajouter « {{name}} » comme dossier",
+    "addProject": "Ajouter un projet",
+    "computer": "Ordinateur",
+    "cloningName": "Clonage de {{name}}",
+    "cloneRepository": "Cloner le dépôt",
+    "clone": "Cloner",
+    "cloningElapsed": "Clonage… {{elapsed}}",
+    "repositoryUrl": "URL du dépôt",
+    "name": "Nom",
+    "into": "Dans",
+    "cloneTargetTaken": "{{path}} existe déjà. Changez le nom.",
+    "clonesTo": "Clone dans {{path}}",
+    "create": "Créer",
+    "in": "Dans",
+    "createsWithGit": "Crée {{path}} avec Git.",
+    "cloneLost": "Connexion à {{host}} perdue",
+    "cloneLostMessage": "Il clone peut-être encore {{name}}. Il apparaîtra dans vos projets une fois terminé.",
+    "hostUnavailable": "Cet ordinateur est injoignable",
+    "cloneAccessFailed": "Dépôt introuvable ou privé. Connectez-vous à {{service}} sur {{host}} puis réessayez.",
+    "cloneFailedLine": "Impossible de cloner {{name}}."
   }
 }

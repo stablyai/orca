@@ -1,7 +1,7 @@
 import { app, BrowserWindow, nativeTheme, powerMonitor, screen } from 'electron'
 import { release } from 'node:os'
-import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
@@ -57,12 +57,12 @@ export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowL
     mainWindow.webContents,
     !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? process.env.ELECTRON_RENDERER_URL
-      : pathToFileURL(join(__dirname, '../renderer/index.html')).href
+      : pathToFileURL(desktopRendererHtmlPath('index.html')).href
   )
   const load =
     !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-      : mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+      : mainWindow.loadFile(desktopRendererHtmlPath('index.html'))
   // Observe each load promise so failures cannot leave recovery waiting silently.
   load.then(
     () => observer?.onLoaded?.(),
@@ -160,7 +160,7 @@ export function createMainWindow(
       : {}),
     icon: getAppIconPath(settings?.appIcon),
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: desktopPreloadPath(),
       sandbox: true,
       webviewTag: true,
       // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.

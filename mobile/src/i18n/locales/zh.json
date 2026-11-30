@@ -560,9 +560,6 @@
     "queuedMessages": {
       "deleteAll": "全部删除",
       "editMessage": "编辑消息",
-      "showLess": "收起",
-      "moreCount_one": "另外 {{count}} 条",
-      "moreCount_other": "另外 {{count}} 条",
       "deleteMessage": "删除消息",
       "queuedCount_one": "{{count}} 条排队消息",
       "queuedCount_other": "{{count}} 条排队消息",
@@ -570,7 +567,9 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息"
+      "resumeSending": "继续发送排队的消息",
+      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
+      "foldedNext": "{{summary}}，下一条：{{message}}"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -1652,7 +1651,8 @@
       "workspaceName": "工作区名称",
       "newWorkspace": "新建工作区",
       "create": "创建",
-      "branchChoiceNeedsNewerOrca": "选择分支需要更新的版本。"
+      "branchChoiceNeedsNewerOrca": "选择分支需要更新的版本。",
+      "noProjectsYet": "还没有项目"
     },
     "newWorktreeModal": {
       "remoteRepository": "远程仓库"
@@ -1660,7 +1660,8 @@
     "newWorktreeModalDrawers": {
       "agent": "智能体",
       "project": "项目",
-      "runOn": "运行于"
+      "runOn": "运行于",
+      "addProject": "添加项目…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "项目",
@@ -1997,6 +1998,7 @@
       "hostOfflineDetail": "请确认电脑已唤醒、Orca 正在运行且已登录",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "配对无效，请重新与桌面配对",
+      "relayAccessRefreshDetail": "请在与 {{host}} 相同的网络上连接一次以刷新 Relay 访问权限。如果 Relay 仍然拒绝，请重新配对",
       "rePairDetail": "请重新与桌面配对",
       "reconnecting": "正在重新连接…",
       "relayAccessRefused": "Relay 拒绝了对 {{host}} 的访问",
@@ -2800,7 +2802,11 @@
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
       "runFailed": "无法启动设置脚本"
-    }
+    },
+    "groupProjects_one": "分组 · {{count}} 个项目",
+    "groupProjects_other": "分组 · {{count}} 个项目",
+    "groupSetupSkipped": "该分组的设置尚未在那台电脑上批准，因此未运行设置。",
+    "groupCreateUnconfirmed": "电脑未告知创建了哪个工作区。再创建一个之前，请先查看你的工作区。"
   },
   "notifications": {
     "desktopChannel": {
@@ -3582,11 +3588,9 @@
       "images_other": "{{count}} 张图片",
       "moreActions": "更多操作",
       "you": "你",
-      "send": "发送",
       "sendAgainHint": "再次发送此消息",
-      "sendHint": "发送此消息",
-      "steer": "立即发送",
-      "steerHint": "提交且不中断模型"
+      "steerHint": "提交且不中断模型",
+      "sendNow": "立即发送"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "排队消息中不能保存命令",
@@ -5272,7 +5276,10 @@
       "repositoryNotInOrca": "仓库不在 Orca 中",
       "status": "状态",
       "type": "类型",
-      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区"
+      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区",
+      "notInOrca": "不在 Orca 中",
+      "cloneTo": "克隆到 {{host}}",
+      "chooseItsFolder": "选择其文件夹…"
     },
     "projectFieldEditors": {
       "clearField": "清空字段",
@@ -5469,6 +5476,10 @@
     "github": {
       "needsNewerOrca": "编辑 GitHub 项目需要更新的版本。",
       "repositoryServer": "运行此仓库的服务器"
+    },
+    "trackerAccount": {
+      "destinationChanged": "保存此账户的计算机已更改。请重新打开设置以确认新目标。",
+      "destinationUnconfirmed": "无法确认由哪台电脑保存此账户。请重新连接后再试。"
     }
   },
   "terminal": {
@@ -5545,7 +5556,6 @@
       "automaticName": "自动命名",
       "existing": "现有分支",
       "existingHint": "新提交将添加到此分支",
-      "hostUpdateRequired": "请更新工作区主机上的 Orca，以复用分支或明确选择创建独立分支",
       "newHint": "创建新的本地分支",
       "newName": "新分支名称",
       "title": "此工作树使用的分支"
@@ -6831,7 +6841,10 @@
       "offline": "离线",
       "offEnd": "{{host}} 上的 Bots 已关闭",
       "readFailed": "无法加载 {{host}} 上的 bots",
-      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots"
+      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots",
+      "showMore": "再显示 {{count}} 个",
+      "showMoreBots_one": "再显示 {{count}} 个 bot",
+      "showMoreBots_other": "再显示 {{count}} 个 bots"
     },
     "items": {
       "chat": {
@@ -7600,8 +7613,6 @@
       "leftMoved": "{{reason}}。{{name}} 现在位于 {{bot}} 下，可从其菜单中移回"
     },
     "import": {
-      "onHost": "位于 {{host}}",
-      "selectFolder": "选择文件夹",
       "oldBot": "旧 bot",
       "importedAs": "之前已导入为 {{bot}}",
       "defaultProfile": "默认配置文件",
@@ -7628,14 +7639,11 @@
       "keysStay": "密钥和登录信息不会迁移过来",
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
       "nudgeMany": "在 {{app}} 中发现了 {{count}} 个 bot",
-      "chooseFolderTitle": "选择文件夹",
-      "loadingFolders": "正在加载文件夹…",
       "lookingOn": "正在 {{host}} 上查找…",
       "foundOn": "在 {{host}} 上找到 {{count}} 个",
       "copyAgain": "再次复制",
       "chooseAnother": "选择其他文件夹…",
       "chooseFolderRow": "选择文件夹…",
-      "noFolders": "没有文件夹",
       "more": "更多操作",
       "makeNew": "改为新建 bot",
       "needsNewerOrca": "导入机器人需要更新的版本。"
@@ -8755,5 +8763,41 @@
       "home": "托管智能体的主聊天无法删除",
       "workerOwed": "仍有编排在等待此聊天"
     }
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "选择文件夹",
+    "onHost": "位于 {{host}}",
+    "loadingFolders": "正在加载文件夹…",
+    "noFolders": "没有文件夹",
+    "computer": "电脑",
+    "enclosingFolder": "上级文件夹",
+    "chooseADrive": "选择驱动器",
+    "selectFolder": "选择文件夹"
+  },
+  "projectAdmission": {
+    "openFolder": "打开文件夹",
+    "cloneFromUrl": "从 URL 克隆",
+    "newRepository": "新建仓库",
+    "addRepo": "添加“{{name}}”",
+    "addAsFolder": "将“{{name}}”添加为文件夹",
+    "addProject": "添加项目",
+    "computer": "电脑",
+    "cloningName": "正在克隆 {{name}}",
+    "cloneRepository": "克隆仓库",
+    "clone": "克隆",
+    "cloningElapsed": "正在克隆… {{elapsed}}",
+    "repositoryUrl": "仓库 URL",
+    "name": "名称",
+    "into": "位置",
+    "cloneTargetTaken": "{{path}} 已存在。请更改名称。",
+    "clonesTo": "克隆到 {{path}}",
+    "create": "创建",
+    "in": "位置",
+    "createsWithGit": "使用 Git 创建 {{path}}。",
+    "cloneLost": "与 {{host}} 的连接已断开",
+    "cloneLostMessage": "那里可能仍在克隆 {{name}}。完成后会显示在你的项目中。",
+    "hostUnavailable": "无法连接到那台电脑",
+    "cloneAccessFailed": "找不到此仓库，或它是私有的。请在 {{host}} 上登录 {{service}} 后重试。",
+    "cloneFailedLine": "无法克隆 {{name}}。"
   }
 }

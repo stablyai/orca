@@ -90,11 +90,8 @@ export function readWorkerDock(
       workerDockDelegationWake(db).requestBackfill()
     } else {
       const sources = backfillWorkerDockDelegations(db)
-      for (const other of sources ?? []) {
-        db.workerDockSources.invalidate(other)
-      }
       if (sources?.length) {
-        db.crewChanges.notify(new Set(['topology']))
+        workerDockDelegationWake(db).wakeSources(sources)
       }
       if (sources !== null && !workerDockDelegationsBackfilled(db)) {
         workerDockDelegationWake(db).requestBackfill()

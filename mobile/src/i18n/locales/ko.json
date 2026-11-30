@@ -886,9 +886,6 @@
     "queuedMessages": {
       "deleteAll": "모두 삭제",
       "editMessage": "메시지 편집",
-      "showLess": "간략히 보기",
-      "moreCount_one": "{{count}}개 더 보기",
-      "moreCount_other": "{{count}}개 더 보기",
       "deleteMessage": "메시지 삭제",
       "queuedCount_one": "대기 중인 메시지 {{count}}개",
       "queuedCount_other": "대기 중인 메시지 {{count}}개",
@@ -896,7 +893,9 @@
       "pausedState": "일시 중지됨",
       "queuedState": "대기 중",
       "resume": "재개",
-      "resumeSending": "대기 중인 메시지 전송 재개"
+      "resumeSending": "대기 중인 메시지 전송 재개",
+      "foldedNextFrom": "{{summary}}, 다음 보낸 사람 {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, 다음: {{message}}"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -1652,7 +1651,8 @@
       "note": "메모",
       "notePlaceholder": "메모 쓰기",
       "workspaceName": "워크스페이스 이름",
-      "branchChoiceNeedsNewerOrca": "브랜치를 선택하려면 더 최신 버전이 필요합니다."
+      "branchChoiceNeedsNewerOrca": "브랜치를 선택하려면 더 최신 버전이 필요합니다.",
+      "noProjectsYet": "아직 프로젝트가 없습니다"
     },
     "newWorktreeModal": {
       "remoteRepository": "원격 저장소"
@@ -1660,7 +1660,8 @@
     "newWorktreeModalDrawers": {
       "agent": "에이전트",
       "project": "프로젝트",
-      "runOn": "실행 위치"
+      "runOn": "실행 위치",
+      "addProject": "프로젝트 추가…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "프로젝트",
@@ -1997,6 +1998,7 @@
       "hostOfflineDetail": "컴퓨터가 절전 모드가 아닌지, Orca가 실행 중인지, 로그인되어 있는지 확인하세요.",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "페어링이 유효하지 않습니다. 데스크톱과 다시 페어링하세요.",
+      "relayAccessRefreshDetail": "{{host}}와(과) 같은 네트워크에서 한 번 연결해 Relay 액세스를 갱신하세요. 계속 거부되면 다시 페어링하세요",
       "rePairDetail": "데스크톱과 다시 페어링하세요.",
       "reconnecting": "다시 연결 중…",
       "relayAccessRefused": "Relay가 {{host}}에 대한 액세스를 거부했습니다",
@@ -2803,7 +2805,11 @@
       "hostUnsupported": "승인했습니다. 기존 워크스페이스의 설정을 실행하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "changedAgain": "설정이 실행되지 않았습니다. 검토한 이후 이 워크스페이스의 orca.yaml이 다시 변경되었습니다.",
       "runFailed": "설정을 시작할 수 없습니다."
-    }
+    },
+    "groupProjects_one": "그룹 · 프로젝트 {{count}}개",
+    "groupProjects_other": "그룹 · 프로젝트 {{count}}개",
+    "groupSetupSkipped": "이 그룹의 설정이 해당 컴퓨터에서 아직 승인되지 않아 설정이 실행되지 않았습니다.",
+    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요."
   },
   "notifications": {
     "desktopChannel": {
@@ -3583,11 +3589,9 @@
       "images_other": "이미지 {{count}}개",
       "moreActions": "추가 작업",
       "you": "나",
-      "send": "보내기",
       "sendAgainHint": "이 메시지 다시 보내기",
-      "sendHint": "이 메시지 보내기",
-      "steer": "지금 보내기",
-      "steerHint": "모델을 중단하지 않고 보냅니다"
+      "steerHint": "모델을 중단하지 않고 보냅니다",
+      "sendNow": "지금 보내기"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "대기 중인 메시지에는 명령어를 저장할 수 없습니다.",
@@ -5270,7 +5274,10 @@
       "repositoryNotInOrca": "Orca에 없는 저장소",
       "status": "상태",
       "type": "유형",
-      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다."
+      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다.",
+      "notInOrca": "Orca에 없음",
+      "cloneTo": "{{host}}에 복제",
+      "chooseItsFolder": "폴더 선택…"
     },
     "projectFieldEditors": {
       "clearField": "필드 비우기",
@@ -5467,6 +5474,10 @@
     "github": {
       "needsNewerOrca": "GitHub 항목을 편집하려면 더 최신 버전이 필요합니다.",
       "repositoryServer": "이 저장소를 실행하는 서버"
+    },
+    "trackerAccount": {
+      "destinationChanged": "이 계정을 저장하는 컴퓨터가 변경되었습니다. 새 대상을 확인하려면 설정을 다시 여세요.",
+      "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
     }
   },
   "terminal": {
@@ -5543,7 +5554,6 @@
       "automaticName": "자동 이름",
       "existing": "기존 브랜치",
       "existingHint": "새 커밋이 이 브랜치에 추가됩니다.",
-      "hostUpdateRequired": "브랜치를 재사용하거나 별도의 브랜치를 명시적으로 생성하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "newHint": "새 로컬 브랜치 만들기",
       "newName": "새 브랜치 이름",
       "title": "이 워크트리의 브랜치"
@@ -6166,7 +6176,9 @@
       "offline": "오프라인",
       "offEnd": "{{host}}에서 봇이 꺼져 있습니다.",
       "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
-      "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요."
+      "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요.",
+      "showMore": "{{count}}개 더 보기",
+      "showMoreBots_other": "봇 {{count}}개 더 보기"
     },
     "chat": {
       "nothingToReport": "보고할 내용 없음",
@@ -8064,8 +8076,6 @@
       "leftMoved": "{{reason}} {{name}}은(는) 이제 {{bot}} 아래에 있습니다. 메뉴에서 다시 옮길 수 있습니다."
     },
     "import": {
-      "onHost": "{{host}}에 있음",
-      "selectFolder": "폴더 선택",
       "oldBot": "이전 봇",
       "importedAs": "이전에 {{bot}}(으)로 가져옴",
       "defaultProfile": "기본 프로필",
@@ -8088,8 +8098,6 @@
       "update": "{{bot}} 업데이트",
       "updateDraft": "{{app}}의 {{name}}에서 새로 생긴 것을 모두 가져와 주세요.",
       "keysStay": "키와 로그인 정보는 남겨 둡니다",
-      "chooseFolderTitle": "폴더 선택",
-      "loadingFolders": "폴더 불러오는 중…",
       "lookingOn": "{{host}}에서 찾는 중…",
       "foundOn": "{{host}}에서 {{count}}개 찾음",
       "copyAgain": "다시 복사",
@@ -8099,7 +8107,6 @@
       "chooseFolderRow": "폴더 선택…",
       "nudgeOne": "{{app}}에서 봇을 찾았습니다.",
       "nudgeMany": "{{app}}에서 봇 {{count}}개를 찾았습니다.",
-      "noFolders": "폴더 없음",
       "more": "추가 작업",
       "makeNew": "대신 새 봇 만들기",
       "needsNewerOrca": "봇을 가져오려면 더 최신 버전이 필요합니다."
@@ -8736,5 +8743,41 @@
     "headerMissing": "이 서버를 추가하려면 {{header}} 값을 입력하세요.",
     "servers": "서버",
     "unreadable": "저장된 로그인 또는 키를 열 수 없습니다. 다시 로그인하세요."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "폴더 선택",
+    "onHost": "{{host}}에 있음",
+    "loadingFolders": "폴더 불러오는 중…",
+    "noFolders": "폴더 없음",
+    "computer": "컴퓨터",
+    "enclosingFolder": "상위 폴더",
+    "chooseADrive": "드라이브 선택",
+    "selectFolder": "폴더 선택"
+  },
+  "projectAdmission": {
+    "openFolder": "폴더 열기",
+    "cloneFromUrl": "URL에서 복제",
+    "newRepository": "새 저장소",
+    "addRepo": "“{{name}}” 추가",
+    "addAsFolder": "“{{name}}”을(를) 폴더로 추가",
+    "addProject": "프로젝트 추가",
+    "computer": "컴퓨터",
+    "cloningName": "{{name}} 복제 중",
+    "cloneRepository": "저장소 복제",
+    "clone": "복제",
+    "cloningElapsed": "복제 중… {{elapsed}}",
+    "repositoryUrl": "저장소 URL",
+    "name": "이름",
+    "into": "위치",
+    "cloneTargetTaken": "{{path}}이(가) 이미 있습니다. 이름을 바꾸세요.",
+    "clonesTo": "{{path}}에 복제합니다",
+    "create": "만들기",
+    "in": "위치",
+    "createsWithGit": "Git으로 {{path}}을(를) 만듭니다.",
+    "cloneLost": "{{host}}와(과) 연결이 끊어졌습니다",
+    "cloneLostMessage": "아직 그곳에서 {{name}}을(를) 복제 중일 수 있습니다. 완료되면 프로젝트에 표시됩니다.",
+    "hostUnavailable": "해당 컴퓨터에 연결할 수 없습니다",
+    "cloneAccessFailed": "저장소를 찾을 수 없거나 비공개입니다. {{host}}에서 {{service}}에 로그인한 후 다시 시도하세요.",
+    "cloneFailedLine": "{{name}}을(를) 복제할 수 없습니다."
   }
 }

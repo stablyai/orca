@@ -104,6 +104,28 @@ export async function callAgentCliUpdateRun(
   return { ...first, late: first === timedOut ? call : null }
 }
 
+/**
+ * The runs left once a check sent at `sentAt` read `current` agents at their latest release: their
+ * failures from before it are settled (e.g. the CLI was fixed or updated elsewhere). Unchanged runs
+ * come back as the same object; an older host's answer has no `current` and drops nothing.
+ */
+export function agentCliUpdateRunsAfterCheck(
+  runs: AgentCliUpdateHost['runs'],
+  current: readonly AgentCliUpdateAgent[] | undefined,
+  sentAt: number
+): AgentCliUpdateHost['runs'] {
+  const settled = (current ?? []).filter((agent) => {
+    const run = runs[agent]
+    return run?.phase === 'failed' && run.finishedAt <= sentAt
+  })
+  if (settled.length === 0) {
+    return runs
+  }
+  const next = { ...runs }
+  settled.forEach((agent) => delete next[agent])
+  return next
+}
+
 /** Every update offered or run on a host, in the agent list's order. */
 export function agentCliUpdateHostRows(host: AgentCliUpdateHost): AgentCliUpdateHostRow[] {
   return AGENT_CLI_UPDATE_AGENTS.filter(
