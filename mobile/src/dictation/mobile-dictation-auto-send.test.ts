@@ -6,6 +6,11 @@ import {
   setMobileNativeChatDraftText,
   subscribeMobileNativeChatDrafts
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { subscribeModalShown } from '../components/sheets/modal-shown-signal'
+import {
+  emitPageAppInactive,
+  onPageAppInactive
+} from '../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 
 const readChatA = () => readMobileNativeChatDraftText('chat-a')
 
@@ -16,7 +21,11 @@ describe('MobileDictationAutoSend', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    autoSend = new MobileDictationAutoSend(subscribeMobileNativeChatDrafts)
+    autoSend = new MobileDictationAutoSend({
+      drafts: subscribeMobileNativeChatDrafts,
+      modalShown: subscribeModalShown,
+      appLeaves: onPageAppInactive
+    })
     sent = []
     stale = autoSend.register('chat-a', () => sent.push('chat-a'), readChatA)
     autoSend.sendsTo('session-1')
@@ -78,6 +87,29 @@ describe('MobileDictationAutoSend', () => {
     autoSend.start({ partial: false })
     // A queued message's edit returns its text to the chat's draft, outside the field's handlers.
     editMobileNativeChatDraft(chat, (draft) => `${draft}\n\nthe queued message`)
+    expect(autoSend.getSnapshot()).toBeNull()
+    vi.advanceTimersByTime(2000)
+    expect(sent).toEqual([])
+  })
+
+  it('keeps the words a draft when the app left the foreground before they landed, until a tap shows the user is back', () => {
+    autoSend.arm('chat-a', 2000)
+    // Android's shade, pulled down while the dictation starts, sends the shell's only leave.
+    emitPageAppInactive()
+    expect(autoSend.start({ partial: false })).toBeNull()
+    autoSend.arm('chat-a', 2000)
+    // The first microphone prompt leaves too; tapping Stop afterwards shows the user is back.
+    emitPageAppInactive()
+    autoSend.present()
+    expect(autoSend.start({ partial: false })?.scope).toBe('chat-a')
+    vi.advanceTimersByTime(2000)
+    expect(sent).toEqual(['chat-a'])
+  })
+
+  it('ends a running countdown when the app leaves the foreground', () => {
+    autoSend.arm('chat-a', 2000)
+    autoSend.start({ partial: false })
+    emitPageAppInactive()
     expect(autoSend.getSnapshot()).toBeNull()
     vi.advanceTimersByTime(2000)
     expect(sent).toEqual([])

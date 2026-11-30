@@ -80,7 +80,7 @@ export function useMobileScreenDictation(
     host.subscribe,
     shown ? host.getDictation : host.getIdleDictation
   )
-  const autoSend = useMobileSessionDictationAutoSend(connState === 'connected', route, dictation)
+  const [autoSend, stopDictation] = useMobileSessionDictationAutoSend(connState, route, host.stop)
   const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
   // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
   const navigation = useNavigation()
@@ -290,7 +290,6 @@ export function useMobileScreenDictation(
     worktreeId
   ])
 
-  const stopDictation = host.stop
   const cancelDictation = useCallback(() => {
     dictationRouteContextRef.current = null
     void dictation.cancel()

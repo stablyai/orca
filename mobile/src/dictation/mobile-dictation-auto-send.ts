@@ -26,7 +26,16 @@ export type MobileDictationAutoSendCountdown = {
 }
 
 type AutoSendSender = { readonly send: () => void; readonly readDraft: () => string }
-type WatchDrafts = (onChange: () => void) => () => void
+type Watch = (onChange: () => void) => () => void
+
+export type MobileDictationAutoSendWatches = {
+  /** Every draft write on the phone. */
+  readonly drafts: Watch
+  /** A native Modal presenting, which covers the composer and its Cancel. */
+  readonly modalShown: Watch
+  /** The shell's leave: iOS inactive, or Android's window blur (the shade, the app switcher). */
+  readonly appLeaves: Watch
+}
 
 // One dictation, at most one send.
 export class MobileDictationAutoSend {
@@ -34,27 +43,40 @@ export class MobileDictationAutoSend {
     readonly scope: string
     readonly delayMs: number
     readonly conversation: string
+    /** The app left the foreground since Start, and no tap has shown the user is back. */
+    readonly away: boolean
   } | null = null
   private countdown: MobileDictationAutoSendCountdown | null = null
   private conversation: string | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private readonly senders = new Map<string, AutoSendSender>()
   private readonly listeners = new Set<() => void>()
-  private readonly watchDrafts: WatchDrafts
+  private readonly watches: MobileDictationAutoSendWatches
   private stopWatchingDrafts: (() => void) | null = null
+  private stopWatchingScreen: (() => void) | null = null
 
-  // Every draft write reaches the store's listeners, so it is watched only while a countdown runs.
-  constructor(watchDrafts: WatchDrafts) {
-    this.watchDrafts = watchDrafts
+  // These fan out to every listener, so each is watched only while it can matter: drafts during a
+  // countdown, the screen from arming until the send.
+  constructor(watches: MobileDictationAutoSendWatches) {
+    this.watches = watches
   }
 
+  /** Only a chat whose composer has a Send of its own arms; every other dictation keeps no state. */
   arm(chatScope: string | null, delayMs: number | null): void {
     this.withdraw()
     const conversation = this.conversation
     this.armed =
-      chatScope !== null && delayMs !== null && conversation !== null
-        ? { scope: chatScope, delayMs, conversation }
+      chatScope !== null && delayMs !== null && conversation !== null && this.senders.has(chatScope)
+        ? { scope: chatScope, delayMs, conversation, away: false }
         : null
+    this.watchScreen()
+  }
+
+  /** A tap on the page: the user is in front of it, whatever the app left for meanwhile. */
+  present(): void {
+    if (this.armed?.away) {
+      this.armed = { ...this.armed, away: false }
+    }
   }
 
   // A replaced agent session or terminal is another conversation, so a send armed for the old one never lands there.
@@ -79,8 +101,10 @@ export class MobileDictationAutoSend {
     const armed = this.armed
     this.armed = null
     const draftOwner = armed && this.senders.get(armed.scope)
-    // A failure that hands over the words heard so far leaves them a draft.
-    if (partial || !armed || !draftOwner) {
+    // A failure that hands over the words heard so far leaves them a draft, and so does a dictation
+    // that may have finished under the shade: the shell says when the app leaves, never when it is back.
+    if (partial || !armed || armed.away || !draftOwner) {
+      this.watchScreen()
       return null
     }
     const countdown = {
@@ -120,6 +144,16 @@ export class MobileDictationAutoSend {
     }
   }
 
+  // The first microphone prompt leaves too, so a leave before the words land only keeps them a draft
+  // unless a tap shows the user is back; one during the countdown ends it.
+  private readonly appLeft = (): void => {
+    if (this.countdown) {
+      this.withdraw()
+    } else if (this.armed) {
+      this.armed = { ...this.armed, away: true }
+    }
+  }
+
   /** The countdown's chat may have had its draft edited; if so, it stays a draft. */
   private readonly draftChanged = (): void => {
     if (this.countdown && this.draftMoved(this.countdown)) {
@@ -141,16 +175,33 @@ export class MobileDictationAutoSend {
 
   readonly getSnapshot = (): MobileDictationAutoSendCountdown | null => this.countdown
 
-  private publish(next: MobileDictationAutoSendCountdown | null): void {
-    if (this.countdown === next) {
-      return
+  private watchScreen(): void {
+    const pending = this.armed !== null || this.countdown !== null
+    if (pending && !this.stopWatchingScreen) {
+      const stops = [this.watches.modalShown(this.withdraw), this.watches.appLeaves(this.appLeft)]
+      this.stopWatchingScreen = () => {
+        for (const stop of stops) {
+          stop()
+        }
+      }
+    } else if (!pending && this.stopWatchingScreen) {
+      this.stopWatchingScreen()
+      this.stopWatchingScreen = null
     }
+  }
+
+  private publish(next: MobileDictationAutoSendCountdown | null): void {
+    const changed = this.countdown !== next
     this.countdown = next
     if (next && !this.stopWatchingDrafts) {
-      this.stopWatchingDrafts = this.watchDrafts(this.draftChanged)
+      this.stopWatchingDrafts = this.watches.drafts(this.draftChanged)
     } else if (!next && this.stopWatchingDrafts) {
       this.stopWatchingDrafts()
       this.stopWatchingDrafts = null
+    }
+    this.watchScreen()
+    if (!changed) {
+      return
     }
     for (const listener of this.listeners) {
       listener()
