@@ -29,6 +29,8 @@ import { assertOwnedHostCodexManagedHomePath } from '../../../codex-accounts/man
 
 // Within this much of the budget, the walk stops: no more small copies are worth the listing.
 const FULL_SLACK_BYTES = 4 * 1024 ** 2
+// Eight batches: what a launch moves, compares and deletes for one home in its time.
+const MAX_CANDIDATES = 1_024
 
 // Throws unless this is Orca's own account home (its marker names its account).
 function assertOwnedHome(args: {
@@ -55,13 +57,13 @@ function examine(
   root: CopyRoot,
   copy: string,
   kept: KeptRecord,
-  insideHome: (path: string) => boolean
+  inside: { home: (path: string) => boolean; store: (path: string) => boolean }
 ): Examined {
   const stats = lstatOrNull(copy)
   if (!stats?.isFile()) {
     return { skip: true }
   }
-  if (!insideHome(copy)) {
+  if (!inside.home(copy)) {
     return { kept: 'error' }
   }
   const original = findOriginal(root, copy)
@@ -70,6 +72,10 @@ function examine(
   }
   if (!original) {
     return { kept: 'missing_original' }
+  }
+  // An original behind a link or on another volume isn't covered by ~/.codex's volume check.
+  if (!inside.store(original.path)) {
+    return { kept: 'stuckVolumeType' }
   }
   // Another name for the copy's bytes could be a live writer's.
   if (stats.nlink > 1n || original.stats.ino === stats.ino) {
@@ -101,7 +107,7 @@ function examine(
 function oversizedCandidate(
   args: { accountHome: string; storeHome: string; launchBytes: number },
   kept: KeptRecord,
-  insideHome: (path: string) => boolean
+  inside: { home: (path: string) => boolean; store: (path: string) => boolean }
 ): { name: string; candidate: CopyCandidate | null } | null {
   const name = kept.oversized[Math.floor(Math.random() * kept.oversized.length)]
   if (name === undefined) {
@@ -109,7 +115,7 @@ function oversizedCandidate(
   }
   const root = copyRootFor(args.accountHome, args.storeHome, name)
   const found = root
-    ? examine(args.accountHome, root, join(args.accountHome, ...name.split('/')), kept, insideHome)
+    ? examine(args.accountHome, root, join(args.accountHome, ...name.split('/')), kept, inside)
     : null
   return {
     name,
@@ -140,9 +146,12 @@ export function listCodexAccountCopies(args: {
   const tally = emptyTally()
   putBackLeftovers(args.accountHome, tally)
   const kept = readKeptCopies(args.accountHome)
-  const insideHome = insideHomeCheck(args.accountHome)
+  const inside = {
+    home: insideHomeCheck(args.accountHome),
+    store: insideHomeCheck(args.storeHome)
+  }
   if (args.oversizedTurn) {
-    const big = oversizedCandidate(args, kept, insideHome)
+    const big = oversizedCandidate(args, kept, inside)
     if (big?.candidate) {
       return { candidates: [big.candidate], tally }
     }
@@ -167,7 +176,7 @@ export function listCodexAccountCopies(args: {
     }
     let found: Examined
     try {
-      found = examine(args.accountHome, root, copy, kept, insideHome)
+      found = examine(args.accountHome, root, copy, kept, inside)
     } catch {
       found = { kept: 'error' }
     }
@@ -194,8 +203,8 @@ export function listCodexAccountCopies(args: {
     }
     reserved += 2 * candidate.size
     candidates.push(candidate)
-    // The budget is spent: the rest waits, unvisited, for a later launch.
-    if (reserved >= args.maxBytes - FULL_SLACK_BYTES) {
+    // The budget (or the count main handles per launch) is spent: the rest waits, unvisited.
+    if (reserved >= args.maxBytes - FULL_SLACK_BYTES || candidates.length >= MAX_CANDIDATES) {
       stop.cut = true
       break
     }

@@ -49,7 +49,8 @@ type ProbeSpec = { program: string; args: string[]; env?: NodeJS.ProcessEnv }
 async function startProbe(
   dirs: string[],
   hold: boolean,
-  threadIds: readonly string[] = []
+  threadIds: readonly string[] = [],
+  onSpawn?: (pid: number) => void
 ): Promise<LockHold | null> {
   const env = { ...process.env, ORCA_CODEX_THREAD_IDS: threadIds.join(',').toLowerCase() }
   if (process.platform === 'win32') {
@@ -63,16 +64,18 @@ async function startProbe(
           ORCA_CODEX_HOLD: hold ? '1' : '0'
         }
       },
-      hold
+      hold,
+      onSpawn
     )
   }
   const args = [hold ? 'hold' : 'sweep', ...dirs]
   const perl = await runProbe(
     { program: await perlProgram(), args: ['-e', PERL_PROBE, '--', ...args], env },
-    hold
+    hold,
+    onSpawn
   )
   return perl?.answer === 'unavailable'
-    ? runProbe({ program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args], env }, hold)
+    ? runProbe({ program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args], env }, hold, onSpawn)
     : perl
 }
 
@@ -82,12 +85,19 @@ function isMissingProgram(error: unknown): boolean {
   return code === 'ENOENT' || code === 'EACCES'
 }
 
-async function runProbe(spec: ProbeSpec, hold: boolean): Promise<LockHold | null> {
+async function runProbe(
+  spec: ProbeSpec,
+  hold: boolean,
+  onSpawn?: (pid: number) => void
+): Promise<LockHold | null> {
   let child: ChildProcessWithoutNullStreams
   try {
     child = spawnProcess({ ...spec, stdio: 'pipe' })
   } catch (error) {
     return isMissingProgram(error) ? { answer: 'unavailable' } : null
+  }
+  if (child.pid !== undefined) {
+    onSpawn?.(child.pid)
   }
   let failedToStart = false
   const closed = new Promise<null>((resolve) => {
@@ -244,9 +254,11 @@ const NO_THREAD = '-'
  * or was let go since; callers check each thread's file themselves. Null when it can't be taken.
  */
 export async function holdThreadLockFolders(
-  locksDirs: string[]
+  locksDirs: string[],
+  /** Gets the helper's PID: killing it lets go of everything it holds. */
+  onSpawn?: (pid: number) => void
 ): Promise<ThreadLockFoldersHold | null> {
-  const hold = await startProbe(locksDirs, true, [NO_THREAD])
+  const hold = await startProbe(locksDirs, true, [NO_THREAD], onSpawn)
   return hold && 'release' in hold && hold.stillHeld() ? hold : null
 }
 

@@ -1,8 +1,10 @@
+import { randomBytes } from 'node:crypto'
 import { linkSync, lstatSync, mkdirSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { COPIES_TRASH_DIR } from './codex-account-history-cleanup-manifest'
 import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
+import type { holdThreadLockFolders } from './codex-thread-writer-locks'
 import {
   fileKey,
   hasNoLinkBelowHome,
@@ -55,12 +57,20 @@ function makeFolders(base: string, parts: string[]): boolean {
   return true
 }
 
-/** Under the caller's lock: renames each idle, unchanged copy into the trash at its home path. */
-export function moveCopiesToTrash(
+/**
+ * Takes Codex's lock coordination in `lockFolders` and, while it lasts, renames each copy whose
+ * thread no Codex holds and that is exactly as the walk saw it into the trash at its home path.
+ * The slow checks (lsof, ACLs) ran before; under the lock only per-file lstats run, so the hold
+ * stays short. `holdMs` runs from asking for the lock. A rename loses no bytes.
+ */
+export async function moveCopiesToTrash(
   accountHome: string,
   copies: CopyCandidate[],
-  lockFolders: readonly string[]
-): { trashed: TrashedCopy[]; tally: CopiesTally } {
+  lockFolders: string[],
+  holdMs: number,
+  holdLocks: typeof holdThreadLockFolders,
+  onHelper?: (pid: number) => void
+): Promise<{ trashed: TrashedCopy[]; tally: CopiesTally; heldMs: number | null }> {
   const tally = emptyTally()
   const trashed: TrashedCopy[] = []
   let trash: string | null = null
@@ -71,39 +81,56 @@ export function moveCopiesToTrash(
   }
   if (!trash) {
     tally.error += copies.length
-    return { trashed, tally }
+    return { trashed, tally, heldMs: null }
   }
-  for (const copy of copies) {
-    try {
-      if (lockFolders.length === 0 || isThreadBusy(copy.copy, lockFolders)) {
-        tally.busy += 1
-        continue
+  const releaseBy = Date.now() + holdMs
+  const hold = lockFolders.length > 0 ? await holdLocks(lockFolders, onHelper) : null
+  if (!hold) {
+    tally.busy += copies.length
+    return { trashed, tally, heldMs: null }
+  }
+  const heldAt = Date.now()
+  try {
+    for (const [index, copy] of copies.entries()) {
+      if (Date.now() >= releaseBy || !hold.stillHeld()) {
+        tally.deferred += copies.length - index
+        break
       }
-      const stats = lstatOrNull(copy.copy)
-      // The link checks go last: a folder swapped for a link since would send the rename elsewhere.
-      if (
-        !stats ||
-        fileKey(stats) !== copy.copyKey ||
-        !safeToRemove(accountHome, copy.copy, stats)
-      ) {
-        tally.changed += 1
-        continue
+      try {
+        if (isThreadBusy(copy.copy, lockFolders)) {
+          tally.busy += 1
+          continue
+        }
+        const stats = lstatOrNull(copy.copy)
+        // Unchanged since the walk, so since the open check too; the link checks go last, as a
+        // folder swapped for a link would send the rename elsewhere.
+        if (
+          !stats ||
+          fileKey(stats) !== copy.copyKey ||
+          !safeToRemove(accountHome, copy.copy, stats)
+        ) {
+          tally.changed += 1
+          continue
+        }
+        const from = homePath(accountHome, copy.copy)
+        const parts = from.split('/')
+        const target = join(trash, ...parts)
+        if (!makeFolders(trash, parts.slice(0, -1)) || lstatOrNull(target)) {
+          tally.error += 1
+          continue
+        }
+        renameSync(copy.copy, target)
+        trashed.push({ trashed: target, from, original: copy.original })
+      } catch (error) {
+        // Windows: a handle opened without delete sharing, which a writer's could be.
+        tally[busyOnWindows(error) ? 'open' : 'error'] += 1
       }
-      const from = homePath(accountHome, copy.copy)
-      const parts = from.split('/')
-      const target = join(trash, ...parts)
-      if (!makeFolders(trash, parts.slice(0, -1)) || lstatOrNull(target)) {
-        tally.error += 1
-        continue
-      }
-      renameSync(copy.copy, target)
-      trashed.push({ trashed: target, from, original: copy.original })
-    } catch (error) {
-      // Windows: a handle opened without delete sharing, which a writer's could be.
-      tally[busyOnWindows(error) ? 'open' : 'error'] += 1
     }
+  } finally {
+    // Past the limit the helper is killed rather than awaited.
+    await hold.release(Math.max(0, releaseBy - Date.now()))
   }
-  return { trashed, tally }
+  return { trashed, tally, heldMs: Date.now() - heldAt }
 }
 
 /**
@@ -141,6 +168,20 @@ export function linkBack(accountHome: string, trashed: string, from: string): bo
   return true
 }
 
+function linkBeside(accountHome: string, trashed: string, from: string): boolean {
+  const parts = from.split('/')
+  if (!RESTORE_ROOT.test(parts[0]) || parts.some((part) => part === '' || part === '..')) {
+    return false
+  }
+  const target = `${join(accountHome, ...parts)}.orca-leftover-${randomBytes(4).toString('hex')}`
+  if (!hasNoLinkBelowHome(accountHome, dirname(target)) || !isInsideHome(accountHome, target)) {
+    return false
+  }
+  linkSync(trashed, target)
+  unlinkSync(trashed)
+  return true
+}
+
 function* trashFiles(folder: string): Generator<string> {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name)
@@ -161,7 +202,10 @@ export function putBackLeftovers(accountHome: string, tally: CopiesTally): void 
   try {
     for (const path of trashFiles(trash)) {
       try {
-        if (linkBack(accountHome, path, homePath(trash, path))) {
+        const from = homePath(trash, path)
+        // Its old place taken by a newer copy: linked beside it under a name the walk skips, so
+        // both stay and no later launch retries it.
+        if (linkBack(accountHome, path, from) || linkBeside(accountHome, path, from)) {
           tally.restored += 1
         } else {
           tally.error += 1

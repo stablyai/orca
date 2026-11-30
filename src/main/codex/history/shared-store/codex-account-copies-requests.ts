@@ -6,13 +6,15 @@ import {
 } from './codex-account-copies-delete'
 import { moveCopiesToTrash } from './codex-account-copies-trash'
 import { removeEmptiedCopyFolders } from './codex-account-copy-roots'
+import { holdThreadLockFolders } from './codex-thread-writer-locks'
 import type {
   CodexAccountCopiesRequest,
   CodexAccountCopiesResponse
 } from './codex-account-copies-worker-protocol'
 
 export async function runCodexAccountCopiesRequest(
-  request: CodexAccountCopiesRequest
+  request: CodexAccountCopiesRequest,
+  holdLocks: typeof holdThreadLockFolders = holdThreadLockFolders
 ): Promise<CodexAccountCopiesResponse> {
   switch (request.op) {
     case 'list':
@@ -21,13 +23,25 @@ export async function runCodexAccountCopiesRequest(
       return {
         ok: true,
         op: 'trash',
-        ...moveCopiesToTrash(request.accountHome, request.copies, request.lockFolders)
+        ...(await moveCopiesToTrash(
+          request.accountHome,
+          request.copies,
+          request.lockFolders,
+          request.holdMs,
+          holdLocks,
+          (pid) => Atomics.store(request.helperPid, 0, pid)
+        ))
       }
     case 'compare':
       return {
         ok: true,
         op: 'compare',
-        ...compareTrashedCopies(request.accountHome, request.copies, request.deadline)
+        ...compareTrashedCopies(
+          request.accountHome,
+          request.storeHome,
+          request.copies,
+          request.deadline
+        )
       }
     case 'finish':
       return {

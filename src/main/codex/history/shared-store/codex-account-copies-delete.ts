@@ -12,6 +12,7 @@ import { emptyTally, type CopiesTally, type KeptReason } from './codex-account-c
 import { busyOnWindows, linkBack } from './codex-account-copies-trash'
 import {
   fileKey,
+  insideHomeCheck,
   lstatOrNull,
   onlyOwnerWrites,
   safeToRemove,
@@ -21,7 +22,7 @@ import {
 
 // Sync file calls on purpose: this runs on the copies cleanup's own worker thread.
 
-type PutBackReason = KeptReason | 'deferred'
+type PutBackReason = KeptReason | 'deferred' | 'stuckVolumeType'
 
 /** Links each copy back, counting why; one whose place is taken stays for a later launch. */
 export function putBack(
@@ -58,6 +59,7 @@ export function saveKeptCopies(accountHome: string): void {
 
 function compareOne(
   accountHome: string,
+  insideStore: (path: string) => boolean,
   copy: TrashedCopy,
   read: { bytes: number }
 ): { reason: PutBackReason; key?: string } | ComparedCopy {
@@ -74,6 +76,10 @@ function compareOne(
   }
   if (!safeToRemove(accountHome, copy.trashed, stats)) {
     return { reason: 'error' }
+  }
+  // Behind a link or on another volume since the listing: not covered by ~/.codex's check.
+  if (!insideStore(copy.original)) {
+    return { reason: 'stuckVolumeType' }
   }
   const original = lstatOrNull(copy.original)
   if (!original?.isFile()) {
@@ -110,6 +116,7 @@ function compareOne(
  */
 export function compareTrashedCopies(
   accountHome: string,
+  storeHome: string,
   copies: TrashedCopy[],
   deadline: number
 ): { passed: ComparedCopy[]; tally: CopiesTally; bytesRead: number } {
@@ -118,10 +125,11 @@ export function compareTrashedCopies(
   const back: { copy: TrashedCopy; reason: PutBackReason }[] = []
   const differs: { copy: TrashedCopy; originalKey: string }[] = []
   const read = { bytes: 0 }
+  const insideStore = insideHomeCheck(storeHome)
   for (const copy of copies) {
     let outcome: ReturnType<typeof compareOne>
     try {
-      outcome = Date.now() > deadline ? { reason: 'deferred' } : compareOne(accountHome, copy, read)
+      outcome = Date.now() > deadline ? { reason: 'deferred' } : compareOne(accountHome, insideStore, copy, read)
     } catch {
       outcome = { reason: 'error' }
     }

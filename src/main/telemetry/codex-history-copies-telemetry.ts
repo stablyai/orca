@@ -27,7 +27,7 @@ async function sentVersion(markerPath: string): Promise<string | null> {
 /** One report per install and version of the first cleanup this version ran. Never rejects. */
 export async function reportCodexHistoryCopiesCleanup(
   markerPath: string,
-  tally: CopiesTally & { homes: number }
+  tally: CopiesTally & { homes: number; maxHoldMs: number }
 ): Promise<void> {
   const platform = process.platform
   if ((platform !== 'darwin' && platform !== 'win32') || !isTelemetryEnabled()) {
@@ -53,7 +53,8 @@ export async function reportCodexHistoryCopiesCleanup(
     kept_busy: cap(tally.busy),
     deferred: cap(tally.deferred),
     stuck_network_volume: cap(tally.stuckNetworkVolume, 1000),
-    stuck_volume_type: cap(tally.stuckVolumeType, 1000)
+    stuck_volume_type: cap(tally.stuckVolumeType, 1000),
+    max_lock_hold_ms: cap(tally.maxHoldMs, 60_000)
   })
   if (!sent) {
     return

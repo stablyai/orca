@@ -6,11 +6,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
@@ -45,21 +47,33 @@ const inTrash = (copy: string): string =>
 function run(
   options: {
     outcome?: CodexHistoryMoveOutcome
-    /** The open check: under the lock (`lock`) and before the delete (`delete`). */
-    open?: (paths: string[], when: 'lock' | 'delete') => Set<string> | null
+    /** The open check: before the move (`move`) and before the delete (`delete`). */
+    open?: (paths: string[], when: 'move' | 'delete') => Set<string> | null
     acl?: (paths: string[]) => Set<string> | null
     /** False: Codex's lock coordination can't be taken. */
     locks?: boolean
     /** The home's volume verdict (null: can't tell). */
     volume?: 'ok' | 'network' | 'volume-type' | null
     /** Runs just before the worker gets this request. */
-    before?: Partial<Record<CodexAccountCopiesRequest['op'], () => void>>
+    before?: Partial<Record<CodexAccountCopiesRequest['op'], (request: CodexAccountCopiesRequest) => void>>
     /** This worker step never answers, as on a hung mount. */
     hang?: CodexAccountCopiesRequest['op']
     events?: string[]
   } = {}
 ) {
-  let held = false
+  let moved = false
+  const holdLocks = async () => {
+    if (options.locks === false) {
+      return null
+    }
+    options.events?.push('hold')
+    return {
+      stillHeld: () => true,
+      release: async () => {
+        options.events?.push('release')
+      }
+    }
+  }
   return cleanUpCodexAccountCopies({
     homes: [home],
     storeHome: store,
@@ -68,34 +82,22 @@ function run(
     moveOutcome: () => options.outcome ?? 'moved',
     shouldStop: () => false,
     findOpen: async (paths) =>
-      options.open ? options.open(paths, held ? 'lock' : 'delete') : new Set(),
+      options.open ? options.open(paths, moved ? 'delete' : 'move') : new Set(),
     findAcl: async (paths) => (options.acl ? options.acl([...paths]) : new Set()),
     volume: async (path) => (path === home && options.volume !== undefined ? options.volume : 'ok'),
     random: () => 0.5,
-    holdLocks: async () => {
-      if (options.locks === false) {
-        return null
-      }
-      options.events?.push('hold')
-      held = true
-      return {
-        stillHeld: () => true,
-        release: async () => {
-          held = false
-          options.events?.push('release')
-        }
-      }
-    },
     lockHoldMs: 50,
+    lockSlackMs: 20,
     pause: async () => {},
     worker: {
       call: async (request) => {
         options.events?.push(request.op)
-        options.before?.[request.op]?.()
+        moved = request.op === 'trash' || (moved && request.op !== 'finish')
+        options.before?.[request.op]?.(request)
         if (options.hang === request.op) {
           return new Promise<never>(() => {})
         }
-        return runCodexAccountCopiesRequest(request).catch((error: unknown) => ({
+        return runCodexAccountCopiesRequest(request, holdLocks).catch((error: unknown) => ({
           ok: false as const,
           message: String(error)
         }))
@@ -253,11 +255,11 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
   })
 
-  it('keeps a copy a process has open, under the lock or before the delete, or when that cannot be told', async () => {
+  it('keeps a copy a process has open, before the move or before the delete, or when that cannot be told', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)
 
-    for (const when of ['lock', 'delete'] as const) {
+    for (const when of ['move', 'delete'] as const) {
       await run({ open: (paths, at) => (at === when ? new Set(paths) : new Set()) })
       expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
       await run({ open: (_, at) => (at === when ? null : new Set()) })
@@ -284,23 +286,64 @@ describe('cleanUpCodexAccountCopies', () => {
         hang: 'trash'
       })
     ).toBeNull()
-    // The worker is ended before the lock goes, so no rename can follow the release.
-    expect(events.indexOf('stop')).toBeLessThan(events.indexOf('release'))
+    expect(events).toContain('stop')
 
     await run()
     expect(readFileSync(copy, 'utf8')).toBe(LINE_1.replace('meta', 'mETA'))
   })
 
-  it('leaves a leftover in the trash when its old place is taken', async () => {
+  it.skipIf(process.platform === 'win32')(
+    'kills the lock helper when a move holding the lock never answers',
+    async () => {
+      put(storeFile(), LINE_1)
+      put(conflictCopy(), LINE_1)
+      const helper = spawn('sleep', ['60'])
+      const exited = new Promise((resolve) => helper.once('exit', resolve))
+
+      const result = await run({
+        before: {
+          trash: (request) => {
+            if (request.op === 'trash' && helper.pid) {
+              Atomics.store(request.helperPid, 0, helper.pid)
+            }
+          }
+        },
+        hang: 'trash'
+      })
+
+      expect(result).toBeNull()
+      await exited
+      expect(helper.signalCode).toBe('SIGTERM')
+    }
+  )
+
+  it('keeps a leftover whose old place is taken beside it, once, never over the newer file', async () => {
     put(storeFile(), LINE_1 + LINE_2)
     const newer = put(conflictCopy(), LINE_1 + LINE_2 + LINE_2)
-    const leftover = put(inTrash(newer), LINE_1)
+    put(inTrash(newer), LINE_1)
 
     await run()
 
-    expect(readFileSync(leftover, 'utf8')).toBe(LINE_1)
+    const beside = readdirSync(dirname(newer)).filter((name) => name.includes('.orca-leftover-'))
+    expect(beside).toHaveLength(1)
+    expect(readFileSync(join(dirname(newer), beside[0]), 'utf8')).toBe(LINE_1)
     expect(readFileSync(newer, 'utf8')).toBe(LINE_1 + LINE_2 + LINE_2)
+    expect(existsSync(trashDir())).toBe(false)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps a copy whose original sits behind a link out of ~/.codex',
+    async () => {
+      const elsewhere = join(root, 'other-volume', '20')
+      put(join(elsewhere, basename(REL)), LINE_1 + LINE_2)
+      mkdirSync(dirname(dirname(storeFile())), { recursive: true })
+      symlinkSync(elsewhere, dirname(storeFile()))
+      const copy = put(conflictCopy(), LINE_1)
+
+      expect(await run()).toMatchObject({ stuckVolumeType: 1, deleted: 0 })
+      expect(readFileSync(copy, 'utf8')).toBe(LINE_1)
+    }
+  )
 
   it('keeps every copy on a network or coarse-timestamp volume, or one that cannot be told', async () => {
     put(storeFile(), LINE_1)

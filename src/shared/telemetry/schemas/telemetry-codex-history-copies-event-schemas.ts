@@ -33,8 +33,11 @@ export const codexHistoryCopiesCleanupSchema = lazyZodSchema(() =>
       deferred: fileCount,
       // Homes on a network volume (or one that can't be told): kept whole.
       stuck_network_volume: z.number().int().nonnegative().max(1000),
-      // Homes on a volume with coarse timestamps (HFS+, FAT, exFAT): kept whole.
-      stuck_volume_type: z.number().int().nonnegative().max(1000)
+      // Homes on a volume with coarse timestamps (HFS+, FAT, exFAT), or copies whose original is
+      // behind a link or on another volume: kept.
+      stuck_volume_type: z.number().int().nonnegative().max(1000),
+      // The longest Codex's lock coordination was held for one batch's renames.
+      max_lock_hold_ms: z.number().int().nonnegative().max(60_000)
     })
     .strict()
 )

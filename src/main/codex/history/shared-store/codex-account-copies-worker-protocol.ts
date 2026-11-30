@@ -20,11 +20,21 @@ export type CodexAccountCopiesRequest =
       op: 'trash'
       accountHome: string
       copies: CopyCandidate[]
-      /** Codex's thread-writer-locks folders whose coordination the caller holds right now. */
+      /** Codex's thread-writer-locks folders whose coordination the worker takes for the moves. */
       lockFolders: string[]
+      /** The longest the hold may last, from asking for it. */
+      holdMs: number
+      /** Where the worker puts the lock helper's PID, so a stuck move's lock can be let go. */
+      helperPid: Int32Array
     }
   /** Whole files only: past `deadline` no new compare starts, and the rest go back. */
-  | { op: 'compare'; accountHome: string; copies: TrashedCopy[]; deadline: number }
+  | {
+      op: 'compare'
+      accountHome: string
+      storeHome: string
+      copies: TrashedCopy[]
+      deadline: number
+    }
   /** `remove`: compared copies the open and ACL checks cleared; `back`: the ones they didn't. */
   | {
       op: 'finish'
@@ -38,7 +48,14 @@ export type CodexAccountCopiesRequest =
 
 export type CodexAccountCopiesResponse =
   | { ok: true; op: 'list'; candidates: CopyCandidate[]; tally: CopiesTally }
-  | { ok: true; op: 'trash'; trashed: TrashedCopy[]; tally: CopiesTally }
+  | {
+      ok: true
+      op: 'trash'
+      trashed: TrashedCopy[]
+      tally: CopiesTally
+      /** How long coordination was held; null when it wasn't taken. */
+      heldMs: number | null
+    }
   | { ok: true; op: 'compare'; passed: ComparedCopy[]; tally: CopiesTally; bytesRead: number }
   | { ok: true; op: 'finish'; tally: CopiesTally }
   | { ok: true; op: 'prune' }

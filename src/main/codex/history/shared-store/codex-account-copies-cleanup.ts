@@ -3,7 +3,7 @@ import { findOpenFiles } from '../../../filesystem/open-file-check'
 import { findFilesWithAcl } from '../../../filesystem/macos-file-acl'
 import { checkVolume, type VolumeVerdict } from '../../../filesystem/local-volume-check'
 import { distinctFolders } from '../bridges/codex-legacy-session-copy-writer-locks'
-import { holdThreadLockFolders, WRITER_LOCKS } from './codex-thread-writer-locks'
+import { WRITER_LOCKS } from './codex-thread-writer-locks'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { addTally, emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import type { CopyCandidate, TrashedCopy } from './codex-account-copy-checks'
@@ -23,6 +23,8 @@ const GAP_BETWEEN_HOMES_MS = 1_000
 const GAP_BETWEEN_HOLDS_MS = 100
 // Codex gives up waiting on lock coordination after 30 s; a batch's renames take milliseconds.
 const LOCK_HOLD_MS = 10_000
+// The helper's own release wait; past it the move is stuck and its helper is killed.
+const LOCK_SLACK_MS = 5_000
 // One lock hold and one `lsof` per batch, so no process starts per file.
 const BATCH = 128
 // A step outside the locks that hasn't answered this long past its own deadline is on a hung disk.
@@ -40,13 +42,13 @@ export async function cleanUpCodexAccountCopies(args: {
   shouldStop: () => boolean
   worker: CodexAccountCopiesWorker
   findOpen?: typeof findOpenFiles
-  /** Holds Codex's lock coordination in these folders; null when it can't be taken. */
-  holdLocks?: typeof holdThreadLockFolders
   findAcl?: typeof findFilesWithAcl
   /** Where a folder lives: only `ok` (local, fine timestamps) is cleaned; null when unknown. */
   volume?: typeof checkVolume
   /** The longest Codex's lock coordination is held for one batch, from asking for it on. */
   lockHoldMs?: number
+  /** How long past that a move may take to answer before its lock helper is killed. */
+  lockSlackMs?: number
   /** Waits between steps (after each lock hold, and between homes). */
   pause?: (ms: number) => Promise<void>
   /** How long a step outside the locks may run past its deadline before the run is abandoned. */
@@ -58,18 +60,18 @@ export async function cleanUpCodexAccountCopies(args: {
   managedAccountsRoot: string
   /** Picks the first home (the rest follow in order) and oversized turns. */
   random?: () => number
-}): Promise<(CopiesTally & { homes: number }) | null> {
+}): Promise<(CopiesTally & { homes: number; maxHoldMs: number }) | null> {
   const platform = args.platform ?? process.platform
   if (platform !== 'darwin' && platform !== 'win32') {
     return null
   }
   const moved = (home: string): boolean => args.moveOutcome(home) === 'moved'
   const findOpen = args.findOpen ?? findOpenFiles
-  const holdLocks = args.holdLocks ?? holdThreadLockFolders
   // macOS: an ACL can let another user write without any mode bit, and lsof can't see them.
   const findAcl = async (paths: string[]): Promise<Set<string> | null> =>
     platform === 'darwin' ? (args.findAcl ?? findFilesWithAcl)(paths) : new Set()
   const lockHoldMs = args.lockHoldMs ?? LOCK_HOLD_MS
+  const lockSlackMs = args.lockSlackMs ?? LOCK_SLACK_MS
   const stepWaitMs = args.stepWaitMs ?? STEP_WAIT_MS
   const pause =
     args.pause ??
@@ -87,7 +89,7 @@ export async function cleanUpCodexAccountCopies(args: {
     void args.worker.stop()
     return null
   }
-  const total = { ...emptyTally(), homes: 0 }
+  const total = { ...emptyTally(), homes: 0, maxHoldMs: 0 }
   const deadline = Date.now() + MAX_MS_PER_LAUNCH
   let bytesLeft = MAX_BYTES_PER_LAUNCH
   const warn = (answer: CodexAccountCopiesResponse, what: string): void => {
@@ -111,18 +113,18 @@ export async function cleanUpCodexAccountCopies(args: {
   const homes = [...args.homes.slice(start), ...args.homes.slice(0, start)]
 
   /**
-   * Holds the lock for one batch and renames its copies into the trash. Null: stop the run;
-   * 'skip-home': the ACL or open check can't answer, so the home's other batches wait for a later launch.
+   * Checks one batch with no lock held, then has the worker hold the lock only for a cheap
+   * re-check and the renames. Null: stop the run; 'skip-home': a check can't answer, so the home's
+   * other batches wait for a later launch.
    */
   const moveBatch = async (
     accountHome: string,
     listedBatch: CopyCandidate[],
     lockFolders: string[]
   ): Promise<TrashedCopy[] | 'skip-home' | null> => {
-    // Checked before the hold too, so a copy with an ACL is never moved or read; checked again
-    // before the delete. Codex never waits on it.
+    // macOS: an ACL can let another user write without any mode bit, and lsof can't see them.
     const aclProbe = await settle(findAcl(listedBatch.map((copy) => copy.copy)))
-    if (!aclProbe) {
+    if (!aclProbe || args.shouldStop()) {
       return null
     }
     const withAcl = aclProbe.value
@@ -130,80 +132,60 @@ export async function cleanUpCodexAccountCopies(args: {
       total.open += listedBatch.length
       return 'skip-home'
     }
-    const batch = listedBatch.filter((copy) => !withAcl.has(copy.copy))
-    total.open += listedBatch.length - batch.length
-    if (args.shouldStop()) {
+    const unshared = listedBatch.filter((copy) => !withAcl.has(copy.copy))
+    total.open += listedBatch.length - unshared.length
+    // Before the lock, so Codex never waits on it: the copy's key, rechecked under the lock,
+    // shows nothing wrote to it since. A process that opened it meanwhile without writing is
+    // found by the open check before the delete.
+    const probe = await settle(
+      findOpen(
+        unshared.map((copy) => copy.copy),
+        { shouldStop: args.shouldStop }
+      )
+    )
+    if (!probe || args.shouldStop()) {
       return null
     }
+    const open = probe.value
+    if (!open) {
+      total.open += unshared.length
+      return 'skip-home'
+    }
+    const batch = unshared.filter((copy) => !open.has(copy.copy))
+    total.open += unshared.length - batch.length
     if (batch.length === 0) {
       return []
     }
-    // The hold's limit runs from asking for it, so a slow helper start counts against it too.
-    const releaseBy = Date.now() + lockHoldMs
-    const taking = holdLocks(lockFolders)
-    const held = await withTimeoutResult(taking, lockHoldMs)
-    const hold = held.ok ? held.value : null
-    if (!held.ok) {
-      // A hold that still arrives later is let go at once.
-      void taking.then((late) => late?.release()).catch(() => {})
-    }
-    if (!hold) {
+    if (!moved(accountHome)) {
       total.busy += batch.length
-      await pause(GAP_BETWEEN_HOLDS_MS)
-      return []
+      return 'skip-home'
     }
-    let stuck = false
+    const helperPid = new Int32Array(new SharedArrayBuffer(4))
     try {
-      if (args.shouldStop()) {
-        return null
-      }
-      if (Date.now() >= releaseBy) {
-        total.deferred += batch.length
-        return []
-      }
-      // While coordination is held no Codex can take a thread lock, so the open check and the
-      // renames that follow see every writer that matters: none can start meanwhile.
-      const probe = await withTimeoutResult(
-        findOpen(
-          batch.map((copy) => copy.copy),
-          { shouldStop: args.shouldStop }
-        ),
-        Math.max(0, releaseBy - Date.now())
-      )
-      if (!probe.ok) {
-        stuck = true
-        return null
-      }
-      const open = probe.value
-      if (args.shouldStop()) {
-        return null
-      }
-      if (!open) {
-        total.open += batch.length
-        return 'skip-home'
-      }
-      if (!hold.stillHeld() || !moved(accountHome)) {
-        total.busy += batch.length
-        return 'skip-home'
-      }
-      const closed = batch.filter((copy) => !open.has(copy.copy))
-      total.open += batch.length - closed.length
-      const timeLeft = releaseBy - Date.now()
-      if (closed.length === 0) {
-        return []
-      }
-      if (timeLeft <= 0) {
-        total.deferred += closed.length
-        return []
-      }
       const answer = await withTimeoutResult(
-        args.worker.call({ op: 'trash', accountHome, copies: closed, lockFolders }),
-        timeLeft
+        args.worker.call({
+          op: 'trash',
+          accountHome,
+          copies: batch,
+          lockFolders,
+          holdMs: lockHoldMs,
+          helperPid
+        }),
+        lockHoldMs + lockSlackMs
       )
       if (!answer.ok) {
-        // A rename stuck on a hung disk: the locks go now, so Codex never waits on it. A rename
-        // that still lands later loses nothing; the next launch puts it back.
-        stuck = true
+        // A rename stuck on a hung disk: killing the helper lets go of the lock now, so Codex
+        // never waits on it. A rename that still lands later loses nothing; the next launch puts
+        // it back.
+        const pid = Atomics.load(helperPid, 0)
+        if (pid > 0) {
+          try {
+            process.kill(pid)
+          } catch {
+            // Already gone.
+          }
+        }
+        void args.worker.stop()
         return null
       }
       const trashed = answer.value
@@ -212,14 +194,11 @@ export async function cleanUpCodexAccountCopies(args: {
         return []
       }
       addTally(total, trashed.tally)
+      if (trashed.heldMs !== null) {
+        total.maxHoldMs = Math.max(total.maxHoldMs, trashed.heldMs)
+      }
       return trashed.trashed
     } finally {
-      if (stuck) {
-        // Ended first, so a rename still under way can't start the next one after the release.
-        void args.worker.stop()
-      }
-      // Past the limit the helper is killed rather than awaited.
-      await hold.release(Math.max(0, releaseBy - Date.now()))
       await pause(GAP_BETWEEN_HOLDS_MS)
     }
   }
@@ -233,7 +212,13 @@ export async function cleanUpCodexAccountCopies(args: {
     // Whole files can't stop midway: a slow disk gets the time their bytes need, so a large
     // compare finishes instead of being cut off and started over next launch.
     const compareAnswer = await settle(
-      args.worker.call({ op: 'compare', accountHome, copies: trashed, deadline }),
+      args.worker.call({
+        op: 'compare',
+        accountHome,
+        storeHome: args.storeHome,
+        copies: trashed,
+        deadline
+      }),
       Math.max(deadline, Date.now() + bytes / SLOW_DISK_BYTES_PER_MS)
     )
     if (!compareAnswer || args.shouldStop()) {

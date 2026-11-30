@@ -99,6 +99,9 @@ export class CodexAccountCopiesCleanupRun {
         }
       })
       if (tally) {
+        console.info(
+          `[codex-account-history] Old copies cleanup: ${tally.deleted} deleted, longest lock hold ${tally.maxHoldMs} ms`
+        )
         await reportCodexHistoryCopiesCleanup(this.deps.markerPath(), tally)
       }
     } catch (error) {
