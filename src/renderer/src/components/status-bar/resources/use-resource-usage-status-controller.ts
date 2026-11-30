@@ -28,6 +28,7 @@ import { createPtyTabBindingSelector, withPtyTabBindings } from './pty/resource-
 import { useResourceMemorySnapshot } from './use-resource-memory-snapshot'
 import { useStatusBarOrcaMemory } from './use-status-bar-orca-memory'
 import { orcaOwnerMemory } from './popover/resource-owner-split'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isStatusBarMemoryShown } from '../../../../../shared/diagnostics/status-bar-memory-settings'
 import { trackResourceManagerOpen } from './resource-manager-open-request'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,11 +69,14 @@ export function useResourceUsageStatusController() {
   const showStatusBarMemory = useAppStore(
     (s) => s.settings != null && isStatusBarMemoryShown(s.settings)
   )
-  // Why: open, the badge shows the same snapshot value as the panel's Orca row, so they cannot differ.
+  // Why: while Resources is visible the badge shows the snapshot its Orca row shows, so they cannot differ.
+  // The web client has no local Orca processes, so it never collects.
   const orcaMemory = useStatusBarOrcaMemory({
-    enabled: showStatusBarMemory,
+    enabled: showStatusBarMemory && !isWebClientLocation(),
     panelOpen: resourceViewActive,
-    panelMemory: snapshot ? orcaOwnerMemory(snapshot) : null
+    panelSample: snapshot
+      ? { bytes: orcaOwnerMemory(snapshot), collectedAt: snapshot.collectedAt }
+      : null
   })
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
   const ptyActions = useResourcePtyActions(localPtyInventory)

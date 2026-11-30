@@ -94,9 +94,16 @@ export function registerLazySecondaryIpcHandlers(
       import('electron'),
       import('../../memory/orca-app-memory')
     ])
-    // Only a focused window may start a fresh read; others get the last value.
-    ipc.handle('memory:getOrcaAppMemory', (event) =>
-      getOrcaAppMemory(BrowserWindow.fromWebContents(event.sender)?.isFocused() === true)
-    )
+    ipc.handle('memory:getOrcaAppMemory', (event) => {
+      const senderWindow = BrowserWindow.fromWebContents(event.sender)
+      // Only a focused, visible, unminimized window starts work; rechecked after each await.
+      const admitted = (): boolean =>
+        senderWindow !== null &&
+        !senderWindow.isDestroyed() &&
+        senderWindow.isFocused() &&
+        senderWindow.isVisible() &&
+        !senderWindow.isMinimized()
+      return getOrcaAppMemory(admitted)
+    })
   })
 }

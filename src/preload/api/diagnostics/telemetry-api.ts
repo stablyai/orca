@@ -1,5 +1,6 @@
 import type { BrowserExtensionsBannerAssignmentReply } from '../../../shared/browser/extensions/browser-extensions-banner'
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
+import type { OrcaAppMemoryReading } from '../../../shared/diagnostics/orca-app-memory-reading'
 import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-signals'
 import type { TelemetryConsentState } from '../../../shared/telemetry/telemetry-consent-types'
 import type { FrameMainWindowState } from '../../../shared/diagnostics/frame-window-state'
@@ -36,8 +37,8 @@ export type DiagnosticsUploadPayload =
 
 export type MemoryApi = {
   getSnapshot: (admission?: ResourceViewAdmission) => Promise<MemorySnapshot>
-  /** Orca's memory as Resources shows it for Orca; null before a reading or with no local app (web client). */
-  getOrcaAppMemory: () => Promise<number | null>
+  /** Orca's memory as Resources shows it for Orca; unavailable with no local app (web client). */
+  getOrcaAppMemory: () => Promise<OrcaAppMemoryReading>
   readPerfNoticeSignals: () => Promise<PerfNoticeSignals | null>
   countHiddenBrowserPages: (hiddenForMs: number) => Promise<number>
   resourceWindowVisible: () => Promise<boolean>

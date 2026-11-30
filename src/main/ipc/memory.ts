@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { MemorySnapshot } from '../../shared/diagnostics/process-stats-types'
 import type { Store } from '../persistence/loading-store/store'
-import { collectMemorySnapshot } from '../memory/collector'
+import { collectAcceptedMemorySnapshot } from '../memory/collector'
 import { countHiddenBrowserPages, readPerfNoticeSignals } from '../perf-notices/perf-notice-signals'
 
 import {
@@ -16,7 +16,7 @@ export function registerMemoryHandlers(store: Store, ipc: IpcHandleRegistrar = i
     'memory:getSnapshot',
     (event, admission?: ResourceViewAdmission): Promise<MemorySnapshot> => {
       assertResourceViewVisible(event, admission)
-      return collectMemorySnapshot(store)
+      return collectAcceptedMemorySnapshot(store)
     }
   )
   ipc.handle('memory:readPerfNoticeSignals', () => readPerfNoticeSignals(store))

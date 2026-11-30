@@ -17,7 +17,7 @@ const UNIT_BYTES: Record<string, number> = {
   T: 1024 ** 4
 }
 
-type FootprintSource = {
+export type FootprintSource = {
   program: string
   args: string[]
   refreshMs: number
@@ -97,20 +97,20 @@ export async function readDarwinProcessFootprints(
   return inflight
 }
 
-/** The bundled helper only, for background reads: never `top`, which costs 0.3-0.6 s of CPU. Joins a sweep in flight. */
-export async function readDarwinHelperFootprints(): Promise<ReadonlyMap<number, number> | null> {
-  const source = supported ? await currentSource() : TOP_SOURCE
-  if (source === TOP_SOURCE) {
+/**
+ * The bundled helper only, in its own run: never `top` (0.3-0.6 s of CPU), never a sweep's cached
+ * map. Its output covers every process this user may inspect; it is capped by the source's byte and
+ * time limits, parsed in memory and never logged or sent on.
+ */
+export async function readDarwinHelperFootprints(
+  resolveSource: () => Promise<FootprintSource> = currentSource,
+  run: (source: FootprintSource) => Promise<Map<number, number> | null> = runSource
+): Promise<ReadonlyMap<number, number> | null> {
+  if (!supported) {
     return null
   }
-  if (inflight) {
-    return inflight
-  }
-  const footprints = await runSource(source)
-  if (footprints) {
-    cache = { sampledAt: Date.now(), footprints }
-  }
-  return footprints
+  const source = await resolveSource()
+  return source.program === TOP_SOURCE.program ? null : run(source)
 }
 
 async function sampleFootprints(

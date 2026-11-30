@@ -9,7 +9,8 @@ import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id
 import { listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
-import { recordSweptOrcaAppMemory } from './orca-app-memory'
+import { recordSweptOrcaAppMemory, runExclusiveMemorySweep } from './orca-app-memory'
+import { getLocalDaemonPid } from './local-daemon-pid'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
@@ -47,20 +48,30 @@ export { collectSubtree, parsePsOutput } from './process-index'
 
 let inflight: Promise<MemorySnapshot> | null = null
 
-export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
+function collectSharedSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   // Runtime callers share one process-wide store, so coalesced sweeps use the same data source.
   if (inflight) {
     return inflight
   }
-  inflight = runSnapshot(store)
-    .catch((err) => {
-      console.warn('[memory] snapshot failed; returning empty', err)
-      return emptyMemorySnapshot()
+  inflight = runExclusiveMemorySweep(() => runSnapshot(store))
+    .catch((err: unknown) => {
+      console.warn('[memory] snapshot failed', err)
+      throw err
     })
     .finally(() => {
       inflight = null
     })
   return inflight
+}
+
+/** Paired and diagnostics callers keep receiving an empty snapshot when a sweep fails. */
+export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
+  return collectSharedSnapshot(store).catch(() => emptyMemorySnapshot())
+}
+
+/** The local Resources panel: a failed sweep rejects, so the panel and status bar keep their last sample instead of 0 MB. */
+export function collectAcceptedMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
+  return collectSharedSnapshot(store)
 }
 
 type RowTotals = { cpu: number; memory: number; privateMemory: number }
@@ -92,6 +103,7 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
+  const daemonPid = getLocalDaemonPid()
   const [processIndex, host] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
     collectHostMemory()
@@ -101,9 +113,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     app: appBuckets,
     browser: browserProcesses,
     hasBrowserProcesses
-  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
-  // appBuckets.memory is readOrcaAppMemory's definition; the status bar shows this same reading.
-  recordSweptOrcaAppMemory(appBuckets.memory, processIndex, Date.now())
+  } = readElectronAppMetrics(getAppEnvironment(), processIndex, daemonPid)
   const claimed = new Set<number>()
   const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
@@ -216,6 +226,8 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
+  // appBuckets.memory is orcaAppMemoryOf's sum; the status bar shows this same sample.
+  recordSweptOrcaAppMemory(appBuckets.memory, processIndex, now, daemonPid)
   pushAppMemoryHistory(appBuckets.memory, now)
   const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
 
