@@ -6,11 +6,12 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 
+type Ask = { chatKey: string; relayId?: string }
 const runningChats = vi.fn(
-  async (_chatKeys: readonly string[]): Promise<ReadonlySet<string> | null> => new Set()
+  async (_asks: readonly Ask[]): Promise<ReadonlySet<string> | null> => new Set()
 )
 vi.mock('../provider-relay/provider-relay-running-chats', () => ({
-  providerRelayRunningChats: (chatKeys: readonly string[]) => runningChats(chatKeys)
+  providerRelayRunningChats: (asks: readonly Ask[]) => runningChats(asks)
 }))
 
 const { AgyAccountSelection } = await import('./agy-account-selection')
@@ -52,13 +53,15 @@ describe('unproven agy exits', () => {
       for (const sessionId of ids) {
         const agy = lostAgy()
         selection.started(agy)
-        selection.spawned(agy, { sessionId, key: 'a', relayed: true })
+        selection.spawned(agy, { sessionId, key: 'a', relayId: `relay-${sessionId}` })
         agy.lose()
       }
       await vi.advanceTimersByTimeAsync(2 * MINUTE)
       expect(runningChats).toHaveBeenCalledTimes(1)
-      // The daemons are asked about the held chats alone, never every relay they run.
-      expect(runningChats.mock.calls[0][0]).toHaveLength(chats)
+      // The daemons are asked about the held agys' own relays alone, never every relay they run.
+      expect(runningChats.mock.calls[0][0]).toEqual(
+        ids.map((sessionId) => ({ chatKey: sessionId, relayId: `relay-${sessionId}` }))
+      )
       // An unchanged answer asks nothing more while Orca sits idle.
       await vi.advanceTimersByTimeAsync(60 * MINUTE)
       expect(runningChats).toHaveBeenCalledTimes(1)
@@ -77,7 +80,7 @@ describe('unproven agy exits', () => {
       for (const sessionId of ids) {
         const next = lostAgy()
         selection.started(next)
-        selection.spawned(next, { sessionId, key: 'a', relayed: true })
+        selection.spawned(next, { sessionId, key: 'a', relayId: `relay-next-${sessionId}` })
       }
       selection.started(lostAgy())
       await vi.advanceTimersByTimeAsync(60 * MINUTE)
@@ -96,7 +99,7 @@ describe('chat temp folder sweeps', () => {
       // An earlier run's agent the daemons still list keeps a sweep from finishing.
       const keptFolder = join(dataRoot, nativeChatScratchFolderName('kept-chat').slice(0, 16))
       await mkdir(keptFolder, { recursive: true })
-      await writeFile(join(keptFolder, '.orca-chat'), 'kept-chat')
+      await writeFile(join(keptFolder, '.orca-chat'), 'kept-chat\nkept-relay')
       runningChats.mockImplementation(async () => new Set(['kept-chat']))
       const launch = (sessionId: string) =>
         acpPrivateTempConnect(
@@ -108,7 +111,9 @@ describe('chat temp folder sweeps', () => {
       const first = await launch(`launch-${launches}-0`)
       await vi.waitFor(() => expect(runningChats).toHaveBeenCalledTimes(1))
       // Asked about the one earlier chat, whatever else the daemons run.
-      expect(runningChats.mock.calls[0][0]).toEqual(['kept-chat'])
+      expect(runningChats.mock.calls[0][0]).toEqual([
+        { chatKey: 'kept-chat', relayId: 'kept-relay' }
+      ])
       for (let index = 1; index < launches; index++) {
         await launch(`launch-${launches}-${index}`)
       }

@@ -22,6 +22,7 @@ import {
   countLaunch,
   emptyChatFolder,
   chatFolderLeftBehind,
+  recordChatFolderRelay,
   listRoot,
   sweepChatFoldersSoon,
   type Folder
@@ -167,6 +168,8 @@ export async function acpPrivateTempConnect<
     countLaunch(root, chat, 1)
   }
   let released = chat === null
+  /** The relay the chat's agent runs as, once the host started or kept it. */
+  let relayId: string | undefined
   /** `left`: the chat's folder outlives this launch (its agent lost, or never reached), so a later
    *  launch's sweep asks the daemons about it. */
   const release = (left = true) => {
@@ -174,7 +177,7 @@ export async function acpPrivateTempConnect<
       released = true
       countLaunch(root, chat, -1)
       if (left && sessionId !== undefined) {
-        chatFolderLeftBehind(root, chat, sessionId)
+        chatFolderLeftBehind(root, chat, { chatKey: sessionId, ...(relayId ? { relayId } : {}) })
       }
     }
   }
@@ -225,6 +228,10 @@ export async function acpPrivateTempConnect<
       connected = true
       // A relayed agent runs in its chat's folder, which the host spawned it with.
       const folder = options.relayed ? (own ?? chatFolderOf) : direct
+      relayId = options.relayed?.child.relayId
+      if (relayId !== undefined && folder === chatFolderOf && chatFolderOf && sessionId) {
+        void recordChatFolderRelay(chatFolderOf.path, sessionId, relayId).catch(() => {})
+      }
       try {
         closedBeforeSpawn()
         const env = folder && !options.relayed ? tempEnv(folder.path) : {}

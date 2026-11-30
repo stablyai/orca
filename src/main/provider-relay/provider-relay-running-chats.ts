@@ -6,11 +6,15 @@ import { providerRelayChannel } from './provider-relay-channel'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { providerRelayRoute } from './provider-relay-route'
 
-/** One daemon's relays of `chatKeys`, asked for in lists of at most MAX_LISTED_CHAT_KEYS chats;
- *  [] for a daemon without relays, null when it didn't answer. */
+/** A chat asked about, by its agent's relay when that is known: a daemon answers for one relay
+ *  without walking the chat's others. */
+export type RunningChatAsk = { chatKey: string; relayId?: string }
+
+/** One daemon's rows that answer `asks`, asked by relay ids, then by chat keys, in lists of at most
+ *  MAX_LISTED_CHAT_KEYS; [] for a daemon without relays, null when it didn't answer. */
 async function listChatRelays(
   client: DaemonClient,
-  chatKeys: readonly string[]
+  asks: readonly RunningChatAsk[]
 ): Promise<ProviderRelayInfo[] | null> {
   // A newer Orca's daemon is connected only by a chat whose run names it; one this app never
   // connected stays unknown, so a lookup never holds it open past its idle exit.
@@ -25,32 +29,53 @@ async function listChatRelays(
     return identity === null ? null : []
   }
   const channel = providerRelayChannel(client)
+  const byRelay = new Map(asks.flatMap((ask) => (ask.relayId ? [[ask.relayId, ask.chatKey]] : [])))
+  const unnamed = new Set(asks.flatMap((ask) => (ask.relayId ? [] : [ask.chatKey])))
+  const chatKeys = [...unnamed]
   const found: ProviderRelayInfo[] = []
+  // Every relay, from a daemon that honors no filter: that one answer covers every ask.
+  const complete = (relays: readonly ProviderRelayInfo[]): ProviderRelayInfo[] =>
+    relays.filter((info) =>
+      byRelay.has(info.relayId)
+        ? byRelay.get(info.relayId) === info.chatKey
+        : unnamed.has(info.chatKey)
+    )
+  const relayIds = [...byRelay.keys()]
+  for (let at = 0; at < relayIds.length; at += MAX_LISTED_CHAT_KEYS) {
+    const batch = new Set(relayIds.slice(at, at + MAX_LISTED_CHAT_KEYS))
+    const listed = await channel.list(undefined, [...batch]).catch(() => null)
+    if (!listed) {
+      return null
+    }
+    // A row it wasn't asked for: the daemon listed every relay.
+    if (listed.relays.some((info) => !batch.has(info.relayId))) {
+      return complete(listed.relays)
+    }
+    found.push(...listed.relays.filter((info) => byRelay.get(info.relayId) === info.chatKey))
+  }
   for (let at = 0; at < chatKeys.length; at += MAX_LISTED_CHAT_KEYS) {
     const batch = chatKeys.slice(at, at + MAX_LISTED_CHAT_KEYS)
     const listed = await channel.listChats(batch).catch(() => null)
     if (!listed) {
       return null
     }
-    // A daemon from before the filter lists every relay: that one answer covers every chat asked.
-    const complete = listed.listsChats !== true
-    const wanted = new Set(complete ? chatKeys : batch)
-    found.push(...listed.relays.filter((info) => wanted.has(info.chatKey)))
-    if (complete) {
-      break
+    if (listed.listsChats !== true) {
+      return complete(listed.relays)
     }
+    const wanted = new Set(batch)
+    found.push(...listed.relays.filter((info) => wanted.has(info.chatKey)))
   }
   return found
 }
 
 /**
- * Which of `chatKeys` a terminal host runs an agent for now, by every daemon's own list, asked
- * about those chats alone. Empty where nothing can be kept (Windows); null when a daemon didn't
+ * Which asked chats a terminal host runs an agent for now (the asked relay, when one is named), by
+ * every daemon's own list, asked about those chats alone. Empty where nothing can be kept (Windows); null when a daemon didn't
  * answer or this app holds no daemon of its own (an earlier one it never reached may still run
  * agents).
  */
 export async function providerRelayRunningChats(
-  chatKeys: readonly string[]
+  asks: readonly RunningChatAsk[]
 ): Promise<ReadonlySet<string> | null> {
   const route = providerRelayRoute()
   if (!route) {
@@ -58,7 +83,7 @@ export async function providerRelayRunningChats(
     // still run kept agents; only Windows keeps none.
     return process.platform === 'win32' ? new Set() : null
   }
-  if (chatKeys.length === 0) {
+  if (asks.length === 0) {
     return new Set()
   }
   const [current, clients] = await Promise.all([
@@ -71,7 +96,7 @@ export async function providerRelayRunningChats(
   // One daemon at a time, so a round never has more than one list in flight.
   const lists: ProviderRelayInfo[][] = []
   for (const client of clients) {
-    const listed = await listChatRelays(client, chatKeys)
+    const listed = await listChatRelays(client, asks)
     if (!listed) {
       return null
     }

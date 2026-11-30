@@ -47,7 +47,8 @@ export async function acquireAcpStructuredSession(input: {
   track: (
     connection: AcpStructuredConnection,
     launch: AcpStructuredLaunch,
-    relayed: boolean
+    /** The terminal host's relay running it; none for a direct spawn. */
+    relayId: string | undefined
   ) => void
   onExit: (session: childState.AcpStructuredChild | null) => void
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
@@ -154,7 +155,7 @@ export async function acquireAcpStructuredSession(input: {
     options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
   }
   // From here, cancellation closes this connection even before exit is proven.
-  input.track(connection, spawning, Boolean(relayed))
+  input.track(connection, spawning, relayed?.child.relayId)
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {

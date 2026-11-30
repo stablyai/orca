@@ -47,10 +47,10 @@ export type AcpLaunchAccount = {
     accountKey: string | undefined
   ): string | undefined
   /** A chat's process spawned on `key` (none: on a login no saved account names); `prepared` when
-   *  its preparation said so; `relayed` when a terminal host runs it. */
+   *  its preparation said so; `relayId` when a terminal host runs it. */
   spawned?(
     process: { onExit(listener: () => void): void },
-    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; relayed?: true }
+    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; relayId?: string }
   ): void
 }
 

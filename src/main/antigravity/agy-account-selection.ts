@@ -39,8 +39,8 @@ export class AgyAccountSelection {
   private readonly exited = new WeakSet<Process>()
   /** Exited unproven before `spawned` named its chat. */
   private readonly lostBeforeSpawned = new WeakSet<Process>()
-  /** Run by a terminal host, so its lists can prove it gone. */
-  private readonly relayed = new WeakSet<Process>()
+  /** Run by a terminal host as this relay, so its lists can prove it gone. */
+  private readonly relayIds = new WeakMap<Process, string>()
   private recheck: ReturnType<typeof setTimeout> | null = null
   /** A list round is under way. */
   private rechecking = false
@@ -143,7 +143,7 @@ export class AgyAccountSelection {
   /** Only a relayed agy is held: the hosts' lists can prove it gone. One spawned directly has no
    *  such proof, so its lost exit ends it as before. */
   private holdUnproven(chat: string, process: Process): void {
-    if (!this.relayed.has(process)) {
+    if (!this.relayIds.has(process)) {
       this.ended(process)
       return
     }
@@ -169,7 +169,9 @@ export class AgyAccountSelection {
       this.lastRecheck = Date.now()
       // Only holds from before the lists were asked for: a later one may be missing from them.
       const asked = [...this.unproven]
-      void providerRelayRunningChats(asked.map(([chat]) => chat))
+      void providerRelayRunningChats(
+        asked.map(([chat, process]) => ({ chatKey: chat, relayId: this.relayIds.get(process) }))
+      )
         .catch(() => null)
         .then((running) => {
           this.rechecking = false
@@ -200,13 +202,13 @@ export class AgyAccountSelection {
   /** A chat's agy spawned on `key`; one whose preparation failed says so in that chat. */
   readonly spawned = (
     process: Process,
-    chat: { sessionId: string; key?: string; prepared?: AgyPreparedLogin; relayed?: true }
+    chat: { sessionId: string; key?: string; prepared?: AgyPreparedLogin; relayId?: string }
   ): void => {
     // The chat's agy again: one before it whose exit went unproven is gone now.
     const earlier = this.unproven.get(chat.sessionId)
     this.unproven.delete(chat.sessionId)
-    if (chat.relayed) {
-      this.relayed.add(process)
+    if (chat.relayId !== undefined) {
+      this.relayIds.set(process, chat.relayId)
     }
     // One that already exited (before its attach finished) is held only if that exit went unproven.
     if (!this.exited.has(process)) {
