@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { setRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import {
   setupLayoutOwnerRuntime,
@@ -65,6 +65,9 @@ it('keeps main tracked idle OSC title when a structural syncWindowGraph relays a
       ]
     })
 
+  vi.useFakeTimers()
+  const now = 1_700_000_000_000
+  vi.setSystemTime(now)
   runtime.attachWindow(1)
   runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId, leafId, terminalHandle: handle })
   try {
@@ -72,7 +75,6 @@ it('keeps main tracked idle OSC title when a structural syncWindowGraph relays a
     await syncGraphWithPaneTitle(null, 1)
 
     // 2. Main observes working -> idle OSC titles on the PTY.
-    const now = Date.now()
     runtime.onPtyData(ptyId, '\x1b]0;⠋ Claude Code\x07', now)
     runtime.onPtyData(ptyId, '\x1b]0;✳ Claude Code\x07', now + 10)
 
@@ -92,5 +94,6 @@ it('keeps main tracked idle OSC title when a structural syncWindowGraph relays a
   } finally {
     await runtime.onPtyExit(ptyId, 0)
     setRuntimeDesktopSurface(null)
+    vi.useRealTimers()
   }
 })
