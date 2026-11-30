@@ -146,9 +146,7 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
     })
   }
   const typed = typedStartRefusal(
-    cause instanceof AgentSessionAcquisitionRefusal
-      ? cause.reason
-      : namedPreSpawnRefusal(cause)
+    cause instanceof AgentSessionAcquisitionRefusal ? cause.reason : namedPreSpawnRefusal(cause)
   )
   if (typed) {
     return agentSessionFailureFact(typed, {

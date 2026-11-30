@@ -7,6 +7,7 @@ import type { CodexSharedServerFreshStartCheck } from '../../app-server/shared-s
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import { processEnvWithoutAgentSession } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 type Candidate = { home: string; parent: string; workspace: string; userHome: string }
@@ -122,7 +123,7 @@ async function absent(path: string): Promise<boolean> {
     await lstat(path)
     return false
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (errnoCodeOrUnknown(error) === 'ENOENT') {
       return true
     }
     throw error

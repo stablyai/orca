@@ -159,6 +159,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     OrcaRuntimeWithGetStructuredAgentSessionCreateSupport['prepareStructuredAgentLaunchAccountHome']
   >
 
+  abstract codexSystemDefaultHomeSelected(): boolean
+
   protected abstract assertStructuredChatAcquireAdmissible(
     record: AgentSessionRecord
   ): Promise<void>

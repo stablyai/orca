@@ -8,6 +8,7 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,13 +22,13 @@ import { failedAcquisitionSettlement } from '../../../native-chat/agent-session-
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 // Folder checks can be held, to land a change between the check's own observations.
-const statHook = vi.hoisted(() => ({ run: null as ((path: string) => unknown) | null }))
+const statHook: { run: ((path: string) => unknown) | null } = vi.hoisted(() => ({ run: null }))
 vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>()
-  const stat = (async (path: Parameters<typeof actual.stat>[0], ...rest: unknown[]) => {
-    await statHook.run?.(String(path))
-    return (actual.stat as (...args: unknown[]) => unknown)(path, ...rest)
-  }) as typeof actual.stat
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  async function stat(...args: Parameters<typeof actual.stat>) {
+    await statHook.run?.(String(args[0]))
+    return actual.stat(...args)
+  }
   return { ...actual, stat, default: { ...actual, stat } }
 })
 
@@ -43,7 +44,7 @@ type Open = {
   selected?: () => boolean
   attempt?: { cancelled: boolean }
   signal?: AbortSignal
-  codexVersion?: string
+  codexVersion?: string | null
   args?: string[]
   env?: Record<string, string>
 }
@@ -52,11 +53,11 @@ function open(options: Open = {}) {
   const opener = codexConnectionOpener(
     { sharedServers: () => true, systemDefaultHomeSelected: options.selected ?? (() => true) },
     `chat-${chats++}`,
-    'codexVersion' in options
-      ? options.codexVersion
+    options.codexVersion === undefined
+      ? { codexVersion: '0.167.0' }
+      : options.codexVersion
         ? { codexVersion: options.codexVersion }
-        : {}
-      : { codexVersion: '0.167.0' },
+        : {},
     {
       attempt: options.attempt ?? { cancelled: false },
       ...(options.signal ? { signal: options.signal } : {})
@@ -157,7 +158,7 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
     ['the start was cancelled', () => ({ attempt: { cancelled: true } })],
     ['the start was stopped', () => ({ signal: AbortSignal.abort() })],
     ['System Default is no longer selected', () => ({ selected: () => false })],
-    ['the Codex version is unknown', () => ({ codexVersion: undefined })],
+    ['the Codex version is unknown', () => ({ codexVersion: null })],
     ['an argument depends on the folder', () => ({ args: ['-c', 'a="b"', 'app-server'] })],
     ['another home is selected', () => ({ env: { CODEX_HOME: join(root, 'managed', '.codex') } })],
     [
@@ -201,7 +202,11 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
           cwd: workspace,
           env: { CODEX_HOME: systemHome }
         }
-        await codex.pool.open(arrived, chat().handlers, { sessionId: 'arrived', skillRoots: [] })
+        await codex.pool.open(arrived, chat().handlers, {
+          sessionId: 'arrived',
+          skillRoots: [],
+          codexVersion: '0.167.0'
+        })
       }
     }
     await expect(open()).resolves.toBeDefined()
