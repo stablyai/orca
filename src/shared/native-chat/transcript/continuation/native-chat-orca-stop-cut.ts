@@ -1,6 +1,7 @@
 // Derive Orca-stop cuts from the journal for Continue; never store them. Host rechecks under the session lock before sending.
 
 import {
+  isUnplannedAgentSessionOrcaStop,
   readAgentSessionOrcaStop,
   type AgentSessionOrcaStopCause
 } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
@@ -53,7 +54,9 @@ export function latestNativeChatTurnSinceRequest(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
   /** With an indexed body read, only the turns this scan reaches are checked, not all history. */
-  bodyOf?: AgentJournalBodyLookup
+  bodyOf?: AgentJournalBodyLookup,
+  /** Each row the scan passes before it reaches the turn, newest first. */
+  onPassed?: (item: AgentJournalRenderItem) => void
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
   if (submissions.some((submission) => submission.dispatchState === 'pending')) {
     return null
@@ -62,6 +65,7 @@ export function latestNativeChatTurnSinceRequest(
   const returnedToCard = agentJournalCardReturnedItemIds(submissions)
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
+    onPassed?.(item)
     if (
       !isRootAgentJournalItem(item) ||
       isStructuredAgentSessionNonRequestRow(item, commandTurns) ||
@@ -103,12 +107,20 @@ export function latestNativeChatOrcaStopCut(
   submissions: readonly AgentJournalCardSubmission[],
   bodyOf?: AgentJournalBodyLookup
 ): NativeChatOrcaStopCut | null {
-  const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf)
+  // A turn's rows follow its turn row, so the one scan that finds the turn passes its stop row.
+  const causes = new Map<string, AgentSessionOrcaStopCause>()
+  const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf, (item) => {
+    const cause = item.turnScope?.kind === 'turn' ? orcaStopCauseOfRow(item) : null
+    // Newest first, so the last write is the turn's first stop row, as the SQL reader picks.
+    if (cause && item.turnScope?.kind === 'turn') {
+      causes.set(item.turnScope.turnItemId, cause)
+    }
+  })
   if (!latest || latest.verdict !== 'interruption') {
     return null
   }
   const turnItemId = latest.turnItem.itemId
-  const cause = findInNativeChatTurn(items, turnItemId, orcaStopCauseOfRow)
+  const cause = causes.get(turnItemId)
   return cause ? { turnItemId, cause } : null
 }
 
@@ -135,5 +147,7 @@ export function nativeChatStatusRequestOutcome(
   const verdict = request
     ? agentTurnVerdict({ state: request.turnState, outcome: request.outcome })
     : null
-  return verdict === 'interruption' && stop && stop.cause !== 'crash' ? 'cancellation' : verdict
+  return verdict === 'interruption' && stop && !isUnplannedAgentSessionOrcaStop(stop.cause)
+    ? 'cancellation'
+    : verdict
 }
