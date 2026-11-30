@@ -6,6 +6,7 @@ import { useBotForChatTab } from '../../../bots/bot-workspace'
 import { isBotHomeTab } from '../../../../../../shared/bots/bot-home-tab'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
 
 const EMPTY_TABS: Tab[] = []
 const EMPTY_GROUPS: TabGroup[] = []
@@ -32,9 +33,10 @@ export function useStructuredChatPaneActions(tabId: string, worktreeId: string, 
   // offers a close that does nothing.
   const bot = useBotForChatTab(worktreeId, tab?.executionHostId)
   const lockedHome = tab !== undefined && isBotHomeTab(tab, bot)
+  const split = useChatTabProjection(worktreeId, groupTabs).rootByTabId.has(tabId)
   const { closeItem } = useTabGroupTabCloseCommands({ worktreeId })
   const closeLabel =
-    groups.length < 2 || groupTabs.length > 1
+    !split && (groups.length < 2 || groupTabs.length > 1)
       ? t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')
       : t('auto.components.terminal.pane.TerminalContextMenu.8c17d6786d', 'Close Pane')
   return {

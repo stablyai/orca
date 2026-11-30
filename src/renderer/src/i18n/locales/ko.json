@@ -21983,6 +21983,11 @@
       },
       "splitRight": "오른쪽으로 분할",
       "splitDown": "아래로 분할",
+      "splitWithinTab": "탭 안에서 분할",
+      "closeSplitTab": {
+        "title": "이 채팅 탭을 닫을까요?",
+        "description": "탭의 각 채팅 패널을 닫습니다. 고정된 채팅은 열어 둡니다."
+      },
       "sideChat": {
         "description": "이 채팅 옆의 포크에서 곁가지 질문하기",
         "argumentHint": "<question>",

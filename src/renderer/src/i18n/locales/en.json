@@ -22993,6 +22993,11 @@
       "explicitChatWindows": "This agent's chat isn't available on Windows yet. Open it in a terminal instead.",
       "splitRight": "Split Right",
       "splitDown": "Split Down",
+      "splitWithinTab": "Split Within Tab",
+      "closeSplitTab": {
+        "title": "Close this chat tab?",
+        "description": "This closes each chat pane in the tab. Pinned chats stay open."
+      },
       "sideChat": {
         "description": "Ask a side question in a fork beside this chat",
         "argumentHint": "<question>",

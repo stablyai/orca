@@ -25,6 +25,10 @@ import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
+import { chatTabPaneIds } from '@/lib/workspace/tabs/chat-tab-layout'
+import { useChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
+import { activateStructuredAgentSessionTabOnOwner } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { ChatTabPaneTree } from './ChatTabPaneTree'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
@@ -46,16 +50,14 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
   isActive,
   isFocusedGroup,
   preparingHandoff,
-  hasSplitGroups,
-  onFocusOwningGroup
+  inChatSplit
 }: {
   tab: StructuredAgentSessionTab
   groupId: string | undefined
   isActive: boolean
   isFocusedGroup: boolean
   preparingHandoff: boolean
-  hasSplitGroups: boolean
-  onFocusOwningGroup: ((groupId: string) => void) | undefined
+  inChatSplit: boolean
 }): React.JSX.Element | null {
   // Resolve from the tab’s recorded host because workspace ids can collide across hosts.
   const owner = useAppStore((state) => structuredAgentSessionOwnerForTab(state, tab))
@@ -65,18 +67,29 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
     () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: `${owner}:${tab.entityId}` }),
     [tab.id, tab.worktreeId, owner, tab.entityId]
   )
-  const backdropActive = useWindowBackdropActive()
+  const focusChat = useCallback(() => {
+    if (!inChatSplit || !isActive || !target) {
+      return
+    }
+    const state = useAppStore.getState()
+    const group = state.groupsByWorktree[tab.worktreeId]?.find((entry) => entry.id === groupId)
+    if (group?.activeTabId === tab.id) {
+      return
+    }
+    state.activateTab(tab.id, { worktreeId: tab.worktreeId })
+    activateStructuredAgentSessionTabOnOwner(tab.worktreeId, tab.entityId, target, {
+      callerOnly: true
+    })
+  }, [groupId, inChatSplit, isActive, tab, target])
   if (!target) {
     return null
   }
   return (
-    <RetainedPaneHost
-      groupId={groupId}
-      isVisible={isActive}
-      // Why not over a backdrop: dimming the translucent chat also dims its text.
-      dimmed={hasSplitGroups && !isFocusedGroup && !backdropActive}
+    <div
+      className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden"
       data-structured-agent-session-overlay-tab-id={tab.id}
-      onFocusOwningGroup={onFocusOwningGroup}
+      onPointerDown={focusChat}
+      onFocusCapture={focusChat}
     >
       <NativeChatViewTabContext value={viewTab}>
         <NativeChatPaneLifetime key={`${owner}:${tab.entityId}`} isVisible={effectsConnected}>
@@ -102,7 +115,7 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
           </NativeChatHostOutageOwner>
         </NativeChatPaneLifetime>
       </NativeChatViewTabContext>
-    </RetainedPaneHost>
+    </div>
   )
 })
 
@@ -176,6 +189,8 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       () => unifiedTabs.filter((tab): tab is StructuredAgentSessionTab => isStructuredTab(tab)),
       [unifiedTabs]
     )
+    const projection = useChatTabProjection(worktreeId, structuredTabs)
+    const backdropActive = useWindowBackdropActive()
     const roomTabs = useMemo(
       () => unifiedTabs.filter((tab) => tab.contentType === 'room'),
       [unifiedTabs]
@@ -183,6 +198,10 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
     const isActive = (tab: Tab) =>
       Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)
     const layerId = useId()
+    const tabById = useMemo(
+      () => new Map(structuredTabs.map((tab) => [tab.id, tab])),
+      [structuredTabs]
+    )
     // Keyed by the ids, so a tab's title or status change doesn't resubscribe every owned tab.
     const ownedKey = structuredTabs.map((tab) => tab.id).join('\n')
     const ownedTabIds = useMemo(() => new Set(ownedKey ? ownedKey.split('\n') : []), [ownedKey])
@@ -194,42 +213,71 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
     // As in v1.4.281: a chat stays mounted from its first show until its tab closes, and each group's active chat
     // mounts hidden in a background workspace, so returning to either shows no rebuild.
     const [shownTabIds, setShownTabIds] = useState(NO_SHOWN_TAB_IDS)
-    const mountedTabs = useMemo(
-      () =>
-        structuredTabs.filter(
-          (tab) => shownTabIds.has(tab.id) || groupActiveTabById.get(tab.groupId) === tab.id
-        ),
-      [structuredTabs, shownTabIds, groupActiveTabById]
-    )
-    let newlyShownCount = 0
-    for (const tab of mountedTabs) {
-      if (!shownTabIds.has(tab.id)) {
-        newlyShownCount++
+    const mountedRootIds = useMemo(() => {
+      const roots = new Set<string>()
+      for (const tab of structuredTabs) {
+        if (shownTabIds.has(tab.id) || groupActiveTabById.get(tab.groupId) === tab.id) {
+          roots.add(projection.rootByTabId.get(tab.id) ?? tab.id)
+        }
       }
-    }
-    // Recording exactly the mounted chats also drops closed ones, so a reopened tab waits to be shown.
-    if (newlyShownCount > 0 || mountedTabs.length - newlyShownCount < shownTabIds.size) {
-      setShownTabIds(new Set(mountedTabs.map((tab) => tab.id)))
+      return roots
+    }, [structuredTabs, shownTabIds, groupActiveTabById, projection.rootByTabId])
+    const mountedTabIds = useMemo(
+      () =>
+        [...mountedRootIds].flatMap((id) => {
+          const layout = projection.panesByRoot.get(id)
+          return layout ? chatTabPaneIds(layout) : [id]
+        }),
+      [mountedRootIds, projection.panesByRoot]
+    )
+    if (
+      mountedTabIds.length !== shownTabIds.size ||
+      mountedTabIds.some((id) => !shownTabIds.has(id))
+    ) {
+      setShownTabIds(new Set(mountedTabIds))
     }
 
     return (
       <>
-        {mountedTabs.map((tab) => (
-          <StructuredAgentSessionOverlaySlot
-            key={tab.id}
-            tab={tab}
-            groupId={tab.groupId}
-            isActive={Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)}
-            preparingHandoff={preparingHandoff && groupActiveTabById.get(tab.groupId) === tab.id}
-            isFocusedGroup={Boolean(
-              isWorktreeActive &&
-              groupActiveTabById.get(tab.groupId) === tab.id &&
-              tab.groupId === activeGroupId
-            )}
-            hasSplitGroups={groups.length > 1}
-            onFocusOwningGroup={focusOwningGroup}
-          />
-        ))}
+        {[...mountedRootIds]
+          .flatMap((id) => tabById.get(id) ?? [])
+          .map((tab) => {
+            const selected = groupActiveTabById.get(tab.groupId)
+            const selectedRoot = selected
+              ? (projection.rootByTabId.get(selected) ?? selected)
+              : null
+            const visible = isWorktreeActive && selectedRoot === tab.id
+            const layout = projection.panesByRoot.get(tab.id)
+            const renderChat = (id: string): React.ReactNode => {
+              const chat = tabById.get(id)
+              return chat ? (
+                <StructuredAgentSessionOverlaySlot
+                  key={chat.id}
+                  tab={chat}
+                  groupId={chat.groupId}
+                  isActive={visible}
+                  isFocusedGroup={visible && selected === id && chat.groupId === activeGroupId}
+                  preparingHandoff={preparingHandoff && selected === id}
+                  inChatSplit={layout !== undefined}
+                />
+              ) : null
+            }
+            return (
+              <RetainedPaneHost
+                key={tab.id}
+                groupId={tab.groupId}
+                isVisible={visible}
+                dimmed={groups.length > 1 && tab.groupId !== activeGroupId && !backdropActive}
+                onFocusOwningGroup={focusOwningGroup}
+              >
+                {layout ? (
+                  <ChatTabPaneTree pane={layout} worktreeId={worktreeId} renderChat={renderChat} />
+                ) : (
+                  renderChat(tab.id)
+                )}
+              </RetainedPaneHost>
+            )
+          })}
         {roomTabs.map((tab) => (
           <RoomOverlaySlot
             key={tab.id}

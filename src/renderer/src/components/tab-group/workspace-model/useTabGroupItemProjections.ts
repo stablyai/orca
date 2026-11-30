@@ -7,6 +7,7 @@ import { resolveUnifiedTabLabel } from '../../../../../shared/workspace-layout/t
 import type { useAppStore } from '../../../store/index'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { useChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
 
 type TabGroupAppState = ReturnType<typeof useAppStore.getState>
 
@@ -45,7 +46,10 @@ export function useTabGroupItemProjections({
     () => worktreeState.unifiedTabs.filter((item) => item.groupId === groupId),
     [groupId, worktreeState.unifiedTabs]
   )
-  const activeItemId = group?.activeTabId ?? null
+  const { rootByTabId } = useChatTabProjection(worktreeId, groupTabs)
+  const activeMember = group?.activeTabId ?? null
+  const activeItemId =
+    activeMember === null ? null : (rootByTabId.get(activeMember) ?? activeMember)
   const activeTab = groupTabs.find((item) => item.id === activeItemId) ?? null
   // Why: shell identity lives on the terminal tab (not the unified tab) so icons survive default-shell changes.
   const terminalTabById = useMemo(
@@ -125,23 +129,26 @@ export function useTabGroupItemProjections({
   const agentSessionItems = useMemo<GroupAgentSessionItem[]>(
     () =>
       groupTabs.filter(
-        (item): item is GroupAgentSessionItem => item.contentType === 'agent-session'
+        (item): item is GroupAgentSessionItem =>
+          item.contentType === 'agent-session' && (rootByTabId.get(item.id) ?? item.id) === item.id
       ),
-    [groupTabs]
+    [groupTabs, rootByTabId]
   )
 
   const tabBarOrder = useMemo(
     () =>
-      (group?.tabOrder ?? []).map((itemId) => {
-        const item = groupTabById.get(itemId)
-        if (!item) {
-          return itemId
-        }
-        return item.contentType === 'terminal' || item.contentType === 'browser'
-          ? item.entityId
-          : item.id
-      }),
-    [group, groupTabById]
+      (group?.tabOrder ?? [])
+        .filter((id) => (rootByTabId.get(id) ?? id) === id)
+        .map((itemId) => {
+          const item = groupTabById.get(itemId)
+          if (!item) {
+            return itemId
+          }
+          return item.contentType === 'terminal' || item.contentType === 'browser'
+            ? item.entityId
+            : item.id
+        }),
+    [group, groupTabById, rootByTabId]
   )
 
   return {

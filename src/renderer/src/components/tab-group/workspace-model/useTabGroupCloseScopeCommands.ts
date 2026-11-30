@@ -6,6 +6,27 @@ import { useBulkTabCloseConfirmation } from '../../terminal/tab-lifecycle/use-bu
 import { displayedTabOrder } from '../../bots/bot-home-tab-order'
 import { directionalCloseIds } from './directional-close-ids'
 import type { BulkTabCloseScope } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
+import { closeTabsAfterConfirmation } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
+import { chatTabPaneIds } from '@/lib/workspace/tabs/chat-tab-layout'
+import { readChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
+import { useConfirmationDialog } from '../../dismiss/confirmation/confirmation-dialog-context'
+import { translate } from '@/i18n/i18n'
+
+function groupChatCloseProjection(worktreeId: string, groupId: string) {
+  const tabs = (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).filter(
+    (tab) => tab.groupId === groupId
+  )
+  const { rootByTabId, panesByRoot } = readChatTabProjection(worktreeId, tabs)
+  const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
+  const rootOf = (id: string): string => rootByTabId.get(id) ?? id
+  const closable = (id: string): boolean =>
+    tabById.has(id) && !tabById.get(id)?.isPinned && !tabById.get(rootOf(id))?.isPinned
+  const paneIds = (id: string): string[] => {
+    const pane = panesByRoot.get(id)
+    return (pane ? chatTabPaneIds(pane) : [id]).filter(closable)
+  }
+  return { tabs, panesByRoot, rootOf, closable, paneIds }
+}
 
 export function useTabGroupCloseScopeCommands({
   groupId,
@@ -20,6 +41,7 @@ export function useTabGroupCloseScopeCommands({
 }) {
   const closeEmptyGroup = useAppStore((state) => state.closeEmptyGroup)
   const confirmBulkClose = useBulkTabCloseConfirmation()
+  const confirm = useConfirmationDialog()
   const selectTabIds = useCallback(
     (scope: BulkTabCloseScope, itemId?: string): string[] => {
       const state = useAppStore.getState()
@@ -29,9 +51,7 @@ export function useTabGroupCloseScopeCommands({
       if (!group) {
         return []
       }
-      const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
-        (tab) => tab.groupId === groupId
-      )
+      const { tabs, rootOf, closable, paneIds } = groupChatCloseProjection(worktreeId, groupId)
       if (scope === 'editors') {
         return tabs
           .filter((tab) => isEditorTabContentType(tab.contentType) && !tab.isPinned)
@@ -41,17 +61,46 @@ export function useTabGroupCloseScopeCommands({
         return []
       }
       if (scope === 'others') {
-        return tabs.filter((tab) => tab.id !== itemId && !tab.isPinned).map((tab) => tab.id)
+        const keep = rootOf(itemId)
+        return tabs
+          .filter((tab) => rootOf(tab.id) !== keep && closable(tab.id))
+          .map((tab) => tab.id)
       }
       // Left and right of a tab as the bar draws them, with a bot's pinned Home first wherever it is stored.
       return directionalCloseIds(
         displayedTabOrder(group.tabOrder, tabs, worktreeId),
         tabs,
-        itemId,
+        rootOf(itemId),
         scope
-      )
+      ).flatMap(paneIds)
     },
     [groupId, worktreeId]
+  )
+
+  const closeStripItem = useCallback(
+    (id: string) => {
+      const initial = groupChatCloseProjection(worktreeId, groupId)
+      if (!initial.panesByRoot.has(id)) {
+        closeItem(id)
+        return
+      }
+      const selected = initial.paneIds(id)
+      void closeTabsAfterConfirmation(
+        () => selected.filter(groupChatCloseProjection(worktreeId, groupId).closable),
+        () =>
+          confirm({
+            title: translate('components.native-chat.closeSplitTab.title', 'Close this chat tab?'),
+            description: translate(
+              'components.native-chat.closeSplitTab.description',
+              'This closes each chat pane in the tab. Pinned chats stay open.'
+            ),
+            confirmLabel: translate('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab'),
+            confirmVariant: 'destructive'
+          }),
+        closeMany
+      )
+    },
+    [closeItem, closeMany, confirm, groupId, worktreeId]
   )
 
   const closeGroup = useCallback(() => {
@@ -103,5 +152,12 @@ export function useTabGroupCloseScopeCommands({
     [closeInDirection]
   )
 
-  return { closeGroup, closeAllEditorTabsInGroup, closeOthers, closeToRight, closeToLeft }
+  return {
+    closeGroup,
+    closeAllEditorTabsInGroup,
+    closeOthers,
+    closeToRight,
+    closeToLeft,
+    closeStripItem
+  }
 }
