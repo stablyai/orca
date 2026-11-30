@@ -15,8 +15,8 @@ import type { JournalSqlScope } from './journal-sql-scope'
 
 const PAGE_SIZE = 128
 const CHANGE_EVENTS_PER_PAGE = 8
-const SEARCHABLE = `hidden=0 AND kind='message' AND root=1 AND subagent_row=0
-  AND message_role IN ('user', 'assistant')`
+const SEARCHABLE = `item.hidden=0 AND item.kind='message' AND item.root=1 AND item.subagent_row=0
+  AND item.message_role IN ('user', 'assistant')`
 type Document = NativeChatFindDocument & { sequence: number; sequenceIndex: number }
 
 export type JournalFindPageRequest = {
@@ -71,7 +71,7 @@ export function readJournalFindPage(
       )
     }
     const headers = db
-      .prepare(`SELECT item_id, ordinal FROM journal_items INDEXED BY journal_items_kind
+      .prepare(`SELECT item_id, ordinal FROM journal_items item INDEXED BY journal_items_kind
         WHERE session_id=? AND epoch=? AND ${SEARCHABLE} AND ordinal>? AND sequence>=?
         ORDER BY ordinal LIMIT ?`)
       .all(...prefix, request.afterOrdinal, floor, PAGE_SIZE + 1)
@@ -150,7 +150,7 @@ function readJournalFindChanges(
     return rescan
   }
   const headers = db
-    .prepare(`SELECT item_id, ordinal FROM json_each(?) ids CROSS JOIN journal_items
+    .prepare(`SELECT item_id, ordinal FROM json_each(?) ids CROSS JOIN journal_items item
         WHERE session_id=? AND epoch=? AND item_id=ids.value AND ${SEARCHABLE}
         AND sequence>=? ORDER BY ordinal`)
     .all(JSON.stringify([...ids]), ...prefix, floor)
