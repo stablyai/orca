@@ -166,3 +166,43 @@ it('lets saves past the WAL ceiling while a live worker stays inside one checkpo
   await batch.run([2], (id) => writer.prepare("INSERT INTO writes VALUES(?, 'saved')").run(id))
   expect(writer.prepare('SELECT body FROM writes WHERE id = 2').get()).toEqual({ body: 'saved' })
 })
+
+it('a released bulk wait stops rechecking WAL pressure', async () => {
+  vi.useFakeTimers()
+  cleanup.push(() => vi.useRealTimers())
+  const root = mkdtempSync(join(tmpdir(), 'journal-checkpoint-release-'))
+  cleanup.push(() => rmSync(root, { recursive: true }))
+  const filename = join(root, 'chat.db')
+  const writer = new Database(filename)
+  cleanup.push(() => writer.close())
+  writer.exec(`PRAGMA page_size=512; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+    CREATE TABLE writes(id INTEGER PRIMARY KEY, body BLOB);`)
+  let asks = 0
+  // A worker that never answers, like one stuck behind a pinned reader.
+  const silent = Object.assign(new EventEmitter(), {
+    postMessage: (message: { type: string }) => {
+      if (message.type === 'stop') {
+        queueMicrotask(() => silent.emit('exit', 0))
+      } else {
+        asks++
+      }
+    },
+    unref: () => {},
+    terminate: async () => 0
+  })
+  const owner = new JournalCheckpointOwner(writer, filename, { factory: () => silent })
+  cleanup.push(() => owner.close())
+  // Past the bulk ceiling and below the send ceiling.
+  writer.prepare('INSERT INTO writes VALUES(1, zeroblob(6000000))').run()
+  owner.afterCommit()
+  const waiting = owner.beforeWrite(false)
+  vi.advanceTimersByTime(1_000)
+  expect(asks).toBeGreaterThan(5)
+
+  owner.release(false)
+  await waiting
+  const released = asks
+  vi.advanceTimersByTime(10_000)
+  expect(asks).toBe(released)
+  expect(owner.admits(false)).toBe(false)
+})

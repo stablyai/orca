@@ -7,7 +7,12 @@ export class JournalSqlWalParking {
   private parked: { urgent: boolean; at: number } | undefined
   private readonly parkedMs: ParkedMs = { bulk: 0, urgent: 0 }
 
-  constructor(private readonly gate: { beforeWrite(urgent: boolean): Promise<void> }) {}
+  constructor(
+    private readonly gate: {
+      beforeWrite(urgent: boolean): Promise<void>
+      release(urgent: boolean): void
+    }
+  ) {}
 
   async park(urgent: boolean): Promise<void> {
     if (!this.admissions.has(urgent)) {
@@ -27,6 +32,13 @@ export class JournalSqlWalParking {
     this.wake = undefined
     this.parkedMs[urgent ? 'urgent' : 'bulk'] += performance.now() - this.parked.at
     this.parked = undefined
+  }
+
+  /** No queued work of this class is left, e.g. a send promoted it all: stop waiting for its room. */
+  release(urgent: boolean): void {
+    if (this.admissions.has(urgent)) {
+      this.gate.release(urgent)
+    }
   }
 
   /** Urgent work arrived: a drain parked behind bulk picks its head again. */
