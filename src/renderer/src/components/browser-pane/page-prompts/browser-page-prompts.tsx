@@ -15,6 +15,7 @@ import { useAppStore } from '@/store/index'
 import { browserGuestActivity, onBrowserGuestActivity } from '../host-guest/browser-guest-activity'
 import {
   clearHeldBrowserPagePrompts,
+  moveHeldBrowserPagePromptWorktree,
   recordHeldBrowserPagePrompt,
   releaseHeldBrowserPagePrompt
 } from './browser-page-prompt-held-state'
@@ -137,13 +138,23 @@ export function canShowBrowserPagePrompt(browserPageId: string | undefined): boo
 }
 
 function setPromptHeld(entry: PendingLocalPrompt, held: boolean): void {
+  if (!entry.request.browserPageId) {
+    entry.held = held
+    return
+  }
   if (entry.held === held) {
+    if (held) {
+      const worktreeId =
+        resolveBrowserWorkspaceOwner(useAppStore.getState(), entry.request.browserPageId)
+          ?.worktreeId ?? null
+      if (worktreeId !== entry.heldWorktreeId) {
+        moveHeldBrowserPagePromptWorktree(entry.heldWorktreeId, worktreeId)
+        entry.heldWorktreeId = worktreeId
+      }
+    }
     return
   }
   entry.held = held
-  if (!entry.request.browserPageId) {
-    return
-  }
   if (held) {
     const worktreeId =
       resolveBrowserWorkspaceOwner(useAppStore.getState(), entry.request.browserPageId)
@@ -172,7 +183,8 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
         if (
           state.activeGroupIdByWorktree !== prev.activeGroupIdByWorktree ||
           state.groupsByWorktree !== prev.groupsByWorktree ||
-          state.unifiedTabsByWorktree !== prev.unifiedTabsByWorktree
+          state.unifiedTabsByWorktree !== prev.unifiedTabsByWorktree ||
+          state.browserTabsByWorktree !== prev.browserTabsByWorktree
         ) {
           reconcile()
         }

@@ -320,4 +320,38 @@ describe('BrowserPagePrompts', () => {
       answer: 'allow'
     })
   })
+
+  it('moves the held worktree badge when a worktree is renamed while a prompt is held', () => {
+    seedBrowserWorktree({
+      worktreeId: 'wt-old',
+      workspaceId: 'ws-rename',
+      pageId: 'hidden',
+      groupId: 'g-rename',
+      focusedGroupId: 'g-rename'
+    })
+    showPage('hidden', false)
+    const { sendRequest, sendClosed } = mountPromptHarness()
+
+    sendRequest(confirmFrom('hidden'))
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(true)
+    expect(hasHeldWorktreeBrowserPrompt('wt-old')).toBe(true)
+    expect(hasHeldWorktreeBrowserPrompt('wt-new')).toBe(false)
+
+    act(() => {
+      const current = useAppStore.getState()
+      const tabs = current.browserTabsByWorktree['wt-old'] ?? []
+      const nextTabsByWorktree = { ...current.browserTabsByWorktree }
+      delete nextTabsByWorktree['wt-old']
+      nextTabsByWorktree['wt-new'] = tabs.map((tab) => ({ ...tab, worktreeId: 'wt-new' }))
+      useAppStore.setState({ browserTabsByWorktree: nextTabsByWorktree })
+    })
+
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(true)
+    expect(hasHeldWorktreeBrowserPrompt('wt-old')).toBe(false)
+    expect(hasHeldWorktreeBrowserPrompt('wt-new')).toBe(true)
+
+    sendClosed('request-hidden')
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(false)
+    expect(hasHeldWorktreeBrowserPrompt('wt-new')).toBe(false)
+  })
 })

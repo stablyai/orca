@@ -79,6 +79,21 @@ export function releaseHeldBrowserPagePrompt(
   }
 }
 
+export function moveHeldBrowserPagePromptWorktree(
+  fromWorktreeId: string | null,
+  toWorktreeId: string | null
+): void {
+  if (fromWorktreeId === toWorktreeId) {
+    return
+  }
+  if (fromWorktreeId) {
+    heldWorktrees.remove(fromWorktreeId)
+  }
+  if (toWorktreeId) {
+    heldWorktrees.add(toWorktreeId)
+  }
+}
+
 export function clearHeldBrowserPagePrompts(): void {
   heldPages.clear()
   heldWorktrees.clear()
