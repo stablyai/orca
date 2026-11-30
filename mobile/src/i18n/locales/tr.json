@@ -73,6 +73,7 @@
       "noSessions": "Ajan oturumu yok",
       "placeholder": "Oturumlarda ara, repo:, path:",
       "project": "Proje",
+      "refreshSessions": "Ajan oturumlarını yenile",
       "resumeFailed": "Oturuma devam edilemedi.",
       "sessionQueued": "Ajan oturumu sıraya alındı.",
       "skipped_one": "{{count}} transkript atlandı",

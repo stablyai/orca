@@ -78,6 +78,7 @@
       "noSessions": "暂无智能体会话",
       "placeholder": "搜索会话，repo:、path:",
       "project": "项目",
+      "refreshSessions": "刷新智能体会话",
       "resumeFailed": "恢复会话失败",
       "sessionQueued": "智能体会话已加入队列",
       "skipped_one": "跳过了 {{count}} 个记录",

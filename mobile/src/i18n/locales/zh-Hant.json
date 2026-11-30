@@ -78,6 +78,7 @@
       "noSessions": "沒有代理程式工作階段",
       "placeholder": "搜尋工作階段，repo:、path:",
       "project": "專案",
+      "refreshSessions": "重新整理代理程式工作階段",
       "resumeFailed": "無法恢復工作階段。",
       "sessionQueued": "代理程式工作階段已排入佇列。",
       "skipped_one": "跳過了 {{count}} 個記錄",
