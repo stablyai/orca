@@ -150,3 +150,38 @@ export const exceptPeople = defineFixture({
     </div>
   )
 })
+
+// project=: one project by name, two, and saved before names.
+const projects: AutomationEventTrigger[] = [
+  {
+    id: 'project-1',
+    source: 'linear',
+    event: 'issue_created',
+    in: ['ENG'],
+    project: ['linear:org-1:project:p-web'],
+    names: { 'linear:org-1:project:p-web': 'Web App' }
+  },
+  {
+    id: 'project-2',
+    source: 'linear',
+    event: 'mentioned',
+    project: ['linear:org-1:project:p-web', 'linear:org-1:project:p-api'],
+    names: { 'linear:org-1:project:p-web': 'Web App', 'linear:org-1:project:p-api': 'API' },
+    exceptFrom: ['u-svc']
+  },
+  {
+    id: 'project-3',
+    source: 'linear',
+    event: 'issue_moved',
+    project: ['linear:org-1:project:p-web']
+  }
+]
+
+export const linearProjects = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="p-4">
+      <AutomationBotEventsField triggers={projects} onEditInChat={() => {}} />
+    </div>
+  )
+})

@@ -42,7 +42,14 @@ export async function botAutomationCreateRules(
   assertCloudTakesTriggers(
     bot
       ? lookups.cloudTriggers()
-      : { own: true, github2: true, workflows: true, ciFinished: true, except: true },
+      : {
+          own: true,
+          github2: true,
+          workflows: true,
+          ciFinished: true,
+          except: true,
+          project: true
+        },
     input.on
   )
   const rules = bot ? await withTriggerPeople(lookups.triggerPeople(bot), input.on) : input.on
