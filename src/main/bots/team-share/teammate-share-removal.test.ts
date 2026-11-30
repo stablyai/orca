@@ -149,5 +149,28 @@ it('keeps at startup a teammate’s workspace shared again while the hosts are s
   expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
 })
 
+it('drops a removed teammate’s workspace held only in fields beside its tabs (S-8)', async () => {
+  const r = await rig({ firstOpen: true })
+  const K = homeKey(r)
+  const store = r.runtime['store']!
+  const saved = () => store.getWorkspaceSession!(TEAMMATE_HOMES_SESSION_PARTITION)
+  // Their list has no tab rows; only its open files, groups, pages and first-terminal mark are saved.
+  store.setWorkspaceSession!(
+    {
+      ...saved(),
+      openFilesByWorktree: { [K]: [] },
+      tabGroups: { [K]: [] },
+      clientHostedBrowserPagesByWorktree: { [K]: [] },
+      defaultTerminalTabsAppliedByWorktreeId: { [K]: true }
+    },
+    TEAMMATE_HOMES_SESSION_PARTITION
+  )
+  await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
+
+  await r.runtime.endUnsharedTeammateWorkspaces()
+
+  expect(JSON.stringify(saved())).not.toContain(K)
+})
+
 const homeKey = (r: Awaited<ReturnType<typeof rig>>) =>
   personWorkspaceKey({ folderWorkspaceId: r.workspace.slice('folder:'.length), ...TEAMMATE })

@@ -1,5 +1,4 @@
 import { withSpan } from '../../../../observability/tracer'
-import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { defineMethod } from '../../core'
@@ -104,12 +103,10 @@ export const SESSION_TAB_CLOSE_METHODS = [
     share: 'not-shared',
     params: CloseLifecycleTab,
     handler: async (params, context) => {
+      // The caller's own list, as every other session-tab write resolves it.
+      const tabTarget = await resolveSessionTabTarget(params, context)
       if (context.clientKind) {
-        const raw = await context.runtime.listMobileSessionTabs(
-          params.worktree,
-          context.pairedDeviceId,
-          { includeAgentSenders: false }
-        )
+        const raw = await tabTarget.list()
         const visible = projectSessionTabsForClient(
           raw,
           context.clientKind,
@@ -131,11 +128,13 @@ export const SESSION_TAB_CLOSE_METHODS = [
             params.worktree,
             params.tabId,
             {
-              person: callerTabPerson(context.callerScope),
+              person: tabTarget.person,
               reason: params.reason,
               expectedPublicationEpoch: params.publicationEpoch,
               expectedTerminalHandle: params.terminal,
-              ...(context.pairedDeviceId ? { clientNavigationId: context.pairedDeviceId } : {})
+              ...(tabTarget.clientNavigationId
+                ? { clientNavigationId: tabTarget.clientNavigationId }
+                : {})
             }
           )
           span.setAttribute(

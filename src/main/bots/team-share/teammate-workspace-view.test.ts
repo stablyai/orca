@@ -442,6 +442,10 @@ describe('a workspace teammate’s calls', () => {
       fake({
         worktreeId,
         groups: [{ id: 'g', tabIds: [...sessionIds, 'term'] }],
+        // The owner's split and focus there, which no teammate reads (V-12).
+        groupLayout: { type: 'split', direction: 'horizontal', ratio: 0.37, children: [] },
+        activeGroupId: 'g',
+        activeTabId: 'term',
         tabs: [
           ...sessionIds.map((id) => ({ id, kind: 'agent-session', entityId: id })),
           { id: 'term', kind: 'terminal', entityId: 'pty' }
@@ -509,8 +513,17 @@ describe('a workspace teammate’s calls', () => {
       `removed:${WORKER}`,
       `workspace:${HOME}`
     ])
-    // The home goes out as they see it: every host tab there, their chat's too, is the owner's.
-    expect(frames[3]?.layout?.tabs.map((tab) => tab.id)).toEqual([])
+    // The home goes out as they see it: every host tab there, their chat's too, is the owner's, and
+    // so are its groups, split and focus.
+    const ownersNothing = {
+      worktreeId: HOME,
+      groups: [],
+      tabs: [],
+      editorFiles: [],
+      browserTabs: []
+    }
+    expect(frames[0]?.workspaces?.[0]?.layout).toEqual(ownersNothing)
+    expect(frames[3]?.layout).toEqual(ownersNothing)
     runtime.cleanupSubscription(`layout:c-layout:${frames[0]?.subscriptionId}`)
   })
 })
