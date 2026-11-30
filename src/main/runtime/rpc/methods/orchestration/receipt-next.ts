@@ -15,8 +15,8 @@ const AWAIT_WORKER_REPORTS =
 export const WORKER_DONE_RECORDED_NEXT = 'Recorded. End your turn.'
 // From the request, queue time included; the reader's own timeout starts only once a read runs.
 const WORKER_REPORT_WAIT_READ_DEADLINE_MS = 3_000
-// One read per Run in flight, each cancelled at its deadline, so optional hints never queue up
-// ahead of other reads; checks that arrive meanwhile share it.
+// One read per Run in flight, withdrawn if still queued at its deadline, so optional hints never queue
+// up ahead of other reads; checks that arrive meanwhile share it.
 const reportWaitReads = new WeakMap<OrchestrationDb, Map<string, Promise<WorkerTerminalListRow[][]>>>()
 
 function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTerminalListRow[][]> {
@@ -29,16 +29,18 @@ function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTermi
   if (pending) {
     return pending
   }
-  const read = orchestrationReader()
-    .read(
-      db,
-      'workerReportWaitRows',
-      { runId },
-      AbortSignal.timeout(WORKER_REPORT_WAIT_READ_DEADLINE_MS)
-    )
-    .finally(() => reads.delete(runId))
-  reads.set(runId, read)
-  return read
+  const deadline = AbortSignal.timeout(WORKER_REPORT_WAIT_READ_DEADLINE_MS)
+  const read = orchestrationReader().read(db, 'workerReportWaitRows', { runId }, deadline)
+  // A read already running at the deadline still finishes, but no check waits for it.
+  const bounded = Promise.race([
+    read,
+    new Promise<never>((_, reject) => {
+      deadline.addEventListener('abort', () => reject(deadline.reason), { once: true })
+    })
+  ])
+  reads.set(runId, bounded)
+  void read.finally(() => reads.delete(runId)).catch(() => {})
+  return bounded
 }
 
 /** A question arrives in a batch the caller has not finished handling. */

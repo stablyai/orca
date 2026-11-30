@@ -91,7 +91,7 @@ export class OrchestrationReaderClient {
     connection: OrchestrationDbConnection,
     read: K,
     args: OrchestrationReads[K]['args'],
-    /** Removes the read while queued; once running, retires the thread so the read stops. */
+    /** Withdraws the read while it is still queued; a read already running finishes. */
     signal?: AbortSignal
   ): Promise<OrchestrationReads[K]['value']> {
     let path = this.files.get(connection)
@@ -106,7 +106,9 @@ export class OrchestrationReaderClient {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
       (id) => ({ id, path, read, args }) as OrchestrationReaderRequest,
       this.timeoutMs,
-      signal
+      signal,
+      undefined,
+      true
     )
     if (!response.ok) {
       throw new Error(response.error)
