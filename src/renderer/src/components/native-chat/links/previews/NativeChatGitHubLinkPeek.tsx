@@ -23,11 +23,10 @@ import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
 import {
-  GITHUB_LINK_PREVIEW_FRESH_MS,
   githubLinkPreviewKey,
   loadGitHubLinkPreview,
   loadRoutedGitHubLinkPreview,
-  readGitHubLinkPreviewSnapshot,
+  readGitHubLinkPreviewByKey,
   routedGitHubLinkPreviewKey,
   subscribeGitHubLinkPreview
 } from './native-chat-github-link-preview'
@@ -39,8 +38,6 @@ import {
 import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 import { LinkPeekRetryContext } from './link-peek-retry-context'
 import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
-import { retainBackgroundPreviewRefresh } from './github-background-preview-admission'
-import type { HoverPreviewSnapshot } from './native-chat-hover-preview-cache'
 
 const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
@@ -98,7 +95,6 @@ export type GitHubPeekSource =
 type PeekLookup = {
   key: string
   read: () => GitHubWorkItem | null
-  readSnapshot: () => HoverPreviewSnapshot<GitHubWorkItem> | null
   load: () => Promise<GitHubWorkItem | null>
   subscribe: (listener: () => void) => () => void
 }
@@ -128,11 +124,9 @@ function useGitHubPeekLookup(
       source.kind === 'repo'
         ? githubLinkPreviewKey(source.repo, link)
         : routedGitHubLinkPreviewKey(source.authorityKey, link, routedRepo)
-    const readSnapshot = () => readGitHubLinkPreviewSnapshot(key)
     return {
       key,
-      read: () => readSnapshot()?.value ?? null,
-      readSnapshot,
+      read: () => readGitHubLinkPreviewByKey(key),
       subscribe: (listener) => subscribeGitHubLinkPreview(key, listener),
       load: () =>
         source.kind === 'repo'
@@ -142,33 +136,25 @@ function useGitHubPeekLookup(
   }, [source, link, route, routedRepo])
 }
 
-/** Shares successful reads between visible PR links, hover cards and background refreshes. */
-export function useGitHubLinkPeekPr(
+/** A PR link's state as the card's shared cache knows it; `load` reads it once if the cache has
+ *  no fresh answer, so a chip needs no hover to show its state. */
+export function useGitHubLinkPeekPrState(
   href: string | null,
-  eager: boolean
-): HoverPreviewSnapshot<GitHubWorkItem> | null {
+  load: boolean
+): GitHubWorkItem['state'] | null {
   const peek = useContext(NativeChatLinkPeekContext)
   const target = useMemo(() => (href ? githubPeekTarget(peek, href) : null), [peek, href])
   const lookup = useGitHubPeekLookup(target?.source ?? null, target?.link ?? null)
-  const cached = useSyncExternalStore(lookup?.subscribe ?? subscribeNothing, () => {
-    const snapshot = lookup?.readSnapshot()
-    return snapshot?.value.type === 'pr' ? snapshot : null
+  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeNothing, () => {
+    const item = lookup?.read()
+    return item?.type === 'pr' ? item.state : null
   })
-  useEffect(
-    () =>
-      lookup && eager
-        ? retainBackgroundPreviewRefresh(lookup.key, {
-            freshMs: GITHUB_LINK_PREVIEW_FRESH_MS,
-            load: lookup.load,
-            read: lookup.readSnapshot,
-            // Merged, closed and issue answers stop the loop; a hover still rereads them.
-            settled: (item) =>
-              item.type !== 'pr' || item.state === 'merged' || item.state === 'closed'
-          })
-        : undefined,
-    [lookup, eager]
-  )
-  return cached
+  useEffect(() => {
+    if (lookup && load) {
+      lookup.load().catch(() => null)
+    }
+  }, [lookup, load])
+  return state
 }
 
 export function NativeChatGitHubPeekBody({
@@ -211,12 +197,7 @@ function GitHubPeekContent({
   failedFallback?: ReactNode
 }): ReactNode {
   const t = useTranslate()
-  const { state, retry } = useNativeChatHoverPreview(
-    lookup.key,
-    lookup.read,
-    lookup.load,
-    lookup.subscribe
-  )
+  const { state, retry } = useNativeChatHoverPreview(lookup.key, lookup.read, lookup.load)
   const retryKey = useContext(LinkPeekRetryContext)
   // A retry keeps the failed card's layout until it answers: the card must not shrink or lose its
   // focused Retry from under the pointer or the key that asked, or another link's card takes over.
