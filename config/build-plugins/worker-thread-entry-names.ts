@@ -14,6 +14,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'command-path-directory-worker-entry',
   'worker-thread-child-process-entry',
   ...(['usage-scan', 'workspace-space-scan'] as const).map((n) => `${n}-worker-entry` as const),
+  'mobile-session-reconciliation-worker-entry',
   'codex-history-disk-usage-worker-entry',
   'codex-rollout-history-references-worker-entry',
   'codex-project-trust-worker-entry',

@@ -11,6 +11,15 @@ import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSes
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../session-tabs/publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithSyncMobileSessionTabs as SyncMobileSessionTabsMethods } from '../session-tabs/restoration/mobile-session-reconciliation'
 import { OrcaRuntimeWithNotifySshStateChanged } from '../workspaces/workspace-host-notifications'
+import {
+  runWithOffMainMobileBatch,
+  type WindowGraphSyncGate
+} from '../session-tabs/restoration/mobile-session-reconciliation-helpers'
+import type {
+  RuntimeRendererSyncWindowGraph,
+  RuntimeSyncWindowGraph
+} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PreparedMobileSessionTabsBatch } from '../session-tabs/restoration/mobile-session-reconciliation-batch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ActiveGroupViewFacts } from '../view-facts/active-group-view-facts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -153,6 +162,38 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   protected abstract scheduleMobileSessionTabsChanged(
     ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
   ): ReturnType<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
+
+  protected abstract prepareMobileSessionTabsBatch(
+    ...args: Parameters<SyncMobileSessionTabsMethods['prepareMobileSessionTabsBatch']>
+  ): ReturnType<SyncMobileSessionTabsMethods['prepareMobileSessionTabsBatch']>
+
+  protected abstract releasePreparedMobileSessionTabsBatch(
+    ...args: Parameters<SyncMobileSessionTabsMethods['releasePreparedMobileSessionTabsBatch']>
+  ): ReturnType<SyncMobileSessionTabsMethods['releasePreparedMobileSessionTabsBatch']>
+
+  private readonly windowGraphSyncGate: WindowGraphSyncGate = { pending: null }
+
+  protected abstract withMainSurfaces(
+    windowId: number,
+    graph: RuntimeSyncWindowGraph
+  ): RuntimeSyncWindowGraph
+
+  protected runWindowGraphWithMobileBatch<T>(
+    windowId: number,
+    graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
+    run: (prepared: PreparedMobileSessionTabsBatch | undefined) => Promise<T> | T
+  ): Promise<T> {
+    return runWithOffMainMobileBatch(
+      this.windowGraphSyncGate,
+      windowId,
+      graph,
+      (id, next) => this.withMainSurfaces(id, next),
+      (id, snapshots, published, generation) =>
+        this.prepareMobileSessionTabsBatch(id, snapshots, published, generation),
+      (batch) => this.releasePreparedMobileSessionTabsBatch(batch),
+      run
+    )
+  }
 
   protected abstract syncMobileSessionTabs(
     ...args: Parameters<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>

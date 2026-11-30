@@ -35,6 +35,60 @@ type DeliveryHost = {
 }
 
 /** One prepared sender walk serves every frame in a publication pass. */
+const MAX_DELIVERY_BATCH_SIZE = 48
+const MAX_COLLECT_SLICE_SIZE = 64
+
+export async function collectMobileSessionTabsFramesInSlices<T>(
+  snapshots: Iterable<T>,
+  includeAgentSenders: boolean,
+  host: {
+    senders: Pick<RuntimeAgentSenderAssociations, 'withPreparedPublication' | 'buildForFramePass'>
+    toResult: (snapshot: T) => RuntimeMobileSessionTabsResult
+    project: (frame: RuntimeMobileSessionTabsResult) => RuntimeMobileSessionTabsResult
+    releaseHistory: () => void
+  }
+): Promise<RuntimeMobileSessionTabsResult[]> {
+  const items = [...snapshots]
+  const mapSlice = (slice: readonly T[]) => {
+    const consume = (): RuntimeMobileSessionTabsResult[] => {
+      let senderScope: SenderPass | undefined
+      try {
+        return slice.map((snapshot) => {
+          const result = host.toResult(snapshot)
+          const withSenders = includeAgentSenders
+            ? {
+                ...result,
+                agentSenderAssociations: (senderScope ??= host.senders.buildForFramePass())(
+                  result.worktree
+                )
+              }
+            : result
+          return host.project(withSenders)
+        })
+      } finally {
+        if (senderScope) {
+          host.releaseHistory()
+        }
+      }
+    }
+    return includeAgentSenders ? host.senders.withPreparedPublication(consume) : consume()
+  }
+  if (items.length <= MAX_COLLECT_SLICE_SIZE) {
+    return mapSlice(items)
+  }
+  const results: RuntimeMobileSessionTabsResult[] = []
+  for (let start = 0; start < items.length; start += MAX_COLLECT_SLICE_SIZE) {
+    if (start > 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+    const mapped = await mapSlice(items.slice(start, start + MAX_COLLECT_SLICE_SIZE))
+    for (const item of mapped) {
+      results.push(item)
+    }
+  }
+  return results
+}
+
 export function createMobileSessionTabsDelivery(
   host: DeliveryHost
 ): (...args: DeliveryArgs) => Promise<void> {
@@ -70,38 +124,43 @@ export function createMobileSessionTabsDelivery(
       host.senders.acknowledgeFrame(result.worktree, senders)
     }
   }
-  const schedule = (): void => {
+  const flushNext = (): void => {
+    const batch = pending.splice(0, MAX_DELIVERY_BATCH_SIZE)
+    void host.senders
+      .withPreparedPublication(() => {
+        let senderScope: SenderPass | undefined
+        try {
+          for (const { args, source, epoch } of batch) {
+            if (host.source(args[0].worktree) !== source || host.epoch() !== epoch) {
+              continue
+            }
+            deliverNow(args, () => (senderScope ??= host.senders.buildForFramePass()))
+          }
+        } finally {
+          if (senderScope) {
+            host.releaseHistory()
+          }
+        }
+      })
+      .catch((error: unknown) => console.warn('[runtime] Sender frame publication failed', error))
+      .finally(() => {
+        batch.forEach(({ complete }) => complete())
+        scheduled = false
+        if (pending.length) {
+          schedule(true)
+        }
+      })
+  }
+  const schedule = (yieldEventLoop = false): void => {
     if (scheduled) {
       return
     }
     scheduled = true
-    queueMicrotask(() => {
-      const batch = pending.splice(0)
-      void host.senders
-        .withPreparedPublication(() => {
-          let senderScope: SenderPass | undefined
-          try {
-            for (const { args, source, epoch } of batch) {
-              if (host.source(args[0].worktree) !== source || host.epoch() !== epoch) {
-                continue
-              }
-              deliverNow(args, () => (senderScope ??= host.senders.buildForFramePass()))
-            }
-          } finally {
-            if (senderScope) {
-              host.releaseHistory()
-            }
-          }
-        })
-        .catch((error: unknown) => console.warn('[runtime] Sender frame publication failed', error))
-        .finally(() => {
-          batch.forEach(({ complete }) => complete())
-          scheduled = false
-          if (pending.length) {
-            schedule()
-          }
-        })
-    })
+    if (yieldEventLoop) {
+      setImmediate(flushNext)
+    } else {
+      queueMicrotask(flushNext)
+    }
   }
   return (...args): Promise<void> => {
     const [result, , navigation, candidates] = args

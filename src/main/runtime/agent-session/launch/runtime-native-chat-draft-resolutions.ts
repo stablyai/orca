@@ -61,7 +61,14 @@ export class RuntimeNativeChatDraftResolutions {
     })
   }
 
+  hasAny(): boolean {
+    return this.byTabId.size > 0
+  }
+
   applyFence(snapshot: RuntimeMobileSessionTabsSnapshot): RuntimeMobileSessionTabsSnapshot {
+    if (this.byTabId.size === 0) {
+      return snapshot
+    }
     let changed = false
     const tabs = snapshot.tabs.map((tab) => {
       if (tab.type !== 'terminal') {
@@ -86,6 +93,9 @@ export class RuntimeNativeChatDraftResolutions {
   }
 
   reconcile(snapshot: RuntimeMobileSessionTabsSnapshot): void {
+    if (this.byTabId.size === 0) {
+      return
+    }
     for (const [tabId, resolution] of this.byTabId) {
       if (!worktreeIdsEqual(snapshot.worktree, resolution.worktreeId)) {
         continue
