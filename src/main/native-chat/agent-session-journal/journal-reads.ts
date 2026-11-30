@@ -103,7 +103,11 @@ export type AgentSessionJournalReads = {
     sessionId: string,
     uuids: readonly string[]
   ): Promise<readonly JournalHistoryPrompt[]>
-  submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>
+  /** Aborting withdraws a read still waiting for a reader. */
+  submission(
+    clientMessageId: string,
+    signal?: AbortSignal
+  ): Promise<AgentJournalSubmission | undefined>
   /** `family`: when no send has that id, the current send a queued card of that id was handed over
    *  as (its admission family). */
   submissionBody(

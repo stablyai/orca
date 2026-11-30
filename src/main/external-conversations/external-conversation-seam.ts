@@ -8,6 +8,7 @@ import { isBotAgent } from '../../shared/bot-types'
 import {
   type ConversationChatHost,
   chatTurnFacts,
+  runningTurnDelivery,
   watchChatNews
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
@@ -128,9 +129,10 @@ export class ExternalConversationSeam {
     )
   }
 
-  /** Whether a chat's current or next turn is a connector's delivery, not its owner's. */
-  deliveredTurn(sessionId: string): boolean {
-    return this.chatDeliveries.pending(sessionId)
+  /** Whether a chat's current or next turn is a connector's delivery, not its owner's; `opener`:
+   *  the delivery that opened its running turn. */
+  deliveredTurn(sessionId: string, opener?: string): boolean {
+    return this.chatDeliveries.pending(sessionId, opener)
   }
 
   /** Whether the chat's running turn is its conversation's, so workers it starts report there too: a
@@ -145,7 +147,9 @@ export class ExternalConversationSeam {
   }
 
   private turnFacts(chats: ConversationChatHost | undefined) {
-    return chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
+    return chatTurnFacts(chats, this.deps.store, (id) =>
+      this.chatDeliveries.pending(id, runningTurnDelivery(chats, id))
+    )
   }
 
   /** Null unless a watch runs (replies need the connector) and the chat is linked. */
@@ -165,8 +169,8 @@ export class ExternalConversationSeam {
       ...chatPromptReads(host.chat),
       onChatNews: (listener) => (host.chat ? watchChatNews(host.chat, listener) : () => {}),
       onWatchDisposed: () => this.chatDeliveries.followUnwatched(host.chat),
-      chatTurnOrigin: (sessionId, turnAt, rows) =>
-        this.chatDeliveries.origin(sessionId, turnAt, rows),
+      chatTurnOrigin: (sessionId, turnAt, reads) =>
+        this.chatDeliveries.origin(sessionId, turnAt, reads),
       ...(this.deps.actsForOf ? { actsForOf: this.deps.actsForOf } : {}),
       chatTurnDelivered: this.turnFacts(host.chat).delivered,
       runningTurnReported: this.turnFacts(host.chat).reported,

@@ -26,11 +26,12 @@ import { refused, type ConnectorMessage, type Delivery } from './external-conver
 export async function deliverToChat(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
-  // admitted: told the moment the chat takes the message, before its turn can begin; what it
-  // returns takes that back when the writer then refused the attempt.
+  // admitted: told the moment the chat takes the message, before its turn can begin, with the id
+  // its journal send is kept under; what it returns takes that back when the writer then refused
+  // the attempt.
   delivery: ConnectorMessage & {
     signal: AbortSignal
-    admitted?: () => (() => void) | void
+    admitted?: (clientMessageId: string) => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
   }
@@ -45,10 +46,10 @@ export async function deliverToChat(
   let admitted = false
   // What takes back an admission the writer then refused.
   const taken: { back?: (() => void) | void } = {}
-  const admit = () => {
+  const admit = (clientMessageId: string) => {
     if (!admitted) {
       admitted = true
-      taken.back = delivery.admitted?.()
+      taken.back = delivery.admitted?.(clientMessageId)
     }
   }
   try {
@@ -107,7 +108,7 @@ function sendConnectorTurn(
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
-  admit: () => void
+  admit: (clientMessageId: string) => void
 ) {
   const { asker, note, signal } = delivery
   const text = asker
@@ -117,6 +118,7 @@ function sendConnectorTurn(
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
+  const operationId = createStructuredAgentSessionOperationId(randomUUID)
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -160,7 +162,7 @@ function sendConnectorTurn(
           : {}),
         ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {})
       },
-      operationId: createStructuredAgentSessionOperationId(randomUUID),
+      operationId,
       expectedRuntimeFence: fence,
       delivery: 'now',
       personsMessage: true,
@@ -169,7 +171,7 @@ function sendConnectorTurn(
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
         }
-        admit()
+        admit(operationId)
       }
     }
   })

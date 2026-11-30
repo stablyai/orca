@@ -6,7 +6,7 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { EndedTurnRows } from './external-conversation-chat-delivery'
+import type { EndedTurnReads } from './external-conversation-delivery-custody'
 import type { LinkedConversation } from './external-conversation-links'
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'
@@ -16,11 +16,11 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
   ChatTurnReplies & {
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
-    /** Read once per ended turn; `rows` say which deliveries it answered. */
+    /** Read once per ended turn; `reads` say which deliveries it answered and which still wait. */
     chatTurnOrigin: (
       sessionId: string,
       turnAt: number | null,
-      rows?: EndedTurnRows
+      reads?: EndedTurnReads
     ) => ConnectorTurnOrigin
     /** Whether a delivery was sent to the chat and its turn hasn't ended. */
     chatTurnDelivered: (sessionId: string) => boolean

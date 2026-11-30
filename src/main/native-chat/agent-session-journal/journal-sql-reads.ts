@@ -64,7 +64,11 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** The rows and sends that place these anchors' turns, never the whole conversation. */
   operationWindow(anchors: JournalOperationWindowAnchors): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
-  turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  turnAttribution(
+    turnId: string,
+    through: number,
+    signal?: AbortSignal
+  ): Promise<JournalTurnAttribution>
   promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
   /** The plan last written in the turn of the chat's newest tool call, or null. */
   latestTaskList(): Promise<NativeChatTaskList | null>
@@ -125,9 +129,10 @@ export function journalSqlReads(
   sessionId: string
 ): JournalSqlReads {
   const read = async <K extends PointKind>(
-    operation: JournalSqlPointRead['operation'] & { kind: K }
+    operation: JournalSqlPointRead['operation'] & { kind: K },
+    signal?: AbortSignal
   ): Promise<Extract<JournalSqlPointReadResult, { kind: K }>> => {
-    const result = await readers.point({ sessionId, operation })
+    const result = await readers.point({ sessionId, operation }, signal)
     if (!answered(result, operation.kind)) {
       throw new Error(`journal reader answered ${result.kind} for ${operation.kind}`)
     }
@@ -168,8 +173,8 @@ export function journalSqlReads(
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
     operationWindow: async (anchors) => (await read({ kind: 'operation-window', anchors })).window,
-    turnAttribution: async (turnId, through) =>
-      (await read({ kind: 'turn-attribution', turnId, through })).attribution,
+    turnAttribution: async (turnId, through, signal) =>
+      (await read({ kind: 'turn-attribution', turnId, through }, signal)).attribution,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,
     latestTaskList: async () => (await read({ kind: 'latest-task-list' })).list,
     runMentions: async (runId) => {
@@ -266,8 +271,8 @@ export function journalSqlReads(
       (await read({ kind: 'history-items', itemIds, options })).items,
     claudeHistoryPrompts: async (sessionId, uuids) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids })).prompts,
-    submission: async (clientMessageId) =>
-      (await read({ kind: 'submission', clientMessageId })).submission,
+    submission: async (clientMessageId, signal) =>
+      (await read({ kind: 'submission', clientMessageId }, signal)).submission,
     submissionBody: async (clientMessageId, options) =>
       (
         await read({

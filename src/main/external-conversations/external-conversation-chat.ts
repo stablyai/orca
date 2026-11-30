@@ -10,6 +10,7 @@ export type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentSessionMutationEnvelope } from '../../shared/agent-session/agent-session-wire'
+import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import {
   findLinkForSession,
@@ -79,8 +80,17 @@ export type ChatNews =
       /** Read in full from the journal, only for linked chats; the status row keeps a short preview. */
       readTurn: () => Promise<EndedChatTurn>
       /** Only whom the turn acts for (its opener, the deliveries it answered and who typed what it
-       *  took), read by index. */
-      readAttribution?: () => Promise<Pick<EndedChatTurn, 'opener' | 'stamps' | 'typedByAnother'>>
+       *  took), read by index. Aborting withdraws it while it waits for a reader. */
+      readAttribution?: (
+        signal?: AbortSignal
+      ) => Promise<Pick<EndedChatTurn, 'opener' | 'stamps' | 'typedByAnother'>>
+      /** Where each send stands now, by its message id (undefined: none by that id). */
+      readSends?: (
+        clientMessageIds: readonly string[],
+        signal?: AbortSignal
+      ) => Promise<
+        (Pick<AgentJournalSubmission, 'clientMessageId' | 'dispatchState'> | undefined)[]
+      >
       at: number
     }
 
@@ -109,13 +119,18 @@ export function watchChatNews(
             outcome,
             readTurn: () =>
               endedTurn(chat, sessionId, event.completion.turnId, event.completion.journalCursor),
-            readAttribution: () =>
+            readAttribution: (signal) =>
               endedTurnAttribution(
                 chat,
                 sessionId,
                 event.completion.turnId,
-                event.completion.journalCursor
+                event.completion.journalCursor,
+                signal
               ),
+            readSends: async (ids, signal) => {
+              const reads = await chat.journalReads(sessionId)
+              return Promise.all(ids.map((id) => reads.submission(id, signal)))
+            },
             at: completedAt
           })
         }
@@ -140,6 +155,15 @@ export function runningTurnOpenedByConversationReport(
 ): boolean {
   const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
   return opener ? isConversationReport(opener.body) : false
+}
+
+/** The delivery whose message opened the chat's running turn, as its journal stamps it. */
+export function runningTurnDelivery(
+  chats: ConversationChatHost | undefined,
+  sessionId: string
+): string | undefined {
+  const body = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener?.body
+  return body?.kind === 'message' ? body.connectorDelivery?.deliveryId : undefined
 }
 
 /** Whether a chat's running turn is its conversation's (conversationOwnsTurn): a delivery it took

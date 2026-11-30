@@ -135,7 +135,7 @@ export const CONNECTOR_METHODS = [
       }
       const seam = runtime.getExternalConversationSeam()
       const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
-      const delivered = seam?.deliveredTurn(sessionId) ?? false
+      const delivered = seam?.deliveredTurn(sessionId, target?.answerDeliveryId) ?? false
       const placed = await wakeReplyPlace(bot.id, target, delivered, () =>
         readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
       )

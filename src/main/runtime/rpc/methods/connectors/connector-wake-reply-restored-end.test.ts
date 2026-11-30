@@ -103,6 +103,11 @@ function restoredChat(externalId: string) {
   let sequence = 10
   let row: AgentStatusIpcPayload | null = null
   let running: AgentJournalRenderItem | null = null
+  // Where each send stands, by its message id; a Stop rejects one the agent never took.
+  const sends = new Map<string, 'pending' | 'accepted' | 'rejected'>()
+  // The reads of what each ended turn answered, with their signals; `hold` keeps the next one open.
+  const attributionReads: AbortSignal[] = []
+  let hold = false
   const paneChanges = new Set<(change: AgentPaneChange) => void>()
   const feed = new Set<(event: AgentSessionTurnCompletionEvent) => void>()
   const chat = {
@@ -110,8 +115,12 @@ function restoredChat(externalId: string) {
     conversation: async () => {
       throw new Error('no carried cards here')
     },
-    send: async (_caller: unknown, params: { beforeRun?: () => void }) => {
+    send: async (
+      _caller: unknown,
+      params: { envelope: { clientOperationId: string }; beforeRun?: () => void }
+    ) => {
       params.beforeRun?.()
+      sends.set(params.envelope.clientOperationId, 'pending')
       sequence += 1
       return {
         ok: true,
@@ -135,7 +144,16 @@ function restoredChat(externalId: string) {
       operationWindow: async () => {
         throw new Error('not read here')
       },
-      turnAttribution: async (turnId: string) => {
+      submission: async (clientMessageId: string) => {
+        const dispatchState = sends.get(clientMessageId)
+        return dispatchState ? { clientMessageId, dispatchState } : undefined
+      },
+      turnAttribution: async (turnId: string, _through: number, signal?: AbortSignal) => {
+        attributionReads.push(signal!)
+        if (hold) {
+          hold = false
+          await new Promise(() => {})
+        }
         const opener = turns.get(turnId) ?? null
         const stamp = opener?.body.kind === 'message' ? opener.body.connectorDelivery : undefined
         return {
@@ -205,7 +223,18 @@ function restoredChat(externalId: string) {
       text,
       reply: { account: ACCOUNT }
     })
-  return { seam, startTurn, endTurn, deliver }
+  /** A Stop cancels every send the agent hasn't taken. */
+  const stop = () => {
+    for (const [id, state] of sends) {
+      if (state === 'pending') {
+        sends.set(id, 'rejected')
+      }
+    }
+  }
+  const holdNextRead = () => {
+    hold = true
+  }
+  return { seam, startTurn, endTurn, deliver, stop, holdNextRead, attributionReads }
 }
 
 const handler = (name: string) =>
@@ -259,3 +288,33 @@ describe.each(SHAPES)(
     })
   }
 )
+
+describe('a request a Stop cancelled before the agent took it', () => {
+  it('lends no later turn its place', async () => {
+    origin.mockResolvedValue({ source: 'slack', placeId: 'D0X' })
+    const { seam, startTurn, endTurn, deliver, stop } = restoredChat('T1:D0X:D0X:UBOT')
+    // The owner's own turn is running when the request arrives, and is stopped before taking it.
+    startTurn('typed-turn', message('typed-in-orca'), 3_000)
+    expect(await deliver('ask')).toEqual({ outcome: 'accepted' })
+    stop()
+    await endTurn('typed-turn', 4_000)
+
+    // The owner types again: that turn is theirs, never the request's.
+    startTurn('typed-again', message('typed-again'), 5_000)
+    expect(seam.deliveredTurn(CHAT)).toBe(false)
+    expect(await placeAsked(seam)).toEqual({ place: null })
+  })
+})
+
+describe('an end still reading what it answered', () => {
+  it('is withdrawn when a newer end comes first', async () => {
+    const { endTurn, deliver, holdNextRead, attributionReads } = restoredChat('T1:D0X:D0X:UBOT')
+    expect(await deliver('ask')).toEqual({ outcome: 'accepted' })
+    holdNextRead()
+    await endTurn('old-turn', 2_000)
+    expect(attributionReads).toHaveLength(1)
+    expect(attributionReads[0]!.aborted).toBe(false)
+    await endTurn('another-turn', 2_500)
+    expect(attributionReads[0]!.aborted).toBe(true)
+  })
+})

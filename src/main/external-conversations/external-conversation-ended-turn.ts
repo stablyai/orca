@@ -95,12 +95,13 @@ export async function endedTurnAttribution(
   chat: ConversationChat,
   sessionId: string,
   turnId: string,
-  cursor?: AgentJournalCursor
+  cursor?: AgentJournalCursor,
+  signal?: AbortSignal
 ): Promise<Pick<EndedChatTurn, 'opener' | 'stamps' | 'typedByAnother'>> {
   const read = cursor
     ? await chat
         .journalReads(sessionId)
-        .then((reads) => reads.turnAttribution(turnId, cursor.sequence))
+        .then((reads) => reads.turnAttribution(turnId, cursor.sequence, signal))
         .catch(() => null)
     : null
   if (
