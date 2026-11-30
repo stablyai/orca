@@ -373,6 +373,28 @@ describe('Claude prompt event arriving after its turn', () => {
     expect(end?.mainAgent?.taskWakeup).toBeUndefined()
   })
 
+  it('announces a reply seen only as a Stop after a wakeup on hooks without turn ids', () => {
+    const second = { ...SHELL, id: 'c9second', command: 'sleep 20' }
+    const done = `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`
+    claude({ hook_event_name: 'UserPromptSubmit', prompt: 'watch' })
+    for (const task of [SHELL, second]) {
+      claude({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: task.command, run_in_background: true },
+        tool_response: { backgroundTaskId: task.id }
+      })
+    }
+    claude({ hook_event_name: 'Stop', background_tasks: [SHELL, second] })
+    claude({ hook_event_name: 'UserPromptSubmit', prompt: done })
+    const wakeupEnd = claude({ hook_event_name: 'Stop', background_tasks: [second] })
+    expect(wakeupEnd?.mainAgent?.taskWakeup).toBe(true)
+
+    const replyEnd = claude({ hook_event_name: 'Stop', background_tasks: [second] })
+    expect(replyEnd?.turnCompletedAt).toEqual(expect.any(Number))
+    expect(replyEnd?.mainAgent?.taskWakeup).toBeUndefined()
+  })
+
   it('keeps a wakeup quiet when Claude repeats its Stop', () => {
     const second = { ...SHELL, id: 'c9second', command: 'sleep 20' }
     const done = `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`

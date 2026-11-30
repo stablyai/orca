@@ -174,6 +174,13 @@ export function claudeLeadTurnFields(
   const endingTurn = previousLead?.waitingAgentId ? previousLead.stateBeforeWait : previousLead
   const leadEnd = event.eventAgentId === undefined && event.isTurnBoundary
   const promptId = normalizeClaudePromptId(event.promptId)
+  // Favor replies without a prompt hook, even if a repeated wakeup Stop is announced again.
+  const unidentifiedStopAfterWakeup =
+    leadEnd &&
+    !event.opensTurn &&
+    promptId === undefined &&
+    previousLead?.state === 'done' &&
+    previousLead.turnOrigin === 'task-wakeup'
   // A repeated end of a turn that already ended keeps that end as it stands: no second hold, stamp or release.
   const repeated =
     previousLead?.state === 'done' &&
@@ -195,10 +202,12 @@ export function claudeLeadTurnFields(
       : claudeHeldTurnEnd(state, paneKey, {
           resolvedStatus: event.resolvedStatus,
           outcome: event.outcome,
-          endingTurn
+          endingTurn: unidentifiedStopAfterWakeup ? undefined : endingTurn
         })
   return {
-    ...claudeLeadTurnStart(state, paneKey, event, previousLead),
+    ...(unidentifiedStopAfterWakeup
+      ? { turnOrigin: undefined }
+      : claudeLeadTurnStart(state, paneKey, event, previousLead)),
     ...heldEnd,
     ...(leadEnd && promptId !== undefined ? { endedTurnId: promptId } : {})
   }
