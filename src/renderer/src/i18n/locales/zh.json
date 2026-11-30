@@ -1380,6 +1380,9 @@
     "browserUse": {
       "teamDisabled": "你的团队已关闭浏览器使用"
     },
+    "keepAwake": {
+      "teamDisabled": "你的团队已关闭“防止电脑休眠”"
+    },
     "artifacts": {
       "teamDisabled": "你的团队已关闭产物分享"
     },
@@ -1510,8 +1513,8 @@
       "move": {
         "title": "将 {{name}} 移至 Orca？",
         "allTitle": "将 {{count}} 个服务器移至 Orca？",
-        "line": "Orca 会将它从 {{agents}} 的设置中移除，并保留备份",
-        "allLine": "Orca 会将它们从 {{agents}} 的设置中移除，并保留备份",
+        "line": "Orca 会使用此主机 MCP 服务器列表中新建或已有的条目，并尝试从 {{agents}} 的设置中移除符合条件的副本。从设置文件中移除条目之前，Orca 会先备份该文件",
+        "allLine": "Orca 会逐个移动服务器，一旦失败就会停止。对于处理到的每个服务器，Orca 会使用此主机 MCP 服务器列表中新建或已有的条目，并尝试从 {{agents}} 的设置中移除符合条件的副本。从设置文件中移除条目之前，Orca 会先备份该文件",
         "confirm": "移动"
       },
       "yours": "你的服务器",
@@ -2040,6 +2043,9 @@
             "creation": {
               "f3785eddc2": "新浏览器选项卡"
             }
+          },
+          "availability": {
+            "desktopOnly": "仅在桌面应用中可用"
           }
         }
       },
@@ -3511,8 +3517,26 @@
           "participant": "参与者",
           "teamMember": "团队成员"
         },
+        "statusMergedInto": "已合并到 {{base}}",
+        "statusChecksFailing_other": "{{count}} 项检查失败",
+        "statusNeedsLocalRepo": "需要本地仓库",
+        "readyForReview": "标记为可供评审",
+        "mergeOptions": "合并选项",
+        "moreActions": "更多操作",
+        "markedReady": "PR 已标记为可供评审",
+        "markReadyFailed": "无法标记为可供评审",
+        "filesTab": "文件",
+        "hideWhitespace": "隐藏空白字符",
+        "diffUnified": "内联",
+        "diffSplit": "并排",
+        "filesViewedShort": "已查看 {{viewed}}/{{count}}",
+        "diffOptions": "差异选项",
+        "wrapLines": "自动换行",
         "eb722a5a8c": "全部展开",
-        "dd94111c18": "全部折叠"
+        "dd94111c18": "全部折叠",
+        "openFileOnGitHub": "在 GitHub 上打开文件",
+        "review": "评审",
+        "reviewOnGitHub": "在 GitHub 上评审"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移动",
@@ -5276,6 +5300,10 @@
             "active": "生效中",
             "inactive": "未生效",
             "ariaLabel": "{{title}}，{{status}}",
+            "tooltipOn": "防止电脑休眠：开启",
+            "tooltipAutoActive": "防止电脑休眠：生效中",
+            "tooltipAutoIdle": "防止电脑休眠：空闲",
+            "tooltipOff": "防止电脑休眠：关闭",
             "onDescription": "始终防止此电脑进入睡眠状态",
             "autoDescription": "代理工作时防止电脑进入睡眠状态",
             "offDescription": "允许系统正常进入睡眠状态"
@@ -19582,7 +19610,8 @@
           "openAccountSettings": "打开账户设置",
           "deleteManyDescription_other": "{{count}} 个产物将无法再通过其公开链接访问",
           "deleteNamedFailed": "无法删除“{{name}}”",
-          "deleteBatchStopped_other": "无法删除“{{name}}”，另有 {{count}} 个未删除"
+          "deleteBatchStopped_other": "无法删除“{{name}}”，另有 {{count}} 个未删除",
+          "deleted_other": "已删除 {{count}} 个产物"
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "分享为产物",
@@ -21666,7 +21695,8 @@
         "unavailable": "此页面没有预览"
       },
       "workers": {
-        "stopUnconfirmed": "Orca 无法确认工作者已停止"
+        "stopUnconfirmed": "Orca 无法确认工作者已停止",
+        "stopHelperUnconfirmed": "Orca 无法确认 {{agent}} 的一个助手已停止"
       },
       "connectorAsker": {
         "anApp": "某个应用",
@@ -25367,6 +25397,16 @@
       "save": "保存",
       "unsupportedHost": "请更新 {{host}} 上的 Orca 以在那里更改此设置"
     },
+    "lastSignedInTooltip": "上次登录：{{value0}}",
+    "search": {
+      "placeholder": "搜索账户…",
+      "ariaLabel": "搜索账户",
+      "noMatches": "没有与“{{value0}}”匹配的账户",
+      "resultsStatus": "{{value1}} 个账户中的 {{value0}} 个",
+      "matchCount": "{{value0}}/{{value1}}",
+      "clear": "清除搜索",
+      "clearButton": "清除"
+    },
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "暂时还不能把这台主机的 WSL 账户切回系统默认",
       "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
@@ -28810,6 +28850,15 @@
         "notSentYet": "尚未发送",
         "recommended": "推荐",
         "suggested": "建议",
+        "other": "其他…",
+        "yourAnswer": "你的回答…",
+        "otherLabel": "其他回答",
+        "otherToBox": "按 Shift+Enter 可在评论框中回答，以便附加文件",
+        "sendOther": "发送回答",
+        "answered": "已回答",
+        "answeredCount": "已回答 {{count}}/{{total}}",
+        "sentCount": "已发送 {{count}}/{{total}}",
+        "change": "更改",
         "replaced": "智能体提出了新问题。请先阅读，再回复",
         "replacedByNewer": "已由较新的问题取代",
         "skipped": "已跳过",

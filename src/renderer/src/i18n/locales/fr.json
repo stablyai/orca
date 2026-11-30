@@ -1629,6 +1629,9 @@
     "browserUse": {
       "teamDisabled": "Browser Use est désactivé par votre équipe."
     },
+    "keepAwake": {
+      "teamDisabled": "« Empêcher la mise en veille de l'ordinateur » est désactivé par votre équipe."
+    },
     "artifacts": {
       "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe."
     },
@@ -1919,8 +1922,8 @@
       "move": {
         "title": "Déplacer {{name}} vers Orca ?",
         "allTitle": "Déplacer {{count}} serveurs vers Orca ?",
-        "line": "Orca le retire des paramètres de {{agents}} et en conserve une sauvegarde.",
-        "allLine": "Orca les retire des paramètres de {{agents}} et en conserve une sauvegarde.",
+        "line": "Orca utilise une entrée nouvelle ou existante de la liste des serveurs MCP de cet hôte. Il tente de retirer les copies éligibles des paramètres de {{agents}}. Avant de retirer des entrées d'un fichier de paramètres, Orca sauvegarde ce fichier.",
+        "allLine": "Orca déplace les serveurs un par un et s'arrête si un déplacement échoue. Pour chaque serveur traité, il utilise une entrée nouvelle ou existante de la liste des serveurs MCP de cet hôte et tente de retirer les copies éligibles des paramètres de {{agents}}. Avant de retirer des entrées d'un fichier de paramètres, Orca sauvegarde ce fichier.",
         "confirm": "Déplacer"
       },
       "yours": "Les vôtres",
@@ -2446,6 +2449,9 @@
             "creation": {
               "f3785eddc2": "Nouvel onglet de navigateur"
             }
+          },
+          "availability": {
+            "desktopOnly": "Uniquement dans l'application de bureau."
           }
         }
       },
@@ -3947,8 +3953,27 @@
           "participant": "Participant",
           "teamMember": "Membre de l'équipe"
         },
+        "statusMergedInto": "Fusionnée dans {{base}}",
+        "statusChecksFailing_one": "{{count}} vérification en échec",
+        "statusChecksFailing_other": "{{count}} vérifications en échec",
+        "statusNeedsLocalRepo": "Nécessite un dépôt local",
+        "statusChecksFailing_many": "{{count}} vérifications en échec",
+        "mergeOptions": "Options de merge",
+        "moreActions": "Plus d'actions",
+        "markedReady": "Pull request marquée comme prête",
+        "markReadyFailed": "Impossible de marquer la PR comme prête",
+        "filesTab": "Fichiers",
+        "hideWhitespace": "Masquer les espaces",
+        "diffUnified": "Unifié",
+        "diffSplit": "Côte à côte",
+        "filesViewedShort": "{{viewed}}/{{count}} consultés",
+        "diffOptions": "Options de diff",
+        "wrapLines": "Retour à la ligne",
         "eb722a5a8c": "Tout développer",
-        "dd94111c18": "Tout réduire"
+        "dd94111c18": "Tout réduire",
+        "openFileOnGitHub": "Ouvrir le fichier sur GitHub",
+        "review": "Examiner",
+        "reviewOnGitHub": "Examiner sur GitHub"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Déplacer",
@@ -6113,6 +6138,10 @@
             "active": "Actif",
             "inactive": "Inactif",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Empêcher la mise en veille de l'ordinateur : Activé",
+            "tooltipAutoActive": "Empêcher la mise en veille de l'ordinateur : Actif",
+            "tooltipAutoIdle": "Empêcher la mise en veille de l'ordinateur : Inactif",
+            "tooltipOff": "Empêcher la mise en veille de l'ordinateur : Désactivé",
             "onDescription": "Maintenir cet ordinateur éveillé en permanence",
             "autoDescription": "Rester éveillé pendant qu'un agent travaille",
             "offDescription": "Autoriser le comportement de veille normal du système"
@@ -9380,6 +9409,15 @@
             "description": "Les chats Codex ayant la même configuration partagent un seul processus en arrière-plan au lieu d’en démarrer un par chat.",
             "copy": "Consomme moins de mémoire et démarre plus vite les nouveaux chats. Si un processus partagé plante, tous ses chats se reconnectent. S’applique aux chats de cet ordinateur démarrés après la modification ; les hôtes distants et WSL conservent un processus par chat.",
             "toggleLabel": "Activer ou désactiver les serveurs Codex partagés"
+          },
+          "activityCenter": {
+            "title": "Centre d'activité",
+            "description": "Boîte de réception unifiée dans la barre d'application pour les agents et les bots qui requièrent votre attention.",
+            "toggleLabel": "Activer/désactiver le Centre d'activité",
+            "confirmAppRailTitle": "Activer la barre d'application pour le Centre d'activité ?",
+            "confirmAppRailDescription": "Le Centre d'activité se trouve dans la barre d'application. Activer le centre activera aussi la fonctionnalité expérimentale « Barre d'application ».",
+            "confirmAppRailCancel": "Annuler",
+            "confirmAppRailConfirm": "Activer les deux"
           }
         },
         "FloatingWorkspacePane": {
@@ -11598,6 +11636,16 @@
               "description": "Les chats Codex ayant la même configuration partagent un seul processus en arrière-plan au lieu d’en démarrer un par chat.",
               "codex": "codex",
               "memory": "mémoire"
+            },
+            "activityCenter": {
+              "title": "Centre d'activité",
+              "description": "Boîte de réception unifiée dans la barre d'application pour les agents et les bots qui requièrent votre attention.",
+              "activity": "activité",
+              "activityCenter": "centre d'activité",
+              "inbox": "boîte de réception",
+              "notifications": "notifications",
+              "agents": "agents",
+              "bots": "bots"
             }
           }
         },
@@ -20448,6 +20496,9 @@
           "deleteManyDescription_many": "{{count}} artefacts ne seront plus disponibles via leurs liens publics.",
           "deleteBatchStopped_one": "Impossible de supprimer « {{name}} ». {{count}} autre n’a pas été supprimé.",
           "deleteBatchStopped_other": "Impossible de supprimer « {{name}} ». {{count}} autres n’ont pas été supprimés.",
+          "deleted_one": "{{count}} artefact supprimé",
+          "deleted_other": "{{count}} artefacts supprimés",
+          "deleted_many": "{{count}} artefacts supprimés",
           "deleteBatchStopped_many": "Impossible de supprimer « {{name}} ». {{count}} autres n’ont pas été supprimés."
         },
         "copySuccess": "Lien de l'artifact copié",
@@ -22376,7 +22427,8 @@
         "unavailable": "Aucun aperçu pour cette page."
       },
       "workers": {
-        "stopUnconfirmed": "Orca n’a pas pu confirmer l’arrêt du worker."
+        "stopUnconfirmed": "Orca n’a pas pu confirmer l’arrêt du worker.",
+        "stopHelperUnconfirmed": "Orca n’a pas pu confirmer l’arrêt d’un assistant rattaché à {{agent}}."
       },
       "connectorAsker": {
         "anApp": "Une application",
@@ -26138,6 +26190,16 @@
       "cancel": "Annuler",
       "save": "Enregistrer",
       "unsupportedHost": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre."
+    },
+    "lastSignedInTooltip": "Dernière connexion : {{value0}}",
+    "search": {
+      "placeholder": "Rechercher des comptes…",
+      "ariaLabel": "Rechercher des comptes",
+      "noMatches": "Aucun compte ne correspond à « {{value0}} »",
+      "resultsStatus": "{{value0}} sur {{value1}} comptes",
+      "matchCount": "{{value0}} sur {{value1}}",
+      "clear": "Effacer la recherche",
+      "clearButton": "Effacer"
     }
   },
   "osDocumentOpen": {
@@ -29323,7 +29385,16 @@
         "send": "Envoyer",
         "sending": "Envoi…",
         "changeAnswer": "{{question}} : {{answer}}. Modifier la réponse",
-        "suggested": "Suggérée"
+        "suggested": "Suggérée",
+        "other": "Autre…",
+        "yourAnswer": "Votre réponse…",
+        "otherLabel": "Autre réponse",
+        "otherToBox": "Maj+Entrée permet de répondre dans la zone de commentaire, pour joindre des fichiers",
+        "sendOther": "Envoyer la réponse",
+        "answered": "Réponse",
+        "answeredCount": "Réponses : {{count}} sur {{total}}",
+        "sentCount": "Envoyées : {{count}} sur {{total}}",
+        "change": "Modifier"
       },
       "readMoreClosedFailed": "Impossible de lire plus d’éléments fermés",
       "link": {
