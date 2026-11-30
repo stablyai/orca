@@ -1,6 +1,5 @@
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
-import { listProviderRelayInstance } from './provider-relay-launch-inventory'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
 
@@ -15,19 +14,11 @@ const unresolved = new Map<string, number>()
  * daemon's own list says: an agent it lists for the chat that no app took is ended, never taken
  * (it may run on settings this launch no longer has), and the start is refused until the list
  * shows none; a daemon that can't answer refuses it too, until its own end for such an agent.
+ * Why its own request: a shared listing can be one taken before the spawn.
  */
-/** The daemon's relays, asked again but shared with any listing of it already in flight. */
-async function freshListing(channel: ProviderRelayChannel) {
-  const instance = channel.client.getDaemonIdentity()?.launchNonce
-  const listed = instance
-    ? await listProviderRelayInstance(channel.client, instance, true, true)
-    : null
-  return listed && [...listed.values()]
-}
-
 async function settle(channel: ProviderRelayChannel | null, chatKey: string): Promise<void> {
-  const listed = channel ? await freshListing(channel) : null
-  const orphan = listed?.find(
+  const listed = channel ? await channel.list().catch(() => null) : null
+  const orphan = listed?.relays.find(
     (info) => info.chatKey === chatKey && !info.attached && info.exit === null
   )
   if (listed && !orphan) {

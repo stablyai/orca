@@ -3,9 +3,9 @@
 // host; the folder is emptied only right before a fresh agent of that chat spawns, which happens
 // only once the last one is gone. Anything else runs in a folder of its own run.
 
-import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import { ensureOwnedPrivateDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { launchPreparationFailure } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -15,6 +15,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { providerRelayRunningChats } from '../../provider-relay/provider-relay-running-chats'
 import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
+import { emptyOrSetAside, removeFolder } from './acp-temp-folder-removal'
 
 const wipes = new Map<string, Promise<void>>()
 const CHAT_FOLDER = /^[0-9a-f]{16}$/
@@ -59,12 +60,6 @@ const named = (map: Map<string, Set<string>>, root: string): Set<string> => {
   const names = map.get(root) ?? new Set<string>()
   map.set(root, names)
   return names
-}
-
-function removeFolder(path: string, logger?: StructuredAgentSessionLogger): Promise<void> {
-  return rm(path, { recursive: true, force: true }).catch((error: unknown) =>
-    logger?.warn('ACP agent temp folder not removed', { scope: 'acp-temp', path, error })
-  )
 }
 
 function wipeRootOnce(root: string, logger?: StructuredAgentSessionLogger): Promise<void> {
@@ -215,11 +210,7 @@ async function emptyChatFolder(path: string, sessionId: string): Promise<boolean
   if (owner !== null && owner !== sessionId) {
     return false
   }
-  // Why: a tool can leave a tree its own user can't delete; set aside as a run leftover, it no
-  // longer blocks the chat, and a later run's sweep tries it again.
-  await rm(path, { recursive: true, force: true }).catch(() =>
-    rename(path, join(dirname(path), `${RUN_PREFIX}stale-${randomUUID()}`))
-  )
+  await emptyOrSetAside(path, RUN_PREFIX)
   await mkdir(path, { mode: 0o700 })
   await writeFile(join(path, OWNER_FILE), sessionId, { mode: 0o600 })
   return true
