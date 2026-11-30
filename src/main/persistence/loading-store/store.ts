@@ -105,20 +105,15 @@ export class Store {
     let profileDocumentExisted = true
     if (options.profileStateAuthority !== undefined) {
       if (initial !== undefined) {
+        const { assignOnboardingAgentSurfaceCohort: assignCohort } = options
         profileDocumentExisted =
           initial.takeParsedState !== undefined
             ? parsedState !== undefined
             : initial.serializedState !== undefined
         loaded =
           initial.takeParsedState !== undefined
-            ? this.domains.loader.loadParsedFromAuthority(
-                parsedState,
-                options.assignOnboardingAgentSurfaceCohort
-              )
-            : this.domains.loader.loadFromAuthority(
-                initial.serializedState,
-                options.assignOnboardingAgentSurfaceCohort
-              )
+            ? this.domains.loader.loadParsedFromAuthority(parsedState, assignCohort)
+            : this.domains.loader.loadFromAuthority(initial.serializedState, assignCohort)
       } else {
         const serializedState = options.profileStateAuthority.readSerializedState()
         profileDocumentExisted = serializedState !== undefined
