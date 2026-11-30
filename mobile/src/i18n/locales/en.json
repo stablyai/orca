@@ -706,6 +706,7 @@
       "reasonCopy": {
         "noConnection": "not connected to the host",
         "connectionLost": "the connection dropped",
+        "notSent": "the request was not sent to the host",
         "hostRefused": "the host refused the read",
         "replyUnreadable": "the host sent a reply this app could not read",
         "chunkOversize": "a chunk was larger than the host allows",
@@ -745,6 +746,10 @@
       "routeUnavailable": "Showed that the screen is not available.",
       "failed": "Showed the failure screen.",
       "waiting": "Waited for the host.",
+      "commitFailedKept": "Could not save the update; kept the saved version.",
+      "commitFailedKeptGeneration": "Could not save the update; kept the saved version (generation {{generation}}).",
+      "commitFailedNone": "Could not save the update; no saved version is left.",
+      "commitFailedUnknown": "Could not save the update; the saved version was not checked.",
       "offeredGeneration": " (generation {{generation}})"
     }
   },
@@ -8135,6 +8140,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "Couldn't update. Using the last working version."
     }
   },
   "automations": {

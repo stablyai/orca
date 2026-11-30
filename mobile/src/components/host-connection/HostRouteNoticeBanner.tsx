@@ -13,7 +13,8 @@ export function HostRouteNoticeBanner({
   tone = 'notice',
   action,
   onDismiss,
-  leading
+  leading,
+  dismissHitTarget = 'compact'
 }: {
   message: string
   /** A mark before the message, e.g. a status dot. */
@@ -21,6 +22,8 @@ export function HostRouteNoticeBanner({
   tone?: 'notice' | 'failure'
   action?: { label: string; onPress: () => void }
   onDismiss?: () => void
+  /** `minimum` gives the dismiss control a real 44 × 44 frame instead of relying on hit slop. */
+  dismissHitTarget?: 'compact' | 'minimum'
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -48,8 +51,11 @@ export function HostRouteNoticeBanner({
           onPress={onDismiss}
           accessibilityRole="button"
           accessibilityLabel={t('components.hostRouteNoticeBanner.dismissNotice', 'Dismiss notice')}
-          hitSlop={spacing.sm}
-          style={({ pressed }) => [styles.dismiss, pressed && pressedStyle]}
+          hitSlop={dismissHitTarget === 'minimum' ? undefined : spacing.sm}
+          style={({ pressed }) => [
+            dismissHitTarget === 'minimum' ? styles.dismissMinimum : styles.dismiss,
+            pressed && pressedStyle
+          ]}
         >
           <X size={16} color={colors.textMuted} />
         </Pressable>
@@ -77,5 +83,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '600',
     paddingVertical: spacing.xs
   },
-  dismiss: { padding: spacing.xs }
+  dismiss: { padding: spacing.xs },
+  // The frame itself meets the 44 pt minimum; negative margins keep the banner as short as the content allows.
+  dismissMinimum: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: -spacing.sm,
+    // Keep the X on the compact banners' column; the frame still ends inside the banner.
+    marginEnd: -10
+  }
 }))

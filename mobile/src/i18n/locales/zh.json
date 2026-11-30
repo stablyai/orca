@@ -2161,6 +2161,7 @@
         "chunkMisrouted": "数据块对应的资源或偏移量不正确",
         "chunkOversize": "数据块大小超出主机允许的上限",
         "connectionLost": "连接已断开",
+        "notSent": "请求未发送到主机",
         "fetchStopped": "下载已停止",
         "hostRefused": "主机拒绝了读取请求",
         "noConnection": "未连接到主机",
@@ -2170,6 +2171,10 @@
       },
       "routeUnavailable": "已显示界面不可用的提示",
       "waiting": "已进入等待主机状态",
+      "commitFailedKept": "无法保存更新；已保留保存的版本",
+      "commitFailedKeptGeneration": "无法保存更新；已保留保存的版本（构建标识 {{generation}}）",
+      "commitFailedNone": "无法保存更新；已没有保存的版本",
+      "commitFailedUnknown": "无法保存更新；未检查保存的版本",
       "wallCopy": {
         "bundleShellTooOld": "此应用版本过旧，无法使用保存的资源包",
         "bundleTooOldForHost": "保存的资源包版本过旧，无法用于此主机",
@@ -5629,6 +5634,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "无法更新，正在使用上次可用的版本"
     }
   },
   "automations": {

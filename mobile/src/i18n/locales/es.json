@@ -2223,6 +2223,7 @@
         "chunkMisrouted": "un fragmento correspondía a un recurso o desplazamiento incorrecto",
         "chunkOversize": "un fragmento superaba el tamaño permitido por el host",
         "connectionLost": "se perdió la conexión",
+        "notSent": "la solicitud no se envió al host",
         "fetchStopped": "se detuvo la descarga",
         "hostRefused": "el host rechazó la lectura",
         "noConnection": "no hay conexión con el host",
@@ -2232,6 +2233,10 @@
       },
       "routeUnavailable": "Se indicó que la pantalla no está disponible.",
       "waiting": "Se esperó al host.",
+      "commitFailedKept": "No se pudo guardar la actualización; se conservó la versión guardada.",
+      "commitFailedKeptGeneration": "No se pudo guardar la actualización; se conservó la versión guardada (generación {{generation}}).",
+      "commitFailedNone": "No se pudo guardar la actualización; no queda ninguna versión guardada.",
+      "commitFailedUnknown": "No se pudo guardar la actualización; no se comprobó la versión guardada.",
       "wallCopy": {
         "bundleShellTooOld": "esta aplicación es demasiado antigua para el paquete guardado",
         "bundleTooOldForHost": "el paquete guardado es demasiado antiguo para el host",
@@ -5788,6 +5793,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "No se pudo actualizar. Se usa la última versión que funcionaba."
     }
   },
   "automations": {

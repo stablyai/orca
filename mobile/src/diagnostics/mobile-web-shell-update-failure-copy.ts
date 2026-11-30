@@ -20,6 +20,10 @@ function reasonCopy(): Record<MobileWebShellUpdateFailureReason, string> {
       'diagnostics.webShellUpdateFailureCopy.reasonCopy.connectionLost',
       'the connection dropped'
     ),
+    'not-sent': translate(
+      'diagnostics.webShellUpdateFailureCopy.reasonCopy.notSent',
+      'the request was not sent to the host'
+    ),
     'host-refused': translate(
       'diagnostics.webShellUpdateFailureCopy.reasonCopy.hostRefused',
       'the host refused the read'
@@ -178,7 +182,34 @@ function outcomeCopy(failure: MobileWebShellUpdateFailure): string {
       return translate('diagnostics.webShellUpdateFailureCopy.failed', 'Showed the failure screen.')
     case 'waiting':
       return translate('diagnostics.webShellUpdateFailureCopy.waiting', 'Waited for the host.')
+    case 'commit-failed':
+      return commitFailedCopy(failure)
   }
+}
+
+// Read the record defensively: a missing or unexpected savedVersion is never shown as "none".
+function commitFailedCopy(failure: MobileWebShellUpdateFailure): string {
+  if (failure.savedVersion === 'kept') {
+    return failure.cachedBuildId === null
+      ? translate(
+          'diagnostics.webShellUpdateFailureCopy.commitFailedKept',
+          'Could not save the update; kept the saved version.'
+        )
+      : translate(
+          'diagnostics.webShellUpdateFailureCopy.commitFailedKeptGeneration',
+          'Could not save the update; kept the saved version (generation {{generation}}).',
+          { generation: generation(failure.cachedBuildId) }
+        )
+  }
+  return failure.savedVersion === 'none'
+    ? translate(
+        'diagnostics.webShellUpdateFailureCopy.commitFailedNone',
+        'Could not save the update; no saved version is left.'
+      )
+    : translate(
+        'diagnostics.webShellUpdateFailureCopy.commitFailedUnknown',
+        'Could not save the update; the saved version was not checked.'
+      )
 }
 
 export function formatUpdateFailure(

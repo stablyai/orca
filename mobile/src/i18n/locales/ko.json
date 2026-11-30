@@ -2160,6 +2160,7 @@
         "chunkMisrouted": "요청과 다른 에셋 또는 오프셋의 청크가 수신되었습니다",
         "chunkOversize": "청크 크기가 호스트의 허용 한도를 초과했습니다",
         "connectionLost": "연결이 끊어졌습니다",
+        "notSent": "요청이 호스트로 전송되지 않았습니다",
         "fetchStopped": "다운로드가 중단되었습니다",
         "hostRefused": "호스트가 읽기 요청을 거부했습니다",
         "noConnection": "호스트에 연결되어 있지 않습니다",
@@ -2169,6 +2170,10 @@
       },
       "routeUnavailable": "화면을 사용할 수 없다는 안내를 표시했습니다.",
       "waiting": "호스트를 기다렸습니다.",
+      "commitFailedKept": "업데이트를 저장하지 못했습니다. 저장된 버전을 유지했습니다.",
+      "commitFailedKeptGeneration": "업데이트를 저장하지 못했습니다. 저장된 버전(세대 {{generation}})을 유지했습니다.",
+      "commitFailedNone": "업데이트를 저장하지 못했습니다. 남아 있는 저장된 버전이 없습니다.",
+      "commitFailedUnknown": "업데이트를 저장하지 못했습니다. 저장된 버전은 확인하지 않았습니다.",
       "wallCopy": {
         "bundleShellTooOld": "이 앱의 버전이 너무 낮아 저장된 번들을 사용할 수 없습니다",
         "bundleTooOldForHost": "저장된 번들의 버전이 너무 낮아 이 호스트에서 사용할 수 없습니다",
@@ -5627,6 +5632,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "업데이트하지 못했습니다. 마지막으로 작동한 버전을 사용합니다."
     }
   },
   "automations": {

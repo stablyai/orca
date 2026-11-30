@@ -1,4 +1,4 @@
-import type { StagedGeneration } from './generation-store'
+import type { ActiveGeneration, StagedGeneration } from './generation-store'
 
 // A mounted page reading its host's active build.
 export type GenerationHold = {
@@ -17,6 +17,27 @@ type Reader = GenerationReader & { answered: number | null }
 // The latest round heard for a host, whether it still counts, and the round asked to confirm it.
 type HostRound = { round: number; open: boolean; confirming: number | null }
 
+// Whether this page may fetch a build for a deferred commit.
+export type UpdateClaim =
+  | { readonly kind: 'claimed'; readonly release: () => void }
+  // A verified stage of this build already waits to commit.
+  | { readonly kind: 'already-staged' }
+  // An earlier commit of this build failed on this phone; restaging would fail the same way.
+  | { readonly kind: 'refused' }
+
+// What the commit attempt of a waiting stage did; null when nothing could commit.
+export type UnreadCommit = { readonly committed: string } | { readonly failed: string } | null
+
+// A failed deferred commit still owed to a shell; the persisted record is the durable evidence.
+export type CommitIncident = { readonly id: number; readonly failedBuildId: string }
+
+// The activation was proven before cleanup of the stage itself failed; the stage is not a failed build.
+export class StageCleanupAfterActivationError extends Error {
+  constructor(readonly active: ActiveGeneration) {
+    super('the committed build is active but its stage could not be removed')
+  }
+}
+
 // Stages waiting for their host's pages to stop reading the active build, which commit deletes first.
 export type DeferredCommits = {
   // Release when the page stops reading; its swap reopens it so the waiting stage can commit.
@@ -24,16 +45,26 @@ export type DeferredCommits = {
   // Returns a waiting stage this one replaced in another directory, for the caller to delete.
   defer(staged: StagedGeneration): StagedGeneration | null
   // Commits the waiting stage when no page reads this host's build. A stage that fails is discarded and refused:
-  // restaging the same build would fail again and reload every page on each resume.
+  // restaging the same build would fail again and reload every page on each resume. `discard` is the one
+  // extra delete and resolves whether the stage is gone.
   commitUnread(
     hostKey: string,
     commit: (staged: StagedGeneration) => Promise<unknown>,
-    discard: (failed: StagedGeneration) => Promise<void>
-  ): Promise<void>
-  // A release once this page may fetch the build, or null when it already waits; a page fetching it first is waited out, so it downloads once.
-  claim(hostKey: string, buildId: string): Promise<(() => void) | null>
+    discard: (stage: StagedGeneration) => Promise<boolean>
+  ): Promise<UnreadCommit>
+  // A page fetching it first is waited out, so it downloads once; both maps are read again after every wait.
+  claim(hostKey: string, buildId: string): Promise<UpdateClaim>
   // Forgets the stage waiting for this host, and returns it.
   drop(hostKey: string): StagedGeneration | null
+  // The stage waiting for this host, left in place.
+  waitingFor(hostKey: string): StagedGeneration | null
+  // At most one per host; a newer failure replaces the older one. Stage cleanup never retires one.
+  noteIncident(hostKey: string, failedBuildId: string): CommitIncident
+  incident(hostKey: string): CommitIncident | null
+  // Retire only the named incident, so a late acknowledgement cannot remove a newer one.
+  ackIncident(hostKey: string, id: number): void
+  // A commit reached activation for the host, or its cache was deleted.
+  retireIncident(hostKey: string): void
 }
 
 export function createDeferredCommits(): DeferredCommits {
@@ -42,6 +73,8 @@ export function createDeferredCommits(): DeferredCommits {
   const refused = new Map<string, string>()
   const waiting = new Map<string, StagedGeneration>()
   const fetching = new Map<string, Promise<void>>()
+  const incidents = new Map<string, CommitIncident>()
+  let incidentSeq = 0
   const drop = (hostKey: string): StagedGeneration | null => {
     const found = waiting.get(hostKey)
     if (found === undefined) {
@@ -104,34 +137,66 @@ export function createDeferredCommits(): DeferredCommits {
       return replaced?.directory === staged.directory ? null : replaced
     },
     claim: async (hostKey, buildId) => {
-      if (refused.get(hostKey) === buildId) {
-        return null
-      }
-      refused.delete(hostKey)
       const key = `${hostKey}/${buildId}`
-      // The page fetching it may leave or fail before it stages, so check again once it settles.
-      for (let first = fetching.get(key); first !== undefined; first = fetching.get(key)) {
+      // The page fetching it may leave, fail, stage or be refused before it settles, so check both again.
+      for (;;) {
+        if (refused.get(hostKey) === buildId) {
+          return { kind: 'refused' }
+        }
+        if (waiting.get(hostKey)?.buildId === buildId) {
+          return { kind: 'already-staged' }
+        }
+        const first = fetching.get(key)
+        if (first === undefined) {
+          break
+        }
         await first
       }
-      if (waiting.get(hostKey)?.buildId === buildId) {
-        return null
-      }
+      // A different build offered since forgets the old refusal.
+      refused.delete(hostKey)
       let settle = (): void => {}
       fetching.set(key, new Promise<void>((resolve) => (settle = resolve)))
-      return () => {
-        fetching.delete(key)
-        settle()
+      return {
+        kind: 'claimed',
+        release: () => {
+          fetching.delete(key)
+          settle()
+        }
       }
     },
     commitUnread: async (hostKey, commit, discard) => {
       const staged = (readers.get(hostKey)?.size ?? 0) > 0 ? null : drop(hostKey)
-      if (staged !== null) {
-        await commit(staged).catch(() => {
-          refused.set(hostKey, staged.buildId)
-          return discard(staged)
-        })
+      if (staged === null) {
+        return null
+      }
+      try {
+        await commit(staged)
+        return { committed: staged.buildId }
+      } catch (error) {
+        // Exactly one extra delete either way; the store registers a stage it could not remove.
+        await discard(staged)
+        if (error instanceof StageCleanupAfterActivationError) {
+          return { committed: error.active.buildId }
+        }
+        refused.set(hostKey, staged.buildId)
+        return { failed: staged.buildId }
       }
     },
-    drop
+    drop,
+    waitingFor: (hostKey) => waiting.get(hostKey) ?? null,
+    noteIncident: (hostKey, failedBuildId) => {
+      const noted = { id: ++incidentSeq, failedBuildId }
+      incidents.set(hostKey, noted)
+      return noted
+    },
+    incident: (hostKey) => incidents.get(hostKey) ?? null,
+    ackIncident: (hostKey, id) => {
+      if (incidents.get(hostKey)?.id === id) {
+        incidents.delete(hostKey)
+      }
+    },
+    retireIncident: (hostKey) => {
+      incidents.delete(hostKey)
+    }
   }
 }

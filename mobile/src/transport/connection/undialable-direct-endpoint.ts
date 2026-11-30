@@ -3,6 +3,7 @@ import { isLinkLocalEndpoint } from '../../../../src/shared/network/link-local-a
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { ConnectionState } from './connection-state'
+import { markRpcNotSent } from '../rpc/rpc-not-sent'
 
 // Older desktops could advertise an idle adapter's 169.254/fe80 address. It can never answer, so a
 // relay-paired host skips it instead of redialing it on every reconnect; relay-less hosts keep
@@ -24,14 +25,14 @@ export function createUndialableDirectClient(): RpcClient {
   return {
     sendRequest(method, _params, options) {
       if (closed) {
-        return Promise.reject(new Error('Client closed'))
+        return Promise.reject(markRpcNotSent(new Error('Client closed')))
       }
       const signal = options?.signal
       if (signal?.aborted) {
         return Promise.reject(abortSignalReason(signal))
       }
       if (options?.failWhenDisconnected) {
-        return Promise.reject(new Error(`Not connected: ${method}`))
+        return Promise.reject(markRpcNotSent(new Error(`Not connected: ${method}`)))
       }
       return new Promise<never>((_resolve, reject) => {
         const onAbort = (): void => {
@@ -49,7 +50,12 @@ export function createUndialableDirectClient(): RpcClient {
           options?.timeoutMs === undefined
             ? undefined
             : setTimeout(
-                () => fail(new Error('Timed out while connecting to the remote Orca runtime.')),
+                () =>
+                  fail(
+                    markRpcNotSent(
+                      new Error('Timed out while connecting to the remote Orca runtime.')
+                    )
+                  ),
                 Math.max(0, options.timeoutMs)
               )
         waiters.add(fail)
@@ -72,9 +78,9 @@ export function createUndialableDirectClient(): RpcClient {
       }
       closed = true
       state = 'disconnected'
-      // Nothing reached a wire, so these are plain failures, not delivery-unknown.
+      // Nothing reached a wire, so these are not-sent failures, not delivery-unknown.
       for (const fail of waiters) {
-        fail(new Error('Client closed'))
+        fail(markRpcNotSent(new Error('Client closed')))
       }
       for (const listener of listeners) {
         listener(state)

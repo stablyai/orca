@@ -2165,6 +2165,7 @@
         "chunkMisrouted": "bir veri parçası yanlış varlığa veya konuma karşılık geliyordu",
         "chunkOversize": "bir veri parçası sunucunun izin verdiği boyutu aşıyordu",
         "connectionLost": "bağlantı kesildi",
+        "notSent": "istek sunucuya gönderilmedi",
         "fetchStopped": "indirme durduruldu",
         "hostRefused": "sunucu okuma isteğini reddetti",
         "noConnection": "sunucuya bağlı değil",
@@ -2174,6 +2175,10 @@
       },
       "routeUnavailable": "Ekranın kullanılamadığı gösterildi.",
       "waiting": "Sunucu beklendi.",
+      "commitFailedKept": "Güncelleme kaydedilemedi; kayıtlı sürüm korundu.",
+      "commitFailedKeptGeneration": "Güncelleme kaydedilemedi; kayıtlı sürüm korundu (nesil {{generation}}).",
+      "commitFailedNone": "Güncelleme kaydedilemedi; kayıtlı sürüm kalmadı.",
+      "commitFailedUnknown": "Güncelleme kaydedilemedi; kayıtlı sürüm kontrol edilmedi.",
       "wallCopy": {
         "bundleShellTooOld": "bu uygulamanın sürümü kayıtlı paket için çok eski",
         "bundleTooOldForHost": "kayıtlı paket sunucu için çok eski",
@@ -5632,6 +5637,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "Güncellenemedi. Çalışan son sürüm kullanılıyor."
     }
   },
   "automations": {

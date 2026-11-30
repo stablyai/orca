@@ -7,6 +7,7 @@ import type {
 } from '../session/mobile-web-shell-session-contract'
 import type { ShellLifecycleLine } from './shell-lifecycle-line-recorder'
 import { maskUserText } from './shell-log-path-masking'
+import { acceptsEvent } from '../session/mobile-web-shell-update-check'
 
 const BUILD_ID_PREFIX_LENGTH = 8
 
@@ -35,7 +36,8 @@ export function traceShellStep(
   event: MobileWebShellSessionEvent,
   after: MobileWebShellSession
 ): ShellLogTrace {
-  if ('flow' in event && event.flow !== before.flow) {
+  // Log exactly what the reducer accepts.
+  if (!acceptsEvent(before, event)) {
     return trace
   }
   switch (event.type) {
@@ -69,6 +71,9 @@ export function traceShellStep(
     case 'layout-changed':
     case 'app-resumed':
     case 'update-swap':
+    case 'update-staged':
+    case 'update-claim':
+    case 'notice-dismissed':
       return trace
   }
 }
@@ -80,7 +85,7 @@ export function shellSessionStepLines(
   after: MobileWebShellSession,
   trace: ShellLogTrace
 ): ShellLifecycleLine[] {
-  if ('flow' in event && event.flow !== before.flow) {
+  if (!acceptsEvent(before, event)) {
     return []
   }
   const lines = [...eventLines(before, event, trace)]
@@ -206,6 +211,9 @@ function eventLines(
     case 'page-back-claim':
     case 'layout-changed':
     case 'retry-pressed':
+    case 'update-staged':
+    case 'update-claim':
+    case 'notice-dismissed':
       // Paint/stall details cover healthy signals without filling the bounded log.
       return []
   }

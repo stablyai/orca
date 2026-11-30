@@ -2160,6 +2160,7 @@
         "chunkMisrouted": "傳回的資料區塊對應到錯誤的資源或位移量",
         "chunkOversize": "資料區塊大小超過主機允許的上限",
         "connectionLost": "連線已中斷",
+        "notSent": "請求未傳送至主機",
         "fetchStopped": "下載已停止",
         "hostRefused": "主機拒絕讀取",
         "noConnection": "尚未連線至主機",
@@ -2169,6 +2170,10 @@
       },
       "routeUnavailable": "已顯示此畫面無法使用的訊息。",
       "waiting": "已等待主機。",
+      "commitFailedKept": "無法儲存更新；已保留儲存的版本。",
+      "commitFailedKeptGeneration": "無法儲存更新；已保留儲存的版本（世代 {{generation}}）。",
+      "commitFailedNone": "無法儲存更新；已沒有儲存的版本。",
+      "commitFailedUnknown": "無法儲存更新；未檢查儲存的版本。",
       "wallCopy": {
         "bundleShellTooOld": "此應用程式版本過舊，無法使用已儲存的套件",
         "bundleTooOldForHost": "已儲存的套件版本過舊，無法與主機搭配使用",
@@ -5617,6 +5622,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "無法更新。正在使用上次可用的版本。"
     }
   },
   "automations": {

@@ -2223,6 +2223,7 @@
         "chunkMisrouted": "um bloco correspondia ao recurso errado ou à posição errada",
         "chunkOversize": "um bloco era maior do que o permitido pelo host",
         "connectionLost": "a conexão caiu",
+        "notSent": "a solicitação não foi enviada ao host",
         "fetchStopped": "o download foi interrompido",
         "hostRefused": "o host recusou a leitura",
         "noConnection": "sem conexão com o host",
@@ -2232,6 +2233,10 @@
       },
       "routeUnavailable": "Indicou que a tela não está disponível.",
       "waiting": "Aguardou o host.",
+      "commitFailedKept": "Não foi possível salvar a atualização; a versão salva foi mantida.",
+      "commitFailedKeptGeneration": "Não foi possível salvar a atualização; a versão salva foi mantida (geração {{generation}}).",
+      "commitFailedNone": "Não foi possível salvar a atualização; não resta nenhuma versão salva.",
+      "commitFailedUnknown": "Não foi possível salvar a atualização; a versão salva não foi verificada.",
       "wallCopy": {
         "bundleShellTooOld": "a versão deste app é antiga demais para o pacote salvo",
         "bundleTooOldForHost": "o pacote salvo é antigo demais para o host",
@@ -5788,6 +5793,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "Falha ao atualizar. Usando a última versão que funcionou."
     }
   },
   "automations": {

@@ -13,6 +13,7 @@ import { MobileRelayE2eeLink } from '../encryption/mobile-relay-e2ee-link'
 import { MobileRelayRpcStreams } from './mobile-relay-rpc-streams'
 import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
+import { markRpcNotSent } from '../rpc/rpc-not-sent'
 import {
   withRpcEnvelopeFields,
   type RpcEnvelopeFields,
@@ -108,7 +109,7 @@ export function connectMobileRelayRpcSession(args: {
   const client: MobileRelayRpcSession = {
     async sendRequest(method, params, options) {
       if (options?.failWhenDisconnected && state !== 'connected') {
-        throw new Error(`Not connected: ${method}`)
+        throw markRpcNotSent(new Error(`Not connected: ${method}`))
       }
       throwIfSignalAborted(options?.signal)
       const budget = openRpcRequestBudget(options)
@@ -236,7 +237,7 @@ export function connectMobileRelayRpcSession(args: {
     signal?: AbortSignal
   ): Promise<RpcResponse> {
     if (closed || (!beforeConnected && state !== 'connected')) {
-      return Promise.reject(new Error('relay session not connected'))
+      return Promise.reject(markRpcNotSent(new Error('relay session not connected')))
     }
     const id = pending.nextId()
     let timer: ReturnType<typeof setTimeout>
@@ -246,11 +247,13 @@ export function connectMobileRelayRpcSession(args: {
         // Written requests may already have committed; timeout remains delivery-unknown.
         reject(markRpcDeliveryUnknown(new Error(`relay RPC timed out: ${method}`)))
       }, timeoutMs)
-      pending.track(id, { resolve, reject, timer, written: false })
+      pending.track(id, { resolve, reject, timer, written: 'tracked' })
+      pending.markAttempting(id)
       if (!sendFrame({ id, method, params, envelope })) {
         clearTimeout(timer)
         pending.drop(id)
-        reject(new Error('relay E2EE channel not ready'))
+        // The link refused before enqueueing anything.
+        reject(markRpcNotSent(new Error('relay E2EE channel not ready')))
         return
       }
       pending.markWritten(id)

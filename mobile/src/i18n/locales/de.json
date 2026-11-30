@@ -2165,6 +2165,7 @@
         "chunkMisrouted": "ein Datenblock gehörte zur falschen Ressource oder Leseposition",
         "chunkOversize": "ein Datenblock war größer als vom Host erlaubt",
         "connectionLost": "die Verbindung wurde unterbrochen",
+        "notSent": "die Anfrage wurde nicht an den Host gesendet",
         "fetchStopped": "der Download wurde gestoppt",
         "hostRefused": "der Host hat den Lesezugriff verweigert",
         "noConnection": "keine Verbindung zum Host",
@@ -2174,6 +2175,10 @@
       },
       "routeUnavailable": "Hinweis angezeigt, dass die Ansicht nicht verfügbar ist.",
       "waiting": "Auf den Host gewartet.",
+      "commitFailedKept": "Das Update konnte nicht gespeichert werden; die gespeicherte Version wurde behalten.",
+      "commitFailedKeptGeneration": "Das Update konnte nicht gespeichert werden; die gespeicherte Version wurde behalten (Generation {{generation}}).",
+      "commitFailedNone": "Das Update konnte nicht gespeichert werden; es ist keine gespeicherte Version mehr vorhanden.",
+      "commitFailedUnknown": "Das Update konnte nicht gespeichert werden; die gespeicherte Version wurde nicht geprüft.",
       "wallCopy": {
         "bundleShellTooOld": "diese App ist für das gespeicherte Paket zu alt",
         "bundleTooOldForHost": "das gespeicherte Paket ist für den Host zu alt",
@@ -5632,6 +5637,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "Update fehlgeschlagen. Letzte funktionierende Version aktiv."
     }
   },
   "automations": {

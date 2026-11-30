@@ -11,6 +11,7 @@ import { readMobileStagedReply } from '../rpc/rpc-staged-reply-read'
 import { LogicalClientConnectionPath } from './logical-client-connection-path'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
+import { isRpcNotSent, markRpcNotSent } from '../rpc/rpc-not-sent'
 import { LogicalClientCutoverError } from './logical-client-cutover-error'
 import { LogicalClientSuspendedError } from './logical-client-suspended-error'
 
@@ -50,6 +51,12 @@ export type StableLogicalRpcClient = RpcClient & {
   getGeneration(): number
 }
 
+// Mark at the site, not in the class, so a later construction site cannot inherit the proof.
+function suspendedError(physical: unknown): LogicalClientSuspendedError {
+  const error = new LogicalClientSuspendedError()
+  return isRpcNotSent(physical) ? markRpcNotSent(error) : error
+}
+
 export function createStableLogicalRpcClient(
   initialSession: RpcClient,
   initialPath: MobileConnectionPath
@@ -70,11 +77,12 @@ export function createStableLogicalRpcClient(
 
   const logical: StableLogicalRpcClient = {
     sendRequest(method, params, options) {
+      // Both refusals come before the physical session sees the request.
       if (closed) {
-        return Promise.reject(new Error('Client closed'))
+        return Promise.reject(markRpcNotSent(new Error('Client closed')))
       }
       if (suspended) {
-        return Promise.reject(new LogicalClientSuspendedError())
+        return Promise.reject(markRpcNotSent(new LogicalClientSuspendedError()))
       }
       const requestGeneration = generation
       const session = activeSession
@@ -94,9 +102,9 @@ export function createStableLogicalRpcClient(
               reject(
                 requestGeneration !== generation
                   ? new LogicalClientCutoverError(error)
-                  : // Suspension retires the session under requests it never sent.
+                  : // Suspension retires the session under requests it never sent; only a physical not-sent proof carries on.
                     suspended && !isRpcDeliveryUnknown(error)
-                    ? new LogicalClientSuspendedError()
+                    ? suspendedError(error)
                     : error
               )
             }

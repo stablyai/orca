@@ -2160,6 +2160,7 @@
         "chunkMisrouted": "チャンクが要求と異なるアセットまたはオフセットのものでした",
         "chunkOversize": "チャンクがホストの許容サイズを超えていました",
         "connectionLost": "接続が切断されました",
+        "notSent": "リクエストはホストに送信されませんでした",
         "fetchStopped": "ダウンロードが停止されました",
         "hostRefused": "ホストが読み取りを拒否しました",
         "noConnection": "ホストに接続されていません",
@@ -2169,6 +2170,10 @@
       },
       "routeUnavailable": "画面が利用できない旨を表示しました。",
       "waiting": "ホストを待ちました。",
+      "commitFailedKept": "更新を保存できませんでした。保存済みのバージョンを維持しました。",
+      "commitFailedKeptGeneration": "更新を保存できませんでした。保存済みのバージョン（世代 {{generation}}）を維持しました。",
+      "commitFailedNone": "更新を保存できませんでした。保存済みのバージョンは残っていません。",
+      "commitFailedUnknown": "更新を保存できませんでした。保存済みのバージョンは確認されていません。",
       "wallCopy": {
         "bundleShellTooOld": "このアプリのバージョンが古いため、保存済みのバンドルに対応していません",
         "bundleTooOldForHost": "保存済みのバンドルが古いため、ホストに対応していません",
@@ -5617,6 +5622,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "更新できませんでした。最後に動作したバージョンを使用しています。"
     }
   },
   "automations": {

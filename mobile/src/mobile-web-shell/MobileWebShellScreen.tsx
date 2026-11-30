@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
@@ -13,7 +13,6 @@ import { reportPageRouteRefusal } from './routing/page-route-refusal'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { BridgeInitRoute } from './bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from './bridge/page-lifecycle/bridge-route-update'
-import type { MobileWebShellUpdateNotice } from './session/mobile-web-shell-session-contract'
 import { useMobileWebShellDroppedFrames } from './diagnostics/mobile-web-shell-dev-facts'
 import { ShellDevFacts } from './presentation/ShellDevFacts'
 import { cancelledShellNavigationTarget } from './routing/cancelled-navigation-target'
@@ -46,6 +45,7 @@ import {
 } from './bridge/native-capabilities/bridge-native-verbs'
 import { ShellPageCover } from './presentation/ShellWaitingFrame'
 import { ShellStateScreen } from './presentation/ShellStateScreen'
+import { useShellNoticeBanner } from './presentation/shell-notice-slot'
 import {
   useReportedShellOverlayLoad,
   type ShellOverlayLoad
@@ -58,14 +58,6 @@ import { usePageFoldDivision, usePublishedFoldDivision } from './page-geometry/p
 import { usePublishedShellKeyRail, useShellKeyRail } from './terminal-controls/use-shell-key-rail'
 import { hostProfileUnreadableLine, pageFaultLine } from './diagnostics/shell-lifecycle-log'
 import { recordShellLifecycleLine } from './diagnostics/shell-lifecycle-line-recorder'
-
-// Do not promise a retry: the shell schedules no second update attempt.
-function updateNoticeMessage(notice: MobileWebShellUpdateNotice): string {
-  switch (notice) {
-    case 'update-failed':
-      return "Couldn't download the latest app from this host. Showing the last version that worked."
-  }
-}
 
 export type MobileWebShellScreenProps = {
   hostId: string
@@ -112,7 +104,8 @@ export function MobileWebShellScreen({
     pageRoutes,
     pageRouteGrants,
     routeGrants,
-    updateNotice,
+    noticeView,
+    dismissNotice,
     retry,
     reportShellFailure,
     reportDocumentStarted,
@@ -135,16 +128,8 @@ export function MobileWebShellScreen({
   })
   // Full screen from the download on, as on a phone; while checking, nobody knows the page owns it.
   useReportedHostAreaServing(ownsHostArea && state.kind !== 'checking')
-  // Key dismissal by session id so a new generation’s refusal still appears.
-  const [noticeDismissedFor, setNoticeDismissedFor] = useState<string | null>(null)
-  const banner =
-    updateNotice !== null
-      ? { message: updateNoticeMessage(updateNotice), tone: 'failure' as const }
-      : notice
-        ? { message: notice, tone: 'notice' as const }
-        : null
-  const noticeShown =
-    banner !== null && state.kind === 'ready' && noticeDismissedFor !== state.sessionId
+  const banner = useShellNoticeBanner({ state, noticeView, routeNotice: notice, dismissNotice })
+  const noticeShown = banner !== null
   // Edge-to-edge disables adjustResize and zeroes WebView IME insets, so visualViewport never shrinks; publish native keyboard height to the page.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
   const pageFold = usePageFoldDivision()
@@ -386,11 +371,13 @@ export function MobileWebShellScreen({
       testID="mobile-web-shell-ready"
     >
       {/* Keep the notice above the working page so dismissal leaves its document intact. */}
-      {banner !== null && noticeShown && (
+      {banner !== null && (
         <HostRouteNoticeBanner
+          key={banner.kind}
           message={banner.message}
           tone={banner.tone}
-          onDismiss={() => setNoticeDismissedFor(state.sessionId)}
+          dismissHitTarget="minimum"
+          onDismiss={banner.dismiss}
         />
       )}
       <OrcaMobileWebShellView

@@ -9,6 +9,7 @@ import type {
   MobileWebShellUpdateFailureCause,
   MobileWebShellUpdateFailureFacts
 } from '../update-recovery/mobile-web-shell-update-failure'
+import type { DeliveredCommitIncident } from '../generations/generation-store'
 
 export type MobileWebShellReachability = 'connected' | 'connecting' | 'unreachable'
 
@@ -56,8 +57,25 @@ export type MobileWebShellFailureCause =
   | 'download-failed'
   | 'status-unreadable'
 
-// Show a transient notice beside a running fallback after manifest/asset refusal; neither failure proves newer bytes exist. Reentering the flow asks again.
-export type MobileWebShellUpdateNotice = 'update-failed'
+// One fallback episode beside a running page: it starts when an update fails and lasts until a check, a staged
+// build or a downloaded activation proves the page current. Its id fences a dismissal to the episode it saw.
+export type MobileWebShellUpdateNotice = { readonly id: number; readonly dismissed: boolean }
+
+// One background check against the shown document; it survives a same-document remount.
+export type MobileWebShellUpdateCheck = {
+  readonly id: number
+  // The build this check is staging, once its manifest offers a different one.
+  readonly offeredBuildId: string | null
+  // A non-open verdict arrived since the last open one.
+  readonly lapsed: boolean
+  // An open verdict followed a non-open one while in flight.
+  readonly reopened: boolean
+  // A resume arrived after this check's read was issued.
+  readonly followUp: boolean
+}
+
+// What a completion is fenced by: the foreground flow, or a background check.
+export type MobileWebShellEffectTag = { readonly flow: number } | { readonly check: number }
 
 export type MobileWebShellSessionState =
   | { readonly kind: 'checking' }
@@ -93,10 +111,13 @@ export type MobileWebShellSessionState =
 export type MobileWebShellSessionEffect =
   // Sweep all hosts before opening this cache; remain lazy so disabling the feature cannot sweep at app launch.
   | { readonly kind: 'open-cache' }
-  | { readonly kind: 'read-manifest' }
+  // With check, a background check behind the shown document; without, the flow's own read.
+  | { readonly kind: 'read-manifest'; readonly check?: number }
   | { readonly kind: 'download' }
   // Download behind a running page; it commits at a later open-cache once no page reads the old build.
-  | { readonly kind: 'stage-update' }
+  | { readonly kind: 'stage-update'; readonly check: number }
+  // The shell saw a failed deferred commit to a definitive outcome.
+  | { readonly kind: 'ack-commit-incident'; readonly id: number }
   | {
       readonly kind: 'open-generation'
       readonly directory: string
@@ -123,12 +144,14 @@ export type MobileWebShellSessionEvent =
       readonly type: 'cache-read'
       readonly flow: number
       readonly generation: CachedGeneration | null
+      // Unresolved reads deliver no incident and never clear the held one.
+      readonly resolution: 'resolved' | 'unresolved'
+      readonly incident: DeliveredCommitIncident | null
     }
-  | {
+  | ({
       readonly type: 'manifest-read'
-      readonly flow: number
       readonly manifest: MobileWebShellManifestFacts
-    }
+    } & MobileWebShellEffectTag)
   | {
       readonly type: 'fetch-progress'
       readonly flow: number
@@ -148,11 +171,19 @@ export type MobileWebShellSessionEvent =
       readonly elapsedMs: number
     }
   | { readonly type: 'remounted'; readonly flow: number; readonly sessionId: string }
-  | {
+  | ({
       readonly type: 'download-failed'
-      readonly flow: number
       readonly cause: MobileWebShellUpdateFailureCause
+    } & MobileWebShellEffectTag)
+  // The check's offered build is verified and waits to commit.
+  | { readonly type: 'update-staged'; readonly check: number; readonly buildId: string }
+  | {
+      readonly type: 'update-claim'
+      readonly check: number
+      readonly result: 'already-staged' | 'refused'
     }
+  // The user dismissed the episode with this id.
+  | { readonly type: 'notice-dismissed'; readonly id: number }
   | {
       readonly type: 'shell-failed'
       readonly reason: MobileWebShellReportedFailure
@@ -204,14 +235,21 @@ export type MobileWebShellSession = {
   readonly pageBackClaimed: boolean
   readonly gates: MobileWebShellGates | null
   readonly cached: CachedGeneration | null
-  // Clear on flow entry so the notice cannot outlive the fallback it explains.
-  readonly updateNotice: MobileWebShellUpdateNotice | null
+  // Only proof that the page is current clears it; flow entry, retry and layout keep the episode and its dismissal.
+  readonly notice: MobileWebShellUpdateNotice | null
+  // Monotonic across layout restarts so no episode id repeats within a session.
+  readonly noticeSeq: number
+  readonly updateCheck: MobileWebShellUpdateCheck | null
+  // Monotonic like flow; never reused for a later check.
+  readonly checkSeq: number
+  // A failed deferred commit held until its cached page opens, a newer build lands, or no saved page can open.
+  readonly commitIncident: DeliveredCommitIncident | null
   readonly requestedBuildId: string | null
   // The offered build's window; the download fetches exactly the manifest read, so it is the activated build's.
   readonly requestedCompat: MobileWebBundleCompatManifest | null
   // An open verdict reached this flow's document: from then on it may have talked, so a blocked verdict walls rather than reloads.
   readonly verdicted: boolean
-  // A resume asked for a newer build while the host was not answering; the next open verdict asks.
+  // A resume or lost check is owed a read; the next open verdict asks. Never set while a check is in flight.
   readonly resumeCheckDue?: boolean
   // Try again after a page fault asks the host before reopening cache, so a fixed build replaces the faulting one.
   readonly manifestFirst: boolean

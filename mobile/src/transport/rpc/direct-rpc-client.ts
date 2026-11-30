@@ -11,6 +11,7 @@ import {
 } from './rpc-client-reconnect-schedule'
 import { buildDirectRpcWireRequest, type RpcRequestFrame } from './rpc-envelope-fields'
 import { RpcClientRequestTracker } from './rpc-client-request-tracker'
+import { markRpcNotSent, type FrameSend } from './rpc-not-sent'
 import { RpcClientSocketCloseController } from './rpc-client-socket-close-controller'
 import { RpcClientSocketFactory } from './rpc-client-socket-factory'
 import type { RpcClientSocketSession } from './rpc-client-socket-session'
@@ -68,7 +69,8 @@ export class DirectRpcClient implements RpcClient {
     this.streams = new RpcClientStreamRegistry({
       nextId: () => this.nextId(),
       getState: () => this.connectionState.get(),
-      sendFrame: (frame) => this.sendFrame(frame)
+      // Streams keep their boolean replay contract: a refused and an attempted frame both count as unsent.
+      sendFrame: (frame) => this.sendFrame(frame) === 'sent'
     })
     this.requests = new RpcClientRequestTracker({
       nextId: () => this.nextId(),
@@ -304,14 +306,13 @@ export class DirectRpcClient implements RpcClient {
   }
 
   // The one place a direct request gains its credential and its caller's envelope.
-  private sendFrame(frame: RpcRequestFrame): boolean {
-    return (
-      this.socketSession?.sendEncrypted(buildDirectRpcWireRequest(frame, this.deviceToken)) ?? false
-    )
+  private sendFrame(frame: RpcRequestFrame): FrameSend {
+    const wire = buildDirectRpcWireRequest(frame, this.deviceToken)
+    return this.socketSession?.sendEncrypted(wire) ?? 'not-admitted'
   }
 
   private sendLivenessProbe(id: string): boolean {
-    return this.getState() === 'connected' && this.sendFrame(livenessProbeFrame(id))
+    return this.getState() === 'connected' && this.sendFrame(livenessProbeFrame(id)) === 'sent'
   }
 
   private waitForConnected(timeoutMs?: number): Promise<void> {
@@ -319,7 +320,8 @@ export class DirectRpcClient implements RpcClient {
       this.getState() === 'reconnecting' &&
       this.getReconnectAttempt() >= RPC_RECONNECT_ATTEMPT_LIMIT
     ) {
-      return Promise.reject(new Error('Connection retry limit reached'))
+      // Returned before any send, so the request never reached a socket.
+      return Promise.reject(markRpcNotSent(new Error('Connection retry limit reached')))
     }
     return this.connectionState.waitForConnected(timeoutMs)
   }

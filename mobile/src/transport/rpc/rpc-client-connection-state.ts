@@ -1,6 +1,7 @@
 import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import { redactSocketEndpoint } from '../../diagnostics/connection/socket-event-debug'
 import type { ConnectionState } from '../connection/connection-state'
+import { markRpcNotSent } from './rpc-not-sent'
 
 type ConnectWaiter = {
   resolve: () => void
@@ -67,7 +68,8 @@ export class RpcClientConnectionState {
       return Promise.resolve()
     }
     if (this.options.isClosed()) {
-      return Promise.reject(new Error('Client closed'))
+      // Connect waiters reject before their request builds a frame.
+      return Promise.reject(markRpcNotSent(new Error('Client closed')))
     }
     return new Promise((resolve, reject) => {
       const waiter: ConnectWaiter = { resolve, reject, timeout: null }
@@ -78,7 +80,9 @@ export class RpcClientConnectionState {
             if (index !== -1) {
               this.waiters.splice(index, 1)
             }
-            reject(new Error('Timed out while connecting to the remote Orca runtime.'))
+            reject(
+              markRpcNotSent(new Error('Timed out while connecting to the remote Orca runtime.'))
+            )
           },
           Math.max(0, timeoutMs)
         )
@@ -87,8 +91,9 @@ export class RpcClientConnectionState {
     })
   }
 
+  // Only connect waiters hear this; a written request's close is delivery-unknown in the tracker instead.
   rejectWaiters(reason: string): void {
-    const error = new Error(reason)
+    const error = markRpcNotSent(new Error(reason))
     for (const waiter of this.waiters.splice(0)) {
       if (waiter.timeout) {
         clearTimeout(waiter.timeout)

@@ -2223,6 +2223,7 @@
         "chunkMisrouted": "un bloc ne correspondait pas à la ressource ou à la position demandée",
         "chunkOversize": "un bloc dépassait la taille autorisée par l'hôte",
         "connectionLost": "la connexion a été interrompue",
+        "notSent": "la requête n'a pas été envoyée à l'hôte",
         "fetchStopped": "le téléchargement a été arrêté",
         "hostRefused": "l'hôte a refusé la lecture",
         "noConnection": "aucune connexion à l'hôte",
@@ -2232,6 +2233,10 @@
       },
       "routeUnavailable": "Écran indiqué comme indisponible.",
       "waiting": "L'application a attendu l'hôte.",
+      "commitFailedKept": "Impossible d'enregistrer la mise à jour ; la version enregistrée a été conservée.",
+      "commitFailedKeptGeneration": "Impossible d'enregistrer la mise à jour ; la version enregistrée a été conservée (génération {{generation}}).",
+      "commitFailedNone": "Impossible d'enregistrer la mise à jour ; il ne reste aucune version enregistrée.",
+      "commitFailedUnknown": "Impossible d'enregistrer la mise à jour ; la version enregistrée n'a pas été vérifiée.",
       "wallCopy": {
         "bundleShellTooOld": "cette application est trop ancienne pour le paquet enregistré",
         "bundleTooOldForHost": "le paquet enregistré est trop ancien pour l'hôte",
@@ -5788,6 +5793,9 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "updateNotice": {
+      "failed": "Mise à jour impossible. Dernière version fonctionnelle utilisée."
     }
   },
   "automations": {

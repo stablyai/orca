@@ -4,6 +4,8 @@ import {
 } from '../../../../src/shared/concurrency/abort-signal-reason'
 import { sharedPromiseSettlementWaiters } from '../../../../src/shared/concurrency/promise-settlement-waiters'
 import { markRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
+import { markRpcNotSent } from './rpc-not-sent'
+import type { FrameSend } from './rpc-frame-send'
 import { openRpcRequestBudget, resolvePostConnectRequestTimeout } from './rpc-request-budget'
 import type { SendRequestOptions } from './unvalidated-rpc-request-port'
 import type { RpcEnvelopeFields, RpcRequestFrame } from './rpc-envelope-fields'
@@ -21,7 +23,7 @@ type RequestTrackerOptions = {
   nextId: () => string
   getState: () => ConnectionState
   waitForConnected: (timeoutMs?: number) => Promise<void>
-  sendFrame: (frame: RpcRequestFrame) => boolean
+  sendFrame: (frame: RpcRequestFrame) => FrameSend
 }
 
 export class RpcClientRequestTracker {
@@ -38,8 +40,9 @@ export class RpcClientRequestTracker {
     const budget = openRpcRequestBudget(requestOptions)
     const waitStart = budget.startedAt
     const wasConnected = this.options.getState() === 'connected'
+    // Both refusals below come before any frame is built, so nothing reached the socket.
     if (requestOptions?.failWhenDisconnected && !wasConnected) {
-      throw new Error(`Not connected: ${method}`)
+      throw markRpcNotSent(new Error(`Not connected: ${method}`))
     }
     await waitForPromiseWithSignal(
       this.options.waitForConnected(requestOptions?.timeoutMs),
@@ -47,7 +50,7 @@ export class RpcClientRequestTracker {
     )
     throwIfSignalAborted(requestOptions?.signal)
     if (requestOptions?.signal && this.options.getState() !== 'connected') {
-      throw new Error(`Not connected: ${method}`)
+      throw markRpcNotSent(new Error(`Not connected: ${method}`))
     }
     if (!wasConnected) {
       console.log('[net] sendRequest waited for connect', {
@@ -103,10 +106,17 @@ export class RpcClientRequestTracker {
           reject(error)
         }
       })
-      if (!this.options.sendFrame({ id, method, params, envelope })) {
+      const sent = this.options.sendFrame({ id, method, params, envelope })
+      if (sent !== 'sent') {
         this.pending.delete(id)
         clearTimeout(timeout)
-        reject(new Error('Connection interrupted'))
+        // Settles before a forced close's queued rejectAll; a throw mid-write may have sent bytes.
+        const interrupted = new Error('Connection interrupted')
+        reject(
+          sent === 'not-admitted'
+            ? markRpcNotSent(interrupted)
+            : markRpcDeliveryUnknown(interrupted)
+        )
       }
     })
     return signal
