@@ -155,8 +155,64 @@ export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotSlackMembersResponse = z.infer<typeof ConnectorBotSlackMembersResponse>
 
-/** A bot-Slack call's answer as the renderer sees it: the cloud's error code, or one of the desktop's. */
-export type BotSlackResult<T> = { ok: true; value: T } | { ok: false; error: string }
+// Same cap and token redaction as the cloud; control and bidi chars become spaces.
+const MAX_SLACK_REFUSAL_DETAIL = 500
+const SLACK_TOKEN_PATTERN = /\b(?:xox[a-z]|xapp|xwfp)[a-z0-9.]*-[A-Za-z0-9_-]+/gi
+
+/** Sanitizes Slack's refusal reason before the UI shows it: control/bidi chars collapsed,
+ *  Slack tokens redacted, capped at 500 chars; blank text becomes undefined. */
+export function sanitizeSlackRefusalDetail(detail: string | undefined): string | undefined {
+  if (!detail) {
+    return undefined
+  }
+  const clean = detail
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029\s]+/gu, ' ')
+    .trim()
+    .replace(SLACK_TOKEN_PATTERN, '[token]')
+    .slice(0, MAX_SLACK_REFUSAL_DETAIL)
+    .trim()
+  return clean || undefined
+}
+
+/** A Slack call's answer as the renderer sees it: the cloud's error code, or one of the desktop's.
+ *  `detail`: Slack's own reason, only on slack_refused. */
+export type BotSlackResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string; detail?: string }
+
+/** Either an error code, a failed Slack call result, or a failed setup step. */
+export type SlackErrorSource =
+  | string
+  | { readonly error: string; readonly detail?: string }
+  | { readonly code: string; readonly detail?: string }
+
+/** Unpacks a Slack error code and sanitized refusal reason from a code, failed result, or failed step. */
+export function slackErrorParts(
+  source: SlackErrorSource,
+  detail?: string
+): { code: string; detail?: string } {
+  if (typeof source === 'string') {
+    return { code: source, detail: sanitizeSlackRefusalDetail(detail) }
+  }
+  const code = 'error' in source ? source.error : source.code
+  return { code, detail: sanitizeSlackRefusalDetail(source.detail ?? detail) }
+}
+
+/** A failed cloud call: its code, else the desktop's; `message` is kept only as slack_refused's
+ *  detail, Slack's own reason. */
+export function slackCloudFailure(failure: {
+  status: number | null
+  error: string | null
+  message?: string
+}): Extract<BotSlackResult<never>, { ok: false }> {
+  const error =
+    failure.error ??
+    (failure.status === null
+      ? BOT_SLACK_DESKTOP_ERRORS.unreachable
+      : BOT_SLACK_DESKTOP_ERRORS.failed)
+  const detail = error === 'slack_refused' ? sanitizeSlackRefusalDetail(failure.message) : undefined
+  return detail ? { ok: false, error, detail } : { ok: false, error }
+}
 
 /** A bare 404 on `${slack}/connect`: a cloud from before Sign in with Slack. */
 export const BOT_SLACK_SIGN_IN_OFF = 'slack_sign_in_off'

@@ -2282,8 +2282,7 @@
         "add": "Bu repo için sunucu ekle",
         "files": "Bu reponun dosyalarından",
         "open": "{{file}} dosyasını aç"
-      },
-      "unreadable": "Kayıtlı oturum açma bilgisi veya anahtar bu bilgisayarda açılamıyor"
+      }
     }
   },
   "menu": {
@@ -23143,22 +23142,12 @@
         "statusCanContinueAtAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti {{autoTime}} saatinde sürdürecek.",
         "statusCanContinueAtNoAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti otomatik olarak sürdürmeyecek.",
         "statusCanContinueAt": "{{time}} saatinde devam edebilirsiniz.",
-        "resetUnknown": "Sıfırlama zamanı bilinmiyor",
-        "continuesAt": "{{time}} saatinde devam eder",
-        "autoContinuesAt": "{{time}} saatinde otomatik olarak devam edecek",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek",
         "statusAccountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek.",
         "unnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek",
         "statusUnnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek.",
-        "canContinueAt": "{{time}} saatinde devam edilebilir",
-        "titleWeeklyReached": "{{agent}} için haftalık kullanım sınırına ulaşıldı",
-        "titleExtraUsageReached": "{{agent}} için ek kullanım sınırına ulaşıldı",
-        "titleUsageReached": "{{agent}} için kullanım sınırına ulaşıldı",
-        "statusHasUsageAuto": "{{agent}} için yeniden kullanım hakkı var. Orca bu sohbeti {{time}} saatinde sürdürecek.",
         "statusHasUsage": "{{agent}} için yeniden kullanım hakkı var.",
-        "titleHasUsage": "{{agent}} için yeniden kullanım hakkı var",
-        "statusCanContinueNowAuto": "{{agent}} şimdi devam edebilir. Orca bu sohbeti {{time}} saatinde sürdürecek.",
         "statusCanContinueNow": "{{agent}} şimdi devam edebilir.",
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et"
@@ -23196,7 +23185,6 @@
         "close": "Kapat",
         "loading": "Yükleniyor…",
         "notRunning": "Sonraki mesajınızı gönderdiğinizde bağlanır",
-        "unsupported": "Burada yönetmek için bu sohbetin ana makinesindeki Orca’yı güncelleyin",
         "readFailed": "Yüklenemedi",
         "retry": "Yeniden dene",
         "empty": "Bu sohbet için ayarlanmış sunucu yok",
@@ -30271,6 +30259,7 @@
         "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
         "slackUnavailable": "Slack yanıt vermedi. Yeniden deneyin.",
         "slackRefused": "Slack uygulamanın kurulmasına izin vermedi.",
+        "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",

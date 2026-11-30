@@ -196,7 +196,11 @@ export function botStructuredSessionWiring(deps: {
         botOfRecord(record),
         record,
         launchDirectory,
-        { relays, ...(spawnToken ? { spawnToken } : {}) }
+        {
+          relays,
+          ...(spawnToken ? { spawnToken } : {}),
+          isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
+        }
       )
       if (launched) {
         launchedTools.set(record.sessionId, launched)

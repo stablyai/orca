@@ -7682,6 +7682,7 @@
         "rateLimited": "尝试次数过多。请等待一分钟，然后重试",
         "slackUnavailable": "Slack 未响应。请重试",
         "slackRefused": "Slack 拒绝设置该应用",
+        "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
         "notInstalled": "请先将此 bot 添加到 Slack",
@@ -8720,7 +8721,6 @@
     "fromPlugins": "来自插件",
     "inYourAgents": "来自你的智能体",
     "needsSignIn": "需要登录",
-    "wontStart": "无法启动",
     "signIn": "登录",
     "projectsOnly": "仅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8770,8 +8770,7 @@
     "workspacesCount": "{{count}} 个工作区",
     "workspacesAllButCount": "除 {{count}} 个外的全部",
     "headerMissing": "填写 {{header}} 后才能添加此服务器",
-    "servers": "服务器",
-    "unreadable": "无法打开已保存的登录或密钥。请重新登录。"
+    "servers": "服务器"
   },
   "chats": {
     "delete": {
