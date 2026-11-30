@@ -16,9 +16,13 @@ const terminals = [
   { tabId: 'worker', leafId: '00000000-0000-4000-8000-000000000003', ptyId: 'crew-w' }
 ]
 
-it.each([false, true])(
-  'checks the graph’s original worker binding with live runtime getters (names refresh: %s)',
-  async (refreshNames) => {
+it.each([
+  { refreshNames: false, promoted: false },
+  { refreshNames: true, promoted: false },
+  { refreshNames: false, promoted: true }
+])(
+  'checks the original worker binding (names refresh: $refreshNames, promoted host: $promoted)',
+  async ({ refreshNames, promoted }) => {
     const { db } = fixture()
     const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
     const [a, b, w] = terminals
@@ -64,12 +68,21 @@ it.each([false, true])(
     const readers = crewRuntimeReaders()
     const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
       readCrewRuntimeInputs(readers, db, true, runtimeId, previous, deferNames)
-    const model = new CrewReadModel(reads, (wake, _relevance, idle) =>
-      db.crewChanges.subscribeWithIdle(wake, idle)
+    let readsCount = 0
+    const model = new CrewReadModel(
+      (previous, deferNames) => {
+        readsCount++
+        return reads(previous, deferNames)
+      },
+      (wake, _relevance, idle) => db.crewChanges.subscribeWithIdle(wake, idle)
     )
     let wakes = 0
+    if (promoted) {
+      model.read(coordinator)
+    }
     onTestFinished(model.subscribe(() => wakes++, coordinator))
     model.read(coordinator)
+    expect(readsCount).toBe(1)
     runtime.registerPreAllocatedHandleForPty(w.ptyId, 'term_reissued')
     expect(runtime.getTerminalHandleForPaneKey(pane(w))).toBe('term_reissued')
     expect(runtime.getTerminalProcessIncarnation('term_reissued')).toBe(process)

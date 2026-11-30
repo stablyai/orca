@@ -66,11 +66,7 @@ export function crewHostBuilder(listeners: () => number) {
     const started = performance.now()
     let host: CrewHostDerivation
     try {
-      host = createCrewHostDerivation(
-        deps,
-        () => Math.max(32, listeners() * 2),
-        trigger === 'one-shot' ? undefined : { identity }
-      )
+      host = createCrewHostDerivation(deps, () => Math.max(32, listeners() * 2), { identity })
     } catch (error) {
       span.fail(error instanceof Error ? error : String(error))
       throw error

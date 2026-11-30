@@ -1185,6 +1185,7 @@
       "hostOffline": "{{host}} is offline",
       "hostOfflineDetail": "Check it's awake, Orca is running, and you're signed in",
       "relayAccessRefused": "Relay refused access for {{host}}",
+      "relayAccessRefreshDetail": "Connect once on {{host}}’s network to refresh Relay access, or re-pair",
       "rePairDetail": "Re-pair with your desktop",
       "relayUnreachable": "Can't reach Relay",
       "checkConnection": "Check your connection",
@@ -2212,8 +2213,7 @@
       "existingHint": "New commits go on this branch.",
       "newHint": "Create a new local branch",
       "newName": "New branch name",
-      "automaticName": "Automatic name",
-      "hostUpdateRequired": "Update Orca on the workspace host to reuse a branch or explicitly create a separate branch."
+      "automaticName": "Automatic name"
     },
     "activity": {
       "permission": "Needs permission"
@@ -2533,11 +2533,9 @@
       "images_other": "{{count}} images",
       "sendAgainHint": "Send this message again",
       "steerHint": "Submit without interrupting the model",
-      "sendHint": "Send this message",
-      "steer": "Steer",
-      "send": "Send",
       "moreActions": "More actions",
-      "you": "You"
+      "you": "You",
+      "sendNow": "Send now"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Commands can't be saved in a queued message.",
@@ -2554,6 +2552,9 @@
       "keysModeLabel": "Keys mode: typing goes straight to the terminal. Switch to Message mode",
       "messageModeLabel": "Message mode: write, then send. Switch to Keys mode",
       "moreKeys": "More keys and actions",
+      "latchOnce": "For the next key",
+      "latchLocked": "Locked",
+      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Show keyboard",
       "pasteFromClipboard": "Paste from clipboard"
     },
@@ -3312,6 +3313,7 @@
       "deleteWord": "Delete word",
       "deleteLine": "Delete to line start",
       "shortcuts": "Shortcuts",
+      "functionKeys": "Function keys",
       "add": "Add"
     },
     "terminalLayoutSheet": {
@@ -3537,13 +3539,12 @@
       "pausedState": "Paused",
       "queuedState": "Queued",
       "editMessage": "Edit message",
-      "showLess": "Show less",
-      "moreCount_one": "{{count}} more",
-      "moreCount_other": "{{count}} more",
       "deleteMessage": "Delete message",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages",
-      "foldNeedsAttention": "{{more}}, a message needs attention"
+      "foldNeedsAttention": "{{more}}, a message needs attention",
+      "foldedNextFrom": "{{summary}}, next from {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, next: {{message}}"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",
@@ -5583,6 +5584,7 @@
       "repositoryServer": "the server running this repository"
     },
     "trackerAccount": {
+      "destinationChanged": "The computer saving this account changed. Reopen setup to confirm the new destination.",
       "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
     }
   },

@@ -158,6 +158,10 @@ export type ProviderRelaySpawnResult =
 export type ProviderRelayDetachPolicy = {
   /** Quiet time before the agent is stopped; null never stops it. */
   idleStopMs: number | null
+  /** Line names (`method`) no app needs back: a reopening chat rebuilds them from the agent, or
+   *  never shows them again. Unacked lines of only these, or replies, don't hold the idle stop as
+   *  unread (they still count toward its work). */
+  forgettable?: string[]
   /** Agent lines that open, close or restate the work the open app's idle stop counts. */
   markers: ProviderRelayWorkMarker[]
   /** Client request methods that are work until the agent answers them (an ACP `session/prompt`). */

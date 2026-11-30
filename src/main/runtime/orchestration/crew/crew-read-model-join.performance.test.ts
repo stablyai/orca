@@ -37,12 +37,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function mountCoordinator(assignBeforeBuild = false) {
+function readCoordinator(assignBeforeBuild = false, mounted = true) {
   let reads = 0
   const crew = crewJoinFixture({ assignBeforeBuild, onRead: () => reads++ })
   const wake = vi.fn()
   const mount = () => crew.model.subscribe(wake, 'term_coord')
-  const stop = mount()
+  const stop = mounted ? mount() : () => {}
   onTestFinished(stop)
   crew.model.read('term_coord')
   expect(builds).toBe(1)
@@ -50,7 +50,7 @@ function mountCoordinator(assignBeforeBuild = false) {
 }
 
 it('reuses the host after an unrelated dispatch write when a party joins', () => {
-  const crew = mountCoordinator()
+  const crew = readCoordinator()
   crew.assignInPeerRun()
   onTestFinished(crew.model.subscribe(() => {}, 'term_outbound'))
   crew.model.read('term_outbound')
@@ -59,7 +59,7 @@ it('reuses the host after an unrelated dispatch write when a party joins', () =>
 })
 
 it('reuses the host after an unrelated rebind when a party joins', () => {
-  const crew = mountCoordinator(true)
+  const crew = readCoordinator(true)
   crew.rebind('term_outbound', 'term_fresh')
   crew.db.crewChanges.notify(TERMINAL_IDENTITY_CHANGE)
   onTestFinished(crew.model.subscribe(() => {}, 'term_peer'))
@@ -69,7 +69,7 @@ it('reuses the host after an unrelated rebind when a party joins', () => {
 })
 
 it('rebuilds once when the joining party shows the skipped dispatch', () => {
-  const crew = mountCoordinator()
+  const crew = readCoordinator()
   crew.assignInPeerRun()
   onTestFinished(crew.model.subscribe(() => {}, 'term_peer'))
   crew.model.read('term_peer')
@@ -79,7 +79,7 @@ it('rebuilds once when the joining party shows the skipped dispatch', () => {
 })
 
 it('keeps one build and one capture across 20 returns within the host grace window', () => {
-  const crew = mountCoordinator()
+  const crew = readCoordinator()
   let stop = crew.stop
   for (let cycle = 0; cycle < 20; cycle++) {
     stop()
@@ -93,7 +93,7 @@ it('keeps one build and one capture across 20 returns within the host grace wind
 })
 
 it('reuses the host when a party hidden beside a mounted coordinator returns', () => {
-  const crew = mountCoordinator()
+  const crew = readCoordinator()
   const stop = crew.model.subscribe(() => {}, 'term_peer')
   crew.model.read('term_peer')
   stop()
@@ -105,7 +105,7 @@ it('reuses the host when a party hidden beside a mounted coordinator returns', (
 })
 
 it('captures dependencies at most once for 50 one-shot reads of the same party', () => {
-  const crew = mountCoordinator()
+  const crew = readCoordinator()
   crew.rebind('term_outbound', 'term_fresh')
   crew.db.crewChanges.notify(TERMINAL_IDENTITY_CHANGE)
   for (let read = 0; read < 50; read++) {
@@ -116,55 +116,60 @@ it('captures dependencies at most once for 50 one-shot reads of the same party',
   expect(crew.wake).not.toHaveBeenCalled()
 })
 
-it('caps captures across 50 approvals updates delivered to an unsubscribed crew', async () => {
-  const crew = mountCoordinator(true)
-  const approvalsParty = 'term_peer'
-  const dispatch = crew.seededDispatch!
-  const mailbox = `run:${dispatch.run_id}`
-  crew.rebind('term_outbound', 'term_fresh')
-  crew.db.crewChanges.notify(TERMINAL_IDENTITY_CHANGE)
-  let workerReads = 0
-  onTestFinished(
-    subscribeWorkerApprovals(
-      {
-        mailboxes: () => [approvalsParty, mailbox],
-        approvals: (mailboxes) => readCrewApprovals(crew.db, mailboxes),
-        workers: () => {
-          workerReads++
-          return crew.model.read(approvalsParty).sections.managing
+it.each([true, false])(
+  'caps captures across 50 approvals updates with a mounted coordinator: %s',
+  async (mounted) => {
+    const crew = readCoordinator(true, mounted)
+    const approvalsParty = 'term_peer'
+    const dispatch = crew.seededDispatch!
+    const mailbox = `run:${dispatch.run_id}`
+    if (mounted) {
+      crew.rebind('term_outbound', 'term_fresh')
+      crew.db.crewChanges.notify(TERMINAL_IDENTITY_CHANGE)
+    }
+    let workerReads = 0
+    onTestFinished(
+      subscribeWorkerApprovals(
+        {
+          mailboxes: () => [approvalsParty, mailbox],
+          approvals: (mailboxes) => readCrewApprovals(crew.db, mailboxes),
+          workers: () => {
+            workerReads++
+            return crew.model.read(approvalsParty).sections.managing
+          },
+          watch: crew.db.crewChanges.subscribe
         },
-        watch: crew.db.crewChanges.subscribe
-      },
-      () => {}
+        () => {}
+      )
     )
-  )
-  for (let edge = 0; edge < 50; edge++) {
-    const approvalId = `prompt-${edge}`
-    crew.db.insertMessage({
-      id: approvalReportId(dispatch.id, approvalId, 'open'),
-      from: 'term_helper',
-      to: mailbox,
-      subject: 'Worker is waiting for permission',
-      type: 'escalation',
-      runId: dispatch.run_id,
-      payload: JSON.stringify({
-        approval: {
-          v: 1,
-          approvalId,
-          state: 'open',
-          worker: { handle: 'term_helper', dispatchId: dispatch.id, taskId: dispatch.task_id },
-          allowedActions: ['allow', 'deny'],
-          summary: { title: 'Run check', detail: null, reason: null }
-        }
+    for (let edge = 0; edge < 50; edge++) {
+      const approvalId = `prompt-${edge}`
+      crew.db.insertMessage({
+        id: approvalReportId(dispatch.id, approvalId, 'open'),
+        from: 'term_helper',
+        to: mailbox,
+        subject: 'Worker is waiting for permission',
+        type: 'escalation',
+        runId: dispatch.run_id,
+        payload: JSON.stringify({
+          approval: {
+            v: 1,
+            approvalId,
+            state: 'open',
+            worker: { handle: 'term_helper', dispatchId: dispatch.id, taskId: dispatch.task_id },
+            allowedActions: ['allow', 'deny'],
+            summary: { title: 'Run check', detail: null, reason: null }
+          }
+        })
       })
-    })
-    await Promise.resolve()
+      await Promise.resolve()
+    }
+    expect(workerReads).toBe(50)
+    expect(builds).toBe(1)
+    expect(crew.reads() - builds).toBe(mounted ? 1 : 0)
+    expect(crew.wake).not.toHaveBeenCalled()
   }
-  expect(workerReads).toBe(50)
-  expect(builds).toBe(1)
-  expect(crew.reads() - builds).toBeLessThanOrEqual(1)
-  expect(crew.wake).not.toHaveBeenCalled()
-})
+)
 
 it.each([100, 1_000])('copies none of %i hook statuses for clean runtime joins', (size) => {
   const { db } = crewJoinFixture()
@@ -317,7 +322,7 @@ it.each([300, 3_000])(
 )
 
 it.each([100, 1_000])('does not traverse skipped party keys across %i unrelated runs', (size) => {
-  const crew = mountCoordinator()
+  const crew = readCoordinator()
   const coordinator = 'term_unrelated'
   const coordinatorPane = 'unrelated:00000000-0000-4000-8000-000000000000'
   for (let index = 0; index < size; index++) {
@@ -364,7 +369,7 @@ it.each([100, 1_000])('does not traverse skipped party keys across %i unrelated 
 })
 
 it.each([2, 100, 1_000])('refills only the affected mailbox beside %i Crew streams', (size) => {
-  const crew = mountCoordinator(true)
+  const crew = readCoordinator(true)
   const dispatch = crew.seededDispatch!
   const subscribePeer = () => crew.model.subscribe(() => {}, 'term_peer')
   const stopPeer = subscribePeer()
@@ -404,7 +409,7 @@ it.each([2, 100, 1_000])('refills only the affected mailbox beside %i Crew strea
 })
 
 it('routes question closure by the dispatch even when another party owns the affected mailbox', () => {
-  const crew = mountCoordinator(true)
+  const crew = readCoordinator(true)
   const dispatch = crew.seededDispatch!
   const peerWake = vi.fn()
   onTestFinished(crew.model.subscribe(peerWake, 'term_peer'))

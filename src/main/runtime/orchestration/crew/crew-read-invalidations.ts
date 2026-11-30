@@ -1,6 +1,9 @@
 import type { CrewFacet, CrewInvalidation, CrewRelevance } from './crew-changes'
+import { readMovedCrewGraphIdentity, type CrewGraphIdentity } from './crew-graph-identity'
+import type { CrewReadDependencies } from './crew-read-dependencies'
 import type { CrewWakeSkips } from './crew-wake-admission'
-import { patchCrewAssignmentStages, type CrewHostDerivation } from './crew-host-derivation'
+import type { CrewHostDerivation } from './crew-host-derivation'
+import { applyCrewAssignmentPatches, recordCrewInvalidation } from './crew-read-model-host-refresh'
 
 const STALE_CAP = 4096
 
@@ -46,21 +49,9 @@ export class CrewReadInvalidations {
   }
 
   admit(facets: CrewInvalidation): void {
-    for (const id of facets.recordIds ?? []) {
-      this.renamed.add(id)
-    }
-    if (facets.has('traffic')) {
-      if (facets.trafficAddresses) {
-        for (const address of facets.trafficAddresses) {
-          this.trafficAddresses.add(address)
-        }
-      } else {
-        this.broadTraffic = true
-      }
-    }
-    for (const facet of facets) {
-      this.dirty.add(facet === 'identity' ? 'topology' : facet)
-    }
+    this.broadTraffic =
+      recordCrewInvalidation(facets, this.renamed, this.trafficAddresses, this.dirty) ||
+      this.broadTraffic
   }
 
   drain() {
@@ -72,16 +63,9 @@ export class CrewReadInvalidations {
   }
 
   applyPatches(host: CrewHostDerivation | undefined, dirty: Set<CrewFacet>) {
-    if (host && this.patches.size > 0 && !dirty.has('topology') && !dirty.has('records')) {
-      const patched = patchCrewAssignmentStages(host, this.patches)
-      if (patched) {
-        host = patched
-      } else {
-        dirty.add('topology')
-      }
-    }
+    const patched = applyCrewAssignmentPatches(host, this.patches, dirty)
     this.patches.clear()
-    return host
+    return patched
   }
 
   refreshSkippedTraffic(invalidate: (addresses?: ReadonlySet<string>) => void): void {
@@ -104,16 +88,21 @@ export class CrewReadInvalidations {
     )
   }
 
-  checkJoiningIdentity(address: string, subscribed: boolean): boolean {
-    if (subscribed) {
-      return true
-    }
+  probeIdentity(
+    address: string,
+    shown: CrewRelevance,
+    graphIdentity: CrewGraphIdentity,
+    subscribed: boolean,
+    readDependencies: () => CrewReadDependencies
+  ) {
     // One-shot readers have no subscription relevance to remember their identity check.
-    if (this.joinChecked.has(address)) {
-      return false
+    if (!subscribed) {
+      if (this.joinChecked.has(address)) {
+        return undefined
+      }
+      this.joinChecked.add(address)
     }
-    this.joinChecked.add(address)
-    return true
+    return readMovedCrewGraphIdentity(graphIdentity, shown, address, readDependencies())
   }
 
   rebuilt(): void {

@@ -84,8 +84,10 @@ export function captureCrewGraphIdentity(
   return { recordParty, facts: { byParty, byLeaf } }
 }
 
+export type CrewGraphIdentity = ReturnType<typeof captureCrewGraphIdentity>['facts']
+
 export function readMovedCrewGraphIdentity(
-  graph: ReturnType<typeof captureCrewGraphIdentity>['facts'],
+  graph: CrewGraphIdentity,
   shown: CrewRelevance,
   address: string,
   deps: CrewReadDependencies
@@ -98,7 +100,7 @@ export function readMovedCrewGraphIdentity(
 }
 
 function crewGraphIdentityMoved(
-  graph: ReturnType<typeof captureCrewGraphIdentity>['facts'],
+  graph: CrewGraphIdentity,
   shown: CrewRelevance,
   address: string,
   selfHandle: string | null,

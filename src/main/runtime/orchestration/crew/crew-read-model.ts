@@ -1,23 +1,23 @@
-import { isDeepStrictEqual } from 'node:util'
-import {
-  CrewRelevance,
-  crewIdentityFingerprint,
-  crewShownBindings,
-  type CrewInvalidation
-} from './crew-changes'
+import { CrewRelevance, type CrewInvalidation } from './crew-changes'
 import { buildCrewSnapshot } from './crew-party-snapshot'
-import { readMovedCrewGraphIdentity } from './crew-graph-identity'
 import { CrewReadInvalidations } from './crew-read-invalidations'
 import { admitCrewWake, crewIdentityMoved, type CrewWakeSkips } from './crew-wake-admission'
 import type { CrewIdentityRead, CrewReadDependencies } from './crew-read-dependencies'
+import { CrewStatusPanes } from './crew-status-panes'
 import type { OrchestrationCrewSnapshot } from '../../../../shared/orchestration/orchestration-crew'
-import { refreshCrewStatuses, type CrewHostDerivation } from './crew-host-derivation'
+import type { CrewHostDerivation } from './crew-host-derivation'
+import {
+  isCoveredByDepartedParty,
+  recomputeCrewRelevanceAndIdentity,
+  refreshCrewHostStatusOrNames
+} from './crew-read-model-host-refresh'
 import {
   crewRebuildTrigger,
   crewHostBuilder,
   type CrewRebuildTrigger
 } from './crew-host-rebuild-trace'
 
+/** One host derivation is shared by all mounted parties; it is released a grace period after the last subscriber leaves. */
 /** How long the host outlives its last listener, so a hide/show or reconnect reuses it. */
 export const CREW_HOST_GRACE_MS = 30_000
 
@@ -46,6 +46,8 @@ export class CrewReadModel {
   /** A terminal record write while nobody listened, checked by the next read instead of on every notice. */
   private identityDeferred = false
   private readonly hosts = crewHostBuilder(() => this.listeners.size)
+  /** Panes whose hook status changed since the host's statuses were read, shown or not. */
+  private readonly statusPanes = new CrewStatusPanes()
 
   constructor(
     private readonly readDependencies: (
@@ -81,11 +83,13 @@ export class CrewReadModel {
   private identityMoved(): boolean {
     const moved = crewIdentityMoved(this.relevance, this.host?.deps, this.identity)
     this.identitySkipped ||= !moved
+    this.statusPanes.broaden(!moved)
     return moved
   }
 
   private invalidate = (facets: CrewInvalidation) => {
-    if (!this.admits(facets)) {
+    // Noted before admission: a skipped pane's evidence must be current when a later read patches.
+    if (!this.statusPanes.note(facets) || !this.admits(facets)) {
       return
     }
     this.changes.admit(facets)
@@ -100,29 +104,17 @@ export class CrewReadModel {
 
   /** `party` routes wakes: a change no row of that party shows does not wake it. */
   subscribe = (listener: () => void, party?: string): (() => void) => {
-    // Kept past a hide only for the parties whose rows filtered wakes since: anyone else reads as after a release.
-    if (
-      this.listeners.size === 0 &&
-      this.host &&
-      (party === undefined || !this.departed.has(party))
-    ) {
-      this.changes.dirty.add('topology')
-      this.forced = 'first-subscribe'
+    // Kept past a hide only for the departed party whose rows filtered wakes since; anyone else reads fresh.
+    // When no relevance filtered wakes (e.g. a retained unfiltered one-shot host), the host is already current.
+    let restartWatch = false
+    if (this.listeners.size === 0) {
+      restartWatch = this.resetScopedHostIfUncovered(party, 'first-subscribe')
+      this.departed.clear()
     }
-    for (const left of this.departed) {
-      if (left !== party) {
-        this.partyRelevance.delete(left)
-      }
-    }
-    this.departed.clear()
     this.listeners.set(listener, party)
     clearTimeout(this.release)
     this.release = undefined
-    this.unwatch ??= this.watch(
-      this.invalidate,
-      this.readRelevance,
-      () => this.listeners.size === 0
-    )
+    this.ensureWatch(restartWatch)
     // A party joining reads rows the skipped wakes may have changed; stale Dispatches it shows rebuild on read.
     this.applySkippedStatus()
     return () => {
@@ -130,8 +122,8 @@ export class CrewReadModel {
         return
       }
       if (party !== undefined && ![...this.listeners.values()].includes(party)) {
-        // Only the last party to leave is kept for: beside other listeners its rows stop filtering wakes.
-        if (this.listeners.size === 0) {
+        // Only the last party to leave (whose read populated relevance) is kept for.
+        if (this.listeners.size === 0 && this.partyRelevance.has(party)) {
           this.departed.add(party)
         } else {
           this.partyRelevance.delete(party)
@@ -139,10 +131,46 @@ export class CrewReadModel {
       }
       if (this.listeners.size === 0) {
         // The watch stays for the grace period, so the kept host sees every change; then nothing runs.
-        this.release = setTimeout(this.releaseHost, CREW_HOST_GRACE_MS)
-        this.release.unref?.()
+        this.scheduleHostRelease()
       }
     }
+  }
+
+  private resetScopedHostIfUncovered(
+    party: string | undefined,
+    forced?: CrewRebuildTrigger
+  ): boolean {
+    const hasScopedState =
+      this.departed.size > 0 || this.partyRelevance.size > 0 || this.relevance !== undefined
+    if (!hasScopedState || isCoveredByDepartedParty(this.departed, this.partyRelevance, party)) {
+      return false
+    }
+    this.partyRelevance.clear()
+    this.departed.clear()
+    this.relevance = this.identity = undefined
+    if (this.host) {
+      this.changes.dirty.add('topology')
+      this.forced = forced ?? this.forced
+    }
+    return true
+  }
+
+  private ensureWatch(restart = false): void {
+    if (restart) {
+      this.unwatch?.()
+      this.unwatch = undefined
+    }
+    this.unwatch ??= this.watch(
+      this.invalidate,
+      this.readRelevance,
+      () => this.listeners.size === 0
+    )
+  }
+
+  private scheduleHostRelease(): void {
+    clearTimeout(this.release)
+    this.release = setTimeout(this.releaseHost, CREW_HOST_GRACE_MS)
+    this.release.unref?.()
   }
 
   private applySkippedStatus(): void {
@@ -159,19 +187,22 @@ export class CrewReadModel {
     }
     this.unwatch?.()
     this.unwatch = this.host = this.relevance = this.identity = this.skipped = undefined
+    this.identityDeferred = false
+    this.forced = undefined
+    this.statusPanes.clear()
     this.partyRelevance.clear()
     this.departed.clear()
     this.changes.release()
-    this.identityDeferred = false
-    this.forced = undefined
   }
 
   read = (address: string): OrchestrationCrewSnapshot => {
     try {
-      // Unwatched, or kept for parties this one is not: a one-shot read has no watch keeping its rows current.
-      if (this.listeners.size === 0 && !this.departed.has(address)) {
-        const host = this.hosts.build('one-shot', this.readDependencies())
-        return buildCrewSnapshot(address, { ...host.deps, now: Date.now() }, host)
+      if (this.listeners.size === 0) {
+        // Retain one-shot hosts across bursts (e.g., many open chats reading worker approvals)
+        // under a watched grace window so subsequent reads reuse the derived host instead of rebuilding.
+        // Never promote a scoped/departed-filtered host into an unfiltered host without rebuilding.
+        this.ensureWatch(this.resetScopedHostIfUncovered(address))
+        this.scheduleHostRelease()
       }
       this.unwatch?.resume?.()
       // A read kept for the party that left shows peers its rows did not: apply status wakes skipped since.
@@ -186,48 +217,60 @@ export class CrewReadModel {
 
   private readFresh(address: string): OrchestrationCrewSnapshot {
     const generation = this.generation
-    const joining = this.host !== undefined && !this.partyRelevance.has(address)
-    if (joining && this.host) {
-      this.changes.refreshSkippedTraffic(this.host.sourceInputs.invalidateTraffic)
+    // A retained unfiltered host admitted every change before the first subscriber.
+    const host = this.host
+    const joining = host && this.relevance && !this.partyRelevance.has(address)
+    if (joining) {
+      this.changes.refreshSkippedTraffic(host.sourceInputs.invalidateTraffic)
     }
     let result = this.readOnce(address)
     const { shown } = result
     const subscribed = [...this.listeners.values()].some(
       (party) => party === address || party === undefined
     )
-    const graphIdentity = this.host?.graphIdentity
+    const graph = this.host?.graphIdentity
     if (this.changes.showsSkippedWrite(address, shown)) {
       this.changes.dirty.add('topology')
       result = this.readOnce(address, 'stale-dispatch')
-    } else if (
-      joining &&
-      this.generation === generation &&
-      graphIdentity &&
-      this.changes.checkJoiningIdentity(address, subscribed)
-    ) {
-      const fresh = readMovedCrewGraphIdentity(
-        graphIdentity,
-        shown,
-        address,
-        this.readDependencies(undefined, true)
-      )
+    } else if (joining && this.listeners.size && this.generation === generation && graph) {
+      const capture = () => this.readDependencies(undefined, true)
+      const fresh = this.changes.probeIdentity(address, shown, graph, subscribed, capture)
       if (fresh) {
         this.changes.dirty.add('topology')
         result = this.readOnce(address, 'party-joined', fresh)
       }
     }
-    this.recordRelevance(address, result.shown, subscribed)
+    // A one-shot read beside the mounted ones routes nothing: only a listening party's read counts.
+    if (subscribed) {
+      this.partyRelevance.set(address, result.shown)
+    }
+    const { relevance, identity } = recomputeCrewRelevanceAndIdentity(
+      this.partyRelevance,
+      this.relevance,
+      this.host!.deps
+    )
+    this.relevance = relevance
+    this.identity = identity
     return result.snapshot
   }
 
   /** A fresh host: nothing skipped yet, and parties that left read as new when they return. */
-  private rebuilt(host: CrewHostDerivation): CrewHostDerivation {
+  /** `statusesFull`: the host's statuses were read for every pane. */
+  private rebuilt(host: CrewHostDerivation, statusesFull = true): CrewHostDerivation {
     this.generation++
     this.changes.rebuilt()
-    for (const party of this.departed) {
-      this.partyRelevance.delete(party)
+    this.statusPanes.clear(statusesFull)
+    if (this.listeners.size === 0) {
+      this.partyRelevance.clear()
     }
     this.departed.clear()
+    if (this.partyRelevance.size === 0) {
+      const hadScopedRelevance = this.relevance !== undefined
+      this.relevance = this.identity = undefined
+      if (hadScopedRelevance && this.unwatch) {
+        this.ensureWatch(true)
+      }
+    }
     return host
   }
 
@@ -261,7 +304,7 @@ export class CrewReadModel {
         previous.registry.refreshRecordNames(deps.records, renamed)
         deps = { ...deps, records: previous.deps.records }
       }
-      // A one-shot read has no watch to keep captured truth current.
+      // Build a fresh derived host (retained under watch during both subscribed and one-shot grace windows).
       const host = this.hosts.build(
         crewRebuildTrigger(previous, this.listeners.size > 0, dirty, now, cause ?? this.forced),
         deps,
@@ -274,38 +317,25 @@ export class CrewReadModel {
       const previous = this.host
       this.host = undefined
       // After a skipped record write, rows read a fresh capture (a new peer may resolve through it).
-      const deps = this.readDependencies(this.identitySkipped ? undefined : previous.deps)
+      const depsFresh = this.identitySkipped
       this.identitySkipped = false
-      if (dirty.has('status')) {
-        const { statuses, ...sources } = deps
-        const relevance = this.relevance
-        previous.registry.refreshRecordNames(deps.records, renamed)
-        this.host = isDeepStrictEqual(
-          crewShownBindings(previous.deps.statuses, relevance),
-          crewShownBindings(statuses, relevance)
-        )
-          ? refreshCrewStatuses(previous, statuses)
-          : this.rebuilt(
-              this.hosts.build('status-identity', {
-                ...sources,
-                records: previous.deps.records,
-                statuses
-              })
-            )
-        if (this.skipped === 'status') {
-          this.skipped = undefined
-        }
-      } else {
-        this.host = previous
-      }
-      this.host.registry.refreshRecordNames(deps.records, renamed)
-      this.host = {
-        ...this.host,
-        deps: {
-          ...this.host.deps,
-          name: deps.name,
-          openIdentityRead: deps.openIdentityRead
-        }
+      const dirtyStatus = dirty.has('status')
+      const refreshed = refreshCrewHostStatusOrNames({
+        previous,
+        depsFresh,
+        readDependencies: this.readDependencies,
+        dirtyStatus,
+        renamed,
+        relevance: this.relevance,
+        statusPanes: this.statusPanes,
+        keepScoped: this.listeners.size > 0 && this.partyRelevance.size > 0,
+        buildStatusIdentity: (nextDeps) => this.hosts.build('status-identity', nextDeps)
+      })
+      this.host = refreshed.rebuilt
+        ? this.rebuilt(refreshed.host, refreshed.statusesFull)
+        : refreshed.host
+      if (dirtyStatus && this.skipped === 'status') {
+        this.skipped = undefined
       }
     }
     if (dirty.has('traffic')) {
@@ -314,22 +344,5 @@ export class CrewReadModel {
     const shown = new CrewRelevance()
     const snapshot = buildCrewSnapshot(address, { ...this.host.deps, now }, this.host, shown)
     return { snapshot, shown }
-  }
-
-  private recordRelevance(address: string, shown: CrewRelevance, subscribed: boolean): void {
-    // A one-shot read beside the mounted ones routes nothing: only a listening party's read counts.
-    if (subscribed) {
-      this.partyRelevance.set(address, shown)
-    }
-    // Kept while unchanged, so the session-write scope and its worktree cache hold across wakes.
-    const union = CrewRelevance.union(this.partyRelevance.values())
-    if (!this.relevance?.sameAs(union)) {
-      this.relevance = union
-    }
-    try {
-      this.identity = this.host && crewIdentityFingerprint(this.relevance, this.host.deps)
-    } catch {
-      this.identity = undefined
-    }
   }
 }
