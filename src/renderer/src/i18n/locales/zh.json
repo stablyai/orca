@@ -7950,6 +7950,8 @@
           "bundled": "内置",
           "installed": "已安装",
           "notInstalled": "未安装",
+          "cannotRun": "已找到，但无法运行",
+          "phpactorNeedsPhp": "Phpactor 需要 PATH 中有 PHP 8.1 或更高版本。Intelephense 只需要 Node.js。",
           "manage": "安装或更新",
           "install": "安装",
           "update": "更新",

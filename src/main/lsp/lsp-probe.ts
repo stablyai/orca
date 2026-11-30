@@ -52,11 +52,30 @@ async function probeExternal(
       timeoutMs: 10_000,
       maxOutputBytes: 64 * 1024
     })
-    .catch(() => null)
-  if (!run || run.code !== 0) {
-    return { status: 'missing' }
+    .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
+  if (typeof run === 'string') {
+    return { status: 'missing', detail: run }
+  }
+  if (run.code !== 0) {
+    // Why: still missing, so Install stays offered (an rbenv shim without the gem), but say why it failed.
+    return { status: 'missing', detail: versionFailureDetail(run) }
   }
   return { status: 'installed', version: run.stdout.trim().split('\n')[0] ?? '' }
+}
+
+const MAX_DETAIL_LENGTH = 300
+
+function versionFailureDetail(run: ProcessResult): string {
+  if (run.timedOut) {
+    return 'version check timed out'
+  }
+  const firstLine = (text: string): string =>
+    text
+      .split('\n')
+      .map((line) => line.trim())
+      .find(Boolean) ?? ''
+  const detail = firstLine(run.stderr) || firstLine(run.stdout) || `exit code ${run.code}`
+  return detail.slice(0, MAX_DETAIL_LENGTH)
 }
 
 export async function probeRepoLanguageServers(

@@ -7987,6 +7987,8 @@
           "bundled": "同梱",
           "installed": "インストール済み",
           "notInstalled": "未インストール",
+          "cannotRun": "見つかりましたが実行できません",
+          "phpactorNeedsPhp": "Phpactor には PATH 上に PHP 8.1 以降が必要です。Intelephense に必要なのは Node.js だけです。",
           "manage": "インストールまたは更新",
           "install": "インストール",
           "update": "更新",

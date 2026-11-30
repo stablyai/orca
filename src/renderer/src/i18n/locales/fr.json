@@ -8109,6 +8109,8 @@
           "bundled": "Inclus",
           "installed": "Installé",
           "notInstalled": "Non installé",
+          "cannotRun": "Trouvé, mais impossible à exécuter",
+          "phpactorNeedsPhp": "Phpactor nécessite PHP 8.1 ou plus récent dans le PATH. Intelephense n'a besoin que de Node.js.",
           "manage": "Installer ou mettre à jour",
           "install": "Installer",
           "update": "Mettre à jour",

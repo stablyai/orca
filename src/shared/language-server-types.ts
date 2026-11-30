@@ -17,7 +17,8 @@ export type RepoLanguageServerSettings = {
 export type LanguageServerProbe =
   | { status: 'bundled' }
   | { status: 'installed'; version: string }
-  | { status: 'missing' }
+  /** detail: why a server found on PATH failed its version check, e.g. the PHAR's missing PHP. */
+  | { status: 'missing'; detail?: string }
   | { status: 'unsupported-host' }
 
 export type LspOpenArgs = { requestId: string; worktreeId: string; languageId: string }

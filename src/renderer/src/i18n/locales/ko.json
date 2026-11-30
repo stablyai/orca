@@ -7957,6 +7957,8 @@
           "bundled": "내장",
           "installed": "설치됨",
           "notInstalled": "설치되지 않음",
+          "cannotRun": "찾았지만 실행할 수 없음",
+          "phpactorNeedsPhp": "Phpactor는 PATH에 PHP 8.1 이상이 필요합니다. Intelephense는 Node.js만 있으면 됩니다.",
           "manage": "설치 또는 업데이트",
           "install": "설치",
           "update": "업데이트",

@@ -94,7 +94,9 @@ export function LanguageServerChoiceRow({
       <SettingsRow
         label={label}
         labelId={labelId}
-        description={choice ? <LanguageServerStatus probe={probe?.[choice]} /> : undefined}
+        description={
+          choice ? <LanguageServerStatus probe={probe?.[choice]} serverId={choice} /> : undefined
+        }
         control={
           <Select
             value={choice ?? 'off'}

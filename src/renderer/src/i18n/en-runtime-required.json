@@ -1445,6 +1445,7 @@
         },
         "RepositoryLanguageServersSection": {
           "bundled": "Bundled",
+          "cannotRun": "Found but can't run",
           "customCommand": "Custom command",
           "description": "Go to definition, find references and hover for this project. Enabling a server runs code from this repository.",
           "dismiss": "Dismiss",
@@ -1459,6 +1460,7 @@
           "notInstalled": "Not installed",
           "off": "Off",
           "php": "PHP",
+          "phpactorNeedsPhp": "Phpactor needs PHP 8.1 or newer on PATH. Intelephense only needs Node.js.",
           "ruby": "Ruby",
           "search": {
             "findReferences": "find references",

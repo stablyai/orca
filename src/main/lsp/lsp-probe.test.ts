@@ -35,7 +35,7 @@ describe('probeRepoLanguageServers', () => {
     })
   })
 
-  it('treats a failing --version (e.g. an rbenv shim without the gem) as missing', async () => {
+  it('treats a failing --version (e.g. an rbenv shim without the gem) as missing, with why', async () => {
     const result = await probeRepoLanguageServers(
       repo,
       deps({
@@ -48,7 +48,10 @@ describe('probeRepoLanguageServers', () => {
         })
       })
     )
-    expect(result['ruby-lsp']).toEqual({ status: 'missing' })
+    expect(result['ruby-lsp']).toEqual({
+      status: 'missing',
+      detail: 'rbenv: ruby-lsp: command not found'
+    })
   })
 
   it('reports a server without a version flag as installed once it is on PATH, without running it', async () => {
