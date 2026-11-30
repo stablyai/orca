@@ -116,20 +116,34 @@ pub fn run_watch_loop() -> io::Result<()> {
                         }
                         match res {
                             Ok(sub) => {
-                                if cancel.load(Ordering::Acquire) {
-                                    teardown_subscription(sub);
-                                    return;
+                                let (cancelled_after_insert, displaced) =
+                                    if let Ok(mut subs) = subs_ref.lock() {
+                                        if cancel.load(Ordering::Acquire) {
+                                            (true, Some(sub))
+                                        } else {
+                                            let prev = subs.insert(id, sub);
+                                            // Re-check cancel under the lock so a concurrent Unsubscribe
+                                            // cannot race between the initial check and subs.insert.
+                                            if cancel.load(Ordering::Acquire) {
+                                                let inserted = subs.remove(&id);
+                                                if let Some(p) = prev {
+                                                    drop(subs);
+                                                    teardown_subscription(p);
+                                                }
+                                                (true, inserted)
+                                            } else {
+                                                (false, prev)
+                                            }
+                                        }
+                                    } else {
+                                        (true, Some(sub))
+                                    };
+                                if let Some(to_drop) = displaced {
+                                    teardown_subscription(to_drop);
                                 }
-                                let displaced = if let Ok(mut subs) = subs_ref.lock() {
-                                    subs.insert(id, sub)
-                                } else {
-                                    teardown_subscription(sub);
-                                    return;
-                                };
-                                if let Some(prev) = displaced {
-                                    teardown_subscription(prev);
+                                if !cancelled_after_insert {
+                                    emitter_ref.emit(&WatcherToHostMessage::Subscribed { id });
                                 }
-                                emitter_ref.emit(&WatcherToHostMessage::Subscribed { id });
                             }
                             Err(message) => {
                                 if !cancel.load(Ordering::Acquire) {
@@ -673,6 +687,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 );
                 if let Some(message) = fatal_err {
                     pending.clear();
+                    stop.store(true, Ordering::Release);
                     emitter.emit(&WatcherToHostMessage::WatchError { id, message });
                     return;
                 }

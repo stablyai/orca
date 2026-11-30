@@ -72,8 +72,13 @@ pub enum WatcherToHostMessage {
     DeliveryHealth { state: &'static str },
 }
 
+struct ControlLine {
+    line: String,
+    overflow_id: Option<u64>,
+}
+
 struct OutboundQueues {
-    control: VecDeque<String>,
+    control: VecDeque<ControlLine>,
     events: VecDeque<(u64, String)>,
     overflow_queued: HashSet<u64>,
     stalled: bool,
@@ -128,7 +133,10 @@ impl NdjsonEmitter {
                         if let Ok(ov) =
                             serde_json::to_string(&WatcherToHostMessage::Overflow { id: *id })
                         {
-                            queues.control.push_back(ov);
+                            queues.control.push_back(ControlLine {
+                                line: ov,
+                                overflow_id: Some(*id),
+                            });
                         }
                     }
                     if !queues.stalled {
@@ -136,7 +144,10 @@ impl NdjsonEmitter {
                         if let Ok(st) = serde_json::to_string(
                             &WatcherToHostMessage::DeliveryHealth { state: "stalled" },
                         ) {
-                            queues.control.push_back(st);
+                            queues.control.push_back(ControlLine {
+                                line: st,
+                                overflow_id: None,
+                            });
                         }
                     }
                 } else {
@@ -146,17 +157,26 @@ impl NdjsonEmitter {
             WatcherToHostMessage::Overflow { id } => {
                 queues.events.retain(|(queued_id, _)| queued_id != id);
                 if queues.overflow_queued.insert(*id) {
-                    queues.control.push_back(line);
+                    queues.control.push_back(ControlLine {
+                        line,
+                        overflow_id: Some(*id),
+                    });
                 }
             }
             WatcherToHostMessage::Unsubscribed { id }
             | WatcherToHostMessage::WatchError { id, .. } => {
                 queues.events.retain(|(queued_id, _)| queued_id != id);
                 queues.overflow_queued.remove(id);
-                queues.control.push_back(line);
+                queues.control.push_back(ControlLine {
+                    line,
+                    overflow_id: None,
+                });
             }
             _ => {
-                queues.control.push_back(line);
+                queues.control.push_back(ControlLine {
+                    line,
+                    overflow_id: None,
+                });
             }
         }
         cv.notify_one();
@@ -196,22 +216,20 @@ fn run_stdout_writer(inner: Arc<(Mutex<OutboundQueues>, Condvar)>) {
             }
             // Control replies always take priority over event batches.
             if let Some(ctrl) = queues.control.pop_front() {
-                // Once an Overflow line is dequeued for writing, future batches can flow again.
-                if ctrl.contains("\"op\":\"overflow\"") {
-                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&ctrl) {
-                        if let Some(id) = val.get("id").and_then(|v| v.as_u64()) {
-                            queues.overflow_queued.remove(&id);
-                        }
-                    }
+                if let Some(id) = ctrl.overflow_id {
+                    queues.overflow_queued.remove(&id);
                 }
-                Some(ctrl)
+                Some(ctrl.line)
             } else if let Some((_, ev)) = queues.events.pop_front() {
                 if queues.stalled && queues.events.is_empty() {
                     queues.stalled = false;
                     if let Ok(healthy) = serde_json::to_string(
                         &WatcherToHostMessage::DeliveryHealth { state: "healthy" },
                     ) {
-                        queues.control.push_back(healthy);
+                        queues.control.push_back(ControlLine {
+                            line: healthy,
+                            overflow_id: None,
+                        });
                     }
                 }
                 Some(ev)

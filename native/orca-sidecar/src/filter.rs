@@ -41,6 +41,10 @@ pub fn canonicalize_clean(path: &Path) -> PathBuf {
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     let mut cursor = path;
     while let Some(parent) = cursor.parent() {
+        // Never resolve a bare filesystem root (e.g. `/` -> `D:\` on Windows) for nonexistent paths.
+        if parent.parent().is_none() {
+            break;
+        }
         if let Some(name) = cursor.file_name() {
             tail.push(name.to_os_string());
         }

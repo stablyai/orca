@@ -378,10 +378,12 @@ fn run_inotify_reader(
             let Some(kind) = mask_to_kind(mask) else {
                 continue;
             };
-            if kind == "create" && !filter.is_shallow() && is_dir {
-                if !send_bounded(&tx, &overflow_pending, BatchItem::CrawlNewDir(path.clone())) {
-                    return;
-                }
+            if kind == "create"
+                && !filter.is_shallow()
+                && is_dir
+                && !send_bounded(&tx, &overflow_pending, BatchItem::CrawlNewDir(path.clone()))
+            {
+                return;
             }
             let is_directory = if include_dir_meta && kind != "delete" {
                 Some(is_dir)
