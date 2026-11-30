@@ -22,15 +22,16 @@ export async function reclaimRuntimeReleases(
       error.code === 'ENOENT' ? [] : Promise.reject(error)
     )
   )
-  // Kept releases only shed records of processes that exited, without reading process identity.
-  await runtimeReleasesUse(
-    keep.map((name) => join(root, name)),
-    { identity: false }
-  )
   // A release present before Orca recorded its users may still hold an older Orca's terminals and
   // chats, until the machine restarts.
   const preRecording = await preRecordingRelease(dirname(root))
-  const candidates = names.filter((name) => !keep.includes(name))
+  const stays = (name: string) => keep.includes(name) || preRecording(`${basename(root)}/${name}`)
+  // Releases that stay anyway only shed records of processes that exited, without reading identity.
+  await runtimeReleasesUse(
+    names.filter(stays).map((name) => join(root, name)),
+    { identity: false }
+  )
+  const candidates = names.filter((name) => !stays(name))
   if (candidates.length === 0) {
     return []
   }
@@ -40,9 +41,7 @@ export async function reclaimRuntimeReleases(
     candidates.map((name) => join(root, name)),
     { identity: true }
   )
-  const unused = candidates.filter(
-    (name, index) => use[index] === 'unused' && !preRecording(`${basename(root)}/${name}`)
-  )
+  const unused = candidates.filter((_, index) => use[index] === 'unused')
   if (unused.length === 0 || !(await releaseRootIsHostLocal(root))) {
     return []
   }
