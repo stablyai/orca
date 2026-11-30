@@ -21,7 +21,7 @@ type StatusBarUsageFormatSettingProps = {
 
 /** The built-in Detailed text as a template: the field starts from it while the setting is empty. */
 export const DEFAULT_USAGE_TEMPLATE =
-  '[{5h} {5h.reset}][[ · ]][{7d} {7d.reset}][[ · ]][{fable} Fable][[ · ]][{30d} {30d.reset}][[ · ]][{buckets}]'
+  '[{5h}][ {5h.reset}][[ · ]][{7d}][ {7d.reset}][[ · ]][{fable} Fable][[ · ]][{30d}][ {30d.reset}][[ · ]][{buckets}]'
 
 /** Fixed sample so the preview reads meaningfully before any provider has reported usage. */
 function sampleLimits(now: number): ProviderRateLimits {
@@ -158,7 +158,7 @@ export function StatusBarUsageFormatSetting({
         label={entry.title}
         description={entry.description}
         control={
-          hasTemplate ? (
+          hasTemplate || draft !== DEFAULT_USAGE_TEMPLATE ? (
             <Button variant="outline" size="sm" onClick={() => save('', DEFAULT_USAGE_TEMPLATE)}>
               {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}
             </Button>

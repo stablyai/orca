@@ -4,6 +4,7 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { buildUsageFormatValues, renderUsageFormatTemplate } from './usage-format-template'
+import { DEFAULT_USAGE_TEMPLATE } from '../../settings/appearance/StatusBarUsageFormatSetting'
 
 const now = Date.UTC(2026, 0, 1, 12)
 const hour = 60 * 60 * 1000
@@ -126,5 +127,15 @@ describe('[[ ]] separators', () => {
     expect(render('[[{5h}]')).toBe('[45%')
     expect(render('[{5h}]]')).toBe('45%]')
     expect(render('[[ [{5h}] ]]')).toBe('[[ 45% ]]')
+  })
+})
+
+describe('default template', () => {
+  it('keeps a window percentage when its reset time is missing', () => {
+    const weekly = { ...session, usedPercent: 20, windowMinutes: 10080, resetsAt: now + 42 * hour }
+    expect(render(DEFAULT_USAGE_TEMPLATE, { weekly })).toBe('45% 2h · 20% 1d 18h')
+    expect(
+      render(DEFAULT_USAGE_TEMPLATE, { session: { ...session, resetsAt: null }, weekly })
+    ).toBe('45% · 20% 1d 18h')
   })
 })
