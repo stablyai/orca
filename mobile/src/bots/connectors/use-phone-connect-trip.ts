@@ -80,7 +80,7 @@ export function usePhoneConnectTrips(
   useEffect(
     () => () => {
       latest.current += 1
-      // A Google sign-in is this phone's own, so it ends with the screen.
+      // A sign-in this phone owns (Google, or a phone-browser trip) ends with the screen.
       if (running.current?.own) {
         running.current.cancel()
       }
@@ -105,7 +105,7 @@ export function usePhoneConnectTrips(
       const request = ++latest.current
       const current = () => request === latest.current
       away.current = null
-      // Only one Google sign-in runs on a host, so a newer start ends this phone's last one.
+      // A newer start ends any sign-in this phone owns (Google, or a phone-browser trip).
       if (running.current?.own) {
         running.current.cancel()
       }
@@ -166,11 +166,8 @@ export function usePhoneConnectTrips(
           if (!current()) {
             return
           }
-          const here = await signInHere(client, ask, host)
+          const here = await signInHere(client, ask, host, current)
           if (!current()) {
-            if (here?.ok) {
-              here.trip.cancel()
-            }
             return
           }
           if (!here?.ok) {

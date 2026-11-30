@@ -47,6 +47,7 @@ async function call<Name extends Method['name']>(
 }
 
 afterEach(async () => {
+  fake.release(START)
   await call('bots.connect.cancel', { source: 'github' })
   fake.requests.length = 0
 })
@@ -104,4 +105,32 @@ it("keeps today's loopback trip without returnTo, which voids a forwarded one", 
     error: 'expired'
   })
   expect(fake.requestsTo(REDEEM)).toHaveLength(0)
+})
+
+it("keeps a newer trip's fallback when an aborted returnTo start finishes late", async () => {
+  fake.holdBefore.add(START)
+  const first = call('bots.connect.start', {
+    source: 'github',
+    switchAccount: false,
+    returnTo: 'client'
+  })
+  while (fake.requestsTo(START).length < 1) {
+    await Promise.resolve()
+  }
+  fake.holdBefore.delete(START)
+  const second = await call('bots.connect.start', {
+    source: 'github',
+    switchAccount: false,
+    returnTo: 'client'
+  })
+  expect(second.ok).toBe(true)
+
+  fake.release(START)
+  expect(await first).toEqual({ ok: false, error: 'cancelled' })
+
+  fake.forced.set(REDEEM, { status: 200, body: LINKED })
+  expect(await call('bots.connect.redeem', { source: 'github', result: RESULT })).toEqual({
+    ok: true,
+    value: LINKED
+  })
 })

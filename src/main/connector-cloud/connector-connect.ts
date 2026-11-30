@@ -146,6 +146,12 @@ export async function connectConnector(
   const nonce = base64Url(randomBytes(32))
   const loginKey = options.keepLogin ? createConnectLoginKey() : null
   let listening = false
+  let fallback: { until: number; loginKey: LoginKey | null } | null = null
+  const clearFallback = (): void => {
+    if (fallback && fallbacks.get(source) === fallback) {
+      fallbacks.delete(source)
+    }
+  }
 
   const start = async (loopback: { port: number; nonce: string } | null): Promise<void> => {
     const started = await client.startConnect(source, {
@@ -162,7 +168,8 @@ export async function connectConnector(
       throw new Error(FLOW_ERRORS.cancelled)
     }
     if (loopback === null) {
-      fallbacks.set(source, { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey })
+      fallback = { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey }
+      fallbacks.set(source, fallback)
     }
     await options.openExternal(started.value.authorizeUrl)
   }
@@ -173,7 +180,7 @@ export async function connectConnector(
       await start(null)
       return { ok: true, value: null }
     } catch (error) {
-      fallbacks.delete(source)
+      clearFallback()
       return { ok: false, error: errorCode(error) }
     } finally {
       if (running.get(source) === controller) {
@@ -216,7 +223,7 @@ export async function connectConnector(
         await start(null)
         return { ok: true, value: null }
       } catch (fallbackError) {
-        fallbacks.delete(source)
+        clearFallback()
         return { ok: false, error: errorCode(fallbackError) }
       }
     }
