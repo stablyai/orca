@@ -30,6 +30,21 @@ export function getManagedEventHook(
     : hook
 }
 
+/** Forms an installed entry may take: the .cmd launcher, then the exe forms (exec form, then bare). */
+export function getInstalledManagedEventHookForms(
+  eventName: string,
+  scriptPath: string,
+  settings: typeof CLAUDE_HOOK_SETTINGS,
+  exePath: string | null
+): HookCommandConfig[] {
+  const form = (path: string | null, execForm: boolean): HookCommandConfig =>
+    getManagedEventHook(eventName, scriptPath, settings, path, { execForm })
+  // An installed exec form proves its CLI accepted it, whatever the probe now reports.
+  return exePath
+    ? [form(null, false), form(exePath, true), form(exePath, false)]
+    : [form(null, false)]
+}
+
 /** The POSIX managed entry, local or remote; PreToolUse outlasts the script's wait for Orca. */
 export function getPosixManagedEventHook(eventName: string, scriptPath: string): HookCommandConfig {
   return buildManagedCommandHook(

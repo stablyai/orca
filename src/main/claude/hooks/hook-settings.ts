@@ -22,6 +22,7 @@ import {
   wrapRuntimeHomePosixHookCommand
 } from '../../agent-hooks/installation/commands/runtime-home-hook-command'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
 import { withPlannedAsync, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   claudeManagedHookForms,
@@ -125,23 +126,19 @@ export function getManagedLifecycleHook(
   if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
     return buildManagedCommandHook(getManagedCommand(scriptPath, { neutralJsonWhenMissing: true }))
   }
-  // Native exe plus agent name launches consistently across Git Bash, PowerShell and CreateProcess.
+  if (nativeHookPath && options.execForm) {
+    const agent = getWindowsNativeHookAgent(scriptPath)
+    // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
+    const unguarded = { command: nativeHookPath, args: [agent, scriptPath] }
+    const hook = buildWindowsNativeHookGuard(nativeHookPath, agent) ?? unguarded
+    return { type: 'command', ...hook, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+  }
+  // Without exec form, a bare exe path launches consistently across Git Bash, PowerShell and CreateProcess.
   const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null
   if (nativeCommand) {
-    const agent = getWindowsNativeHookAgent(scriptPath)
     return {
       type: 'command',
-      command: `${nativeCommand} ${agent}`,
-      timeout: MANAGED_HOOK_TIMEOUT_SECONDS
-    }
-  }
-  // Git Bash needs a spaced path quoted, which the no-Git-Bash PowerShell host cannot parse.
-  if (nativeHookPath && options.execForm) {
-    return {
-      type: 'command',
-      command: nativeHookPath,
-      // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
-      args: [getWindowsNativeHookAgent(scriptPath), scriptPath],
+      command: `${nativeCommand} ${getWindowsNativeHookAgent(scriptPath)}`,
       timeout: MANAGED_HOOK_TIMEOUT_SECONDS
     }
   }
