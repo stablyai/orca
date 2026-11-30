@@ -82,11 +82,11 @@ function progressLine(view: ResumeToastView, t: Translate, onlyName: string | un
       ? t('auto.components.NativeChatResumeToast.failedOne', 'Couldn’t resume {{name}}', name)
       : t(
           'auto.components.NativeChatResumeToast.failedSome',
-          'Couldn’t resume {{count}} of {{total}}',
+          'Resume failed: {{count}}/{{total}}',
           {
             count: counts.failed,
             total: counts.total,
-            defaultValue_one: 'Couldn’t resume {{count}} of {{total}}'
+            defaultValue_one: 'Resume failed: {{count}}/{{total}}'
           }
         )
   }

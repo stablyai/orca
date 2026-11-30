@@ -117,8 +117,8 @@
         "activitySubagentCount_other": "{{count}} subagents running"
       },
       "NativeChatResumeToast": {
-        "failedSome_one": "Couldn’t resume {{count}} of {{total}}",
-        "failedSome_other": "Couldn’t resume {{count}} of {{total}}",
+        "failedSome_one": "Resume failed: {{count}}/{{total}}",
+        "failedSome_other": "Resume failed: {{count}}/{{total}}",
         "groupNeedsYou_one": "Needs you · {{count}}",
         "groupNeedsYou_other": "Need you · {{count}}",
         "groupResuming_one": "Resuming · {{count}}",

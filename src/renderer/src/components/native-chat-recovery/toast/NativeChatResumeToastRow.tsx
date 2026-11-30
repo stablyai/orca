@@ -146,7 +146,7 @@ export function NativeChatResumeToastRow({
           {bot && (
             // Capped so a long bot name never pushes the chat's own title out of sight.
             <span
-              className="flex max-w-[45%] shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
+              className="flex max-w-24 shrink-0 items-center gap-1 text-2xs text-muted-foreground"
               title={bot.name}
             >
               <BotAvatar bot={bot} className="size-3 rounded-sm border-0 text-[8px]" />
