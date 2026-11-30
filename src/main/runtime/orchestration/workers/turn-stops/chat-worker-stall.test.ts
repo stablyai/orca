@@ -39,14 +39,7 @@ function chatWorker() {
       return () => {}
     },
     item: async (_sessionId, itemId) => rows.get(itemId) ?? null,
-    // The host read skips turn and status rows.
-    newest: async () =>
-      [...rows.values()]
-        .filter((row) => row.body.kind !== 'turn' && row.body.kind !== 'status')
-        .reduce<AgentJournalRenderItem | null>(
-          (newest, row) => (!newest || row.sequence > newest.sequence ? row : newest),
-          null
-        )
+    tail: async () => [...rows.values()]
   }
   let sequence = 0
   const write = async (itemId: string, body: AgentJournalItemBody) => {
@@ -177,6 +170,26 @@ it('times a stall that spans a restart from its tool call, not from the restart'
   after.observe(SESSION, 'working')
   await vi.advanceTimersByTimeAsync(2 * MINUTE)
   expect(worker.mail()).toHaveLength(1)
+  after.dispose()
+  worker.db.close()
+})
+
+it('starts no restarted stall while a parallel root tool still runs', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const before = worker.watch()
+  before.observe(SESSION, 'working')
+  // Two calls in parallel: the second finishes first, the first is still running.
+  await worker.write('tool-a', toolCall('running'))
+  await worker.write('tool-b', toolCall('running'))
+  await worker.write('tool-b', toolCall('completed'))
+  before.dispose()
+
+  const after = worker.watch()
+  after.observe(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(30 * MINUTE)
+  const stalls = worker.mail().filter((m) => m.subject === 'Worker looks stuck after a tool call')
+  expect(stalls).toEqual([])
   after.dispose()
   worker.db.close()
 })

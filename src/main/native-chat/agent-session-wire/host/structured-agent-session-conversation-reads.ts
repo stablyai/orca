@@ -87,38 +87,15 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
-    /** The session agent's most recently written output row (no turn or status row), for a watch
-     *  that starts after it was written; null while a root tool runs or a prompt waits. */
-    newestRootOutput: async (sessionId: string) => {
-      const frame = await readAgentSessionHistoryFrame(
-        await journalOf(sessionId),
-        { sessionId, direction: 'tail', limit: 8 },
-        { scope: 'own-agent' }
-      )
-      const at = (item: (typeof items)[number]) => [item.sequence, item.sequenceIndex ?? 0]
-      const items = frame.result.page.items.filter(
-        (item) => item.body.kind !== 'turn' && item.body.kind !== 'status'
-      )
-      const open = items.some(({ body }) =>
-        body.kind === 'tool-call'
-          ? body.state === 'running'
-          : (body.kind === 'approval' || body.kind === 'question') &&
-            body.resolution.state === 'pending'
-      )
-      if (open) {
-        return null
-      }
-      return items.reduce<(typeof items)[number] | null>((newest, item) => {
-        if (!newest) {
-          return item
-        }
-        const [sequence, index] = at(item)
-        const [newestSequence, newestIndex] = at(newest)
-        return sequence > newestSequence || (sequence === newestSequence && index > newestIndex)
-          ? item
-          : newest
-      }, null)
-    },
+    /** The session agent's newest few root rows, for a watch that starts after they were written. */
+    rootTail: async (sessionId: string) =>
+      (
+        await readAgentSessionHistoryFrame(
+          await journalOf(sessionId),
+          { sessionId, direction: 'tail', limit: 8 },
+          { scope: 'own-agent' }
+        )
+      ).result.page.items,
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
       (await journalOf(sessionId)).reads.automationRun(messageId, inputIds),
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */

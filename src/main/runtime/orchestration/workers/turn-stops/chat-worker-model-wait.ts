@@ -7,6 +7,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { seedTool } from './chat-worker-stall-seed'
 import {
   reportWorkerModelWait,
   WORKER_MODEL_WAIT_MS,
@@ -19,9 +20,8 @@ export type ChatModelWaitJournal = {
    *  (nothing seen before still holds); returns the unsubscribe. */
   observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-  /** The newest root output row (no turn or status row), so a watch begun after it (an app
-   *  restart) starts from its time. */
-  newest: (sessionId: string) => Promise<AgentJournalRenderItem | null>
+  /** The newest few root rows, so a watch begun after them (an app restart) starts from their time. */
+  tail: (sessionId: string) => Promise<readonly AgentJournalRenderItem[]>
 }
 
 const hostJournal: ChatModelWaitJournal = {
@@ -48,8 +48,7 @@ const hostJournal: ChatModelWaitJournal = {
   // The host's item read serves any item, not only approvals.
   item: async (sessionId, itemId) =>
     (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
-  newest: async (sessionId) =>
-    (await getStructuredAgentSessionHost()?.reads.newestRootOutput(sessionId)) ?? null
+  tail: async (sessionId) => (await getStructuredAgentSessionHost()?.reads.rootTail(sessionId)) ?? []
 }
 
 type Watch = {
@@ -152,12 +151,11 @@ export class ChatWorkerModelWait {
   private seed(sessionId: string, watch: Watch): void {
     const { generation } = watch
     void this.journal
-      .newest(sessionId)
-      .then((item) => {
+      .tail(sessionId)
+      .then((rows) => {
+        const item = seedTool(rows)
         if (
-          item?.body.kind === 'tool-call' &&
-          item.body.state !== 'running' &&
-          isRootAgentJournalItem(item) &&
+          item &&
           !watch.changed &&
           this.watches.get(sessionId) === watch &&
           watch.generation === generation
