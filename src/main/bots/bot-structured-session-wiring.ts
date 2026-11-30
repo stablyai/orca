@@ -105,7 +105,9 @@ export function botStructuredSessionWiring(deps: {
    *  outside the chat, which the first-run rules would otherwise have the bot replace. */
   const endFirstRun = (botId: string, sessionId: string): void => {
     if (inFirstRun(botId, sessionId)) {
-      void deps.bots.endFirstRun(botId).catch(() => {})
+      void deps.bots.endFirstRun(botId).catch((error: unknown) => {
+        console.warn("[bots] ending a bot's first run failed", botId, error)
+      })
     }
   }
   const turnContext = createBotTurnContext(

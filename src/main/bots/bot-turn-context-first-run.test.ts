@@ -72,11 +72,20 @@ describe('first run against an outside SOUL.md edit', () => {
     expect(run.endedOutside).toEqual(['bot-1\0chat'])
   })
 
-  it('ends first run on a turn a launch update starts too', async () => {
+  it('ends first run on a turn a launch update starts too, and tells the agent of the file', async () => {
     const run = harness('82 lines of customized sections', { soul: 'Be brief.', delivered: true })
-    const text = (await run.launchUpdate())?.text ?? ''
-    expect(text).not.toContain(RULES)
+    const plan = await run.launchUpdate()
+    expect(plan?.text ?? '').not.toContain(RULES)
+    expect(plan?.text ?? '').toContain('SOUL.md was updated')
     expect(run.endedOutside).toEqual(['bot-1\0chat'])
+  })
+
+  it('says of the file once, on the turn that told the agent', async () => {
+    const run = harness('82 lines of customized sections', { soul: 'Be brief.', delivered: true })
+    const plan = await run.launchUpdate()
+    plan?.given(TAKEN)
+    const later = await run.plan()
+    expect(later?.text ?? '').not.toContain('SOUL.md was updated')
   })
 
   it('keeps the rules while SOUL.md is what the agent last saw', async () => {

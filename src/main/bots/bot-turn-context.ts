@@ -8,7 +8,6 @@ import {
   botMemoryTopicsUpdateText,
   botMemoryUpdateText,
   botMemoryKnown,
-  botSoulUpdateText,
   botTurnFingerprint as fingerprint,
   readBotMemoryTopics
 } from './bot-turn-memory-update'
@@ -22,7 +21,7 @@ import {
   relinkedSkills
 } from './bot-turn-linked-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
-import { firstRunRulesForTurn, NO_BOT_FIRST_RUN } from './bot-first-run-outside'
+import { soulTurnFor, NO_BOT_FIRST_RUN } from './bot-soul-copy'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
 import { type BotTurnGiven as Given, launchedBotTurnGiven } from './bot-turn-given'
@@ -146,12 +145,14 @@ export function createBotTurnContext(
         topicsAtStart: botMemoryTopicsKey(topics),
         ...(entry.topics ? {} : { topics })
       })
-      const rules = firstRunRulesForTurn(firstRun, entry, sessionId, fingerprint(files.soul))
+      const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files.soul)
       const skillsNow = skillsUpdate(entry)
-      const text = [rules, skillsNow?.text, unanswered?.text].filter(Boolean)
-      const taken = withNoteGiven(unanswered, () =>
-        skillsNow ? update(sessionId, { skills: skillsNow.skills }) : undefined
-      )
+      const text = [rules, soulNow?.text, skillsNow?.text, unanswered?.text].filter(Boolean)
+      const recorded = {
+        ...(soulNow ? { soul: soulNow.fingerprint } : {}),
+        ...(skillsNow ? { skills: skillsNow.skills } : {})
+      }
+      const taken = withNoteGiven(unanswered, () => update(sessionId, recorded))
       const plan = text.length === 0 ? null : { text: text.join('\n\n'), given: taken }
       return withOrcaRules(sessionId, entry, held, plan)
     },
@@ -169,7 +170,7 @@ export function createBotTurnContext(
         recentChats(stored.botId, sessionId).catch(() => null),
         unansweredQuestionNote(sessionId, stored.botId, clientMessageId).catch(() => null)
       ])
-      const soul = fingerprint(files.soul)
+      const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files.soul)
       const memory = fingerprint(files.memory)
       update(sessionId, {
         memoryAtStart: memory,
@@ -178,21 +179,19 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const skillsNow = skillsUpdate(entry)
-      const rules = firstRunRulesForTurn(firstRun, entry, sessionId, soul)
       const memoryNow =
         memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
       const others = recent && recent.key !== entry.recentChats ? recent.text : null
-      const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul) : null
       // The row names only a file that differs from what the chat last had, not a resume's resend.
       const hadSoul = entry.soul ?? entry.lastHad.soul
       const hadMemory = entry.memory ?? entry.lastHad.memory
       const changed: BotContextChange[] = [
-        ...(soul !== hadSoul ? ['soul' as const] : []),
+        ...(soulNow && soulNow.fingerprint !== hadSoul ? ['soul' as const] : []),
         ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
       ]
       const workNotes = [work, unanswered?.text].filter(Boolean)
-      const updates = [soulNow, memoryNow, topicsNow, skillsNow?.text, others].filter(Boolean)
+      const updates = [soulNow?.text, memoryNow, topicsNow, skillsNow?.text, others].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0) {
         return withOrcaRules(sessionId, entry, held, null)
       }
@@ -203,7 +202,7 @@ export function createBotTurnContext(
           : {}),
         given: withNoteGiven(unanswered, () =>
           update(sessionId, {
-            soul,
+            ...(soulNow ? { soul: soulNow.fingerprint } : {}),
             memory,
             memoryText: botMemoryKnown(entry.memoryText, files.memory),
             memoryRecord: receiptVersion,
