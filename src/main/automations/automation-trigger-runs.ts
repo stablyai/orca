@@ -70,8 +70,53 @@ export async function runScheduledOccurrence(
     return
   }
 
+  // At most one scheduled run waits behind one still starting; later slots fold into one skip.
+  if (scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
+    await recordQueuedSkip(ctx.runs, automation, scheduledFor)
+    await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
+
   const run = await ctx.runs.createRun(automation, scheduledFor)
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
+}
+
+export const EARLIER_RUN_QUEUED =
+  'An earlier scheduled run was still waiting to start, so Orca skipped this one.'
+
+/** Another occurrence's row already waits behind a run that is still starting. */
+function scheduledRunQueued(
+  store: Pick<Store, 'listAutomationRuns'>,
+  automationId: string,
+  scheduledFor: number
+): boolean {
+  const runs = store.listAutomationRuns(automationId)
+  return (
+    runs.some((run) => run.status === 'dispatching') &&
+    runs.some(
+      (run) =>
+        run.status === 'pending' && run.trigger === 'scheduled' && run.scheduledFor !== scheduledFor
+    )
+  )
+}
+
+async function recordQueuedSkip(
+  runs: AutomationRunWriter,
+  automation: Automation,
+  scheduledFor: number
+): Promise<void> {
+  if (await runs.repeatSkip(automation.id, EARLIER_RUN_QUEUED, scheduledFor)) {
+    return
+  }
+  const skipped = await runs.createRun(automation, scheduledFor)
+  if (skipped.status === 'pending') {
+    await runs.updateRun({
+      runId: skipped.id,
+      status: 'skipped_unavailable',
+      workspaceId: automation.workspaceId,
+      error: EARLIER_RUN_QUEUED
+    })
+  }
 }
 
 /**

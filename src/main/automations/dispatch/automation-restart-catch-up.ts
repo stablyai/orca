@@ -1,13 +1,14 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
-import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
+import { EARLIER_RUN_QUEUED, type AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { describeStrandedAutomationRun } from '../observation/run-completion-watcher'
 import { missedBeyondGrace } from './dispatch-refusal'
 
 /**
- * Per automation, its newest run when that run is a scheduled one Orca stopped before claiming. Its
- * occurrence already moved the schedule on, so only this row can still give it its one Grace run.
+ * Per automation, its newest scheduled run when Orca stopped before claiming it. Its occurrence
+ * already moved the schedule on, so only this row can still give it its one Grace run. A later
+ * manual or event run (Run now while it was stuck) does not hide it.
  */
 export function pickRestartCatchUpRuns(
   automations: readonly Automation[],
@@ -15,6 +16,10 @@ export function pickRestartCatchUpRuns(
 ): Map<string, AutomationRun> {
   const newest = new Map<string, AutomationRun>()
   for (const run of runs) {
+    // Slots skipped because this row was already queued do not supersede it.
+    if (run.trigger !== 'scheduled' || run.error === EARLIER_RUN_QUEUED) {
+      continue
+    }
     const current = newest.get(run.automationId)
     if (!current || run.scheduledFor > current.scheduledFor) {
       newest.set(run.automationId, run)
@@ -24,13 +29,7 @@ export function pickRestartCatchUpRuns(
   for (const automation of automations) {
     const run = newest.get(automation.id)
     // A dispatching row may already have reached its agent, so only an unclaimed row reruns.
-    if (
-      run &&
-      run.status === 'pending' &&
-      run.trigger === 'scheduled' &&
-      automation.enabled &&
-      !automation.once
-    ) {
+    if (run && run.status === 'pending' && automation.enabled && !automation.once) {
       picked.set(automation.id, run)
     }
   }
@@ -108,29 +107,18 @@ export async function settleRestartCatchUp(
     ctx: AutomationTriggerRunContext
     now: number
     captureTarget: (listed: Automation) => Automation
-    /** Without a run id: the restart stranded the automation's unclaimed rows. */
-    alert: (automation: Automation, runId?: string) => void
+    alert: (automation: Automation) => void
   }
 ): Promise<void> {
   const { ctx } = pass
   const find = (id: string) => ctx.store.listAutomations().find((entry) => entry.id === id)
-  for (const automationId of catchUp?.stranded ?? []) {
-    const automation = find(automationId)
-    if (automation) {
-      pass.alert(automation)
-    }
-  }
+  // One notice per automation, however many of its rows the restart failed.
+  const alerted = new Set(catchUp?.stranded)
   for (const [automationId, heldRun] of catchUp?.held ?? []) {
     const listed = find(automationId)
     const run = ctx.store.listAutomationRuns(automationId).find((entry) => entry.id === heldRun.id)
-    const decision = restartCatchUpDecision({
-      automation: listed,
-      run,
-      now: pass.now,
-      wakeGateDelayMs: ctx.wakeGateDelayMs,
-      latestOccurrence: listed ? ctx.store.getLatestAutomationOccurrence(listed, pass.now) : null
-    })
     try {
+      const decision = heldRunDecision(listed, run, pass)
       if (decision === 'launch' && listed && run) {
         const automation = pass.captureTarget(listed)
         ctx.launch(automation, run, ctx.resolveTarget(automation))
@@ -140,12 +128,38 @@ export async function settleRestartCatchUp(
           status: 'dispatch_failed',
           error: describeStrandedAutomationRun(run)
         })
-        if (listed) {
-          pass.alert(listed, run.id)
-        }
+        alerted.add(automationId)
       }
     } catch (error) {
       console.error('[automations] could not settle a run held across restart', error)
     }
+  }
+  for (const automationId of alerted) {
+    const automation = find(automationId)
+    if (automation) {
+      pass.alert(automation)
+    }
+  }
+}
+
+/** A schedule this build cannot evaluate strands its own row and never stops the others' recovery. */
+function heldRunDecision(
+  automation: Automation | undefined,
+  run: AutomationRun | undefined,
+  pass: { ctx: AutomationTriggerRunContext; now: number }
+): ReturnType<typeof restartCatchUpDecision> {
+  try {
+    return restartCatchUpDecision({
+      automation,
+      run,
+      now: pass.now,
+      wakeGateDelayMs: pass.ctx.wakeGateDelayMs,
+      latestOccurrence: automation
+        ? pass.ctx.store.getLatestAutomationOccurrence(automation, pass.now)
+        : null
+    })
+  } catch (error) {
+    console.error('[automations] could not evaluate a schedule held across restart', error)
+    return run?.status === 'pending' ? 'strand' : 'settled'
   }
 }

@@ -49,6 +49,9 @@ export type AutomationMainLauncher<Target> = ((request: {
   automation: Automation
   run: AutomationRun
   target: Target
+  /** False once the run stopped waiting on this launch (a step timed out): a late launch must not
+   *  send its prompt or deliver results. Read synchronously. */
+  stillWanted?: () => boolean
 }) => Promise<AutomationLaunch>) & {
   /** Preload lazy launch modules before the final synchronous admission check. */
   prepare?: () => Promise<void>

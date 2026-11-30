@@ -62,10 +62,8 @@ export class AutomationService {
   private readonly allowRemoteHostScheduling: boolean
   private readonly terminalLauncher: Launch.AutomationTerminalLauncher | null
   private readonly botDispatcher: Launch.AutomationBotLauncher | null
-  private readonly onRunRefused:
-    | ((automation: Automation, error: string, runId: string) => void)
-    | null
-  private readonly onRunNotLaunched: ((automation: Automation, runId?: string) => void) | null
+  private readonly onRunRefused: ((automation: Automation, error: string) => void) | null
+  private readonly onRunNotLaunched: ((automation: Automation) => void) | null
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
   private restartCatchUp: RestartCatchUp | null = null
   private readonly chatDispatcher: Launch.AutomationLauncher | null
@@ -250,8 +248,7 @@ export class AutomationService {
         isActive: () => !this.stopped && generation === this.dispatchGeneration,
         captureTarget: (listed: Automation) =>
           captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling),
-        alert: (automation: Automation, runId?: string) =>
-          this.onRunNotLaunched?.(automation, runId)
+        alert: (automation: Automation) => this.onRunNotLaunched?.(automation)
       }
       const catchUp = this.restartCatchUp
       this.restartCatchUp = null
@@ -319,7 +316,7 @@ export class AutomationService {
             this.allowRemoteHostScheduling || this.availableLauncher() ? this.chatDispatcher : null,
           resolveTarget: (current) => this.resolveTarget(current),
           ...(this.onRunRefused ? { onRunRefused: this.onRunRefused } : {}),
-          onLaunchTimedOut: () => this.onRunNotLaunched?.(automation, run.id),
+          onLaunchTimedOut: () => this.onRunNotLaunched?.(automation),
           runPrecheck: () => this.runPrecheck(automation.id, run.id),
           markDispatchResult: (result) => this.markDispatchResult(result),
           watchRun: (dispatched) => this.completionWatcher?.watch(dispatched)

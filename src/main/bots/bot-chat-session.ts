@@ -68,6 +68,8 @@ export type BotRunFields = {
   images?: readonly { path: string }[]
   /** The prompt's message id; an automation run's is derived from the run so a restart finds its turn. */
   messageId?: string
+  /** Asked synchronously right before the prompt is sent; false withdraws it. */
+  beforeDelivery?: () => boolean
 }
 
 /** A message to a bot's session, as native chat sends it. */
@@ -94,6 +96,8 @@ export type BotChatSender =
   | { kind: 'took-over'; tookOver: TookOverNotice }
 
 type Delivered = { sessionId: string; outcome: StructuredSessionTurnOutcome; fingerprint: string }
+
+const BOT_RUN_WITHDRAWN = 'This run had already failed to start, so its prompt was not sent.'
 
 // One Chat change per bot at a time, so two first messages cannot each create a Chat.
 const queues = new Map<string, Promise<void>>()
@@ -173,6 +177,9 @@ export function botChatSessions(deps: BotChatDependencies) {
             ? { from }
             : {}
     const body = { ...botMessageBody(text, run), ...sender }
+    if (run?.beforeDelivery?.() === false) {
+      throw new Error(BOT_RUN_WITHDRAWN)
+    }
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
       host: turnHost,
