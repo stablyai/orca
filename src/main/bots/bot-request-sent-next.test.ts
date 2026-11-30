@@ -160,10 +160,11 @@ it('keeps every recovery clause in failure copy that also gives resend advice', 
     signInThenRunCommand: 'Sign in.',
     signInThenSend: 'Sign in.'
   } satisfies Partial<Record<AgentSessionFailureCopyId, string>>
-  for (const [id, recovery] of Object.entries(recoveries)) {
+  const isRecovery = (id: string): id is keyof typeof recoveries => Object.hasOwn(recoveries, id)
+  for (const id of Object.keys(recoveries).filter(isRecovery)) {
     expect(
       quotedReason(
-        sayAgentSessionFailureEnglish(id as keyof typeof recoveries, {
+        sayAgentSessionFailureEnglish(id, {
           agent: 'Claude',
           command: 'resume',
           detail: 'x',
@@ -171,7 +172,7 @@ it('keeps every recovery clause in failure copy that also gives resend advice', 
         })
       ),
       id
-    ).toBe(recovery)
+    ).toBe(recoveries[id])
   }
 })
 
