@@ -3,6 +3,7 @@ import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-di
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
   evictAgentModelCatalogEntries,
+  hydrateAgentModelCatalogEntries,
   createAgentModelCatalogEntryFactory,
   createAgentModelCatalogSuccessWriter,
   retireAgentModelCatalogObservations,
@@ -100,13 +101,10 @@ export class AgentModelCatalogStore {
   /** In-process listings take precedence over hydrated entries. */
   async attachPersistence(persistence: AgentModelCatalogPersistence): Promise<void> {
     this.persistence = persistence
-    for (const entry of await persistence.load()) {
-      if (!this.entries.has(entry.fingerprint)) {
-        this.entries.set(entry.fingerprint, entry)
-        this.dueEntries.add(entry.fingerprint)
-      }
+    hydrateAgentModelCatalogEntries(this.entries, this.dueEntries, await persistence.load())
+    if (this.evictOverCap() && this.persistence === persistence) {
+      persistence.save(() => [...this.entries.values()])
     }
-    this.evictOverCap()
   }
 
   flushPersistence(): Promise<void> {
@@ -245,7 +243,7 @@ export class AgentModelCatalogStore {
     }
     this.entries.set(fingerprint, entry)
     if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
-      this.persistence?.save(() => [...this.entries.values()])
+      this.persistence?.save(() => [...this.entries.values()], [entry])
     }
     this.listingWaiters.notify(fingerprint)
   }
@@ -342,8 +340,8 @@ export class AgentModelCatalogStore {
     )
   }
 
-  private evictOverCap(): void {
-    evictAgentModelCatalogEntries(
+  private evictOverCap(): boolean {
+    return evictAgentModelCatalogEntries(
       this.entries,
       this.dueEntries,
       this.partialAttempts,

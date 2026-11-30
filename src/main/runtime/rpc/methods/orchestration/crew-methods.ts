@@ -4,6 +4,11 @@ import {
   WorkerApprovalsUnsubscribeParams
 } from '../../../../../shared/orchestration/orchestration-crew'
 import { subscribeCrew } from '../../../orchestration/crew/crew-stream'
+import {
+  getOrchestrationCrewSnapshot,
+  subscribeOrchestrationWorkerApprovals,
+  watchOrchestrationCrew
+} from '../../../orchestration/crew/runtime-crew-read-model'
 import type { RpcContext } from '../../core'
 import {
   defineOrchestrationMethod,
@@ -94,8 +99,8 @@ export const ORCHESTRATION_CREW_METHODS = [
         () => emit({ type: 'end' }),
         () =>
           subscribeCrew(
-            () => context.runtime.getOrchestrationCrewSnapshot(party),
-            context.runtime.watchOrchestrationCrew(party),
+            () => getOrchestrationCrewSnapshot(context.runtime, party),
+            watchOrchestrationCrew(context.runtime, party),
             emit,
             view,
             deltas
@@ -112,7 +117,7 @@ export const ORCHESTRATION_CREW_METHODS = [
         'worker-approvals',
         context,
         () => emit({ type: 'end' }),
-        () => context.runtime.subscribeOrchestrationWorkerApprovals(party, emit)
+        () => subscribeOrchestrationWorkerApprovals(context.runtime, party, emit)
       )
   }),
   defineOrchestrationMethod({

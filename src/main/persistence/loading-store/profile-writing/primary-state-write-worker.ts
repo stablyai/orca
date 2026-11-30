@@ -100,7 +100,7 @@ function beginWrite(
     const { replacements, patches, sessionCandidates } = selective
     const written =
       selective.automationRuns !== undefined
-        ? authority.writeSerializedAutomationRuns(replacements, selective.automationRuns)
+        ? authority.writeSerializedAutomationRuns(replacements, selective.automationRuns, patches)
         : replacements.length === 0 && patches.length === 0 && sessionCandidates.length > 0
           ? // The dirty session domains match what the writer holds; still fence the revision.
             authority.assertCurrentRevision()

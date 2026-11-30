@@ -30,6 +30,8 @@ import type { HostSidebarFeed } from '../sidebar-feed/use-host-sidebar-feed'
 import type { HostScreenState } from '../use-host-screen-state'
 import { isProjectListRow, type HostBotListing } from '../../bots/host-bot-sections'
 import { useHostBotSections } from '../../bots/use-host-bot-sections'
+import { useHostBotsShownAll } from '../../bots/host-bots-shown-all-store'
+import { drawnHostBotSections } from '../../bots/host-bots-cap'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -52,6 +54,8 @@ export type HostListSectionsInputs = {
   state: HostScreenState
   /** Each host's bots, which lead the list in place of their folder rows. */
   bots: readonly HostBotListing[]
+  /** A phone's list caps its Bots section so workspaces start on screen one; a sidebar lists every bot. */
+  capBots: boolean
 }
 
 // What the list builders read beyond the screen's inputs: the rows the Bots sections take, and this phone's highlight.
@@ -278,6 +282,7 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     lastVisited,
     lineageStores
   })
+  const shownAll = useHostBotsShownAll(inputs.hostId)
   const { search } = state
   const showPausedBots = useCallback(() => setShowPausedFor(search), [search])
   // Left out before the list is planned, as the desktop's are, so counts and empty sections follow its rules.
@@ -304,11 +309,13 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     if (botSections.sections.length === 0) {
       return { ...base, ...paused }
     }
+    // Only what the list draws is capped; the full section keeps its counts and statuses.
+    const drawnBots = drawnHostBotSections(botSections, inputs.capBots, shownAll)
     return {
       ...base,
       ...paused,
-      sections: [...botSections.sections, ...base.sections],
+      sections: [...drawnBots, ...base.sections],
       rawSections: [...botSections.sections, ...base.rawSections]
     }
-  }, [base, botSections, showPausedBots])
+  }, [base, botSections, showPausedBots, inputs.capBots, shownAll])
 }

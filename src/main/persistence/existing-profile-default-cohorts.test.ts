@@ -61,6 +61,23 @@ describe('existing-profile default cohorts', () => {
     expect(afterOptOut.getSettings().experimentalAppRail).toBe(false)
   })
 
+  it('defaults Activity Center off and keeps it coupled to App rail on settings updates', () => {
+    const store = createStore()
+    expect(store.getSettings().experimentalActivityCenter).toBe(false)
+
+    store.updateSettings({ experimentalAppRail: false })
+    store.updateSettings({ experimentalActivityCenter: true })
+    expect(store.getSettings().experimentalActivityCenter).toBe(false)
+
+    store.updateSettings({ experimentalAppRail: true, experimentalActivityCenter: true })
+    expect(store.getSettings().experimentalAppRail).toBe(true)
+    expect(store.getSettings().experimentalActivityCenter).toBe(true)
+
+    store.updateSettings({ experimentalAppRail: false })
+    expect(store.getSettings().experimentalAppRail).toBe(false)
+    expect(store.getSettings().experimentalActivityCenter).toBe(false)
+  })
+
   it('stays off for an existing profile without a choice, keeps explicit opt-in, and enables telemetry-only secondary profiles', async () => {
     writeDataFile(legacyProfile({ theme: 'dark' }))
     const existing = createStore()

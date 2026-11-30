@@ -22,7 +22,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
-import { trayStripStylesSheet } from './mobile-native-chat-tray-strip-styles'
+import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -135,6 +135,7 @@ function MobileNativeChatWorkerDockImpl({
   approvals: readonly MobileWorkerApproval[]
 }): React.JSX.Element | null {
   const strip = useThemedStyles(trayStripStylesSheet)
+  const stripList = useTrayStripListStyle()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -197,14 +198,20 @@ function MobileNativeChatWorkerDockImpl({
               row.question === undefined
                 ? dispatchOpener(openSender, row.dispatchId, row.name)
                 : null
-            const reason = row.state === 'failed' || row.state === 'unexpected' ? row.reason : null
+            const preciseState = stateLabel(t, row.state)
+            const question = row.question?.trim() || null
+            const reason =
+              row.state === 'failed' || row.state === 'unexpected'
+                ? row.reason?.trim() || null
+                : null
             return (
               <MobileBotWorkerRow
                 key={row.id}
                 bot={NO_BOT}
                 worker={treeWorker(row)}
                 nested={false}
-                subtitle={row.question ?? reason ?? stateLabel(t, row.state)}
+                subtitle={question ?? reason ?? preciseState}
+                stateLabel={preciseState}
                 onOpen={() => {
                   afterClose.current = openWorker
                   close()
@@ -226,7 +233,7 @@ function MobileNativeChatWorkerDockImpl({
   return (
     <>
       {line === null ? null : (
-        <View style={strip.list} testID="worker-dock-strip">
+        <View style={stripList} testID="worker-dock-strip">
           <View style={strip.box}>
             <Pressable
               accessibilityRole="button"

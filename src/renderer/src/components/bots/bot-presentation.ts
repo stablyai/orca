@@ -6,6 +6,7 @@ import {
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { BOT_AVATAR_TOO_BUSY } from '../../../../shared/bots/bot-avatar-square'
 import { refusedForOlderHostPurposeLimit } from '../../../../shared/bots/bot-proposal'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import {
@@ -19,6 +20,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import { GoogleAccountsNeedHostUpdate } from './google/set-bot-google'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { BOT_MEMORY_NO_FACT } from '../../../../shared/bot-memory-quick-add'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
 export function botAgentLabel(agent: TerminalAgent): string {
@@ -123,6 +125,9 @@ export function botErrorMessage(error: unknown): string {
       "Couldn't read the saved picture. Choose it again."
     )
   }
+  if (error instanceof Error && error.message === BOT_MEMORY_NO_FACT) {
+    return translate('settings.bots.memoryNoFact', 'Add some words first.')
+  }
   if (error instanceof Error && error.message === 'bot_folder_not_owned') {
     return translate('bots.errors.folderNotOwned', "Couldn't verify this bot's folder.")
   }
@@ -130,6 +135,12 @@ export function botErrorMessage(error: unknown): string {
     return translate(
       'bots.errors.avatarInvalid',
       'That picture could not be used. Pick a PNG or JPG image.'
+    )
+  }
+  if (error instanceof Error && error.message === BOT_AVATAR_TOO_BUSY) {
+    return translate(
+      'bots.errors.avatarTooBusy',
+      'That image has too much detail to send. Try a simpler one.'
     )
   }
   if (error instanceof Error && error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL) {

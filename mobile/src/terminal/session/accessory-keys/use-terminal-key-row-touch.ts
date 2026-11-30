@@ -126,6 +126,10 @@ export function useTerminalKeyRowTouch({
     arm: (id: string): void => {
       armedRef.current.set(id, pressRevisionRef.current)
     },
+    /** Forgets a key's press-in, for a press that ended without its release. */
+    disarm: (id: string): void => {
+      armedRef.current.delete(id)
+    },
     /** Whether a key armed by a touch still counts, for a hold that starts before release. */
     stillArmed: (id: string): boolean => armedRef.current.get(id) === pressRevisionRef.current,
     /** Runs a key's action on release unless the row moved since it was armed, then lets the row change. */

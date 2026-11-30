@@ -66,4 +66,66 @@ describe('adoptSessionToolCaller', () => {
       await rm(home, { recursive: true, force: true })
     }
   })
+
+  it('applies CLI routing env from the matching session file before trading the token', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-tool-caller-'))
+    try {
+      await mkdir(join(home, 'orca-sessions'))
+      await writeFile(
+        join(home, 'orca-sessions', 'local-b.json'),
+        JSON.stringify({
+          ORCA_AGENT_SESSION_TOOL_TOKEN: 'token-b',
+          ORCA_USER_DATA_PATH: '/orca-b',
+          ORCA_STRUCTURED_SESSION: '1',
+          ORCA_ENVIRONMENT: '',
+          ORCA_PAIRING_CODE: null,
+          ORCA_RUNTIME_SOURCE_ID: 'src-b',
+          ORCA_RUNTIME_SOURCE_INCARNATION: 'inc-b',
+          ORCA_RUNTIME_SOURCE_PROFILE_PATH: '/orca-b',
+          UNRELATED_KEY: 'ignored'
+        })
+      )
+      const env: NodeJS.ProcessEnv = {
+        ...inherited(),
+        HERMES_HOME: home,
+        HERMES_SESSION_ID: 'local-b',
+        ORCA_USER_DATA_PATH: '/stale-gateway',
+        ORCA_ENVIRONMENT: 'stale-remote',
+        ORCA_PAIRING_CODE: 'stale-pair',
+        ORCA_RUNTIME_SOURCE_ID: 'stale-src'
+      }
+      let seenDuringTrade: Record<string, string | undefined> | undefined
+      await adoptSessionToolCaller(env, async (token) => {
+        seenDuringTrade = {
+          ORCA_USER_DATA_PATH: env.ORCA_USER_DATA_PATH,
+          ORCA_ENVIRONMENT: env.ORCA_ENVIRONMENT,
+          ORCA_PAIRING_CODE: env.ORCA_PAIRING_CODE,
+          ORCA_RUNTIME_SOURCE_ID: env.ORCA_RUNTIME_SOURCE_ID,
+          ORCA_AGENT_SESSION_ID: env.ORCA_AGENT_SESSION_ID
+        }
+        return token === 'token-b' ? { env: { ORCA_AGENT_SESSION_ID: 'chat-b' } } : { env: null }
+      })
+      expect(seenDuringTrade).toEqual({
+        ORCA_USER_DATA_PATH: '/orca-b',
+        ORCA_ENVIRONMENT: '',
+        ORCA_PAIRING_CODE: undefined,
+        ORCA_RUNTIME_SOURCE_ID: 'src-b',
+        ORCA_AGENT_SESSION_ID: undefined
+      })
+      expect(env).toMatchObject({
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'token-b',
+        ORCA_AGENT_SESSION_ID: 'chat-b',
+        ORCA_USER_DATA_PATH: '/orca-b',
+        ORCA_STRUCTURED_SESSION: '1',
+        ORCA_ENVIRONMENT: '',
+        ORCA_RUNTIME_SOURCE_ID: 'src-b',
+        ORCA_RUNTIME_SOURCE_INCARNATION: 'inc-b',
+        ORCA_RUNTIME_SOURCE_PROFILE_PATH: '/orca-b'
+      })
+      expect(env.ORCA_PAIRING_CODE).toBeUndefined()
+      expect(env.UNRELATED_KEY).toBeUndefined()
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
 })

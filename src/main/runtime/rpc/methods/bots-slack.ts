@@ -41,6 +41,7 @@ export function withHostCloudClient<T>(
   context: RpcContext,
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
+  context.runtime.bots.assertEnabled()
   return withBotsCloudClient(context.runtime.getConnectorCloud(), run)
 }
 

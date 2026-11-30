@@ -5,7 +5,12 @@ import type {
   Worktree,
   WorktreeRowView
 } from '../worktree/workspace-list/workspace-list-types'
-import { MobileBotsListEnd, MobileBotsSectionHeader } from './MobileBotsSectionHeader'
+import {
+  MobileBotsListEnd,
+  MobileBotsSectionHeader,
+  MobileBotsShowMore
+} from './MobileBotsSectionHeader'
+import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
@@ -15,14 +20,19 @@ import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
   return Boolean(
     view &&
-    (view.botFacts || view.botGroupFacts || view.botWorkspace || view.botChat || view.botChatPaging)
+    (view.botFacts ||
+      view.botGroupFacts ||
+      view.botWorkspace ||
+      view.botChat ||
+      view.botChatPaging ||
+      view.botsShowMore)
   )
 }
 
 /** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
 export function useMobileBotsListParts(controller: HostScreenController) {
   const groupEditor = useMobileBotGroupEditor(controller)
-  const { newBot } = controller
+  const { newBot, hostId } = controller
   /** The Bots header for its section; null for every other section. */
   const header = (
     section: Section,
@@ -43,7 +53,13 @@ export function useMobileBotsListParts(controller: HostScreenController) {
         section={section}
         collapsed={collapsedKeys.has(collapseKey)}
         pending={pendingKeys.has(collapseKey)}
-        onToggle={() => toggle(collapseKey)}
+        onToggle={() => {
+          toggle(collapseKey)
+          // Folding is the way back to the first bots: it opens again capped.
+          if (hostId) {
+            setHostBotsShownAll(hostId, false)
+          }
+        }}
         onNew={newBotHostId ? onNew : null}
       />
     )
@@ -69,6 +85,14 @@ export function useMobileBotsListParts(controller: HostScreenController) {
           dimmed={view.dimmed === true}
           isReadOnly={isReadOnly}
           onOpen={controller.actions.openWorktreeSession}
+        />
+      )
+    }
+    if (view.botsShowMore) {
+      return (
+        <MobileBotsShowMore
+          hidden={view.botsShowMore.hidden}
+          onPress={() => hostId && setHostBotsShownAll(hostId, true)}
         />
       )
     }
