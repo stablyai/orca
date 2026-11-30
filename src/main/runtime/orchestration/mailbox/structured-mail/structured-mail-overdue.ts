@@ -6,24 +6,27 @@ import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orches
  *  for good), so the lane treats it as in doubt. Timed from when this runtime first saw it so, never
  *  from before a restart. */
 export class StructuredMailOverdue {
-  private readonly since = new Map<string, number>()
+  /** Per mailbox: each send's key and when this runtime first saw it overdue-able. */
+  private readonly since = new Map<string, Map<string, number>>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(private readonly recheck: (mailboxHandle: string) => void) {}
 
   /** Whether this waiting send is overdue now; a send not yet overdue is checked again when it would be. */
   overdue(row: StructuredMailSendRow, idle: boolean, now = Date.now()): boolean {
+    const sends = this.since.get(row.mailbox_handle) ?? new Map<string, number>()
     const key = sendKey(row)
     if (!idle) {
       // A working or held chat hands it over at its own pace.
-      this.since.delete(key)
+      sends.delete(key)
       return false
     }
-    const since = this.since.get(key) ?? now
-    this.since.set(key, since)
+    const since = sends.get(key) ?? now
+    sends.set(key, since)
+    this.since.set(row.mailbox_handle, sends)
     const left = since + ORCHESTRATION_READINESS_TIMEOUT_MS - now
     if (left <= 0) {
-      this.since.delete(key)
+      sends.delete(key)
       return true
     }
     this.schedule(row.mailbox_handle, left)
@@ -32,16 +35,25 @@ export class StructuredMailOverdue {
 
   /** After a settle: forget the mailbox's sends that are no longer waiting. */
   keepOnly(mailboxHandle: string, waiting: readonly StructuredMailSendRow[]): void {
-    const kept = new Set(waiting.map(sendKey))
-    for (const key of this.since.keys()) {
-      if (key.startsWith(`${mailboxHandle}\0`) && !kept.has(key)) {
-        this.since.delete(key)
+    const sends = this.since.get(mailboxHandle)
+    if (sends) {
+      const kept = new Set(waiting.map(sendKey))
+      for (const key of sends.keys()) {
+        if (!kept.has(key)) {
+          sends.delete(key)
+        }
       }
     }
-    if (![...this.since.keys()].some((key) => key.startsWith(`${mailboxHandle}\0`))) {
-      clearTimeout(this.timers.get(mailboxHandle))
-      this.timers.delete(mailboxHandle)
+    if (!sends?.size) {
+      this.forget(mailboxHandle)
     }
+  }
+
+  /** Nothing of the mailbox is left in any chat. */
+  forget(mailboxHandle: string): void {
+    this.since.delete(mailboxHandle)
+    clearTimeout(this.timers.get(mailboxHandle))
+    this.timers.delete(mailboxHandle)
   }
 
   private schedule(mailboxHandle: string, ms: number): void {
@@ -58,5 +70,5 @@ export class StructuredMailOverdue {
 }
 
 function sendKey(row: StructuredMailSendRow): string {
-  return `${row.mailbox_handle}\0${row.message_id}\0${row.operation_id}`
+  return `${row.message_id}\0${row.operation_id}`
 }

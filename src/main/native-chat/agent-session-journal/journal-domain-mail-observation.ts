@@ -63,7 +63,7 @@ export function readJournalDomainMailObservation(
         return { kind: 'accepted' }
       }
       if (submission.dispatchState === 'pending') {
-        return { kind: 'waiting' }
+        return { kind: 'waiting', handingOver: true }
       }
       if (submission.dispatchState === 'unknown') {
         return { kind: 'unknown' }

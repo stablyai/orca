@@ -77,7 +77,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       this.burst.end(mailboxHandle)
       // A still-running pass forgets itself after observing cleanup.
       if (!this.passes.has(mailboxHandle)) {
-        this.settledState.forget(mailboxHandle)
+        this.forgetSettled(mailboxHandle)
         this.parking.unpark(mailboxHandle)
       }
       return false
@@ -172,8 +172,14 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       mailboxHandle,
       reservedTypes,
       (types) => this.pass(mailboxHandle, types),
-      () => this.settledState.forget(mailboxHandle)
+      () => this.forgetSettled(mailboxHandle)
     )
+  }
+
+  /** No send of the mailbox is left in any chat: nothing about them is kept. */
+  private forgetSettled(mailboxHandle: string): void {
+    this.settledState.forget(mailboxHandle)
+    this.overdue.forget(mailboxHandle)
   }
 
   private async pass(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): Promise<void> {
@@ -189,6 +195,17 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       // Earlier sends only when something they wait on moved: a fresh arrival or the next page
       // finds them reserved (stamped delivered), so selection skips them anyway.
       const owner = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId ?? null
+      // Read once per chat per settle, however many of its sends wait.
+      const idle = new Map<string, Promise<boolean>>()
+      const idleOnce = (sessionId: string) => {
+        const read =
+          idle.get(sessionId) ??
+          (async () =>
+            !this.deps.host.mailHeld?.(sessionId) &&
+            (await this.deps.host.idle?.(sessionId).catch(() => false)) === true)()
+        idle.set(sessionId, read)
+        return read
+      }
       const { outstanding, resend, released } =
         this.settledState.needsSettling(mailboxHandle, owner) || this.authority.ended(mailboxHandle)
           ? await this.settledState.settle(mailboxHandle, owner, () =>
@@ -199,12 +216,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 cliCommand: this.deps.getCliCommand(),
                 repoint: (row) => this.authority.repointOnce(row),
                 overdue: {
-                  check: async (row) =>
-                    this.overdue.overdue(
-                      row,
-                      !this.deps.host.mailHeld?.(row.session_id) &&
-                        (await this.deps.host.idle?.(row.session_id).catch(() => false)) === true
-                    ),
+                  check: async (row) => this.overdue.overdue(row, await idleOnce(row.session_id)),
                   waiting: (rows) => this.overdue.keepOnly(mailboxHandle, rows)
                 },
                 owed: (sessionId, messageIds) =>
@@ -228,7 +240,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         if (!mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
           // Nothing of it is left in any chat: no edge is owed to it.
           this.parking.unpark(mailboxHandle)
-          this.settledState.forget(mailboxHandle)
+          this.forgetSettled(mailboxHandle)
         }
         if (released) {
           // Mail a chat gave back goes to whoever owns the mailbox now, a terminal included.
@@ -270,7 +282,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
         } else {
           this.parking.unpark(mailboxHandle)
-          this.settledState.forget(mailboxHandle)
+          this.forgetSettled(mailboxHandle)
         }
         return
       }

@@ -56,7 +56,12 @@ export async function settleStructuredMailSends(input: {
     if (!first || !observation) {
       continue
     }
-    if (observation.state.kind === 'waiting' && (await input.overdue?.check(first))) {
+    // Only a handoff the chat already made can be stuck: a card it still queues waits its turn.
+    if (
+      observation.state.kind === 'waiting' &&
+      observation.state.handingOver === true &&
+      (await input.overdue?.check(first))
+    ) {
       observation = { ...observation, state: { kind: 'unknown' } }
     }
     // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
@@ -88,11 +93,10 @@ export async function settleStructuredMailSends(input: {
     }
   }
   input.overdue?.waiting(
-    [...cards.values()].flatMap((rows) =>
-      observed.get(`${rows[0]?.session_id}\0${rows[0]?.operation_id}`)?.state.kind === 'waiting'
-        ? rows
-        : []
-    )
+    [...cards.values()].flatMap((rows) => {
+      const state = observed.get(`${rows[0]?.session_id}\0${rows[0]?.operation_id}`)?.state
+      return state?.kind === 'waiting' && state.handingOver === true ? rows : []
+    })
   )
   wake.forEach((sessionId) => host.wakeQueue(sessionId))
   return { outstanding, resend, released }

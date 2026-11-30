@@ -6,6 +6,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import type { MessageType } from '../../db/orchestration-records'
+import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type {
@@ -28,7 +29,8 @@ const MAILBOX = `orca_session_id:${SESSION}`
 type Card = {
   operationId: string
   body: AgentJournalMessageItem
-  state: 'accepted' | 'waiting' | 'withdrawn' | 'unknown'
+  /** 'handing-over': handed to the agent, with no answer yet. */
+  state: 'accepted' | 'waiting' | 'handing-over' | 'withdrawn' | 'unknown'
 }
 
 /** The chat's journal: cards it admitted, by operation id. Survives a restart of the lane. */
@@ -50,9 +52,12 @@ class Chat {
   sessions = new Map<string, string>()
 
   host(): StructuredMailboxPointerHost {
-    const observe = (operationId: string) => {
+    const observe = (operationId: string): StructuredSendAnswer => {
       const state = this.cards.get(operationId)?.state
-      return state ? ({ kind: state } as const) : ({ kind: 'absent' } as const)
+      if (state === 'handing-over') {
+        return { kind: 'waiting', handingOver: true }
+      }
+      return state ? { kind: state } : { kind: 'absent' }
     }
     return {
       send: async (input) => {
@@ -466,24 +471,31 @@ describe('structured mail: one turn per wake', () => {
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
   })
 
-  it('a card left waiting for good after a restart, its chat idle, gets one pointer once overdue', async () => {
+  it.each([
+    ['handed over with no answer, gets one pointer once overdue', 'handing-over', 2],
+    ['still queued (a restart holds it), is left to wait', 'waiting', 1]
+  ] as const)('a card an idle chat holds after a restart, %s', async (_name, state, cards) => {
     chat.queues = true
     const ids = [send('a', 'question'), send('b')]
     lane(db, chat).deliverForHandle(MAILBOX)
     await drain()
     expect(chat.handed()).toEqual([ids])
-    // Restart: the chat never hands that card over, though nothing runs; later sends go at once.
+    // Restart: nothing runs, the card stays where it is, and later sends go at once.
     chat.queues = false
+    for (const card of chat.cards.values()) {
+      card.state = state
+    }
     lane(db, chat).deliverForHandle(MAILBOX)
     await drain()
     expect(chat.handed()).toEqual([ids])
     await drain(ORCHESTRATION_READINESS_TIMEOUT_MS)
-    expect(chat.handed()).toEqual([ids, ids])
-    const [, pointer] = [...chat.cards.values()]
-    const [block] = pointer!.body.blocks
-    expect(block?.type === 'text' && block.text).toMatch(/^You have 2 orchestration messages /)
     await drain(3 * ORCHESTRATION_READINESS_TIMEOUT_MS)
-    expect(chat.handed()).toEqual([ids, ids])
+    expect(chat.handed()).toHaveLength(cards)
+    if (cards === 2) {
+      const [, pointer] = [...chat.cards.values()]
+      const [block] = pointer!.body.blocks
+      expect(block?.type === 'text' && block.text).toMatch(/^You have 2 orchestration messages /)
+    }
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
   })
 

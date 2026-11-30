@@ -1,8 +1,9 @@
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 export type StructuredSendAnswer =
-  /** Still the chat's to hand over: a card waiting, paused or returned, or a handoff not yet answered. */
-  | { kind: 'waiting' }
+  /** Still the chat's to hand over: a card waiting, paused or returned, or a handoff not yet answered.
+   *  `handingOver`: it is that handoff, handed to the agent with no answer yet. */
+  | { kind: 'waiting'; handingOver?: true }
   /** Its card was deleted before handover. */
   | { kind: 'withdrawn' }
   | { kind: 'accepted' }
