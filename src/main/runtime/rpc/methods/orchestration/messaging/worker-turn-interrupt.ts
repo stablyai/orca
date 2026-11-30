@@ -34,11 +34,17 @@ const INTERRUPTED: WorkerInterruptReceipt = {
   message: 'Ended the current turn. The worker and its edits are kept, and the message is queued for its next turn.'
 }
 
+class WorkerInterruptRefusal extends OrchestrationError {
+  constructor(readonly reason: string) {
+    super(
+      'invalid_argument',
+      `${reason} Use orca orchestration send --to dispatch:<id> without --interrupt to queue a message, or orca orchestration worker-show --dispatch <id> to check the worker.`
+    )
+  }
+}
+
 export function refuseWorkerInterrupt(reason: string): OrchestrationError {
-  return new OrchestrationError(
-    'invalid_argument',
-    `${reason} Use orca orchestration send --to dispatch:<id> without --interrupt to queue a message, or orca orchestration worker-show --dispatch <id> to check the worker.`
-  )
+  return new WorkerInterruptRefusal(reason)
 }
 
 function activeDispatch(db: OrchestrationDb, dispatchId: string) {
@@ -117,10 +123,10 @@ export async function sendWithWorkerInterrupt(
     if (!stop) {
       return send(IDLE)
     }
-    const unconfirmed: WorkerInterruptReceipt = {
-      state: 'unconfirmed',
-      message: `The message was saved. Orca could not confirm the interrupt within ${waitSeconds} seconds. Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`
-    }
+    const unconfirmed = unconfirmedWorkerInterrupt(
+      dispatchId,
+      `Orca could not confirm the interrupt within ${waitSeconds} seconds.`
+    )
     // A lost confirmation or restart must leave mail armed and a replayable receipt.
     if (db.interruptingMailboxes.has(mailbox)) {
       throw refuseWorkerInterrupt('An interrupt for this worker mailbox is still in progress.')
@@ -131,7 +137,14 @@ export async function sendWithWorkerInterrupt(
       const sent = send(unconfirmed, (nudge) => {
         wake = nudge
       })
-      const stopping = stop(budget.signal, remaining)
+      const stopping = stop(budget.signal, remaining).catch((error: unknown) =>
+        unconfirmedWorkerInterrupt(
+          dispatchId,
+          error instanceof WorkerInterruptRefusal
+            ? error.reason
+            : 'Orca could not confirm the interrupt.'
+        )
+      )
       inFlight = stopping
       const stopped = await withTimeoutResult(stopping, remaining())
       return stopped.ok && typeof sent === 'object' && sent !== null
@@ -282,7 +295,7 @@ async function prepareChatInterrupt(
                 }
                 break
               case 'refused':
-                receipt = unconfirmedChatInterrupt(dispatchId, outcome.message)
+                receipt = unconfirmedWorkerInterrupt(dispatchId, outcome.message)
             }
           }
         }
@@ -292,7 +305,7 @@ async function prepareChatInterrupt(
       return receipt
     }
     if (!result.ok) {
-      return unconfirmedChatInterrupt(dispatchId, result.refusal.message)
+      return unconfirmedWorkerInterrupt(dispatchId, result.refusal.message)
     }
     if (!result.value.cancelled) {
       return IDLE
@@ -301,7 +314,7 @@ async function prepareChatInterrupt(
   }
 }
 
-function unconfirmedChatInterrupt(dispatchId: string, detail: string): WorkerInterruptReceipt {
+function unconfirmedWorkerInterrupt(dispatchId: string, detail: string): WorkerInterruptReceipt {
   return {
     state: 'unconfirmed',
     message: `The message was saved. ${detail} Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`

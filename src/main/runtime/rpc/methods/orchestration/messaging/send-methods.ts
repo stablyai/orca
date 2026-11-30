@@ -99,7 +99,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         : undefined
       if (remoteAttachment && senderPaneKey) {
         if (params.interrupt) {
-          throw refuseWorkerInterrupt('This worker is using a legacy paired-server connection.')
+          throw refuseWorkerInterrupt('The sender is using a legacy paired-server connection.')
         }
         return sendRemoteMessage({
           params,
