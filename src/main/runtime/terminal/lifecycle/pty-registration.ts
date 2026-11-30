@@ -237,10 +237,6 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
   }
 
   protected assertCreatedPtyRegistrationAllowed(result: PtySpawnResult): void {
-    // A finished program pane registers so its pane and phone tab exist; its exit is replayed after.
-    if (result.programCompleted) {
-      return
-    }
     const { id: ptyId, incarnationId } = result
     try {
       this.assertPtyDidNotExitBeforeRegistration(ptyId, incarnationId)

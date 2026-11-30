@@ -8,6 +8,7 @@ import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
 /** Sign-in panes: one host-owned login per agent and account, run as that agent's chat runs. */
 export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHostNotices {
@@ -49,9 +50,14 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
         const incarnationId = created.incarnationId ?? null
         if (created.completedProgram) {
           // Its exit came before its pane registered; replay it now that the pane is known.
-          void this.onPtyExit(input.ptyId, created.completedProgram.exitCode, incarnationId ?? undefined, {
-            providerExitObserved: true
-          })
+          void this.onPtyExit(
+            input.ptyId,
+            created.completedProgram.exitCode,
+            incarnationId ?? undefined,
+            {
+              providerExitObserved: true
+            }
+          )
         }
         return { tabId: created.tabId ?? input.tabId, incarnationId }
       },
@@ -77,7 +83,8 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
           }
         }
       },
-      refreshAccountStatus: (agent, accountHome) => this.refreshSignedInAccountStatus(agent, accountHome),
+      refreshAccountStatus: (agent, accountHome) =>
+        this.refreshSignedInAccountStatus(agent, accountHome),
       readModel: async (ptyId, scrollbackRows) => {
         const screen = await this.serializeHeadlessTerminalBuffer(ptyId, {
           scrollbackRows,
@@ -145,6 +152,13 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
   /** As above, waiting for an exit's capture already underway. */
   async settledAgentSignInOutput(ptyId: string): Promise<AgentSignInCompleted | null> {
     return (await this.agentSignInPanes?.settledCompletedOutput(ptyId)) ?? null
+  }
+
+  // A finished program pane registers so its pane and phone tab exist; its exit is replayed after.
+  protected override assertCreatedPtyRegistrationAllowed(result: PtySpawnResult): void {
+    if (!result.programCompleted) {
+      super.assertCreatedPtyRegistrationAllowed(result)
+    }
   }
 
   protected override keepsPaneAfterExit(ptyId: string): boolean {

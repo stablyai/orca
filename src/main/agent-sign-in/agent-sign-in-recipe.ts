@@ -189,7 +189,8 @@ async function applyAccount(
       return {
         env: { ...env, CLAUDE_CONFIG_DIR: profile.home },
         envToDelete: [],
-        identity: profile.home
+        identity: profile.home,
+        home: profile.home
       }
     }
     if (account === 'system') {

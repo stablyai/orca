@@ -20,6 +20,8 @@ import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
+type ProgramPaneExitObserver = (exitCode: number, incarnationId: string | null) => void
+
 export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerModelWait {
   protected abstract pruneDisconnectedPtyRecords(): void
 
@@ -37,10 +39,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
   protected notePtyEndedOnItsOwn(_pty: RuntimePtyWorktreeRecord): void {}
 
   /** Told each exit of these PTYs, registered or not, before their models are released. */
-  protected readonly programPaneExitObservers = new Map<
-    string,
-    (exitCode: number, incarnationId: string | null) => void
-  >()
+  protected readonly programPaneExitObservers = new Map<string, ProgramPaneExitObserver>()
 
   /** A program pane whose tab stays open after its process ends, showing what it printed. */
   protected keepsPaneAfterExit(_ptyId: string): boolean {
