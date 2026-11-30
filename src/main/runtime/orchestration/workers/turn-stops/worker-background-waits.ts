@@ -90,17 +90,16 @@ export class WorkerBackgroundWaits {
     }
     const row = recorded.paneKey ? this.deps.readHookRow(recorded.paneKey) : null
     if (!rowsShowWait(row ? [row] : [], recorded)) {
-      if (recorded.chat) {
+      if (recorded.chat && recorded.fallbackPending) {
         if (recorded.paneKey && row?.structuredHost && heldTurnFinished(row, recorded.since)) {
-          if (chatBackgroundExitWake(row.agentType) !== 'guaranteed') {
-            // After a restart any in-process self-wake is gone; wake or report finish now so a worker can't stall.
-            this.wakeOrReportChatFinish(recorded.paneKey, row, {
-              since: recorded.since,
-              commands: recorded.commands
-            })
-            return
-          }
-        } else if (!row && recorded.fallbackPending) {
+          // After a restart any in-process self-wake is gone; wake or report finish now so a worker can't stall.
+          this.wakeOrReportChatFinish(recorded.paneKey, row, {
+            since: recorded.since,
+            commands: recorded.commands
+          })
+          return
+        }
+        if (!row) {
           // A background chat whose task ended before restart and whose daemon idle-stopped has no
           // seeded row; recover its pending fallback wake once.
           const dispatch = db.getDispatchContextById(dispatchId)

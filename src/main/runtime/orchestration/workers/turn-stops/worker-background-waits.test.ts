@@ -503,6 +503,24 @@ describe('a worker waiting on its own background task', () => {
       ])
     })
 
+    it('does not wake an interrupted background task on restart even when a done row is seeded', () => {
+      const orca = startOrca()
+      row = chatRow('working', 'codex')
+      orca.observe({
+        kind: 'observed',
+        paneKey: CHAT_PANE,
+        workspace: null,
+        phase: 'working',
+        at: 0
+      })
+
+      // Orca quit interrupted the task; on restart the saved row shows the old done lead without fallbackPending.
+      row = chatRow('done', 'codex')
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([])
+    })
+
     it('does not wake a still-running background task on restart when no status row is seeded yet', () => {
       const orca = startOrca()
       row = chatRow('working', 'antigravity')
