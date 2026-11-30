@@ -2696,34 +2696,42 @@ export function createRemoteRuntimePtyTransport(
             return
           }
           postDeadlineProbedSurface = probedSurface
-          autoRecoveryWindowSpent = false
-          const reattachEpoch = recovery.begin()
-          clearPublishedHandleWait()
-          const reusedPtyId = remotePtyId
-          void subscribeToHandle(reattachEpoch, true).catch((error) => {
-            if (!recoverAfterSubscribeFailure(error, previousHandle, reusedPtyId)) {
-              handleRemoteTerminalError(error)
-            }
-          })
+          reattachFencedHandleAfterDeadline(previousHandle)
           return
         }
-        if (recovery.currentPhase === 'disconnected') {
+        // Why parked too: the replacement owns the epoch now, so a stale parked retry must not fire over it.
+        if (recovery.currentPhase === 'disconnected' || recovery.awaitingExternalTrigger) {
           // Why: without a live epoch a failed resubscribe is swallowed as already-latched, leaving a pane with no handle and no way back.
           recovery.begin()
         }
         rebindRemoteTerminalHandle(update.terminalHandle)
         const reboundHandle = handle
         const reboundPtyId = remotePtyId
+        const reboundEpoch = recovery.isActive ? recovery.currentEpoch : undefined
         void subscribeToHandle().catch((error) => {
           if (reboundHandle && !recoverAfterSubscribeFailure(error, reboundHandle, reboundPtyId)) {
-            handleRemoteTerminalError(error)
+            handleRemoteTerminalError(error, reboundEpoch)
           }
         })
       }
     )
   }
 
-  function handleRemoteTerminalError(error: unknown): void {
+  // Why the cutoff matters: only a spent window licenses reattaching the fenced same handle (#12683).
+  function reattachFencedHandleAfterDeadline(fencedHandle: string): void {
+    autoRecoveryWindowSpent = false
+    const reattachEpoch = recovery.begin()
+    clearPublishedHandleWait()
+    const reusedPtyId = remotePtyId
+    void subscribeToHandle(reattachEpoch, true).catch((error) => {
+      if (!recoverAfterSubscribeFailure(error, fencedHandle, reusedPtyId)) {
+        handleRemoteTerminalError(error, reattachEpoch)
+      }
+    })
+  }
+
+  /** `attemptEpoch` names the recovery attempt that failed; errors from older one-shot work must not end a newer attempt. */
+  function handleRemoteTerminalError(error: unknown, attemptEpoch?: number): void {
     const message = runtimeTerminalErrorMessage(error)
     if (message.includes(ownerChanged)) {
       void reconcilePaneOwner(desiredViewport ?? {})
@@ -2780,8 +2788,11 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     connecting = false
-    // Why isActive too: a fatal error ends the attempt in flight, so staying 'recovering' would spin with nothing to retry.
-    if (recovery.isActive || recovery.hasOwnerRefresh) {
+    // Why: a fatal error ends the attempt in flight, so staying 'recovering' would spin with nothing to retry.
+    if (
+      (attemptEpoch !== undefined && recovery.isCurrent(attemptEpoch)) ||
+      recovery.hasOwnerRefresh
+    ) {
       recovery.markDisconnected()
     }
     discardPendingInput()
@@ -3301,7 +3312,7 @@ export function createRemoteRuntimePtyTransport(
         },
         onError: (message) => {
           if (isCurrentSubscription()) {
-            handleRemoteTerminalError(message)
+            handleRemoteTerminalError(message, recoveryEpoch)
           }
         },
         onFitOverrideChanged: (event) => {
@@ -4326,6 +4337,19 @@ export function createRemoteRuntimePtyTransport(
       ) {
         recovery.begin()
         void connectHoldingRestoredInput(lastConnectOptions, true)
+        return true
+      }
+      if (
+        !destroyed &&
+        !terminalEnded &&
+        connected &&
+        handle &&
+        isWebTerminalSurfaceTabId(tabId ?? '') &&
+        recovery.currentPhase === 'disconnected' &&
+        autoRecoveryWindowSpent
+      ) {
+        // Why: automatic republishes get one fenced reattach per handle, but the user asking again licenses another.
+        reattachFencedHandleAfterDeadline(handle)
         return true
       }
       // Why: online/resume fires a parked retry; the button must not be weaker than an event (#12684).
