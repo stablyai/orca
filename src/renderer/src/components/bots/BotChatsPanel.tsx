@@ -91,8 +91,8 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
   )
   const stops = useBotUsageLimitStops(bot, stopWorkspaces)
   const stopIndex = useMemo(
-    () => indexUsageLimitStops(stops, tree.workspaceChats),
-    [stops, tree.workspaceChats]
+    () => indexUsageLimitStops(stops, { chats, workspaceChats: tree.workspaceChats }),
+    [stops, chats, tree.workspaceChats]
   )
   const [steps, setSteps] = useState(0)
   const [query, setQuery] = useState('')

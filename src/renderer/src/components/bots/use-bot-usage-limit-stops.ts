@@ -17,7 +17,8 @@ import {
 import {
   chatTreeStops,
   NO_CHAT_TREE_STOPS,
-  type ChatTreeStops
+  type ChatTreeStops,
+  type ChatTreeStopsSource
 } from '../../../../shared/bots/bot-chat-tree'
 
 export type BotUsageLimitStop = HostUsageLimitStop
@@ -70,7 +71,7 @@ const NO_INDEX: BotUsageLimitStopIndex = {
 
 export function indexUsageLimitStops(
   stops: readonly BotUsageLimitStop[],
-  workspaceChats: Readonly<Record<string, string>>
+  tree: ChatTreeStopsSource
 ): BotUsageLimitStopIndex {
   if (stops.length === 0) {
     return NO_INDEX
@@ -85,7 +86,7 @@ export function indexUsageLimitStops(
   return {
     bySession: new Map(stops.map((stop) => [stop.sessionId, stop])),
     byWorkspace,
-    chats: chatTreeStops(workspaceChats, byWorkspace)
+    chats: chatTreeStops(tree, byWorkspace)
   }
 }
 

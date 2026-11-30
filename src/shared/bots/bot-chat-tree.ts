@@ -149,13 +149,29 @@ export type ChatTreeStops = {
 
 export const NO_CHAT_TREE_STOPS: ChatTreeStops = { stopped: new Set<string>(), byChat: new Map() }
 
+/** What a tree's stops are read against: its chats and its workspace map. */
+export type ChatTreeStopsSource = {
+  chats: readonly BotChatTreeChat[]
+  workspaceChats: Readonly<Record<string, string>>
+}
+
 export function chatTreeStops(
-  workspaceChats: Readonly<Record<string, string>>,
+  tree: ChatTreeStopsSource,
   stopped: StoppedWorkspaces
 ): ChatTreeStops {
+  // A chat listing a running worker in a workspace holds its stop: the map can still name the chat
+  // of an earlier worker there, as when an agent handed over runs under Home in an old chat's place.
+  const holder = new Map<string, string>()
+  for (const chat of tree.chats) {
+    for (const worker of chat.running) {
+      if (worker.worktreeId && !holder.has(worker.worktreeId)) {
+        holder.set(worker.worktreeId, chat.chatId)
+      }
+    }
+  }
   const byChat = new Map<string, string[]>()
   for (const workspaceId of stopped.keys()) {
-    const chatId = workspaceChats[workspaceId]
+    const chatId = holder.get(workspaceId) ?? tree.workspaceChats[workspaceId]
     if (chatId !== undefined) {
       byChat.set(chatId, [...(byChat.get(chatId) ?? []), workspaceId])
     }

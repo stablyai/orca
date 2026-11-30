@@ -87,7 +87,7 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
   const liveIds = botLiveWorkspaceIds(input.chats)
   const stops = input.stoppedWorkspaces
-    ? chatTreeStops(input.workspaceChats, input.stoppedWorkspaces)
+    ? chatTreeStops(input, input.stoppedWorkspaces)
     : NO_CHAT_TREE_STOPS
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0

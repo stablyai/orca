@@ -47,7 +47,7 @@ describe('chatLiveCounts', () => {
       ],
       runningTotal: 4
     })
-    const stops = chatTreeStops({}, stopped)
+    const stops = chatTreeStops({ chats: [c], workspaceChats: {} }, stopped)
     expect(chatLiveCounts(c, stops)).toEqual({ waiting: 1, stopped: 2, running: 1 })
     expect(chatFoldCounts(c, stops)).toEqual(chatLiveCounts(c, stops))
     expect(chatFoldCounts(c)).toEqual({ waiting: 1, stopped: 0, running: 2 })
@@ -55,7 +55,7 @@ describe('chatLiveCounts', () => {
 
   it('counts the same however many finished workers a surface has paged in', () => {
     const workspaceChats = { 'w-new': 'c', 'w-old': 'c', 'w-else': 'other' }
-    const stops = chatTreeStops(workspaceChats, new Set(['w-old', 'w-else']))
+    const stops = chatTreeStops({ chats: [], workspaceChats }, new Set(['w-old', 'w-else']))
     const firstPage = chat('c', { finished: [worker('new', 'done', 'w-new')], finishedTotal: 2 })
     const paged = chat('c', {
       finished: [worker('new', 'done', 'w-new'), worker('old', 'done', 'w-old')],
@@ -65,12 +65,31 @@ describe('chatLiveCounts', () => {
     expect(chatLiveCounts(paged, stops)).toEqual(chatLiveCounts(firstPage, stops))
   })
 
+  it('counts a stop once, under the chat whose running worker holds the workspace', () => {
+    // The map still names the old chat of a worker that finished there; an agent handed over now
+    // runs in that workspace under Home.
+    const home = chat('home', {
+      origin: 'home',
+      running: [worker('handed', 'running', 'w-shared')],
+      runningTotal: 1
+    })
+    const old = chat('old', { finishedTotal: 1 })
+    const stops = chatTreeStops(
+      { chats: [home, old], workspaceChats: { 'w-shared': 'old' } },
+      new Set(['w-shared'])
+    )
+    expect([home, old].map((each) => chatLiveCounts(each, stops))).toEqual([
+      { waiting: 0, stopped: 1, running: 0 },
+      { waiting: 0, stopped: 0, running: 0 }
+    ])
+  })
+
   it('never counts running below zero', () => {
     const running = [worker('a', 'running', 'w-a'), worker('b', 'running', 'w-b')]
     // A stale total smaller than its listed page.
     const counts = chatLiveCounts(
       chat('c', { running, runningTotal: 1 }),
-      chatTreeStops({}, new Set(['w-a', 'w-b']))
+      chatTreeStops({ chats: [], workspaceChats: {} }, new Set(['w-a', 'w-b']))
     )
     expect(counts).toEqual({ waiting: 0, stopped: 2, running: 0 })
     expect(chatFoldCounts(chat('idle'))).toBeNull()
@@ -117,7 +136,7 @@ describe('buildBotSidebarTree stops', () => {
         activeLineId: null,
         stoppedWorkspaces
       })
-    const stops = chatTreeStops(workspaceChats, stoppedWorkspaces)
+    const stops = chatTreeStops({ chats: [home, only], workspaceChats }, stoppedWorkspaces)
     expect(build([home, only]).chats.map((view) => view.trailing)).toEqual([
       { kind: 'summary', counts: chatLiveCounts(home, stops) },
       { kind: 'summary', counts: chatLiveCounts(only, stops) }
