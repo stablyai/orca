@@ -28,6 +28,7 @@ import {
 import { useBotForWorkspace } from '../bot-workspace'
 import { useBotOwnChatTree } from '../use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
+import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { useRemoveTeammateAccess } from '../team-share/use-remove-teammate-access'
 import {
   useCanViewTeammates,
@@ -88,7 +89,7 @@ function useTeammates(bot: Bot): Teammate[] {
 
 function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
-  const [sharing, setSharing] = useState(false)
+  const { sharing, setSharing, sharingOffered } = useBotPanelSharing()
   const [query, setQuery] = useState('')
   const teammates = useTeammates(bot)
   const changes = useTeammateTabChanges(useMemo(() => teammates.map(({ key }) => key), [teammates]))
@@ -97,20 +98,23 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
   const ownName =
     (account?.state === 'signed-in' ? (account.displayName ?? account.email) : null) ?? ''
   const removeAccess = useRemoveTeammateAccess(bot)
-  const shareDialog = sharing ? (
-    <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(false)} />
-  ) : null
+  const shareDialog =
+    sharing === 'people' ? (
+      <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
+    ) : null
   if (teammates.length === 0) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
-        <NoPeople bot={bot} onShare={() => setSharing(true)} />
+        <NoPeople bot={bot} onShare={sharingOffered ? () => setSharing('people') : null} />
         {shareDialog}
       </div>
     )
   }
   const showOwn = (): void =>
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
-  const needle = query.trim().toLowerCase()
+  // A hidden field filters nothing: removing someone can hide it with a query still typed.
+  const searchable = teammates.length + 1 >= SEARCH_FROM
+  const needle = searchable ? query.trim().toLowerCase() : ''
   const youLabel = t('bots.chats.filter.you', 'You')
   const matches = (name: string): boolean => !needle || name.toLowerCase().includes(needle)
   // Their last tab change, as their host stamps it; an older host's lists show their last chat.
@@ -126,21 +130,23 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
         <h3 className="m-0 min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
           {t('bots.people.heading', 'People with access')}
         </h3>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t('bots.people.share', 'Share with teammates')}
-              onClick={() => setSharing(true)}
-            >
-              <UserPlus className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('bots.people.share', 'Share with teammates')}</TooltipContent>
-        </Tooltip>
+        {sharingOffered ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('bots.people.share', 'Share with teammates')}
+                onClick={() => setSharing('people')}
+              >
+                <UserPlus className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('bots.people.share', 'Share with teammates')}</TooltipContent>
+          </Tooltip>
+        ) : null}
       </div>
-      {teammates.length + 1 >= SEARCH_FROM ? (
+      {searchable ? (
         <div className="relative px-0.5 pb-2">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -289,7 +295,7 @@ function PersonRow({
 }
 
 /** Built like the Connectors tab's empty state: marks, one line, one button. */
-function NoPeople({ bot, onShare }: { bot: Bot; onShare: () => void }): React.JSX.Element {
+function NoPeople({ bot, onShare }: { bot: Bot; onShare: (() => void) | null }): React.JSX.Element {
   const t = useTranslate()
   return (
     <section className="flex flex-col gap-0.5">
@@ -311,10 +317,12 @@ function NoPeople({ bot, onShare }: { bot: Bot; onShare: () => void }): React.JS
             { name: bot.name }
           )}
         </p>
-        <Button size="sm" onClick={onShare}>
-          <Share2 />
-          {t('bots.people.shareButton', 'Share')}
-        </Button>
+        {onShare ? (
+          <Button size="sm" onClick={onShare}>
+            <Share2 />
+            {t('bots.people.shareButton', 'Share')}
+          </Button>
+        ) : null}
       </div>
     </section>
   )

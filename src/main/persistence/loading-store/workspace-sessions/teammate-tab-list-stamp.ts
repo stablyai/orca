@@ -14,7 +14,11 @@ function tabIdsOf(session: WorkspaceSessionState | undefined, worktreeId: string
     ...(session.unifiedTabs?.[worktreeId] ?? []).map((tab) => tab.id),
     ...(session.tabsByWorktree?.[worktreeId] ?? []).map((tab) => tab.id),
     ...(session.openFilesByWorktree?.[worktreeId] ?? []).map((file) => file.filePath),
-    ...(session.browserTabsByWorktree?.[worktreeId] ?? []).map((tab) => tab.id)
+    ...(session.browserTabsByWorktree?.[worktreeId] ?? []).map((tab) => tab.id),
+    // A teammate's pages render on their computer and are saved only here.
+    ...(session.clientHostedBrowserPagesByWorktree?.[worktreeId] ?? []).map(
+      (page) => page.browserPageId
+    )
   ]
     .sort()
     .join('\n')
@@ -25,7 +29,8 @@ function listedWorkspaces(session: WorkspaceSessionState): Set<string> {
     ...Object.keys(session.unifiedTabs ?? {}),
     ...Object.keys(session.tabsByWorktree ?? {}),
     ...Object.keys(session.openFilesByWorktree ?? {}),
-    ...Object.keys(session.browserTabsByWorktree ?? {})
+    ...Object.keys(session.browserTabsByWorktree ?? {}),
+    ...Object.keys(session.clientHostedBrowserPagesByWorktree ?? {})
   ])
 }
 
@@ -55,7 +60,7 @@ export function withTeammateTabListStamps(
     : next
 }
 
-/** The one place a non-local partition's session is stored. */
+/** Stores a non-local partition's session for every write that can change a list's tabs; rebinds and whole-workspace drops still assign the map directly. */
 export function storePartitionSession(
   state: Pick<PersistedState, 'workspaceSessionsByHostId'>,
   partition: WorkspaceSessionPartitionId,

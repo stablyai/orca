@@ -5,11 +5,18 @@ import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-la
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { withTeammateTabListChangedAt } from '../../persistence/loading-store/workspace-sessions/teammate-tab-list-stamp'
+import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
+import {
+  hostPagesOnTheCallersComputer,
+  openPage,
+  servePagesHeadless
+} from './teammate-browser-pages.test-support'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { B, C, O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  setRuntimeBrowserCommandsFactory(null)
   await settleTeammateRig()
 })
 
@@ -46,6 +53,30 @@ it('bumps a teammate’s list time on a close, keeps it across a restart, and ne
   vi.restoreAllMocks()
   const fresh = await rig({ opened: await physicalReload(r) })
   expect(stampOf(fresh.profile)).toBe(2_000)
+})
+
+it('bumps a teammate’s list time when they open a page, which only their page rows record', async () => {
+  servePagesHeadless()
+  const r = await rig()
+  hostPagesOnTheCallersComputer(r)
+  const stampOf = () =>
+    r.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION).tabListChangedAtByWorktree?.[
+      r.listOf()
+    ]
+  vi.spyOn(Date, 'now').mockReturnValue(1_000)
+  await r.reveal('mate-desk', C)
+  await chatTabCommandsSettled()
+  expect(stampOf()).toBe(1_000)
+
+  vi.spyOn(Date, 'now').mockReturnValue(3_000)
+  await openPage(r, 'mate-desk')
+  await chatTabCommandsSettled()
+  // Precondition: the page is saved as their page row.
+  expect(
+    r.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
+      .clientHostedBrowserPagesByWorktree?.[r.listOf()]
+  ).toHaveLength(1)
+  expect(stampOf()).toBe(3_000)
 })
 
 it('reads a list saved before the stamp existed by its newest tab, and leaves other frames alone', () => {
