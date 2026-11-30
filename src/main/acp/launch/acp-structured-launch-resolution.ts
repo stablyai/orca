@@ -8,6 +8,7 @@ import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
+import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 
 import {
@@ -74,7 +75,6 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   toolFree?: { cwd: string }
   /** See `AcpInstructionsLaunch`. */
   sessionMeta?: Record<string, unknown>
-  sessionMetaOnReopen?: true
   takesSessionMeta?: AcpInstructionsLaunch['takesSessionMeta']
   sessionMetaOptional?: true
   aroundSessionOpen?: AcpInstructionsLaunch['aroundSessionOpen']
@@ -160,32 +160,27 @@ async function readAcpLaunchInvocation(
   accountHome: AgentSessionAccountHome,
   deps: AcpLaunchInvocationDeps
 ): Promise<AcpLaunchInvocation> {
-  const spec = acpLaunchSpecForAccount(agentSpec, accountHome)
+  const baseSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const env: Record<string, string> = spec.account.environment(
+  const env: Record<string, string> = baseSpec.account.environment(
     accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(spec.agent), process.platform)
+    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
   )
   const commandSettings = deps.resolveCommandSettings?.()
-  // Orca's account-type setting reaches only agy run on a home Orca owns.
-  const antigravityChatAuth = launchAntigravityChatAuth(spec, commandSettings?.antigravityChatAuth)
-  const envToDelete =
-    spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, antigravityChatAuth) ?? []
-  if (antigravityChatAuth) {
-    Object.assign(env, await antigravityChatAuthEnvironment(antigravityChatAuth, env))
+  const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
+  const spec = baseSpec.dialectForAuth
+    ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
+    : baseSpec
+  const envToDelete = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
+  if (auth) {
+    Object.assign(env, await antigravityChatAuthEnvironment(auth, env))
     assertStructuredAgentResolutionCurrent(deps.operation)
   }
   Object.assign(env, spec.env)
   const invocation = resolveAcpLaunchCommand(spec, env, { ...deps, commandSettings })
-  return {
-    ...invocation,
-    env,
-    envToDelete,
-    spec,
-    ...(antigravityChatAuth ? { antigravityChatAuth } : {})
-  }
+  return { ...invocation, env, envToDelete, spec, ...(auth ? { antigravityChatAuth: auth } : {}) }
 }
 
 export function acpStructuredLaunchPart(
@@ -249,16 +244,13 @@ export function acpStructuredLaunchPart(
           version: launchedVersion
         })) ?? [])
     // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
-    const named = { env, cwd, also: ownServers.map((one) => one.name), hostOff: !!spec.botToolsOff }
+    const also = ownServers.map((one) => one.name)
+    const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
     // Why a bot's tools are off for this agent; its chat starts without them and is told so.
     const toolsOff = tools.servers.length > 0 ? spec.botToolsOff : undefined
-    const own = await basis.instructions(
-      linkedSkillsSection(
-        linked.projects,
-        linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-      )
-    )
+    const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
+    const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
     const delivered = await acpInstructionsWithVisuals(
       spec,
       deps,
@@ -298,7 +290,6 @@ export function acpStructuredLaunchPart(
         ...(instructions?.sessionMeta
           ? {
               sessionMeta: instructions.sessionMeta,
-              sessionMetaOnReopen: instructions.sessionMetaOnReopen,
               takesSessionMeta: instructions.takesSessionMeta,
               ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
             }

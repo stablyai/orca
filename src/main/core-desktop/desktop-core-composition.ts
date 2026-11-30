@@ -237,8 +237,8 @@ export async function composeDesktopCore(
   })
   if (!native.isServeMode()) {
     deps.registerCleanup(installCommanderHomePreferences(runtime))
-    // Its copy is swapped in only by the desktop quit.
-    runtime.allowOrchestrationDbCompaction()
+    // Converted only by the desktop quit.
+    runtime.allowOrchestrationDbConversion()
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,

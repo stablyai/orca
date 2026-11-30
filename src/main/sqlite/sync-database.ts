@@ -97,7 +97,7 @@ class SyncDatabase {
       this.lastPreparedSql = undefined
       this.lastPreparedStmt = undefined
     }
-    const call = enterSyncCall()
+    const call = enterSyncCall(this.label, sql)
     try {
       this.db.exec(sql)
     } finally {

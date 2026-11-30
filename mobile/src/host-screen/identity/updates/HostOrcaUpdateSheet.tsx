@@ -276,11 +276,19 @@ function restartRows(
       leading: chat.agent ? <MobileAgentIcon agentId={chat.agent} size={20} /> : <View />
     }
   })
+  // Not restored afterwards, so each is named by its saved host, like the chats above it.
+  const sshTerminals: RestartRow[] = (impact.plainSshTerminals ?? []).map((terminal) => ({
+    key: `ssh:${terminal.targetId}`,
+    title: terminal.label ?? t('host.updates.sshTerminal', 'SSH terminal'),
+    ...(terminal.label ? { subtitle: t('host.updates.sshTerminal', 'SSH terminal') } : {}),
+    leading: <SquareTerminal size={18} color={iconColor} />
+  }))
   const terminals = impact.terminalPtyIds.length
   return terminals === 0
-    ? chats
+    ? [...chats, ...sshTerminals]
     : [
         ...chats,
+        ...sshTerminals,
         {
           key: 'terminals',
           title:

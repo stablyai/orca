@@ -12,7 +12,6 @@ import {
   agentMessagePrimarySender,
   agentMessageCanCopy,
   agentMessageSenderCanOpen,
-  agentMessageWaitingQueuedId,
   agentMessageHeadingNamesRecipient,
   type AgentMessageHeading
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
@@ -31,7 +30,6 @@ import {
   useMobileAgentMessageName,
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
-import { MobileWaitingAgentMailActions } from './MobileWaitingAgentMailActions'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
@@ -160,7 +158,6 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
     several ||
     merged.length > 0 ||
     message.blocks.some((block) => block.type === 'image-ref')
-  const waitingId = agentMessageWaitingQueuedId(message)
   const openSender =
     sender && !several ? <OpenSender from={from} sender={sender} unnamed={unnamed} /> : null
   const row = (
@@ -178,16 +175,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
       }${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
-      action={
-        waitingId ? (
-          <View style={styles.waitingActions}>
-            {openSender}
-            <MobileWaitingAgentMailActions queuedMessageId={waitingId} />
-          </View>
-        ) : (
-          openSender
-        )
-      }
+      action={openSender}
       timestamp={waiting ? null : message.timestamp}
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
@@ -363,7 +351,6 @@ function SenderMark({
 const stylesSheet = themedStyleSheet((colors) => ({
   copy: { alignSelf: 'flex-start' },
   waiting: { opacity: 0.7 },
-  waitingActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   mergedWords: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },
