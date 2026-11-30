@@ -176,6 +176,7 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
       this.armDaemonLaunchNote(pty)
     } else if (binding?.freshSpawn && pty.incarnationId === (binding.incarnationId ?? null)) {
       retireLaunch(pty)
+      pty.launchCommandAgent = binding.launchedAgent ?? null
     }
     this.watchLaunchComposer(ptyId, binding?.launchedAgent ?? null)
     const providerReattachLaunchIdentity = binding?.providerReattachLaunchIdentity

@@ -164,6 +164,8 @@ export function ConnectorHandoff(props: {
   stuck?: string | null
   /** Shows the sign-in on this phone; null where the host can't stream it here. */
   onOpenPage: (() => void) | null
+  /** The page is in this phone's own browser, not on the host. */
+  here?: boolean
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -174,7 +176,11 @@ export function ConnectorHandoff(props: {
     >
       <ListRow
         leading={<ActivityIndicator size="small" color={colors.textSecondary} />}
-        title={t('bots.connect.continueOn', 'Continue on {{host}}', { host: props.hostName })}
+        title={
+          props.here
+            ? t('bots.share.waitingSignIn', 'Waiting for sign-in in your browser')
+            : t('bots.connect.continueOn', 'Continue on {{host}}', { host: props.hostName })
+        }
         wrapTitle
         subtitle={props.message}
       />

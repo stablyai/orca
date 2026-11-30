@@ -31,6 +31,8 @@ export type AgentCliUpdateRun =
 export type AgentCliUpdateHost = {
   updates: readonly AgentCliUpdate[]
   runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
+  /** Agents updated during this app session; cleared if a later check sees them behind again. */
+  updated?: Partial<Record<AgentCliUpdateAgent, true>>
 }
 
 export type AgentCliUpdateHostRow = {
