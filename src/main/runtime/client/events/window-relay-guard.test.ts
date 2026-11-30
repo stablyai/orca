@@ -42,7 +42,7 @@ const HOST = [
   'workspaceCleanupRunFinished',
   'restartOffersChanged',
   'sleepingMailChanged',
-  'claudeAccountSelected',
+  'accountSelectedElsewhere',
   'applyAgentPaneActivity'
 ]
 const NOTICES: Record<string, Census> = {

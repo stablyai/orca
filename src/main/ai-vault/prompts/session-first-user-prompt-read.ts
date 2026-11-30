@@ -1,4 +1,6 @@
 import { parseHermesSqliteSessionViaWorker } from '../scanners/hermes/session-scanner-hermes-worker'
+import { parseOrcaJournalSessionViaWorker } from '../scanners/orca-journal/session-scanner-orca-journal-worker'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type {
   AiVaultAgent,
   AiVaultSession,
@@ -73,6 +75,15 @@ async function parseSessionForFullFirstUserPrompt(args: {
   sessionId?: string
   codexHome: string | null
 }): Promise<AiVaultSession | null> {
+  const orcaJournal = splitOrcaJournalSessionPath(args.filePath)
+  if (orcaJournal) {
+    return parseOrcaJournalSessionViaWorker({
+      fullFirstUserPrompt: true,
+      dbPath: orcaJournal.dbPath,
+      orcaSessionId: orcaJournal.orcaSessionId,
+      platform: process.platform
+    })
+  }
   // Full capture must run in the actual reader, including WSL guests.
   if (
     args.agent === 'opencode' ||
@@ -97,7 +108,8 @@ async function parseSessionForFullFirstUserPrompt(args: {
         platform: process.platform
       })
     }
-    if (args.sessionId) {
+    // Legacy OpenCode JSON sessions carry a sessionId but are read by the file parser.
+    if (args.sessionId && !(args.agent === 'opencode' && args.filePath.endsWith('.json'))) {
       return parse({
         fullFirstUserPrompt: true,
         dbPath: args.filePath,

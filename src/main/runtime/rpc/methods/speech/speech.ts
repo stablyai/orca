@@ -6,6 +6,7 @@ import {
   DictationStart,
   OpenAiSpeechKeySet,
   SpeechModelAction,
+  SpeechModelDelete,
   SpeechSetupRead
 } from '../../../../../shared/rpc-contract/speech/speech-params'
 
@@ -15,7 +16,7 @@ export const SPEECH_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SpeechSetupRead,
-    handler: async (params, { runtime }) => runtime.listMobileSpeechModels(params?.worktreeId)
+    handler: async (params, { runtime }) => runtime.listMobileSpeechModels(params ?? {})
   }),
   defineMethod({
     name: 'speech.models.download',
@@ -28,8 +29,9 @@ export const SPEECH_METHODS = [
     name: 'speech.models.delete',
     permission: 'workspace',
     share: 'not-shared',
-    params: SpeechModelAction,
-    handler: async (params, { runtime }) => runtime.deleteMobileSpeechModel(params.modelId)
+    params: SpeechModelDelete,
+    handler: async (params, { runtime }) =>
+      runtime.deleteMobileSpeechModel(params.modelId, params.locale)
   }),
   defineMethod({
     name: 'speech.dictation.setup',
@@ -43,7 +45,8 @@ export const SPEECH_METHODS = [
         ...(params.dictationMode !== undefined ? { dictationMode: params.dictationMode } : {}),
         ...(params.dictationHoldToRecord !== undefined
           ? { dictationHoldToRecord: params.dictationHoldToRecord }
-          : {})
+          : {}),
+        locale: params.locale
       })
   }),
   defineMethod({

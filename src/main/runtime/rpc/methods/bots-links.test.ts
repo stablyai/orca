@@ -34,8 +34,10 @@ function host(answer: (method: string, path: string) => Response) {
         schema
       )
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only getConnectorCloud.
-  const context = { runtime: { getConnectorCloud: () => cloud } } as unknown as Context
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only getConnectorCloud and bots.assertEnabled.
+  const context = {
+    runtime: { getConnectorCloud: () => cloud, bots: { assertEnabled: () => {} } }
+  } as unknown as Context
   return { calls, context }
 }
 

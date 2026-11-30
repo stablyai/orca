@@ -36,6 +36,7 @@ export const BOT_CHAT_TREE_METHODS = [
     params: BotChatTreeRead,
     handler: async (params, context) => {
       const { runtime } = context
+      runtime.bots.assertEnabled()
       const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
       const viewer = { ...chatTreeViewerOf(context), bot: bot ?? {} }
       const read =
@@ -54,6 +55,9 @@ export const BOT_CHAT_TREE_METHODS = [
     share: SHARE_SCOPED,
     params: BotChatsOwn,
     handler: async (params, context) => {
+      if (!context.runtime.bots.enabled()) {
+        return { chats: [] }
+      }
       const host = runtimeBotChatTreeHost(context.runtime)
       const share = botShareScopedView(context)?.['bots.chats.own']
       return {
@@ -69,6 +73,7 @@ export const BOT_CHAT_TREE_METHODS = [
     share: SHARE_BY_BOT,
     params: BotChatSearch,
     handler: async (params, context) => {
+      context.runtime.bots.assertEnabled()
       const viewer = chatTreeViewerOf(context)
       return withBotChatPeople(
         context.runtime,

@@ -1,18 +1,19 @@
-import { colors, spacing, typography } from '../../theme/mobile-theme'
+import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
+import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-export const styles = themedStyleSheet(() => ({
+export const styles = themedStyleSheet((colors) => ({
   event: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,
-    paddingVertical: 6,
-    paddingHorizontal: spacing.xs
+    paddingVertical: spacing.sm,
+    paddingHorizontal: LIST_ROW_PADDING
   },
-  eventIcon: { width: 16, height: 18, alignItems: 'center', justifyContent: 'center' },
+  eventIcon: { width: 16, height: 20, alignItems: 'center', justifyContent: 'center' },
   eventBody: { flex: 1, minWidth: 0 },
-  line: { fontSize: 13, lineHeight: 18, color: colors.textMuted },
-  none: { paddingHorizontal: spacing.xs, paddingTop: spacing.xs },
+  line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
+  none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
   actor: { fontWeight: '500', color: colors.textSecondary },
   inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   chevronClosed: { transform: [{ rotate: '-90deg' }] },
@@ -24,11 +25,11 @@ export const styles = themedStyleSheet(() => ({
     gap: 2
   },
   removed: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: typography.bodySize,
+    lineHeight: 20,
     color: colors.textMuted,
     textDecorationLine: 'line-through'
   },
-  added: { fontSize: 13, lineHeight: 18, color: colors.textPrimary },
+  added: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textPrimary },
   meta: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

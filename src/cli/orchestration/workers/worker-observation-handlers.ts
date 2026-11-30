@@ -1,7 +1,11 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
-import { printOrchestrationReceipt, printOrchestrationResult } from '../agent-view'
-import { WORKER_SHOW_VIEW } from './worker-agent-views'
+import {
+  printOrchestrationReceipt,
+  printOrchestrationResult,
+  renderOrchestrationArgv
+} from '../agent-view'
+import { WORKER_SHOW_VIEW, workerProgressText } from './worker-agent-views'
 import type { WorkerShowResult } from './worker-view-results'
 import {
   getOptionalPositiveIntegerFlag,
@@ -31,10 +35,9 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)
       }
-      if (value.dispatch?.progressNote) {
-        lines.push(
-          `Progress: ${value.dispatch.progressNote}${value.dispatch.progressUpdatedAt ? ` (at ${value.dispatch.progressUpdatedAt})` : ''}`
-        )
+      const progress = workerProgressText(value)
+      if (progress) {
+        lines.push(`Progress: ${progress}`)
       }
       // This Orca's record of a worker on a server that did not answer.
       if (value.server) {
@@ -48,7 +51,7 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       if (value.projection) {
         lines.push(
           `Agent liveness: ${value.projection.liveness.verdict}`,
-          `Next action: ${value.projection.nextAction.argv.join(' ') || 'none'}`
+          `Next action: ${renderOrchestrationArgv(value.projection.nextAction.argv) ?? 'none'}`
         )
         // `input` is a question the worker asked that awaits an answer, as worker-list shows.
         if (value.projection.attention) {

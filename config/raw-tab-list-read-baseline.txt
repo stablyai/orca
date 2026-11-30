@@ -23,6 +23,7 @@
 2 src/main/runtime/session-graph/session-graph-promotion.ts # census: every live PTY's partition during graph promotion, then each partition's own list
 1 src/main/runtime/session-graph/session-graph-reload-lifecycle.ts # census: whether a workspace has any live terminal (hasTerminalsForWorktree)
 3 src/main/runtime/session-lifecycle/projection/agent-session-resume-claims.ts # not PTY records: a resume hold's exit watchers, kept in a map named ptys
+2 src/main/runtime/session-lifecycle/projection/antigravity-running-pane-account-move.ts # census: every live agy terminal on this machine, teammates' included, for a switch of this machine's agy login
 1 src/main/runtime/session-lifecycle/projection/claude-running-pane-account-move.ts # census: every live Claude terminal on this machine, teammates' included, for a move of this machine's account
 1 src/main/runtime/session-lifecycle/projection/perform-mobile-session-pty-records-refresh.ts # lookup by pane: whether a pane still holds an agent session
 1 src/main/runtime/session-lifecycle/projection/prune-mobile-session-tab-group-layout.ts # lookup by pane: a host tab's live terminals before pruning its layout

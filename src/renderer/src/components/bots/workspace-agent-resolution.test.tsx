@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type React from 'react'
 import { act, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -644,9 +645,9 @@ describe('workspace-scoped agent resolution', () => {
       const mateSideInView = tabsInView.find((tab) => tab.entityId === MATE_SIDE_SESSION)!
       const mateHomeInView = tabsInView.find((tab) => tab.entityId === MATE_HOME_SESSION)!
 
-      expect(isBotChatTab(mateHomeInView)).toBe(true)
-      expect(isBotChatTab(ownerHomeInView)).toBe(false)
-      expect(isBotChatTab(mateSideInView)).toBe(false)
+      expect(isBotChatTab(mateHomeInView, useAppStore.getState())).toBe(true)
+      expect(isBotChatTab(ownerHomeInView, useAppStore.getState())).toBe(false)
+      expect(isBotChatTab(mateSideInView, useAppStore.getState())).toBe(false)
 
       // Pinned Home lookup and displayed tab order place teammate's Home first in K, never owner's Home.
       const lookup = homeBotLookupFor(readBots(), VIEW)
@@ -665,8 +666,12 @@ describe('workspace-scoped agent resolution', () => {
       ).toBe(mateHomeInView.id)
 
       // Home close lock blocks Cmd+W / close command and chat pane close for teammate's Home, not owner's.
-      expect(canCloseChatPane(1, mateHomeInView)).toBe(false)
-      expect(canCloseChatPane(1, ownerHomeInView)).toBe(true)
+      expect(
+        canCloseChatPane(1, mateHomeInView, isBotChatTab(mateHomeInView, useAppStore.getState()))
+      ).toBe(false)
+      expect(
+        canCloseChatPane(1, ownerHomeInView, isBotChatTab(ownerHomeInView, useAppStore.getState()))
+      ).toBe(true)
       dispatchWorkspaceTabCommand({
         type: 'close',
         target: { kind: 'tab', worktreeId: VIEW, tabId: mateHomeInView.id }
@@ -733,16 +738,17 @@ describe('workspace-scoped agent resolution', () => {
     const ownerTabs = useAppStore.getState().unifiedTabsByWorktree[HOME]!
     const ownerHomeTab = ownerTabs.find((tab) => tab.entityId === OWNER_HOME_SESSION)!
     const ownerSideTab = ownerTabs.find((tab) => tab.entityId === OWNER_SIDE_SESSION)!
-    expect(isBotChatTab(ownerHomeTab)).toBe(true)
-    expect(isBotChatTab(ownerSideTab)).toBe(false)
+    expect(isBotChatTab(ownerHomeTab, useAppStore.getState())).toBe(true)
+    expect(isBotChatTab(ownerSideTab, useAppStore.getState())).toBe(false)
     expect(displayedTabOrder([ownerSideTab.id, ownerHomeTab.id], ownerTabs, HOME)).toEqual([
       ownerHomeTab.id,
       ownerSideTab.id
     ])
 
-    // Old saved tab missing `executionHostId` still resolves as Home in renderer helpers.
+    // Old saved tab missing `executionHostId` still resolves as Home once this app's records own the workspace.
     const oldSavedHomeTab: Tab = { ...ownerHomeTab, executionHostId: undefined }
-    expect(isBotChatTab(oldSavedHomeTab)).toBe(true)
+    useAppStore.setState({ folderWorkspaces: [makeFolderWorkspace({ id: FOLDER_ID })] })
+    expect(isBotChatTab(oldSavedHomeTab, useAppStore.getState())).toBe(true)
     expect(
       displayedTabOrder(
         [ownerSideTab.id, oldSavedHomeTab.id],

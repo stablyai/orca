@@ -37,6 +37,8 @@ export type WindowCallArgs = {
   expectedEnvironmentRuntimeId?: string
   background?: boolean
   wake?: boolean
+  /** An orchestration write's retry key, as local IPC's `orchestration.requestId`. */
+  orchestrationRequestId?: string
 }
 
 export async function callFromWindow(
@@ -92,7 +94,7 @@ export async function callFromWindow(
       accounts.params,
       args.timeoutMs,
       args.expectedEnvironmentPairingRevision,
-      rendererOrchestrationEnvelope(args.method, accounts.params),
+      rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
       {
         expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
         background: args.background === true,

@@ -6,6 +6,8 @@ import type { BotRunFields } from './bot-chat-session'
 export type BotSessionStart = {
   sessionId?: string
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
+  /** Background work that cancels instead of installing the host once it is shutting down. */
+  refuseDuringShutdown?: true
 } & (
   | {
       background: true

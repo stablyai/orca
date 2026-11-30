@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/context-menu'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'

@@ -8,11 +8,15 @@ import { withTestRelayInvite } from './pairing/runtime-relay-test-invite'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
 import { createOwnerPairingOffer } from './pairing/pairing-offer-requests'
-import type { PairingOffersRpcContext } from '../core'
+import { createDelegatedPhoneServerOffer } from './pairing/delegated-phone-server-offers'
+import type { DeviceEntry } from './pairing/device-entry'
+import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import type { PairingOffersRpcContext, RpcContext } from '../core'
 import { RuntimeRpcBotShareOffers } from './runtime-rpc-bot-share-offers'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
+  RELAY_PAIRING_REQUEST_SUPERSEDED,
   pairingUnavailable,
   type MobilePairingOffer,
   type MobileRelayPairingProvider,
@@ -35,6 +39,16 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     }
   }
 
+  protected override delegatedPhoneServerOffers(
+    device: DeviceEntry
+  ): RpcContext['delegatedPhoneServerOffers'] {
+    // Only a phone a paired desktop relays here; its own pairings chain to that row.
+    if (device.scope !== 'mobile' || !device.parentDeviceId) {
+      return undefined
+    }
+    return { create: (params) => createDelegatedPhoneServerOffer(this, device, params) }
+  }
+
   async createMobilePairingOffer(args: {
     address?: string | null
     connectionMode?: MobilePairingConnectionMode
@@ -42,10 +56,15 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     rotate?: boolean
     offerTtlMs?: number
     createdByDeviceId?: string
+    reach?: RuntimePairingReach
+    // 'as-bound': advertise only what the listener answers now and never widen it.
+    exposure?: 'widen' | 'as-bound'
   }): Promise<MobilePairingOffer> {
     // Network pairing opts into LAN exposure: widen before advertising QR endpoints; failed widening stays unavailable on loopback (STA-2370).
     try {
-      await this.ensureNetworkExposure()
+      if (args.exposure !== 'as-bound') {
+        await this.ensureNetworkExposure()
+      }
     } catch (error) {
       console.error(
         '[runtime] Network exposure failed while creating a mobile pairing offer:',
@@ -109,6 +128,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       rotate?: boolean
       offerTtlMs?: number
       createdByDeviceId?: string
+      reach?: RuntimePairingReach
     },
     generation: number
   ): Promise<MobilePairingOffer> {
@@ -130,7 +150,11 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       this.deviceRegistry?.getMobilePairingConnectionMode(pending.deviceId) !== connectionMode
     if (args.rotate || switchingPendingMode) {
       // Durably enqueue cloud revocation for every offer rotation drops, or old invites outlive the QR.
-      for (const offer of this.deviceRegistry?.listPendingDevices('mobile') ?? []) {
+      // A paired client's rotation drops only its own offers, never the owner's QR.
+      for (const offer of this.deviceRegistry?.listPendingDevices(
+        'mobile',
+        args.createdByDeviceId
+      ) ?? []) {
         if (offer.relayBinding && !this.queueRelayDeviceRevoke(offer.relayBinding)) {
           return pairingUnavailable(
             'device_registry_unavailable',
@@ -234,17 +258,13 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       }
       return this.relayPairingRequestSuperseded()
     }
+    let bound = false
     try {
-      if (!(await this.setRelayDeviceBinding(device.deviceId, relayPairing.binding))) {
-        this.queueOrRetainRelayDeviceRevoke(device.deviceId, relayPairing.binding)
-        return refuseAutomaticWithoutRelay({
-          code: 'relay_binding_failed',
-          stage: 'binding_failed',
-          message: 'Could not store Relay binding for the pairing device'
-        })
-      }
+      bound = await this.setRelayDeviceBinding(device.deviceId, relayPairing.binding)
     } catch (error) {
       console.warn('[runtime] Failed to persist Relay pairing binding:', error)
+    }
+    if (!bound) {
       this.queueOrRetainRelayDeviceRevoke(device.deviceId, relayPairing.binding)
       return refuseAutomaticWithoutRelay({
         code: 'relay_binding_failed',
@@ -271,12 +291,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   withTestRelayInvite<T extends { pairingUrl: string; deviceId: string }>(offer: T) {
     return withTestRelayInvite(offer, {
       provider: async () => {
-        if (!this.mobileRelayPairingProvider && this.mobileRelayPairingProviderInstaller) {
-          await withTimeout(
-            this.mobileRelayPairingProviderInstaller(),
-            RELAY_PROVIDER_INSTALL_WAIT_MS,
-            undefined
-          )
+        const install = this.mobileRelayPairingProviderInstaller
+        if (!this.mobileRelayPairingProvider && install) {
+          await withTimeout(install(), RELAY_PROVIDER_INSTALL_WAIT_MS, undefined)
         }
         return this.mobileRelayPairingProvider
       },
@@ -286,28 +303,16 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   }
 
   protected relayPairingRequestSuperseded(): PairingOfferUnavailable {
-    return {
-      available: false,
-      reason: 'relay_mint_failed',
-      guidance: 'The Relay pairing request was replaced by a newer connection choice.',
-      relayFailure: {
-        code: 'relay_request_superseded',
-        stage: 'binding_failed',
-        message: 'Relay pairing request superseded'
-      }
-    }
+    return RELAY_PAIRING_REQUEST_SUPERSEDED
   }
 
   /** Drop a never-scanned mobile pending credential after a failed Anywhere mint. */
-  protected discardPendingMobilePairingDevice(deviceId: string): void {
+  discardPendingMobilePairingDevice(deviceId: string): void {
     const device = this.deviceRegistry?.getDevice(deviceId)
-    if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0) {
+    const unrevoked =
+      device?.relayBinding !== undefined && !this.queueRelayDeviceRevoke(device.relayBinding)
+    if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0 || unrevoked) {
       return
-    }
-    if (device.relayBinding) {
-      if (!this.queueRelayDeviceRevoke(device.relayBinding)) {
-        return
-      }
     }
     try {
       this.deviceRegistry?.removeDevice(deviceId)
@@ -315,6 +320,4 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       console.error('[runtime] Failed to drop an unused mobile pairing credential:', error)
     }
   }
-
-  /** If durable revoke enqueue fails, retain the device binding as the only remaining cleanup reference to the minted invite. */
 }

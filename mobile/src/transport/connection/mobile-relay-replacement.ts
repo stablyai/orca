@@ -1,4 +1,3 @@
-import '../relay/replacement-session-authentication'
 import type { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 

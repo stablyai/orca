@@ -14,6 +14,9 @@ import type { RelayClientSocket } from './relay-client-platform'
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
 type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
 
+// Match desktop E2EEChannel: tolerate isolated noise, fail fast on counter desync instead of waiting for liveness timeout.
+const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
+
 export type PairedE2EEClientCredential = PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential
 
 export class PairedE2EEAuthenticationError extends Error {
@@ -26,6 +29,7 @@ export class PairedE2EEAuthenticationError extends Error {
 export class PairedE2EEV2PhysicalChannel {
   private state: ChannelState = 'awaiting-ready'
   private generation = 0
+  private consecutiveDecryptFailures = 0
   private readonly inbound: WsInboundMessageQueue
   private readonly outboundQueue: WsOutboundBackpressureQueue<OutboundItem>
 
@@ -91,6 +95,7 @@ export class PairedE2EEV2PhysicalChannel {
 
   dispose(): void {
     this.generation++
+    this.consecutiveDecryptFailures = 0
     this.inbound.dispose()
     this.outboundQueue.dispose()
   }
@@ -106,9 +111,19 @@ export class PairedE2EEV2PhysicalChannel {
     const { channel } = this.args.handshake
     const plaintext =
       typeof raw === 'string' ? channel.openText(raw) : await this.openBinary(raw, generation)
-    if (generation !== this.generation || plaintext === null) {
+    if (generation !== this.generation) {
       return
     }
+    if (plaintext === null) {
+      if (this.state === 'awaiting-authenticated') {
+        throw new Error('E2EE v2 authentication decryption failed')
+      }
+      if (++this.consecutiveDecryptFailures >= MAX_CONSECUTIVE_DECRYPT_FAILURES) {
+        throw new Error('Too many E2EE v2 decryption failures')
+      }
+      return
+    }
+    this.consecutiveDecryptFailures = 0
     if (this.state === 'awaiting-authenticated') {
       const reply =
         typeof plaintext === 'string' ? this.args.handshake.classifyAuthReply(plaintext) : null

@@ -64,6 +64,7 @@ export async function startWorker(
     worktreeId,
     agent: 'codex',
     dispatchId: dispatch.id,
+    parentPermission: undefined,
     effects: [],
     person: workerTabPerson(r.runtime.bots.list(), dispatch, worktreeId)
   })

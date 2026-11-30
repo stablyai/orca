@@ -25,6 +25,10 @@ export async function dialRelayThroughDirectorFallback(args: {
   persistResolvedRelay: (resolved: MobileRelayEndpoint) => Promise<void>
   /** Which failures the director may fix; a client adds its own (the phone: a quiet cell). */
   isResolutionFailure?: (error: Error) => boolean
+  /** False when the director already answered this host within its admission window. */
+  canResolve?: boolean
+  /** False when a director answer naming the same cell gives this credential no new reason to redial. */
+  redialUnchanged?: boolean
 }): Promise<RelayDialResult> {
   const first = await args.dial()
   const relay = args.relay()
@@ -32,6 +36,7 @@ export async function dialRelayThroughDirectorFallback(args: {
     args.hostOfflineStreak?.shouldResolve(first.ok ? null : first.error) ?? false
   if (
     first.ok ||
+    args.canResolve === false ||
     first.error instanceof RelayDialAbortedError ||
     !(
       persistentHostOffline ||
@@ -46,10 +51,13 @@ export async function dialRelayThroughDirectorFallback(args: {
     // keep the normal host-offline wait instead of redialing at once.
     const unchanged =
       resolved.cellUrl === relay.cellUrl && resolved.assignmentEpoch === relay.assignmentEpoch
-    if (persistentHostOffline && unchanged) {
+    if (unchanged && (persistentHostOffline || args.redialUnchanged === false)) {
       return first
     }
-    await args.persistResolvedRelay(resolved)
+    // An unchanged route needs no write; persisting it rereads every saved host.
+    if (!unchanged) {
+      await args.persistResolvedRelay(resolved)
+    }
     return await args.dial()
   } catch (error) {
     return { ok: false, error: toError(error) }

@@ -9,6 +9,7 @@ import {
   joinedTurnSections,
   type TurnSectionsMemo
 } from './bot-active-work'
+import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
 import type { BotRecentChatsSection } from './bot-recent-chats'
@@ -29,6 +30,14 @@ export type BotTurnNoteSources = {
   endedTurns: (sessionId: string) => Promise<number>
   /** The agent, for who typed a turn's message (`botMessageTypist`). */
   bot: (botId: string) => Pick<Bot, 'shares'> | null
+  /** Routes idle items to the chat they belong to; undefined while the chat records can't say. */
+  routeIdleItems: (
+    botId: string,
+    sessionId: string,
+    items: NonNullable<BotActiveWorkSection['idle']>
+  ) => Parameters<typeof botIdleItemsNote>[3] | undefined
+  /** Whether this turn is a registered Look-around opening message. */
+  isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
 
 export type BotTurnNotes = {
@@ -80,7 +89,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       )
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
-    turnNote: async (sessionId, botId, message) => {
+    turnNote: async (sessionId, botId, message, clientMessageId) => {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
       const [unanswered, work] = await Promise.all([
@@ -93,7 +102,6 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           : null,
         activeWorkSlot(botId, audience)
       ])
-      const idle = work?.idle ? botIdleItemsNote(idleSaid, sessionId, work.idle) : null
       const needsYou =
         work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou)
@@ -103,16 +111,37 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         audience,
         botMessageTypist(sources.bot(botId), message?.typedBy)
       )
-      const text = [unanswered, needsYou?.text, idle?.text, asker].filter(Boolean).join('\n\n')
-      return text
-        ? {
-            text,
-            given: () => {
-              needsYou?.given()
-              idle?.given()
+      const items = work?.idle
+      const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
+      let idle: ReturnType<typeof botIdleItemsNote> = null
+      if (!unanswered && !needsYou && !work && !asker) {
+        return null
+      }
+      return {
+        get text() {
+          try {
+            if (items) {
+              const route = sources.routeIdleItems(botId, sessionId, items)
+              idle = route ? botIdleItemsNote(idleSaid, sessionId, items, route) : null
             }
+          } catch {
+            idle = null
           }
-        : null
+          const lookFacts =
+            lookItems &&
+            clientMessageId &&
+            sources.isLookOpening?.(botId, sessionId, clientMessageId)
+              ? lookAroundIdleItemFacts(lookItems)
+              : null
+          return [unanswered, needsYou?.text, idle?.text, lookFacts, asker]
+            .filter(Boolean)
+            .join('\n\n')
+        },
+        given: () => {
+          needsYou?.given()
+          idle?.given()
+        }
+      }
     }
   }
 }

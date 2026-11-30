@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   BrowserClientHostPlacementPreparationRequest,
   type BrowserClientHostViewer,
@@ -11,11 +12,14 @@ import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-c
 import { isHostWindowDocument } from '../teammate-view/teammate-view-channel'
 import { prepareTeammateViewBrowserPlacement } from '../teammate-view/teammate-view-browser-host'
 
-export function registerRuntimeEnvironmentBrowserClientHostHandler(options: {
-  getUserDataPath: () => string
-  getSettings: () => Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'>
-}): void {
-  ipcMain.handle(
+export function registerRuntimeEnvironmentBrowserClientHostHandler(
+  options: {
+    getUserDataPath: () => string
+    getSettings: () => Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'>
+  },
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  ipc.handle(
     'runtimeEnvironments:prepareBrowserClientHostPlacement',
     async (event, input: unknown): Promise<BrowserPageCreationPlacement> => {
       const args = BrowserClientHostPlacementPreparationRequest.parse(input)

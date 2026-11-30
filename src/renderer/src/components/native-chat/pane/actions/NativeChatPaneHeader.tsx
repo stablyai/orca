@@ -11,12 +11,13 @@ import type { NativeChatTabSession } from '../../../tab-bar/session-actions/tab-
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
-import { useBotForWorkspace } from '../../../bots/bot-workspace'
+import { useBotForChatTab } from '../../../bots/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
 import { botHomeOfSession, botSharePersonName } from '../../../../../../shared/bots/bot-home-of'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
@@ -51,7 +52,7 @@ export function NativeChatPaneHeader({
     (state) =>
       state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)?.executionHostId
   )
-  const bot = useBotForWorkspace(worktreeId, tabHostId)
+  const bot = useBotForChatTab(worktreeId, tabHostId)
   // A bot's chats stay native chats.
   const onBotPage = bot !== null
   const homeRule = useBotHomeRuleApplies(bot)
@@ -61,7 +62,7 @@ export function NativeChatPaneHeader({
       state.workspaceSessionReady &&
       tab &&
       tab.entityId === nativeChat.sessionId &&
-      isHostedBotChatTab(tab, bot)
+      isHostedBotChatTab(tab, bot, hostlessChatsAreLocal(state, worktreeId))
     )
   })
   const documentDark = useDocumentDarkTheme()

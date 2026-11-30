@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import {
   COMPOSER_INSET_TOP,
   COMPOSER_TUCK
@@ -12,19 +12,36 @@ const HEADER_HEIGHT = spacing.xl + spacing.sm
 const META_LINE_HEIGHT = typography.metaSize + spacing.xs
 const QUEUE_BOX_RADIUS = 20
 const ROW_MIN_HEIGHT = 52
-/** Below this width a one-line message shows too little, so it takes two and the pill drops its arrow. */
-export const QUEUED_ROW_NARROW_WIDTH = 340
 const STEER_PILL_HEIGHT = 32
+/** The queue card's header, as tall as the other strips above the composer. */
+const QUEUE_HEADER_HEIGHT = 36
+/** Send and ⋯ each own a 44pt column at the card's right edge; the header's fold chevron takes the
+ *  same column as ⋯, so their centers line up. */
+export const QUEUE_ICON_COLUMN = MIN_TOUCH_TARGET
+export const QUEUE_ICON_SIZE = 16
+/** The visible circle a lit Send fills, centered in its column; hitSlop carries it to 44pt in the row. */
+const SEND_CIRCLE = 32
+export const QUEUE_SEND_HIT_SLOP = (QUEUE_ICON_COLUMN - SEND_CIRCLE) / 2
 
-export const queuedMessageStyles = themedStyleSheet(() => ({
-  list: {
-    marginHorizontal: spacing.lg,
+export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
+  // The queue card: its own surface above the composer, on the composer's 12pt edges.
+  queueList: {
+    marginHorizontal: spacing.md,
     marginTop: spacing.xs,
-    marginBottom: -(COMPOSER_INSET_TOP + COMPOSER_TUCK)
+    // With the composer's own top inset, an 8pt gap.
+    marginBottom: spacing.sm - COMPOSER_INSET_TOP
   },
+  queueBox: {
+    backgroundColor: colors.bgRaised,
+    borderRadius: radii.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.composerBorder,
+    overflow: 'hidden'
+  },
+  // A tab docked under the composer (goal, MCP servers, quotes).
   box: {
     paddingBottom: COMPOSER_TUCK,
-    backgroundColor: colors.bgPanel,
+    backgroundColor: colors.chatPanel,
     borderTopLeftRadius: radii.surface,
     borderTopRightRadius: radii.surface,
     borderWidth: StyleSheet.hairlineWidth,
@@ -38,8 +55,8 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
     marginBottom: -COMPOSER_TUCK
   },
   // Full editors and menus scroll above the ordinary composer instead of tucking under it.
-  inlineList: { flexShrink: 1, minHeight: 0, marginBottom: 0 },
-  inlineBox: { flexShrink: 1, minHeight: 0, paddingBottom: 0 },
+  inlineList: { flexShrink: 1, minHeight: 0 },
+  inlineBox: { flexShrink: 1, minHeight: 0 },
   // Above a prompt card: a closed box of its own, matching the card's surface and inset.
   closedList: { marginHorizontal: spacing.sm, marginTop: 0, marginBottom: 6 },
   closedBox: {
@@ -52,11 +69,35 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
     borderBottomWidth: StyleSheet.hairlineWidth
   },
   header: {
-    minHeight: HEADER_HEIGHT,
+    minHeight: QUEUE_HEADER_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  // The header's label and folded preview, which fold the card like its chevron does.
+  headerFold: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: QUEUE_HEADER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
     paddingLeft: spacing.md
+  },
+  foldChevron: {
+    width: QUEUE_ICON_COLUMN,
+    minHeight: QUEUE_HEADER_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  foldedPreview: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
+    lineHeight: META_LINE_HEIGHT,
+    flexShrink: 1
+  },
+  foldedSender: {
+    color: colors.textPrimary,
+    fontWeight: '500'
   },
   // Wrap header actions onto their own lines at large text sizes.
   headerActionsLine: {
@@ -77,10 +118,12 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
     backgroundColor: colors.bgRaised
   },
   headerLabel: {
-    color: colors.textMuted,
+    color: colors.textSecondary,
     fontSize: typography.metaSize,
     lineHeight: META_LINE_HEIGHT,
-    paddingVertical: spacing.sm
+    fontWeight: '600',
+    paddingVertical: spacing.sm,
+    flexShrink: 0
   },
   headerLabelPaused: {
     color: colors.textPrimary,
@@ -91,7 +134,8 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
     fontSize: typography.metaSize,
     lineHeight: META_LINE_HEIGHT,
     paddingVertical: spacing.sm,
-    fontVariant: ['tabular-nums']
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0
   },
   // minHeight, not height: rows grow with the system text size instead of clipping.
   headerAction: {
@@ -107,14 +151,28 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
   card: {
     minHeight: MIN_TOUCH_TARGET
   },
+  // The icons own the right inset: ⋯ ends at the card's edge, in the chevron's column.
   row: {
     minHeight: ROW_MIN_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: spacing.xs,
     paddingVertical: spacing.sm,
-    paddingLeft: spacing.md,
-    paddingRight: 6
+    paddingLeft: spacing.md
+  },
+  iconColumns: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0
+  },
+  // A plain paper plane: no label, no pill; a lit one fills its circle like the composer's primary.
+  sendButton: {
+    width: SEND_CIRCLE,
+    height: SEND_CIRCLE,
+    marginHorizontal: QUEUE_SEND_HIT_SLOP,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill
   },
   // The grip takes the leading inset, so the row starts at its edge.
   rowWithHandle: {
@@ -135,13 +193,6 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
     alignItems: 'center',
     gap: spacing.xs,
     minWidth: 0
-  },
-  metaLead: {
-    color: colors.textPrimary,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
-    fontWeight: '600',
-    flexShrink: 1
   },
   metaText: {
     color: colors.textSecondary,
@@ -188,7 +239,8 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
     gap: spacing.xs,
     paddingHorizontal: 11,
     borderRadius: radii.pill,
-    backgroundColor: colors.cardPillFill,
+    // Translucent, so it still reads on the queue box's chatPanel, which dark lifts to cardPillFill's grey.
+    backgroundColor: colors.translucentFill,
     flexShrink: 0
   },
   steerLabel: {
@@ -204,23 +256,6 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
     borderRadius: radii.pill,
     flexShrink: 0
   },
-  // The fold row: "N more ▼" under the first message, "Show less ▲" under the open list.
-  foldToggle: {
-    minHeight: MIN_TOUCH_TARGET,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.composerBorder
-  },
-  foldLabel: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    fontWeight: '500',
-    flexShrink: 1
-  },
   actionLabel: {
     color: colors.textPrimary,
     fontSize: typography.metaSize,
@@ -233,11 +268,8 @@ export const queuedMessageStyles = themedStyleSheet(() => ({
   lit: {
     backgroundColor: colors.translucentFill
   },
-  // The lit row's Steer pill fills like the composer's primary (orca #40820).
+  // The lit row's Send fills like the composer's primary (orca #40820).
   litAction: {
     backgroundColor: colors.surfaceBright
-  },
-  litActionLabel: {
-    color: colors.bgBase
   }
 }))

@@ -7,9 +7,9 @@ import { SquarePen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { colors, feedback, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { botSessionStart } from '../bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { hostBotsKey, openBotHomeChat } from '../host-bots-read'
@@ -38,7 +38,8 @@ export function sharedAgentChatHref(
 
 export function MobileSharedAgentPage() {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const insets = useSafeAreaInsets()
   const router = useRouteHandoff()
   const params = useLocalSearchParams<{ hostId: string; environmentId: string }>()
@@ -157,7 +158,7 @@ export function MobileSharedAgentPage() {
 // Their list has no search field (see `heading`), so nothing asks it.
 const NO_SEARCH: BotChatSearchAsk = async () => ({ chats: [], matches: [], more: 0 })
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bgBase },
   newChat: {
     flexDirection: 'row',

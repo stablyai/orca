@@ -12,6 +12,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/runtime/rpc/server/runtime-one-link-relay-e2ee-fault.test.ts',
   // A failed write must surface as Node's async stream 'error', as on Electron main's stdio.
   'src/renderer/src/components/terminal-pane/pty-transport/input/pty-input-write-queue.test.ts',
+  // Node ws honors options.agent (matching Electron main and orcad); Bun's built-in ws ignores agent.
+  'src/shared/network/websocket/env-proxy-websocket-agent.test.ts',
   'src/cli/**/*.test.ts',
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',

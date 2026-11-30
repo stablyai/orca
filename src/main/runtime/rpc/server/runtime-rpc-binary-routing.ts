@@ -118,10 +118,15 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     this.pairingInitializationFailure = identity.ok ? null : identity.failure
     this.deviceRegistry?.setOnPairedDevicesChanged(() => {
       this.runtime.republishClientHostedBrowserRows()
-      this.onPairedDevicesChanged?.()
+      this.announcePairedDevicesChanged()
     })
     this.runtime.republishClientHostedBrowserRows()
     return identity
+  }
+
+  /** A paired-device change; RuntimeRpcMobileDevices also tells relayed servers. */
+  protected announcePairedDevicesChanged(): void {
+    this.onPairedDevicesChanged?.()
   }
 
   protected initializePairingIdentity(): PairingIdentityInitialization {

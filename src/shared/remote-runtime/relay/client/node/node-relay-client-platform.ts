@@ -1,4 +1,4 @@
-import WebSocket from 'ws'
+import { createEnvProxiedWebSocket } from '../../../../network/websocket/env-proxy-websocket-agent'
 import { inflateCompressedFrame } from '../../../e2ee/paired-e2ee-compressed-frame'
 import { NODE_COMPRESSED_FRAME_CODEC } from '../../../e2ee/node/paired-e2ee-node-compressed-frame'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../e2ee/node/paired-e2ee-node-primitives'
@@ -11,7 +11,7 @@ import type { RelayClientPlatform } from '../relay-client-platform'
 export const NODE_RELAY_CLIENT_PLATFORM: RelayClientPlatform = {
   primitives: NODE_PAIRED_E2EE_PRIMITIVES,
   createSocket: (url, events) => {
-    const ws = new WebSocket(
+    const ws = createEnvProxiedWebSocket(
       url,
       remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
     )

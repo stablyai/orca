@@ -160,6 +160,10 @@ async function openMenu(hostId: ExecutionHostId) {
       fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
       fireEvent.click(trigger)
     })
+    // The menu's body is a lazy chunk; its rows draw once it loads.
+    await vi.waitFor(() =>
+      expect(view.baseElement.querySelector('[data-create-row-item]')).not.toBeNull()
+    )
   }
   await open()
   const rowIds = [...view.baseElement.querySelectorAll('[data-create-row-item]')].map((node) =>

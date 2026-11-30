@@ -1,13 +1,22 @@
 // An agent's page is its home folder workspace; these resolve the agent behind a workspace or tab.
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useAppStore } from '@/store'
+import {
+  hostlessChatsAreLocal,
+  workspaceIsProvenLocal
+} from '@/lib/workspace/ownership/recorded-workspace-owner'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { isBotHomeTab } from '../../../../shared/bots/bot-home-tab'
+import { isBotHomeTab, type HostlessChatsAreLocal } from '../../../../shared/bots/bot-home-tab'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent,
@@ -21,6 +30,28 @@ export function findBotByWorkspace(
   hostId?: ExecutionHostId
 ): Bot | null {
   return resolveWorkspaceAgent(bots, workspaceId, hostId)?.agent ?? null
+}
+
+/**
+ * The bot a chat tab belongs to: the one on the tab's own host. A tab saved without a host is the
+ * local bot's only once `hostlessAreLocal` proves this app owns the workspace, and never another host's.
+ * A teammate's workspace is never this app's own, so its tabs resolve through the view as they are.
+ */
+export function findBotForChatTab(
+  bots: readonly Bot[],
+  workspaceId: string | null,
+  tabHostId: ExecutionHostId | undefined,
+  hostlessAreLocal: HostlessChatsAreLocal
+): Bot | null {
+  if (tabHostId) {
+    return findBotByWorkspace(bots, workspaceId, tabHostId)
+  }
+  const viewed = resolveWorkspaceAgent(bots, workspaceId)
+  if (viewed && !viewed.isOwnWorkspace) {
+    return viewed.agent
+  }
+  const local = findBotByWorkspace(bots, workspaceId, LOCAL_EXECUTION_HOST_ID)
+  return local && hostlessAreLocal() ? local : null
 }
 
 /** With bots off a home is a plain folder. */
@@ -50,6 +81,30 @@ export function useBotForWorkspace(
   return useWorkspaceAgent(workspaceId, hostId)?.agent ?? null
 }
 
+const NO_BOTS: readonly Bot[] = []
+
+/** Whether this app's records own `workspaceId`, asked only where a local bot could claim a hostless chat. */
+export function useHostlessChatsAreLocal(
+  bots: readonly Bot[],
+  workspaceId: string | null
+): boolean {
+  return useAppStore(
+    (state) =>
+      workspaceId !== null &&
+      findBotByWorkspace(bots, workspaceId, LOCAL_EXECUTION_HOST_ID) !== null &&
+      workspaceIsProvenLocal(state, workspaceId)
+  )
+}
+
+export function useBotForChatTab(
+  workspaceId: string | null,
+  tabHostId: ExecutionHostId | undefined
+): Bot | null {
+  const bots = useWorkspaceAgents(workspaceId)
+  const hostlessLocal = useHostlessChatsAreLocal(tabHostId ? NO_BOTS : bots, workspaceId)
+  return findBotForChatTab(bots, workspaceId, tabHostId, () => hostlessLocal)
+}
+
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */
 export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | null {
   const botsEnabled = useBotsEnabled()
@@ -63,12 +118,21 @@ export function isBotChatSession(bots: readonly Bot[], sessionId: string): boole
   return bots.some((bot) => bot.chatSessionId === sessionId)
 }
 
-/** Whether `tab` is the Home of the workspace that holds it; with agents off there is no Home. */
+/** Whether `tab` is the locked Home of the workspace that holds it, as its row shows it; with agents off there is no Home. */
 export function isBotChatTab(
-  tab: Pick<Tab, 'contentType' | 'entityId' | 'worktreeId'> & Partial<Pick<Tab, 'executionHostId'>>
+  tab: Pick<Tab, 'contentType' | 'entityId' | 'worktreeId' | 'executionHostId'>,
+  ownerState: WorktreeRuntimeOwnerState
 ): boolean {
   return (
     readBotsEnabled() &&
-    isBotHomeTab(tab, findBotByWorkspace(readBots(), tab.worktreeId, tab.executionHostId))
+    isBotHomeTab(
+      tab,
+      findBotForChatTab(
+        readBots(),
+        tab.worktreeId,
+        tab.executionHostId,
+        hostlessChatsAreLocal(ownerState, tab.worktreeId)
+      )
+    )
   )
 }

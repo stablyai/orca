@@ -17,16 +17,23 @@ import { serveNativeAnnounceVerb } from './accessibility/native-accessibility-an
 import { serveNativeLinkOpenVerb } from './external-links/native-link-open-verb'
 import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
+import { recomputeOn } from '../hooks/recompute-on'
+import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
+import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
 
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
-  'native.storage.read' | 'native.pdf.view' | 'native.image.act' | typeof BRIDGE_STORE_VERB
+  | 'native.storage.read'
+  | 'native.pdf.view'
+  | 'native.file.share'
+  | 'native.image.act'
+  | typeof BRIDGE_STORE_VERB
 >
 
 // Tie stateful audio/media handlers to the page session so replacement documents cannot inherit abandoned microphones or staged handles.
 export function useNativeDeviceVerbs(
   sessionId: string | null,
-  /** The page's computer: its shared agents are the ones the page reads. */
+  // The page's own computer: its shared agents and direct pairings are the ones the page reads.
   hostId: string
 ): (verb: NativeDeviceVerb, params: unknown) => Promise<unknown> {
   const registry = useMediaHandleRegistry({ sessionId, discard: discardStagedMedia })
@@ -35,9 +42,15 @@ export function useNativeDeviceVerbs(
     [registry]
   )
   // A new session is a new document; close any mic its predecessor left open.
-  const audio = useMemo(() => createNativeAudioCapture(nativeAudioDeviceEngine), [sessionId])
+  const audio = useMemo(
+    () => recomputeOn([sessionId], () => createNativeAudioCapture(nativeAudioDeviceEngine)),
+    [sessionId]
+  )
   useEffect(() => () => audio.dispose(), [audio])
-  const speech = useMemo(() => createNativeSpeechServer(nativeSpeechDeviceEngine), [sessionId])
+  const speech = useMemo(
+    () => recomputeOn([sessionId], () => createNativeSpeechServer(nativeSpeechDeviceEngine)),
+    [sessionId]
+  )
   useEffect(() => () => speech.dispose(), [speech])
   return useMemo(
     () => (verb, params) => {
@@ -55,6 +68,9 @@ export function useNativeDeviceVerbs(
       }
       if (verb === 'native.link.open') {
         return serveNativeLinkOpenVerb(params)
+      }
+      if (verb === BRIDGE_DIRECT_PAIRINGS_VERB) {
+        return Promise.resolve({ installationIds: directPairingInstallationIds(hostId) })
       }
       if (verb === 'native.audio.start') {
         return speech.mayCapture().then((may) =>

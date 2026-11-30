@@ -103,6 +103,22 @@ export function indexHiddenProjects(
   if (cached?.defaultHostId === defaultHostId && cached.revision === projectsHiddenRevision) {
     return cached.hidden
   }
+  // A hidden host hides repos that carry no hiddenAt of their own, so only no hidden hosts allows the shortcut.
+  let anyHidden = projectsHiddenHosts.size > 0
+  for (let i = 0; !anyHidden && i < repos.length; i += 1) {
+    if (isRepoHidden(repos[i])) {
+      anyHidden = true
+      break
+    }
+  }
+  if (!anyHidden) {
+    cache.set(repos, {
+      defaultHostId,
+      revision: projectsHiddenRevision,
+      hidden: NO_HIDDEN_PROJECTS
+    })
+    return NO_HIDDEN_PROJECTS
+  }
   const hiddenKeys = new Set<string>()
   const hostsByRepoId = new Map<string, ExecutionHostId[]>()
   const listedRepoIds = new Set<string>()
@@ -143,16 +159,35 @@ export function isListedByFolderWorkspace(
   identity: string,
   parentIdentityOf: (identity: string) => string | undefined
 ): boolean {
-  const seen = new Set<string>()
-  for (
-    let parent = parentIdentityOf(identity);
-    parent !== undefined && !seen.has(parent);
-    parent = parentIdentityOf(parent)
-  ) {
+  let parent = parentIdentityOf(identity)
+  if (parent === undefined) {
+    return false
+  }
+  let seen: Set<string> | undefined
+  let firstParent: string | undefined
+  while (parent !== undefined) {
     if (parseWorkspaceKey(getWorktreeIdFromHostIdentity(parent))?.type === 'folder') {
       return true
     }
-    seen.add(parent)
+    const nextParent = parentIdentityOf(parent)
+    if (nextParent === undefined) {
+      return false
+    }
+    if (firstParent === undefined) {
+      firstParent = parent
+      if (nextParent === firstParent) {
+        return false
+      }
+    } else {
+      if (!seen) {
+        seen = new Set<string>([firstParent])
+      }
+      seen.add(parent)
+      if (seen.has(nextParent)) {
+        return false
+      }
+    }
+    parent = nextParent
   }
   return false
 }

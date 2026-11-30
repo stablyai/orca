@@ -1,3 +1,4 @@
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
   MemorySnapshot,
   SessionMemory,
@@ -8,7 +9,7 @@ import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id
 import { partitionRegisteredPtys } from './pty-registry'
 import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
-import { bucketElectronMetrics } from './app-memory-buckets'
+import { readElectronAppMetrics } from './electron-app-metrics'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
@@ -96,7 +97,11 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     collectHostMemory()
   ])
   const { hasPrivateMemory } = processIndex
-  const appBuckets = bucketElectronMetrics(processIndex)
+  const {
+    app: appBuckets,
+    browser: browserProcesses,
+    hasBrowserProcesses
+  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
   const claimed = new Set<number>()
   const registered = partitionRegisteredPtys()
   const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed)
@@ -249,14 +254,19 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     worktrees,
     ...(asPaired ? {} : { agentProcesses }),
     ...(teammateRows ? { teammates: teammateRows } : {}),
+    ...(hasBrowserProcesses ? { browserProcesses } : {}),
     host,
     processMemoryMetric: processIndex.memoryMetric,
     ...snapshotCommitFields(
       hasPrivateMemory,
-      clampMemoryMetric(appBuckets.privateMemory) + agents.privateMemory + terminals.privateMemory
+      clampMemoryMetric(appBuckets.privateMemory) +
+        clampMemoryMetric(browserProcesses.privateMemory) +
+        agents.privateMemory +
+        terminals.privateMemory
     ),
-    totalCpu: appBuckets.cpu + agentProcesses.cpu + terminals.cpu,
-    totalMemory: appBuckets.memory + agentProcesses.memory + terminals.memory,
+    totalCpu: appBuckets.cpu + browserProcesses.cpu + agentProcesses.cpu + terminals.cpu,
+    totalMemory:
+      appBuckets.memory + browserProcesses.memory + agentProcesses.memory + terminals.memory,
     collectedAt: now
   }
   if (asPaired) {
@@ -273,10 +283,12 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     totals: {
       ...snapshotCommitFields(
         hasPrivateMemory,
-        clampMemoryMetric(appBuckets.privateMemory) + terminals.privateMemory
+        clampMemoryMetric(appBuckets.privateMemory) +
+          clampMemoryMetric(browserProcesses.privateMemory) +
+          terminals.privateMemory
       ),
-      totalCpu: appBuckets.cpu + terminals.cpu,
-      totalMemory: appBuckets.memory + terminals.memory
+      totalCpu: appBuckets.cpu + browserProcesses.cpu + terminals.cpu,
+      totalMemory: appBuckets.memory + browserProcesses.memory + terminals.memory
     }
   })
   return snapshot

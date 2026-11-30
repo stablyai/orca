@@ -23,7 +23,16 @@ export async function botMailSession(
   if (original) {
     return original.sessionId
   }
-  const home = await runtimeBotChats(runtime).ensure(bot.id, botHomeOfChat(runtime, bot, chatId))
+  return botHomeMailSession(runtime, bot, botHomeOfChat(runtime, bot, chatId))
+}
+
+/** The Home Chat session that takes the bot's mail now. */
+export async function botHomeMailSession(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  homeOf: ReturnType<typeof botHomeOfChat> = 'owner'
+): Promise<string> {
+  const home = await runtimeBotChats(runtime).ensure(bot.id, homeOf)
   return botChatTakingMailNow(runtime, bot, home)?.sessionId ?? home
 }
 

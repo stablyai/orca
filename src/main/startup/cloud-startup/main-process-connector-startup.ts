@@ -1,14 +1,12 @@
-import { app, powerMonitor } from 'electron'
+import { app, ipcMain, powerMonitor } from 'electron'
 import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
 import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
 import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import { join } from 'node:path'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { installConnectorHost } from '../../connector-cloud/connector-host-install'
-import { registerGoogleSetupHandlers } from '../../ipc/google-setup'
-import { registerSlackHandOffHandlers } from '../../ipc/slack-hand-off'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
-import { registerAvatarGenerationHandlers } from '../../avatar-generation/avatar-generation-ipc'
+import { registerLazyIpcHandleGroup } from '../../ipc/lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -54,8 +52,6 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     return
   }
   powerMonitor.on('resume', host.refreshLinearLogins)
-  registerGoogleSetupHandlers()
-  registerSlackHandOffHandlers(() => runtime.getConnectorCloud())
   const store = state.store
   sharedBotHosts = registerSharedBotHostsHandlers({
     userDataPath,
@@ -81,7 +77,38 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       refreshSharedBotHosts()
     }
   })
-  registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers())
+  const googleSetupChannels = [
+    'googleSetup:pickClientFile',
+    'googleSetup:saveAppFile',
+    'googleSetup:watchDownloads',
+    'googleSetup:stopWatchingDownloads',
+    'googleSetup:findDownloadedKey'
+  ] as const
+  for (const channel of googleSetupChannels) {
+    ipcMain.removeHandler(channel)
+  }
+  registerLazyIpcHandleGroup(googleSetupChannels, async (ipc) => {
+    const { registerGoogleSetupHandlers } = await import('../../ipc/google-setup')
+    registerGoogleSetupHandlers(ipc)
+  })
+  ipcMain.removeHandler('slackHandOff:redeem')
+  registerLazyIpcHandleGroup(['slackHandOff:redeem'], async (ipc) => {
+    const { registerSlackHandOffHandlers } = await import('../../ipc/slack-hand-off')
+    registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
+  })
+  const avatarGenerationChannels = [
+    'avatarGeneration:capability',
+    'avatarGeneration:generate',
+    'avatarGeneration:cancel'
+  ] as const
+  for (const channel of avatarGenerationChannels) {
+    ipcMain.removeHandler(channel)
+  }
+  registerLazyIpcHandleGroup(avatarGenerationChannels, async (ipc) => {
+    const { registerAvatarGenerationHandlers } =
+      await import('../../avatar-generation/avatar-generation-ipc')
+    registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
+  })
 }
 
 // At most one focus read a minute: switching windows must not poll the cloud.

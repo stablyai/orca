@@ -62,7 +62,10 @@ export const CloseTab = lazyZodSchema(() =>
     // Confirmed pinned-tab close; gate on SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY because old hosts strip and refuse.
     force: z.literal(true).optional(),
     // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.
-    person: SessionTabListPerson.optional()
+    person: SessionTabListPerson.optional(),
+    // The terminal handle the client saw; a pane now running another terminal refuses. Gate on
+    // SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY because old hosts strip it.
+    terminal: z.string().min(1).max(256).optional()
   })
 )
 
@@ -236,16 +239,16 @@ export const CreateTerminalTab = lazyZodSchema(() =>
   })
 )
 
+const requiredString = (message: string) =>
+  z
+    .unknown()
+    .transform((v) => (typeof v === 'string' ? v : ''))
+    .pipe(z.string().min(1, message))
+
 export const MoveTabBase = {
   worktree: WorktreeTabSelector.shape.worktree,
-  tabId: z
-    .unknown()
-    .transform((v) => (typeof v === 'string' ? v : ''))
-    .pipe(z.string().min(1, 'Missing tab id')),
-  targetGroupId: z
-    .unknown()
-    .transform((v) => (typeof v === 'string' ? v : ''))
-    .pipe(z.string().min(1, 'Missing target group id')),
+  tabId: requiredString('Missing tab id'),
+  targetGroupId: requiredString('Missing target group id'),
   person: SessionTabListPerson.optional()
 } as const
 
@@ -283,10 +286,7 @@ export const ReadMarkdownTab = lazyZodSchema(() =>
 
 export const SaveMarkdownTab = lazyZodSchema(() =>
   ActivateTab.extend({
-    baseVersion: z
-      .unknown()
-      .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string().min(1, 'Missing base version')),
+    baseVersion: requiredString('Missing base version'),
     content: z.string(),
     person: SessionTabListPerson.optional()
   })

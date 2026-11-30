@@ -17,6 +17,13 @@ export async function listedNeedsYouFacts(
           ? { [teammate.botId]: needsYou.counts[teammate.botId] ?? 0 }
           : needsYou.counts,
         needsYouAt: needsYou.at,
+        ...(needsYou.othersLast
+          ? {
+              needsYouOthersLast: teammate
+                ? { [teammate.botId]: needsYou.othersLast[teammate.botId] ?? 0 }
+                : needsYou.othersLast
+            }
+          : {}),
         ...(needsYou.staleInMs !== undefined ? { needsYouStaleInMs: needsYou.staleInMs } : {})
       }
     : {}

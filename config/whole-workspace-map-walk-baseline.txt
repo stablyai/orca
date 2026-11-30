@@ -41,7 +41,6 @@
 1 src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx
 1 src/renderer/src/components/wsl-move/wsl-move-scope-rows.ts
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
-1 src/renderer/src/hooks/ipc-events/agent-status/agent-status-pane-routing-index.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
 4 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
 2 src/renderer/src/hooks/ipc-events/browser/browser-request-workspace-owner.ts
@@ -64,6 +63,7 @@
 2 src/renderer/src/lib/browser/palette/browser-palette-page-entries.ts
 1 src/renderer/src/lib/browser/workspace/browser-workspace-source-resolution.ts
 1 src/renderer/src/lib/browser/workspace/browser-workspace-tab-activation.ts
+1 src/renderer/src/lib/provider-accounts/antigravity-account-switch-sessions.ts
 3 src/renderer/src/lib/workspace/activation/worktree-agent-live-surface-adoption.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-browser-tabs.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-sanitized-tabs.ts
@@ -74,14 +74,12 @@
 2 src/renderer/src/runtime/hosted-terminals/actions/web-runtime-terminal-rename.ts
 1 src/renderer/src/runtime/sync-runtime-graph/graph-state.ts
 1 src/renderer/src/runtime/sync-runtime-graph/mobile-session-dirty-workspaces.ts
-4 src/renderer/src/runtime/sync-runtime-graph/mobile-session-snapshots.ts
 1 src/renderer/src/runtime/sync-runtime-graph/sync-projections.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/identity/mirror-row-ownership.ts
 1 src/renderer/src/startup/active-workspace-ssh-targets.ts
 2 src/renderer/src/store/repos/repo-removal-host-twin-teardown.ts
 2 src/renderer/src/store/repos/wsl-moved-projects.ts
 2 src/renderer/src/store/slices/agent-status/pane-authority/agent-status-pane-key-tab-binding.ts
-4 src/renderer/src/store/slices/agent-status/projection/agent-status-projection-topology.ts
 2 src/renderer/src/store/slices/browser/cleanup/browser-close-actions.ts
 1 src/renderer/src/store/slices/browser/cleanup/browser-webview-cleanup.ts
 1 src/renderer/src/store/slices/browser/hydration/browser-hydration-actions.ts
@@ -109,6 +107,7 @@
 1 src/renderer/src/store/slices/tabs/tabs-label-actions.ts
 2 src/renderer/src/store/slices/tabs/worktree-layout-lifecycle.ts
 1 src/renderer/src/store/slices/tabs/worktree-terminal-tab-respawn.ts
+1 src/renderer/src/store/slices/ui/hydrate-chat-read-marks.ts
 1 src/renderer/src/store/slices/ui/ui-slice-agent-notification-acknowledgement.ts
 2 src/renderer/src/store/slices/workspace-attention/attention-removal-follow-up.ts
 2 src/renderer/src/store/slices/workspace-attention/workspace-agent-pane-index.ts

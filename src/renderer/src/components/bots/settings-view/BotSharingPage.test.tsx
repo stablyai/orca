@@ -94,8 +94,10 @@ describe('Settings › Sharing and the Share dialog', () => {
     expect(screen.queryByText('Not shared')).toBeNull()
     expect(screen.getByText('Create copy link')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Remove Dara' }))
+    // The confirmation renders once its lazy surface loads, outside act's batch.
+    const removeAccess = await screen.findByRole('button', { name: 'Remove access' })
     await act(async () => {
-      fireEvent.click(await screen.findByRole('button', { name: 'Remove access' }))
+      fireEvent.click(removeAccess)
     })
     cleanup()
 

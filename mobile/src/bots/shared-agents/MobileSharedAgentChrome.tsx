@@ -9,9 +9,9 @@ import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-h
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotAvatar } from '../MobileBotAvatar'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -37,7 +37,8 @@ export function MobileSharedAgentNavBar({
   link?: ConnectionState
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   return (
     <NavBar
       leading={
@@ -107,7 +108,8 @@ export function MobileSharedAgentOfflineLine({
   view: Pick<SharedBotHostView, 'ownerName' | 'holds'>
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   return (
     <View style={styles.offline}>
       <CloudOff size={15} color={colors.textMuted} />
@@ -125,7 +127,7 @@ export function MobileSharedAgentUnavailable({
   onBack: () => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const last = page.kind === 'removed' ? page.last : null
   return (
@@ -168,7 +170,7 @@ export function MobileSharedAgentUnavailable({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bgBase },
   center: { alignItems: 'center' },
   back: { flexDirection: 'row', alignItems: 'center', marginLeft: -spacing.xs },

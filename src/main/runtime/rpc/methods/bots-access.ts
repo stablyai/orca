@@ -19,7 +19,9 @@ export const BOT_ACCESS_METHODS = [
     params: null,
     // From the host's store, so every window's and phone's re-read on botsChanged costs no cloud call.
     handler: async (_params, { runtime }) =>
-      runtime.botAccessWatch?.list() ?? listHostAccessRequests(accessHost(runtime))
+      runtime.bots.enabled()
+        ? (runtime.botAccessWatch?.list() ?? listHostAccessRequests(accessHost(runtime)))
+        : { ok: true as const, value: [] }
   }),
   defineMethod({
     name: 'bots.access.decide',
@@ -46,6 +48,9 @@ export const BOT_ACCESS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: BotAccessRedeem,
-    handler: async (params, { runtime }) => redeemHostAccessRequest(accessHost(runtime), params)
+    handler: async (params, { runtime }) => {
+      runtime.bots.assertEnabled()
+      return redeemHostAccessRequest(accessHost(runtime), params)
+    }
   })
 ]

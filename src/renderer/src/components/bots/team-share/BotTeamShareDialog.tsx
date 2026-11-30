@@ -3,7 +3,7 @@
 // person's remove confirm in place: the same box swaps its content, its top edge held still.
 import { useEffect, useRef, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
-import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/confirmation-dialog'
+import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/ConfirmationDialogSurface'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'

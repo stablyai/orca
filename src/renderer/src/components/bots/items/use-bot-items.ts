@@ -3,19 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { botItemStatusFields } from '../../../../../shared/bots/bot-item-status-fields'
-import { botHostTakes } from '../bot-host-capability'
 import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotItem,
-  BotItemCommentSkill,
-  BotItemEvent,
-  BotItemStatus
+import {
+  BOT_ITEM_LIMITS,
+  type BotItem,
+  type BotItemCommentSkill,
+  type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import { botItemsWhoseParams, type BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import { BOT_ITEM_LIMITS } from '../../../../../shared/bots/bot-items'
 import {
   loadBotItemsList,
   type BotItemsListCall
@@ -90,7 +86,10 @@ export function readMoreBotItems(bot: BotRef): Promise<BotItemsRead | null> {
   return itemsRead.requestMore(bot)
 }
 
-export function useBotItems(bot: Bot | null): {
+export function useBotItems(
+  bot: Bot | null,
+  kinds?: readonly BotChangeKind[]
+): {
   read: BotItemsRead | null
   state: BotHostReadState
   /** The latest re-read failed; `read` is the last good one. */
@@ -99,8 +98,13 @@ export function useBotItems(bot: Bot | null): {
   landed: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot)
+  const read = useBotHostRead(itemsRead, bot, undefined, kinds)
   return { read, ...useBotHostReadState(itemsRead, bot) }
+}
+
+/** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
+export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
+  return itemsRead.snapshot(botRefKey(bot))?.items ?? null
 }
 
 /** The item as an Items tab last read it, without subscribing; null until one has. */
@@ -312,48 +316,4 @@ export function commentOnBotItem(
   })
 }
 
-/** Items by the bot that holds them, for one write per bot: a host takes only its bot's items. `bot`
- *  is their one bot, or each item's own in a group's merged list. */
-export function botItemsByBot<I extends Pick<BotItem, 'uid'>>(
-  items: readonly I[],
-  bot: BotRef | ((item: I) => BotRef)
-): [BotRef, I[]][] {
-  const groups = new Map<string, [BotRef, I[]]>()
-  for (const item of items) {
-    const ref = typeof bot === 'function' ? bot(item) : bot
-    const key = botRefKey(ref)
-    const group = groups.get(key) ?? [ref, []]
-    group[1].push(item)
-    groups.set(key, group)
-  }
-  return [...groups.values()]
-}
-
-/** One status for any number of items: one mail per chat, so one turn for the bot. `note`: Cancel's
- *  reason, or what Waiting waits on. */
-export function setBotItemsStatus(
-  bot: BotRef,
-  uids: readonly string[],
-  status: BotItemStatus,
-  note?: string
-): Promise<unknown> {
-  return callBotRpc(bot, 'bots.items.owner.status', {
-    botId: bot.id,
-    items: uids,
-    ...botItemStatusFields(status, note, botHostTakes(bot, BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY))
-  })
-}
-
-/** Snoozes items until `until`, or brings them back with null; no mail. Each carries the newest
- *  change by the bot that this view showed, so the host refuses a snooze over something new. */
-export function snoozeBotItems(
-  bot: BotRef,
-  items: readonly Pick<BotItem, 'uid' | 'othersLastEventId'>[],
-  until: number | null
-): Promise<unknown> {
-  return callBotRpc(bot, 'bots.items.owner.snooze', {
-    botId: bot.id,
-    items: items.map((item) => ({ item: item.uid, othersLastEventId: item.othersLastEventId })),
-    until
-  })
-}
+export { botItemsByBot, setBotItemsStatus, snoozeBotItems } from './bot-item-bulk-writes'

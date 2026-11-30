@@ -80,7 +80,7 @@ const runtime = () =>
       views: async (records: BotItemRecord[]) =>
         records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
     },
-    botWork: { list: async () => [] }
+    botWork: { listActive: async () => [] }
   }) as never
 
 async function turnText(
@@ -113,7 +113,9 @@ async function turnText(
       ),
     activeWork: (botId, scope) => readBotActiveWork(runtime(), botId, scope),
     endedTurns: async () => 0,
-    bot: () => ({ shares: [KIM_SHARE] })
+    bot: () => ({ shares: [KIM_SHARE] }),
+    // Each fixture chat is its own session.
+    routeIdleItems: () => (chatId) => chatId
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,

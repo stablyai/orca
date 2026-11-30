@@ -7,6 +7,7 @@ import {
   BotGitHubUnlink,
   BotGitHubUsers
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
 import { defineMethod } from '../core'
 import { withHostCloudClient } from './bots-slack'
 
@@ -17,9 +18,9 @@ export const BOT_GITHUB_METHODS = [
     share: SHARE_SCOPED,
     params: null,
     // What the owner sees is what the next hello says, so a finished install reaches GitHub at once.
-    handler: async (_params, context) =>
-      viewedAnswer(
-        await withHostCloudClient(context, (client) => {
+    handler: async (_params, context) => {
+      const [state, gh] = await Promise.all([
+        withHostCloudClient(context, (client) => {
           const { runtime } = context
           const read = () => client.githubState()
           const installations = runtime.connectorGitHubInstallations
@@ -27,8 +28,11 @@ export const BOT_GITHUB_METHODS = [
             ? installations.track(runtime.getConnectorCloud()?.signedInAccount() ?? null, read)
             : read()
         }),
-        botShareScopedView(context)?.['bots.github.state']
-      )
+        readGhSignIn()
+      ])
+      const result = state.ok ? { ...state, value: { ...state.value, gh } } : state
+      return viewedAnswer(result, botShareScopedView(context)?.['bots.github.state'])
+    }
   }),
   defineMethod({
     name: 'bots.github.users',

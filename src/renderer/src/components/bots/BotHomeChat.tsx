@@ -9,6 +9,7 @@ import { isBotHomeTab, isLocalBotChatTab } from '../../../../shared/bots/bot-hom
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { revealSharedBotChat } from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useBotHostDown } from '@/lib/bot-host-views'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 /** An agent's page always has its Home tab, this account's own on a shared agent; the runtime keeps the
@@ -23,14 +24,18 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   const local = bot !== null && bot.hostId === LOCAL_EXECUTION_HOST_ID
   const sessionId = local ? (bot?.chatSessionId ?? null) : null
   const ready = useAppStore((state) => !local || state.workspaceSessionReady)
-  const shown = useAppStore(
-    (state) =>
-      local &&
-      (state.unifiedTabsByWorktree[workspaceId] ?? []).some(
-        (tab) =>
-          isLocalBotChatTab(tab, bot) && isBotHomeTab(tab, bot) && tab.agentSessionAgent === agent
-      )
-  )
+  const shown = useAppStore((state) => {
+    if (!local) {
+      return false
+    }
+    const hostlessAreLocal = hostlessChatsAreLocal(state, workspaceId)
+    return (state.unifiedTabsByWorktree[workspaceId] ?? []).some(
+      (tab) =>
+        isLocalBotChatTab(tab, bot, hostlessAreLocal) &&
+        isBotHomeTab(tab, bot) &&
+        tab.agentSessionAgent === agent
+    )
+  })
   // Asked again once an away or connecting host is live.
   const down = useBotHostDown(hostId ?? LOCAL_EXECUTION_HOST_ID) !== null
   useEffect(() => {

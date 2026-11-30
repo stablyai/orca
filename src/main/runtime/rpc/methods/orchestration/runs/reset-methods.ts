@@ -17,6 +17,7 @@ export const ORCHESTRATION_RESET_METHODS = [
       // those cards are deleted, and the reset never waits on that.
       const resetting = <T>(result: T): T => {
         runtime.withdrawStaleChatMail()
+        runtime.releaseUsageLimitStalls()
         return result
       }
       // Workers' records go with their Dispatches: a kept-open worker chat is then read by its stamp.

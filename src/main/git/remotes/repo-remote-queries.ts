@@ -9,11 +9,12 @@ import {
   type LocalGitExecOptions
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { readRemoteUrl } from './remote-url-read-cache'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
-    const { stdout } = await gitExecFileAsync(['remote', 'get-url', 'origin'], { cwd: path })
-    return stdout.trim()
+    const stdout = await readRemoteUrl({ repoPath: path }, 'origin')
+    return stdout !== null ? stdout.trim() : null
   } catch {
     return null
   }

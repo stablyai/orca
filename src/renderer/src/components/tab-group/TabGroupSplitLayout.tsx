@@ -23,7 +23,7 @@ export default function TabGroupSplitLayout({
         /* Keep the 4px drag strip outside resize panes to align the 36px header; the wrapper owns the single sidebar seam. */
         <div
           ref={setDragRootNode}
-          className="workspace-sidebar-seam flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden border-l border-border"
+          className="workspace-sidebar-seam flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden border-l border-worktree-sidebar-border"
         >
           {/* A teammate's workspace: one row across every strip says whose it is, and drags the window. */}
           {isPersonWorkspaceKey(worktreeId) ? (

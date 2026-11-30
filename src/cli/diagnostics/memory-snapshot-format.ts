@@ -26,6 +26,9 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
       `renderer ${formatByteCount(snapshot.app.renderer.memory)},`,
       `other ${formatByteCount(snapshot.app.other.memory)})`
     ].join(' '),
+    ...(snapshot.browserProcesses
+      ? [`browserProcesses: ${formatByteCount(snapshot.browserProcesses.memory)}`]
+      : []),
     ...(snapshot.agentProcesses
       ? [`agentProcesses: ${formatByteCount(snapshot.agentProcesses.memory)}`]
       : []),

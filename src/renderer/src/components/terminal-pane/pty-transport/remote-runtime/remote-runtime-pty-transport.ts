@@ -30,7 +30,8 @@ import {
 import { createRemoteRuntimeDisconnectedInputGrace } from './input/remote-runtime-disconnected-input-grace'
 import {
   createRemoteRuntimeRecoveryInputHold,
-  type RemoteRuntimeInputEndpoint
+  type RemoteRuntimeInputEndpoint,
+  type RestoredInputExpectation
 } from './input/remote-runtime-recovery-input-hold'
 import {
   createRemoteRuntimeInputJournal,
@@ -383,6 +384,8 @@ export function createRemoteRuntimePtyTransport(
     }
   })
   let isFirstConnect = true
+  // The attach whose pre-bind typing settles the moment it binds, before held keys release.
+  let bindExpectation: RestoredInputExpectation | null = null
   let heldInputRelease: {
     stream: RemoteRuntimeMultiplexedTerminal
     waitingForValidation: boolean
@@ -415,20 +418,15 @@ export function createRemoteRuntimePtyTransport(
     const wantsRevival = recovery.isActive || recovery.currentPhase === 'disconnected'
     if (wantsRevival && !unregisterControlReadyReviver) {
       // Why: a backoff advances and a latched pane replays its attach, exactly as online/resume/Reconnect would.
-      const replay = (): boolean => recovery.retryNow() || (transport.retryRecovery?.() ?? false)
       unregisterControlReadyReviver = registerRemoteRuntimePtyControlReadyReviver(
         runtimeEnvironmentId,
-        {
-          onControlReady: () => {
-            if (destroyed) {
-              return false
-            }
-            // Why: a ready control socket proves sign-in finished, whatever the replay meets next.
-            setAwaitingSshSignIn(false)
-            return replay()
-          },
-          // Why skip sign-in: a manual retry would only raise another prompt; the pane's own Sign in owns that.
-          onManualRetry: () => !destroyed && !awaitingSshSignIn && replay()
+        () => {
+          if (destroyed) {
+            return false
+          }
+          // Why: a ready control socket proves sign-in finished, whatever the replay meets next.
+          setAwaitingSshSignIn(false)
+          return recovery.retryNow() || (transport.retryRecovery?.() ?? false)
         }
       )
     } else if (!wantsRevival && unregisterControlReadyReviver) {
@@ -1359,6 +1357,7 @@ export function createRemoteRuntimePtyTransport(
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)
     connected = true
+    settleBindExpectation(hostHandle)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -1669,6 +1668,7 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     connected = true
+    settleBindExpectation(terminal.handle)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -2019,6 +2019,20 @@ export function createRemoteRuntimePtyTransport(
       releaseHeldInput()
     }
     return inputKind !== 'query-reply' && shouldHoldInput()
+  }
+
+  function settleBindExpectation(boundHandle: string): void {
+    const pending = bindExpectation
+    bindExpectation = null
+    if (!pending) {
+      return
+    }
+    if (pending.endpoint && pending.endpoint.handle !== boundHandle) {
+      // Why: keys typed at the old screen never reach its replacement (#10065); dropping them here shows the notice.
+      inputBatcher.clear()
+      discardPendingInput()
+    }
+    recoveryInputHold.settleExpectation(pending, true)
   }
 
   // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.
@@ -3564,6 +3578,7 @@ export function createRemoteRuntimePtyTransport(
     const expected = newTerminal
       ? recoveryInputHold.expectNewTerminal()
       : recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
+    bindExpectation = null
     let result: PtyConnectResult | undefined
     try {
       result = await connectPane(options)
@@ -4062,16 +4077,19 @@ export function createRemoteRuntimePtyTransport(
     attach(options) {
       settleSignInConnectWait()
       // Why: like the local attach, keys typed before it reach the terminal this pane names, never another.
-      recoveryInputHold.expect(
+      const expectation = recoveryInputHold.expect(
         opts.bufferInputUntilConnect && opts.releasePreconnectInput?.() !== false
           ? restoredInputEndpoint(options.existingPtyId)
           : null
       )
+      // Settled at bind: unsettled, a mismatched release re-arms the hold and swallows all later typing.
+      bindExpectation = expectation
       attachPane(options, false)
     },
 
     disconnect() {
       settleSignInConnectWait()
+      bindExpectation = null
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4109,6 +4127,7 @@ export function createRemoteRuntimePtyTransport(
       // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
+      bindExpectation = null
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()

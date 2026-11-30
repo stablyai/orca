@@ -76,8 +76,13 @@ export function stampHomeChatActsFor(
   const bot =
     bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId) ??
     (teammate ? bots.find((entry) => entry.id === teammate.botId) : undefined)
-  const exists = getStructuredAgentSessionHost()?.deps.store.selectWritableRecord(sessionId).kind
-  if (!bot || (teammate && teammate.botId !== bot.id) || exists !== 'missing') {
+  if (!bot || (teammate && teammate.botId !== bot.id)) {
+    return
+  }
+  // Only a new chat takes a stamp; the store is read once a Home claims it.
+  if (
+    getStructuredAgentSessionHost()?.deps.store.selectWritableRecord(sessionId).kind !== 'missing'
+  ) {
     return
   }
   runtime.getOrchestrationDb().recordBotConversationActsFor(

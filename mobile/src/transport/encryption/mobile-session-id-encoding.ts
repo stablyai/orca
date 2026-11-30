@@ -1,5 +1,3 @@
-import '../relay/replacement-session-authentication'
-
 export function encodeBase64Url(value: Uint8Array): string {
   let binary = ''
   for (const byte of value) {

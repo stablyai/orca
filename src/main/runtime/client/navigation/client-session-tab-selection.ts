@@ -170,6 +170,18 @@ export class ClientSessionTabSelectionStore {
     }
   }
 
+  /** The top-level tab this client shows in the snapshot's workspace, read without changing its selection. */
+  shownTopLevelTabId(
+    snapshot: RuntimeMobileSessionTabsResult,
+    clientNavigationId: string
+  ): string | null {
+    const state = this.statesByClient.get(clientNavigationId)?.get(snapshot.worktree)
+    // A device that never picked a tab follows the host's selection.
+    const activeTabId = state?.shouldPersist ? state.selection.activeTabId : snapshot.activeTabId
+    const tab = snapshot.tabs.find((candidate) => candidate.id === activeTabId)
+    return tab ? topLevelTabId(tab) : null
+  }
+
   activate(
     snapshot: RuntimeMobileSessionTabsResult,
     clientNavigationId: string,
@@ -284,10 +296,8 @@ export class ClientSessionTabSelectionStore {
 
   forgetClient(clientNavigationId: string): void {
     const statesByWorktree = this.statesByClient.get(clientNavigationId)
-    const hadPersistedState = [...(statesByWorktree?.values() ?? [])].some(
-      (state) => state.shouldPersist
-    )
-    if (this.statesByClient.delete(clientNavigationId) && hadPersistedState) {
+    const hadPersisted = [...(statesByWorktree?.values() ?? [])].some((s) => s.shouldPersist)
+    if (this.statesByClient.delete(clientNavigationId) && hadPersisted) {
       this.persistNow()
     }
   }
@@ -299,12 +309,11 @@ export class ClientSessionTabSelectionStore {
     let changed = false
     for (const statesByWorktree of this.statesByClient.values()) {
       const state = statesByWorktree.get(oldWorktreeId)
-      if (!state) {
-        continue
+      if (state) {
+        statesByWorktree.set(newWorktreeId, state)
+        statesByWorktree.delete(oldWorktreeId)
+        changed = state.shouldPersist || changed
       }
-      statesByWorktree.set(newWorktreeId, state)
-      statesByWorktree.delete(oldWorktreeId)
-      changed = state.shouldPersist || changed
     }
     if (changed) {
       this.persistNow()

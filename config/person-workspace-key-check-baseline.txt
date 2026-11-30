@@ -23,7 +23,7 @@
 12 src/renderer/src/lib/workspace/persistence/workspace-session-view-routing.ts # saves: a view's entries route to a partition never written
 10 src/renderer/src/runtime/hosts/teammate-views/teammate-view-environment.ts # the view environment's facts (its status and device predicate) for the paired paths
 1 src/renderer/src/runtime/native-chat/host-capabilities/structured-chat-host-permission.ts # device-scoped permission: a teammate's device reads permission verdicts from its share
-1 src/renderer/src/runtime/sync-runtime-graph/mobile-session-snapshots.ts # own-workspaces filter: their workspace is never published as this window's to its phone
+1 src/renderer/src/runtime/sync-runtime-graph/graph-state.ts # own-workspaces filter: their workspace is never published as this window's to its phone
 3 src/renderer/src/runtime/teammate-view/teammate-tab-changes.ts # People panel: which teammates opened a tab since last viewed
 2 src/renderer/src/runtime/teammate-view/teammate-view-lifetime.ts # view lifetime: leave when their list is refused or ends
 3 src/renderer/src/runtime/teammate-view/teammate-view-owner.ts # entering and leaving a view, with its return target

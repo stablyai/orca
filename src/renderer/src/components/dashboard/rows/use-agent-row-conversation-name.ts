@@ -7,7 +7,7 @@ import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structur
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from './dashboard-agent-row'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForChatTab } from '@/components/bots/bot-workspace'
 import { isOwnBotHome } from '../../../../../shared/bots/bot-home-of'
 
 type WorktreeTabs = NonNullable<AppState['tabsByWorktree'][string]>
@@ -58,7 +58,7 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
       : structuredChatTabById(s.unifiedTabsByWorktree, agent.tab.worktreeId, agent.tab.id)
   )
   const chatNaming = useStructuredChatTabNaming(structuredTab)
-  const homeBot = useBotForWorkspace(
+  const homeBot = useBotForChatTab(
     structuredTab ? agent.tab.worktreeId : null,
     structuredTab?.executionHostId
   )

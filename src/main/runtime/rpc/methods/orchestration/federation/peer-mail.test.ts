@@ -422,6 +422,30 @@ describe('agent mail between paired Orca servers', () => {
     expect(notes).toEqual([])
   })
 
+  it('keeps local replies in the original thread with a stable subject', async () => {
+    const opened = await cli(
+      a,
+      'send',
+      '--from',
+      'term_a',
+      '--to',
+      'term_b',
+      '--subject',
+      '  re:build notes'
+    )
+    expect(opened).toMatchObject({ result: { message: { to_handle: 'term_b' } } })
+    const [original] = mailFor(a, 'term_b')
+    await cli(a, 'reply', '--id', original!.id, '--body', 'Green.', '--from', 'term_b')
+    const [reply] = mailFor(a, 'term_a')
+    await cli(a, 'reply', '--id', reply!.id, '--body', 'Re: Thanks.', '--from', 'term_a')
+    const [followup] = mailFor(a, 'term_b')
+    expect(followup).toMatchObject({
+      subject: 'Re:   re:build notes',
+      body: 'Re: Thanks.',
+      thread_id: original!.id
+    })
+  })
+
   it('carries a terminal agent mail to the paired server and its flagless reply back', async () => {
     const sent = await cli(
       a,
@@ -731,7 +755,7 @@ describe('agent mail between paired Orca servers', () => {
   it('refuses mail to a worker another Orca coordinates', async () => {
     vi.spyOn(b.db, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-      paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote' } as never) : undefined
+      paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote', state: 'ready' } as never) : undefined
     )
 
     const sent = await mutation(a, 'orchestration.send', {
@@ -741,7 +765,7 @@ describe('agent mail between paired Orca servers', () => {
       subject: 'Side mail'
     })
 
-    expect(sent).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    expect(sent).toMatchObject({ ok: false, error: { code: 'capability_unsupported' } })
     expect(b.db.getInbox(10)).toEqual([])
   })
 

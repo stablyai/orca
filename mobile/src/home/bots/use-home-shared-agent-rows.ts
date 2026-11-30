@@ -15,7 +15,8 @@ import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { hostBotsKey } from '../../bots/host-bots-read'
 import { readSharedAgentBot } from '../../bots/shared-agents/shared-agent-bot-read'
 import type { PhoneBot } from '../../bots/host-bots-operations'
-import { translate } from '../../i18n/mobile-i18n'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import type { Translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HomeBotRow, HomeRowBase } from './home-bot-row-views'
@@ -37,7 +38,8 @@ type Host = { hostId: string; client: RpcClient | null }
 export function homeSharedAgentRow(
   pairedHostId: string,
   view: SharedBotHostView,
-  bot: PhoneBot | undefined
+  bot: PhoneBot | undefined,
+  t: Translate
 ): HomeSharedAgentRow {
   const executionHost: ExecutionHostId = toRuntimeExecutionHostId(view.environmentId)
   const offline = view.link !== 'live'
@@ -52,7 +54,7 @@ export function homeSharedAgentRow(
     environmentId: view.environmentId,
     hostLabel: view.ownerName,
     title: bot?.name ?? view.botName,
-    preview: translate('bots.share.sharedBy', 'Shared by {{name}}', { name: view.ownerName }),
+    preview: t('bots.share.sharedBy', 'Shared by {{name}}', { name: view.ownerName }),
     age: null,
     unread: false,
     needsYou: 0,
@@ -99,12 +101,13 @@ export function useHomeSharedAgentRows(
     return () => stop()
   }, [hostIds])
   const bots = useSharedAgentBots(hosts, views)
+  const t = useMobileTranslation()
   return useMemo(
     () =>
       [...views].flatMap(([hostId, shown]) =>
-        shown.map((view) => homeSharedAgentRow(hostId, view, bots.get(view.shareId)))
+        shown.map((view) => homeSharedAgentRow(hostId, view, bots.get(view.shareId), t))
       ),
-    [views, bots]
+    [views, bots, t]
   )
 }
 
