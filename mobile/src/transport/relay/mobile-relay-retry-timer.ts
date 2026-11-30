@@ -13,6 +13,8 @@ export class RelayRetryTimer {
   // Due time of a reprobe tick (the only timer that runs under a gate); 0 when none is armed.
   private tickDueAt = 0
   private held = true
+  // A reprobe tick re-reads credentials slowly; only a cooldown retry pauses on release.
+  private tickArmed = false
   private paused = false
 
   constructor(
@@ -31,7 +33,7 @@ export class RelayRetryTimer {
     }
     this.held = held
     if (!held) {
-      if (!gated && this.timer) {
+      if (!gated && this.timer && !this.tickArmed) {
         this.clear()
         this.pause()
       }
@@ -59,10 +61,12 @@ export class RelayRetryTimer {
     }
     this.tickDueAt = this.dependencies.now() + delay
     this.arm(delay, fire)
+    this.tickArmed = true
   }
 
   clear(): void {
     this.tickDueAt = 0
+    this.tickArmed = false
     if (this.timer) {
       this.dependencies.clearTimer(this.timer)
       this.timer = null
@@ -74,8 +78,10 @@ export class RelayRetryTimer {
   }
 
   private arm(delay: number, fire: () => void): void {
+    this.tickArmed = false
     this.timer = this.dependencies.setTimer(() => {
       this.timer = null
+      this.tickArmed = false
       fire()
     }, delay)
   }

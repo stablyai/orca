@@ -66,6 +66,14 @@ describe('RelayReconnectController held retries', () => {
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a credential reprobe tick armed when the last holder releases', () => {
+    const { reconnect, onRetry } = controller()
+    reconnect.armCredentialReprobe()
+    reconnect.setHeld(false)
+    vi.advanceTimersByTime(20 * 60_000)
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the held offline cadence within 15 s', () => {
     const { reconnect, onRetry } = controller()
     for (let attempt = 1; attempt <= 6; attempt++) {

@@ -82,7 +82,7 @@ export function formatConnectionLogHistory(entries: readonly ConnectionLogEntry[
       const repeats = entry.repeatCount
         ? ` (×${entry.repeatCount} since ${new Date(entry.firstTs ?? entry.ts).toISOString()})`
         : ''
-      const detail = `${entry.detail ? ` — ${entry.detail}` : ''}${repeats}`
+      const detail = `${repeats}${entry.detail ? ` — ${entry.detail}` : ''}`
       const evidence = [entry.code, entry.path].filter(Boolean).join(' · ')
       lines.push(
         truncateUtf8WithMarker(
