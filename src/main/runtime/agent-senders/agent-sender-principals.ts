@@ -60,9 +60,31 @@ export async function prepareAgentSenderPrincipals(
   return {
     values: observation?.value ?? (db ? cached.values : []),
     current: () =>
-      deps.getDb() === db &&
-      deps.pairingGeneration() === observedPairing &&
-      (!observation || observation.current) &&
-      (!db || readAgentSenderGeneration(db, false).principals === generation)
+      observation === undefined ||
+      (deps.getDb() === db &&
+        deps.pairingGeneration() === observedPairing &&
+        observation.current &&
+        (!db || readAgentSenderGeneration(db, false).principals === generation))
+  }
+}
+
+export async function prepareCurrentAgentSenderPrincipals(
+  deps: Dependencies,
+  cached: {
+    db: OrchestrationDb | null
+    generation: string
+    pairing: number
+    values: AgentSenderPrincipal[]
+  }
+): Promise<{ values: AgentSenderPrincipal[] } | { error: unknown }> {
+  try {
+    for (;;) {
+      const prepared = await prepareAgentSenderPrincipals(deps, cached)
+      if (prepared.current()) {
+        return { values: prepared.values }
+      }
+    }
+  } catch (error) {
+    return { error }
   }
 }
