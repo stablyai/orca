@@ -150,6 +150,22 @@ describe('whom a close keeps its item acting for', () => {
     expect(await closing('old', await added('old'))).toEqual(OWNER)
   })
 
+  it('keeps a paired device Orca cannot place as the owner as someone unknown', async () => {
+    records = { home: OWNER }
+    host.newest = [message({ typedBy: { by: 'device', deviceId: 'd1' } })]
+    expect(await closing('home', await added('home'))).toEqual([...OWNER, { kind: 'unknown' }])
+  })
+
+  it("saves nothing from a turn only a worker's report opened, so the closing chat says", async () => {
+    records = { home: OWNER, request: [DANA] }
+    host.newest = [
+      message({
+        from: { orchestration: { message: 'mail-notice', messages: [{ messageId: 'w1' }] } }
+      })
+    ]
+    expect(await closing('request', await added('home'))).toEqual([KEPT])
+  })
+
   it("falls back to main's chat record, then first message, when the add could not tell", async () => {
     // No record and the owner's own message: the add saves nothing.
     host.newest = [message({})]

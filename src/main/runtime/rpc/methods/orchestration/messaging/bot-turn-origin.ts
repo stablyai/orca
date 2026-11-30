@@ -7,6 +7,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
 import type { BotWakingPlace } from '../../../../../bots/bot-request-asker'
 import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
+import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { botRequestActsFor } from './bot-request-record'
@@ -22,8 +23,9 @@ export async function readBotTurnOrigin(
   return (await readBotTurnStart(runtime, db, sessionId, null)).place
 }
 
-/** `readBotTurnOrigin`, plus whom the turn acts for when that read is firm: `chatId`'s record
- *  existed, or an automation's run opened the turn. Null otherwise, and with no `chatId`. */
+/** `readBotTurnOrigin`, plus whom the turn acts for when that read is firm: a message opened the
+ *  newest turn (not only a worker's report), and `chatId`'s record existed or an automation's run
+ *  opened it. Null otherwise, and with no `chatId`. */
 export async function readBotTurnStart(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -46,6 +48,9 @@ export async function readBotTurnStart(
     undefined,
     false
   )
-  const firm = chatId !== null && (recorded !== undefined || turn.automationRun === true)
-  return { place: turn.originPlace ?? null, actsFor: firm ? turn.askers : null }
+  const firm =
+    chatId !== null &&
+    turn.rootItemId !== null &&
+    (recorded !== undefined || turn.automationRun === true)
+  return { place: turn.originPlace ?? null, actsFor: firm ? requestAskersOf(turn) : null }
 }
