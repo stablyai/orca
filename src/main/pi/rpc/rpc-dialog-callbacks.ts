@@ -31,6 +31,12 @@ export class PiRpcDialogCallbacks {
     this.subagents = new PiRpcSubagents(onChildWork)
   }
 
+  /** A kept agent's latest status lines, sent before an earlier app's attach acked them. */
+  restore(frame: JsonlRpcRecord): void {
+    this.backgroundWork.restore(frame)
+    this.subagents.receive(frame)
+  }
+
   /** Subagents the roster still shows running. */
   liveSubagents(): string[] {
     return this.subagents.liveIds()

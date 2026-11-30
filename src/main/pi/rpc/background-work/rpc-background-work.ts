@@ -48,6 +48,15 @@ export class PiRpcBackgroundWork {
     return true
   }
 
+  /** A kept agent's latest bridge line, from an earlier app: its instance answers probes still. */
+  restore(frame: JsonlRpcRecord): void {
+    if (frame.method !== 'setStatus' || frame.statusKey !== PI_BACKGROUND_WORK_STATUS_KEY) {
+      return
+    }
+    const [kind, instance] = typeof frame.statusText === 'string' ? frame.statusText.split(':') : []
+    this.instance = (kind === 'ready' || kind === 'answer') && instance ? instance : null
+  }
+
   /** The last probe found work, or couldn't tell: a kept agent's daemon must not idle-stop it. */
   get heldWork(): boolean {
     return this.instance !== null && this.lastAnswer !== null && this.lastAnswer !== 'idle'

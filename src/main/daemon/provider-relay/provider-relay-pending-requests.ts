@@ -218,9 +218,10 @@ export class ProviderRelayPendingRequests {
 
   /** False for a line the envelope alone shows is none of those, which is nearly every line. */
   private mayClassify(line: string): boolean {
-    // Only a line naming the agent's dialog envelope can be one of its asks.
+    // Only a line naming the agent's dialog envelope can be one of its asks; it leads with it.
     if (this.kept.dialogs) {
-      return line.includes(`"${this.kept.dialogs.request}"`) || mayHideKey(line)
+      const head = line.slice(0, ENVELOPE_SCAN_CHARS)
+      return head.includes(`"${this.kept.dialogs.request}"`) || mayHideKey(head)
     }
     const start = line.search(NON_SPACE)
     if (start === -1 || line[start] !== '{') {

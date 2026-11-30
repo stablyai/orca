@@ -8,6 +8,8 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { PiRelayAckFloor } from './pi-relay-ack-floor'
 import type { PiRpcSession } from '../rpc-session'
+import { PI_BACKGROUND_WORK_STATUS_KEY } from '../background-work/rpc-background-work-bridge-source'
+import { PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY } from '../../managed-extensions/agent-status/agent-status-subagent-roster-source'
 
 /** Recorded with each Pi relay; this build reattaches it. */
 export const PI_RELAY_AGENT = 'pi-rpc'
@@ -41,12 +43,21 @@ export const PI_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
 /** Pi asks the person through its extension UI requests; only these wait for an answer. */
 const PI_DIALOG_METHODS = ['confirm', 'select', 'input', 'editor']
 
+/**
+ * Status lines Orca's own Pi extensions send once or on change (the background-work bridge's
+ * instance, the subagent roster); the latest of each is kept, so a reattach knows them too.
+ */
+export const PI_RELAY_KEPT_STATUS = [
+  PI_BACKGROUND_WORK_STATUS_KEY,
+  PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY
+].map((key) => `"statusKey":${JSON.stringify(key)}`)
+
 /** Pi keeps its own session state, so a reattach reads it again (`get_state`) and keeps only the
- *  dialogs it still waits on, and the launch's note. */
+ *  dialogs it still waits on, its extensions' latest status, and the launch's note. */
 export function piRelayKeep(note: string): ProviderRelayKeepSpec {
   return {
     answers: [],
-    lines: [],
+    lines: PI_RELAY_KEPT_STATUS,
     outstanding: [],
     dialogs: {
       request: 'extension_ui_request',
