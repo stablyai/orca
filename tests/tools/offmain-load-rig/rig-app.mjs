@@ -1,5 +1,6 @@
 // Launches one hidden rig copy of the built app (out/) on its own user-data dir with the real HOME, and stops only its own PIDs.
 import { _electron as electron } from '@stablyai/playwright-test'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -112,6 +113,19 @@ export async function launchRigApp({ userDataDir, outDir, label, spans, pidLog, 
     const page = await waitForAppWindow(app, { label, userDataDir, outDir, stderrTail: stderr })
     mainPid = await app.evaluate(() => process.pid)
     appendPidLog(pidLog, { label, kind: 'app-main', pid: mainPid })
+    // A/B for the silent gaps: lift the hidden copy's timer-coalescing and throughput tiers to a frontmost app's,
+    // without showing a window or taking focus. Records the main thread's priority before and after.
+    if (process.platform === 'darwin' && process.env.ORCA_OFFMAIN_RIG_TIERS === '0') {
+      const before = mainThreadPriority(mainPid)
+      execFileSync('taskpolicy', ['-t', '0', '-l', '0', '-p', String(mainPid)])
+      appendPidLog(pidLog, {
+        label,
+        kind: 'tiers-raised',
+        pid: mainPid,
+        before,
+        after: mainThreadPriority(mainPid)
+      })
+    }
     const daemons = readDaemonPids(userDataDir)
     appendPidLog(pidLog, { label, kind: 'daemons', pids: daemons })
     return {
@@ -137,5 +151,15 @@ function isAlive(pid) {
     return true
   } catch {
     return false
+  }
+}
+
+/** macOS: the main thread's scheduling priority as ps -M shows it (47 for a frontmost app's UI thread). */
+export function mainThreadPriority(pid) {
+  try {
+    const row = execFileSync('ps', ['-M', '-p', String(pid)], { encoding: 'utf8' }).split('\n')[1]
+    return row.trim().split(/\s+/)[5]
+  } catch {
+    return null
   }
 }

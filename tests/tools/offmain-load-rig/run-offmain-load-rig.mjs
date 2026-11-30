@@ -14,7 +14,7 @@ import {
   readFleetCensus,
   SEED_SHAPE
 } from '../../../config/scripts/performance/fleet-gate/fleet-gate-synthetic-seed.mjs'
-import { appendPidLog, launchRigApp, repoRoot } from './rig-app.mjs'
+import { appendPidLog, launchRigApp, mainThreadPriority, repoRoot } from './rig-app.mjs'
 import { newWindowsSince, onScreenWindows, suspiciousWindows } from './rig-onscreen-windows.mjs'
 import { parseMainThread, sampleMainThread } from './rig-native-sample.mjs'
 import { diffTree, mainThreadCpuMs, sampleTree, windowThreadId } from './rig-process-sampling.mjs'
@@ -188,6 +188,8 @@ class RigRun {
     })
     this.checkScreen(`launch ${label}`)
     this.mainThreadId = null
+    this.mainThreadPriority =
+      process.platform === 'darwin' ? mainThreadPriority(this.rig.mainPid) : null
     if (process.platform === 'win32') {
       const hwnd = await this.rig.app.evaluate(({ BrowserWindow }) => {
         const handle = BrowserWindow.getAllWindows()[0]?.getNativeWindowHandle()
@@ -293,6 +295,8 @@ class RigRun {
       echo,
       echoTimeouts: keys.filter((key) => key.ms === null).length,
       mainLoop: main.loop,
+      mainThreadPriority: this.mainThreadPriority,
+      tiersRaised: process.env.ORCA_OFFMAIN_RIG_TIERS === '0',
       mainThreadCpuPct:
         threadBefore !== null && threadAfter !== null
           ? Math.round(((threadAfter - threadBefore) / main.wallMs) * 1000) / 10
