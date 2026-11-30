@@ -6449,6 +6449,7 @@
       "looking": "Tour d’horizon en cours…",
       "dismiss": "Ignorer",
       "dismissTitle": "Ignorer {{title}}",
+      "openSource": "Ouvrir {{source}}",
       "empty": "Aucune suggestion issue du dernier tour d’horizon.",
       "notYet": "{{name}} n’a pas encore fait de tour d’horizon. Lancez-en un maintenant dans Paramètres, sinon le bot en fait de lui-même plusieurs fois par jour.",
       "startFailed": "Cette suggestion n’est plus dans la liste.",
@@ -8066,6 +8067,7 @@
     },
     "composio": {
       "viaComposio": "via Composio",
+      "viaComposioLine": "Via Composio",
       "group": "Plus d’apps avec Composio",
       "showMore": "Afficher plus",
       "loading": "Lecture des apps de Composio…",
@@ -8130,6 +8132,7 @@
     "homeFile": {
       "offline": "{{file}} s’ouvrira dès que {{host}} sera de retour.",
       "retry": "Réessayer",
+      "readFailed": "Impossible de lire {{name}}",
       "reading": "Lecture de {{file}}…"
     },
     "soul": {

@@ -6449,6 +6449,7 @@
       "looking": "Revisando…",
       "dismiss": "Descartar",
       "dismissTitle": "Descartar {{title}}",
+      "openSource": "Abrir {{source}}",
       "empty": "No hay sugerencias de la última revisión.",
       "notYet": "{{name}} aún no ha hecho ninguna revisión. Usa «Revisar ahora» en Ajustes; si no, revisa por su cuenta varias veces al día.",
       "startFailed": "Esa sugerencia ya no aparece en la lista.",
@@ -8066,6 +8067,7 @@
     },
     "composio": {
       "viaComposio": "mediante Composio",
+      "viaComposioLine": "Mediante Composio",
       "group": "Más apps con Composio",
       "showMore": "Mostrar más",
       "loading": "Leyendo las apps de Composio…",
@@ -8130,6 +8132,7 @@
     "homeFile": {
       "offline": "{{file}} se abrirá cuando {{host}} vuelva.",
       "retry": "Reintentar",
+      "readFailed": "No se pudo leer {{name}}",
       "reading": "Leyendo {{file}}…"
     },
     "soul": {

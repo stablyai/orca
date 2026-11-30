@@ -6237,6 +6237,7 @@
     "homeFile": {
       "offline": "{{host}}이(가) 다시 연결되면 {{file}}이(가) 열립니다.",
       "retry": "다시 시도",
+      "readFailed": "{{name}}을(를) 읽을 수 없습니다",
       "reading": "{{file}} 읽는 중…"
     },
     "soul": {
@@ -6409,6 +6410,7 @@
     },
     "composio": {
       "viaComposio": "Composio 경유",
+      "viaComposioLine": "Composio 경유",
       "group": "Composio의 더 많은 앱",
       "showMore": "더 보기",
       "loading": "Composio 앱을 읽는 중…",
@@ -6744,6 +6746,7 @@
       "looking": "둘러보는 중…",
       "dismiss": "닫기",
       "dismissTitle": "{{title}} 닫기",
+      "openSource": "{{source}} 열기",
       "empty": "마지막 둘러보기에서 나온 제안이 없습니다.",
       "notYet": "{{name}}이(가) 아직 둘러보지 않았습니다. 설정의 지금 둘러보기로 바로 시작할 수 있으며, 하루에 몇 번 스스로 둘러보기도 합니다.",
       "startFailed": "이 제안은 더 이상 목록에 없습니다.",

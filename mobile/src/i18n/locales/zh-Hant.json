@@ -6269,6 +6269,7 @@
       "looking": "正在四處檢視…",
       "dismiss": "忽略",
       "dismissTitle": "忽略 {{title}}",
+      "openSource": "開啟 {{source}}",
       "empty": "上次檢視沒有任何建議。",
       "notYet": "{{name}} 還沒有四處檢視。你可以在「設定」中點選「立即檢視」，它每天也會自行檢視幾次。",
       "startFailed": "該建議已不在清單中。",
@@ -7673,6 +7674,7 @@
     },
     "composio": {
       "viaComposio": "透過 Composio",
+      "viaComposioLine": "透過 Composio",
       "group": "透過 Composio 使用更多應用程式",
       "showMore": "顯示更多",
       "loading": "正在讀取 Composio 應用程式…",
@@ -7894,6 +7896,7 @@
     "homeFile": {
       "offline": "{{host}} 恢復連線後即可開啟 {{file}}。",
       "retry": "重試",
+      "readFailed": "無法讀取{{name}}",
       "reading": "正在讀取 {{file}}…"
     },
     "soul": {

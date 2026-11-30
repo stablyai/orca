@@ -6449,6 +6449,7 @@
       "looking": "Dando uma olhada…",
       "dismiss": "Dispensar",
       "dismissTitle": "Dispensar {{title}}",
+      "openSource": "Abrir {{source}}",
       "empty": "Nenhuma sugestão da última verificação.",
       "notYet": "{{name}} ainda não deu uma olhada. Use Dar uma olhada agora em Configurações ou deixe que o bot faça isso sozinho algumas vezes por dia.",
       "startFailed": "Esta sugestão não está mais listada.",
@@ -8066,6 +8067,7 @@
     },
     "composio": {
       "viaComposio": "via Composio",
+      "viaComposioLine": "Via Composio",
       "group": "Mais apps com o Composio",
       "showMore": "Mostrar mais",
       "loading": "Lendo os apps do Composio…",
@@ -8130,6 +8132,7 @@
     "homeFile": {
       "offline": "{{file}} abre quando {{host}} voltar.",
       "retry": "Tentar novamente",
+      "readFailed": "Não foi possível ler {{name}}",
       "reading": "Lendo {{file}}…"
     },
     "soul": {

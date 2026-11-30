@@ -6370,6 +6370,7 @@
     },
     "composio": {
       "viaComposio": "Composio üzerinden",
+      "viaComposioLine": "Composio üzerinden",
       "group": "Composio ile daha fazla uygulama",
       "showMore": "Daha fazla göster",
       "loading": "Composio uygulamaları okunuyor…",
@@ -6433,6 +6434,7 @@
     "homeFile": {
       "offline": "{{host}} yeniden bağlandığında {{file}} açılır.",
       "retry": "Yeniden dene",
+      "readFailed": "{{name}} okunamadı",
       "reading": "{{file}} okunuyor…"
     },
     "soul": {
@@ -8522,6 +8524,7 @@
       "looking": "İnceleniyor…",
       "dismiss": "Kapat",
       "dismissTitle": "{{title}} öğesini kapat",
+      "openSource": "{{source}} bağlantısını aç",
       "empty": "Son taramada öneri bulunmadı.",
       "notYet": "{{name}} henüz tarama yapmadı. Taramayı şimdi Ayarlar’dan başlatabilirsiniz. Bot ayrıca günde birkaç kez kendiliğinden tarama yapar.",
       "startFailed": "Bu öneri artık listede yok.",

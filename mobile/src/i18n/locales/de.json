@@ -6287,6 +6287,7 @@
       "looking": "Sieht sich um…",
       "dismiss": "Ausblenden",
       "dismissTitle": "{{title}} ausblenden",
+      "openSource": "{{source}} öffnen",
       "empty": "Keine Vorschläge vom letzten Umsehen.",
       "notYet": "{{name}} hat sich noch nicht umgesehen. Wähle in den Einstellungen „Jetzt umsehen“, sonst sieht sich der Bot ein paar Mal am Tag von selbst um.",
       "startFailed": "Dieser Vorschlag ist nicht mehr aufgeführt.",
@@ -7888,6 +7889,7 @@
     },
     "composio": {
       "viaComposio": "über Composio",
+      "viaComposioLine": "Über Composio",
       "group": "Weitere Apps über Composio",
       "showMore": "Mehr anzeigen",
       "loading": "Apps von Composio werden gelesen…",
@@ -7951,6 +7953,7 @@
     "homeFile": {
       "offline": "{{file}} öffnet sich, sobald {{host}} wieder da ist.",
       "retry": "Erneut versuchen",
+      "readFailed": "{{name}} konnte nicht gelesen werden",
       "reading": "{{file}} wird gelesen…"
     },
     "soul": {

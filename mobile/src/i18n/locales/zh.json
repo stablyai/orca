@@ -6218,6 +6218,7 @@
       "looking": "正在巡视…",
       "dismiss": "忽略",
       "dismissTitle": "忽略 {{title}}",
+      "openSource": "打开 {{source}}",
       "empty": "上次巡视没有建议",
       "notYet": "{{name}} 还没有巡视过。可以在设置中立即巡视，它每天也会自行巡视几次",
       "startFailed": "该建议已不在列表中",
@@ -7852,6 +7853,7 @@
     },
     "composio": {
       "viaComposio": "通过 Composio",
+      "viaComposioLine": "通过 Composio",
       "group": "通过 Composio 使用更多应用",
       "showMore": "显示更多",
       "loading": "正在读取 Composio 应用…",
@@ -8176,6 +8178,7 @@
     "homeFile": {
       "offline": "{{host}} 恢复连接后即可打开 {{file}}",
       "retry": "重试",
+      "readFailed": "无法读取{{name}}",
       "reading": "正在读取 {{file}}…"
     },
     "soul": {

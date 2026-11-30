@@ -359,8 +359,6 @@ export function MobileBotItemPage({
                 hostId={hostId}
                 bot={bot}
                 fieldRef={commentField}
-                // In flight: posted, with no answer from the host yet.
-                sending={pending.shown.some((entry) => !entry.failed && !entry.eventId)}
                 onSend={fromBox}
                 showToast={showToast}
               />
