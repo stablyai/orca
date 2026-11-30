@@ -12,6 +12,7 @@ import { structuredAgentSessionSubscriptionId as subscriptionIdFor } from './str
 import { SubscribeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
 import * as queuedImages from '../attachments/structured-agent-session-queued-image-capability'
 import {
+  botItemOwnerDepsForRuntime,
   projectBotItemOwnerQueuePublication,
   projectBotItemOwnerSubscribeEvent
 } from '../../../../../bots/bot-item-owner-projection'
@@ -46,11 +47,7 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
     if (stream.isClosed()) {
       return
     }
-    const botItemOwnerDeps = {
-      existingStore: () => ctx.runtime.botItems.existingStore(),
-      bots: () => ctx.runtime.bots.list(),
-      getOrchestrationDb: () => ctx.runtime.getOrchestrationDb()
-    }
+    const botItemOwnerDeps = botItemOwnerDepsForRuntime(ctx.runtime)
     // Resolve once registered; the opening snapshot follows on the stream. A racing close disposes it.
     dispose = await host.subscribe({
       commandsOnRequest: clientRequestsCommands(ctx),

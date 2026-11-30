@@ -60,7 +60,9 @@ function makeDeps(options: {
       )
     }
   }
+  const dbKey = {}
   const db = {
+    key: dbKey,
     getMessageById: (id: string) => {
       mailReads++
       return options.messages?.[id] ?? null
@@ -366,6 +368,7 @@ describe('bot item owner codecs and projections', () => {
         return [{ id: 'bot-review', name: 'Review Bot' }]
       },
       getOrchestrationDb: () => ({
+        key: {},
         getMessageById: () => makeMessageRow({ id: 'msg_item_e99' })
       })
     }
@@ -414,5 +417,88 @@ describe('bot item owner codecs and projections', () => {
       abort.signal
     )
     expect(ownerCalls).toBe(callsBeforeAbort)
+  })
+
+  it('memoizes resolved legacy card bodies across >2000 fleet records and stops work when aborted during store open', async () => {
+    const messages: Record<string, MessageRow> = {}
+    const ownerByUid: Record<string, string> = {}
+    const chatQueues: AgentSessionQueuedMessage[][] = []
+    for (let chat = 0; chat < 100; chat++) {
+      const queue: AgentSessionQueuedMessage[] = []
+      for (let i = 0; i < 25; i++) {
+        const id = `msg_item_fleet_${chat}_${i}`
+        const uid = `uid_fleet_${chat}_${i}`
+        messages[id] = makeMessageRow({
+          id,
+          payload: JSON.stringify({ botItems: [{ uid, number: i, eventId: id, kind: 'commented' }] })
+        })
+        ownerByUid[uid] = 'bot-review'
+        queue.push(makeQueuedItemMail(id))
+      }
+      chatQueues.push(queue)
+    }
+    const { deps, counts } = makeDeps({
+      ownerByUid,
+      bots: [{ id: 'bot-review', name: 'Review Bot' }],
+      messages
+    })
+
+    // Warm up all 100 chats (2,500 legacy cards, exceeding the 2,000 global LRU).
+    for (const queuedMessages of chatQueues) {
+      await projectBotItemOwnerQueuePublication(
+        { queuedMessages, queuePause: null, nextQueuedMessageId: null },
+        deps
+      )
+    }
+    const afterWarmup = counts()
+    // Subsequent cycles over the same live card bodies perform zero DB reads and zero worker calls.
+    for (const queuedMessages of chatQueues) {
+      const projected = await projectBotItemOwnerQueuePublication(
+        { queuedMessages, queuePause: null, nextQueuedMessageId: null },
+        deps
+      )
+      const firstFrom = projected.queuedMessages[0]?.body.from
+      expect(
+        firstFrom?.orchestration?.message === 'mail-notice' ? firstFrom.orchestration.itemOwner : null
+      ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+    }
+    expect(counts()).toEqual(afterWarmup)
+
+    // Aborting while existingStore() is pending prevents ownerBotIds from being admitted.
+    let resolveStore!: (value: { ownerBotIds: (uids: readonly string[]) => Promise<Record<string, string>> }) => void
+    let lateOwnerCalls = 0
+    const slowDeps: BotItemOwnerProjectionDeps = {
+      existingStore: () =>
+        new Promise((resolve) => {
+          resolveStore = resolve
+        }),
+      bots: () => [{ id: 'bot-review', name: 'Review Bot' }],
+      getOrchestrationDb: () => null
+    }
+    const controller = new AbortController()
+    const pending = projectBotItemOwnerSubscribeEvent(
+      {
+        type: 'reset',
+        sessionId: 'sess-slow',
+        page: {
+          fence: 1,
+          items: [makeItemNote('item-slow', 'owner')],
+          submissions: [],
+          cursor: { epoch: 1, sequence: 1 },
+          hasMore: false
+        }
+      },
+      slowDeps,
+      controller.signal
+    )
+    controller.abort()
+    resolveStore({
+      ownerBotIds: async () => {
+        lateOwnerCalls++
+        return { 'item-slow': 'bot-review' }
+      }
+    })
+    await pending
+    expect(lateOwnerCalls).toBe(0)
   })
 })

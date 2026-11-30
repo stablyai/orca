@@ -9,6 +9,12 @@ import type {
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { queuedMessageEditableText } from '../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  type BotItemOwner
+} from '../../../../shared/bots/bot-item-owner'
+import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import {
   queuedMessageUpdateDecision,
   type QueuedMessageUpdate
 } from '../../agent-session-journal/queued-messages/queued-message-update'
@@ -29,19 +35,37 @@ export function updateQueuedStructuredAgentMessage(
     envelope: AgentSessionMutationEnvelope
     /** Host-local queued-image capability. */
     queuedImageCards?: boolean
+    /** Resolves owning bot for a legacy item-mail card missing `from.orchestration.itemOwner`. */
+    resolveLegacyItemOwner?: (from: AgentMessageSource | undefined) => Promise<BotItemOwner | null>
   }
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageUpdateResult>> {
-  // The host's typist stamp is not the client's edit: kept out of the operation's fingerprint.
-  const { envelope, queuedImageCards, typedBy, ...fields } = params
-  const update = { ...fields, ...(typedBy ? { typedBy } : {}) }
+  // Host-resolved attribution/typist stamps are not the client's edit: kept out of the operation's fingerprint.
+  const { envelope, queuedImageCards, typedBy, itemOwner, resolveLegacyItemOwner, ...fields } =
+    params
   const plan: MutationPlan<AgentSessionQueuedMessageUpdateResult> = {
     method: 'agentSession.queuedMessageUpdate',
     fields,
     conversationWrite: true,
     run: async (ctx) => {
       const queued = ctx.journal.queuedMessages
+      const existing = await Promise.resolve(queued.get(fields.messageId))
+      const recoveredOwner =
+        !itemOwner &&
+        existing &&
+        !existing.body.itemOwner &&
+        isBotItemMailSource(existing.body.from) &&
+        !botItemMailOwner(existing.body.from) &&
+        resolveLegacyItemOwner
+          ? await resolveLegacyItemOwner(existing.body.from).catch(() => null)
+          : null
+      const resolvedOwner = itemOwner ?? recoveredOwner ?? undefined
+      const update = {
+        ...fields,
+        ...(typedBy ? { typedBy } : {}),
+        ...(resolvedOwner ? { itemOwner: resolvedOwner } : {})
+      }
       const decision = queuedMessageUpdateDecision(
-        await Promise.resolve(queued.get(fields.messageId)),
+        existing,
         ctx.sessionId,
         update,
         queuedImageCards !== false
