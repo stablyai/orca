@@ -26,6 +26,28 @@ export type QueuedMessageUpdate = QueuedMessageEdit & {
   itemOwner?: BotItemOwner
 }
 
+/** Accept canonical fingerprints and older-client fingerprints that hashed top-level `body.itemOwner`. */
+export function matchesQueuedMessageBodyFingerprint(
+  sessionId: string,
+  body: AgentJournalMessageItem,
+  canonicalFingerprint: string,
+  expectedFingerprint: string
+): boolean {
+  if (canonicalFingerprint === expectedFingerprint) {
+    return true
+  }
+  return (
+    body.itemOwner !== undefined &&
+    structuredAgentSessionPayloadFingerprint({
+      method: 'agentSession.send',
+      sessionId,
+      fields: {
+        body: { ...agentSessionMessagePayload(body), itemOwner: body.itemOwner }
+      }
+    }) === expectedFingerprint
+  )
+}
+
 /** A user edit: reconcile lost replies before CAS, then durably attribute changed content to the user. */
 export function queuedMessageUpdateDecision(
   row: QueuedMessageRow | null,
@@ -54,17 +76,14 @@ export function queuedMessageUpdateDecision(
   if (row.fingerprint === fingerprint) {
     return { status: 'unchanged', messageId, fingerprint }
   }
-  const matchesExpected =
-    row.fingerprint === input.expectedBodyFingerprint ||
-    (row.body.itemOwner !== undefined &&
-      structuredAgentSessionPayloadFingerprint({
-        method: 'agentSession.send',
-        sessionId,
-        fields: {
-          body: { ...agentSessionMessagePayload(row.body), itemOwner: row.body.itemOwner }
-        }
-      }) === input.expectedBodyFingerprint)
-  if (!matchesExpected) {
+  if (
+    !matchesQueuedMessageBodyFingerprint(
+      sessionId,
+      row.body,
+      row.fingerprint,
+      input.expectedBodyFingerprint
+    )
+  ) {
     return { status: 'changed', messageId }
   }
   const preservedItemOwner =

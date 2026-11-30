@@ -16,6 +16,7 @@ type PendingBatch<TValue> = {
   keys: string[]
   entries: Map<string, SharedKeyLookup<TValue>>
   liveEntries: number
+  abort: AbortController
   run: () => void
 }
 
@@ -91,7 +92,7 @@ function releaseSharedLookup<TValue>(
   entry: SharedKeyLookup<TValue>
 ): void {
   entry.waiters = Math.max(0, entry.waiters - 1)
-  if (entry.waiters === 0 && !entry.dispatched && !entry.cancelled) {
+  if (entry.waiters === 0 && !entry.cancelled) {
     entry.cancelled = true
     if (state.inFlight.get(key) === entry) {
       state.inFlight.delete(key)
@@ -100,6 +101,7 @@ function releaseSharedLookup<TValue>(
     entry.batch.liveEntries = Math.max(0, entry.batch.liveEntries - 1)
     if (entry.batch.liveEntries === 0) {
       state.queue.delete(entry.batch)
+      entry.batch.abort.abort()
     }
     entry.resolve(undefined)
   }
@@ -129,7 +131,10 @@ export function awaitWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Pro
 export async function readCoalescedBatches<TValue>(
   state: CoalescedBatchState<TValue>,
   keys: readonly string[],
-  fetchBatch: (batchKeys: readonly string[]) => Promise<ReadonlyMap<string, TValue>>,
+  fetchBatch: (
+    batchKeys: readonly string[],
+    signal: AbortSignal
+  ) => Promise<ReadonlyMap<string, TValue>>,
   options: {
     maxBatchSize: number
     maxCache: number
@@ -176,14 +181,16 @@ export async function readCoalescedBatches<TValue>(
     ) {
       const chunk = uncached.slice(offset, offset + options.maxBatchSize)
       const batchEntries = new Map<string, SharedKeyLookup<TValue>>()
+      const batchAbort = new AbortController()
       const batch: PendingBatch<TValue> = {
         keys: chunk,
         entries: batchEntries,
         liveEntries: chunk.length,
+        abort: batchAbort,
         run: () => {
           void (async () => {
             try {
-              const fetched = await fetchBatch(batch.keys)
+              const fetched = await fetchBatch(batch.keys, batchAbort.signal)
               for (const key of batch.keys) {
                 if (fetched.has(key)) {
                   const value = fetched.get(key)!

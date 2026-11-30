@@ -32,7 +32,10 @@ export type BotItemOwnerMailDbKey = {
 export type BotItemOwnerMailReader = {
   /** Stable identity of the backing DB for cache scoping. */
   key: BotItemOwnerMailDbKey
-  readMessages: (messageIds: readonly string[]) => Promise<Record<string, BotItemMailPayloadRow>>
+  readMessages: (
+    messageIds: readonly string[],
+    signal?: AbortSignal
+  ) => Promise<Record<string, BotItemMailPayloadRow>>
 }
 
 export type BotItemOwnerProjectionDeps = {
@@ -54,8 +57,8 @@ export function botItemOwnerDepsForRuntime(
         return db
           ? {
               key: db,
-              readMessages: (messageIds) =>
-                orchestrationReader().read(db, 'botItemMailPayloads', { messageIds })
+              readMessages: (messageIds, signal) =>
+                orchestrationReader().read(db, 'botItemMailPayloads', { messageIds }, signal)
             }
           : null
       } catch {
@@ -196,8 +199,8 @@ export async function resolveMailUidsChunked(
   const resolved = await readCoalescedBatches(
     mailLookupStateFor(db.key),
     mailIds,
-    async (chunk) => {
-      const rows = await db.readMessages(chunk)
+    async (chunk, batchSignal) => {
+      const rows = await db.readMessages(chunk, batchSignal)
       const mapped = new Map<string, readonly string[]>()
       for (const id of chunk) {
         const row = rows[id]
