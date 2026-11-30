@@ -69,6 +69,8 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   toDaemon = false
   /** The server process's start time, for its chats' run exit proof; undefined when unread. */
   serverStartTimeMs: number | undefined
+  /** The server's own initialize answer (its build), which a chat's handshake gets back. */
+  initialized: { userAgent?: string } = {}
   /** Requests Codex waits on (a thread's wait for its chat). */
   readonly requests = new CodexSharedServerRequests()
   /** Chats whose close here proved their part ended (until one opens here again): their run is

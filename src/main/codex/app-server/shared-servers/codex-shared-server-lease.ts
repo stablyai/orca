@@ -134,9 +134,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     if (this.state !== 'open') {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
     }
-    // The server was initialized once when it started; Codex refuses a second initialize.
+    // The server was initialized once when it started; Codex refuses a second initialize, so the
+    // chat gets that answer's metadata (its build), never a made-up one.
     if (method === 'initialize') {
-      return Promise.resolve({})
+      return Promise.resolve({ ...this.host.keep.initialized })
     }
     return sendCodexLeaseRequest(this, method, params, options)
   }

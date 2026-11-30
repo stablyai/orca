@@ -222,6 +222,13 @@ export function queuedMessageCardNeedsAttention(
   return card.state === 'returned' || card.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
 }
 
+/** A card a bot's instruction recovery returned offers Send rather than Retry. */
+export function queuedMessageCardOffersRetry(
+  card: Pick<QueuedMessageCard, 'returnedRejection'>
+): boolean {
+  return !readWholeAgentSessionFailureFact(card.returnedRejection)?.instructionRecovery
+}
+
 /** Offer Resume only while the queue pause holds a card it could actually send, or another agent's
  *  waiting mail the transcript draws instead of a card. */
 export function queuedMessagesQueuePause(

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
 import { toastContent, type ToastContent } from '../components/feedback/toast-content'
 import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native'
 import { translate } from '../i18n/mobile-i18n'
@@ -72,7 +72,7 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
   const createWarning = reconciledCreateWarningState.visible
 
   const mountedRef = useRef(true)
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
@@ -104,11 +104,11 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
 
   // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it.
   const showToast = useCallback(
-    (toast: string | ToastContent, durationMs = 1200) => {
+    (toast: string | ToastContent, durationMs = 1200): false | void => {
       const content = toastContent(toast)
       const shownMs = content.action ? Math.max(durationMs, TOAST_WITH_ACTION_MS) : durationMs
       if (!mountedRef.current) {
-        return
+        return false
       }
       const seq = toastSeqRef.current + 1
       toastSeqRef.current = seq

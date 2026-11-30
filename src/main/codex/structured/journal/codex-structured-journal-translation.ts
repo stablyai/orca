@@ -1,6 +1,7 @@
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
 import { createCodexProviderActivityReader } from '../../../native-chat/agent-session-wire/providers/provider-frame-activity'
+import { liveCodexJournalTranslator } from './codex-live-journal-translator'
 import { recordCodexContextUsage } from './codex-context-usage'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
 import {
@@ -30,8 +31,7 @@ import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-str
 export function createCodexJournalTranslator(
   deps: CodexJournalTranslatorDeps
 ): CodexJournalTranslator {
-  const { restoreThread: _history, ...live } = createCodexTranslation(deps)
-  return live
+  return liveCodexJournalTranslator(createCodexTranslation(deps))
 }
 
 export function createCodexHistoryTranslator(
@@ -43,7 +43,7 @@ export function createCodexHistoryTranslator(
 
 function createCodexTranslation(
   deps: CodexJournalTranslatorDeps
-): CodexJournalTranslator & CodexHistoryTranslator {
+): Omit<CodexJournalTranslator, 'hideInstructionItem'> & CodexHistoryTranslator {
   const {
     activeTurns,
     commands,

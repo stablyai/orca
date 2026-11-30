@@ -1,6 +1,7 @@
+import type { AutomationView } from './automation-manager-view'
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
-import { useAutomationRuns, type AutomationRunScope } from './use-automation-runs'
+import { useAutomationRuns } from './use-automation-runs'
 import { useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView } from 'react-native'
@@ -27,7 +28,7 @@ import {
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AutomationRunDetails, automationRunBar } from './AutomationRunDetails'
-import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
+import type { MobileAutomationRow } from './automation-reply-schema'
 import {
   automationDeleteWrite,
   automationRunWrite,
@@ -44,11 +45,6 @@ import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
 
-type AutomationView =
-  | { kind: 'list' }
-  | { kind: 'detail'; row: MobileAutomationRow }
-  // Back returns to where it opened: the automation, or the Runs list.
-  | { kind: 'run'; run: MobileAutomationRun; scope: AutomationRunScope; back: AutomationView }
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 const ownedBy = (row: MobileAutomationRow) => ({
   id: row.automation.id,
@@ -335,6 +331,7 @@ export function AutomationManager(props: {
               <AutomationDetail
                 row={row}
                 onBack={allAutomations}
+                lastRun={history.runs.find((run) => run.automationId === row.automation.id)}
                 client={props.client}
                 disabled={disabled}
                 projectName={projectName(row.automation)}

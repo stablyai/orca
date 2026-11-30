@@ -69,7 +69,10 @@ export const storedFailureFact = lazyZodSchema(() =>
     usageLimit: z.object({ window: text, resetsAt: count }).optional(),
     neverReachedAgent: z.literal(true).optional(),
     backgroundStop: text,
-    requestTimeout: z.object({ method: z.string(), timeoutMs: z.number() }).optional()
+    requestTimeout: z.object({ method: z.string(), timeoutMs: z.number() }).optional(),
+    instructionRecovery: z
+      .enum(['timeout', 'pending', 'commit', 'unsupported', 'unknown'])
+      .optional()
   })
 )
 

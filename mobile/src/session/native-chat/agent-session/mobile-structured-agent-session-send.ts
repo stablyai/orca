@@ -9,7 +9,10 @@ import { structuredAgentSessionBlocksTooLarge } from '../../../../../src/shared/
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
 import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { MobileNativeChatSendOutcome } from '../composer/delivery/mobile-native-chat-send'
+import type {
+  MobileNativeChatSendIntent,
+  MobileNativeChatSendOutcome
+} from '../composer/delivery/mobile-native-chat-send'
 import {
   requestStructuredAgentSessionMutation,
   timeoutForDeadline
@@ -37,6 +40,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   deadline?: number
   clientMessageId: string
   onError: MobileNativeChatSendErrorReporter
+  onRecorded?: MobileNativeChatSendIntent['onRecorded']
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
   /** The chat's computer's shared update line, for a refusal only an update fixes. */
   hostUpdate?: string
@@ -74,6 +78,9 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     timeoutMs,
     ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
   })
+  if (result.status === 'accepted' && 'submission' in result.value && result.value.submission) {
+    input.onRecorded?.(result.value.submission)
+  }
   const outcome = mobileStructuredSendDelivery(result)
   if (outcome.error !== null) {
     input.onError(outcome.error)
