@@ -23,6 +23,7 @@ import {
   buildFeedHostOptions,
   feedPairedDeviceIdsByEnvironment,
   feedWorktreeHostId,
+  groupFeedWorktrees,
   indexSidebarFeed,
   rankSidebarFeedWorktrees,
   type SidebarFeedIndex
@@ -121,23 +122,7 @@ export function planSidebarFeedRows(
   const { defaultHostId, groupBy } = view
   const { workspaces, worktrees: allWorktrees, folderWorkspaces, repoMap } = index
   const byIdentity = new Map(workspaces.map((entry) => [entry.identity, entry]))
-  const worktreeMap = new Map<string, Worktree>()
-  const ancestorByIdentity = new Map<string, Worktree>()
-  const worktreesByRepo: Record<string, Worktree[]> = {}
-  for (const worktree of allWorktrees) {
-    if (!worktreeMap.has(worktree.id)) {
-      worktreeMap.set(worktree.id, worktree)
-    }
-    if (!worktree.isArchived && !isWorktreeHidden(worktree)) {
-      ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
-    }
-    const repoWorktrees = worktreesByRepo[worktree.repoId]
-    if (repoWorktrees) {
-      repoWorktrees.push(worktree)
-    } else {
-      worktreesByRepo[worktree.repoId] = [worktree]
-    }
-  }
+  const { worktreeMap, ancestorByIdentity, worktreesByRepo } = groupFeedWorktrees(allWorktrees)
   // Each row carries its own edge (sidebar-feed-worktrees.ts); an id-keyed map would keep one host's.
   const lineageById = NO_LINEAGE_MAP
   const retained = new Set(domains.retention?.retainedIds)
