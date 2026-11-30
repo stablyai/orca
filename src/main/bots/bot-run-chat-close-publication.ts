@@ -17,6 +17,7 @@ import {
 } from '../runtime/agent-session/agent-session-publication-fence'
 import { installRunChatCloseWriteNotice } from '../runtime/orchestration/db/bot-requests/run-chat-close-write-notice'
 import { deliverReopenedChatMail } from '../runtime/orchestration/mailbox/notifications/reopened-chat-mail'
+import { JournalIndeterminateWriteError } from '../native-chat/agent-session-journal/journal-sql-owner'
 
 function continuesHere(rootId: string, sessionId: string): boolean {
   const lineage = resolveLineageRunningSession(readAgentSessionRecordStore(), rootId)
@@ -88,6 +89,7 @@ export async function closeRunChat(
               !!sessionTabs &&
               (sessionTabs.tabIdFor(id) !== undefined || sessionTabs.isInBackground(id))
             rolledBack =
+              !('error' in result && result.error instanceof JournalIndeterminateWriteError) &&
               openInJournal &&
               host === getStructuredAgentSessionHost() &&
               db === runtime.getExistingOrchestrationDb() &&
