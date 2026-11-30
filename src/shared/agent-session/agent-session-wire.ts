@@ -320,6 +320,9 @@ export type AgentSessionStatusEvent =
       conversationNames?: AgentSessionConversationName[]
     }
   | { type: 'status'; session: AgentSessionStatusSummary }
+  /** Deleted chats' sessions: readers drop their rows. Older hosts never send it; older readers
+   *  ignore the unknown type and keep the rows until they reload. */
+  | { type: 'removed'; sessionIds: string[] }
   | { type: 'end' }
 
 // ─── Mutation envelope ──────────────────────────────────────────────────────

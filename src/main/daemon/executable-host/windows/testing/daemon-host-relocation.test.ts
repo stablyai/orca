@@ -15,15 +15,20 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Fs from 'node:fs'
 
-// Pass-through spy: counts synchronous content reads the hash cache makes on main.
-const syncReads = vi.hoisted((): { paths: string[] } => ({ paths: [] }))
+// Pass-through spies: count synchronous reads on main and streamed hash reads.
+const reads = vi.hoisted((): { sync: string[]; streamed: string[] } => ({ sync: [], streamed: [] }))
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof Fs>()
   const readFileSync = (...args: Parameters<typeof fs.readFileSync>) => {
-    syncReads.paths.push(String(args[0]))
+    reads.sync.push(String(args[0]))
     return fs.readFileSync(...args)
   }
-  return { ...fs, default: { ...fs, readFileSync }, readFileSync }
+  const createReadStream = (...args: Parameters<typeof fs.createReadStream>) => {
+    reads.streamed.push(String(args[0]))
+    return fs.createReadStream(...args)
+  }
+  const spied = { readFileSync, createReadStream }
+  return { ...fs, ...spied, default: { ...fs, ...spied } }
 })
 
 import { setAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
@@ -75,8 +80,8 @@ function setProcessProp(key: string, value: unknown): void {
   Object.defineProperty(process, key, { value, configurable: true, writable: true })
 }
 
-function relocatedHostRoot(): string {
-  const host = getRelocatedDaemonHost()
+async function relocatedHostRoot(): Promise<string> {
+  const host = await getRelocatedDaemonHost()
   if (!host) {
     throw new Error('fixture host was not materialized')
   }
@@ -140,19 +145,45 @@ describe('materializeRelocatedDaemonHost', () => {
     ).toHaveLength(1)
   })
 
-  it('leaves the sync lookup no source code to reread after a cold copy', async () => {
+  it('leaves the lookup no source code to reread after a cold copy', async () => {
     expect(await materializeRelocatedDaemonHost()).not.toBeNull()
-    syncReads.paths.length = 0
-    expect(getRelocatedDaemonHost()).not.toBeNull()
-    const sourceCodeReads = syncReads.paths.filter(
+    reads.streamed.length = 0
+    expect(await getRelocatedDaemonHost()).not.toBeNull()
+    const sourceCodeReads = reads.streamed.filter(
       (path) => path.startsWith(installDir) && path.endsWith('.js')
     )
     expect(sourceCodeReads).toEqual([])
   })
 
+  // #52542: the hook runtime lookup ran at startup and hashed every file synchronously on main.
+  it('finds a published host on a fresh start without synchronous reads', async () => {
+    const published = await materializeRelocatedDaemonHost()
+    expect(published).not.toBeNull()
+    vi.resetModules()
+    const fresh = await import('../daemon-host-relocation')
+    reads.sync.length = 0
+    expect(await fresh.getRelocatedDaemonHost()).toEqual(published)
+    expect(reads.sync.filter((path) => path.startsWith(tempDir))).toEqual([])
+  })
+
+  it('hashes each file once when the hook lookup and the launch start together', async () => {
+    const published = await materializeRelocatedDaemonHost()
+    vi.resetModules()
+    const fresh = await import('../daemon-host-relocation')
+    reads.streamed.length = 0
+    const [looked, launched] = await Promise.all([
+      fresh.getRelocatedDaemonHost(),
+      fresh.materializeRelocatedDaemonHost()
+    ])
+    expect(looked).toEqual(published)
+    expect(launched).toEqual(published)
+    expect(reads.streamed.length).toBeGreaterThan(0)
+    expect(reads.streamed).toEqual([...new Set(reads.streamed)])
+  })
+
   it('rematerializes a host whose copied addon went missing', async () => {
     await materializeRelocatedDaemonHost()
-    const dest = relocatedHostRoot()
+    const dest = await relocatedHostRoot()
     const relocatedAddon = join(dest, PROCESS_TREE_ADDON_REL)
 
     rmSync(relocatedAddon)

@@ -1,0 +1,99 @@
+import type {
+  AgentJournalBoundedPayload,
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { digestPayload } from './item-lifecycle/journal-payload-bounds'
+import {
+  clampUtf8TextPrefix,
+  clampUtf8TextTail,
+  isUtf8ByteLengthWithinLimit
+} from '../../../shared/text/utf8-byte-limits'
+
+/** A finished tool call's saved output keeps at most this many bytes, its start and end. */
+export const JOURNAL_TOOL_OUTPUT_CAP_BYTES = 64 * 1024
+
+function capMarker(byteLength: number): string {
+  return `\n… output truncated when saved, ${byteLength} bytes in total …\n`
+}
+
+/**
+ * The saved row keeps an output's first and last bytes; the middle is gone for good, as in a
+ * terminal's scrollback. An output a previous revision already saved whole is never cut later.
+ */
+export function capJournalToolOutput<T extends AgentJournalRenderItem>(
+  item: T,
+  previous: AgentJournalRenderItem | undefined
+): T {
+  const { body } = item
+  if (
+    body.kind !== 'tool-call' ||
+    body.state === 'running' ||
+    !body.output ||
+    isUtf8ByteLengthWithinLimit(body.output.head, JOURNAL_TOOL_OUTPUT_CAP_BYTES)
+  ) {
+    return item
+  }
+  const { output } = body
+  const saved = previous?.body
+  if (
+    saved?.kind === 'tool-call' &&
+    saved.output?.digest === output.digest &&
+    saved.output.head === output.head
+  ) {
+    return item
+  }
+  const marker = capMarker(output.byteLength)
+  const half = Math.floor((JOURNAL_TOOL_OUTPUT_CAP_BYTES - Buffer.byteLength(marker, 'utf8')) / 2)
+  const head = `${clampUtf8TextPrefix(output.head, half)}${marker}${clampUtf8TextTail(output.head, half).text}`
+  return { ...item, body: { ...body, output: { ...output, head, truncated: true } } }
+}
+
+/** The saved item with the whole output it was written from, for readers of facts in the middle (pushes). */
+export function withUncappedToolOutput(
+  saved: AgentJournalRenderItem,
+  written: AgentJournalRenderItem
+): AgentJournalRenderItem {
+  return saved.body.kind === 'tool-call' &&
+    written.body.kind === 'tool-call' &&
+    saved.body.output?.digest === written.body.output?.digest &&
+    saved.body.output?.head !== written.body.output?.head
+    ? { ...saved, body: { ...saved.body, output: written.body.output } }
+    : saved
+}
+
+/** A payload this cap cut for good, not a running call's temporary preview, which completion replaces. */
+function isCapCut(payload: AgentJournalBoundedPayload): boolean {
+  return (
+    payload.truncated &&
+    payload.byteLength > JOURNAL_TOOL_OUTPUT_CAP_BYTES &&
+    payload.head.includes(capMarker(payload.byteLength))
+  )
+}
+
+/** Whether `text` is the whole output a saved cut payload was cut from: same length and digest. */
+export function isWholeOfCutOutput(text: string, payload: AgentJournalBoundedPayload): boolean {
+  return (
+    isCapCut(payload) &&
+    text.length >= payload.head.length &&
+    Buffer.byteLength(text, 'utf8') === payload.byteLength &&
+    digestPayload(text) === payload.digest
+  )
+}
+
+/** A body rebuilt from a saved cut copy keeps the saved payload, which still names the whole output. */
+export function withSavedCutOutput(
+  body: AgentJournalItemBody,
+  saved: AgentJournalRenderItem | null
+): AgentJournalItemBody {
+  const kept = saved?.body
+  return body.kind === 'tool-call' &&
+    kept?.kind === 'tool-call' &&
+    kept.output !== undefined &&
+    isCapCut(kept.output) &&
+    body.output !== undefined &&
+    // Rebuilt from the cut copy, or from the whole output it was cut from, of any tool.
+    (body.output.head === kept.output.head || isWholeOfCutOutput(body.output.head, kept.output))
+    ? { ...body, output: kept.output }
+    : body
+}

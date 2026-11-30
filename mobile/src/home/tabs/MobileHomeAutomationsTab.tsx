@@ -5,7 +5,6 @@ import Animated, { FadeIn } from 'react-native-reanimated'
 import { toAutomationOwnerPrecondition } from '../../../../src/shared/automations/ownership/automation-owner-precondition'
 import {
   automationErrorMessage,
-  automationHostOutdated,
   automationOutcomeUnknownMessage
 } from '../../automations/automation-error'
 import { automationUpdateWrite } from '../../automations/automation-operations'
@@ -113,7 +112,7 @@ function HostAutomations(props: {
   if (!catalog.loaded) {
     if (catalog.error) {
       // The catalog reports an old desktop's missing automation methods with this sentence.
-      const outdated = automationHostOutdated(catalog.error, t)
+      const outdated = catalog.hostOutdated
       return outdated ? (
         <HostUpdateNotice
           hostId={props.host.id}

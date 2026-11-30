@@ -1,8 +1,8 @@
-// An open question's answers: one row per quick reply, the recommended one first, marked Suggested, with a
-// light tint, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
+// An open question's answers: one row per quick reply, the recommended one first, starred, on the
+// card's surface, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
 // the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Star } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -11,9 +11,15 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import type { BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 
-// Bleeds 4px past the column so the key column stays on the body's edge and the tint clears the card's hairline.
 const ROW =
-  '-mx-1 flex min-h-9 w-[calc(100%+var(--spacing)*2)] items-center gap-2.5 rounded-md px-1 text-left text-[13px] leading-[19px]'
+  'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
+
+/** An open question and its rows: a tinted block on the body's edges. */
+export const BOT_ITEM_OPEN_QUESTION_BLOCK =
+  'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
+
+/** The open question's words, on the rows' key column. */
+export const BOT_ITEM_OPEN_QUESTION_TEXT = 'px-2 pt-0.5 font-semibold [&_p]:font-semibold'
 
 function Key({ label }: { label: string }): React.JSX.Element {
   return (
@@ -140,23 +146,24 @@ export function BotItemQuickReplyRows({
           className={cn(
             ROW,
             'outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+            // The suggested row takes the card's own surface, lifted off the block's tint.
             reply.recommended
-              ? 'bg-theme-accent/8 hover:bg-theme-accent/14'
+              ? 'bg-background hover:bg-background/70 dark:bg-muted dark:hover:bg-muted/70'
               : 'hover:bg-foreground/5'
           )}
           onClick={(event) => onPick(reply, event.altKey || event.shiftKey)}
         >
           <Key label={String(index + 1)} />
-          {/* In a narrow pane, Suggested moves under the label so the label keeps the row. */}
-          <span className="flex min-w-0 flex-1 items-baseline gap-2.5 @max-[18rem]/item-pane:flex-col @max-[18rem]/item-pane:gap-0 @max-[18rem]/item-pane:py-1">
-            <span className="w-full min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
-            {reply.recommended ? (
-              // The accent a fifth toward black (white in dark), away from any background: 4.5:1 on the row's tint, hovered too.
-              <span className="shrink-0 text-xs text-[color-mix(in_srgb,var(--color-theme-accent)_80%,black)] dark:text-[color-mix(in_srgb,var(--color-theme-accent)_80%,white)]">
-                {suggested}
-              </span>
-            ) : null}
-          </span>
+          <span className="min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
+          {reply.recommended ? (
+            <span title={suggested} className="flex flex-none">
+              <Star
+                role="img"
+                aria-label={suggested}
+                className="size-3.5 fill-current text-theme-accent"
+              />
+            </span>
+          ) : null}
           {reply.label === current ? (
             <Check aria-hidden className="size-3.5 shrink-0 text-theme-accent" />
           ) : null}
@@ -198,7 +205,7 @@ export function BotItemQuickReplyRows({
               'Shift+Enter answers in the comment box, to attach files'
             )}
             placeholder={t('bots.items.ask.other', 'Other…')}
-            className="h-9 min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+            className="h-[34px] min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
             onChange={(event) => setOther(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
