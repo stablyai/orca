@@ -298,7 +298,7 @@ it.each([100, 1_000])('does not traverse skipped party keys across %i unrelated 
   expect(visits).toBe(0)
 })
 
-it.each([2, 100, 1_000])('refills mailbox entries on demand beside %i Crew streams', (size) => {
+it.each([2, 100, 1_000])('refills only the affected mailbox beside %i Crew streams', (size) => {
   const crew = mountCoordinator(true)
   const dispatch = crew.seededDispatch!
   const subscribePeer = () => crew.model.subscribe(() => {}, 'term_peer')
@@ -333,7 +333,7 @@ it.each([2, 100, 1_000])('refills mailbox entries on demand beside %i Crew strea
   crew.model.read('term_peer')
   expect(mailboxQueries()).toBe(3)
   crew.model.read('term_coord')
-  expect(mailboxQueries()).toBe(6)
+  expect(mailboxQueries()).toBe(3)
   expect(crew.wake).not.toHaveBeenCalled()
 })
 
