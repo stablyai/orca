@@ -72,10 +72,11 @@ export function foldKeptCopies(accountHome: string): void {
   }
 }
 
-// Only a hint: one too large to be real reads as missing, and the next write replaces it.
+// Only a hint: one too large to be real is removed unread, so later notes start afresh.
 function readNotes(path: string): string {
   if (sizeOf(path) > MAX_NOTES_BYTES) {
-    throw new Error('too large')
+    rmSync(path, { force: true })
+    return ''
   }
   return readFileSync(path, 'utf8')
 }

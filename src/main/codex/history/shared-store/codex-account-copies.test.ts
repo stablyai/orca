@@ -456,7 +456,7 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(budgets).toEqual([4 * 1024 ** 3, 4 * 1024 ** 3 - 2 * LINE_1.length])
   })
 
-  it('never reads a notes file too large to be real', () => {
+  it('removes a notes file too large to be real, unread, so later notes are kept', () => {
     truncateSync(put(join(home, '.orca-history-copies-kept.json'), ''), 300 * 1024 ** 2)
     truncateSync(put(join(home, '.orca-history-copies-kept.added.jsonl'), ''), 300 * 1024 ** 2)
     const read: string[] = []
@@ -464,6 +464,8 @@ describe('cleanUpCodexAccountCopies', () => {
 
     expect(readKeptCopies(home)).toEqual({ differs: {}, oversized: [] })
     expect(read).toEqual([])
+    addKeptCopies(home, { 'new/a.jsonl': 'key-a' })
+    expect(readKeptCopies(home).differs).toEqual({ 'new/a.jsonl': 'key-a' })
   })
 
   it('puts back a copy written to since it was listed, unread', () => {
