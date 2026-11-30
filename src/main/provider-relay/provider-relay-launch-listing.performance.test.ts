@@ -1,6 +1,6 @@
 // Perf contract: a launch's burst of kept-chat reattaches lists each daemon start once (from the
-// launch pass), not once per chat, and a single chat's check reads its own relay alone while a burst
-// of checks shares one listing, so N kept chats cost O(N) relay rows rather than O(N^2).
+// launch pass), not once per chat, and a chat's check reads its own relay alone while overlapping
+// checks share one named listing, so N kept chats cost O(N) relay rows rather than O(N^2).
 import { expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
@@ -39,7 +39,7 @@ const record = (index: number) => ({
   }
 })
 
-function daemon(relays: ProviderRelayInfo[]) {
+function daemon(relays: ProviderRelayInfo[], filters = true) {
   let lists = 0
   let rows = 0
   const client = {
@@ -54,12 +54,11 @@ function daemon(relays: ProviderRelayInfo[]) {
     ensureConnectedWithin: async () => {},
     onEvent: () => () => {},
     onDisconnected: () => () => {},
-    request: (type: string, payload?: { relayId?: string }) => {
+    request: (type: string, payload?: { relayIds?: string[] }) => {
       if (type === 'relayList') {
-        // The daemon's relayId filter: one chat's check gets its own relay alone.
-        const answer = payload?.relayId
-          ? relays.filter((one) => one.relayId === payload.relayId)
-          : relays
+        // The daemon's filter: named relays alone (a daemon from before it answers with all).
+        const named = filters && payload?.relayIds ? new Set(payload.relayIds) : null
+        const answer = named ? relays.filter((one) => named.has(one.relayId)) : relays
         lists += 1
         rows += answer.length
         return Promise.resolve({ relays: answer, daemonInstance: INSTANCE })
@@ -134,12 +133,48 @@ it.skipIf(process.platform === 'win32')(
         expect(await liveness.providerRelayRunLiveness(record(index), { fresh: true })).toBe('kept')
       }
       expect(counts().rows - before.rows).toBe(20)
-      // A burst of fresh checks at once (a retry of every waiting chat) shares one full listing.
-      const burst = counts().lists
+      // Two overlapping checks read two rows, and a burst of every chat at once reads each row once.
+      const pair = counts()
+      await Promise.all(
+        [0, 1].map((index) => liveness.providerRelayRunLiveness(record(index), { fresh: true }))
+      )
+      expect(counts().rows - pair.rows).toBe(2)
+      const burst = counts()
       await Promise.all(
         relays.map((_, index) => liveness.providerRelayRunLiveness(record(index), { fresh: true }))
       )
-      expect(counts().lists - burst).toBeLessThanOrEqual(2)
+      expect(counts().lists - burst.lists).toBeLessThanOrEqual(2)
+      expect(counts().rows - burst.rows).toBe(chats)
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'shares full listings with a daemon from before the relay filter',
+  async () => {
+    for (const chats of [100, 1_000]) {
+      vi.resetModules()
+      const route = await import('./provider-relay-route')
+      const liveness = await import('./provider-relay-run-liveness')
+      const inventory = await import('./provider-relay-launch-inventory')
+      inventory.registerReattachableProviderRelayAgent('claude', { provider: 'claude' })
+      const relays = Array.from({ length: chats }, (_, index) => relay(index))
+      const { client, counts } = daemon(relays, false)
+      route.installProviderRelayRoute({
+        current: async () => client,
+        all: async () => [client],
+        appVersion: '0.0.0',
+        idleStopMs: () => null
+      })
+      for (let round = 0; round < 3; round += 1) {
+        await Promise.all(
+          relays.map((_, index) =>
+            liveness.providerRelayRunLiveness(record(index), { fresh: true })
+          )
+        )
+      }
+      // The first answer shows the daemon ignores names; every later burst shares one listing.
+      expect(counts().lists).toBeLessThanOrEqual(2 + 2)
     }
   }
 )
