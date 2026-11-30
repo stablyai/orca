@@ -194,13 +194,16 @@ export function BotItemQuestionStep({
               edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
             }
             onAnswerInBox={() => {
-              // A reopened line's own words go back into an empty box, to change them.
+              // A reopened line's own words go back into an empty box, to change them. While the box
+              // holds another line's words, both stay put and the box just takes focus.
               const own = ownAnswer(shown)
               if (own && steps.boxEmpty) {
                 ownWords(shown, own)
                 return
               }
-              steps.bind(shown)
+              if (!own) {
+                steps.bind(shown)
+              }
               actions.type()
             }}
             current={picks[shown]?.words}

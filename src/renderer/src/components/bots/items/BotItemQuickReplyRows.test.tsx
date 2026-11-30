@@ -125,6 +125,17 @@ it('several questions: Type your answer… on a reopened line puts its own words
   expect(box.type).not.toHaveBeenCalled()
 })
 
+it("several questions: Type your answer… on a reopened line leaves the box's words on their own line", () => {
+  const shown = steps({ picks: [TYPED, null], reopened: 0, boxEmpty: false })
+  const box = actions()
+  renderStep(shown, box)
+  fireEvent.click(screen.getByRole('button', { name: /Type your answer…/ }))
+  // The line keeps its words, and the box's draft still answers the line it started on.
+  expect(shown.bind).not.toHaveBeenCalled()
+  expect(box.restore).not.toHaveBeenCalled()
+  expect(box.type).toHaveBeenCalledTimes(1)
+})
+
 it.each([
   [true, 'Type your answer'],
   [false, 'Reply to Reviewer…']
