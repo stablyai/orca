@@ -7973,6 +7973,7 @@
         "rateLimited": "Muitas tentativas. Aguarde um minuto e tente novamente.",
         "slackUnavailable": "O Slack não respondeu. Tente novamente.",
         "slackRefused": "O Slack se recusou a configurar o app.",
+        "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente novamente em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",

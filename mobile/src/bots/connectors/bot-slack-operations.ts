@@ -12,7 +12,12 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
-const hostRefusal = z.looseObject({ ok: z.literal(false), error: z.string() })
+// `detail`: Slack's own reason for a refusal, from a host that sends it.
+const hostRefusal = z.looseObject({
+  ok: z.literal(false),
+  error: z.string(),
+  detail: z.string().optional().catch(undefined)
+})
 
 export const slackStateRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -66,7 +71,7 @@ export const slackSetPostAs = slackWrite(
 export async function slackCall<Answer extends { ok: true } | { ok: false; error: string }>(
   send: () => Promise<RpcResponse>,
   interpret: (reply: RpcResponse) => Answer
-): Promise<Answer | { ok: false; error: string }> {
+): Promise<Answer | { ok: false; error: string; detail?: string }> {
   try {
     return interpret(await send())
   } catch (error) {

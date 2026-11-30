@@ -28812,6 +28812,7 @@
         "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
         "slackUnavailable": "Slack 未回應。請重試。",
         "slackRefused": "Slack 拒絕設定該應用程式。",
+        "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此機器人。請過一分鐘後重試。",
         "wrongWorkspace": "此機器人的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
         "notInstalled": "請先將此機器人新增到 Slack。",

@@ -155,8 +155,28 @@ export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotSlackMembersResponse = z.infer<typeof ConnectorBotSlackMembersResponse>
 
-/** A bot-Slack call's answer as the renderer sees it: the cloud's error code, or one of the desktop's. */
-export type BotSlackResult<T> = { ok: true; value: T } | { ok: false; error: string }
+/** A Slack call's answer as the renderer sees it: the cloud's error code, or one of the desktop's.
+ *  `detail`: Slack's own reason, only on slack_refused. */
+export type BotSlackResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string; detail?: string }
+
+/** A failed cloud call: its code, else the desktop's; `message` is kept only as slack_refused's
+ *  detail, Slack's own reason. */
+export function slackCloudFailure(failure: {
+  status: number | null
+  error: string | null
+  message?: string
+}): Extract<BotSlackResult<never>, { ok: false }> {
+  const error =
+    failure.error ??
+    (failure.status === null
+      ? BOT_SLACK_DESKTOP_ERRORS.unreachable
+      : BOT_SLACK_DESKTOP_ERRORS.failed)
+  return error === 'slack_refused' && failure.message
+    ? { ok: false, error, detail: failure.message }
+    : { ok: false, error }
+}
 
 /** A bare 404 on `${slack}/connect`: a cloud from before Sign in with Slack. */
 export const BOT_SLACK_SIGN_IN_OFF = 'slack_sign_in_off'

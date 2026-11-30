@@ -341,7 +341,9 @@ function BotSlackSetupFlow({
         }
         return (
           <div className="space-y-4">
-            <p className="text-sm text-destructive">{botSlackErrorMessage(step.code, hostName)}</p>
+            <p className="text-sm text-destructive">
+              {botSlackErrorMessage(step.code, hostName, step.detail)}
+            </p>
             <DialogFooter>
               <Button variant="ghost" onClick={onClose}>
                 {t('bots.slack.setup.close', 'Close')}

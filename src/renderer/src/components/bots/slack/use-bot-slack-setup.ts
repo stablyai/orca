@@ -145,7 +145,7 @@ export function useBotSlackSetup(
         return
       }
       if (result.error !== 'grant_expired') {
-        setStep({ kind: 'failed', code: result.error, teamId })
+        setStep({ kind: 'failed', code: result.error, teamId, detail: result.detail })
         return
       }
       // A token lapsed only where this bot's app was made with one; other bots' workspaces may

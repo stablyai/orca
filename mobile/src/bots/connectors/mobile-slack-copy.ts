@@ -14,7 +14,13 @@ export type SlackRowFace = {
   next: 'retry' | 'add' | 'finish' | 'update' | null
 }
 
-export function slackErrorMessage(code: string, hostName: string, t: Translate): string {
+/** `detail`: Slack's own reason for a refusal. */
+export function slackErrorMessage(
+  code: string,
+  hostName: string,
+  t: Translate,
+  detail?: string
+): string {
   switch (code) {
     case HOST_OFFLINE:
       return t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
@@ -46,7 +52,11 @@ export function slackErrorMessage(code: string, hostName: string, t: Translate):
     case 'slack_unavailable':
       return t('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
-      return t('bots.slack.errors.slackRefused', 'Slack refused to set up the app.')
+      return detail
+        ? t('bots.slack.errors.slackRefusedReason', 'Slack refused to set up the app: {{reason}}', {
+            reason: detail
+          })
+        : t('bots.slack.errors.slackRefused', 'Slack refused to set up the app.')
     case 'unknown_bot':
       return t(
         'bots.slack.errors.unknownBot',
