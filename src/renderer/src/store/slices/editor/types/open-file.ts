@@ -54,6 +54,10 @@ export type OpenFile = {
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */
   markdownPreviewAnchor?: string
   diffSource?: DiffSource
+  /** A repository inside the workspace that `filePath` belongs to, as a workspace-relative path;
+   *  absent for the workspace root. Diff reads run in that repository, while `relativePath` stays
+   *  workspace-relative so tabs of two repositories never collide. */
+  repoPath?: string
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
   branchOldPath?: string
@@ -124,4 +128,6 @@ export type EditorOpenTargetOptions = {
   preview?: boolean
   runtimeEnvironmentId?: string | null
   forceContentReload?: boolean
+  /** A repository inside the workspace that the diff file belongs to, as a workspace-relative path. */
+  repoPath?: string
 }

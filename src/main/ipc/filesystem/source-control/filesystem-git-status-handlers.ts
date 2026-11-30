@@ -26,6 +26,7 @@ import {
   getLocalGitOptionsForRepo,
   getLocalRepoForRegisteredWorktree
 } from '../../worktrees/local-worktree-runtime-options'
+import { gitRepoRootFor } from '../../../runtime/integrations/git/runtime-git-repo-path'
 import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -230,6 +231,8 @@ export async function registerFilesystemGitStatusHandlers(
       _event,
       args: {
         worktreePath: string
+        /** A repository inside the worktree, as a root-relative path; absent reads the worktree. */
+        repoPath?: string
         filePath: string
         staged: boolean
         compareAgainstHead?: boolean
@@ -244,20 +247,22 @@ export async function registerFilesystemGitStatusHandlers(
         store,
         args.worktreePath,
         args.wakeWslDistro,
-        (worktreePath, gitOptions) =>
-          getDiff(
-            worktreePath,
-            validateGitRelativeFilePath(worktreePath, args.filePath),
+        (worktreePath, gitOptions) => {
+          const gitDirectory = gitRepoRootFor(worktreePath, args.repoPath)
+          return getDiff(
+            gitDirectory,
+            validateGitRelativeFilePath(gitDirectory, args.filePath),
             args.staged,
             args.compareAgainstHead,
             {
               ...gitOptions,
               admissionTier: 'interactive',
               ...(args.oldPath
-                ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
+                ? { oldPath: validateGitRelativeFilePath(gitDirectory, args.oldPath) }
                 : {})
             }
           )
+        }
       )
     }
   )

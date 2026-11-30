@@ -11,6 +11,7 @@ import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
+import { gitRepoRootFor } from '../../../runtime/integrations/git/runtime-git-repo-path'
 
 export function registerFilesystemGitDiffHandlers(
   context: FilesystemHandlerContext,
@@ -64,6 +65,8 @@ export function registerFilesystemGitDiffHandlers(
       _event,
       args: {
         worktreePath: string
+        /** A repository inside the worktree, as a root-relative path; absent reads the worktree. */
+        repoPath?: string
         commitOid: string
         parentOid?: string | null
         filePath: string
@@ -80,19 +83,21 @@ export function registerFilesystemGitDiffHandlers(
         store,
         args.worktreePath,
         args.wakeWslDistro,
-        (worktreePath, gitOptions) =>
-          getCommitDiff(
-            worktreePath,
+        (worktreePath, gitOptions) => {
+          const gitDirectory = gitRepoRootFor(worktreePath, args.repoPath)
+          return getCommitDiff(
+            gitDirectory,
             {
               commitOid,
               parentOid,
-              filePath: validateGitRelativeFilePath(worktreePath, args.filePath),
+              filePath: validateGitRelativeFilePath(gitDirectory, args.filePath),
               oldPath: args.oldPath
-                ? validateGitRelativeFilePath(worktreePath, args.oldPath)
+                ? validateGitRelativeFilePath(gitDirectory, args.oldPath)
                 : undefined
             },
             { ...gitOptions, admissionTier: 'interactive' }
           )
+        }
       )
     }
   )

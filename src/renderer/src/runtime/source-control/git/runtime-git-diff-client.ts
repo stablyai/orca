@@ -43,7 +43,14 @@ async function orTooLargeForConnection(read: Promise<GitDiffResult>): Promise<Gi
 
 export async function getRuntimeGitDiff(
   context: RuntimeGitContext,
-  args: { filePath: string; staged: boolean; compareAgainstHead?: boolean; oldPath?: string },
+  args: {
+    filePath: string
+    staged: boolean
+    compareAgainstHead?: boolean
+    oldPath?: string
+    /** A repository inside the worktree, as a workspace-relative path; absent reads the worktree. */
+    repoPath?: string
+  },
   options?: GitDiffWakeOptions
 ): Promise<GitDiffResult> {
   const target = context.target
@@ -55,6 +62,7 @@ export async function getRuntimeGitDiff(
         staged: args.staged,
         compareAgainstHead: args.compareAgainstHead,
         ...(args.oldPath ? { oldPath: args.oldPath } : {}),
+        ...(args.repoPath ? { repoPath: args.repoPath } : {}),
         connectionId: context.connectionId,
         ...localWakeArgs(context, options)
       })
@@ -155,6 +163,8 @@ export async function getRuntimeGitCommitDiff(
     parentOid?: string | null
     filePath: string
     oldPath?: string
+    /** A repository inside the worktree, as a workspace-relative path; absent reads the worktree. */
+    repoPath?: string
   },
   options?: GitDiffWakeOptions
 ): Promise<GitDiffResult> {
@@ -167,6 +177,7 @@ export async function getRuntimeGitCommitDiff(
         parentOid: args.parentOid,
         filePath: args.filePath,
         oldPath: args.oldPath,
+        ...(args.repoPath ? { repoPath: args.repoPath } : {}),
         connectionId: context.connectionId,
         ...localWakeArgs(context, options)
       })
