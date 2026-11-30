@@ -31,7 +31,7 @@ export function useBotGroupTranscript(
   const [data, apply] = useReducer(reduceBotGroupTranscript, null)
   const [readError, setReadError] = useState<string | null>(null)
   const [earlierError, setEarlierError] = useState<string | null>(null)
-  const earlierRequest = useRef(0)
+  const pagination = useRef({ request: 0 })
   const groupId = group?.id
   const hostId = group?.hostId
   useEffect(() => {
@@ -39,6 +39,7 @@ export function useBotGroupTranscript(
       return
     }
     const ref = { hostId, id: groupId }
+    const earlierReads = pagination.current
     let closed = false
     let request = 0
     const read = () => {
@@ -69,22 +70,23 @@ export function useBotGroupTranscript(
     )
     return () => {
       closed = true
-      earlierRequest.current++
+      earlierReads.request++
       stopListening()
     }
   }, [apply, groupId, hostId, threadId, isVisible])
   const loadEarlier = () => {
     if (data?.hasEarlier) {
-      const current = ++earlierRequest.current
+      const earlierReads = pagination.current
+      const current = ++earlierReads.request
       setEarlierError(null)
       void readPage(data.group, threadId, data.messages[0]?.sequence)
         .then((page) => {
-          if (earlierRequest.current === current) {
+          if (earlierReads.request === current) {
             apply({ kind: 'earlier', page })
           }
         })
         .catch((error: unknown) => {
-          if (earlierRequest.current === current) {
+          if (earlierReads.request === current) {
             setEarlierError(String(error))
           }
         })
