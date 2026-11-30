@@ -29,6 +29,24 @@ export type AgentPromptRuntime = TerminalAgentPromptAnswerRuntime &
 
 const answerers = new WeakMap<object, TerminalAgentPromptAnswers>()
 
+function sameObservation(
+  left: AgentStatusIpcPayload['observation'],
+  right: AgentStatusIpcPayload['observation']
+): boolean {
+  if (!left || !right) {
+    return left === right
+  }
+  return (
+    left.origin === right.origin &&
+    left.authorityId === right.authorityId &&
+    left.incarnation === right.incarnation &&
+    left.revision === right.revision &&
+    left.observedAt === right.observedAt &&
+    left.boundary === right.boundary &&
+    left.kind === right.kind
+  )
+}
+
 function readBoundPromptRow(
   runtime: AgentPromptRuntime,
   paneKey: string
@@ -43,7 +61,7 @@ function readBoundPromptRow(
     runtime.getTerminalProcessIncarnation(handle) === observed.processIncarnation &&
     row.connectionId === observed.statusRow.connectionId &&
     row.receivedAt === observed.statusRow.receivedAt &&
-    row.observation === observed.statusRow.observation
+    sameObservation(row.observation, observed.statusRow.observation)
     ? row
     : null
 }
