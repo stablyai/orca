@@ -123,20 +123,22 @@ function AgentHookConsentOfferCard({
   const busy = view.kind === 'installing' || declining
 
   useEffect(() => {
+    // One pass only: an unanswered card must not keep waking the renderer (arrows still navigate).
     if (
       view.kind !== 'ask' ||
       paused ||
+      slide >= slides.length - 1 ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       return
     }
     // Advancing is the carousel itself; it pauses while hidden, hovered or answered.
     return installWindowVisibilityInterval({
-      run: () => setSlide((index) => (index + 1) % slides.length),
+      run: () => setSlide((index) => Math.min(index + 1, slides.length - 1)),
       runOnVisible: () => {},
       intervalMs: SLIDE_ADVANCE_MS
     })
-  }, [view.kind, paused, slides.length])
+  }, [view.kind, paused, slide, slides.length])
 
   useEffect(() => {
     if (view.kind !== 'installing') {

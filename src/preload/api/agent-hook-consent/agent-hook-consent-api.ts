@@ -13,5 +13,6 @@ export type AgentHookConsentApi = {
     agents: AgentHookTarget[]
     decision: AgentHookConsentDecision
   }) => Promise<AgentHookInstallStatus[]>
-  statuses: () => Promise<AgentHookInstallStatus[]>
+  /** Only these agents' configs (each read is sync on main). */
+  statuses: (agents: readonly string[]) => Promise<AgentHookInstallStatus[]>
 }

@@ -24,6 +24,7 @@ const store = vi.hoisted(() => {
   const listeners = new Set<(next: FakeState, previous: FakeState) => void>()
   return {
     rowVisits: 0,
+    tabReads: 0,
     visible: true,
     setVisibilityListener(listener: (() => void) | null) {
       visibilityListener = listener
@@ -63,7 +64,21 @@ vi.mock('@/lib/window-activity/window-park-visibility', () => ({
   }
 }))
 
-const { watchAgentTerminalArrivals } = await import('./agent-terminal-presence')
+const { watchAgentTerminalArrivals } = await import('./agent-terminal-arrivals')
+const { replaceTabBuckets } = await import('@/store/record-transitions/keyed-record-transitions')
+
+type Tab = { id: string; launchAgent?: string }
+
+/** A plain shell tab whose launch-agent reads are counted. */
+function countedTab(id: string): Tab {
+  return Object.defineProperty({ id }, 'launchAgent', {
+    enumerable: true,
+    get: () => {
+      store.tabReads++
+      return undefined
+    }
+  })
+}
 
 let feedKeys: ReadonlySet<string> | null = new Set()
 // One projection across writes, as the real store keeps; each write sets the keys it changed.
@@ -127,6 +142,7 @@ function writeRow(rows: Map<string, Row>, key: string, remove = false): void {
 beforeEach(() => {
   vi.useFakeTimers()
   store.rowVisits = 0
+  store.tabReads = 0
   store.visible = true
 })
 afterEach(() => vi.useRealTimers())
@@ -145,6 +161,25 @@ describe('watchAgentTerminalArrivals', () => {
     }
     stop()
     expect(store.rowVisits - afterFirstRead).toBe(100)
+  })
+
+  it('reads one tab per title update, not the whole workspace: 100 updates in a 1,000-tab workspace', () => {
+    start(0)
+    let tabs: Tab[] = Array.from({ length: 1000 }, (_, i) => countedTab(`tab-${i}`))
+    store.setState({ ...store.getState(), tabsByWorktree: replaceTabBuckets({}, [['wt', tabs]]) })
+    const stop = watchAgentTerminalArrivals(() => {}, codexOnly)
+    const afterFirstRead = store.tabReads
+    for (let update = 0; update < 100; update++) {
+      const id = `tab-${update}`
+      tabs = tabs.map((tab) => (tab.id === id ? countedTab(id) : tab))
+      store.setState({
+        ...store.getState(),
+        tabsByWorktree: replaceTabBuckets(store.getState().tabsByWorktree, [['wt', tabs]])
+      })
+      vi.advanceTimersByTime(1000)
+    }
+    stop()
+    expect(store.tabReads - afterFirstRead).toBe(100)
   })
 
   it('visits no rows for in-place status updates', () => {

@@ -9,7 +9,7 @@ import {
   isAgentHookTarget,
   readAgentHookConsent
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { watchAgentTerminalArrivals } from '../terminal-pane/provider-notices/agent-presence/agent-terminal-presence'
+import { watchAgentTerminalArrivals } from '../terminal-pane/provider-notices/agent-presence/agent-terminal-arrivals'
 
 export type AgentHookConsentCardOffer = {
   agent: AgentHookTarget
@@ -168,7 +168,13 @@ function reportArrival(agent: string): void {
 
 // The arrival watch runs only while some detected agent is unanswered; it stops itself after.
 function syncArrivalWatch(): void {
-  if (stopArrivals || wantedAgents().size === 0) {
+  const nothingWanted = wantedAgents().size === 0
+  // Stop at once when interest ends, even while hidden (the watcher only notices on a visible read).
+  if (stopArrivals && nothingWanted) {
+    stopArrivals()
+    stopArrivals = null
+  }
+  if (stopArrivals || nothingWanted) {
     return
   }
   // Its first read can already find every agent and go idle before this assignment.
@@ -212,6 +218,7 @@ export function closeAgentHookConsentOffer(options: { later: boolean }): void {
   answeringOnCard = false
   if (current && options.later) {
     laterThisRun.add(current.agent)
+    syncArrivalWatch()
   }
   publish(null)
   void showNext()

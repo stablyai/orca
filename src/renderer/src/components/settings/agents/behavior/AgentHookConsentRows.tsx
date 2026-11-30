@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -37,20 +37,23 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
   const [statuses, setStatuses] = useState<AgentHookInstallStatus[] | null>(null)
   const [busy, setBusy] = useState<AgentHookTarget | null>(null)
 
-  const refresh = useCallback(() => {
-    void window.api.agentHookConsent.statuses().then(setStatuses, () => setStatuses(null))
-  }, [])
+  const agents = (detected ?? []).filter(isAgentHookTarget)
+  // Only detected agents' configs are read (each read is sync on main).
+  const agentsKey = agents.join(',')
+  const refresh = (): void => readStatuses(agentsKey, setStatuses)
   useEffect(() => {
     void ensureNativeDetectedAgents()
   }, [ensureNativeDetectedAgents])
   // Re-read disk whenever an answer lands here, on the card, or from another client.
   const consent = settings?.agentHookConsent
   useEffect(() => {
-    refresh()
-  }, [consent, refresh])
-  useEffect(() => onAgentHookStatusesChanged(refresh), [refresh])
+    readStatuses(agentsKey, setStatuses)
+  }, [consent, agentsKey])
+  useEffect(
+    () => onAgentHookStatusesChanged(() => readStatuses(agentsKey, setStatuses)),
+    [agentsKey]
+  )
 
-  const agents = (detected ?? []).filter(isAgentHookTarget)
   if (agents.length === 0) {
     return null
   }
@@ -59,10 +62,14 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
     agent: AgentHookTarget,
     decision: 'granted' | 'declined'
   ): Promise<void> => {
+    const unchanged = readAgentHookConsent(settings, agent) === decision
     setBusy(agent)
     const failure = await decideAgentHooks(agent, decision)
     setBusy(null)
-    refresh()
+    // A changed answer re-reads through the consent effect above; read here only if it won't.
+    if (failure !== null || unchanged) {
+      refresh()
+    }
     if (failure !== null) {
       const label = formatAgentProductName(agent)
       toast.error(
@@ -138,6 +145,14 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
       })}
     </SettingsGroupNestedRows>
   )
+}
+
+function readStatuses(
+  agentsKey: string,
+  setStatuses: (statuses: AgentHookInstallStatus[] | null) => void
+): void {
+  const asked = agentsKey ? agentsKey.split(',') : []
+  void window.api.agentHookConsent.statuses(asked).then(setStatuses, () => setStatuses(null))
 }
 
 /** The failure detail when installing failed, '' when it failed without one, else null. */

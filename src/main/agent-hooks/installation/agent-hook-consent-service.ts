@@ -23,11 +23,7 @@ import type { AgentHookConsentOffer } from '../../../shared/agent-hook-listener/
 import { adoptPresentAgentHooks } from './agent-hook-consent-adoption'
 import { MANAGED_AGENT_HOOK_STATUS_READERS } from './managed-agent-hook-registry'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import {
-  getManagedAgentHookStatuses,
-  installManagedAgentHooks,
-  removeManagedAgentHooks
-} from './managed-agent-hook-controls'
+import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
 
 function readOwnStatus(agent: AgentHookTarget): AgentHookInstallStatus[] {
   const read = MANAGED_AGENT_HOOK_STATUS_READERS.find(([target]) => target === agent)?.[1]
@@ -129,5 +125,8 @@ export function createAgentHookConsentService(
     return next
   }
 
-  return { resolveOffer, decide, statuses: getManagedAgentHookStatuses }
+  // Only the agents asked about: each reader parses its config synchronously on main.
+  const statuses = (agents: readonly AgentHookTarget[]): AgentHookInstallStatus[] =>
+    agents.flatMap(readOwnStatus)
+  return { resolveOffer, decide, statuses }
 }
