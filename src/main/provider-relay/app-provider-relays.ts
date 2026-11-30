@@ -275,7 +275,7 @@ async function launchRelayed(
 ): Promise<RelayedProviderProcess | null> {
   const installed = providerRelayRoute()
   if (!installed) {
-    return null
+    return traceProviderRelayLaunchFallback('no relay route')
   }
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(relay.chatKey, 'gone')
@@ -292,7 +292,7 @@ async function launchRelayed(
   }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
   if (kept || relay.only === 'reattach') {
-    return kept ?? traceProviderRelayLaunchFallback('its tools are bound to this app')
+    return kept
   }
   const client = await connectedRelayClient(await installed.current().catch(() => null))
   // An agent given one daemon start's tool front never runs under another start.
@@ -302,12 +302,11 @@ async function launchRelayed(
     client?.getDaemonIdentity()?.launchNonce
   )
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (
-    !client ||
-    !spec ||
-    !(await daemonMayRelayIn(client, spec.cwd, relay.servesManyFolders === true))
-  ) {
-    return traceProviderRelayLaunchFallback(client ? 'no relay spec or folder' : 'no daemon client')
+  if (!client || !spec) {
+    return traceProviderRelayLaunchFallback(client ? 'no relay spec' : 'no daemon client')
+  }
+  if (!(await daemonMayRelayIn(client, spec.cwd, relay.servesManyFolders === true))) {
+    return traceProviderRelayLaunchFallback('daemon may not relay in this folder')
   }
   const channel = providerRelayChannel(client)
   let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>

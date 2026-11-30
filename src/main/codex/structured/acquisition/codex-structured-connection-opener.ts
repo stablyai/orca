@@ -7,6 +7,7 @@ import { CodexSharedServerUncontainedError } from '../../app-server/shared-serve
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { traceRelayFallback } from '../../../provider-relay/provider-relay-route'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
 import {
@@ -48,6 +49,9 @@ export function codexConnectionOpener(
   }
   // One whose tool grants end with this app starts its own too, but first reattaches the chat's
   // kept agent, so no second one ever runs beside it.
+  if (launch.appBoundGrants) {
+    traceRelayFallback('its tools are bound to this app')
+  }
   const own = spawnRelayedCodexAppServerConnection({
     chatKey: sessionId,
     ...(launch.appBoundGrants ? { only: 'reattach' as const } : {})

@@ -83,18 +83,18 @@ export class ToolRelayFronts {
   async current({ chatKey, cwd }: ToolRelayKeep): Promise<ToolRelayFront | null> {
     const route = providerRelayRoute()
     if (!route || this.closed) {
-      return null
+      return traceRelayFallback(route ? 'tool front: relay closed' : 'tool front: no route')
     }
     // A kept agent still running is reattached under its start; any other launch spawns on the current one.
     const kept = keptRunningProviderRelayPid(chatKey) === null ? null : keptProviderRelay(chatKey)
     const client = kept ? kept.channel.client : await route.current().catch(() => null)
     if (!client || !(await connected(client))) {
-      return null
+      return traceRelayFallback(client ? 'tool front: daemon unreachable' : 'tool front: no daemon')
     }
     const identity = client.getDaemonIdentity()
     const keeps = identity?.toolRelayFront && identity.providerRelay && identity.providerRelayKeep
     if (!keeps || (!kept && !(await daemonMayRelayIn(client, cwd)))) {
-      return null
+      return traceRelayFallback(keeps ? 'tool front: folder not relayable' : 'tool front: no keep')
     }
     this.watch(client)
     try {
@@ -104,7 +104,7 @@ export class ToolRelayFronts {
         FRONT_REQUEST_TIMEOUT_MS
       )
       if (!Number.isSafeInteger(port) || typeof daemonInstance !== 'string') {
-        return null
+        return traceRelayFallback('tool front: bad open reply')
       }
       const watched = this.watched.get(client)
       if (watched) {
