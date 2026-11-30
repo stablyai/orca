@@ -13,6 +13,7 @@ import {
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { remoteServerPin } from '../../db/remote-owned/remote-run-links'
+import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import type {
   OrchestrationEnvironmentTransport,
   OrchestrationWorkerServer
@@ -337,6 +338,22 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     })
   })
 
+  it('ignores the prior blocked Task snapshot when a retry is already running', async () => {
+    const started = await startOnHome({ spec: 'server work', agent: 'codex' }, 'req_first')
+    const dispatchId = dispatchIdOf(started)
+    const taskId = server.db.getDispatchContextById(dispatchId)!.task_id
+    server.db.abandonWorkerDispatch(dispatchId, 'epoch')
+    relayHome(dispatchId)
+    expect(home.db.getTask(taskId)?.status).toBe('blocked')
+
+    const retried = await retry({ taskId, dispatchId }, 'req_blocked')
+    const retryId = dispatchIdOf(retried)
+    relayHome(retryId)
+
+    expect(home.db.getTask(taskId)?.status).toBe('dispatched')
+    expect(getRemoteDispatch(home.db, retryId)).toMatchObject({ worker_state: 'ready' })
+  })
+
   it('refuses a session retained because its identity could not be proven', async () => {
     const failed = await failedOnServer()
     server.db.db
@@ -498,6 +515,8 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     // The paste reached the bound session; Enter never reached its replacement.
     expect(writes).toEqual([{ to: workerIncarnation, data: 'paste' }])
     expect(retried).toMatchObject({ state: 'outcome_unknown' })
+    relayHome(dispatchIdOf(retried))
+    expect(home.db.getTask(failed.taskId)?.status).toBe('blocked')
   })
 
   it('fails cleanly when the writer refuses the brief before writing any of it', async () => {
@@ -695,4 +714,31 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     ).rejects.toMatchObject<Failure>({ code: 'invalid_argument' })
     expect(latestOnServer(failed.taskId).id).toBe(failed.dispatchId)
   })
+
+  it.each([
+    { missingCapability: 'same-session retry', missingContract: false },
+    { missingCapability: 'the orchestration contract', missingContract: true }
+  ])(
+    'recovers a lost retry receipt after learning the restarted server lacks $missingCapability',
+    async ({ missingContract }) => {
+      const failed = await failedOnServer()
+      host.loseNextReply = true
+      await expect(retry(failed, 'req_lost')).rejects.toMatchObject({ code: 'runtime_error' })
+      const started = latestOnServer(failed.taskId)
+      host.older = true
+      host.missingContract = missingContract
+      host.runtimeId = 'rt_server_2'
+      getOrchestrationPeerCapabilityCache(home.runtime).observeEpoch('fp_server', 'rt_server_2')
+
+      await expect(retry(failed, 'req_lost')).resolves.toMatchObject({
+        state: 'ready',
+        taskId: failed.taskId,
+        dispatchId: started.id
+      })
+      expect(getRemoteDispatch(home.db, started.id)).toMatchObject({ task_id: failed.taskId })
+      expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
+      expect(latestOnServer(failed.taskId).id).toBe(started.id)
+      expect(writes).toEqual(BRIEF_TO_SESSION)
+    }
+  )
 })

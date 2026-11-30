@@ -1,7 +1,7 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
+import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
@@ -44,7 +44,11 @@ import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import { answeredWorktreeId, inServerTerms } from './remote-owned-answers'
 import { earlierAttemptMayRun, unansweredStartSettlement } from './remote-owned-start-settle'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import {
+  previouslySentRetainedRetry,
+  readRetainedRetryReceipt,
+  StartedOnServer
+} from './retained-retry-receipt'
 import { admitRetainedSessionRetryOn } from '../../../rpc/methods/orchestration/worker/start/retained-session-retry'
 
 type StartParams = z.infer<typeof WorkerStartParams>
@@ -116,16 +120,6 @@ export function serverStartOptions(params: WorkerStartInput) {
   return options
 }
 
-const StartedOnServer = lazyZodSchema(() =>
-  z.object({
-    dispatchId: z.string().min(1),
-    run: z.object({ id: z.string().min(1) }).optional(),
-    agent: z.string().nullable().optional(),
-    launch: z.unknown().optional(),
-    state: z.string().optional()
-  })
-)
-
 /**
  * worker-start --on a server that owns its workers: the Task stays in this Orca's graph, and the
  * server starts an ordinary worker for it as the Run's coordinator. Synchronous, launch then
@@ -145,14 +139,31 @@ export async function startRemoteOwnedWorker(
     )
   }
   const db = runtime.getOrchestrationDb()
+  const recordStart = (start: Parameters<typeof recordRemoteStart>[1]) =>
+    recordRemoteStart(db, start)
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
-  // Before any reservation: an older server would drop --same-session and start a fresh agent.
-  const sameSessionSend = await admitRetainedSessionRetryOn(params, server.name, attemptHere, (c) =>
-    serverSupports(runtime, server, c)
-  )
+  // An older server must never receive a new start, but may still have the receipt for this one.
+  const earlier = previouslySentRetainedRetry(runtime, ctx, params, server, callerRequestId)
+  let sameSessionSend: Awaited<ReturnType<typeof admitRetainedSessionRetryOn>>
+  try {
+    sameSessionSend = await admitRetainedSessionRetryOn(params, server.name, attemptHere, (c) =>
+      serverSupports(runtime, server, c)
+    )
+  } catch (error) {
+    const sent =
+      earlier ?? previouslySentRetainedRetry(runtime, ctx, params, server, callerRequestId)
+    if (!sent) {
+      throw error
+    }
+    const recovered = await readRetainedRetryReceipt(runtime, server, params.retryOf, sent)
+    if (runtime.getOrchestrationDb() !== db || !recordStart(recovered.identity)) {
+      throw earlierAttemptMayRun(server.name)
+    }
+    return withRun(recovered.answer)
+  }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -240,7 +251,7 @@ export async function startRemoteOwnedWorker(
     const settled = unansweredStartSettlement(error, nothingSent)
     if (settled.named) {
       const conversationId = link.conversation_id
-      recordRemoteStart(db, {
+      recordStart({
         conversationId,
         taskId,
         dispatchId: settled.named,
@@ -259,7 +270,7 @@ export async function startRemoteOwnedWorker(
   if (started.success) {
     // The server's receipt names the agent in its launch, as a local start's does.
     const agent = started.data.agent ?? workerLaunchAgent(started.data.launch)
-    const recorded = recordRemoteStart(db, {
+    const recorded = recordStart({
       conversationId: link.conversation_id,
       taskId,
       dispatchId: started.data.dispatchId,

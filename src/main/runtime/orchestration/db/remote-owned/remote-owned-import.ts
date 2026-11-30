@@ -291,6 +291,7 @@ function importWorkerState(
     })
   } else if (
     task.status === 'blocked' &&
+    (terminal || record.worker_state === 'start_unknown') &&
     currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
   ) {
     reconcileTaskAfterDispatchInterruption(db, dispatch.taskId, dispatch.id)
