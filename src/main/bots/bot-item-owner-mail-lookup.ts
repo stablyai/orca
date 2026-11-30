@@ -58,7 +58,12 @@ export function botItemOwnerDepsForRuntime(
           ? {
               key: db,
               readMessages: (messageIds, signal) =>
-                orchestrationReader().read(db, 'botItemMailPayloads', { messageIds }, signal)
+                orchestrationReader().read(
+                  db,
+                  'botItemMailPayloads',
+                  { messageIds },
+                  { signal, cancelQueuedOnly: true }
+                )
             }
           : null
       } catch {

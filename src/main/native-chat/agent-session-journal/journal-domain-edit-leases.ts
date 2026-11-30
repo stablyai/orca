@@ -163,14 +163,13 @@ function acquireOrRenew(
     return {
       result:
         body &&
-        fingerprint &&
         matchesQueuedMessageBodyFingerprint(
           target.sessionId,
           body,
-          fingerprint,
+          fingerprint!,
           operation.fingerprint
         )
-          ? heldResult(fingerprint, Number(existing.expires_at), now)
+          ? heldResult(fingerprint!, Number(existing.expires_at), now)
           : { status: 'changed' },
       changed
     }

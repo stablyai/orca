@@ -91,7 +91,7 @@ export class OrchestrationReaderClient {
     connection: OrchestrationDbConnection,
     read: K,
     args: OrchestrationReads[K]['args'],
-    signal?: AbortSignal
+    options?: { signal?: AbortSignal; cancelQueuedOnly?: boolean }
   ): Promise<OrchestrationReads[K]['value']> {
     let path = this.files.get(connection)
     if (path === undefined) {
@@ -105,7 +105,9 @@ export class OrchestrationReaderClient {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
       (id) => ({ id, path, read, args }) as OrchestrationReaderRequest,
       this.timeoutMs,
-      signal
+      options?.signal,
+      undefined,
+      options?.cancelQueuedOnly === true
     )
     if (!response.ok) {
       throw new Error(response.error)

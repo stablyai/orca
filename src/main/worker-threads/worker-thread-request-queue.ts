@@ -68,7 +68,8 @@ export class WorkerThreadRequestQueue<
     buildRequest: (id: number) => TRequest,
     timeoutMs: number,
     signal?: AbortSignal,
-    owner?: WorkerThreadRequestOwner
+    owner?: WorkerThreadRequestOwner,
+    cancelQueuedOnly = false
   ): Promise<TResponse> {
     return new Promise((resolve, reject) => {
       if (this.disposed) {
@@ -107,6 +108,9 @@ export class WorkerThreadRequestQueue<
       }
       const abort = (): void => {
         if (this.active === call) {
+          if (cancelQueuedOnly) {
+            return
+          }
           this.host.destroy()
         } else {
           this.queue = this.queue.filter((queued) => queued !== call)
