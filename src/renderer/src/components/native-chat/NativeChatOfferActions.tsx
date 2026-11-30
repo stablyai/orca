@@ -1,5 +1,5 @@
 // Each card keeps its own answer; Not now still tells the agent Dismiss. Answers go as card answers where the host takes them.
-import { useContext, type ReactNode } from 'react'
+import { useContext, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,6 +40,8 @@ function mayHaveReachedHost(error: unknown): boolean {
 
 export type NativeChatOffer = {
   dismissed: boolean
+  /** True while a press on this card is claiming and sending its answer. */
+  pending: boolean
   /** What the card's action was taken on, once it was: workspace ids, or import item indices. */
   sent: readonly string[] | null
   dismiss: () => void
@@ -57,13 +59,20 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
   const view = useContext(NativeChatBotKickoffContext)
   const { bot, ref } = useCardBot(botId)
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
+  const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
   // Claimed on the host before the send, so a second window, device or press sends nothing; only a send the host
   // refused gives the claim back and leaves the card to press again.
-  const answerOffer = async (
+  const answerOffer = (
     update: Parameters<typeof answerBotOffer>[0],
     tell: () => Promise<boolean>,
     again = false
-  ): Promise<void> => {
+  ): void => {
+    if (pendingRef.current) {
+      return
+    }
+    pendingRef.current = true
+    setPending(true)
     // The card stays answered after a send that may have reached the bot, so it can't say try again.
     let kept = false
     const ops = {
@@ -75,27 +84,36 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
         return kept
       }
     }
-    const outcome = await (
+    void (
       again && update.sent
         ? answerBotOfferAgain({ cardId, sent: update.sent }, answer?.sent, ops)
         : answerBotOffer(update, ops)
-    ).catch((error: unknown) => {
-      toast.error(
-        kept
-          ? t(
-              'components.native-chat.offerCard.maybeSent',
-              "Couldn't confirm the bot got this, but it may already have it."
-            )
-          : botErrorMessage(error)
-      )
-      return null
-    })
-    if (outcome === 'refused') {
-      toast.error(
-        view?.sendBlockedReason() ??
-          t('components.native-chat.offerCard.notSent', "Couldn't send that to the bot. Try again.")
-      )
-    }
+    )
+      .then((outcome) => {
+        if (outcome === 'refused') {
+          toast.error(
+            view?.sendBlockedReason() ??
+              t(
+                'components.native-chat.offerCard.notSent',
+                "Couldn't send that to the bot. Try again."
+              )
+          )
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(
+          kept
+            ? t(
+                'components.native-chat.offerCard.maybeSent',
+                "Couldn't confirm the bot got this, but it may already have it."
+              )
+            : botErrorMessage(error)
+        )
+      })
+      .finally(() => {
+        pendingRef.current = false
+        setPending(false)
+      })
   }
   const typed = (text: string) => async (): Promise<boolean> => (await view?.send(text)) === true
   // Typed follows the follow-up setting and can steer a running turn; a card answer always waits for it.
@@ -117,13 +135,14 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
     : typed(t('components.native-chat.offerCard.dismiss', 'Dismiss'))
   return {
     dismissed: answer?.dismissed === true,
+    pending,
     sent: answer?.sent?.chosen ?? null,
-    dismiss: () => void answerOffer({ cardId, dismissed: true }, dismissed),
-    send: (text, chosen) => void answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text)),
+    dismiss: () => answerOffer({ cardId, dismissed: true }, dismissed),
+    send: (text, chosen) => answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text)),
     sendAgain: (text, chosen) =>
-      void answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text), true),
+      answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text), true),
     answer: (tell, chosen, again) =>
-      void answerOffer({ cardId, sent: { chosen: [...chosen] } }, tell, again)
+      answerOffer({ cardId, sent: { chosen: [...chosen] } }, tell, again)
   }
 }
 
@@ -131,10 +150,12 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
  *  no bar; it says so in its state. */
 export function NativeChatOfferActions({
   offer,
+  disabled = false,
   start,
   children
 }: {
-  offer: Pick<NativeChatOffer, 'dismissed' | 'dismiss'>
+  offer: Pick<NativeChatOffer, 'dismissed' | 'dismiss'> & { pending?: boolean }
+  disabled?: boolean
   /** Quiet controls on the left, such as Edit. */
   start?: ReactNode
   children: ReactNode
@@ -143,7 +164,13 @@ export function NativeChatOfferActions({
   return (
     <NativeChatCardActions start={start}>
       {offer.dismissed ? null : (
-        <Button type="button" variant="outline" size="sm" onClick={offer.dismiss}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || offer.pending === true}
+          onClick={offer.dismiss}
+        >
           {t('components.native-chat.offerCard.notNow', 'Not now')}
         </Button>
       )}

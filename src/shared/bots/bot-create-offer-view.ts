@@ -24,6 +24,7 @@ export const BOT_CREATE_OFFER_COPY = {
   tookOverOne: 'Took over 1 workspace',
   tookOverMany: 'Took over {{count}} workspaces',
   deleted: 'Created, then deleted',
+  dismissed: 'Dismissed',
   nameTaken: 'You already have a bot named {{name}}.',
   rename: 'Rename',
   edit: 'Edit',
@@ -52,7 +53,7 @@ export type BotCreateOfferView = {
   title: string
   /** The bot's purpose, which stays visible beneath its title in every state. */
   purpose: string
-  line: { kind: 'created' | 'deleted' | 'purpose'; text: string }
+  line: { kind: 'created' | 'deleted' | 'dismissed' | 'purpose'; text: string }
   /** Once created with workspaces to take over: how that went, for a card whose state already says Created. */
   takeover: string | null
   /** While the offer is open: a note beside its buttons, and which buttons show. */
@@ -128,6 +129,16 @@ export function botCreateOfferView(
       title: proposal.name,
       purpose: shown(proposal.purpose),
       line: { kind: 'deleted', text: say('deleted') },
+      takeover: null,
+      open: null
+    }
+  }
+  if (state.kind === 'dismissed') {
+    return {
+      createdBotId: null,
+      title: proposal.name,
+      purpose: shown(proposal.purpose),
+      line: { kind: 'dismissed', text: say('dismissed') },
       takeover: null,
       open: null
     }

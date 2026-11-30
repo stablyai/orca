@@ -41,6 +41,9 @@ export const BOT_CREATE_METHOD = defineMethod({
         template?.origin,
         template?.finish
       )
+      if (made.dismissed) {
+        throw new InvalidArgumentError('That bot proposal was dismissed.')
+      }
       if (made.existing) {
         // Already created from this card (another window, or Create and Edit at once): that bot,
         // with no second first turn.

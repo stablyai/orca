@@ -104,7 +104,7 @@ export function MobileBotCreateOfferCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const answer = useMobileBotOfferAnswer(offer.botId, cardId)
-  const state = proposer ? botCreateOfferState(offer, proposer, bots) : null
+  const state = proposer ? botCreateOfferState(offer, proposer, bots, cardId) : null
   const created = state?.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
   const taken = useTakenOver(client, created?.folderWorkspaceId, offer.proposal.worktrees)
   if (!proposer || !state || !host) {
@@ -220,6 +220,7 @@ export function MobileBotCreateOfferCard({
           {answer.dismissed ? null : (
             <MobileNativeChatNoticePill
               label={t('chat.botCards.offer.notNow', 'Not now')}
+              disabled={!answer.ready || busy || answer.pending}
               onPress={() => {
                 setError(null)
                 answer.dismiss()
@@ -227,14 +228,22 @@ export function MobileBotCreateOfferCard({
             />
           )}
           {view.open.actions === 'rename' ? (
-            <MobileNativeChatNoticePill label={say('rename')} onPress={edit} />
+            <MobileNativeChatNoticePill
+              label={say('rename')}
+              disabled={busy || answer.pending}
+              onPress={edit}
+            />
           ) : (
             <>
-              <MobileNativeChatNoticePill label={say('edit')} onPress={edit} />
+              <MobileNativeChatNoticePill
+                label={say('edit')}
+                disabled={busy || answer.pending}
+                onPress={edit}
+              />
               <MobileNativeChatNoticePill
                 label={say('create')}
                 primary
-                disabled={busy || !agent}
+                disabled={busy || answer.pending || !agent}
                 onPress={create}
               />
             </>

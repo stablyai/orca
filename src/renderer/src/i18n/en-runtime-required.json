@@ -2739,6 +2739,7 @@
         "createdTookOverOne": "Created · took over 1 workspace",
         "createdTookOverSome": "Created · took over {{taken}} of {{count}} workspaces",
         "deleted": "Created, then deleted",
+        "dismissed": "Dismissed",
         "does": "Does",
         "edit": "Edit",
         "nameTaken": "You already have a bot named {{name}}.",

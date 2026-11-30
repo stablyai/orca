@@ -86,7 +86,11 @@ export async function answerBotOffer(
   try {
     await ops.update({ ...answer, claim: true })
   } catch (error) {
-    if (error instanceof Error && error.message === BOT_OFFER_ALREADY_ANSWERED) {
+    if (
+      error instanceof Error &&
+      (error.message === BOT_OFFER_ALREADY_ANSWERED ||
+        ('code' in error && error.code === BOT_OFFER_ALREADY_ANSWERED))
+    ) {
       return 'already_answered'
     }
     throw error

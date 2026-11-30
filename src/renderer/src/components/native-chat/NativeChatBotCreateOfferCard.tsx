@@ -80,6 +80,7 @@ const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValue
   tookOverMany: (t, values) =>
     t('components.native-chat.botCreateOffer.tookOverMany', COPY.tookOverMany, values),
   deleted: (t) => t('components.native-chat.botCreateOffer.deleted', COPY.deleted),
+  dismissed: (t) => t('components.native-chat.botCreateOffer.dismissed', COPY.dismissed),
   nameTaken: (t, values) =>
     t('components.native-chat.botCreateOffer.nameTaken', COPY.nameTaken, values),
   rename: (t) => t('components.native-chat.botCreateOffer.rename', COPY.rename),
@@ -171,13 +172,14 @@ function OfferCard({
     BOT_CREATE_CARD_DISCLOSURE
   )
   const toggle = useRef<HTMLButtonElement>(null)
-  const state = botCreateOfferState(offer, proposer, bots)
+  const state = botCreateOfferState(offer, proposer, bots, messageId)
   const created = state.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
   const fromOffer = { botId: proposer.id, offerId: offer.offerId }
   const taken = useTakenOver(created, proposal.worktrees)
   const view = botCreateOfferView(offer, state, created, taken, say, (text) =>
     botTemplateText(text, t)
   )
+  const busy = creating || answering.pending
   const Chevron = open ? ChevronUp : ChevronDown
   const openCreatedBot = (): void => {
     if (created) {
@@ -250,9 +252,16 @@ function OfferCard({
           view.open === null ? undefined : (
             <NativeChatOfferActions
               offer={answering}
+              disabled={busy}
               start={
                 view.open.actions === 'rename' ? undefined : (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setEditing(true)}
+                  >
                     <Pencil aria-hidden />
                     {say('edit')}
                   </Button>
@@ -260,11 +269,11 @@ function OfferCard({
               }
             >
               {view.open.actions === 'rename' ? (
-                <Button type="button" size="sm" onClick={() => setEditing(true)}>
+                <Button type="button" size="sm" disabled={busy} onClick={() => setEditing(true)}>
                   {say('rename')}
                 </Button>
               ) : (
-                <Button type="button" size="sm" disabled={creating} onClick={create}>
+                <Button type="button" size="sm" disabled={busy} onClick={create}>
                   {say('create')}
                 </Button>
               )}
@@ -293,7 +302,7 @@ function OfferCard({
           {open ? <ProposalDetails proposal={proposal} /> : null}
         </NativeChatExpandable>
       </NativeChatCardFrame>
-      {editing ? (
+      {editing && view.open !== null ? (
         <Suspense fallback={null}>
           <LazyNewBotDialog
             open

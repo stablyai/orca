@@ -13,7 +13,8 @@ import {
 import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
 import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
-import { withBotOfferAnswer } from '../bots/bot-offer-answers'
+import { BOT_OFFER_ALREADY_ANSWERED, withBotOfferAnswer } from '../bots/bot-offer-answers'
+import { botCreateOfferIdOfCard } from '../bots/bot-proposal'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
@@ -197,6 +198,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.avatar = bot.generatedOverMascot
   }
   if (offerAnswer) {
+    // A create-offer card already accepted on another device can't be claimed as dismissed.
+    const acceptedOfferId = offerAnswer.claim ? botCreateOfferIdOfCard(offerAnswer.cardId) : null
+    if (acceptedOfferId && bot.acceptedOffers?.some((entry) => entry.offerId === acceptedOfferId)) {
+      throw new Error(BOT_OFFER_ALREADY_ANSWERED)
+    }
     next.offerAnswers = withBotOfferAnswer(bot.offerAnswers, offerAnswer)
   }
   if (cancelledWait) {

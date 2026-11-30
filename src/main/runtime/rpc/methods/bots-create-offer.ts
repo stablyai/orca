@@ -2,7 +2,7 @@
 // created until the owner presses Create bot on it.
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
-import { botCreateOfferBody } from '../../../../shared/bots/bot-proposal'
+import { botCreateOfferBody, botCreateOfferCardId } from '../../../../shared/bots/bot-proposal'
 import { BotCreateOfferRequest } from '../../../../shared/rpc-contract/bots-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
@@ -53,7 +53,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
           },
           bot.name
         ),
-        messageId: `bot-create-offer:${offerId}`
+        messageId: botCreateOfferCardId(offerId)
       },
       offeredAt
     )

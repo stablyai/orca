@@ -1,6 +1,6 @@
 // An offer card's answer, kept on its bot as on the desktop: Not now (which tells the bot Dismiss) or
 // the card's own action, claimed on the host first so a second device or press sends nothing.
-import { useContext, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import {
   answerBotOffer,
@@ -24,6 +24,8 @@ export type MobileBotOfferAnswer = {
   /** The bot is read, so its answers are known; until then the card's actions wait. */
   ready: boolean
   dismissed: boolean
+  /** True while a press on this card is claiming and sending its answer. */
+  pending: boolean
   /** What the card's action was taken on, once it was: workspace ids, or import item indices. */
   sent: readonly string[] | null
   error: string | null
@@ -40,15 +42,19 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
   const takesCardAnswers = useRouteCapability(BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
   const bot = useHostBotById(botId)
   const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
   const answerOffer = (
     update: BotOfferAnswer & ({ dismissed: true } | { sent: { chosen: string[] } }),
     text: string
   ): void => {
     const client = host?.client
-    if (!client || !host || !bot) {
+    if (!client || !host || !bot || pendingRef.current) {
       return
     }
+    pendingRef.current = true
+    setPending(true)
     setError(null)
     const cardAnswer = takesCardAnswers
       ? async (line: string, sessionId: string) =>
@@ -72,10 +78,15 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
         }
       })
       .catch((caught: unknown) => setError(errorMessage(caught)))
+      .finally(() => {
+        pendingRef.current = false
+        setPending(false)
+      })
   }
   return {
     ready: bot !== null && host?.client != null,
     dismissed: answer?.dismissed === true,
+    pending,
     sent: answer?.sent?.chosen ?? null,
     error,
     clearError: () => setError(null),

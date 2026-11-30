@@ -4138,6 +4138,7 @@
         "tookOverOne": "Took over 1 workspace",
         "tookOverMany": "Took over {{count}} workspaces",
         "deleted": "Created, then deleted",
+        "dismissed": "Dismissed",
         "nameTaken": "You already have a bot named {{name}}.",
         "rename": "Rename",
         "edit": "Edit",
