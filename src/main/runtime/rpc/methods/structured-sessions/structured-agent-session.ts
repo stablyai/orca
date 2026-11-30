@@ -72,6 +72,7 @@ import {
   botItemOwnerDepsForRuntime,
   projectBotItemOwnerHistory
 } from '../../../../bots/bot-item-owner-projection'
+import { trimHistoryOptionalItemOwnerForOutboundLimit } from '../../../../native-chat/agent-session-wire/publication/subscribers/agent-session-bounded-queue'
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
@@ -189,16 +190,18 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
         botItemOwnerDepsForRuntime(ctx.runtime),
         params.sessionId
       )
-      return projectReceiptDeviceHistory(
-        projectTurnItemHistory(
-          queuedImages.projectQueuedImageCardHistory(
-            projectBackgroundTaskHistory(history, ctx),
-            ctx
+      return trimHistoryOptionalItemOwnerForOutboundLimit(
+        projectReceiptDeviceHistory(
+          projectTurnItemHistory(
+            queuedImages.projectQueuedImageCardHistory(
+              projectBackgroundTaskHistory(history, ctx),
+              ctx
+            ),
+            ctx,
+            host.sessionAgent(params.sessionId)
           ),
-          ctx,
-          host.sessionAgent(params.sessionId)
-        ),
-        ctx
+          ctx
+        )
       )
     }
   }),

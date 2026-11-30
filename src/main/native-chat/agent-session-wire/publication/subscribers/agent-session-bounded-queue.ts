@@ -1,9 +1,13 @@
 // Never shorten editable cards: send the longest whole prefix that fits so saving cannot lose hidden text.
 
+import type { AgentSessionHistoryResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { BOUNDED_FRAME_CONTENT_BUDGET_BYTES } from '../history/agent-session-history-page-bounds'
 import { jsonBytes } from '../history/json-string-shortening'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
+
+const REMOTE_RPC_REPLY_OWNER_HEADROOM_BYTES = 16 * 1024
 
 function hasOptionalItemOwner(card: AgentSessionQueuedMessage): boolean {
   const from = card.body.from
@@ -73,4 +77,42 @@ export function boundedQueuePublication(publication: QueuePublication): QueuePub
     }
   }
   return { ...publication, queuedMessages: candidate.slice(0, fits) }
+}
+
+/** Drop optional display-only itemOwner/owner metadata if keeping it would push a history reply past the remote RPC limit. */
+export function trimHistoryOptionalItemOwnerForOutboundLimit(
+  result: AgentSessionHistoryResult
+): AgentSessionHistoryResult {
+  const cards = result.page.queuedMessages
+  const hasCardOwners = cards?.some(hasOptionalItemOwner) ?? false
+  const hasNoteOwners = result.page.items.some(
+    (item) => item.body.kind === 'bot-item-note' && item.body.owner !== undefined
+  )
+  if (!hasCardOwners && !hasNoteOwners) {
+    return result
+  }
+  if (
+    jsonBytes(result) <=
+    REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - REMOTE_RPC_REPLY_OWNER_HEADROOM_BYTES
+  ) {
+    return result
+  }
+  const nextCards = hasCardOwners && cards ? stripOptionalItemOwner(cards)?.cards : undefined
+  const nextItems = hasNoteOwners
+    ? result.page.items.map((item) => {
+        if (item.body.kind !== 'bot-item-note' || item.body.owner === undefined) {
+          return item
+        }
+        const { owner: _owner, ...rest } = item.body
+        return { ...item, body: rest }
+      })
+    : undefined
+  return {
+    ...result,
+    page: {
+      ...result.page,
+      ...(nextCards ? { queuedMessages: nextCards } : {}),
+      ...(nextItems ? { items: nextItems } : {})
+    }
+  }
 }
