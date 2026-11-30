@@ -286,7 +286,7 @@ export function formatAutomationTriggerOptions(
       `  subject=<one>  only ${SUBJECT_WORDS[source]}`,
       '  contains="<text>"  only when the text contains this (any case)',
       '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
-      '  except=<people>  never these people (a shared service account, say): @name or their id, comma-separated; with from=, those people but these',
+      '  except=<people>  never these people (a shared service account, say): @name or their id, comma-separated; with from=, those from= names but these',
       ...(source === 'github'
         ? [
             own.OWN_TRIGGER_OPTION,
