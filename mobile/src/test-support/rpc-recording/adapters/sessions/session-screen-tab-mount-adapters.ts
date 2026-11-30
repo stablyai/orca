@@ -1,5 +1,5 @@
 import type * as UseMobileSessionContentCreateActionsModule from '../../../../session/use-mobile-session-content-create-actions'
-import { toastContent, type ToastContent } from '../../../../components/feedback/TransientToast'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as UseMobileSessionCloseActionsModule from '../../../../session/tabs/use-mobile-session-close-actions'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import type { MobileSessionTab } from '../../../../session/tabs/mobile-session-tabs'

@@ -1,5 +1,5 @@
 import type * as UseMobileSessionAccessorySelectionModule from '../../../../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
-import { toastContent, type ToastContent } from '../../../../components/feedback/TransientToast'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as UseMobileTerminalPasteModule from '../../../../terminal/session/input-controls/use-mobile-terminal-paste'
 import type * as UseMobileSessionTerminalSendActionsModule from '../../../../terminal/session/input-controls/use-mobile-session-terminal-send-actions'
 import type * as MobileTerminalOperations from '../../../../terminal/host-operations/mobile-terminal-operations'

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react'
-import type { ToastContent } from '../components/feedback/TransientToast'
+import type { ToastContent } from '../components/feedback/toast-content'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { recomputeOn } from '../hooks/recompute-on'
 import { useFocusEffect } from 'expo-router'

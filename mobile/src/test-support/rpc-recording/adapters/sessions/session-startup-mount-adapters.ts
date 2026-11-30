@@ -1,5 +1,5 @@
 import { hookMount } from '../../react-mounting/hook-mount'
-import { toastContent, type ToastContent } from '../../../../components/feedback/TransientToast'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'
 import type { MobileSessionTab } from '../../../../session/tabs/mobile-session-tabs'
 import type * as MobileSessionLastTabsModule from '../../../../session/tabs/mobile-session-last-tabs'

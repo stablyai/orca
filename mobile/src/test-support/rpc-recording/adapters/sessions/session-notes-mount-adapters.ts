@@ -1,5 +1,5 @@
 import type * as UseMobileSessionMarkdownActionsModule from '../../../../files/session-documents/use-mobile-session-markdown-actions'
-import { toastContent, type ToastContent } from '../../../../components/feedback/TransientToast'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as UseQuickCommandsModule from '../../../../terminal/quick-commands/use-quick-commands'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'

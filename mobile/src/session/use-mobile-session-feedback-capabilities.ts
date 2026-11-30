@@ -1,15 +1,15 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { toastContent, type ToastContent } from '../components/feedback/TransientToast'
-import { Animated, Easing, Platform } from 'react-native'
+import { toastContent, type ToastContent } from '../components/feedback/toast-content'
+import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native'
 import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
 import type { MobileSessionTerminalRuntimeModel } from '../terminal/session/use-mobile-session-terminal-runtime'
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
 
-// A strong ease-out both ways; the presentation turns this fade into a short rise.
 // As long as an action toast stays elsewhere on the phone.
 const TOAST_WITH_ACTION_MS = 5_000
+// A strong ease-out both ways; the presentation turns this fade into a short rise.
 const TOAST_EASING = Easing.bezier(0.23, 1, 0.32, 1)
 
 export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTerminalRuntimeModel) {
@@ -114,6 +114,10 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
       toastSeqRef.current = seq
       clearToastHideTimer()
       setToast(content)
+      if (content.action) {
+        // Its action is something to do, so a screen reader hears it, as useTransientToast does.
+        AccessibilityInfo.announceForAccessibility(`${content.message}. ${content.action.label}`)
+      }
       Animated.timing(toastOpacityRef.current, {
         toValue: 1,
         duration: 200,

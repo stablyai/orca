@@ -1,5 +1,5 @@
 import type * as UseMobileSessionTerminalCreateActionsModule from '../../../../terminal/session/creation/use-mobile-session-terminal-create-actions'
-import { toastContent, type ToastContent } from '../../../../components/feedback/TransientToast'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type { PendingSessionSelection } from '../../../../session/tabs/pending-session-selection'
 import { hookMount } from '../../react-mounting/hook-mount'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'

@@ -1,5 +1,5 @@
 import type * as UseMobileSessionTerminalInputModule from '../../../../terminal/session/input-controls/use-mobile-session-terminal-input'
-import { toastContent, type ToastContent } from '../../../../components/feedback/TransientToast'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as MobileTerminalOperations from '../../../../terminal/host-operations/mobile-terminal-operations'
 import { hookScreenMount } from '../../react-mounting/mounted-screen-tree'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'

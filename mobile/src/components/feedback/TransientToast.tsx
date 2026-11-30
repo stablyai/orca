@@ -1,19 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { AccessibilityInfo, Animated, Pressable, Text, View } from 'react-native'
 import { transientToastStylesSheet } from './transient-toast-styles'
+import { toastContent, type ToastContent, type TransientToastAction } from './toast-content'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
-
-/** One thing to do about the message, such as Restart, beside it in the toast. */
-export type TransientToastAction = { label: string; onPress: () => void }
-
-/** A toast's words and its one action, if any: the shape every toast takes, e.g. the shared update line. */
-export type ToastContent = { message: string; action?: TransientToastAction | null }
-
-/** A toast given as words alone or with its action. */
-export function toastContent(toast: string | ToastContent): ToastContent {
-  return typeof toast === 'string' ? { message: toast } : toast
-}
 
 /** A message that shows for three seconds (five with an action), for surfaces that cover the session's own toast. */
 export function useTransientToast() {
