@@ -201,7 +201,7 @@ it.each([100, 1_000])('copies none of %i hook statuses for clean runtime joins',
 })
 
 it.each([300, 3_000])(
-  'joins an issued terminal among %i live terminals without indexing the fleet',
+  'reopens Crew for a worker moved among %i live terminals without indexing the fleet',
   async (size) => {
     const { db } = crewJoinFixture()
     const runtime = new OrcaRuntimeService()
@@ -212,23 +212,55 @@ it.each([300, 3_000])(
       runtime.registerPty(tabId, workspace, null, { tabId, leafId, incarnationId: tabId })
       return { tabId, worktreeId: workspace, title: tabId, activeLeafId: leafId, layout: null }
     })
-    await runtime.syncWindowGraph(1, {
-      tabs,
-      leaves: tabs.map(({ tabId, activeLeafId }, index) => ({
+    const publish = (moveWorker: boolean) => {
+      const currentTabs = tabs.map((tab, index) =>
+        moveWorker && index === 2 ? { ...tab, tabId: 'crew-moved' } : tab
+      )
+      return runtime.syncWindowGraph(1, {
+        tabs: currentTabs,
+        leaves: currentTabs.map(({ tabId, activeLeafId }, index) => ({
         worktreeId: workspace,
         tabId,
         leafId: activeLeafId,
-        ptyId: tabId,
+          ptyId: tabs[index]!.tabId,
         paneRuntimeId: index + 1
       }))
-    })
-    const handle = (index: number) => {
-      const { tabId, activeLeafId } = tabs[index]!
-      return runtime.getTerminalHandleForPaneKey(`${tabId}:${activeLeafId}`)!
+      })
     }
-    const coordinator = handle(0)
-    const peer = handle(1)
-    const rawInputs = vi.spyOn(runtime, 'createTerminalIdentityRawInputs')
+    await publish(false)
+    const pane = (index: number) => {
+      const { tabId, activeLeafId } = tabs[index]!
+      return `${tabId}:${activeLeafId}`
+    }
+    const coordinator = runtime.getTerminalHandleForPaneKey(pane(0))!
+    const peer = runtime.getTerminalHandleForPaneKey(pane(1))!
+    const worker = runtime.getTerminalHandleForPaneKey(pane(2))!
+    const run = db.createRun({
+      objective: 'Move one worker',
+      coordinatorHandle: peer,
+      coordinatorPaneKey: pane(1)
+    })
+    const task = db.createTask({ runId: run.id, spec: 'Move one worker' })
+    db.updateTaskStatus(task.id, 'ready')
+    db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: worker,
+      assigneePaneKey: pane(2),
+      processIncarnation: runtime.getTerminalProcessIncarnation(worker)!,
+      creator: { kind: 'terminal', handle: peer, paneKey: pane(1) },
+      maxDepth: 10
+    })
+    let leafIndexReads = 0
+    const captureRaw = runtime.createTerminalIdentityRawInputs.bind(runtime)
+    const rawInputs = vi.spyOn(runtime, 'createTerminalIdentityRawInputs').mockImplementation(() => {
+      const inputs = captureRaw()
+      const read = inputs.leavesForId.bind(inputs)
+      vi.spyOn(inputs, 'leavesForId').mockImplementation((leaf) => {
+        leafIndexReads++
+        return read(leaf)
+      })
+      return inputs
+    })
     onTestFinished(() => {
       rawInputs.mockRestore()
     })
@@ -239,13 +271,23 @@ it.each([300, 3_000])(
     const wake = vi.fn()
     onTestFinished(model.subscribe(wake, coordinator))
     model.read(coordinator)
+    await publish(true)
+    expect(runtime.getTerminalHandleForPaneKey(`crew-moved:${tabs[2]!.activeLeafId}`)).toBe(worker)
+    db.crewChanges.notify(TERMINAL_IDENTITY_CHANGE)
     rawInputs.mockClear()
-    onTestFinished(model.subscribe(() => {}, peer))
-    model.read(peer)
-    expect(rawInputs).toHaveBeenCalledTimes(1)
-    const inputs = rawInputs.mock.results[0]?.value
-    expect(inputs?.handlesSize).toBe(0)
-    expect(inputs?.reverseSize).toBe(0)
+    leafIndexReads = 0
+    for (let cycle = 0; cycle < 10; cycle++) {
+      const stop = model.subscribe(() => {}, peer)
+      expect(model.read(peer).sections.managing[0]?.openTarget).toEqual({
+        kind: 'terminal',
+        handle: worker
+      })
+      stop()
+    }
+    expect(rawInputs).toHaveBeenCalledTimes(10)
+    expect(leafIndexReads).toBe(0)
+    expect(rawInputs.mock.results.every(({ value }) => !value.handlesCaptured)).toBe(true)
+    expect(rawInputs.mock.results.every(({ value }) => !value.reverseCaptured)).toBe(true)
     expect(builds).toBe(1)
     expect(wake).not.toHaveBeenCalled()
   }

@@ -215,3 +215,30 @@ it('removes a closed question from the coordinator’s first read after returnin
   expect(pending(shown)).toEqual(pending(expected))
   expect(latest(shown)).toEqual(latest(expected))
 })
+
+it('updates a returning sender’s peer after unread helper mail moves to the run', () => {
+  const crew = startCrew(true)
+  const dispatch = crew.seededDispatch!
+  crew.assignInPeerRun('term_grandchild', 'term_helper')
+  const sender = 'term_outbound'
+  const mail = crew.db.insertMessage({
+    runId: dispatch.run_id,
+    from: sender,
+    to: `dispatch:${dispatch.id}`,
+    subject: 'Status',
+    body: 'Third-party report'
+  })
+  const peer = (snapshot: OrchestrationCrewSnapshot) =>
+    snapshot.sections.talkingWith.find((row) => row.latest?.preview === 'Third-party report')
+      ?.openTarget
+  const stop = crew.mount(sender)
+  expect(peer(crew.model.read(sender))).toEqual({ kind: 'terminal', handle: 'term_helper' })
+  stop()
+  crew.model.read('term_coord')
+  expect(crew.db.closeQuestionsForDispatch(dispatch.id)).toEqual([])
+  expect(crew.db.getMessageById(mail.id)?.to_handle).toBe(`run:${dispatch.run_id}`)
+  crew.mount(sender)
+  const expected = peer(crew.fresh(sender))
+  expect(expected).toEqual({ kind: 'terminal', handle: 'term_peer' })
+  expect(peer(crew.model.read(sender))).toEqual(expected)
+})

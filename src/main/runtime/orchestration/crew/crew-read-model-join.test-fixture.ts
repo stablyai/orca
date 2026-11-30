@@ -43,14 +43,14 @@ export function crewJoinFixture(
     coordinatorHandle: 'term_peer',
     coordinatorPaneKey: handles.get('term_peer')!
   })
-  const assignInPeerRun = (handle = 'term_helper') => {
+  const assignInPeerRun = (handle = 'term_helper', creator = 'term_peer') => {
     const task = db.createTask({ runId: run.id, spec: 'Peer work', taskTitle: 'Peer work' })
     db.updateTaskStatus(task.id, 'ready')
     return db.createDispatchContext({
       taskId: task.id,
       assigneeHandle: handle,
       assigneePaneKey: handles.get(handle),
-      creator: { kind: 'terminal', handle: 'term_peer', paneKey: handles.get('term_peer') },
+      creator: { kind: 'terminal', handle: creator, paneKey: handles.get(creator) },
       maxDepth: 10
     })
   }
