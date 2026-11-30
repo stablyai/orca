@@ -113,12 +113,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.progressNote
       ? row.progressNote
       : ''
-  const progressAge = useProgressNoteAge(visible && Boolean(progressNote), {
-    updatedAt: row?.progressUpdatedAt,
-    midTurn: row?.state === 'running',
-    turnStartedAt: row?.turnStartedAt
-  })
-  const progress = progressNote ? [progressNote, progressAge].filter(Boolean).join(' ') : ''
+  const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
+  const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,

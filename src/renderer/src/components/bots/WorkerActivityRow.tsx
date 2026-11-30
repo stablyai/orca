@@ -23,7 +23,6 @@ import { useAppStore } from '@/store'
 import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   sessionWorkerIsRunning,
-  sessionWorkerIsWorking,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
@@ -117,10 +116,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const look = worker ? sessionWorkerLook(worker) : null
   const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
   const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
-  const progressAge = useProgressNoteAge(showsNote, {
-    updatedAt: worker?.progressUpdatedAt,
-    midTurn: worker ? sessionWorkerIsWorking(worker) : false
-  })
+  const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
   const placement = useBotRowCardPlacement()
   return (
@@ -167,7 +163,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                   {progressNote ? (
                     <span className="min-w-[4ch] shrink-[100] truncate">{progressNote}</span>
                   ) : null}
-                  {progressAge ? (
+                  {progressNote ? (
                     <span className="min-w-0 truncate">{` ${progressAge}`}</span>
                   ) : null}
                   {where ? (
@@ -207,9 +203,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
           agent={worker?.agent ?? props.agent}
-          progressNote={
-            progressNote ? [progressNote, progressAge].filter(Boolean).join(' ') : undefined
-          }
+          progressNote={progressNote ? `${progressNote} ${progressAge}` : undefined}
           summary={worker?.summary ?? props.summary}
           chat={props.chat}
           workspaceId={props.workspaceId}

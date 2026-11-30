@@ -19,8 +19,6 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
-  /** The host's turn stamp while running (older hosts: the state's start); survives a restart, unlike changedAt. */
-  turnStartedAt?: number
 }
 type WorkerDockActivityStore = {
   revision: number
@@ -222,14 +220,7 @@ export function deriveActivity(
     if (kept?.episode === episode) {
       next.set(id, kept)
     } else {
-      next.set(id, {
-        episode,
-        state,
-        changedAt: now,
-        ...(fresh && state === 'running'
-          ? { turnStartedAt: status.turnStartedAt ?? status.stateStartedAt }
-          : {})
-      })
+      next.set(id, { episode, state, changedAt: now })
       changed = true
     }
   }

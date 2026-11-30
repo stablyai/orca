@@ -72,14 +72,7 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
     `${item.id} ${who}`,
     item.idle ? 'idle' : item.state ? STATE_WORDS[item.state] : 'state unknown',
     ...(item.state === 'working' && item.progressNote
-      ? [
-          progressNoteText({
-            note: item.progressNote,
-            updatedAt: item.progressUpdatedAt,
-            midTurn: !item.idle,
-            now
-          })
-        ]
+      ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
       : []),
     ...(where ? [where] : []),
     ...(item.pr ? [prWords(item.pr)] : []),

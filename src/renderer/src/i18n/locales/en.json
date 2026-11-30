@@ -31618,7 +31618,7 @@
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(earlier note)",
-      "agedSuffix": "(note from {{clock}}, {{ago}})"
+      "fromSuffix": "(note from {{clock}})"
     }
   }
 }

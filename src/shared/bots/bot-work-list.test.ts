@@ -25,13 +25,15 @@ function line(progressUpdatedAt: number | null, idle: boolean): string {
 }
 
 describe('bot work list progress note', () => {
-  it('labels an old note with its age, idle or mid-turn, and leaves a fresh mid-turn note plain', () => {
+  it('always labels the note with when it was written, so a note from a previous turn never reads as current', () => {
+    // Written by the previous turn a minute ago, while the next turn now works.
+    const previousTurn = now - 60_000
+    expect(line(previousTurn, false)).toContain(
+      ` · running checks (note from ${clock(previousTurn)}, 1m ago) · `
+    )
     const old = Date.parse('2026-11-29T08:13:00Z')
-    const aged = `running checks (note from ${clock(old)}, 11h ago)`
-    expect(line(old, true)).toContain(` · ${aged} · `)
-    expect(line(old, false)).toContain(` · ${aged} · `)
-    expect(line(now - 60_000, false)).toContain(' · running checks · ')
-    // An older host sent no time: its age can't be proved, even mid-turn.
+    expect(line(old, true)).toContain(` · running checks (note from ${clock(old)}, 11h ago) · `)
+    // An older host sent no time.
     expect(line(null, false)).toContain(' · running checks (earlier note) · ')
   })
 })
