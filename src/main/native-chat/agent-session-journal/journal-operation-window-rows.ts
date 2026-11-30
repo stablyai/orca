@@ -139,19 +139,8 @@ export function readOperationWindowItems(
           CASE WHEN octet_length(output_blob) IS NOT NULL THEN ${unstored(projected)} END, ${projected})
         ELSE ${projected} END`
     : projected
-  // Uncut rows bring their blob, read one row at a time; a cut row's preview needs none.
-  const blob = cut.length
-    ? `CASE WHEN item_id IN (SELECT value FROM json_each(?)) THEN NULL ELSE output_blob END`
-    : 'output_blob'
-  const cutIds = cut.length ? [JSON.stringify(cut), JSON.stringify(cut)] : []
-  return Array.from(
-    scope.db
-      .prepare(`SELECT ${value} AS payload_json, ${blob} AS output_blob ${rows}
-        ORDER BY sequence,sequence_index,ordinal`)
-      .iterate(...cutIds, ...scope.prefix, ...range),
-    (row) => {
-      const examined = scope.examined(row)
-      return scope.decode<AgentJournalRenderItem>(examined.payload_json, examined.output_blob)
-    }
-  )
+  return scope.db
+    .prepare(`SELECT ${value} AS payload_json ${rows} ORDER BY sequence,sequence_index,ordinal`)
+    .all(...(cut.length ? [JSON.stringify(cut)] : []), ...scope.prefix, ...range)
+    .map((row) => scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json))
 }
