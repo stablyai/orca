@@ -69,7 +69,10 @@ export function defaultNewBotHostId(listings: readonly HostBotListing[]): Execut
 
 /** The one Bots section over this computer and every server it relays, and the rows it lists,
  *  which the project list leaves out as the desktop's does. */
-export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSections {
+export function buildHostBotSections(
+  inputs: HostBotSectionInputs,
+  now = Date.now()
+): HostBotSections {
   const { listings, t } = inputs
   if (listings.length === 0) {
     return NO_BOTS
@@ -95,7 +98,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     }
   }
   const searching = inputs.search.trim().length > 0
-  const now = Date.now()
   if (botsOff) {
     groupHomes(
       local,
