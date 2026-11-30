@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
 import { BOT_AGENTS } from '../../shared/bot-types'
+import { BotAvatarColorSchema } from '../../shared/bots/bot-avatar-color'
+import { BotStoredOutfitSchema } from '../../shared/bots/bot-avatar-outfit'
 import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { OrchestrationEnvironmentCallOptions } from '../runtime/orchestration/federation/environment-transport'
@@ -16,6 +18,11 @@ const PairedRosterEntry = lazyZodSchema(() =>
     name: z.string().min(1),
     agent: z.enum(BOT_AGENTS),
     paused: z.boolean(),
+    avatar: z.string().nullable().optional().catch(undefined),
+    avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
+    avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
+    avatarRevision: z.number().int().nonnegative().optional().catch(undefined),
+    avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     specialty: z.string().nullable(),
     linked: z.array(z.string())
   })
