@@ -6,10 +6,13 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import type { FileLinkExists } from '../../../../shared/native-chat/file-access/native-chat-file-link-tree'
+import type { CommentMarkdownExtension } from './CommentMarkdown'
 
 type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>
 type RehypePlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
+type MarkdownOptionKeyTarget = CommentMarkdownExtension | FileLinkExists
 
 const MAX_CACHED_HAST_ENTRIES = 512
 const MAX_CACHED_HAST_BYTES = 4 * 1024 * 1024
@@ -23,10 +26,10 @@ const parsedHastCache = new BoundedMap<string, Root>({
   sizeOf: (_tree, key) => key.length * 10 + 512
 })
 
-const stableObjectIds = new WeakMap<object, number>()
+const stableObjectIds = new WeakMap<MarkdownOptionKeyTarget, number>()
 let nextStableObjectId = 1
 
-export function stableMarkdownOptionId(value: object | undefined): number {
+export function stableMarkdownOptionId(value: MarkdownOptionKeyTarget | undefined): number {
   if (!value) {
     return 0
   }
@@ -44,7 +47,8 @@ function applyUrlTransform(node: Root | RootContent, urlTransform: UrlTransform)
     for (const prop of URL_PROPERTIES) {
       const value = element.properties[prop]
       if (typeof value === 'string') {
-        element.properties[prop] = urlTransform(value, prop, element)
+        const transformed = urlTransform(value, prop, element)
+        element.properties[prop] = transformed ?? undefined
       }
     }
   }
@@ -71,8 +75,8 @@ export function renderCachedCommentMarkdown({
   source: string
   remarkPlugins: RemarkPlugins
   rehypePlugins: RehypePlugins
-  components: Components | undefined
-  urlTransform: UrlTransform | undefined
+  components: Components | null | undefined
+  urlTransform: UrlTransform | null | undefined
 }): React.ReactNode {
   let hast = parsedHastCache.get(cacheKey)
   if (!hast) {
@@ -92,7 +96,7 @@ export function renderCachedCommentMarkdown({
     Fragment,
     jsx,
     jsxs,
-    components,
+    components: components ?? undefined,
     passNode: true,
     ignoreInvalidStyle: true,
     elementAttributeNameCase: 'react',
