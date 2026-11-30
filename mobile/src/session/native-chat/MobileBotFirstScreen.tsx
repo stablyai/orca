@@ -1,11 +1,5 @@
 import { useContext, useMemo, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
-import { MobileFooterRowsScrollerContext } from './transcript/agent-messages/use-mobile-footer-row-on-screen'
-import { createMobileNativeChatTailViewport } from './transcript/viewport/mobile-native-chat-tail-viewport'
-import {
-  MobileNativeChatDisclosureContext,
-  useMobileNativeChatDisclosures
-} from './transcript/viewport/mobile-native-chat-disclosure-store'
+import { ScrollView, Text, View, type ViewStyle } from 'react-native'
 import {
   Check,
   ChevronRight,
@@ -110,11 +104,11 @@ function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Elemen
  *  and what it finds as it first looks around. */
 export function MobileBotFirstScreen({
   firstScreen,
-  after
+  pad = null
 }: {
   firstScreen: NativeChatFirstScreen
-  /** Drawn below the setup, such as other agents' waiting mail. */
-  after?: React.ReactNode
+  /** Keeps the first screen clear of the Duo column, same inset as the transcript. */
+  pad?: ViewStyle | null
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -136,7 +130,7 @@ export function MobileBotFirstScreen({
   const [asking, setAsking] = useState(false)
   const [retryError, setRetryError] = useState<string | null>(null)
   if (!identity?.botId || !bot) {
-    return <SetupMail after={after} />
+    return null
   }
   const { botId } = identity
   const agent = botAgentLabel(bot.agent)
@@ -189,7 +183,7 @@ export function MobileBotFirstScreen({
   }
   const reading = rows.some((row) => row.state === 'running')
   return (
-    <>
+    <View style={[styles.frame, pad]}>
       <ScrollView style={styles.root} contentContainerStyle={styles.content}>
         <View style={styles.who}>
           <MobileBotAvatar avatar={identity.avatar} size={80} />
@@ -284,45 +278,13 @@ export function MobileBotFirstScreen({
           </>
         ) : null}
       </ScrollView>
-      <SetupMail after={after} />
-    </>
-  )
-}
-
-/** Other agents' waiting mail under setup: outside the chat's list, so at most half the screen and
- *  scrolling on its own; its rows read their place from this scroller, not the list. */
-function SetupMail({ after }: { after: React.ReactNode }): React.JSX.Element | null {
-  return after ? <SetupMailScroller after={after} /> : null
-}
-
-/** Mounts with its scroller, so a scroller that empties and comes back starts its place afresh. */
-function SetupMailScroller({ after }: { after: React.ReactNode }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const [viewport] = useState(() => createMobileNativeChatTailViewport(true))
-  // Its own open-state store: rows scrolled away drop their card and keep it.
-  const disclosures = useMobileNativeChatDisclosures('bot-setup-mail')
-  return (
-    <MobileFooterRowsScrollerContext.Provider value={viewport}>
-      <ScrollView
-        style={styles.mail}
-        // A tap on a row's action acts with the composer's keyboard up, as in the transcript.
-        keyboardShouldPersistTaps="handled"
-        onScroll={(event) => viewport.record(event.nativeEvent)}
-        scrollEventThrottle={32}
-        onContentSizeChange={(_width, height) => viewport.contentResized(height)}
-        onLayout={(event) => viewport.laidOut(event.nativeEvent.layout.height)}
-      >
-        <MobileNativeChatDisclosureContext.Provider value={disclosures}>
-          {after}
-        </MobileNativeChatDisclosureContext.Provider>
-      </ScrollView>
-    </MobileFooterRowsScrollerContext.Provider>
+    </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  frame: { flex: 1, position: 'relative' },
   root: { flex: 1 },
-  mail: { flexGrow: 0, maxHeight: '50%' },
   actions: { flexDirection: 'row', gap: spacing.sm },
   // On the chat's own background, not a sheet's, so a step above it in both themes.
   group: { backgroundColor: colors.bgRaised },

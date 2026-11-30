@@ -130,11 +130,16 @@ export function renderSessionsOnlyErrorBanner(t: Translate = translate): React.J
 
 const OWNER_SWATCH_CLS = {
   orca: 'bg-blue-500 dark:bg-blue-400',
+  browsers: 'bg-violet-500 dark:bg-violet-400',
   agents: 'bg-teal-500 dark:bg-teal-400',
   yourProcesses: 'bg-foreground/45'
 } as const
 
-const OWNERS = ['orca', 'agents', 'yourProcesses'] as const
+function visibleOwners(split: ResourceOwnerSplit): readonly ResourceOwnerKey[] {
+  return split.browsers
+    ? (['orca', 'browsers', 'agents', 'yourProcesses'] as const)
+    : (['orca', 'agents', 'yourProcesses'] as const)
+}
 
 function OwnerSwatch({ owner }: { owner: ResourceOwnerKey }): React.JSX.Element {
   return (
@@ -151,19 +156,24 @@ function safeBytes(value: number | undefined): number {
 
 function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: number) {
   const orca = safeBytes(split.orca.memory)
+  const browsers = safeBytes(split.browsers?.memory)
   const agents = safeBytes(split.agents.memory)
   const yourProcesses = safeBytes(split.yourProcesses.memory)
-  const trackedBytes = orca + agents + yourProcesses
+  const trackedBytes = orca + browsers + agents + yourProcesses
   const hostBytes = safeBytes(hostTotalMemory)
   // Shared pages can make the tracked sum exceed physical RAM.
   const scale = Math.max(hostBytes, trackedBytes) || 1
   const orcaPct = (orca / scale) * 100
-  const agentsPct = Math.min(100 - orcaPct, (agents / scale) * 100)
-  const otherPct = Math.min(100 - (orcaPct + agentsPct), (yourProcesses / scale) * 100)
+  const browsersPct = Math.min(100 - orcaPct, (browsers / scale) * 100)
+  const agentsPct = Math.min(100 - (orcaPct + browsersPct), (agents / scale) * 100)
+  const otherPct = Math.min(
+    100 - (orcaPct + browsersPct + agentsPct),
+    (yourProcesses / scale) * 100
+  )
   return {
     trackedBytes,
     hostBytes,
-    widths: { orca: orcaPct, agents: agentsPct, yourProcesses: otherPct }
+    widths: { orca: orcaPct, browsers: browsersPct, agents: agentsPct, yourProcesses: otherPct }
   }
 }
 
@@ -184,12 +194,13 @@ export function renderResourceUsageSummary(
   t: Translate = translate
 ): React.JSX.Element {
   const labels = resourceOwnerLabels(t)
+  const owners = visibleOwners(ownerSplit)
   const { trackedBytes, hostBytes, widths } = getResourceMemoryBar(ownerSplit, hostTotalMemory)
   const trackedLabel = formatMemoryCompact(trackedBytes)
   const hostTotalLabel = hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
   const privateLabel = t(
     'resourceManager.owner.privateBytes',
-    'Committed by Orca, agents and terminals'
+    'Committed by Orca, browser, agents and terminals'
   )
   return (
     <div className="shrink-0 border-b border-border px-3 pt-2 pb-1.5 text-xs tabular-nums">
@@ -218,7 +229,7 @@ export function renderResourceUsageSummary(
         className="mt-1.5 flex h-[7px] overflow-hidden rounded-full bg-foreground/[0.08]"
         aria-hidden
       >
-        {OWNERS.map((owner) => (
+        {owners.map((owner) => (
           <span
             key={owner}
             className={cn('h-full', OWNER_SWATCH_CLS[owner])}
@@ -227,14 +238,14 @@ export function renderResourceUsageSummary(
         ))}
       </div>
       <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        {OWNERS.map((owner) => (
+        {owners.map((owner) => (
           <span key={owner} className="inline-flex max-w-full items-baseline gap-1">
             <span className="shrink-0 self-center">
               <OwnerSwatch owner={owner} />
             </span>
             <span className="min-w-0 text-muted-foreground wrap-anywhere">{labels[owner]}</span>
             <span className="shrink-0 font-medium whitespace-nowrap text-foreground">
-              {formatMemory(ownerSplit[owner].memory)}
+              {formatMemory(ownerSplit[owner]?.memory ?? 0)}
             </span>
           </span>
         ))}
@@ -242,8 +253,8 @@ export function renderResourceUsageSummary(
       {(commitBadgeLabel !== null && commitToneClass) || orphanCount > 0 ? (
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-2xs text-muted-foreground">
           {commitBadgeLabel !== null && commitToneClass && (
-            <span className={cn('whitespace-nowrap', commitToneClass)}>
-              {privateLabel} {commitBadgeLabel}
+            <span className={cn('min-w-0 wrap-anywhere', commitToneClass)}>
+              {privateLabel} <span className="whitespace-nowrap">{commitBadgeLabel}</span>
             </span>
           )}
           {orphanCount > 0 && (

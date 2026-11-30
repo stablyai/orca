@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join, win32 as winPath } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -17,9 +17,7 @@ import {
   type DaemonHostSources
 } from './daemon-host-manifest'
 import {
-  collectDaemonHostBuildInventory,
   collectDaemonHostBuildInventoryAsync,
-  daemonHostBuildInventoryMatches,
   daemonHostBuildInventoryMatchesAsync,
   daemonHostBuildRuntimeMatches,
   inventoryFromFiles,
@@ -125,14 +123,24 @@ export function getDaemonHostRootDir(): string {
   return join(userDataPath, HOST_SUBDIR)
 }
 
-/** Require matching runtime and code inventory; app version alone cannot identify same-version builds. */
-export function getRelocatedDaemonHost(): RelocatedDaemonHost | null {
+let inFlightLookup: Promise<RelocatedDaemonHost | null> | null = null
+
+/** Find a published host without copying; concurrent callers share one verification pass. */
+export function getRelocatedDaemonHost(): Promise<RelocatedDaemonHost | null> {
+  inFlightLookup ??= findPublishedHost().finally(() => {
+    inFlightLookup = null
+  })
+  return inFlightLookup
+}
+
+// App version alone cannot identify same-version builds; require matching runtime and code inventory.
+async function findPublishedHost(): Promise<RelocatedDaemonHost | null> {
   const sources = collectDaemonHostSources()
-  if (!sources) {
+  if (!sources || !(await hasBuildCandidates())) {
     return null
   }
-  const inventory = collectDaemonHostBuildInventory(sources)
-  return findRelocatedDaemonHost(
+  const inventory = await collectDaemonHostBuildInventoryAsync(sources)
+  return findRelocatedDaemonHostAsync(
     sources,
     currentBuildFingerprint(sources, inventory?.fingerprint ?? null)
   )
@@ -144,27 +152,25 @@ type RelocatedBuildCandidate = RelocatedDaemonHost & {
 }
 
 // Newest-first builds whose marker matches this runtime; callers still verify copied bytes.
-function relocatedBuildCandidates(
+async function relocatedBuildCandidates(
   sources: DaemonHostSources,
   fingerprint: string | null
-): RelocatedBuildCandidate[] {
+): Promise<RelocatedBuildCandidate[]> {
   if (fingerprint === null) {
     return []
   }
   const version = getAppEnvironment().getVersion()
   const versionRoot = join(getDaemonHostRootDir(), version)
-  let builds
-  try {
-    builds = readdirSync(versionRoot, { withFileTypes: true })
-  } catch {
-    return []
-  }
-  return builds
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith('build-'))
-    .map((entry) => ({
-      dest: join(versionRoot, entry.name),
-      marker: readDaemonHostBuildMarker(join(versionRoot, entry.name))
-    }))
+  const builds = await readdir(versionRoot, { withFileTypes: true }).catch(() => [])
+  const markers = await Promise.all(
+    builds
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith('build-'))
+      .map(async (entry) => ({
+        dest: join(versionRoot, entry.name),
+        marker: await readDaemonHostBuildMarker(join(versionRoot, entry.name))
+      }))
+  )
+  return markers
     .sort((left, right) =>
       (right.marker?.completedAt ?? '').localeCompare(left.marker?.completedAt ?? '')
     )
@@ -197,26 +203,11 @@ function candidateFilesPresent(
   )
 }
 
-function findRelocatedDaemonHost(
-  sources: DaemonHostSources,
-  fingerprint: string | null
-): RelocatedDaemonHost | null {
-  for (const candidate of relocatedBuildCandidates(sources, fingerprint)) {
-    if (
-      daemonHostBuildInventoryMatches(candidate.dest, candidate.marker) &&
-      candidateFilesPresent(sources, candidate)
-    ) {
-      return { execPath: candidate.execPath, entryPath: candidate.entryPath }
-    }
-  }
-  return null
-}
-
 async function findRelocatedDaemonHostAsync(
   sources: DaemonHostSources,
   fingerprint: string | null
 ): Promise<RelocatedDaemonHost | null> {
-  for (const candidate of relocatedBuildCandidates(sources, fingerprint)) {
+  for (const candidate of await relocatedBuildCandidates(sources, fingerprint)) {
     if (
       (await daemonHostBuildInventoryMatchesAsync(candidate.dest, candidate.marker)) &&
       candidateFilesPresent(sources, candidate)
@@ -246,25 +237,24 @@ async function hasBuildCandidates(): Promise<boolean> {
 }
 
 async function materializeOnce(): Promise<RelocatedDaemonHost | null> {
+  // Join (or start) the shared lookup so a hook refresh and this launch hash each tree once.
+  const existing = await getRelocatedDaemonHost()
   const sources = collectDaemonHostSources()
-  if (!sources) {
-    return null
+  if (existing || !sources) {
+    return existing
   }
   // A torn or unreadable source manifest falls back like a missing inventory did.
   const roots = await inventoryRootsAsync(sources).catch(() => null)
+  if (!roots) {
+    return null
+  }
   // With no build to compare against, skip hashing sources up front; the copy fingerprints its own bytes.
-  if (roots && !(await hasBuildCandidates())) {
+  if (!(await hasBuildCandidates())) {
     return publishRelocatedHost(sources, null)
   }
-  const inventory = roots ? await collectDaemonHostBuildInventoryAsync(sources, roots) : null
-  const existing = await findRelocatedDaemonHostAsync(
-    sources,
-    currentBuildFingerprint(sources, inventory?.fingerprint ?? null)
-  )
-  if (existing || !roots || !inventory) {
-    return existing
-  }
-  return publishRelocatedHost(sources, inventory)
+  // The lookup already hashed these sources, so this pass is stat-only cache hits.
+  const inventory = await collectDaemonHostBuildInventoryAsync(sources, roots)
+  return inventory ? publishRelocatedHost(sources, inventory) : null
 }
 
 async function publishRelocatedHost(

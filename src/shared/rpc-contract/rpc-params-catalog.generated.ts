@@ -110,6 +110,7 @@ import {
   AntigravityChatSignInCompleteParams,
   AntigravityChatSignInFlowParams,
   AntigravityChatSignInStartParams,
+  AntigravityLoginUnsubscribeParams,
   AntigravityUnheldTerminalsParams
 } from './accounts/antigravity-accounts-params'
 import {
@@ -984,6 +985,7 @@ import {
   AcknowledgeAttentionParams,
   AgentsParams,
   AvailabilityParams,
+  BackgroundCommandParams,
   ConversationCommandParams,
   HandoffStatusParams,
   HistoryParams,
@@ -1169,6 +1171,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityChatSignInStart': AntigravityChatSignInStartParams,
   'accounts.antigravityChatSignInSubscribe': null,
   'accounts.antigravityList': AntigravityAccountTargetParams,
+  'accounts.antigravityLoginSubscribe': null,
+  'accounts.antigravityLoginUnsubscribe': AntigravityLoginUnsubscribeParams,
   'accounts.antigravityMoveUnheldTerminals': AntigravityUnheldTerminalsParams,
   'accounts.antigravityReadCurrent': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
@@ -1219,6 +1223,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
   'agentSession.approveAutoReviewDenial': AutoReviewApprovalParams,
+  'agentSession.backgroundCommand': BackgroundCommandParams,
   'agentSession.cancel': CancelParams,
   'agentSession.cancelUsageLimitContinue': CancelUsageLimitContinueParams,
   'agentSession.close': OptionsParams,

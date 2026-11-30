@@ -8,7 +8,6 @@ import {
 } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
 import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
 
 const OPEN_DELAY = 120
@@ -38,22 +37,17 @@ export function useWorkerDockMorph({
   card,
   shown,
   expanded,
-  counts,
-  workers,
-  rows
+  counts
 }: {
   card: RefObject<HTMLElement | null>
   /** Whether the chip is drawn at all: the card mounts only once it is. */
   shown: boolean
   expanded: boolean
-  /** Everything the folded chip's text is made from (its counts, and a lone worker's title once its
-   *  details arrive); when any of it changes, a running fold re-aims at the new width. */
+  /** Everything the folded chip's text is made from; when any of it changes, a running fold
+   *  re-aims at the new width. */
   counts: readonly (string | number)[]
-  workers: readonly { id: string }[]
-  rows: ReadonlyMap<string, WorkerDockRowView>
 }): { mounted: boolean; entering: boolean } {
-  const lone = workers.length === 1 ? rows.get(workers[0].id) : undefined
-  const labelKey = [...counts, lone ? workerDockRowTitle(lone) : ''].join('|')
+  const labelKey = counts.join('|')
   const [phase, setPhase] = useState<'idle' | 'entering' | 'folding'>('idle')
   const [previous, setPrevious] = useState(expanded)
   const [reversed, setReversed] = useState(false)
@@ -72,13 +66,32 @@ export function useWorkerDockMorph({
     if (phase === 'idle') {
       return
     }
+    const element = card.current
+    const settle = () => setPhase('idle')
+    // A fold ends at FOLD_MS unless its width is still moving: that transition starts a frame or
+    // more after the commit (later when a label change re-aims it), and releasing the width short of
+    // its end eased through the rest again. Then its end settles it, within a fixed cap, so a count
+    // that keeps changing cannot hold the fold open (the cap also covers a window hidden mid-fold).
+    const landed = (event: TransitionEvent) =>
+      phase === 'folding' && event.target === element && event.propertyName === 'width' && settle()
+    // A width transition lasts FOLD_MS from a later start, so it never lands before the check.
+    element?.addEventListener('transitionend', landed)
     // Reduced motion folds and opens at once, so nothing waits on a motion that does not run.
-    const timer = setTimeout(
-      () => setPhase('idle'),
+    let timer = setTimeout(
+      () => {
+        if (phase !== 'folding' || !element || !widthMoving(element)) {
+          settle()
+          return
+        }
+        timer = setTimeout(settle, FOLD_MS * 2)
+      },
       reduced ? 0 : phase === 'entering' ? ENTER_MS : FOLD_MS
     )
-    return () => clearTimeout(timer)
-  }, [phase, reduced])
+    return () => {
+      clearTimeout(timer)
+      element?.removeEventListener('transitionend', landed)
+    }
+  }, [card, phase, reduced])
   const mounted = expanded || current === 'folding'
   const width = useRef(0)
   useEffect(() => {
@@ -87,8 +100,8 @@ export function useWorkerDockMorph({
     if (!shown || mounted || !element || typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(() => {
-      width.current = element.offsetWidth
+    const observer = new ResizeObserver(([entry]) => {
+      width.current = entry.borderBoxSize[0]?.inlineSize ?? element.getBoundingClientRect().width
     })
     observer.observe(element)
     return () => observer.disconnect()
@@ -105,7 +118,9 @@ export function useWorkerDockMorph({
     const from = element.getBoundingClientRect().width
     holdWidth(element)
     element.style.setProperty('width', 'fit-content')
-    const to = element.offsetWidth
+    // Unrounded: offsetWidth can round below the text's width, which truncates it until the width
+    // is released back to `fit-content` after the fold.
+    const to = element.getBoundingClientRect().width
     jump(element, from)
     element.style.setProperty('width', `${to}px`)
   }, [card, folding, labelKey])
@@ -118,15 +133,37 @@ export function useWorkerDockMorph({
     if (expanded && !reversed && width.current) {
       jump(element, width.current)
     }
+    // A fold that landed hands its measured width back to `fit-content` at once: transitioned, the
+    // same width interpolates through a frame a fraction of a pixel short, enough to truncate the
+    // chip's text. One still moving (cut off by the fold's cap) eases on.
+    if (!expanded && !widthMoving(element)) {
+      holdWidth(element)
+      element.style.removeProperty('width')
+      forceLayoutReflow(element)
+      element.style.removeProperty('transition-property')
+      return
+    }
     element.style.removeProperty('width')
   }, [card, expanded, folding, reversed])
   return { mounted, entering: expanded && current === 'entering' }
 }
 
 /** Stops the width transitioning while it is set by hand. Only width: a dropped card's translate
- *  (the card budget), changed in the same commit, still slides. */
+ *  (the card budget) and the shadow, changed in the same commit, still ease. */
 function holdWidth(element: HTMLElement): void {
-  element.style.setProperty('transition-property', 'translate')
+  element.style.setProperty('transition-property', 'translate, box-shadow')
+}
+
+function widthMoving(element: HTMLElement): boolean {
+  // A CSS transition's property, read without its constructor (absent from test DOMs).
+  return (
+    typeof element.getAnimations === 'function' &&
+    element
+      .getAnimations()
+      .some(
+        (animation) => 'transitionProperty' in animation && animation.transitionProperty === 'width'
+      )
+  )
 }
 
 /** Sets the card's width at once, as the start of the transition that follows. */
