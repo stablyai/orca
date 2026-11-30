@@ -50,7 +50,7 @@ export async function showMcpServerChangeToast(
     'Applies to new sessions'
   )
   // Show immediately without blocking on a potentially slow remote stale-session probe.
-  toast(title, { id: TOAST_ID, description: baseDescription })
+  toast(title, { id: TOAST_ID, description: baseDescription, action: undefined })
   const stale = await readStaleMcpSessions(target).catch(() => null)
   if (seq !== changeToastSeq || !stale) {
     return
@@ -62,6 +62,7 @@ export async function showMcpServerChangeToast(
   toast(title, {
     id: TOAST_ID,
     description: changeToastDescription(stale.restartable, busy),
+    action: undefined,
     ...restartAction(target, stale.restartable, busy)
   })
 }
@@ -111,6 +112,7 @@ export async function showMcpStaleTerminalsToast(
     // Their tools stay broken until they restart, so the offer waits to be seen.
     duration: Infinity,
     closeButton: true,
+    action: undefined,
     ...(onDismiss ? { onDismiss } : {}),
     ...restartAction(target, stale.restartable, busy)
   })
