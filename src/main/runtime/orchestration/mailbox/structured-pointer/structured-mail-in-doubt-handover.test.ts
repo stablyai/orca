@@ -16,6 +16,9 @@ import type {
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { handOverCoordinatorChatRuns } from '../../db/runs/run-coordinator-handover'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import { eraseRpcMethods } from '../../../rpc/core'
+import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import type {
   StructuredMailboxPointerHost,
@@ -221,6 +224,26 @@ function readWholeOfferOpId(db: OrchestrationDb, messageId: string): string | nu
   return db.getMessageById(messageId)!.whole_offer_operation_id
 }
 
+async function checkRunAsSession(
+  db: OrchestrationDb,
+  sessionId: string,
+  runId: string
+): Promise<string[]> {
+  const runtime = new OrcaRuntimeService(null)
+  runtime.setOrchestrationDb(db)
+  const method = eraseRpcMethods(ORCHESTRATION_METHODS).find(
+    (entry) => entry.name === 'orchestration.check'
+  )
+  if (!method || 'stream' in method) {
+    throw new Error('orchestration.check method not found')
+  }
+  const parsed = method.params ? method.params.parse({ terminal: sessionId, run: runId }) : undefined
+  const result = (await method.handler(parsed, { runtime })) as {
+    messages?: { id: string }[]
+  }
+  return (result.messages ?? []).map((entry) => entry.id)
+}
+
 function expectPointerSend(send: RecordedSend, messageId: string, bodySnippet: string) {
   expect(send.isWhole).toBe(false)
   expect(send.text).toContain(messageId)
@@ -264,15 +287,15 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     expect(h.sends[1]!.sessionId).toBe(SESSION_B)
     expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
 
-    // M stays unread and check as B returns M.
+    // M stays unread and real orchestration.check as B returns M.
     expect(db.getMessageById(message.id)!.read).toBe(0)
-    expect(db.getUnreadMessages(mailbox).map((m) => m.id)).toEqual([message.id])
+    expect(await checkRunAsSession(db, SESSION_B, run.id)).toEqual([message.id])
     expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
   })
 
   it('settle-first: A gets M whole (unknown), then handOverCoordinatorChatRuns(A->B), B gets a pointer and check returns M', async () => {
     const db = openDb()
-    const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+    const { run, mailbox, message } = createRunAndMessage(db, SESSION_A)
     const h = createHarness(db)
 
     h.setSendPlan(() => ({ kind: 'sent', state: 'unknown' }))
@@ -290,7 +313,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     expect(h.sends[1]!.sessionId).toBe(SESSION_B)
     expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
     expect(db.getMessageById(message.id)!.read).toBe(0)
-    expect(db.getUnreadMessages(mailbox).map((m) => m.id)).toEqual([message.id])
+    expect(await checkRunAsSession(db, SESSION_B, run.id)).toEqual([message.id])
     expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
   })
 
@@ -391,7 +414,13 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       expectPointerSend(finalSend, message.id, 'secret-whole-body-payload')
       expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
       expect(db.getMessageById(message.id)!.read).toBe(0)
-      expect(db.getUnreadMessages(mailbox).map((m) => m.id)).toEqual([message.id])
+      expect(
+        await checkRunAsSession(
+          db,
+          pointerOutcome === 'obsolete' ? SESSION_C : SESSION_B,
+          run.id
+        )
+      ).toEqual([message.id])
     }
   )
 
@@ -524,6 +553,73 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     expect(h.sends[0]!.sessionId).toBe(SESSION_B)
     expectPointerSend(h.sends[0]!, message.id, 'secret-whole-body-payload')
     expect(readWholeOfferOpId(db2, message.id)).toBe(inflightOpId)
+  })
+
+  it('a pointer attempt whose recovered retry becomes whole records the whole marker on the replacing path', async () => {
+    const db = openDb()
+    const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+    const pointerOp = 'op-initial-pointer'
+    expect(
+      db.reserveStructuredMailSend(
+        {
+          mailbox_handle: mailbox,
+          message_id: message.id,
+          session_id: SESSION_A,
+          operation_id: pointerOp,
+          minted_at_ms: Date.now()
+        },
+        undefined,
+        false
+      )
+    ).toBe(true)
+    expect(readWholeOfferOpId(db, message.id)).toBeNull()
+
+    // Rejected + recovered retry now fits whole and replaces the pointer attempt.
+    const h = createHarness(db)
+    h.setObservation(SESSION_A, pointerOp, {
+      epoch: '',
+      state: { kind: 'rejected', recovered: true, cancelled: false },
+      body: null,
+      withdrawal: 'unknown'
+    })
+    h.setSendPlan(() => ({ kind: 'sent', state: 'unknown' }))
+    h.delivery.withdrawStale([mailbox])
+    await h.drain(mailbox)
+
+    expect(h.sends).toHaveLength(1)
+    expect(h.sends[0]!.sessionId).toBe(SESSION_A)
+    expect(h.sends[0]!.isWhole).toBe(true)
+    const wholeRetryOp = h.sends[0]!.operationId
+    expect(readWholeOfferOpId(db, message.id)).toBe(wholeRetryOp)
+
+    // Handover after that in-doubt whole retry must give B a pointer, not a second whole body.
+    expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
+    h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+    await h.drain(mailbox)
+    expect(h.sends).toHaveLength(2)
+    expect(h.sends[1]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
+  })
+
+  it('upgrade backfill preserves an in-flight send even when messages.to_handle moved to another mailbox', () => {
+    const dbPath = makeTempDbPath()
+    const db1 = openDb(dbPath)
+    const { mailbox, message } = createRunAndMessage(db1, SESSION_A)
+    const movedOpId = 'op-inflight-before-move'
+    db1.reserveStructuredMailSend({
+      mailbox_handle: mailbox,
+      message_id: message.id,
+      session_id: SESSION_A,
+      operation_id: movedOpId,
+      minted_at_ms: Date.now()
+    })
+    // Simulate routing moving to_handle while the prior structured_mail_sends row is still present.
+    db1.db.prepare('UPDATE messages SET to_handle = ? WHERE id = ?').run(SESSION_B, message.id)
+    db1.db.exec('ALTER TABLE messages DROP COLUMN whole_offer_operation_id')
+    db1.close()
+
+    const db2 = openDb(dbPath)
+    expect(readWholeOfferOpId(db2, message.id)).toBe(movedOpId)
   })
 
   describe('controls', () => {

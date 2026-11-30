@@ -170,7 +170,7 @@ export function reserveStructuredMailSend(
           this.db
             .prepare(
               `UPDATE messages SET whole_offer_operation_id = ?
-                WHERE id = ? AND whole_offer_operation_id = ?`
+                WHERE id = ? AND (whole_offer_operation_id IS NULL OR whole_offer_operation_id = ?)`
             )
             .run(row.operation_id, row.message_id, replacing)
         }
