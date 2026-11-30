@@ -133,7 +133,13 @@ async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRela
       await channel.close(info.relayId).catch(() => {})
       continue
     }
-    if (!info.attached && info.chatKey && info.exit?.idleStopped) {
+    // A shared server's key names no chat: only a chat's own agent marks it idle-stopped.
+    if (
+      !info.attached &&
+      info.chatKey &&
+      info.exit?.idleStopped &&
+      !providerRelayAgentShared(info.agent)
+    ) {
       idleStoppedThisRun.add(info.chatKey)
     }
   }
@@ -289,6 +295,12 @@ const reattachedFromLastRun = new Set<string>()
 
 export function noteProviderRelayReattachedFromLastRun(chatKey: string): void {
   reattachedFromLastRun.add(chatKey)
+}
+
+/** A deleted chat leaves no history here: what this run learned about it goes with it. */
+export function forgetProviderRelayChatHistory(chatKey: string): void {
+  reattachedFromLastRun.delete(chatKey)
+  idleStoppedThisRun.delete(chatKey)
 }
 
 /**
