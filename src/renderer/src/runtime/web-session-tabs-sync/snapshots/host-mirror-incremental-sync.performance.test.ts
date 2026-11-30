@@ -8,8 +8,6 @@ import {
   readRecordChanges,
   readTabMapChanges
 } from '@/store/record-transitions/keyed-record-change-reads'
-import { stageProjectionTopology } from '@/store/slices/agent-status/projection/agent-status-projection-topology'
-import { AgentStatusProjectionState } from '@/store/slices/agent-status/projection/agent-status-projection-state'
 import {
   collectDirtyMobileSessionWorkspaces,
   type MobileSessionPublicationSources
@@ -149,7 +147,7 @@ afterEach(() => {
 })
 
 describe('host-mirror incremental sync performance contracts', () => {
-  it('incremental applyWebSessionTabsStorePatch emits addressed diffs so projection & mobile-dirty stay O(1)', () => {
+  it('incremental applyWebSessionTabsStorePatch keeps workspace and tab-keyed records addressed so mobile-dirty stays O(1)', () => {
     useAppStore.setState({
       ...seedFleet(FLEET_SIZE),
       activeWorktreeId: `${TEST_REPO.id}::/wt-0`,
@@ -178,14 +176,13 @@ describe('host-mirror incremental sync performance contracts', () => {
     )()
 
     const after = useAppStore.getState()
-    expect(readTabMapChanges(after.tabsByWorktree, before.tabsByWorktree)).toMatchObject({
-      kind: 'addressed',
-      workspaceIds: new Set([TARGET_WT])
-    })
-    expect(readTabMapChanges(after.unifiedTabsByWorktree, before.unifiedTabsByWorktree)).toEqual({
-      kind: 'full-resync',
-      reason: 'host-mirror-frame'
-    })
+    // Tab maps stay full-resync on host frames (STA-20004); workspace and tab-keyed records stay addressed.
+    for (const field of ['tabsByWorktree', 'unifiedTabsByWorktree'] as const) {
+      expect(readTabMapChanges(after[field], before[field])).toEqual({
+        kind: 'full-resync',
+        reason: 'host-mirror-frame'
+      })
+    }
     expect(readRecordChanges(after.groupsByWorktree, before.groupsByWorktree)).toMatchObject({
       kind: 'addressed',
       keys: new Set([TARGET_WT])
@@ -193,11 +190,6 @@ describe('host-mirror incremental sync performance contracts', () => {
     expect(
       readRecordChanges(after.terminalLayoutsByTabId, before.terminalLayoutsByTabId)?.kind
     ).toBe('addressed')
-
-    const projectionState = new AgentStatusProjectionState()
-    projectionState.inputs = before
-    const topology = stageProjectionTopology(projectionState, after, [], [])
-    expect(topology.changedTabs.size).toBeLessThanOrEqual(2)
 
     const dirty = collectDirtyMobileSessionWorkspaces(beforeSources, makePublicationSources(after))
     expect(dirty).not.toBe('all')

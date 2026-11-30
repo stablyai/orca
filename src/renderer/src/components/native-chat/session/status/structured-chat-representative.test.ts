@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { tabBucketDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
@@ -17,8 +18,8 @@ import {
   type StructuredTab
 } from './structured-agent-session-tabs'
 
-// #52360: host frames keep addressed provenance for most records, but chat-status readers of the chat
-// tab map rely on full-resync semantics. When a host frame changes or closes only B's view of a
+// #52360: host frames keep addressed provenance for most records, but readers of both tab maps rely
+// on full-resync semantics (STA-20004). When a host frame changes or closes only B's view of a
 // conversation, A (the first listed view) must stay its representative and nothing may retire.
 // Legacy chat tab ids repeat across workspaces, so both id shapes are covered.
 function chat(id: string, worktreeId: string, label: string): StructuredTab {
@@ -89,4 +90,28 @@ it.each([
       : membership.reconcileTabs(getStructuredAgentSessionTabs(after), null, place)
   expect(retired).toEqual([])
   expect(membership.members.get(paneKey)?.tab).toBe(a)
+})
+
+it('a host frame that retitles only A keeps a repeated terminal id owned by B, as a full resync does', () => {
+  const before = {
+    'wt-a': [makeTab({ id: 'term-x', worktreeId: 'wt-a', title: 'Shell' })],
+    'wt-b': [makeTab({ id: 'term-x', worktreeId: 'wt-b', title: 'Shell' })]
+  }
+  const draft = tabBucketDraft(before)
+  draft.set('wt-a', [makeTab({ id: 'term-x', worktreeId: 'wt-a', title: 'Claude working' })])
+  const after = draft.finish()
+  markHostMirrorPatchFullResync({ tabsByWorktree: before }, { tabsByWorktree: after })
+
+  useAppStore.setState({ tabsByWorktree: before })
+  const beforeState = useAppStore.getState()
+  useAppStore.setState({ tabsByWorktree: after })
+  const afterState = useAppStore.getState()
+
+  const fullResync = stageProjectionTopology(new AgentStatusProjectionState(), afterState, [], [])
+  expect(fullResync.nextTabOwners.get('term-x')).toBe('wt-b')
+  const projection = new AgentStatusProjectionState()
+  projection.inputs = beforeState
+  expect(stageProjectionTopology(projection, afterState, [], []).nextTabOwners.get('term-x')).toBe(
+    'wt-b'
+  )
 })
