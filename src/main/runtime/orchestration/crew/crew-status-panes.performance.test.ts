@@ -8,6 +8,8 @@ it.each([2_000, 20_000])(
     try {
       crew.projected.length = 0
       for (let index = 0; index < 5; index++) {
+        // Another chat's status changes between tool calls; this crew shows none of it.
+        crew.otherChatStatus()
         await crew.round(index)
       }
       expect(crew.projected.length).toBe(5 * crew.workers.length)

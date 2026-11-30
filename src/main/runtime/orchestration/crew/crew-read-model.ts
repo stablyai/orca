@@ -233,9 +233,10 @@ export class CrewReadModel {
   }
 
   /** A fresh host: nothing skipped yet, and parties that left read as new when they return. */
-  private rebuilt(host: CrewHostDerivation): CrewHostDerivation {
+  /** `statusesFull`: the host's statuses were read for every pane. */
+  private rebuilt(host: CrewHostDerivation, statusesFull = true): CrewHostDerivation {
     this.stale.clear()
-    this.statusPanes.clear()
+    this.statusPanes.clear(statusesFull)
     for (const party of this.departed) {
       this.partyRelevance.delete(party)
     }
@@ -307,11 +308,10 @@ export class CrewReadModel {
               this.hosts.build(
                 'status-identity',
                 Object.assign(deps, { statuses: read.statuses, records: previous.deps.records })
-              )
+              ),
+              read.full
             )
-        if (this.skipped === 'status') {
-          this.skipped = undefined
-        }
+        this.skipped = this.skipped === 'status' ? undefined : this.skipped
       } else {
         this.host = previous
       }

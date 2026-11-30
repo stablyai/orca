@@ -13,6 +13,8 @@ const FULL_READ_EVERY_MS = 60_000
  *  those and the panes the crews show, not every pane in the fleet. */
 export class CrewStatusPanes {
   private readonly panes = new Set<string>()
+  /** Chats whose own status changed: the next read projects every pane only if a crew shows one. */
+  private readonly sessions = new Set<string>()
   /** A change that named no pane, or moved evidence without a row change: the next read projects every pane. */
   private broad = false
   private fullAt = Number.NEGATIVE_INFINITY
@@ -21,14 +23,17 @@ export class CrewStatusPanes {
     if (!facets.has('status') || this.broad) {
       return
     }
-    if (!facets.paneKeys || facets.sessionIds) {
+    if (!facets.paneKeys && !facets.sessionIds) {
       this.broad = true
       return
     }
-    for (const pane of facets.paneKeys) {
+    for (const pane of facets.paneKeys ?? []) {
       this.panes.add(pane)
     }
-    this.broad = this.panes.size > PANE_CAP
+    for (const session of facets.sessionIds ?? []) {
+      this.sessions.add(session)
+    }
+    this.broad = this.panes.size + this.sessions.size > PANE_CAP
   }
 
   /** `skipped`: a terminal identity write no crew showed, so held evidence may name a stale binding. */
@@ -36,11 +41,14 @@ export class CrewStatusPanes {
     this.broad ||= skipped
   }
 
-  /** After a read of every pane. */
-  clear(now = Date.now()): void {
+  /** After a status read; `full` when it read every pane, which restarts the full-read clock. */
+  clear(full = true, now = Date.now()): void {
     this.panes.clear()
+    this.sessions.clear()
     this.broad = false
-    this.fullAt = now
+    if (full) {
+      this.fullAt = now
+    }
   }
 
   /** The held statuses with the noted and shown panes' evidence read again, each pane in its old
@@ -51,10 +59,17 @@ export class CrewStatusPanes {
     deps: CrewReadDependencies,
     shown: CrewRelevance | undefined,
     now = Date.now()
-  ): { statuses: Statuses; before: Statuses; after: Statuses } {
-    if (this.broad || !shown || !deps.statusesOfPanes || now - this.fullAt >= FULL_READ_EVERY_MS) {
-      this.clear(now)
-      return { statuses: deps.statuses, before: held, after: deps.statuses }
+  ): { statuses: Statuses; before: Statuses; after: Statuses; full: boolean } {
+    if (
+      this.broad ||
+      !shown ||
+      !deps.statusesOfPanes ||
+      now - this.fullAt >= FULL_READ_EVERY_MS ||
+      [...this.sessions].some((session) => shown.sessions.has(session))
+    ) {
+      this.clear(true, now)
+      const statuses = deps.statuses
+      return { statuses, before: held, after: statuses, full: true }
     }
     // Shown panes too: a freshness-only refresh moves their clocks without naming them.
     const panes = new Set([...this.panes, ...shown.panes])
@@ -66,7 +81,7 @@ export class CrewStatusPanes {
         panes.add(activity.paneKey)
       }
     }
-    this.panes.clear()
+    this.clear(false)
     const after = deps.statusesOfPanes(panes)
     const fresh = Map.groupBy(after, (status) => status.activity.paneKey)
     const statuses: Statuses[number][] = []
@@ -86,6 +101,6 @@ export class CrewStatusPanes {
     for (const added of fresh.values()) {
       statuses.push(...added)
     }
-    return { statuses, before, after }
+    return { statuses, before, after, full: false }
   }
 }

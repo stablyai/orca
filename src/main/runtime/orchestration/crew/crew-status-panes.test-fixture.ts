@@ -6,7 +6,7 @@ import { CrewReadModel } from './crew-read-model'
 import { fixture } from './crew-read-model.test-fixture'
 import { readCrewRuntimeInputs, type CrewRuntimeReaders } from './crew-runtime-watch'
 import { subscribeCrew } from './crew-stream'
-import { crewStatusRowChange } from './crew-changes'
+import { crewChatStatusChange, crewStatusRowChange } from './crew-changes'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 
 function hookRow(paneKey: string, index: number, state: string): AgentStatusIpcPayload {
@@ -105,6 +105,8 @@ export function crewOnBusyHost(fleet: number) {
     workers,
     round,
     observeWorker: (worker: number, state: string) => observe(workers[worker], worker, state),
+    /** A chat no crew shows changes its own status. */
+    otherChatStatus: () => f.db.crewChanges.notify(crewChatStatusChange('unshown-chat')),
     /** The worker's hook row goes away: its shown binding changes and the host rebuilds. */
     removeWorkerRow: async (worker: number) => {
       rows.delete(workers[worker])
