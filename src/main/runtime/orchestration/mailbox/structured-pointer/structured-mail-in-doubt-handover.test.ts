@@ -45,11 +45,17 @@ type SendPlan = (input: {
 }) => Promise<StructuredPointerSendOutcome> | StructuredPointerSendOutcome
 
 const tempDirs: string[] = []
-const openDbs: OrchestrationDb[] = []
+const openDbs = new Set<OrchestrationDb>()
+
+function closeDb(db: OrchestrationDb): void {
+  if (openDbs.delete(db)) {
+    db.close()
+  }
+}
 
 afterEach(() => {
-  while (openDbs.length > 0) {
-    openDbs.pop()!.close()
+  for (const db of [...openDbs]) {
+    closeDb(db)
   }
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop()!, { recursive: true, force: true })
@@ -58,7 +64,7 @@ afterEach(() => {
 
 function openDb(dbPath: string | ':memory:' = ':memory:'): OrchestrationDb {
   const db = new OrchestrationDb(dbPath)
-  openDbs.push(db)
+  openDbs.add(db)
   return db
 }
 
@@ -332,7 +338,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: SESSION_B
     })
-    db1a.close()
+    closeDb(db1a)
 
     const db1b = openDb(dbPath1)
     const h1b = createHarness(db1b)
@@ -357,7 +363,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     h2a.setSendPlan(() => ({ kind: 'sent', state: 'unknown' }))
     await h2a.drain(mailbox2)
     const op2 = h2a.sends[0]!.operationId
-    db2a.close()
+    closeDb(db2a)
 
     const db2b = openDb(dbPath2)
     expect(handOverCoordinatorChatRuns(db2b, SESSION_A, SESSION_B)).toBe(true)
@@ -530,7 +536,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     if (cols.includes('whole_offer_operation_id')) {
       db1.db.exec('ALTER TABLE messages DROP COLUMN whole_offer_operation_id')
     }
-    db1.close()
+    closeDb(db1)
 
     const db2 = openDb(dbPath)
     expect(readWholeOfferOpId(db2, message.id)).toBe(inflightOpId)
@@ -616,7 +622,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     // Simulate routing moving to_handle while the prior structured_mail_sends row is still present.
     db1.db.prepare('UPDATE messages SET to_handle = ? WHERE id = ?').run(SESSION_B, message.id)
     db1.db.exec('ALTER TABLE messages DROP COLUMN whole_offer_operation_id')
-    db1.close()
+    closeDb(db1)
 
     const db2 = openDb(dbPath)
     expect(readWholeOfferOpId(db2, message.id)).toBe(movedOpId)
