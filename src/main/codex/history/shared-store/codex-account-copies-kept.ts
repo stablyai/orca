@@ -11,6 +11,8 @@ import { join } from 'node:path'
 
 /** What later launches may skip or go straight to, by home-relative name; only ever a hint. */
 const KEPT_COPIES_FILE = '.orca-history-copies-kept.json'
+// Far past any real record (400k notes are ~150 MiB): a larger file is ignored, never read whole.
+const MAX_NOTES_BYTES = 256 * 1024 * 1024
 // Differing copies found since the record was last written, a `[name, keptKey]` line each:
 // appending costs only the new notes, and the next write of the record takes them in.
 const ADDED_FILE = '.orca-history-copies-kept.added.jsonl'
@@ -30,7 +32,7 @@ export const keptKey = (copyKey: string, original: string, originalKey: string):
 export function readKeptCopies(accountHome: string): KeptRecord {
   const record = readRecord(accountHome)
   try {
-    for (const line of readFileSync(join(accountHome, ADDED_FILE), 'utf8').split('\n')) {
+    for (const line of readNotes(join(accountHome, ADDED_FILE)).split('\n')) {
       try {
         const entry: unknown = JSON.parse(line)
         if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string') {
@@ -70,6 +72,14 @@ export function foldKeptCopies(accountHome: string): void {
   }
 }
 
+// Only a hint: one too large to be real reads as missing, and the next write replaces it.
+function readNotes(path: string): string {
+  if (sizeOf(path) > MAX_NOTES_BYTES) {
+    throw new Error('too large')
+  }
+  return readFileSync(path, 'utf8')
+}
+
 function sizeOf(path: string): number {
   try {
     return statSync(path).size
@@ -80,7 +90,7 @@ function sizeOf(path: string): number {
 
 function readRecord(accountHome: string): KeptRecord {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(accountHome, KEPT_COPIES_FILE), 'utf8'))
+    const parsed: unknown = JSON.parse(readNotes(join(accountHome, KEPT_COPIES_FILE)))
     if (parsed && typeof parsed === 'object') {
       const differs = 'differs' in parsed ? parsed.differs : null
       const oversized = 'oversized' in parsed ? parsed.oversized : null

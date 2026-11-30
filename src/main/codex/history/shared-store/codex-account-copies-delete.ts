@@ -52,6 +52,10 @@ function compareOne(
   if (stats.nlink !== 1n) {
     return { reason: 'linked' }
   }
+  // Written since it was listed: read at its new size, it would overrun what the budget admitted.
+  if (stats.size !== BigInt(copy.size)) {
+    return { reason: 'changed' }
+  }
   // Another user could write it, unseen by any open check.
   if (!onlyOwnerWrites(stats)) {
     return { reason: 'open' }

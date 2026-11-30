@@ -11,7 +11,8 @@ export type CopyCandidate = {
 }
 
 /** A copy renamed into the trash: `from` is its home-relative place, where it goes back. */
-export type TrashedCopy = { trashed: string; from: string; original: string }
+/** `size`: the copy's size as listed, which the launch's read budget admitted. */
+export type TrashedCopy = { trashed: string; from: string; original: string; size: number }
 
 /** A trashed copy whose compare passed, with both files' keys as compared. */
 export type ComparedCopy = TrashedCopy & { copyKey: string; originalKey: string }

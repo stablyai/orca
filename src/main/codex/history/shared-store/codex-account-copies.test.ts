@@ -36,7 +36,11 @@ import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-m
 
 // Runs before each lstat (or read), to change the disk at an exact moment.
 const lstatHook = vi.hoisted(() => {
-  const hook: { before?: (path: string) => void; beforeRead?: () => void } = {}
+  const hook: {
+    before?: (path: string) => void
+    beforeRead?: () => void
+    beforeReadFile?: (path: string) => void
+  } = {}
   return hook
 })
 vi.mock('node:fs', async (importOriginal) => {
@@ -49,7 +53,11 @@ vi.mock('node:fs', async (importOriginal) => {
     lstatHook.beforeRead?.()
     return actual.readSync(...args)
   }
-  const fs = { ...actual, lstatSync, readSync }
+  function readFileSync(...args: Parameters<typeof actual.readFileSync>) {
+    lstatHook.beforeReadFile?.(String(args[0]))
+    return actual.readFileSync(...args)
+  }
+  const fs = { ...actual, lstatSync, readSync, readFileSync }
   return { ...fs, default: fs }
 })
 
@@ -163,6 +171,7 @@ beforeEach(() => {
 afterEach(() => {
   lstatHook.before = undefined
   lstatHook.beforeRead = undefined
+  lstatHook.beforeReadFile = undefined
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -447,6 +456,44 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(budgets).toEqual([4 * 1024 ** 3, 4 * 1024 ** 3 - 2 * LINE_1.length])
   })
 
+  it('never reads a notes file too large to be real', () => {
+    truncateSync(put(join(home, '.orca-history-copies-kept.json'), ''), 300 * 1024 ** 2)
+    truncateSync(put(join(home, '.orca-history-copies-kept.added.jsonl'), ''), 300 * 1024 ** 2)
+    const read: string[] = []
+    lstatHook.beforeReadFile = (path) => read.push(path)
+
+    expect(readKeptCopies(home)).toEqual({ differs: {}, oversized: [] })
+    expect(read).toEqual([])
+  })
+
+  it('puts back a copy written to since it was listed, unread', () => {
+    const copy = put(join(trashDir(), 'sessions.orca-profile-merge', REL), LINE_1 + LINE_2)
+    put(storeFile(), LINE_1 + LINE_2)
+    const read = { bytes: 0 }
+    lstatHook.beforeRead = () => {
+      read.bytes += 1
+    }
+
+    const { passed, tally } = compareTrashedCopies(
+      home,
+      store,
+      [
+        {
+          trashed: copy,
+          from: `sessions.orca-profile-merge/${REL}`,
+          original: storeFile(),
+          size: LINE_1.length
+        }
+      ],
+      Infinity
+    )
+
+    expect(passed).toEqual([])
+    expect(tally.changed).toBe(1)
+    expect(read.bytes).toBe(0)
+    expect(readFileSync(conflictCopy(), 'utf8')).toBe(LINE_1 + LINE_2)
+  })
+
   it('offers the oversized turn to the next home when the first remembers no such pair', async () => {
     const second = join(root, 'codex-accounts', 'acct-2', 'home')
     put(join(second, '.orca-managed-home'), 'acct-2\n')
@@ -670,7 +717,8 @@ describe('compareTrashedCopies', () => {
       const copy = (trashed: string, rel: string) => ({
         trashed,
         from: `sessions.orca-profile-merge/${rel}`,
-        original: storeFile(rel)
+        original: storeFile(rel),
+        size: lstatSync(trashed).size
       })
 
       const { passed } = compareTrashedCopies(

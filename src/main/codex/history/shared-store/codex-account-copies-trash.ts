@@ -120,7 +120,7 @@ export async function moveCopiesToTrash(
           continue
         }
         renameSync(copy.copy, target)
-        trashed.push({ trashed: target, from, original: copy.original })
+        trashed.push({ trashed: target, from, original: copy.original, size: copy.size })
       } catch (error) {
         // Windows: a handle opened without delete sharing, which a writer's could be.
         tally[busyOnWindows(error) ? 'open' : 'error'] += 1
