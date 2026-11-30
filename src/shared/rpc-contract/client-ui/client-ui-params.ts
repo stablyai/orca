@@ -136,6 +136,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       combinedDiffFileTreeWidth: z.number().finite().optional(),
       groupBy: z.enum(['none', 'workspace-status', 'repo', 'pr-status', 'host']).optional(),
       groupByHost: z.boolean().optional(),
+      groupByHostOver: z.enum(['none', 'workspace-status', 'repo', 'pr-status', 'host']).optional(),
       showWorkspaceLineage: z.boolean().optional(),
       sortBy: z.enum(['name', 'smart', 'recent', 'repo', 'manual']).optional(),
       projectOrderBy: z.enum(['manual', 'recent']).optional(),

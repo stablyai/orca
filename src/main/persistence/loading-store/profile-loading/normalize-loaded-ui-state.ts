@@ -15,6 +15,7 @@ import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspac
 import { normalizeVisibleExecutionHostIds } from '../../../../shared/execution-host/execution-host'
 import { getFewestMachinesInHostIds } from '../../../../shared/workspace-view/workspace-host-visibility'
 import {
+  normalizeGroupBy,
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
   normalizeRightSidebarTab,
@@ -254,7 +255,9 @@ export function normalizeLoadedUiState(
     _workspaceStatusesDefaultWorkflowMigrated: true,
     _workspaceStatusesDefaultVisualsMigrated: true,
     _sortBySmartMigrated: true,
-    ...(groupByHostFromHostFilter ? { groupByHost: true } : {}),
+    ...(groupByHostFromHostFilter
+      ? { groupByHost: true, groupByHostOver: normalizeGroupBy(parsed.ui?.groupBy) }
+      : {}),
     _groupByHostFromHostFilterMigrated: true,
     ...(migratedCardProps !== undefined ? { worktreeCardProperties: migratedCardProps } : {}),
     // Keep the old marker for rollback builds; the new marker gates migration.

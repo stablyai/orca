@@ -5,6 +5,7 @@ import { WORKSPACE_ROW_FILTER_UI_FIELDS } from './workspace-row-filters'
 export const WORKSPACE_VIEW_UI_FIELDS = [
   'groupBy',
   'groupByHost',
+  'groupByHostOver',
   'sortBy',
   'projectOrderBy',
   'worktreeCardProperties',

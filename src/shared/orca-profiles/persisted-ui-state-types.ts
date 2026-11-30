@@ -63,6 +63,8 @@ export type PersistedUIState = {
   groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'host'
   /** Group by Host, kept apart from groupBy for one release so an older build falls back to the groupBy beside it. */
   groupByHost?: boolean
+  /** The groupBy Host was picked over; once groupBy differs (an older build's later pick), the flag is stale. */
+  groupByHostOver?: 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'host'
   /** One-shot: a saved 2+ host filter (which drew host sections) became Group by Host. */
   _groupByHostFromHostFilterMigrated?: boolean
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'

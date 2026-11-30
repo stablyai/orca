@@ -10,18 +10,26 @@ import type {
 export type WorkspaceGroupBy = PersistedUIState['groupBy']
 export type WorkspaceSortBy = PersistedUIState['sortBy']
 
-/** The shown Group by: the Host flag wins over the saved groupBy it leaves in place for older readers. */
+/** The shown Group by: the Host flag wins over the groupBy it was picked over, which older readers use.
+ *  An older build that kept the flag but saved another groupBy since was the user's later choice. */
 export function resolveWorkspaceGroupBy(
-  view: Pick<PersistedUIState, 'groupBy' | 'groupByHost'>
+  view: Pick<PersistedUIState, 'groupBy' | 'groupByHost' | 'groupByHostOver'>
 ): WorkspaceGroupBy {
-  return view.groupByHost === true ? 'host' : view.groupBy
+  return view.groupByHost === true &&
+    (view.groupByHostOver === undefined || view.groupByHostOver === view.groupBy)
+    ? 'host'
+    : view.groupBy
 }
 
 /** The UI write for a Group by pick; Host never lands in groupBy, where an older build or RPC enum would drop it. */
 export function getGroupByChoiceUpdate(
-  choice: WorkspaceGroupBy
-): Pick<PersistedUIState, 'groupByHost'> & Partial<Pick<PersistedUIState, 'groupBy'>> {
-  return choice === 'host' ? { groupByHost: true } : { groupBy: choice, groupByHost: false }
+  choice: WorkspaceGroupBy,
+  savedGroupBy: WorkspaceGroupBy | undefined
+): Partial<Pick<PersistedUIState, 'groupBy' | 'groupByHost' | 'groupByHostOver'>> {
+  if (choice !== 'host') {
+    return { groupBy: choice, groupByHost: false }
+  }
+  return savedGroupBy ? { groupByHost: true, groupByHostOver: savedGroupBy } : { groupByHost: true }
 }
 
 export type WorkspaceViewChoice<Id extends string> = {

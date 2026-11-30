@@ -36,6 +36,7 @@ export const CATALOG_EVENTS = new Set<RuntimeClientEvent['type']>([
 export const SIDEBAR_VIEW_UI_FIELDS = [
   'groupBy',
   'groupByHost',
+  'groupByHostOver',
   'sortBy',
   'projectOrderBy',
   'hideSleepingWorkspaces',
