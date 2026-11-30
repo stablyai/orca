@@ -30,6 +30,7 @@ import { readContextStructuredAgentSessionTurn } from '../observations/structure
 import type { StructuredAgentSessionStopWindDown } from '../termination/structured-agent-session-stop-wind-down'
 import type { JournalStopFailedOn } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import { structuredAgentSessionFailedStopMark } from '../termination/structured-agent-session-stopping'
+import type { StructuredWorkerInterrupt } from '../termination/structured-worker-turn-interrupt'
 import { settleTakenStop } from '../termination/structured-agent-session-taken-stop-settle'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
@@ -85,7 +86,9 @@ export async function performCancel(
   // An accepted chat Stop owns every turn its captured child ends, whatever its event names.
   const settle = input.opensSettle
     ? await Promise.resolve(
-        ctx.journal.stopMarks.beginSettle(Boolean(input.acceptedStop && input.endSession))
+        ctx.journal.stopMarks.beginSettle(
+          Boolean(input.acceptedStop && input.endSession && !input.workerInterrupt)
+        )
       )
     : null
   const binding: StopSettleBinding = {}
@@ -113,6 +116,7 @@ type PerformCancelInput = {
   /** Absent targets all in-flight work; present targets only this current turn. */
   turnId?: string
   acceptedStop?: AcceptedChatStop
+  workerInterrupt?: StructuredWorkerInterrupt
   prompt?: { itemId: string; expectedRevision: number }
   /** End the child when a command/turn cannot be interrupted. */
   stopChild?: () => Promise<void>
@@ -193,6 +197,7 @@ async function cancelAndNote(
   let taken: boolean | undefined
   let interruptFailed = false
   let refusal: AgentSessionCancelOutcome['refusal']
+  input.workerInterrupt?.requireCurrent()
   try {
     const dispatchStatus = await latestJournalDispatchObservation(ctx.journal, ctx.fence)
     const outcome: AgentSessionCancelOutcome = stoppedBefore
@@ -202,6 +207,7 @@ async function cancelAndNote(
           ...(input.turnId !== undefined ? { turnId: input.turnId } : {}),
           fence: ctx.fence,
           ...(endsSession ? { stoppedAt } : {}),
+          ...(input.workerInterrupt ? { workerInterrupt: true as const } : {}),
           // Validate against the journal the client used to name its turn.
           resolveLiveTurnId: async () =>
             (await readContextStructuredAgentSessionTurn(ctx)).activeTurnId,
@@ -248,7 +254,7 @@ async function cancelAndNote(
       outcome: stopOutcome,
       noteFence: input.noteFence,
       operationId: input.clientOperationId,
-      waitsForProvider: taken === true,
+      waitsForProvider: taken === true && !input.workerInterrupt,
       stoppedAt,
       stopNote: noteIdentity,
       stopNoteWrite,

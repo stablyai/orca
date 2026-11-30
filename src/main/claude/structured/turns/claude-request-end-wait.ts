@@ -53,15 +53,17 @@ export async function awaitClaudeRequestEnd(session: ClaudeSession, ms: number):
 
 export function claudeStoppedRequestEndWait(
   sessions: Map<string, ClaudeSession>
-): (sessionId: string, stoppedAt: number) => Promise<void> {
-  return async (sessionId, stoppedAt) => {
+): (sessionId: string, stoppedAt: number, graceMs?: number) => Promise<boolean> {
+  return async (sessionId, stoppedAt, graceMs = CLAUDE_STOP_GRACE_MS) => {
     const session = sessions.get(sessionId)
-    if (session) {
-      await awaitClaudeRequestEnd(
-        session,
-        Math.max(0, stoppedAt + CLAUDE_STOP_GRACE_MS - Date.now())
-      )
+    if (!session || !claudeRequestInFlight(session)) {
+      return true
     }
+    const remaining = stoppedAt + graceMs - Date.now()
+    if (remaining > 0) {
+      await awaitClaudeRequestEnd(session, remaining)
+    }
+    return !claudeRequestInFlight(session)
   }
 }
 

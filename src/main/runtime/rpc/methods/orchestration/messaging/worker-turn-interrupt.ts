@@ -53,7 +53,7 @@ function activeDispatch(db: OrchestrationDb, dispatchId: string) {
   return { dispatch, assignee: dispatch.assignee_handle }
 }
 
-type InterruptTurn = () => Promise<boolean>
+type InterruptTurn = (signal: AbortSignal) => Promise<WorkerInterruptReceipt>
 
 export async function sendWithWorkerInterrupt(
   runtime: OrcaRuntimeService,
@@ -73,15 +73,33 @@ export async function sendWithWorkerInterrupt(
   }
   activeInterrupts.set(db, active)
   active.add(dispatchId)
-  let stopInFlight: Promise<boolean> | undefined
+  let inFlight: Promise<unknown> | undefined
+  const deadline = performance.now() + INTERRUPT_AND_WAKE_TIMEOUT_MS
+  const remaining = () => Math.max(0, deadline - performance.now())
+  const waitSeconds = INTERRUPT_AND_WAKE_TIMEOUT_MS / 1_000
   try {
-    const { stop, requireCurrent } = await prepareWorkerInterrupt(
+    const preparing = prepareWorkerInterrupt(
       runtime,
       db,
       dispatchId,
       revalidateSender,
       waitingForMail
     )
+    inFlight = preparing
+    const prepared = await withTimeoutResult(
+      preparing.then(
+        (value) => ({ ok: true as const, value }),
+        (error: unknown) => ({ ok: false as const, error })
+      ),
+      remaining()
+    )
+    if (!prepared.ok) {
+      throw refuseWorkerInterrupt(`Orca could not reach the worker within ${waitSeconds} seconds.`)
+    }
+    if (!prepared.value.ok) {
+      throw prepared.value.error
+    }
+    const { stop, requireCurrent } = prepared.value.value
     signal?.throwIfAborted()
     requireCurrent()
     if (stop === 'waiting' || waitingForMail()) {
@@ -95,24 +113,27 @@ export async function sendWithWorkerInterrupt(
     }
     const unconfirmed: WorkerInterruptReceipt = {
       state: 'unconfirmed',
-      message: `The message was saved. Orca could not confirm the interrupt. Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`
+      message: `The message was saved. Orca could not confirm the interrupt within ${waitSeconds} seconds. Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`
     }
     // A lost confirmation or restart must leave mail armed and a replayable receipt.
     if (db.interruptingMailboxes.has(mailbox)) {
       throw refuseWorkerInterrupt('An interrupt for this worker mailbox is still in progress.')
     }
     let wake: (() => void) | undefined
+    const budget = new AbortController()
     db.interruptingMailboxes.add(mailbox)
     try {
       const sent = send(unconfirmed, (nudge) => {
         wake = nudge
       })
-      stopInFlight = stop()
-      const stopped = await withTimeoutResult(stopInFlight, INTERRUPT_AND_WAKE_TIMEOUT_MS)
+      const stopping = stop(budget.signal)
+      inFlight = stopping
+      const stopped = await withTimeoutResult(stopping, remaining())
       return stopped.ok && typeof sent === 'object' && sent !== null
-        ? { ...sent, interrupt: stopped.value ? INTERRUPTED : IDLE }
+        ? { ...sent, interrupt: stopped.value }
         : sent
     } finally {
+      budget.abort()
       db.interruptingMailboxes.delete(mailbox)
       wake?.()
     }
@@ -121,8 +142,8 @@ export async function sendWithWorkerInterrupt(
       active.delete(dispatchId)
     }
     // An unresolved provider Stop still owns its lane after the receipt’s wait ends.
-    if (stopInFlight) {
-      void stopInFlight.then(release, release)
+    if (inFlight) {
+      void inFlight.then(release, release)
     } else {
       release()
     }
@@ -202,8 +223,9 @@ async function prepareChatInterrupt(
   ) {
     throw refuseWorkerInterrupt('The worker chat has no current provider connection.')
   }
-  return async () => {
+  return async (signal) => {
     requireCurrent()
+    let receipt: WorkerInterruptReceipt | undefined
     const result = await host.cancel(
       { callerKey: structuredPointerCallerKey(dispatchId) },
       {
@@ -218,25 +240,36 @@ async function prepareChatInterrupt(
           })
         },
         turnId,
-        workerInterrupt: true
+        workerInterrupt: {
+          requireCurrent: () => {
+            signal.throwIfAborted()
+            requireCurrent()
+          },
+          onResult: (outcome) => {
+            receipt =
+              outcome.state === 'settled'
+                ? INTERRUPTED
+                : {
+                    state: 'interrupted',
+                    message: `The turn didn’t settle within ${outcome.graceMs / 1_000} seconds. Orca stopped the provider so it can restart on the next message. The worker and its edits are kept.`
+                  }
+          }
+        }
       }
     )
     if (!result.ok) {
-      throw refuseWorkerInterrupt(result.refusal.message)
+      return {
+        state: 'unconfirmed',
+        message: `The message was saved. ${refuseWorkerInterrupt(result.refusal.message).message}`
+      }
     }
     if (!result.value.cancelled) {
-      return false
+      return IDLE
     }
-    // Stop enqueues wind-down before it returns, so verify behind it without reopening the lane.
-    const completion = await host.serialize(sessionId, () => host.currentWork(sessionId))
-    if (
-      completion?.working() &&
-      completion.activeTurnId() === turnId &&
-      host.deps.store.getConversation(sessionId)?.currentFence === fence
-    ) {
+    if (!receipt) {
       throw refuseWorkerInterrupt('Orca could not confirm the chat worker’s turn ended.')
     }
-    return true
+    return receipt
   }
 }
 
@@ -297,8 +330,8 @@ function prepareTerminalInterrupt(
   ) {
     throw refuseWorkerInterrupt('Orca cannot safely interrupt this terminal agent.')
   }
-  return async () => {
-    const timeout = AbortSignal.timeout(INTERRUPT_TIMEOUT_MS)
+  return async (signal) => {
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(INTERRUPT_TIMEOUT_MS)])
     const writeEscape = async (): Promise<void> => {
       const written = await runtime.sendTerminalAgentInterrupt(handle, {
         inputKind: 'orchestration',
@@ -348,6 +381,6 @@ function prepareTerminalInterrupt(
     if ((!settled?.satisfied && !nextTurnBegan) || !processCurrent(handle)) {
       throw refuseWorkerInterrupt('Orca could not confirm the terminal worker’s turn ended.')
     }
-    return true
+    return INTERRUPTED
   }
 }

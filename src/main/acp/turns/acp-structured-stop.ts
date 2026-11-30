@@ -23,7 +23,10 @@ export function acpStopHasWork(session: AcpStoppableSession): boolean {
 }
 
 /** Do not await the cancel write; grace expiry must still close an unresponsive child. */
-export function interruptAcpTurn(session: AcpStoppableSession): void {
+export function interruptAcpTurn(
+  session: AcpStoppableSession,
+  workerInterrupt?: true
+): void {
   session.turns.stop(Date.now())
   // An open request means the agent's own work is waiting on the person.
   if (!acpTurnInFlight(session) && session.prompts.size === 0) {
@@ -31,7 +34,9 @@ export function interruptAcpTurn(session: AcpStoppableSession): void {
   }
   session.prompts.withdrawAll()
   void session.connection.cancel().catch(() => undefined)
-  session.lane.agentTurn.end('cancelled')
+  if (!workerInterrupt) {
+    session.lane.agentTurn.end('cancelled')
+  }
 }
 
 /** Wait for turn completion or grace expiry using the Date.now clock. */
@@ -115,11 +120,13 @@ export function requestEndWait(
   sessionFor: (id: string) => AcpStructuredChild | undefined,
   graceMs: () => number
 ): NonNullable<StructuredAgentSessionAdapter['awaitStoppedRequestEnd']> {
-  return async (id, at) => {
+  return async (id, at, bound) => {
     const session = sessionFor(id)
-    if (isAcpReadySession(session)) {
-      await awaitAcpTurnEnd(session, at, graceMs())
+    if (!isAcpReadySession(session)) {
+      return false
     }
+    await awaitAcpTurnEnd(session, at, bound ?? graceMs())
+    return !acpTurnInFlight(session)
   }
 }
 

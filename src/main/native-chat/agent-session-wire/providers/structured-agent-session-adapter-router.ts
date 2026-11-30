@@ -187,8 +187,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   retireStartup = (sessionId: string, acquisitionGeneration: string): void =>
     this.adapters().forEach((adapter) => adapter.retireStartup?.(sessionId, acquisitionGeneration))
 
-  awaitStoppedRequestEnd = async (sessionId: string, stoppedAt: number) =>
-    this.liveOwnerOrNull(sessionId)?.awaitStoppedRequestEnd?.(sessionId, stoppedAt)
+  awaitStoppedRequestEnd = async (sessionId: string, stoppedAt: number, graceMs?: number) =>
+    this.liveOwnerOrNull(sessionId)?.awaitStoppedRequestEnd?.(sessionId, stoppedAt, graceMs)
 
   routePromptCancel: NonNullable<Adapter['routePromptCancel']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.routePromptCancel?.(input)

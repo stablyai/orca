@@ -11,11 +11,15 @@ function requestInFlight(session: CodexSession): boolean {
 /** Re-reads the provider's turns after each settlement, within the original Stop's budget. */
 export function codexStoppedRequestEndWait(
   sessions: ReadonlyMap<string, CodexSession>
-): (sessionId: string, stoppedAt: number) => Promise<void> {
-  return async (sessionId, stoppedAt) => {
+): (sessionId: string, stoppedAt: number, graceMs?: number) => Promise<boolean> {
+  return async (sessionId, stoppedAt, graceMs = CODEX_STOP_GRACE_MS) => {
     const session = sessions.get(sessionId)
-    if (!session || !requestInFlight(session) || stoppedAt + CODEX_STOP_GRACE_MS <= Date.now()) {
-      return
+    if (!session || !requestInFlight(session)) {
+      return true
+    }
+    const remaining = stoppedAt + graceMs - Date.now()
+    if (remaining <= 0) {
+      return false
     }
     let elapsed = false
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -25,7 +29,7 @@ export function codexStoppedRequestEndWait(
           elapsed = true
           resolve()
         },
-        Math.max(0, stoppedAt + CODEX_STOP_GRACE_MS - Date.now())
+        remaining
       )
       timer.unref?.()
     })
@@ -44,6 +48,7 @@ export function codexStoppedRequestEndWait(
     } finally {
       clearTimeout(timer)
     }
+    return !requestInFlight(session)
   }
 }
 

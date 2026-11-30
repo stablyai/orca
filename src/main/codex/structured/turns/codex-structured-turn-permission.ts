@@ -148,7 +148,7 @@ export function createCodexPermissionTransition(
   sessions: ReadonlyMap<string, CodexSession>,
   controls: {
     cancelTurn: StructuredAgentSessionAdapter['cancelTurn']
-    awaitStoppedRequestEnd: (sessionId: string, stoppedAt: number) => Promise<void>
+    awaitStoppedRequestEnd: NonNullable<StructuredAgentSessionAdapter['awaitStoppedRequestEnd']>
   }
 ): NonNullable<StructuredAgentSessionAdapter['settlePermissionTransition']> {
   return async (input) => {

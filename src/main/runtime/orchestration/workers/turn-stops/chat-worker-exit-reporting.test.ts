@@ -453,6 +453,12 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   )
   const to = `dispatch:${dispatch.id}`
   const thread = activeProviderContext(worker.record()).head?.handle.nativeId
+  const fence = worker.record().lease.runtimeFence
+  current.cancelTurn.mockImplementationOnce(async () => {
+    worker.endTimeline()
+    await worker.sink.written?.()
+    return { cancelled: true }
+  })
   const interruptedTurn = (await current.host.currentWork(SESSION))?.activeTurnId()
   expect(interruptedTurn).toEqual(expect.any(String))
   const result = await harness.call(
@@ -475,6 +481,7 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
     })
   ])
   expect(activeProviderContext(worker.record()).head?.handle.nativeId).toBe(thread)
+  expect(worker.record().lease.runtimeFence).toBe(fence)
   expect(await worker.readReports()).toEqual([])
 
   const report = await harness.call(
@@ -502,61 +509,85 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   expect(database.getTask(task.id)?.status).toBe('completed')
 })
 
-it('keeps a queued personal message eligible when the chat closes during interrupt confirmation', async () => {
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
-  onTestFinished(() => clock.mockRestore())
-  const { current, dispatch, database, ctx } = await startWorker()
-  const nestedRun = database.createRun({
-    objective: 'coordinate a helper',
-    coordinatorHandle: HANDLE,
-    coordinatorPaneKey: mintStructuredWorkerPaneKey(SESSION),
-    coordinatorOrcaSessionId: SESSION
-  })
-  const to = `dispatch:${dispatch.id}`
-  const queued = await current.send('Update the changelog', 'queue-if-active').result
-  expect(queued).toMatchObject({ ok: true, value: { queued: { messageId: expect.any(String) } } })
-  const entered = deferred<void>()
-  const release = deferred<void>()
-  current.cancelTurn.mockImplementationOnce(async () => {
-    entered.resolve()
-    await release.promise
-    return { cancelled: true }
-  })
 
-  const sent = harness.call(
-    'orchestration.send',
-    {
-      from: 'term_coordinator',
-      to,
-      interrupt: true,
-      subject: 'Continue after closing'
-    },
-    ctx
-  )
-  await Promise.race([
-    entered.promise,
-    sent.then(() => {
-      throw new Error('the send settled before cancelling the working turn')
+it.each(['settled', 'fallback', 'error'] as const)(
+  'releases the resolved Run mailbox when a worker interrupt is %s',
+  async (outcome) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    onTestFinished(() => clock.mockRestore())
+    const worker = await startWorker()
+    const { current, dispatch, database, ctx, runtime } = worker
+    const nestedRun = database.createRun({
+      objective: 'coordinate a helper',
+      coordinatorHandle: HANDLE,
+      coordinatorPaneKey: mintStructuredWorkerPaneKey(SESSION),
+      coordinatorOrcaSessionId: SESSION
     })
-  ])
-  const mail = database.getUnreadRunMailbox(nestedRun.id)
-  let earlyDelivery
-  const closed = current.host.close(SESSION, 'evict')
-  try {
-    earlyDelivery = database.takeRunDelivery({
-      runId: nestedRun.id,
-      consumerGeneration: nestedRun.consumer_generation,
-      taker: { kind: 'orca' }
+    const mailbox = `run:${nestedRun.id}`
+    const to = `dispatch:${dispatch.id}`
+    const queued = await current.send('Update the changelog', 'queue-if-active').result
+    expect(queued).toMatchObject({ ok: true, value: { queued: { messageId: expect.any(String) } } })
+    const entered = deferred<void>()
+    const release = deferred<void>()
+    current.cancelTurn.mockImplementationOnce(async () => {
+      entered.resolve()
+      await release.promise
+      if (outcome === 'settled') {
+        worker.endTimeline()
+        await worker.sink.written?.()
+      } else {
+        clock.mockReturnValue(NOW + 5_000)
+      }
+      return { cancelled: true }
     })
-  } finally {
-    release.resolve()
+    if (outcome === 'error') {
+      current.closeSession.mockResolvedValueOnce(false)
+    }
+
+    const sent = harness.call(
+      'orchestration.send',
+      { from: 'term_coordinator', to, interrupt: true, subject: 'Continue the task' },
+      ctx
+    )
+    await Promise.race([
+      entered.promise,
+      sent.then(() => {
+        throw new Error('the send settled before cancelling the working turn')
+      })
+    ])
+    const read = () =>
+      database.takeRunDelivery({
+        runId: nestedRun.id,
+        consumerGeneration: nestedRun.consumer_generation,
+        taker: { kind: 'orca' }
+      })
+    const woken = runtime.waitForMessage(mailbox, { timeoutMs: 10_000 })
+    let earlyDelivery
+    try {
+      earlyDelivery = read()
+    } finally {
+      release.resolve()
+    }
+
+    const result = await sent
+    expect(earlyDelivery).toBeUndefined()
+    expect(await woken).not.toMatch(/timed_out|cancelled/)
+    expect(read()?.messages.map(({ subject }) => subject)).toEqual(['Continue the task'])
+    expect(read()).toBeUndefined()
+    expect(result).toMatchObject({
+      interrupt: { state: outcome === 'error' ? 'unconfirmed' : 'interrupted' }
+    })
+    if (outcome === 'fallback') {
+      expect(result).toMatchObject({
+        interrupt: { message: expect.stringContaining('within 5 seconds') }
+      })
+      expect(worker.record().lease.runtimeFence).toBeGreaterThan(1)
+    }
+    if (outcome !== 'error') {
+      await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+      expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
+        { type: 'text', text: 'Update the changelog' }
+      ])
+    }
   }
-  await closed
-  await expect(sent).resolves.toMatchObject({ interrupt: { state: 'interrupted' } })
-  expect(mail.map(({ subject }) => subject)).toEqual(['Continue after closing'])
-  expect(earlyDelivery).toBeUndefined()
-  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
-  expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
-    { type: 'text', text: 'Update the changelog' }
-  ])
-})
+)

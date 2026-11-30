@@ -135,7 +135,7 @@ export function cancelStructuredAgentSessionTurn(
   params: {
     envelope: AgentSessionMutationEnvelope
     turnId?: string
-    workerInterrupt?: true
+    workerInterrupt?: Parameters<typeof mutateWithChatStop>[2]['workerInterrupt']
     scope?: 'background-tasks'
     taskId?: string
     prompt?: { itemId: string; expectedRevision: number }
@@ -150,6 +150,7 @@ export function cancelStructuredAgentSessionTurn(
       params.envelope,
       cancelPlan({
         ...params,
+        workerInterrupt: undefined,
         childWork: () => context.readChildWork(sessionId),
         acknowledgeStops: (evidence) => context.publishChildWork(sessionId, evidence),
         captureStops: (targets) =>
@@ -170,7 +171,10 @@ export function cancelStructuredAgentSessionTurn(
       openForProviderWrite(context, params.envelope)
     )
   }
-  const plan = cancelPlan(params)
+  const plan = cancelPlan({
+    ...params,
+    workerInterrupt: params.workerInterrupt ? true : undefined
+  })
   const { prompt } = params
   const stoppedPrePrompt =
     !prompt && !params.workerInterrupt && params.turnId === undefined

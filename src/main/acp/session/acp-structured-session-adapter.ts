@@ -191,14 +191,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     }
     // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
     // a permission card's Cancel stops only its own turn.
-    if (!input.prompt) {
+    if (!input.prompt && !input.workerInterrupt) {
       closeAcpChildSessions(session)
     }
     if (!stop.acpStopHasWork(session)) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
     }
     // The host waits for turn completion or grace expiry, never for the cancel write.
-    stop.interruptAcpTurn(session)
+    stop.interruptAcpTurn(session, input.workerInterrupt)
     return { cancelled: true }
   }
 
