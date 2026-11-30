@@ -31,7 +31,8 @@ export type PiRelayedRun = {
   idScope: string
   /** Lets the held output through, in order, once the chat can take it. */
   releaseOutput: () => void
-  /** The line being read is from the reattach's replay, which an earlier app's prompts wrote. */
+  /** The line being read is from the reattach's replay, or came before Pi's `get_state` answer
+   *  counted its still-queued prompts: an earlier app's prompts wrote it. */
   replayed: () => boolean
   /** A kept Pi launched with other bot tools than this launch's is replaced (see the adapter's). */
   launchOutgrown: RelayedKeptLaunchOutgrown
@@ -82,6 +83,8 @@ async function launchRelayedPi(
   const spawns = !input.appBound && (await piRelaySpawns())
   const idScope = jsonlRpcIdScope()
   let holding = true
+  // Startup's first request is `get_state`: prompts echoed before its answer are not in its count.
+  let stateAnsweredAt = 0
   const toolsKey = await piRelayToolsKey(resolved.botTools?.servers)
   const note: PiRelayNote = {
     g: input.generation,
@@ -92,7 +95,13 @@ async function launchRelayedPi(
     chatKey: input.chatKey,
     markers: PI_RELAY_WORK_MARKERS,
     keep: piRelayKeep(JSON.stringify(note)),
-    passWhileHeld: (line) => holding && isJsonlRpcReplyInScope(idScope, line),
+    passWhileHeld: (line, seq) => {
+      const passes = holding && isJsonlRpcReplyInScope(idScope, line)
+      if (passes && stateAnsweredAt === 0 && seq !== null) {
+        stateAnsweredAt = seq
+      }
+      return passes
+    },
     maxLineChars: PI_RPC_PEER_OPTIONS.maxLineBytes,
     uncertainSpawnFails: true,
     ...(spawns ? {} : { only: 'reattach' as const })
@@ -115,7 +124,7 @@ async function launchRelayedPi(
     idScope,
     replayed: () => {
       const seq = relayed.child.stdout.relayRecords.seq?.() ?? null
-      const through = relayed.child.attachResult?.replayThroughSeq ?? 0
+      const through = Math.max(relayed.child.attachResult?.replayThroughSeq ?? 0, stateAnsweredAt)
       return relayed.reattached && seq !== null && seq <= through
     },
     launchOutgrown: relayedKeptLaunchOutgrown(

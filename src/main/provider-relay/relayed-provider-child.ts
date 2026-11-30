@@ -38,7 +38,7 @@ export type RelayedProviderChildOptions = {
   /** Acks wait for it; false (streamed text not saved yet) skips the ack unless `force` saved it. */
   durable?: (force: boolean) => Promise<boolean>
   /** Holds output until `releaseOutput()`, except the lines this lets through (answers to new requests). */
-  passWhileHeld?: (line: string) => boolean
+  passWhileHeld?: (line: string, seq: number | null) => boolean
   ackFloor?: ProviderRelayAckFloor
   /** Re-keys items a cap-cut replay starts inside, so they never overwrite their saved rows. */
   continuation?: ProviderRelayItemContinuation

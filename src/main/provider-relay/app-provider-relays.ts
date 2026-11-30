@@ -165,7 +165,7 @@ function relayedChild(
   relayId: string,
   pid: number,
   launch: ProviderRelayLaunch,
-  passWhileHeld?: (line: string) => boolean
+  passWhileHeld?: (line: string, seq: number | null) => boolean
 ): RelayedProviderChild {
   const carried = new ProviderRelayCarriedWork(launch.markers.markers)
   const child = new RelayedProviderChild({

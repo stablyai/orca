@@ -67,9 +67,9 @@ export class PiRpcSessionStartup {
     const continued = launch.sessionFile !== undefined || launch.forkFile !== undefined
     const claim = continued ? decodePiHistoryClaim(launch.previous?.handle.resumeCursor) : null
     // The kept agent is the process the claim was read from (or began this chat's session), and its
-    // replay fills the journal.
+    // replay fills the journal, even when a restart came before its first claim landed.
     const history = kept
-      ? { claim, current: claim !== null || !continued }
+      ? { claim, current: claim !== null || !continued || launch.bornInChat === true }
       : await this.wait(
           catchUpPiSession({
             connection: this.connection,

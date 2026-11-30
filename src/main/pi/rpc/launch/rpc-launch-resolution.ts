@@ -1,5 +1,5 @@
 import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
-import { piConversationFiles } from './pi-conversation-files'
+import { piConversationFiles, piSessionBornInChat } from './pi-conversation-files'
 export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -57,6 +57,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   replacement?: 'unsaved' | 'restore-failed'
   /** Conversation files, newest first; empty for a new conversation. */
   lineage?: readonly string[]
+  /** The resumed file is the one this chat created, so a kept agent's replay completes its journal. */
+  bornInChat?: true
   /** Pi shrinks every image it is sent, including ones queued mid-turn. */
   shrinksImages?: true
   /** A token this app's tool relay issued for this run ends with it, so the agent does too. */
@@ -247,6 +249,9 @@ export function piRpcLaunchPart(
           ? { lineage: piConversationFiles(record.providerHandleChain) }
           : {}),
         ...(sessionFile ? { sessionFile } : {}),
+        ...(sessionFile && piSessionBornInChat(record.providerHandleChain)
+          ? { bornInChat: true as const }
+          : {}),
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {}),
         ...(backgroundWork ? { backgroundWork } : {}),

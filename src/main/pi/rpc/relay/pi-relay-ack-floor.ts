@@ -17,6 +17,8 @@ export class PiRelayAckFloor implements ProviderRelayAckFloor {
   /** Insertion order is seq order, so the first entry is the earliest. */
   private readonly calls = new Map<string, number>()
   private message: number | null = null
+  /** The streaming message's end, handed on: its start is held until an ack covers this. */
+  private messageEnd: number | null = null
 
   observe(seq: number, line: string): void {
     const started = TOOL_START.exec(line)?.[1]
@@ -31,16 +33,22 @@ export class PiRelayAckFloor implements ProviderRelayAckFloor {
       this.calls.delete(ended)
     } else if (MESSAGE_START.test(line)) {
       this.message = seq
+      this.messageEnd = null
     } else if (MESSAGE_END.test(line)) {
-      this.message = null
+      this.messageEnd ??= seq
     } else if (RUN_END.test(line)) {
       // A run's calls and messages all ended with it, reported or not.
       this.calls.clear()
-      this.message = null
+      this.messageEnd ??= seq
     }
   }
 
-  floor(): number | null {
+  floor(through?: number): number | null {
+    // An end handed on but not yet taken keeps its start: an ack short of it could lose the text.
+    if (this.messageEnd !== null && (through === undefined || through >= this.messageEnd)) {
+      this.message = null
+      this.messageEnd = null
+    }
     const call = this.calls.values().next().value
     return call === undefined
       ? this.message
@@ -57,6 +65,7 @@ export class PiRelayAckFloor implements ProviderRelayAckFloor {
     }
     if (this.message !== null && this.message <= seq) {
       this.message = null
+      this.messageEnd = null
     }
   }
 }

@@ -7,7 +7,7 @@ export type ProviderRelayLaunch = {
   chatKey: string
   markers: ProviderRelayWorkMarkers
   /** Reattach only: lines this lets through while the rest wait for `releaseOutput()`. */
-  passWhileHeld?: (line: string) => boolean
+  passWhileHeld?: (line: string, seq: number | null) => boolean
   /** The agent's whole environment, when its caller already scrubbed it (not merged over the app's). */
   inheritedEnv?: Record<string, string>
   /** `spawn`: a still-listed kept agent refuses the start (its reattach is the caller's own). */

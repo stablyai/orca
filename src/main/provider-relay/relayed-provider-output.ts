@@ -50,7 +50,7 @@ type OutputOptions = {
   ackFloor?: ProviderRelayAckFloor
   stdout: Readable
   /** Holds output until `release()`, except the lines this lets through (answers to new requests). */
-  passWhileHeld?: (line: string) => boolean
+  passWhileHeld?: (line: string, seq: number | null) => boolean
   /** The agent's longest line, when its reader allows more than the held cap's margin. */
   maxLineChars?: number
   /**
@@ -276,7 +276,7 @@ export class RelayedProviderOutput {
       this.push(seq, line)
       return
     }
-    if (line !== null && this.options.passWhileHeld?.(line)) {
+    if (line !== null && this.options.passWhileHeld?.(line, seq)) {
       // Handed on now, but the cursor waits behind the held lines before it.
       this.push(null, line)
       this.held.hold(seq, '', false)

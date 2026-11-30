@@ -14,3 +14,20 @@ export function piConversationFiles(chain: AgentSessionProviderHandleChain): str
   }
   return files
 }
+
+/** The chat created this Pi session and has only resumed it since, so its journal holds all of it. */
+export function piSessionBornInChat(chain: AgentSessionProviderHandleChain): boolean {
+  const file = chain.at(-1)?.handle.nativeId
+  for (const link of chain.toReversed()) {
+    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
+      return false
+    }
+    if (link.handle.nativeId !== file || (link.origin !== 'resumed' && link.origin !== 'created')) {
+      return false
+    }
+    if (link.origin === 'created') {
+      return true
+    }
+  }
+  return false
+}
