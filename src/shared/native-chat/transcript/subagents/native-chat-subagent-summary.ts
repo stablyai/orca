@@ -120,7 +120,9 @@ export function summarizeSubagentGroup(
 }
 
 /** Every working run ends at now, so together they cover one span from the
- *  earliest of them; only settled time before that span adds to it. */
+ *  earliest of them; only settled time before that span adds to it. An agent's
+ *  earlier runs have no times, so they count only as its own work: the group
+ *  reads at least as long as any one agent, never longer than it worked. */
 function subagentClockStart(
   agents: readonly NativeChatSubagentEntry[],
   settledAt: number | null
@@ -131,12 +133,10 @@ function subagentClockStart(
     if (typeof agent.startedAt !== 'number') {
       continue
     }
-    // Earlier runs count, as each agent's tokens do, so a woken one never reads shorter.
-    const start = subagentWorkStartedAt(agent) ?? agent.startedAt
     if (normalizeSubagentState(agent.state) === 'working') {
-      liveFrom = liveFrom === null ? start : Math.min(liveFrom, start)
+      liveFrom = liveFrom === null ? agent.startedAt : Math.min(liveFrom, agent.startedAt)
     } else if (typeof agent.settledAt === 'number') {
-      runs.push([start, Math.max(start, agent.settledAt)])
+      runs.push([agent.startedAt, Math.max(agent.startedAt, agent.settledAt)])
     }
   }
   const cutoff = liveFrom ?? Infinity
@@ -146,10 +146,25 @@ function subagentClockStart(
     covered += Math.max(0, Math.min(end, cutoff) - Math.max(start, reach))
     reach = Math.max(reach, end)
   }
-  if (liveFrom !== null) {
-    return liveFrom - covered
+  let start =
+    liveFrom !== null
+      ? liveFrom - covered
+      : settledAt === null || runs.length === 0
+        ? null
+        : settledAt - covered
+  for (const agent of start === null ? [] : agents) {
+    const own = subagentWorkStartedAt(agent)
+    if (own === null || own === agent.startedAt) {
+      continue
+    }
+    const working = normalizeSubagentState(agent.state) === 'working'
+    if (working) {
+      start = Math.min(start!, own)
+    } else if (liveFrom === null && settledAt !== null && typeof agent.settledAt === 'number') {
+      start = Math.min(start!, settledAt - Math.max(0, agent.settledAt - own))
+    }
   }
-  return settledAt === null || runs.length === 0 ? null : settledAt - covered
+  return start
 }
 
 /** Empty rosters draw no row despite schema acceptance; counting them as renderable reserves a blank transcript gap. */

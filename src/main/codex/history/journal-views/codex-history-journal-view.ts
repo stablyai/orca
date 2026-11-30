@@ -48,6 +48,8 @@ export type CodexHistoryJournalView = {
   unresolvedOrigin: boolean
   /** Subagents whose saved card still reads working, by their parent (null: the chat's agent). */
   workingHelpers?: ReadonlyMap<string, string | null>
+  /** The chat ever ran a subagent (a saved card in any state). */
+  hadHelpers?: boolean
 }
 
 /** `helper`: the view of one helper's thread, from the rows it produced. `helperCards`: also
@@ -61,6 +63,7 @@ export async function readCodexHistoryJournalView(
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(journal, async (physicalCursor) => {
     const workingHelpers = new Map<string, string | null>()
+    let hadHelpers = false
     /** A helper's running tool rows, by position: their keys name no turn. */
     const helperRunning: AgentJournalPosition[] = []
     /** A helper's turns by where their first saved row sits. */
@@ -112,6 +115,7 @@ export async function readCodexHistoryJournalView(
           }
           if (helperCards && body.kind === 'message') {
             for (const block of body.blocks) {
+              hadHelpers ||= isSubagentBlock(block)
               if (isSubagentBlock(block) && normalizeSubagentState(block.state) === 'working') {
                 workingHelpers.set(block.id, block.parentId ?? null)
               }
@@ -210,7 +214,7 @@ export async function readCodexHistoryJournalView(
         ? origin
         : null
     return {
-      ...(helperCards ? { workingHelpers } : {}),
+      ...(helperCards ? { workingHelpers, hadHelpers } : {}),
       ...(copy ? { covered: nativeCopyIds(copy) } : {}),
       origin: rawOrigin,
       epoch: physicalCursor.epoch,

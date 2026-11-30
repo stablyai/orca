@@ -43,7 +43,7 @@ export async function catchUpCodexThread(input: {
   /** Each spawn the imported turns announce, with the thread that announced it. */
   onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
   /** Subagents whose saved card still reads working (the chat's own view only). */
-  onWorkingHelpers?: (helpers: ReadonlyMap<string, string | null>) => void
+  onWorkingHelpers?: (helpers: ReadonlyMap<string, string | null>, hadHelpers: boolean) => void
   subagentExecutions?: CodexSubagentExecutions
   sessionId: string
   sink: StructuredAgentSessionEventSink
@@ -78,7 +78,7 @@ export async function catchUpCodexThread(input: {
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn }) => {
       const view = await readView()
       if (view.workingHelpers) {
-        input.onWorkingHelpers?.(view.workingHelpers)
+        input.onWorkingHelpers?.(view.workingHelpers, view.hadHelpers === true)
       }
       const read = {
         connection: input.connection,

@@ -423,6 +423,35 @@ describe('codex rows across a reattach', () => {
     expect(next.namesEveryAck).toBe(false)
   })
 
+  it("a continuation row cut again is named by its spooled item's id, so the next replay moves it", () => {
+    const delta = (n: number) =>
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't', turnId: 'turn-a', itemId: 'm', delta: `part ${n} ` }
+      })
+    const floor = createCodexRelayAckFloor()
+    const replay = new RelayedProviderContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r', 10, 12)
+    for (const seq of [11, 12, 13]) {
+      for (const line of replay.lines(seq, delta(seq), floor)) {
+        floor.observe(seq, line)
+      }
+    }
+    // The daemon's cap lets the continuation's start go too; its spool still names `m`.
+    floor.released?.(12)
+    const key = JSON.stringify(['t', 'm'])
+    expect(floor.cutKeys?.()).toEqual([key])
+    const next = new RelayedProviderContinuation(
+      CODEX_RELAY_ITEM_CONTINUATION,
+      'r',
+      12,
+      14,
+      null,
+      new Set([key])
+    )
+    // Rekeyed onto a continuation again, never written onto the saved row of `m`.
+    expect(next.lines(13, delta(13), createCodexRelayAckFloor())).not.toContain(delta(13))
+  })
+
   it('a replay from the command start rebuilds its row once, not onto the seeded output', async () => {
     const rows = new Map<string, string>()
     const translator = createCodexJournalTranslator({

@@ -1,7 +1,11 @@
 import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
 import { jsonProperty } from '../../../shared/json-stream/json-value-property'
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
-import { CODEX_RELAY_ITEM_CUT, CODEX_TEXT_ITEM_TYPES } from './codex-relay-item-continuation'
+import {
+  CODEX_RELAY_ITEM_CUT,
+  CODEX_TEXT_ITEM_TYPES,
+  codexRelayContinuedItemId
+} from './codex-relay-item-continuation'
 
 const ENVELOPE_SCAN_CHARS = 4096
 /** More open items than this can't be real; the oldest stay held, so nothing is acked past them. */
@@ -36,6 +40,13 @@ function itemKey(line: string): { key: string; running: boolean; ends: readonly 
     // A raw `"` can't sit inside a JSON string, so these match the item's own fields only.
     ends: [`"id":${JSON.stringify(id)}`, `"threadId":${JSON.stringify(threadId)}`]
   }
+}
+
+/** A continuation row's key as the item it continues: the daemon's spool keeps that item's id. */
+function spooledKey(key: string): string {
+  const [threadId, id]: unknown[] = JSON.parse(key)
+  const continued = typeof id === 'string' ? codexRelayContinuedItemId(id) : null
+  return continued === null ? key : JSON.stringify([threadId, continued])
 }
 
 /** The open item a completion names, found without parsing its (possibly huge) text. */
@@ -167,7 +178,7 @@ export function createCodexRelayAckFloor(): ProviderRelayAckFloor {
         }
       }
       unnamed &&= keys.size > 0
-      return [...keys]
+      return [...new Set([...keys].map(spooledKey))]
     },
     get namesEveryAck() {
       return cut.size > 0 || unnamed

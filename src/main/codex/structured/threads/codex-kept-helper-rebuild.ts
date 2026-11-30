@@ -62,6 +62,8 @@ export async function rebuildKeptCodexHelpers(input: {
   followed: readonly KeptCodexSpawn[]
   /** Subagents whose saved card reads working, by saved parent (null: the chat's agent). */
   working: ReadonlyMap<string, string | null>
+  /** The chat ever ran a subagent, so a loaded thread may be one only its metadata names. */
+  hadHelpers?: boolean
   executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
   catchUp: CodexHelperCatchUp
   onError: (threadId: string, error: unknown) => void
@@ -196,8 +198,8 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   await drain()
   // Loaded threads nothing named: one whose metadata names a parent in the tree is its helper.
-  // Only a chat with helpers found has any, and only while the cap leaves room for them.
-  const room = tree.size > 1 && tree.size < MAX_SNAPSHOT_THREADS
+  // Only a chat with helpers has any, and only while the cap leaves room for them.
+  const room = (tree.size > 1 || input.hadHelpers === true) && tree.size < MAX_SNAPSHOT_THREADS
   const sources = room
     ? await loadedSources(input.connection, tree, input.onError)
     : new Map<string, SpawnSource>()
@@ -256,14 +258,14 @@ async function loadedSources(
   const read = await readBounded(unread, LOADED_SOURCE_CONCURRENCY, deadline, (id, ms) =>
     readSource(connection, id, Math.min(SOFT_READ_TIMEOUT_MS, ms)).catch(() => undefined)
   )
-  read.forEach((read, at) => {
-    if (!read) {
+  read.forEach((child, at) => {
+    if (!child) {
       return
     }
     const id = unread[at]!
     const source =
-      read.spawned && read.parentThreadId
-        ? { parentThreadId: read.parentThreadId, label: read.label }
+      child.spawned && child.parentThreadId
+        ? { parentThreadId: child.parentThreadId, label: child.label }
         : null
     known?.set(id, source)
     if (source) {
