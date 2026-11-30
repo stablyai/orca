@@ -16,6 +16,7 @@ import {
   startupDiagnosticsEnabled
 } from '../renderer/renderer-runtime'
 import type { PreloadApi } from '../api-types'
+import { rendererProfileSessionOwner } from '../renderer/profile-session-writes'
 
 export const appApi = {
   getSystemLanguageDetection: (browserPreferences?: readonly string[]) =>
@@ -60,7 +61,7 @@ export const appApi = {
   stageBeforeUnloadSync: (args: Parameters<PreloadApi['app']['stageBeforeUnloadSync']>[0]) => {
     const result: { ok?: unknown; error?: unknown } | null | undefined = ipcRenderer.sendSync(
       'app:stage-before-unload-sync',
-      args
+      { ...args, profileOwner: rendererProfileSessionOwner }
     )
     if (result?.ok !== true) {
       const reason = typeof result?.error === 'string' ? `: ${result.error}` : '.'

@@ -36,6 +36,7 @@ import type { ProfileStatePersistenceAuthority } from './profile-writing/profile
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
+import type { ProfileSessionOwner } from '../../../shared/orca-profiles/profile-session-owner'
 
 export type DurableProfileStateMutation<T> = {
   value: T
@@ -63,6 +64,7 @@ export class StoreRuntimeState {
   readonly storageAuthority: AutomationStorageAuthority
   readonly profileStateAuthority: ProfileStatePersistenceAuthority | undefined
   readonly profileId: string | undefined
+  readonly profileSessionOwner: ProfileSessionOwner
   readonly paneShellPath: (defaultShell: string | undefined) => string
   readonly deferredShellHistoryWorktreeIds = new Set<string>()
   automationListProjectionCache: AutomationListProjectionCache | null = null
@@ -141,6 +143,10 @@ export class StoreRuntimeState {
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
     this.profileId = options.profileId
+    this.profileSessionOwner = Object.freeze({
+      profileId: options.profileId,
+      generation: this.workspaceMetadataCursor.epoch
+    })
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
     this.staleProfileStateTempCleanup = this.profileStateAuthority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {

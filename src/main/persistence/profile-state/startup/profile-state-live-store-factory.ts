@@ -33,6 +33,7 @@ export async function createLiveProfileStateStore(
       store: new Store({
         dataFile: options.dataFile,
         profileId: options.profileId,
+        deferProfileBindings: options.deferProfileBindings,
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
         profileStateAuthority: authority,

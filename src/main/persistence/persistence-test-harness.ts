@@ -13,7 +13,7 @@ import type { PersistedState } from '../../shared/orca-profiles/persisted-state-
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import type { SshRemotePtyLease } from '../../shared/remote-runtime/ssh/ssh-types'
 import { hydrateWorktreeMetaAliasProjection } from './loading-store/worktree-metadata/worktree-meta-alias-projection'
-import { Store } from './loading-store/store'
+import { Store, type StoreOptions } from './loading-store/store'
 import { getDataFile, initDataPath } from './loading-store/user-data-path'
 import type { StoreRuntimeOptions } from './loading-store/store-runtime-state'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
@@ -31,12 +31,21 @@ class UnitTestProfileStateAuthority extends ProfileStateSqliteAuthority {
 
 export function createSqliteTestStore(
   StoreConstructor: typeof Store,
-  options: Omit<StoreRuntimeOptions, 'profileStateAuthority'> = {}
+  options: Omit<
+    StoreOptions,
+    | 'profileStateAuthority'
+    | 'serializedState'
+    | 'initialAuthorityState'
+    | 'collectUnboundPaneAlias'
+  > = {}
 ): Store {
   const path = options.dataFile ?? getDataFile()
   const databaseFile = profileStateDatabaseFile(dirname(path))
   mkdirSync(dirname(path), { recursive: true })
-  const authority = new UnitTestProfileStateAuthority(databaseFile, 'persistence-test')
+  const authority = new UnitTestProfileStateAuthority(
+    databaseFile,
+    options.profileId ?? 'persistence-test'
+  )
   try {
     if (!existsSync(databaseFile) && existsSync(path)) {
       authority.writeSerializedState(readFileSync(path))

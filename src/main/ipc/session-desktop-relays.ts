@@ -105,7 +105,8 @@ export function carriedRelayStatus(
  *  Returns the per-call applier the entries patch uses for relay ids that ride with it. */
 export function registerDesktopRelayHandlers(
   store: RelayStore,
-  isFenced: (hostId: string) => boolean
+  isFenced: (hostId: string) => boolean,
+  assertOwner?: (owner: unknown) => void
 ): (hostIds: readonly ExecutionHostId[]) => DesktopRelayHostApply {
   // Main-owned layout never applies the window's relay ids by ownership, so nothing is adopted there.
   const legacyBaseline: LegacyRelayBaseline = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -138,7 +139,8 @@ export function registerDesktopRelayHandlers(
 
   ipcMain.handle(
     'session:apply-desktop-relays',
-    (_event, args: unknown): DesktopRelayWriteResult => {
+    (_event, args: unknown, owner?: unknown): DesktopRelayWriteResult => {
+      assertOwner?.(owner)
       const { hosts } = desktopRelayWriteSchema.parse(args)
       const result: DesktopRelayWriteResult = {
         applied: [],

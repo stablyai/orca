@@ -17,6 +17,8 @@ import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycl
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
 import { applyDesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-ownership'
+import { assertWindowSessionOwner } from '../persistence/profile-session-owner'
+import type { ProfileSessionOwner } from '../../shared/orca-profiles/profile-session-owner'
 
 export type RendererShutdownCapture = {
   sessions: { state: WorkspaceSessionState; hostId?: ExecutionHostId }[]
@@ -25,6 +27,7 @@ export type RendererShutdownCapture = {
   desktopRelays?: DesktopRelayWrite['hosts']
   /** The Orca profile this window believed was active when it captured this snapshot. */
   activeOrcaProfileId?: string
+  profileOwner?: ProfileSessionOwner
 }
 
 /** Each partition to stage with the window's relay ids applied by ownership, so both commit together. */
@@ -156,10 +159,13 @@ export function createRendererShutdownCheckpointService(
 ): RendererShutdownCheckpointService {
   return {
     stage(capture) {
-      if (
-        capture.activeOrcaProfileId !== undefined &&
-        capture.activeOrcaProfileId !== store.getProfileId()
-      ) {
+      const activeOwner = store.getProfileSessionOwner()
+      const staleOwner = capture.profileOwner
+        ? capture.profileOwner.profileId !== activeOwner.profileId ||
+          capture.profileOwner.generation !== activeOwner.generation
+        : capture.activeOrcaProfileId !== undefined &&
+          capture.activeOrcaProfileId !== store.getProfileId()
+      if (staleOwner) {
         // A window reloading after a profile switch it did not itself request still fires a real
         // beforeunload; its capture reflects the OUTGOING profile, but the store this service
         // writes through has already swapped to the new one. Staging it would write stale state
@@ -169,6 +175,9 @@ export function createRendererShutdownCheckpointService(
         return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
       }
       try {
+        if (capture.profileOwner) {
+          assertWindowSessionOwner(store, capture.profileOwner)
+        }
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
         const sessions = isWslMoveWindowWriteHeld() ? [] : sessionsWithDesktopRelays(store, capture)
         for (const { state, hostId } of sessions) {

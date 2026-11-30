@@ -74,6 +74,7 @@ export function useAppSessionPersistence(): void {
 
   // Capture renderer-owned state into one synchronous shutdown checkpoint.
   useEffect(() => {
+    const profileOwner = window.api.session.getProfileOwner?.()
     // Quit can trigger synthetic and native beforeunload. Preserve the first capture before PTY exits unmount panes and empty their buffers.
     let stagedRelays: DesktopRelayWrite['hosts'] | undefined
     const shutdownCheckpointPersist = createShutdownCheckpointPersist({
@@ -114,7 +115,8 @@ export function useAppSessionPersistence(): void {
           ...(args.sessions.length > 0 && stagedRelays
             ? { ...args, desktopRelays: stagedRelays }
             : args),
-          activeOrcaProfileId: useAppStore.getState().activeOrcaProfileId ?? undefined
+          activeOrcaProfileId: profileOwner?.profileId,
+          profileOwner
         })
     })
     const shutdownCheckpoint = createShutdownCheckpointGuard(

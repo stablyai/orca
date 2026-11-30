@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type WebContents } from 'electron'
 import type {
   RendererShutdownCapture,
   RendererShutdownCheckpointService,
@@ -9,16 +9,17 @@ export function registerRendererShutdownCheckpointHandler(
   checkpoints: RendererShutdownCheckpointService
 ): void {
   // beforeunload cannot await; sync reply confirms staging while navigation paths separately join durability.
-  let pendingCheckpoint: Promise<ShutdownCheckpointResult> = Promise.resolve({ ok: true })
+  const pendingCheckpoints = new WeakMap<WebContents, Promise<ShutdownCheckpointResult>>()
 
   ipcMain.on('app:stage-before-unload-sync', (event, args: RendererShutdownCapture) => {
     const result = checkpoints.stage(args)
-    pendingCheckpoint = result.durable
+    pendingCheckpoints.set(event.sender, result.durable)
     event.returnValue = result.staged
   })
 
   ipcMain.handle(
     'app:await-before-unload-checkpoint',
-    (): Promise<ShutdownCheckpointResult> => pendingCheckpoint
+    (event): Promise<ShutdownCheckpointResult> =>
+      pendingCheckpoints.get(event.sender) ?? Promise.resolve({ ok: true })
   )
 }

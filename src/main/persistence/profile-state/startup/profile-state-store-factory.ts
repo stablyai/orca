@@ -12,6 +12,7 @@ export type ProfileStateStoreFactoryOptions = {
   profileId: string
   storageAuthority?: AutomationStorageAuthority
   initializeHomeWorkspace?: boolean
+  deferProfileBindings?: boolean
 }
 
 export class ProfileStateStoreFactoryError extends Error {
@@ -39,6 +40,8 @@ export function createProfileStateStore(
       ...prepared,
       store: new Store({
         dataFile: options.dataFile,
+        profileId: options.profileId,
+        deferProfileBindings: options.deferProfileBindings,
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
         profileStateAuthority: initialState.authority,

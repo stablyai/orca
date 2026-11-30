@@ -8,6 +8,7 @@ import {
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { assertWindowSessionOwner } from '../persistence/profile-session-owner'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -71,7 +72,8 @@ export function registerUIHandlers(
     return store.getUI()
   })
 
-  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>, owner?: unknown) => {
+    assertWindowSessionOwner(store, owner)
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       store.updateUI(args)

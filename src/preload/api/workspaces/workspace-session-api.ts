@@ -15,9 +15,11 @@ import type {
   WorkspaceSessionSetResult
 } from '../../../shared/workspace-session/desktop-relay-write'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { ProfileSessionOwner } from '../../../shared/orca-profiles/profile-session-owner'
 
 export type WorkspaceSessionApi = {
   session: {
+    getProfileOwner?: () => ProfileSessionOwner
     // Omitted hostId selects the local persistence partition.
     get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
     /** Read persisted partitions at boot; the host catalog may omit some. */

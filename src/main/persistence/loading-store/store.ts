@@ -1,6 +1,4 @@
 import { dirname } from 'node:path'
-import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
-import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
 import { normalizePersistedPaneIdentityState } from '../restoring-sessions/workspace-pane-normalization'
 import { moveChatReadMarksAtLoad } from '../restoring-sessions/chat-read-mark-move-at-load'
@@ -25,14 +23,11 @@ import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
-import {
-  enqueuePrimaryStateOperation,
-  writeToDiskAsync
-} from './profile-writing/primary-state-writes'
+import { enqueueProfileExport } from './profile-writing/profile-state-export-queue'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
 import { writeVersionedProfileStateExport } from '../profile-state/legacy-json/profile-state-versioned-export'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
-import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
+import { ProfileStoreBindings } from './profile-loading/profile-global-bindings'
 import {
   beginProfileStateMaintenance,
   freezeProfileStateWrites,
@@ -40,7 +35,6 @@ import {
   type ProfileStateMaintenanceOptions
 } from './profile-writing/profile-state-maintenance'
 import type {
-  AsyncProfileStateAuthority,
   ProfileStateAuthorityInitialState,
   ProfileStateStartupPaneAlias,
   ProfileStatePersistenceAuthority,
@@ -49,6 +43,7 @@ import type {
 
 export type StoreOptions = StoreRuntimeOptions & {
   initializeHomeWorkspace?: boolean
+  deferProfileBindings?: boolean
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
   /** Consume the validated startup read without caching a second copy. */
@@ -72,6 +67,7 @@ export class Store {
   private readonly runtime: StoreRuntimeState
   private readonly domains: StoreDomains
   private readonly state: PersistedState
+  private readonly profileBindings: ProfileStoreBindings | undefined
 
   constructor(options: StoreOptions = {}) {
     if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
@@ -121,7 +117,7 @@ export class Store {
     const normalized = normalizePersistedPaneIdentityState(
       nameEmptyPersistedTerminalLayoutRoots(loaded),
       {
-        registerAliases: !imported,
+        registerAliases: !imported && !options.deferProfileBindings,
         collectUnboundPaneAlias: options.collectUnboundPaneAlias
       }
     )
@@ -151,15 +147,15 @@ export class Store {
     if (!imported) {
       // Finish interrupted blob installs; shell history waits for post-attach live-process evidence.
       this.domains.orcadMigrationBlobInstalls.installPendingOrcadMigrationReceivedBlobs()
-      registerLoadedPaneIdentity(normalized, initial?.unboundPaneAliases ?? [])
-      setMigrationUnsupportedPtyPersistenceListener((entries) => {
-        this.state.migrationUnsupportedPtyEntries = entries
-        scheduleSave(this.domains.scheduling, ['migrationUnsupportedPtyEntries'])
-      })
-      agentHookServer.setPaneKeyAliasPersistenceListener((entries) => {
-        this.state.legacyPaneKeyAliasEntries = entries
-        scheduleSave(this.domains.scheduling, ['legacyPaneKeyAliasEntries'])
-      })
+      this.profileBindings = new ProfileStoreBindings(
+        this.runtime,
+        this.domains,
+        normalized,
+        initial?.unboundPaneAliases ?? []
+      )
+      if (!options.deferProfileBindings) {
+        this.restoreProfilePaneIdentity()
+      }
       if (
         normalized.changed ||
         this.runtime.loadNeedsSave ||
@@ -172,13 +168,20 @@ export class Store {
       }
     }
   }
+  activateProfileBindings(): void {
+    this.profileBindings?.install()
+  }
+  restoreProfilePaneIdentity(): void {
+    this.profileBindings?.restorePaneIdentity()
+  }
 
-  /** The profile this store holds; undefined for the legacy single-store path. */
   getProfileId(): string | undefined {
     return this.runtime.profileId
   }
+  getProfileSessionOwner() {
+    return this.runtime.profileSessionOwner
+  }
 
-  /** Retain the legacy settings key until migration to the main-owned store succeeds. */
   async migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): Promise<void> {
     if (await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)) {
       scheduleSave(this.domains.scheduling, ['settings'])
@@ -189,7 +192,6 @@ export class Store {
     return dirname(this.runtime.dataFile)
   }
 
-  /** Accept secret retention only after the export commits, preserving sealed fallback on failed migration. */
   prepareProfileStateExport(): PreparedProfileStateExport {
     const built = this.domains.serialization.buildStateToSave()
     let committed = false
@@ -238,32 +240,9 @@ export class Store {
     if (!this.runtime.profileStateAuthority?.asynchronous) {
       return Promise.resolve(this.writeLatestProfileStateJsonExport())
     }
-    return this.enqueueProfileExport((authority) =>
+    return enqueueProfileExport(this.runtime, this.domains, (authority) =>
       authority.writeLatestJsonExport(this.runtime.dataFile)
     )
-  }
-
-  private enqueueProfileExport(
-    exportState: (authority: AsyncProfileStateAuthority) => Promise<number | undefined>
-  ): Promise<number | undefined> {
-    if (
-      this.runtime.writesFrozen ||
-      this.runtime.quitFlushStarted ||
-      this.runtime.profileMaintenancePending
-    ) {
-      return Promise.reject(new Error('Cannot export finalized profile persistence'))
-    }
-    const authority = this.runtime.profileStateAuthority
-    if (!authority?.asynchronous) {
-      return Promise.resolve(undefined)
-    }
-    return enqueuePrimaryStateOperation(this.domains.writes, async () => {
-      this.runtime.dirtyProfileStateDomains = null
-      if (!(await writeToDiskAsync(this.domains.writes, { wholeSessions: true }))) {
-        throw new Error('Profile state changed while preparing its export')
-      }
-      return exportState(authority)
-    })
   }
 
   quarantineProfileStateDatabase(
