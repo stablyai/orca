@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
@@ -242,7 +243,9 @@ it('keeps the copy already fitted when a sibling read times out', async () => {
     await started.promise
     deadline.abort()
     const prepared = await fitting
-    expect(prepared.blocks[0]).toMatchObject({ path: expect.stringContaining('/copies/fitted-') })
+    expect(prepared.blocks[0]).toMatchObject({
+      path: expect.stringContaining(join('copies', 'fitted-'))
+    })
     expect(prepared.blocks[1]).toBe(body.blocks[1])
     await expect(fitAgentMessageImages(body, { sessionId: 'timeout-chat' })).resolves.toBe(body)
   } finally {
