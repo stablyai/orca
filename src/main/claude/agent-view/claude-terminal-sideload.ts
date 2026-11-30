@@ -51,14 +51,16 @@ export async function prewarmClaudeTerminalSideload(
   }
 ): Promise<void> {
   const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
-  // A setup-gated launcher must not run before its setup succeeds; the per-folder prewarm covers it.
-  if (!root || input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]) {
+  if (!root) {
     return
   }
   const launch = claudeTerminalAccountContext(input)
+  // A setup-gated launcher must not run before its setup succeeds; only a PATH `claude` is probed.
+  const sequenced = Boolean(input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV])
   // A plain shell probes only to learn whether a remembered refusal has lifted.
   if (
     !launch ||
+    (sequenced && /[\\/]/.test(launch.command)) ||
     (!resolveSetupAgentSequenceLaunchCommand(input.env, input.command) &&
       !deps.support.sideloadRefused?.(launch))
   ) {

@@ -52,7 +52,8 @@ export function claudeTerminalAccountContext(
   // The login-shell folder carries startup-file exports; a daemon's diverging value is its own start's.
   if (
     (input.inheritedAccountEnv === undefined ||
-      input.inheritedAccountEnv?.CLAUDE_CONFIG_DIR === process.env.CLAUDE_CONFIG_DIR) &&
+      (input.inheritedAccountEnv !== null &&
+        input.inheritedAccountEnv.CLAUDE_CONFIG_DIR === process.env.CLAUDE_CONFIG_DIR)) &&
     !input.wsl &&
     input.env.ORCA_CLAUDE_CONFIG_DIR &&
     !input.envToDelete?.includes('CLAUDE_CONFIG_DIR')
@@ -152,6 +153,11 @@ export function claudeTerminalAccountContext(
     env.WSLENV?.split(':').some(
       (token) => token.split('/')[0] === 'CLAUDE_CONFIG_DIR' && token.split('/')[1]?.includes('p')
     )
+  const guestConfig = translatesConfig && configured ? toLinuxPath(configured) : configured
+  if (input.wsl && !translatesConfig && guestConfig && !env.CLAUDE_CONFIG_DIR) {
+    // The guest restores only PATH and HOME, so the probe must be told the folder it is keyed by.
+    env.CLAUDE_CONFIG_DIR = guestConfig
+  }
   return {
     command,
     cwd,
@@ -166,7 +172,7 @@ export function claudeTerminalAccountContext(
     ...(input.wsl
       ? {
           hostKey: `wsl:${distro ?? 'default'}`,
-          accountConfigDir: translatesConfig && configured ? toLinuxPath(configured) : configured
+          accountConfigDir: guestConfig
         }
       : {})
   }
