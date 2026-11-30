@@ -1,9 +1,7 @@
 import { withForkMarker, type ForkMarker } from './agent-session-fork-marker'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type {
-  AgentSessionHistoryPage,
-  AgentSessionSubscribeEvent
-} from '../../../../../shared/agent-session/agent-session-wire'
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { boundedFrameItem } from './agent-session-bounded-frame-item'
 import { boundedQueuePublication } from '../subscribers/agent-session-bounded-queue'
@@ -156,9 +154,17 @@ export function markBoundedBatchFits<T extends object>(batch: T): T {
   return batch
 }
 
-/** True when a projected snapshot/reset page still fits the mobile frame content budget. */
-export function fitsBoundedSnapshotPage(page: AgentSessionHistoryPage): boolean {
-  return jsonBytes(page) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES
+/** Reserve for the outer JSON-RPC subscription envelope around a bounded snapshot/reset frame. */
+const BOUNDED_SNAPSHOT_ENVELOPE_RESERVE_BYTES = 16 * 1024
+
+/** True when a projected snapshot/reset frame still fits inside the mobile bridge frame ceiling. */
+export function fitsBoundedSnapshotEvent(
+  event: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>
+): boolean {
+  return (
+    jsonBytes(boundedHistoryFrame(event)) <=
+    MOBILE_BRIDGE_MAX_FRAME_BYTES - BOUNDED_SNAPSHOT_ENVELOPE_RESERVE_BYTES
+  )
 }
 
 /** Send history first, then side lists; reuse empty history batches for the first list. */

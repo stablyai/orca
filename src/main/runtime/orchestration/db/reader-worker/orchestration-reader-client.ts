@@ -12,6 +12,7 @@ import type {
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
+import { readBotItemMailPayloads } from '../messages/bot-item-mail-payload-read'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
@@ -43,7 +44,8 @@ const IN_PLACE: {
 } = {
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
-  workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args)
+  workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
+  botItemMailPayloads: (connection, args) => readBotItemMailPayloads(connection, args.messageIds)
 }
 
 /** The file a connection reads; empty for an in-memory database. */

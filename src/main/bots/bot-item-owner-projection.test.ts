@@ -81,12 +81,20 @@ function makeDeps(options: {
       )
     }
   }
-  const getMessageById = (id: string) => {
-    mailReads++
-    return options.messages?.[id] ?? null
-  }
+  const getMessageById = (id: string) => options.messages?.[id] ?? null
   const dbKey = { getMessageById }
-  const db = { key: dbKey, getMessageById }
+  const db = {
+    key: dbKey,
+    readMessages: async (ids: readonly string[]) => {
+      mailReads += ids.length
+      return Object.fromEntries(
+        ids.flatMap((id) => {
+          const row = options.messages?.[id]
+          return row ? [[id, { from_handle: row.from_handle, payload: row.payload }]] : []
+        })
+      )
+    }
+  }
   const deps: BotItemOwnerProjectionDeps = {
     existingStore: async () => store,
     bots: () => options.bots,
@@ -436,7 +444,16 @@ describe('bot item owner codecs and projections', () => {
         botListReads++
         return [{ id: 'bot-review', name: 'Review Bot' }]
       },
-      getOrchestrationDb: () => ({ key: dbKey, getMessageById })
+      getOrchestrationDb: () => ({
+        key: dbKey,
+        readMessages: async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => {
+              const row = makeMessageRow({ id })
+              return [id, { from_handle: row.from_handle, payload: row.payload }]
+            })
+          )
+      })
     }
 
     const resetEvent: Extract<AgentSessionSubscribeEvent, { type: 'reset' }> = {

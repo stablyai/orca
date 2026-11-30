@@ -3,10 +3,10 @@ import type { Bot } from '../../shared/bot-types'
 import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
 import type { BotItemsRemote } from './bot-items-ops'
 
-const ITEM_OWNER_READ_TIMEOUT_MS = 150
+const ITEM_OWNER_READ_TIMEOUT_MS = 250
 const MAX_LEGACY_ITEM_UIDS = 200
 const MAX_CACHED_ITEM_OWNERS = 20_000
-const MAX_CONCURRENT_OWNER_BATCHES = 4
+const MAX_CONCURRENT_OWNER_BATCHES = 1
 
 type SharedUidLookup = {
   /** `undefined` signals a transient lookup error or cancellation; `null` is confirmed absence. */
@@ -116,7 +116,7 @@ function releaseSharedLookup(state: StoreLookupState, uid: string, entry: Shared
   }
 }
 
-function awaitWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
+export function awaitWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
   if (signal.aborted) {
     return Promise.resolve(null)
   }

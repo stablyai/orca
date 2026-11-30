@@ -8,24 +8,30 @@ import type { AgentSessionQueuedMessage } from '../../shared/agent-session/reque
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
 import { botItemMailPayloadUids, isBotItemMailSource } from '../../shared/bots/bot-item-owner'
-import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
+import type { BotItemMailPayloadRow } from '../runtime/orchestration/db/messages/bot-item-mail-payload-read'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotItemsRemote } from './bot-items-ops'
-import { lruGet, lruSet, singleOwnerBotIdForUids } from './bot-item-owner-store-lookup'
+import {
+  awaitWithAbort,
+  lruGet,
+  lruSet,
+  singleOwnerBotIdForUids
+} from './bot-item-owner-store-lookup'
 
-const MAIL_READ_CHUNK_SIZE = 100
+const MAIL_READ_CHUNK_SIZE = 200
 const MAX_CACHED_MAIL_UIDS = 20_000
 const MAX_CACHED_SESSIONS = 2_000
-const MAIL_READ_TIMEOUT_MS = 150
+const MAIL_READ_TIMEOUT_MS = 250
 
 export type BotItemOwnerMailDbKey = {
-  getMessageById: (id: string) => Pick<MessageRow, 'from_handle' | 'payload'> | null | undefined
+  getMessageById: (id: string) => BotItemMailPayloadRow | null | undefined
 }
 
 export type BotItemOwnerMailReader = {
   /** Stable identity of the backing DB for cache scoping. */
   key: BotItemOwnerMailDbKey
-  getMessageById: (id: string) => Pick<MessageRow, 'from_handle' | 'payload'> | null
+  readMessages: (messageIds: readonly string[]) => Promise<Record<string, BotItemMailPayloadRow>>
 }
 
 export type BotItemOwnerProjectionDeps = {
@@ -35,15 +41,21 @@ export type BotItemOwnerProjectionDeps = {
 }
 
 export function botItemOwnerDepsForRuntime(
-  runtime: Pick<OrcaRuntimeService, 'botItems' | 'bots' | 'getOrchestrationDb'>
+  runtime: Pick<OrcaRuntimeService, 'botItems' | 'bots' | 'getExistingOrchestrationDb'>
 ): BotItemOwnerProjectionDeps {
   return {
     existingStore: () => runtime.botItems.existingStore(),
     bots: () => runtime.bots.list(),
     getOrchestrationDb: () => {
       try {
-        const db = runtime.getOrchestrationDb()
-        return db ? { key: db, getMessageById: (id) => db.getMessageById(id) ?? null } : null
+        const db = runtime.getExistingOrchestrationDb()
+        return db
+          ? {
+              key: db,
+              readMessages: (messageIds) =>
+                orchestrationReader().read(db, 'botItemMailPayloads', { messageIds })
+            }
+          : null
       } catch {
         return null
       }
@@ -156,7 +168,7 @@ export function legacyQueuedMailIds(from: AgentMessageSource | undefined): strin
   return ids.length > 0 && ids.every((id) => id.startsWith(BOT_ITEM_MAIL_ID_PREFIX)) ? ids : null
 }
 
-/** Reads uncached legacy mail IDs in 100-row chunks, yielding between chunks and honoring abort. */
+/** Reads uncached legacy mail IDs off main in batched chunks, honoring abort and timeout. */
 export async function resolveMailUidsChunked(
   db: BotItemOwnerMailReader | null,
   mailIds: readonly string[],
@@ -167,37 +179,51 @@ export async function resolveMailUidsChunked(
     return result
   }
   const cache = mailUidsCacheFor(db.key)
-  const deadline = Date.now() + MAIL_READ_TIMEOUT_MS
-  let chunkReads = 0
+  const uncached: string[] = []
+  const seen = new Set<string>()
   for (const id of mailIds) {
-    if (signal?.aborted || Date.now() >= deadline) {
-      break
-    }
-    if (result.has(id)) {
+    if (seen.has(id)) {
       continue
     }
+    seen.add(id)
     const cached = lruGet(cache, id)
     if (cached !== undefined) {
       result.set(id, cached)
-      continue
+    } else {
+      uncached.push(id)
     }
-    if (chunkReads >= MAIL_READ_CHUNK_SIZE) {
-      chunkReads = 0
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      if (signal?.aborted || Date.now() >= deadline) {
+  }
+  if (uncached.length === 0) {
+    return result
+  }
+  const localAbort = new AbortController()
+  const onCallerAbort = () => localAbort.abort()
+  signal?.addEventListener('abort', onCallerAbort, { once: true })
+  const timer = setTimeout(() => localAbort.abort(), MAIL_READ_TIMEOUT_MS)
+  try {
+    for (
+      let offset = 0;
+      offset < uncached.length && !localAbort.signal.aborted;
+      offset += MAIL_READ_CHUNK_SIZE
+    ) {
+      const chunk = uncached.slice(offset, offset + MAIL_READ_CHUNK_SIZE)
+      const rows = await awaitWithAbort(db.readMessages(chunk), localAbort.signal)
+      if (!rows || localAbort.signal.aborted) {
         break
       }
+      for (const id of chunk) {
+        const row = rows[id]
+        const uids =
+          row && row.from_handle === BOT_ITEM_MAIL_SENDER ? botItemMailPayloadUids(row.payload) : []
+        lruSet(cache, id, uids, MAX_CACHED_MAIL_UIDS)
+        result.set(id, uids)
+      }
     }
-    chunkReads++
-    try {
-      const row = db.getMessageById(id)
-      const uids =
-        row && row.from_handle === BOT_ITEM_MAIL_SENDER ? botItemMailPayloadUids(row.payload) : []
-      lruSet(cache, id, uids, MAX_CACHED_MAIL_UIDS)
-      result.set(id, uids)
-    } catch {
-      // Transient read error: omit from cache so a later read can retry.
-    }
+  } catch {
+    // Transient read error: omit uncached entries so a later read can retry.
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onCallerAbort)
   }
   return result
 }

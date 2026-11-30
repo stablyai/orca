@@ -12,34 +12,48 @@ import { readHostBots, subscribeToBots } from './bot-catalog'
 const hostBotNamesByList = new WeakMap<readonly Bot[], Map<string, string>>()
 
 type WatchedBotEntry = {
-  hostId: ExecutionHostId
-  botId: string
   lastName: string | undefined
   listeners: Set<() => void>
 }
 
-const watchedBots = new Map<string, WatchedBotEntry>()
+type WatchedHostEntry = {
+  lastList: readonly Bot[] | undefined
+  bots: Map<string, WatchedBotEntry>
+}
+
+const watchedHosts = new Map<ExecutionHostId, WatchedHostEntry>()
 let unsubscribeCatalog: (() => void) | null = null
 
-function hostBotName(hostId: ExecutionHostId, botId: string): string | undefined {
-  const list = readHostBots(hostId)
+function botNamesForList(list: readonly Bot[]): Map<string, string> {
   let index = hostBotNamesByList.get(list)
   if (!index) {
     index = new Map(list.map((entry) => [entry.id, entry.name]))
     hostBotNamesByList.set(list, index)
   }
-  return index.get(botId)
+  return index
+}
+
+function hostBotName(hostId: ExecutionHostId, botId: string): string | undefined {
+  return botNamesForList(readHostBots(hostId)).get(botId)
 }
 
 function handleBotCatalogChange(): void {
-  for (const entry of watchedBots.values()) {
-    const nextName = hostBotName(entry.hostId, entry.botId)
-    if (nextName === entry.lastName) {
+  for (const [hostId, hostEntry] of watchedHosts) {
+    const list = readHostBots(hostId)
+    if (list === hostEntry.lastList) {
       continue
     }
-    entry.lastName = nextName
-    for (const listener of entry.listeners) {
-      listener()
+    hostEntry.lastList = list
+    const names = botNamesForList(list)
+    for (const [botId, botEntry] of hostEntry.bots) {
+      const nextName = names.get(botId)
+      if (nextName === botEntry.lastName) {
+        continue
+      }
+      botEntry.lastName = nextName
+      for (const listener of botEntry.listeners) {
+        listener()
+      }
     }
   }
 }
@@ -49,31 +63,34 @@ function subscribeToHostBotName(
   botId: string,
   listener: () => void
 ): () => void {
-  const key = `${hostId}\0${botId}`
-  let entry = watchedBots.get(key)
-  if (!entry) {
-    entry = {
-      hostId,
-      botId,
-      lastName: hostBotName(hostId, botId),
-      listeners: new Set()
-    }
-    watchedBots.set(key, entry)
+  let hostEntry = watchedHosts.get(hostId)
+  if (!hostEntry) {
+    hostEntry = { lastList: readHostBots(hostId), bots: new Map() }
+    watchedHosts.set(hostId, hostEntry)
   }
-  entry.listeners.add(listener)
+  let botEntry = hostEntry.bots.get(botId)
+  if (!botEntry) {
+    botEntry = { lastName: hostBotName(hostId, botId), listeners: new Set() }
+    hostEntry.bots.set(botId, botEntry)
+  }
+  botEntry.listeners.add(listener)
   if (!unsubscribeCatalog) {
     unsubscribeCatalog = subscribeToBots(handleBotCatalogChange)
   }
   return () => {
-    const current = watchedBots.get(key)
-    if (!current) {
+    const currentHost = watchedHosts.get(hostId)
+    const currentBot = currentHost?.bots.get(botId)
+    if (!currentHost || !currentBot) {
       return
     }
-    current.listeners.delete(listener)
-    if (current.listeners.size === 0) {
-      watchedBots.delete(key)
+    currentBot.listeners.delete(listener)
+    if (currentBot.listeners.size === 0) {
+      currentHost.bots.delete(botId)
     }
-    if (watchedBots.size === 0 && unsubscribeCatalog) {
+    if (currentHost.bots.size === 0) {
+      watchedHosts.delete(hostId)
+    }
+    if (watchedHosts.size === 0 && unsubscribeCatalog) {
       unsubscribeCatalog()
       unsubscribeCatalog = null
     }
