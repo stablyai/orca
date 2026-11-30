@@ -5,6 +5,8 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 import { parseAppSshPtyId, toAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { normalizeManualRepoOrder } from '../../../shared/repository/manual-repo-order'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { migrateProjectGroupingOverridesSshTargetId } from '../../../shared/project/grouping/project-grouping-settings'
 
 /** Re-adoption must migrate every persisted id carrier together or reconnect/reattach resurrects dead target ids (STA-1468). Non-session carriers mutate in place and report changes for save scheduling. */
 
@@ -186,4 +188,22 @@ export function migrateUiHostScopeSshTargetId(
     changed = true
   }
   return changed
+}
+
+/** Grouping overrides are keyed by execution surface, so a rotated target must carry them over. */
+export function migrateProjectGroupingOverrideSshTargetId(
+  settings: Pick<GlobalSettings, 'projectGroupingOverrides'>,
+  oldTargetId: string,
+  newTargetId: string
+): boolean {
+  const next = migrateProjectGroupingOverridesSshTargetId(
+    settings.projectGroupingOverrides,
+    oldTargetId,
+    newTargetId
+  )
+  if (!next) {
+    return false
+  }
+  settings.projectGroupingOverrides = next
+  return true
 }

@@ -4,6 +4,7 @@ import { toSshExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   migrateFolderWorkspaceHostSshTargetId,
+  migrateProjectGroupingOverrideSshTargetId,
   migrateUiHostScopeSshTargetId,
   migrateWorkspaceSessionSshTargetId
 } from '../../ssh/targets/ssh-target-id-migration'
@@ -119,6 +120,11 @@ export function reassignSshTargetId(
     carrierChanged = true
   }
   if (migrateUiHostScopeSshTargetId(operations.state.ui, oldTargetId, newTargetId)) {
+    carrierChanged = true
+  }
+  if (
+    migrateProjectGroupingOverrideSshTargetId(operations.state.settings, oldTargetId, newTargetId)
+  ) {
     carrierChanged = true
   }
   if (migrateRetirementNamespaces(operations.state, oldTargetId, newTargetId)) {

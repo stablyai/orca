@@ -3,6 +3,7 @@ import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-u
 import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
+  migrateProjectGroupingOverrideSshTargetId,
   migrateUiHostScopeSshTargetId,
   migrateWorkspaceSessionSshTargetId
 } from './ssh-target-id-migration'
@@ -98,5 +99,22 @@ describe('migrateUiHostScopeSshTargetId', () => {
       { hostId: `ssh:${NEW_ID}`, repoId: 'remote-repo' },
       { hostId: 'local', repoId: 'local-repo' }
     ])
+  })
+})
+
+describe('migrateProjectGroupingOverrideSshTargetId', () => {
+  it('re-keys overrides from the old target to the new one', () => {
+    const settings = {
+      projectGroupingOverrides: {
+        [`ssh:${OLD_ID}\0/home/me/orca`]: 'separate' as const,
+        'local\0/Users/me/orca': 'repository' as const
+      }
+    }
+
+    expect(migrateProjectGroupingOverrideSshTargetId(settings, OLD_ID, NEW_ID)).toBe(true)
+    expect(settings.projectGroupingOverrides).toEqual({
+      [`ssh:${NEW_ID}\0/home/me/orca`]: 'separate',
+      'local\0/Users/me/orca': 'repository'
+    })
   })
 })

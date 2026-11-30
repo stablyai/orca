@@ -287,7 +287,9 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     if (groupBy !== 'repo' || projectGroups.length === 0) {
       appendOrderedGroups(
         sectionContext,
-        groupBy === 'repo' ? withRepoSectionDisplayLabels(orderedGroups) : orderedGroups
+        groupBy === 'repo'
+          ? withRepoSectionDisplayLabels(orderedGroups, hostLabelById)
+          : orderedGroups
       )
       return groupBy === 'repo' ? result : withImportedLines(result)
     }
