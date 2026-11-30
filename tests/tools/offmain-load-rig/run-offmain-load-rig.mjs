@@ -94,7 +94,9 @@ async function ensureSeed(args, pidLog) {
   await buildSyntheticFleetSeed({
     seedDir,
     workDir: path.join(args.workRoot, 'seed-work', args.profile),
-    corpusDir: path.join(os.homedir(), '.cache', 'orca-fleet-gate', 'corpus'),
+    corpusDir:
+      process.env.ORCA_OFFMAIN_RIG_CORPUS ??
+      path.join(os.homedir(), '.cache', 'orca-fleet-gate', 'corpus'),
     builtBy: sha,
     shape: PROFILES[args.profile],
     launch: async (userDataDir) => {
