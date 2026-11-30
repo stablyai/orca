@@ -30,7 +30,7 @@ export {
 } from './bot-group-record-schema'
 
 /** One native operation a post started; the bot's name, avatar and agent as they were then. */
-const BotGroupTurnSchema = lazyZodSchema(() =>
+export const BotGroupTurnSchema = lazyZodSchema(() =>
   z.object({
     operationId: z.string(),
     botId: z.string(),

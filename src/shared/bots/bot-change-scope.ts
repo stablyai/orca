@@ -53,6 +53,9 @@ export type BotChangeScope = {
   /** `groupIds` as a peer's notice carried it, unread: only an open room reads it (botGroupRoomConcerned),
    *  so a reader that wants no room never walks the list. */
   receivedGroupIds?: readonly unknown[]
+  groupPosts?: Readonly<Record<string, readonly string[]>>
+  scopedRoomPosts?: true
+  roomPostsOnly?: true
 }
 
 /** The notice of these changed items, by bot; null for none. */
@@ -74,6 +77,7 @@ export function botItemsChangeScope(
 export type BotChangeInterest = {
   botId?: string
   kinds: readonly BotChangeKind[]
+  roomPosts?: true
 }
 
 /** A bot's work: its chats tree and Activity. */
@@ -95,6 +99,9 @@ export const BOT_VIEW_KINDS: readonly BotChangeKind[] = [...BOT_WORK_KINDS, 'set
 export function botChangeConcerns(scope: BotChangeScope | undefined, interest: BotChangeInterest) {
   if (!scope) {
     return true
+  }
+  if (scope.roomPostsOnly && !interest.roomPosts) {
+    return false
   }
   const known = new Set<string>(BOT_CHANGE_KINDS)
   const kinds =
@@ -149,6 +156,9 @@ export type PendingBotChanges = {
   itemUids: Map<string, Set<string> | null>
   /** The rooms a `groups` change named; null once one named none (every room), absent before any. */
   groupIds?: Set<string> | null
+  groupPosts?: Map<string, Set<string>>
+  roomPostsOnly?: boolean
+  scopedRoomPosts?: boolean
 }
 
 export function pendingBotChanges(): PendingBotChanges {
@@ -169,6 +179,25 @@ export function addBotChange(pending: PendingBotChanges, scope: BotChangeScope):
       pending.groupIds ??= new Set()
       scope.groupIds.forEach((id) => pending.groupIds?.add(id))
     }
+    if (scope.groupPosts) {
+      pending.groupPosts ??= new Map()
+      for (const [groupId, postIds] of Object.entries(scope.groupPosts)) {
+        const posts = pending.groupPosts.get(groupId) ?? new Set<string>()
+        postIds.forEach((id) => posts.add(id))
+        pending.groupPosts.set(groupId, posts)
+      }
+    }
+    pending.roomPostsOnly =
+      pending.roomPostsOnly === undefined
+        ? scope.roomPostsOnly === true
+        : pending.roomPostsOnly && scope.roomPostsOnly === true
+    pending.scopedRoomPosts =
+      pending.scopedRoomPosts === undefined
+        ? scope.scopedRoomPosts === true
+        : pending.scopedRoomPosts && scope.scopedRoomPosts === true
+  }
+  if (kinds.some((kind) => kind !== 'groups')) {
+    pending.roomPostsOnly = false
   }
   for (const kind of kinds) {
     const bots = pending.kinds.get(kind)
@@ -207,6 +236,9 @@ export function botChangeNotice(pending: PendingBotChanges): BotChangeScope {
     return botIds ? { botIds } : {}
   }
   const groupIds = pending.kinds.has('groups') && pending.groupIds ? [...pending.groupIds] : null
+  const groupPosts =
+    pending.groupPosts &&
+    Object.fromEntries([...pending.groupPosts].map(([id, posts]) => [id, [...posts]]))
   const kinds = entries.map(([kind]) => kind).filter((kind) => kind !== ANY_KIND)
   const scoped = entries.flatMap(([kind, bots]) =>
     kind !== ANY_KIND && bots ? [[kind, [...bots]] as const] : []
@@ -225,7 +257,10 @@ export function botChangeNotice(pending: PendingBotChanges): BotChangeScope {
     ...(sameBots || scoped.length === 0 ? {} : { kindBots: Object.fromEntries(scoped) }),
     ...(named.length > 0 ? { itemUids: Object.fromEntries(named) } : {}),
     ...(pending.kinds.has('workers') ? { namesItems: true as const } : {}),
-    ...(groupIds ? { groupIds } : {})
+    ...(groupIds ? { groupIds } : {}),
+    ...(groupPosts ? { groupPosts } : {}),
+    ...(pending.scopedRoomPosts ? { scopedRoomPosts: true as const } : {}),
+    ...(pending.roomPostsOnly ? { roomPostsOnly: true as const } : {})
   }
 }
 
@@ -247,6 +282,17 @@ export function botGroupRoomConcerned(scope: BotChangeScope | undefined, groupId
   return rooms && rooms.size > 0 ? rooms.has(groupId) : true
 }
 
+/** The changed room posts for one open transcript; an unscoped notice also refreshes its page. */
+export function botGroupChangedPosts(
+  scope: BotChangeScope | undefined,
+  groupId: string
+): { ids: string[]; recover: boolean } {
+  return {
+    ids: [...(scope?.groupPosts?.[groupId] ?? [])],
+    recover: scope?.scopedRoomPosts !== true
+  }
+}
+
 // Each notice's rooms as a set, built once however many open rooms ask.
 const roomSets = new WeakMap<readonly unknown[], ReadonlySet<string>>()
 
@@ -259,103 +305,4 @@ function namedRooms(groupIds: readonly unknown[]): ReadonlySet<string> {
   return rooms
 }
 
-/** The scope a runtime event carries, read loosely (a peer of another version may send anything). */
-export function readBotChangeScope(event: unknown): BotChangeScope | undefined {
-  if (!event || typeof event !== 'object') {
-    return undefined
-  }
-  const botIds =
-    'botIds' in event && Array.isArray(event.botIds)
-      ? event.botIds.filter((id): id is string => typeof id === 'string')
-      : undefined
-  const kinds =
-    'kinds' in event && Array.isArray(event.kinds)
-      ? event.kinds.filter((kind): kind is BotChangeKind => typeof kind === 'string')
-      : undefined
-  const kindBots = 'kindBots' in event ? readStringLists(event.kindBots) : undefined
-  const needsYou = 'needsYou' in event ? readBotNeedsYouCounts(event.needsYou) : undefined
-  // Kept as sent: only an open room walks it, once per notice.
-  // A notice read once already (the preload's, a paired host's) carries it as `receivedGroupIds`.
-  const receivedGroupIds: readonly unknown[] | undefined =
-    'groupIds' in event && Array.isArray(event.groupIds)
-      ? event.groupIds
-      : 'receivedGroupIds' in event && Array.isArray(event.receivedGroupIds)
-        ? event.receivedGroupIds
-        : undefined
-  return botIds || kinds
-    ? {
-        ...(botIds ? { botIds } : {}),
-        ...(kinds ? { kinds } : {}),
-        ...(kindBots ? { kindBots } : {}),
-        ...(needsYou ? { needsYou } : {}),
-        ...(receivedGroupIds ? { receivedGroupIds } : {})
-      }
-    : undefined
-}
-
-/** `readBotChangeScope` with the items it names (`itemUids`, `namesItems`), for Items lists that read
- *  just those; kept apart so readers that don't stay as small as they were. */
-export function readBotChangeScopeWithItems(event: unknown): BotChangeScope | undefined {
-  const scope = readBotChangeScope(event)
-  if (!scope || !event || typeof event !== 'object') {
-    return scope
-  }
-  const itemUids = 'itemUids' in event ? readStringLists(event.itemUids) : undefined
-  return {
-    ...scope,
-    ...(itemUids ? { itemUids } : {}),
-    ...('namesItems' in event && event.namesItems === true ? { namesItems: true as const } : {})
-  }
-}
-
-/** A record of string lists (`kindBots`, `itemUids`), read loosely. */
-function readStringLists(value: unknown): Record<string, string[]> | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const out: Record<string, string[]> = {}
-  for (const [kind, bots] of Object.entries(value)) {
-    if (Array.isArray(bots)) {
-      out[kind] = bots.filter((id): id is string => typeof id === 'string')
-    }
-  }
-  return out
-}
-
-function readBotNeedsYouCounts(value: unknown): BotNeedsYouCounts | undefined {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('at' in value) ||
-    typeof value.at !== 'number' ||
-    !('counts' in value) ||
-    !value.counts ||
-    typeof value.counts !== 'object'
-  ) {
-    return undefined
-  }
-  const counts = readNumbers(value.counts) ?? {}
-  const staleInMs =
-    'staleInMs' in value && typeof value.staleInMs === 'number' ? value.staleInMs : undefined
-  const othersLast = 'othersLast' in value ? readNumbers(value.othersLast) : undefined
-  return {
-    counts,
-    at: value.at,
-    ...(staleInMs !== undefined ? { staleInMs } : {}),
-    ...(othersLast ? { othersLast } : {})
-  }
-}
-
-/** A record of numbers (each bot's), read loosely; undefined for anything but an object. */
-export function readNumbers(value: unknown): Record<string, number> | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const out: Record<string, number> = {}
-  for (const [key, number] of Object.entries(value)) {
-    if (typeof number === 'number') {
-      out[key] = number
-    }
-  }
-  return out
-}
+export { readBotChangeScope, readBotChangeScopeWithItems } from './bot-change-scope-wire'
