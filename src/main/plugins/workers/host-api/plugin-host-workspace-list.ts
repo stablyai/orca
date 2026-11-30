@@ -266,7 +266,8 @@ export async function listPluginProjectGroups(call: PluginRuntimeRpc): Promise<P
         id,
         name: name.slice(0, LABEL_MAX),
         parentGroupId,
-        order: rootProjectOrder ?? tabOrder
+        order: parentGroupId ? tabOrder : (rootProjectOrder ?? null),
+        tabOrder
       }))
       .filter(
         (group) =>

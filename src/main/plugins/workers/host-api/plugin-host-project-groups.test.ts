@@ -13,15 +13,17 @@ describe('listPluginProjectGroups', () => {
       return {
         groups: [
           { id: 'group-a', name: 'A', parentGroupId: null, rootProjectOrder: 2, tabOrder: 10 },
-          { id: 'group-b', name: 'B', parentGroupId: 'group-a', tabOrder: 3 }
+          { id: 'group-b', name: 'B', parentGroupId: 'group-a', tabOrder: 3 },
+          { id: 'group-c', name: 'C', parentGroupId: null, tabOrder: 20 }
         ]
       }
     })
 
     await expect(listPluginProjectGroups(call)).resolves.toEqual({
       groups: [
-        { id: 'group-a', name: 'A', parentGroupId: null, order: 2 },
-        { id: 'group-b', name: 'B', parentGroupId: 'group-a', order: 3 }
+        { id: 'group-a', name: 'A', parentGroupId: null, order: 2, tabOrder: 10 },
+        { id: 'group-b', name: 'B', parentGroupId: 'group-a', order: 3, tabOrder: 3 },
+        { id: 'group-c', name: 'C', parentGroupId: null, order: null, tabOrder: 20 }
       ]
     })
   })
