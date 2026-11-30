@@ -195,7 +195,8 @@ pub enum PendingOutputRecord {
 #[serde(rename_all = "camelCase")]
 pub struct TakePendingOutputResult {
     pub records: Vec<PendingOutputRecord>,
-    pub drained_records: Vec<PendingOutputRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drained_records: Option<Vec<PendingOutputRecord>>,
     pub seq: u64,
     pub overflowed: bool,
     pub snapshot: Option<TerminalSnapshot>,

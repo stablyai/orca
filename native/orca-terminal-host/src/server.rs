@@ -1,4 +1,4 @@
-use crate::endpoint::{DaemonListener, DaemonStream};
+use crate::endpoint::{DaemonListener, DaemonStream, DaemonWriteHalf};
 use crate::framing::{encode_stream_data, encode_stream_event, write_ndjson_line, StreamFraming};
 use crate::protocol::{
     CreateOrAttachPayload, DaemonEndpointIdentity, HelloMessage, HelloResponse, RpcEnvelope,
@@ -6,7 +6,7 @@ use crate::protocol::{
 };
 use crate::session::{PtySession, StreamEvent, StreamSink};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -15,13 +15,14 @@ use std::time::Duration;
 
 struct StreamClient {
     framing: StreamFraming,
-    writer: Mutex<DaemonStream>,
+    writer: Mutex<DaemonWriteHalf>,
 }
 
 struct DaemonState {
     token: String,
     identity: DaemonEndpointIdentity,
     sessions: Mutex<HashMap<String, Arc<PtySession>>>,
+    control_clients: Mutex<HashSet<String>>,
     stream_clients: Mutex<HashMap<String, Arc<StreamClient>>>,
     shutdown: AtomicBool,
 }
@@ -101,6 +102,7 @@ pub fn run_server(
         token,
         identity,
         sessions: Mutex::new(HashMap::new()),
+        control_clients: Mutex::new(HashSet::new()),
         stream_clients: Mutex::new(HashMap::new()),
         shutdown: AtomicBool::new(false),
     });
@@ -126,10 +128,10 @@ pub fn run_server(
 }
 
 fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
-    let Ok(mut writer) = stream.try_clone() else {
+    let Ok((read_half, mut writer)) = stream.into_split() else {
         return;
     };
-    let mut reader = BufReader::new(stream);
+    let mut reader = BufReader::new(read_half);
     let mut first_line = String::new();
     if reader.read_line(&mut first_line).is_err() || first_line.trim().is_empty() {
         return;
@@ -189,6 +191,26 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
 
     match hello.role.as_str() {
         "stream" => {
+            let has_control = state
+                .control_clients
+                .lock()
+                .ok()
+                .is_some_and(|set| set.contains(&hello.client_id));
+            if !has_control {
+                let _ = write_ndjson_line(
+                    &mut writer,
+                    &HelloResponse {
+                        msg_type: "hello",
+                        ok: false,
+                        error: Some("Stream connection requires an authenticated control client".into()),
+                        retryable: Some(true),
+                        daemon_identity: None,
+                        stream_framing: None,
+                        visible_projection_snapshots: None,
+                    },
+                );
+                return;
+            }
             let use_binary = hello.stream_framing.as_deref() == Some(BINARY_STREAM_FRAMING);
             let framing = if use_binary {
                 StreamFraming::BinaryV1
@@ -216,7 +238,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 writer: Mutex::new(writer),
             });
             if let Ok(mut map) = state.stream_clients.lock() {
-                map.insert(hello.client_id.clone(), client);
+                map.insert(hello.client_id.clone(), client.clone());
             }
             // Keep thread parked until peer closes the stream socket.
             let mut sink_buf = String::new();
@@ -224,10 +246,18 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 sink_buf.clear();
             }
             if let Ok(mut map) = state.stream_clients.lock() {
-                map.remove(&hello.client_id);
+                if map
+                    .get(&hello.client_id)
+                    .is_some_and(|cur| Arc::ptr_eq(cur, &client))
+                {
+                    map.remove(&hello.client_id);
+                }
             }
         }
         "control" => {
+            if let Ok(mut set) = state.control_clients.lock() {
+                set.insert(hello.client_id.clone());
+            }
             let resp = HelloResponse {
                 msg_type: "hello",
                 ok: true,
@@ -238,6 +268,9 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 visible_projection_snapshots: None,
             };
             if write_ndjson_line(&mut writer, &resp).is_err() {
+                if let Ok(mut set) = state.control_clients.lock() {
+                    set.remove(&hello.client_id);
+                }
                 return;
             }
             let mut line = String::new();
@@ -276,6 +309,9 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 if state.shutdown.load(Ordering::Acquire) {
                     break;
                 }
+            }
+            if let Ok(mut set) = state.control_clients.lock() {
+                set.remove(&hello.client_id);
             }
         }
         _ => {

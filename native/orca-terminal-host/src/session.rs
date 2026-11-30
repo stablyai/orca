@@ -150,6 +150,7 @@ impl PtySession {
             .name(format!("orca-pty-{session_id}"))
             .spawn(move || {
                 let mut buf = [0u8; 16 * 1024];
+                let mut utf8_carry: Vec<u8> = Vec::new();
                 loop {
                     match reader.read(&mut buf) {
                         Ok(0) | Err(_) => break,
@@ -163,11 +164,15 @@ impl PtySession {
                             for reply in replies {
                                 let _ = session_ref.write_raw(reply.as_bytes());
                             }
-                            let text = String::from_utf8_lossy(chunk).into_owned();
+                            let text = decode_utf8_stream(&mut utf8_carry, chunk);
+                            if text.is_empty() {
+                                continue;
+                            }
+                            let utf16_len = text.encode_utf16().count() as u64;
                             let seq = session_ref
                                 .output_seq
-                                .fetch_add(text.encode_utf16().count() as u64, Ordering::AcqRel)
-                                + text.encode_utf16().count() as u64;
+                                .fetch_add(utf16_len, Ordering::AcqRel)
+                                + utf16_len;
                             if let Ok(mut p) = session_ref.pending.lock() {
                                 if p.bytes + text.len() > MAX_PENDING_OUTPUT_BYTES {
                                     p.records.clear();
@@ -179,7 +184,6 @@ impl PtySession {
                                         data: text.clone(),
                                     });
                                 }
-                                p.seq = seq;
                             }
                             sink(StreamEvent::Data {
                                 session_id: session_id.clone(),
@@ -189,6 +193,20 @@ impl PtySession {
                             });
                         }
                     }
+                }
+                if !utf8_carry.is_empty() {
+                    let tail = String::from_utf8_lossy(&utf8_carry).into_owned();
+                    let utf16_len = tail.encode_utf16().count() as u64;
+                    let seq = session_ref
+                        .output_seq
+                        .fetch_add(utf16_len, Ordering::AcqRel)
+                        + utf16_len;
+                    sink(StreamEvent::Data {
+                        session_id: session_id.clone(),
+                        data: tail,
+                        seq,
+                        raw_length: utf8_carry.len(),
+                    });
                 }
                 let exit_code = child
                     .wait()
@@ -348,16 +366,29 @@ impl PtySession {
             p.bytes = 0;
             let ov = p.overflowed;
             p.overflowed = false;
+            if !drained.is_empty() || ov {
+                p.seq = p.seq.saturating_add(1);
+            }
             (drained, p.seq, ov)
         } else {
-            (Vec::new(), self.output_seq.load(Ordering::Acquire), false)
+            (Vec::new(), 0, false)
         };
-        TakePendingOutputResult {
-            drained_records: records.clone(),
-            records: if include_snapshot { Vec::new() } else { records },
-            seq,
-            overflowed,
-            snapshot,
+        if include_snapshot {
+            TakePendingOutputResult {
+                records: Vec::new(),
+                drained_records: Some(records),
+                seq,
+                overflowed,
+                snapshot,
+            }
+        } else {
+            TakePendingOutputResult {
+                records,
+                drained_records: None,
+                seq,
+                overflowed,
+                snapshot: None,
+            }
         }
     }
 
@@ -393,6 +424,48 @@ impl PtySession {
             "cwdReadableByDaemon": true
         })
     }
+}
+
+fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
+    let input: &[u8] = if carry.is_empty() {
+        chunk
+    } else {
+        carry.extend_from_slice(chunk);
+        carry.as_slice()
+    };
+    let mut out = String::with_capacity(input.len());
+    let mut pos = 0usize;
+    let mut remaining_carry: Vec<u8> = Vec::new();
+    while pos < input.len() {
+        match std::str::from_utf8(&input[pos..]) {
+            Ok(valid) => {
+                out.push_str(valid);
+                pos = input.len();
+            }
+            Err(err) => {
+                let valid_len = err.valid_up_to();
+                if valid_len > 0 {
+                    // SAFETY: from_utf8 guarantees input[pos..pos + valid_len] is valid UTF-8.
+                    out.push_str(unsafe {
+                        std::str::from_utf8_unchecked(&input[pos..pos + valid_len])
+                    });
+                    pos += valid_len;
+                }
+                match err.error_len() {
+                    Some(invalid_len) => {
+                        out.push('\u{FFFD}');
+                        pos += invalid_len;
+                    }
+                    None => {
+                        remaining_carry.extend_from_slice(&input[pos..]);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    *carry = remaining_carry;
+    out
 }
 
 fn resolve_shell(req: &CreateOrAttachPayload) -> (String, Vec<String>) {
@@ -440,5 +513,22 @@ fn resolve_shell(req: &CreateOrAttachPayload) -> (String, Vec<String>) {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "cmd.exe".to_string());
         (sh, req.terminal_shell_args.clone().unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_utf8_stream;
+
+    #[test]
+    fn decode_utf8_stream_preserves_multibyte_chars_across_chunks() {
+        let mut carry = Vec::new();
+        let full = "hi 🐳 中文 ok".as_bytes();
+        let mut out = String::new();
+        for chunk in full.chunks(2) {
+            out.push_str(&decode_utf8_stream(&mut carry, chunk));
+        }
+        assert!(carry.is_empty());
+        assert_eq!(out, "hi 🐳 中文 ok");
     }
 }
