@@ -44,13 +44,13 @@ export async function linkWithoutReplacing(from: string, to: string): Promise<bo
 }
 
 /** Puts a held file back at `target`, or beside it as `<target>.orca-kept-<hash>` if replaced. */
-export async function restoreHeldAgentConfigAt(held: string, target: string): Promise<void> {
+export async function restoreHeldAgentConfigAt(held: string, target: string): Promise<boolean> {
   let bytes: Buffer
   try {
     bytes = await readFile(held)
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
-      return
+      return false
     }
     throw error
   }
@@ -62,7 +62,7 @@ export async function restoreHeldAgentConfigAt(held: string, target: string): Pr
       if (dest === kept) {
         console.warn('[agent-config] Kept an earlier version beside', target, kept)
       }
-      return
+      return true
     }
   }
   throw new Error(`Could not put back an earlier version of ${target}`)
@@ -88,12 +88,11 @@ export async function recoverStaleHeldConfigs(
     }
     throw error
   }
-  let recovered = false
+  const stale: string[] = []
   let liveForeignHold = false
   for (const entry of entries) {
     if (entry === legacyName) {
-      await restoreHeldAgentConfigAt(join(dir, entry), target)
-      recovered = true
+      stale.push(join(dir, entry))
       continue
     }
     if (!entry.startsWith(scopedPrefix)) {
@@ -108,8 +107,17 @@ export async function recoverStaleHeldConfigs(
       liveForeignHold = true
       continue
     }
-    await restoreHeldAgentConfigAt(join(dir, entry), target)
-    recovered = true
+    stale.push(join(dir, entry))
   }
-  return { recovered, liveForeignHold }
+  // Never restore a stale hold into a target gap while a live publisher still owns that gap.
+  if (liveForeignHold || stale.length === 0) {
+    return { recovered: false, liveForeignHold }
+  }
+  let recovered = false
+  for (const held of stale) {
+    if (await restoreHeldAgentConfigAt(held, target)) {
+      recovered = true
+    }
+  }
+  return { recovered, liveForeignHold: false }
 }

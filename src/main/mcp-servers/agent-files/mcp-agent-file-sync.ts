@@ -170,7 +170,7 @@ async function syncFileOnce(
     (current === null ||
       (edit.format === 'toml'
         ? !current.includes(edit.markers.startMarker)
-        : !current.includes(deps.userDataPath) ||
+        : !current.includes('ORCA_USER_DATA_PATH') ||
           !hasOwnJsonEntries(edit, current, deps.userDataPath)))
   ) {
     markUnrecordedClean(cleanKey)

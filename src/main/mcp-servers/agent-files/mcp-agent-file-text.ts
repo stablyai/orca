@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import {
   agentMcpConfigEntry,
+  hasOrcaBridgeCommand,
   isOrcaOwnedAgentMcpServer
 } from '../../../shared/mcp/agent-mcp-config-entry'
 import {
@@ -90,7 +91,7 @@ function isUnrecordedOwnJsonEntry(name: string, raw: unknown, userDataPath: stri
   const server = entry?.server
   return Boolean(
     server &&
-    isOrcaOwnedAgentMcpServer(server) &&
+    hasOrcaBridgeCommand(server) &&
     !('url' in server) &&
     mcpHostServerNameOfEntry(name, server.env, userDataPath) !== null
   )

@@ -100,9 +100,9 @@ export class SharedMcpProcess {
         console.warn(`[mcp-servers] ${this.name}'s shared process transport error`, error)
       }
     }
-    this.client.onclose = () => this.stop()
+    this.client.onclose = () => this.stop(false, false)
     this.ready = this.start(prepare)
-    this.ready.catch(() => this.stop())
+    this.ready.catch(() => this.stop(false, false))
   }
 
   /**
@@ -133,10 +133,13 @@ export class SharedMcpProcess {
       try {
         await this.ready
       } catch (error) {
-        if (this.stopped && !this.startFailed) {
+        if (this.stopRequested && !this.startFailure) {
           return false
         }
         throw new SharedMcpStartFailed(error)
+      }
+      if (this.startFailure) {
+        throw new SharedMcpStartFailed(this.startFailure.error)
       }
       if (this.stopped || !this.child) {
         return false
@@ -157,10 +160,12 @@ export class SharedMcpProcess {
     }
   }
 
-  private startFailed = false
+  private startFailure: { error: unknown } | null = null
+  private stopRequested = false
 
   /** Ends every agent's session and the child; `now` kills it at once (Orca is quitting). */
-  stop(now = false): void {
+  stop(now = false, requested = true): void {
+    this.stopRequested ||= requested
     if (this.stopped) {
       if (now && this.process) {
         void signalProcessTree(this.process, 'SIGKILL')
@@ -208,17 +213,21 @@ export class SharedMcpProcess {
       })
       child.once('exit', (code, signal) => {
         if (!this.stopped) {
-          console.warn(`[mcp-servers] ${this.name}'s shared process exited (${signal ?? code})`)
-          this.stop()
+          const reason = `${this.name}'s shared process exited (${signal ?? code})`
+          console.warn(`[mcp-servers] ${reason}`)
+          if (!this.child) {
+            this.startFailure ??= { error: new Error(reason) }
+          }
+          this.stop(false, false)
         }
       })
       const transport = new ChildStdioMcpTransport(child)
       this.child = await initializeChild(this.client, transport, START_TIMEOUT_MS)
     } catch (error) {
-      if (this.stopped) {
+      if (this.stopRequested) {
         return
       }
-      this.startFailed = true
+      this.startFailure = { error }
       throw error
     }
   }

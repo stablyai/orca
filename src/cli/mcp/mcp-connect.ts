@@ -79,8 +79,11 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
   try {
     process.exitCode = await bridgeMcpServer(
       () => {
-        // Reconnects after an Orca restart use a fresh client so the old runtime's restart pin doesn't refuse them.
-        const current = initial || client.isRemote ? client : new RuntimeClient(client.userDataPath)
+        // Reconnects after an Orca restart use a fresh local client so ambient remote selectors don't redirect them.
+        const current =
+          initial || client.isRemote
+            ? client
+            : new RuntimeClient(client.userDataPath, undefined, null, null)
         initial = false
         return readConnection(current, { id, agent, cwd, given })
       },

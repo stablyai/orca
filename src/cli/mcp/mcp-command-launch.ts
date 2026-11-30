@@ -7,6 +7,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import {
   isSpawnableCommand,
+  pathEnvRelativeTo,
   resolveCliCommand,
   withCliRuntimeOnPath
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -121,8 +122,9 @@ export function prepareMcpCommandLaunch(
       env: withCliRuntimeOnPath(program, env, { platform })
     }
   }
+  const rawPath = readEnvValue(env, 'PATH', platform)
   const found = resolveCliCommand(expanded, {
-    pathEnv: readEnvValue(env, 'PATH', platform) ?? null,
+    pathEnv: rawPath !== undefined ? (pathEnvRelativeTo(rawPath, cwd, platform) ?? null) : null,
     platform,
     homePath: homeDir
   })
