@@ -7,11 +7,12 @@ import { useAppStore } from '@/store/index'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { publishBots, readBots } from '@/lib/bot-catalog-snapshot'
-import * as resolveOwnerModule from '@/lib/workspace/ownership/resolve-owner'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { runtimeCompatibilityChecks } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { useTeammateViewMirror } from '@/runtime/teammate-view/teammate-view-mirror'
+import { useWebSessionTabsSync } from '@/runtime/web-session-tabs-sync/use-web-session-tabs-sync'
+import { resetWebSessionTabsSyncTestState } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { useTeammateViewLifetime } from '@/runtime/teammate-view/teammate-view-lifetime'
 import { endTeammateView, viewTeammateWorkspace } from '@/runtime/teammate-view/teammate-view-owner'
 import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import TabBar from '../tab-bar/TabBar'
@@ -22,18 +23,12 @@ import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-me
 import { canCloseChatPane } from '../native-chat/pane/actions/use-structured-chat-pane-actions'
 import BotChatsPanel from './BotChatsPanel'
 import { BotHomeChat } from './BotHomeChat'
-import { BotChatTreeGroup } from './BotChatTreeGroup'
 import { displayedTabOrder, homeBotLookupFor } from './bot-home-tab-order'
 import { openBotSession } from './bot-session-open'
 import { findBotByWorkspace, isBotChatTab } from './bot-workspace'
+import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
-import {
-  newWorkspaceHomeChat,
-  openWorkspaceHomeChat,
-  openWorkspaceHomeChatRow,
-  startWorkspaceAgentSession,
-  TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE
-} from './workspace-agent-target'
+import { openWorkspaceHomeChatRow } from './workspace-agent-target'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
@@ -56,6 +51,7 @@ const FOLDER_ID = 'home-1'
 const HOME = folderWorkspaceKey(FOLDER_ID)
 const AGENT_ID = 'agent-1'
 const MATE_ACCOUNT_ID = 'acct-mate'
+const MATE = { accountId: MATE_ACCOUNT_ID, name: 'Maya' }
 const VIEW = personWorkspaceKey({
   folderWorkspaceId: FOLDER_ID,
   botId: AGENT_ID,
@@ -231,12 +227,18 @@ function seedOwnerHomeInStore(): void {
   })
 }
 
+/** Enters K with the window's real paired tab sync mounted; its list arrives on the view's stream. */
 async function enterTeammateViewWithChats(
   runtimeCall: ReturnType<typeof vi.fn>,
-  envCall?: ReturnType<typeof vi.fn>,
+  envCall: ReturnType<typeof vi.fn> = vi.fn(async (request: { method: string }) =>
+    request.method === 'status.get'
+      ? { ok: true, result: VIEW_ENV_STATUS }
+      : { ok: true, result: {} }
+  ),
   options: { empty?: boolean } = {}
 ): Promise<{ leave: () => void }> {
   let push: ((response: unknown) => void) | null = null
+  resetWebSessionTabsSyncTestState()
   setLocalRuntimeCapabilitiesForTests([SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY])
   vi.stubGlobal('api', {
     ...window.api,
@@ -250,23 +252,31 @@ async function enterTeammateViewWithChats(
     runtime: {
       ...window.api?.runtime,
       call: runtimeCall,
-      subscribe: vi.fn(async (_request: unknown, onResponse: (response: unknown) => void) => {
-        push = onResponse
-        return { unsubscribe: vi.fn() }
-      })
+      subscribe: vi.fn(async () => ({ unsubscribe: vi.fn() }))
     },
-    ...(envCall
-      ? {
-          runtimeEnvironments: {
-            ...window.api?.runtimeEnvironments,
-            call: envCall
+    runtimeEnvironments: {
+      ...window.api?.runtimeEnvironments,
+      call: envCall,
+      getStatus: vi.fn(async () => ({ ok: true, result: VIEW_ENV_STATUS })),
+      subscribe: vi.fn(
+        async (
+          args: { selector: string; method: string },
+          callbacks: { onResponse: (response: unknown) => void }
+        ) => {
+          if (args.selector === VIEW_ENV_ID && args.method === 'session.tabs.subscribe') {
+            push = callbacks.onResponse
           }
+          return { unsubscribe: vi.fn(), sendBinary: vi.fn() }
         }
-      : {})
+      )
+    }
   })
   const agent = makeAgent()
   publishBots([agent])
-  const { unmount } = renderHook(() => useTeammateViewMirror())
+  const { unmount } = renderHook(() => {
+    useWebSessionTabsSync()
+    useTeammateViewLifetime()
+  })
   act(() => viewTeammateWorkspace(agent, MATE_ACCOUNT_ID, 'people-row'))
   await vi.waitFor(() => expect(push).not.toBeNull())
   const snapshotTab = (
@@ -283,10 +293,11 @@ async function enterTeammateViewWithChats(
     isActive,
     ...(isPinned ? { isPinned: true } : {})
   })
+  // As main's view channel sends it: keyed by K, where the teammate's own devices read the Home.
   const snapshot = options.empty
     ? {
         type: 'snapshot',
-        worktree: HOME,
+        worktree: VIEW,
         publicationEpoch: 'renderer:epoch-1',
         snapshotVersion: 1,
         activeGroupId: null,
@@ -296,9 +307,9 @@ async function enterTeammateViewWithChats(
         tabs: []
       }
     : {
-        // Raw frame puts owner's Home and a side chat BEFORE the teammate's Home to prove pinning/order.
+        // The owner's Home and a side chat come BEFORE the teammate's Home, to prove pinning and order.
         type: 'snapshot',
-        worktree: HOME,
+        worktree: VIEW,
         publicationEpoch: 'renderer:epoch-1',
         snapshotVersion: 1,
         activeGroupId: 'g-mate',
@@ -323,27 +334,17 @@ async function enterTeammateViewWithChats(
       }
   act(() => push?.({ ok: true, result: snapshot }))
   expect(useAppStore.getState().activeWorktreeId).toBe(VIEW)
+  if (!options.empty) {
+    await vi.waitFor(() =>
+      expect(useAppStore.getState().unifiedTabsByWorktree[VIEW] ?? []).toHaveLength(3)
+    )
+  }
   return {
     leave: () => {
       act(() => endTeammateView(HOME, 'back'))
       unmount()
     }
   }
-}
-
-function stubViewEnvironmentOwner(): void {
-  const originalResolveOwner = resolveOwnerModule.resolveOwner
-  vi.spyOn(resolveOwnerModule, 'resolveOwner').mockImplementation((state, ref) =>
-    ref.workspaceId === VIEW
-      ? {
-          kind: 'resolved',
-          owner: {
-            endpoint: { kind: 'environment', environmentId: VIEW_ENV_ID },
-            at: 'local'
-          }
-        }
-      : originalResolveOwner(state, ref)
-  )
 }
 
 function requestMethodOf(request: unknown): string {
@@ -394,92 +395,8 @@ describe('workspace-scoped agent resolution', () => {
     }
   })
 
-  it('fails closed without touching owner Home when acting in K before a view environment exists', async () => {
+  it('routes TabBar, search picker, and Chats panel actions in K through the view environment', async () => {
     seedOwnerHomeInStore()
-    const runtimeCall = vi.fn(async (request: { method: string; params?: unknown }) => {
-      if (request.method === 'bots.list') {
-        return { ok: true, result: { bots: [makeAgent()], botsEnabled: true } }
-      }
-      if (request.method === 'bots.groups.list') {
-        return { ok: true, result: { groups: [] } }
-      }
-      return { ok: true, result: { sessionId: 'should-not-run' } }
-    })
-    const { leave } = await enterTeammateViewWithChats(runtimeCall)
-    try {
-      const ownerTabsBefore = structuredClone(useAppStore.getState().unifiedTabsByWorktree[HOME])
-      const ownerGroupsBefore = structuredClone(useAppStore.getState().groupsByWorktree[HOME])
-      const ownerActiveBefore = useAppStore.getState().activeTabIdByWorktree[HOME]
-      const agentInView = findBotByWorkspace(readBots(), VIEW)!
-      expect(agentInView.chatSessionId).toBe(MATE_HOME_SESSION)
-
-      await expect(newWorkspaceHomeChat(agentInView, VIEW)).rejects.toThrow(
-        TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE
-      )
-      await expect(
-        startWorkspaceAgentSession(agentInView, { agent: 'codex' }, VIEW)
-      ).rejects.toThrow(TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE)
-      await expect(openWorkspaceHomeChat(agentInView, VIEW)).rejects.toThrow(
-        TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE
-      )
-      expect(await openWorkspaceHomeChatRow(agentInView, MATE_HOME_SESSION, VIEW)).toBe(false)
-
-      const { result } = renderHook(() => useBotNewChatLaunch(agentInView, VIEW), {
-        wrapper: withProviders
-      })
-      await act(async () => {
-        await result.current.newHomeChat()
-        result.current.startSideChat('codex')
-        await Promise.resolve()
-      })
-
-      const sideRow = makeChatTreeRow({ chatId: MATE_SIDE_SESSION, title: 'Maya side chat' })
-      const mateHomeRow = makeChatTreeRow({
-        chatId: MATE_HOME_SESSION,
-        title: 'Maya Home',
-        origin: 'home'
-      })
-      const panel = render(
-        <TooltipProvider>
-          <BotChatTreeGroup
-            bot={agentInView}
-            workspaceId={VIEW}
-            chat={sideRow}
-            unfolded={false}
-            onFold={() => {}}
-            loadMore={() => {}}
-          />
-          <BotChatTreeGroup
-            bot={agentInView}
-            workspaceId={VIEW}
-            chat={mateHomeRow}
-            unfolded={false}
-            onFold={() => {}}
-            loadMore={() => {}}
-          />
-        </TooltipProvider>
-      )
-      fireEvent.click(panel.getByRole('button', { name: /Maya side chat/i }))
-      fireEvent.click(panel.getByRole('button', { name: /Maya Home/i }))
-      panel.unmount()
-
-      const actionCalls = runtimeCall.mock.calls
-        .map(([request]) => requestMethodOf(request))
-        .filter((method) => method !== 'bots.list')
-      expect(actionCalls).toEqual([])
-      expect(useAppStore.getState().activeWorktreeId).toBe(VIEW)
-      expect(useAppStore.getState().unifiedTabsByWorktree[HOME]).toEqual(ownerTabsBefore)
-      expect(useAppStore.getState().groupsByWorktree[HOME]).toEqual(ownerGroupsBefore)
-      expect(useAppStore.getState().activeTabIdByWorktree[HOME]).toBe(ownerActiveBefore)
-      expect(findBotByWorkspace(readBots(), HOME)?.chatSessionId).toBe(OWNER_HOME_SESSION)
-    } finally {
-      leave()
-    }
-  })
-
-  it('routes TabBar, search picker, and Chats panel actions through the view environment when resolveOwner returns one', async () => {
-    seedOwnerHomeInStore()
-    stubViewEnvironmentOwner()
     const envCalls: { selector: string; method: string; params: unknown }[] = []
     const localCalls: { method: string; params: unknown }[] = []
     const runtimeCall = vi.fn(async (request: { method: string; params?: unknown }) => {
@@ -495,9 +412,18 @@ describe('workspace-scoped agent resolution', () => {
           ok: true,
           result: {
             chats: [
-              makeChatTreeRow({ chatId: MATE_HOME_SESSION, title: 'Maya Home', origin: 'home' }),
+              makeChatTreeRow({
+                chatId: MATE_HOME_SESSION,
+                title: 'Maya Home',
+                origin: 'home',
+                person: MATE
+              }),
               makeChatTreeRow({ chatId: OWNER_HOME_SESSION, title: 'Owner Home', origin: 'home' }),
-              makeChatTreeRow({ chatId: 'mate-unopened-side', title: 'Unopened side chat' })
+              makeChatTreeRow({
+                chatId: 'mate-unopened-side',
+                title: 'Unopened side chat',
+                person: MATE
+              })
             ],
             workspaceChats: {}
           }
@@ -755,9 +681,15 @@ describe('workspace-scoped agent resolution', () => {
           ?.isPinned
       ).not.toBe(true)
 
-      // Tabs stamped with the view environment host still match isBotChatTab in K.
+      // K's chats are the view's, as a teammate's device holds them: reached over the view, never locally.
       const viewHostId = toRuntimeExecutionHostId(VIEW_ENV_ID)
-      expect(isBotChatTab({ ...mateHomeInView, executionHostId: viewHostId })).toBe(true)
+      for (const tab of [ownerHomeInView, mateSideInView, mateHomeInView]) {
+        expect(tab.executionHostId).toBe(viewHostId)
+        expect(structuredAgentSessionTargetForTab(useAppStore.getState(), tab)).toEqual({
+          kind: 'environment',
+          environmentId: VIEW_ENV_ID
+        })
+      }
     } finally {
       leave()
     }
