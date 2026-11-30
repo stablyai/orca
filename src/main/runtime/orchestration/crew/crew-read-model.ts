@@ -281,7 +281,7 @@ export class CrewReadModel {
           this.joinChecked.add(address)
         }
         const deps = this.readDependencies(undefined, true)
-        const identity = deps.openIdentityRead?.() ?? deps
+        const identity = deps.openIdentityRead?.(true) ?? deps
         const selfHandle = parseOrcaSessionAddress(address) ? null : address
         if (crewGraphIdentityMoved(graphIdentity, shown, address, selfHandle, identity)) {
           this.dirty.add('topology')

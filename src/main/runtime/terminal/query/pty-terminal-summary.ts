@@ -46,9 +46,23 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
   }
 
   createTerminalIdentityReadContext(
-    inputs?: TerminalIdentityRawInputs
+    inputs?: TerminalIdentityRawInputs,
+    useIndexedPaneCandidates = false
   ): TerminalIdentityReadContext {
-    return new TerminalIdentityReadContext(this.terminalIdentitySources(), inputs)
+    const candidates = this.terminalIdentity.paneCandidates
+    return new TerminalIdentityReadContext(
+      this.terminalIdentitySources(),
+      inputs,
+      useIndexedPaneCandidates
+        ? {
+            leavesForId: (id) => candidates.leavesForId(id),
+            // Main-owned layouts can resolve panes through persisted bindings absent from the PTY index.
+            ptysForPane: ORCA_LAYOUT_OWNER_IS_MAIN
+              ? undefined
+              : (pane) => candidates.ptysForPane(pane)
+          }
+        : undefined
+    )
   }
 
   protected ptySurfaceTopology(): PtySurfaceTopology {

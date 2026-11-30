@@ -230,6 +230,9 @@ export function closeQuestionsForDispatch(
     }
     if (handBack) {
       addresses.add(`dispatch:${dispatchId}`).add(handBack.mailbox)
+      for (const sender of handBack.senders) {
+        addresses.add(sender)
+      }
     }
     recordMailboxes(addresses)
   }

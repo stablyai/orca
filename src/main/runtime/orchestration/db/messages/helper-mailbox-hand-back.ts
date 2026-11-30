@@ -8,7 +8,7 @@ export type MailHandBack = { mailbox: string; messageIds: string[]; types: strin
 export function handHelperMailToRun(
   db: OrchestrationDb,
   dispatchId: string
-): MailHandBack | undefined {
+): { mailbox: string; senders: string[] } | undefined {
   // Every settlement runs this; fetch only the needed Run id.
   const runId = db.db
     .prepare('SELECT run_id FROM dispatch_contexts WHERE id = ?')
@@ -20,7 +20,7 @@ export function handHelperMailToRun(
   // Mailbox ownership is authoritative; payload and sender fields can be absent.
   const rows = db.db
     .prepare(
-      `SELECT id, type FROM messages
+      `SELECT id, type, from_handle FROM messages
        WHERE run_id = ? AND to_handle = ? AND (
          (read = 0 AND delivery_contract = 'current_delivery'
            AND type IN ('worker_done', 'escalation', 'status'))
@@ -64,7 +64,7 @@ export function handHelperMailToRun(
       }
     })
   }
-  return handBack
+  return { mailbox: handBack.mailbox, senders: rows.map((row) => String(row.from_handle)) }
 }
 
 /** The types of handed-back rows the Run still owes attention to, read after the settlement. */

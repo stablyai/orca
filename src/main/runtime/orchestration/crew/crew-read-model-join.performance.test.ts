@@ -219,12 +219,12 @@ it.each([300, 3_000])(
       return runtime.syncWindowGraph(1, {
         tabs: currentTabs,
         leaves: currentTabs.map(({ tabId, activeLeafId }, index) => ({
-        worktreeId: workspace,
-        tabId,
-        leafId: activeLeafId,
+          worktreeId: workspace,
+          tabId,
+          leafId: activeLeafId,
           ptyId: tabs[index]!.tabId,
-        paneRuntimeId: index + 1
-      }))
+          paneRuntimeId: index + 1
+        }))
       })
     }
     await publish(false)

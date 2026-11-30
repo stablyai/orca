@@ -179,7 +179,10 @@ export type CrewRuntimeReaders = {
     context?: TerminalIdentityReadContext
   ): CrewReadDependencies['statuses']
   createTerminalIdentityRawInputs(): TerminalIdentityRawInputs
-  createTerminalIdentityReadContext(inputs?: TerminalIdentityRawInputs): TerminalIdentityReadContext
+  createTerminalIdentityReadContext(
+    inputs?: TerminalIdentityRawInputs,
+    useIndexedPaneCandidates?: boolean
+  ): TerminalIdentityReadContext
   orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'captureCrewInputs'>
 }
 
@@ -196,13 +199,14 @@ export function readCrewRuntimeInputs(
     previous?.openRuntimeIdentityRead ??
     (() => {
       const raw = runtime.createTerminalIdentityRawInputs()
-      return () => runtime.createTerminalIdentityReadContext(raw)
+      return (useIndexedPaneCandidates?: boolean) =>
+        runtime.createTerminalIdentityReadContext(raw, useIndexedPaneCandidates)
     })()
   let capturedMaxDepth: number | undefined
   let name = deferNames ? undefined : runtime.orchestrationSenderNames.captureCrewInputs()
   const captureName = () => (name ??= runtime.orchestrationSenderNames.captureCrewInputs())
-  const openIdentityRead = () => {
-    const context = openContext()
+  const openIdentityRead = (useIndexedPaneCandidates?: boolean) => {
+    const context = openContext(useIndexedPaneCandidates)
     return {
       callerProjection: (handle: string) =>
         context.captureCallerProjection(handle, () => {

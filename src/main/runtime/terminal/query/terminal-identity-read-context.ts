@@ -27,6 +27,11 @@ type IdentitySources = {
 type OrderedKeys = ReadonlyMap<string, number>
 type IndexedKeys = Map<string, Map<string, number>>
 
+type PaneCandidateLookup = {
+  leavesForId: (id: string) => Iterable<string>
+  ptysForPane?: (pane: string) => Iterable<string>
+}
+
 function add(index: IndexedKeys, key: string, value: string, order: number): void {
   const bucket = index.get(key) ?? new Map()
   bucket.set(value, order)
@@ -173,7 +178,8 @@ export class TerminalIdentityReadContext {
 
   constructor(
     private readonly source: IdentitySources,
-    private readonly inputs = new TerminalIdentityRawInputs(source)
+    private readonly inputs = new TerminalIdentityRawInputs(source),
+    private readonly paneCandidates?: PaneCandidateLookup
   ) {}
 
   get structured(): StructuredWorkerReadContext {
@@ -186,8 +192,10 @@ export class TerminalIdentityReadContext {
   captureProjectionRecords = (read: () => AgentSessionRecordReader | null) =>
     this.inputs.captureProjectionRecords(read)
 
-  leavesForId = (id: string): Iterable<string> => this.inputs.leavesForId(id)
-  ptysForPane = (pane: string): Iterable<string> => this.inputs.ptysForPane(pane)
+  leavesForId = (id: string): Iterable<string> =>
+    this.paneCandidates?.leavesForId(id) ?? this.inputs.leavesForId(id)
+  ptysForPane = (pane: string): Iterable<string> =>
+    this.paneCandidates?.ptysForPane?.(pane) ?? this.inputs.ptysForPane(pane)
   sshAttachmentIds = (handle: string): Iterable<string> => this.inputs.sshAttachmentIds(handle)
   reversePtyIds = (handle: string): readonly string[] =>
     ordered(this.reverseEdits.get(handle) ?? this.inputs.reverseKeys(handle))

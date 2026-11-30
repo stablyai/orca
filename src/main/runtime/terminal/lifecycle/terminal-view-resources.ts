@@ -55,7 +55,8 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   ): string | null
   abstract createTerminalIdentityRawInputs(): TerminalIdentityRawInputs
   abstract createTerminalIdentityReadContext(
-    inputs?: TerminalIdentityRawInputs
+    inputs?: TerminalIdentityRawInputs,
+    useIndexedPaneCandidates?: boolean
   ): TerminalIdentityReadContext
 
   abstract getNestedWorkerMaxDepth(): number
