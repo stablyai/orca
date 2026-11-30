@@ -41,11 +41,8 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
   throw new KeptProviderRelayUnreachableError(chatKey)
 }
 
-/** Before anything starts for a chat whose spawn went unanswered: see `settle`. */
-export async function settleUnansweredSpawn(
-  channel: ProviderRelayChannel | null,
-  chatKey: string
-): Promise<void> {
+/** Before anything starts for a chat whose spawn went unanswered: refused until its window ends. */
+export function settleUnansweredSpawn(chatKey: string): void {
   // Entries are in deadline order, so a launch reclaims only the expired ones at the front.
   const now = Date.now()
   for (const [chat, until] of unresolved) {
@@ -54,8 +51,9 @@ export async function settleUnansweredSpawn(
     }
     unresolved.delete(chat)
   }
+  // Refused without asking the daemon again: the loss already asked once, and its window decides.
   if (unresolved.has(chatKey)) {
-    await settle(channel, chatKey)
+    throw new KeptProviderRelayUnreachableError(chatKey)
   }
 }
 
