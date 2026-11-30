@@ -1,7 +1,7 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ArrowUpRight, Bot, ListTodo } from 'lucide-react-native'
+import { ArrowUpRight, Bot, ListTodo, SquareTerminal } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   botItemMailOwner,
@@ -18,6 +18,7 @@ import {
   agentMessageCanCopy,
   agentMessageSenderCanOpen,
   agentMessageHeadingNamesRecipient,
+  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
@@ -189,7 +190,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
         isItemMail ? (
           <ListTodo size={14} color={colors.textMuted} strokeWidth={2} />
         ) : (
-          <SenderMark agentType={view.agentType} />
+          <SenderMark agentType={view.agentType} sender={sender} />
         )
       }
       // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
@@ -371,15 +372,19 @@ function OpenSender({
   )
 }
 
-/** The sender's own agent mark. */
+/** The sender's own agent mark; a script that named itself gets a command mark. */
 function SenderMark({
-  agentType
+  agentType,
+  sender
 }: {
   agentType: ReturnType<typeof useMobileAgentMessageView>['agentType']
+  sender: Sender | undefined
 }) {
   const colors = useMobileColors()
   return agentType ? (
     <MobileAgentIcon agentId={agentType} size={14} />
+  ) : agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal size={14} color={colors.textMuted} strokeWidth={2} />
   ) : (
     <Bot size={14} color={colors.textMuted} strokeWidth={2} />
   )

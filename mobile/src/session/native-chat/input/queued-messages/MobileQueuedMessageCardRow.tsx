@@ -1,7 +1,14 @@
 import type { ReactNode } from 'react'
 import { useSyncExternalStore } from 'react'
 import { Text, View, type LayoutRectangle } from 'react-native'
-import { AlertCircle, Bot, Image as ImageIcon, MoreHorizontal, Send } from 'lucide-react-native'
+import {
+  AlertCircle,
+  Bot,
+  Image as ImageIcon,
+  MoreHorizontal,
+  Send,
+  SquareTerminal
+} from 'lucide-react-native'
 import { queuedMessageCardSteers } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -17,7 +24,10 @@ import {
   QUEUE_SEND_HIT_SLOP,
   queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
-import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import {
+  agentMessagePrimarySender,
+  agentMessageSenderIsSelfNamed
+} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileAgentMessageView } from '../../transcript/agent-messages/mobile-agent-message-context'
@@ -223,9 +233,12 @@ function QueuedMessageCardContents({
 /** The sender's agent mark, as the transcript draws it, before the name. */
 function QueuedSenderMark({ from }: { from: AgentMessageSource }): React.JSX.Element {
   const colors = useMobileColors()
-  const { agentType } = useMobileAgentMessageView(agentMessagePrimarySender(from))
+  const sender = agentMessagePrimarySender(from)
+  const { agentType } = useMobileAgentMessageView(sender)
   return agentType ? (
     <MobileAgentIcon agentId={agentType} size={12} />
+  ) : agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal size={12} color={colors.textMuted} strokeWidth={2} />
   ) : (
     <Bot size={12} color={colors.textMuted} strokeWidth={2} />
   )

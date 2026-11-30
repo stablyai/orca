@@ -8,7 +8,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
-  agentMessageSavedName
+  agentMessageShownName
 } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import {
   botItemMailOwner,
@@ -121,6 +121,6 @@ function heldRowLabel(
   }
   const heading = agentMessageHeading(from, message)
   const name =
-    agentMessageSavedName(agentMessagePrimarySender(from)) ?? agentMessageRowFallback(heading, t)
+    agentMessageShownName(agentMessagePrimarySender(from)) ?? agentMessageRowFallback(heading, t)
   return `${agentMessageRowLead(heading, t)} ${name}, ${notSent}`
 }
