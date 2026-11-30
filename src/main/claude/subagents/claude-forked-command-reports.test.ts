@@ -2,7 +2,15 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalRenderItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { readTestJournalItems } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { createTrackedJournalOpener } from '../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
+import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { openStopJournal } from '../../native-chat/agent-session-journal/journal-stop-writer.test-fixture'
 import { encodeClaudeProjectPath } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
@@ -345,5 +353,140 @@ describe('a forked command followed through its own transcript', () => {
       { turnScope: { kind: 'thread' } }
     )
     expect(journal.items()).toEqual([])
+  })
+
+  describe('behind a writer that holds its admitted writes', () => {
+    const journals = createTrackedJournalOpener()
+    afterEach(() => journals.closeAll())
+
+    // The real sink queue over a real journal whose writer holds every write until released.
+    async function heldWriter() {
+      const store = await journals.open({
+        identity: {
+          sessionId: 'chat-1',
+          workspaceId: 'workspace-1',
+          hostId: 'local',
+          agent: 'claude',
+          providerHandle: claudeProviderHandle(SESSION, null)
+        },
+        stateDirectory: join(root, 'state'),
+        now: () => 1_700_000_000
+      })
+      let release = () => {}
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const append = store.appendSteps.bind(store)
+      Object.assign(store, {
+        appendSteps: async (...args: Parameters<typeof append>) => {
+          await held
+          return append(...args)
+        }
+      })
+      const deferred = createDeferredStructuredAgentSessionEventSink({
+        ...testEventSinkLogging('chat-1'),
+        watermarks: { pauseQueuedOperations: 6, lowQueuedOperations: 2 },
+        readingControl: { pauseReading: () => {}, resumeReading: () => {} }
+      })
+      deferred.bind({ journal: store, fence: 1, publish: () => {} })
+      const room = deferred.sink.optionalRoom!
+      let waiting = 0
+      // Frames are delivered as soon as handled; only the queue and its writer are under test.
+      const sink = {
+        ...deferred.sink,
+        onJournalBound: undefined,
+        optionalRoom: (bytes: number, operations: number) => {
+          const offered = room(bytes, operations)
+          return (
+            offered && {
+              ...offered,
+              wait: (wake: () => void) => {
+                waiting++
+                const stop = offered.wait(wake)
+                let stopped = false
+                return () => {
+                  waiting -= stopped ? 0 : 1
+                  stopped = true
+                  stop()
+                }
+              }
+            }
+          )
+        }
+      }
+      const translator = createClaudeJournalTranslator({
+        sink,
+        forkedCommands: { sink, route: () => route, writable: () => true }
+      })
+      const send = (message: Record<string, unknown>) =>
+        translator.handle({ type: 'message', sessionId: 'chat-1', observedAt: 1_000, message })
+      // Admitted writes the writer still holds leave no room for an optional batch, short of the
+      // pause mark.
+      const fill = () => {
+        for (let n = 0; room(0, 3)?.fits; n++) {
+          deferred.sink.appendItem(
+            { provider: 'claude', sessionId: SESSION, uuid: uuid(500 + n) },
+            { kind: 'message', role: 'user', blocks: [{ type: 'text', text: `filler ${n}` }] },
+            { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+          )
+        }
+        expect(room(0, 0)?.fits).toBe(true)
+      }
+      return {
+        translator,
+        send,
+        fill,
+        release: () => release(),
+        waiting: () => waiting,
+        items: () => readTestJournalItems(store),
+        close: () => deferred.close()
+      }
+    }
+
+    it('lands its held rows and report once the writer settles, without a retry call', async () => {
+      const writer = await heldWriter()
+      writer.send(started)
+      writer.fill()
+      appendFileSync(file, call(10, 't1') + result(11, 't1') + say(12, 'Held report.'))
+      writer.send(notification('completed'))
+      await vi.waitFor(() => expect(writer.waiting()).toBe(1), { timeout: 4_000 })
+      expect(
+        (await writer.items()).filter((item) => item.agentId === TASK && item.body.kind !== 'turn')
+      ).toEqual([])
+
+      writer.release()
+      await vi.waitFor(
+        async () => {
+          const rows = (await writer.items()).filter((item) => item.agentId === TASK)
+          expect(rows.find((item) => item.body.kind === 'tool-call')?.body).toMatchObject({
+            callId: 't1',
+            state: 'completed'
+          })
+          expect(
+            rows.flatMap((item) =>
+              item.body.kind === 'message' && item.body.role === 'assistant'
+                ? item.body.blocks.map((block) => block.type === 'text' && block.text)
+                : []
+            )
+          ).toEqual(['Held report.'])
+        },
+        { timeout: 4_000 }
+      )
+      expect(writer.waiting()).toBe(0)
+      writer.close()
+    })
+
+    it('leaves no wait behind when disposed while it waits', async () => {
+      const writer = await heldWriter()
+      writer.send(started)
+      writer.fill()
+      // The first row still fits; the second waits.
+      appendFileSync(file, call(10, 't1') + call(13, 't2'))
+      await vi.waitFor(() => expect(writer.waiting()).toBe(1), { timeout: 4_000 })
+      writer.translator.dispose()
+      expect(writer.waiting()).toBe(0)
+      writer.release()
+      writer.close()
+    })
   })
 })
