@@ -5,7 +5,10 @@ import {
 import { listEveryDaemonGeneration } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { countOutstandingRelays } from '../daemon/orcad-finished-relays'
+import {
+  countOutstandingRelays,
+  outstandingRelaysByProtocol
+} from '../daemon/orcad-finished-relays'
 
 /** One daemon generation's live terminals and the chat agents it keeps, from one atomic reply. */
 export type OrcadDaemonGenerationCensus = {
@@ -45,7 +48,10 @@ export async function collectOrcadTerminalCensus(
   activatedAt: number,
   listGenerations: () => Promise<OrcadDaemonGenerationCensus[] | null> = listDaemonGenerations,
   countInProcess: () => Promise<number> = countInProcessTerminals,
-  countOutstanding: () => Promise<number | null> = countOutstandingRelays
+  outstandingByProtocol: () => Promise<ReadonlyMap<
+    number,
+    number
+  > | null> = outstandingRelaysByProtocol
 ): Promise<OrcadTerminalCensus> {
   // Count in-process fallback terminals: daemon failure does not make restart safe.
   let inventory: [OrcadDaemonGenerationCensus[] | null, number]
@@ -63,22 +69,23 @@ export async function collectOrcadTerminalCensus(
   // Kept chat agents live in the daemon like terminals: every stop, restart and update keeps it.
   // Every relay generation the host reaches (a newer Orca's daemon too, which the terminal
   // adapters don't list) counts; one that can't answer leaves the census unverifiable.
-  const liveRelays = await countOutstanding().catch(() => null)
-  if (liveRelays === null) {
+  const relaysByProtocol = await outstandingByProtocol().catch(() => null)
+  if (relaysByProtocol === null) {
     return { ...UNVERIFIABLE, inProcessSessions: inProcess }
   }
+  const liveRelays = [...relaysByProtocol.values()].reduce((sum, count) => sum + count, 0)
   const timestampsKnown = sessions.every(
     (session) => Number.isFinite(session.createdAt) && session.createdAt > 0
   )
+  // Every daemon holding work names its protocol, a relay-only newer one too: an update's
+  // crossing check must see the daemon a kept chat runs under.
   const protocols = [
-    ...new Set(
-      generations
-        .filter(
-          (generation) =>
-            generation.sessions.length + (liveRelays > 0 ? generation.liveRelays : 0) > 0
-        )
-        .map((generation) => generation.protocolVersion)
-    )
+    ...new Set([
+      ...generations
+        .filter((generation) => generation.sessions.length > 0)
+        .map((generation) => generation.protocolVersion),
+      ...relaysByProtocol.keys()
+    ])
   ].sort((a, b) => a - b)
   return {
     liveSessions: sessions.length + liveRelays + inProcess,

@@ -8,6 +8,7 @@ async function listRelaysByStart(): Promise<
   | {
       close: (relayId: string) => Promise<unknown>
       relays: ProviderRelayInfo[]
+      protocolVersion: number
       /** A newer Orca's daemon: its agents may be ones this build can't judge. */
       newer: boolean
     }[]
@@ -33,6 +34,7 @@ async function listRelaysByStart(): Promise<
         listed && {
           close: (id: string) => channel.close(id),
           relays: listed.relays,
+          protocolVersion: client.protocolVersion,
           newer: isNewerDaemonRelayClient(client)
         }
       )
@@ -59,16 +61,29 @@ async function outstanding(): Promise<(info: ProviderRelayInfo) => boolean> {
       (info.agent === null || !providerRelayAgentReattachable(info.agent)))
 }
 
+/**
+ * Chat agents still running or holding output, by the protocol of the daemon keeping them (a newer
+ * Orca's daemon among them); null if one can't say.
+ */
+export async function outstandingRelaysByProtocol(): Promise<Map<number, number> | null> {
+  const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
+  if (!starts) {
+    return null
+  }
+  const byProtocol = new Map<number, number>()
+  for (const start of starts) {
+    const count = start.newer ? start.relays.length : start.relays.filter(isOutstanding).length
+    if (count > 0) {
+      byProtocol.set(start.protocolVersion, (byProtocol.get(start.protocolVersion) ?? 0) + count)
+    }
+  }
+  return byProtocol
+}
+
 /** Chat agents still running or holding output, across every daemon start; null if one can't say. */
 export async function countOutstandingRelays(): Promise<number | null> {
-  const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
-  return starts
-    ? starts.reduce(
-        (sum, start) =>
-          sum + (start.newer ? start.relays.length : start.relays.filter(isOutstanding).length),
-        0
-      )
-    : null
+  const byProtocol = await outstandingRelaysByProtocol()
+  return byProtocol ? [...byProtocol.values()].reduce((sum, count) => sum + count, 0) : null
 }
 
 /** Ends the records of agents that are done (nothing running, no output for a chat). */
