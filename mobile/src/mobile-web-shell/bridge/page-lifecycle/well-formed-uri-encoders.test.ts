@@ -54,18 +54,26 @@ describe('installWellFormedUriEncoders', () => {
     }
   })
 
-  it('matches native coercion for non-strings and still throws TypeError for Symbol', () => {
+  it('matches native coercion once for non-strings and still throws TypeError for Symbol', () => {
     const host = createEncoderHost()
     installWellFormedUriEncoders(host)
 
-    expect(host.encodeURIComponent(undefined as never)).toBe('undefined')
+    expect(Reflect.apply(host.encodeURIComponent, undefined, [undefined])).toBe('undefined')
     expect(host.encodeURIComponent(42)).toBe('42')
-    expect(host.encodeURI(undefined as never)).toBe('undefined')
-    expect(host.encodeURIComponent({ toString: () => 'foo\uD83Dbar' } as never)).toBe(
-      'foo%EF%BF%BDbar'
+    expect(Reflect.apply(host.encodeURI, undefined, [undefined])).toBe('undefined')
+    let calls = 0
+    const stateful = {
+      toString: () => {
+        calls += 1
+        return calls === 1 ? 'foo\uD83Dbar' : 'other'
+      }
+    }
+    expect(Reflect.apply(host.encodeURIComponent, undefined, [stateful])).toBe('foo%EF%BF%BDbar')
+    expect(calls).toBe(1)
+    expect(() => Reflect.apply(host.encodeURIComponent, undefined, [Symbol('bad')])).toThrow(
+      TypeError
     )
-    expect(() => host.encodeURIComponent(Symbol('bad') as never)).toThrow(TypeError)
-    expect(() => host.encodeURI(Symbol('bad') as never)).toThrow(TypeError)
+    expect(() => Reflect.apply(host.encodeURI, undefined, [Symbol('bad')])).toThrow(TypeError)
   })
 
   it('preserves function metadata, descriptor attributes, and installs idempotently', () => {

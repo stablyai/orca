@@ -14,16 +14,17 @@ function wrapUriEncoder(
   nativeEncode: AnyUriEncoder,
   name: UriEncoderName
 ): (value: string | number | boolean) => string {
-  const encodeRaw = nativeEncode as (value: unknown) => string
   // Computed method preserves `.name`, `.length === 1`, and non-constructibility without Object.hasOwn or lookbehinds.
   const guarded = {
     [name](value: string | number | boolean): string {
+      // Template coercion matches ECMAScript ToString once (preserving Symbol TypeError and avoiding double toString).
+      const text = typeof value === 'string' ? value : `${value}`
       try {
-        return encodeRaw(value)
+        return nativeEncode(text)
       } catch (error) {
         if (error instanceof URIError) {
           // Why: scan only after URIError so well-formed strings stay on the native fast path.
-          return encodeRaw(replaceLoneSurrogates(String(value)))
+          return nativeEncode(replaceLoneSurrogates(text))
         }
         throw error
       }

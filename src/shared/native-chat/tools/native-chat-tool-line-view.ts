@@ -44,7 +44,10 @@ export function nativeChatToolLineView(
     label?.commandDetail != null ||
     results.length > 0 ||
     (call !== undefined && diffFromToolCall(call.name, call.input) !== null)
-  const firstLine = body?.output.trimStart().split('\n')[0]
-  const resultPreview = call || !firstLine ? '' : sliceAtCodeUnitLimit(firstLine, 80)
+  let resultPreview = ''
+  if (!call && body) {
+    const firstLine = body.output.trimStart().split('\n')[0]
+    resultPreview = firstLine ? sliceAtCodeUnitLimit(firstLine, 80) : ''
+  }
   return { call, label, body, resultPreview, failed, results, hasDetail }
 }

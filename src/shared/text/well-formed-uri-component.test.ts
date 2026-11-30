@@ -36,7 +36,9 @@ describe('well-formed-uri-component', () => {
   })
 
   it('rethrows non-URIError failures such as Symbol coercion TypeError', () => {
-    expect(() => encodeWellFormedURIComponent(Symbol('x') as never)).toThrow(TypeError)
-    expect(() => encodeWellFormedURI(Symbol('x') as never)).toThrow(TypeError)
+    expect(() => Reflect.apply(encodeWellFormedURIComponent, undefined, [Symbol('x')])).toThrow(
+      TypeError
+    )
+    expect(() => Reflect.apply(encodeWellFormedURI, undefined, [Symbol('x')])).toThrow(TypeError)
   })
 })

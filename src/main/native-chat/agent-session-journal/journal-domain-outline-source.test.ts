@@ -22,7 +22,7 @@ describe('journalDomainOutlineSource', () => {
 
     const raw = journalDomainOutlineSource(item)
     expect(raw).not.toBeNull()
-    const parsed = JSON.parse(raw!) as JournalOutlineSource
+    const parsed: JournalOutlineSource = JSON.parse(raw!)
     const block = parsed.message?.blocks[0]
     expect(block?.type).toBe('text')
     if (block?.type === 'text') {

@@ -19,6 +19,9 @@ export function nativeChatProseToMarkdown(blocks: NativeChatBlock[], maxLength =
     const part = sliceAtCodeUnitLimit(block.text, maxLength - length)
     parts.push(part)
     length += part.length
+    if (part.length < block.text.length) {
+      break
+    }
   }
   return parts.join('')
 }
