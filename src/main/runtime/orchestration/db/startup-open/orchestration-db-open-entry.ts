@@ -5,30 +5,39 @@ import { existsSync } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { OrchestrationDb } from '../orchestration-db'
-import type {
-  OrchestrationDbOpenData,
-  OrchestrationDbOpenResult
+import {
+  OPEN_STATE,
+  type OrchestrationDbOpenData,
+  type OrchestrationDbOpenResult
 } from './orchestration-db-open-protocol'
 
 installWorkerSendLedger('orca-orchestration-db-open')
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the starter always passes this shape.
-const { path, done } = workerData as OrchestrationDbOpenData
+const { path, state } = workerData as OrchestrationDbOpenData
 const startedAt = performance.now()
 let result: OrchestrationDbOpenResult
 let opened: OrchestrationDb | null = null
-try {
-  // No file yet: a first launch creates it on first use, as before.
-  if (existsSync(path)) {
-    opened = new OrchestrationDb(path)
+// A synchronous first use on main that came first opens it there instead; never both.
+if (
+  Atomics.compareExchange(state, 0, OPEN_STATE.NOT_STARTED, OPEN_STATE.THREAD_OPENING) !==
+  OPEN_STATE.NOT_STARTED
+) {
+  result = { ok: false, skipped: true }
+} else {
+  try {
+    // No file yet: a first launch creates it on first use, as before.
+    if (existsSync(path)) {
+      opened = new OrchestrationDb(path)
+    }
+    result = { ok: true, ms: Math.round(performance.now() - startedAt) }
+  } catch (error) {
+    result = { ok: false, error: error instanceof Error ? error.message : String(error) }
+  } finally {
+    // Before the reply: a main thread blocked in waitSync cannot read messages.
+    Atomics.store(state, 0, OPEN_STATE.THREAD_DONE)
+    Atomics.notify(state, 0)
   }
-  result = { ok: true, ms: Math.round(performance.now() - startedAt) }
-} catch (error) {
-  result = { ok: false, error: error instanceof Error ? error.message : String(error) }
-} finally {
-  // Before the reply: a main thread blocked in waitSync cannot read messages.
-  Atomics.store(done, 0, 1)
-  Atomics.notify(done, 0)
 }
 parentPort?.postMessage(result)
 const connection = opened

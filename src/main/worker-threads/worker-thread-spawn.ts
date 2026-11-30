@@ -19,6 +19,8 @@ export const MAIN_WORKER_HEAP_LIMIT_MB = 512
 const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-bots-db',
   'orca-journal-sql-writer',
+  // Runs the startup migrations main used to run, with the same heap main gave them.
+  'orca-orchestration-db-open',
   'orca-profile-state-backup',
   'orca-profile-state-writer'
 ])

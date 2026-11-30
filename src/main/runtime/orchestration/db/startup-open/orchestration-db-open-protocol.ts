@@ -1,7 +1,13 @@
+/** One open per launch: whoever moves the state off NOT_STARTED runs it. */
+export const OPEN_STATE = { NOT_STARTED: 0, THREAD_OPENING: 1, THREAD_DONE: 2, MAIN_CLAIMED: 3 } as const
+
 export type OrchestrationDbOpenData = {
   path: string
-  /** Set to 1 by the thread once its connection is closed, success or not. */
-  done: Int32Array
+  /** One Int32 holding an OPEN_STATE value, shared with main. */
+  state: Int32Array
 }
 
-export type OrchestrationDbOpenResult = { ok: true; ms: number } | { ok: false; error: string }
+export type OrchestrationDbOpenResult =
+  | { ok: true; ms: number }
+  | { ok: false; error: string }
+  | { ok: false; skipped: true }

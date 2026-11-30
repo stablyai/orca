@@ -114,8 +114,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
-    // A quit during the startup migration lets it commit rather than exit inside it, and the thread's
-    // connection is gone before any file swap (bounded by the caller).
+    // A quit during the startup migration gives it the caller's budget to commit, and the thread's
+    // connection is gone before any file swap.
     await this.orchestrationDbStartupOpen?.release()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
