@@ -4,7 +4,7 @@ import {
   settleSiblingProviderResult,
   type SettledProviderResult
 } from './service-sibling-provider-result'
-import { disabledUsageSnapshot } from './disabled-usage-snapshot'
+import { disabledUsageSnapshot, KIMI_USAGE_DISABLED } from './disabled-usage-snapshot'
 import { prepareMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -101,19 +101,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             status: 'error'
           } satisfies ProviderRateLimits)
 
-    const kimi = !this.isKimiUsageEnabled()
-      ? null
-      : kimiResult.status === 'fulfilled'
-        ? kimiResult.value
-        : ({
-            provider: 'kimi',
-            session: null,
-            weekly: null,
-            updatedAt: Date.now(),
-            error: kimiResult.reason instanceof Error ? kimiResult.reason.message : 'Unknown error',
-            status: 'error'
-          } satisfies ProviderRateLimits)
-
     const miniMax =
       miniMaxResult.status === 'fulfilled'
         ? miniMaxResult.value
@@ -165,6 +152,21 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyOpencode) {
       this.trackActiveFailureStreak('opencode-go', opencodeGo)
     }
+    const kimiEnabled = this.isKimiUsageEnabled()
+    const kimi =
+      !kimiEnabled || prepared.kimiUsageSignal.aborted
+        ? null
+        : kimiResult.status === 'fulfilled'
+          ? kimiResult.value
+          : ({
+              provider: 'kimi',
+              session: null,
+              weekly: null,
+              updatedAt: Date.now(),
+              error:
+                kimiResult.reason instanceof Error ? kimiResult.reason.message : 'Unknown error',
+              status: 'error'
+            } satisfies ProviderRateLimits)
     if (kimi) {
       this.trackActiveFailureStreak('kimi', kimi)
     }
@@ -188,7 +190,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? opencodeGo
           : this.applyStalePolicy(opencodeGo, previousState.opencodeGo)
         : this.state.opencodeGo,
-      kimi: kimi ? this.applyStalePolicy(kimi, previousState.kimi) : null,
+      kimi: !kimiEnabled
+        ? KIMI_USAGE_DISABLED
+        : kimi
+          ? this.applyStalePolicy(kimi, previousState.kimi)
+          : this.state.kimi,
       minimax: shouldApplyMiniMax
         ? miniMaxConfigChanged
           ? miniMax

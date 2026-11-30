@@ -104,8 +104,8 @@ export function createProviderAccountServices(
   )
   store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
-    if ('disabledTuiAgents' in updates && !isTuiAgentEnabled('kimi', settings.disabledTuiAgents)) {
-      rateLimits.discardKimiUsage()
+    if ('disabledTuiAgents' in updates) {
+      rateLimits.reconcileKimiUsage()
     }
     if (updates.claudeOAuthUsageEnabled === false) {
       rateLimits.discardClaudeOAuthUsage()

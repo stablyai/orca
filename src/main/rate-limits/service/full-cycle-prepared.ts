@@ -19,6 +19,7 @@ export type FetchAllCyclePrepared = {
   codexGeneration: number
   opencodeConfigChanged: boolean
   opencodeGeneration: number
+  kimiUsageSignal: AbortSignal
   miniMaxConfigChanged: boolean
   miniMaxGeneration: number
   zcodeConfigChanged: boolean

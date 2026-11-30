@@ -26,6 +26,7 @@ import {
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import { KIMI_USAGE_DISABLED } from './disabled-usage-snapshot'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
@@ -55,14 +56,29 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   setKimiUsageEnabledResolver(resolver: () => boolean): void {
     this.kimiUsageEnabledResolver = resolver
+    this.reconcileKimiUsage()
   }
 
-  discardKimiUsage(): void {
-    this.kimiUsageAbortController.abort()
-    this.kimiUsageAbortController = new AbortController()
-    this.activeFailureStreakByProvider.kimi = 0
-    if (this.state.kimi !== null) {
-      this.updateState({ ...this.state, kimi: null })
+  reconcileKimiUsage(): void {
+    if (!this.isKimiUsageEnabled()) {
+      if (this.state.kimi !== KIMI_USAGE_DISABLED) {
+        this.kimiUsageAbortController.abort()
+        this.kimiUsageAbortController = new AbortController()
+        this.activeFailureStreakByProvider.kimi = 0
+        this.updateState({ ...this.state, kimi: KIMI_USAGE_DISABLED })
+      }
+      return
+    }
+    if (this.state.kimi !== KIMI_USAGE_DISABLED) {
+      return
+    }
+    this.updateState({ ...this.state, kimi: null })
+    if (this.shouldBackgroundPoll()) {
+      if (this.isFetching) {
+        this.fullFetchQueued ??= { force: false }
+      } else {
+        void this.refreshIfWatched()
+      }
     }
   }
 

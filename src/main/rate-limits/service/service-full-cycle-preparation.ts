@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { KIMI_USAGE_DISABLED } from './disabled-usage-snapshot'
 
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceFetchPolicy {
   protected async prepareFetchAllCycle(
@@ -119,7 +120,9 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       opencodeGo: opencodeConfigChanged
         ? this.withFetchingStatus(null, 'opencode-go')
         : this.withFetchingStatus(previousState.opencodeGo, 'opencode-go'),
-      kimi: this.isKimiUsageEnabled() ? this.withFetchingStatus(previousState.kimi, 'kimi') : null,
+      kimi: this.isKimiUsageEnabled()
+        ? this.withFetchingStatus(previousState.kimi, 'kimi')
+        : KIMI_USAGE_DISABLED,
       minimax: miniMaxConfigChanged
         ? this.withFetchingStatus(null, 'minimax')
         : this.withFetchingStatus(previousState.minimax, 'minimax'),
@@ -181,6 +184,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     ) {
       this.lastActiveFailureRetryAtByProvider.claude = Date.now()
     }
+    const kimiUsageSignal = this.kimiUsageAbortController.signal
     const [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult] =
       await Promise.allSettled([
         claudeFetchGated
@@ -271,6 +275,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       codexGeneration,
       opencodeConfigChanged,
       opencodeGeneration,
+      kimiUsageSignal,
       miniMaxConfigChanged,
       miniMaxGeneration,
       zcodeConfigChanged,

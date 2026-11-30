@@ -195,13 +195,14 @@ it('skips disabled Kimi usage and cancels a running read without stopping other 
 
   try {
     expect(await service.refresh()).toMatchObject({
-      kimi: null,
+      kimi: { status: 'unavailable', session: null },
       codex: { session: { usedPercent: 36 } }
     })
     expect(resolveHome).not.toHaveBeenCalled()
     expect(fetchKimi).not.toHaveBeenCalled()
 
     enabled = true
+    service.reconcileKimiUsage()
     const started = Promise.withResolvers<AbortSignal | undefined>()
     const readingReady = Promise.withResolvers<ProviderRateLimits>()
     fetchKimi.mockImplementationOnce((options) => {
@@ -211,14 +212,26 @@ it('skips disabled Kimi usage and cancels a running read without stopping other 
     const pending = service.refresh()
     const signal = await started.promise
     enabled = false
-    service.discardKimiUsage()
-    readingReady.resolve(reading('kimi', 21))
+    service.reconcileKimiUsage()
     expect(signal?.aborted).toBe(true)
-    expect(await pending).toMatchObject({ kimi: null, codex: { session: { usedPercent: 36 } } })
+    expect(await service.getState()).toMatchObject({
+      kimi: { status: 'unavailable', session: null },
+      codex: { session: { usedPercent: 36 } }
+    })
 
-    enabled = true
+    const releaseViewer = service.addUsageViewer()
     fetchKimi.mockImplementationOnce(async () => reading('kimi', 52))
-    expect((await service.refresh()).kimi?.session?.usedPercent).toBe(52)
+    enabled = true
+    service.reconcileKimiUsage()
+    try {
+      readingReady.resolve(reading('kimi', 21))
+      expect(await pending).toMatchObject({
+        kimi: { session: { usedPercent: 52 } },
+        codex: { session: { usedPercent: 36 } }
+      })
+    } finally {
+      releaseViewer()
+    }
   } finally {
     service.stop()
   }

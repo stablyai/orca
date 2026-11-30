@@ -13,3 +13,8 @@ export function disabledUsageSnapshot(
     status: 'idle'
   }
 }
+
+export const KIMI_USAGE_DISABLED: ProviderRateLimits = {
+  ...disabledUsageSnapshot('kimi', 0),
+  status: 'unavailable'
+}
