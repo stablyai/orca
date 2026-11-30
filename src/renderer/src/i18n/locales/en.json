@@ -8476,7 +8476,8 @@
           "2d3e4f5a6b": "Check connection",
           "3c4d5e6f7a": "Manage host…",
           "6e7f8a9b0c": "Remove host…",
-          "repair": "Re-pair…"
+          "repair": "Re-pair…",
+          "appearance": "Appearance…"
         },
         "LinearAgentSkillSetupPrompt": {
           "modalTitle": "Enable Linear ticket access",
@@ -8942,6 +8943,18 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "HostMarkDialog": {
+          "title": "Host appearance",
+          "description": "This color is shown only on this computer. Automatic keeps this host distinct from the others.",
+          "color": "Color",
+          "autoColor": "Automatic color",
+          "pickColor": "Use {{value0}} color",
+          "customColor": "Custom color",
+          "custom": "Custom",
+          "monogram": "Initial",
+          "reset": "Reset to automatic",
+          "done": "Done"
         }
       },
       "shared": {
@@ -14720,7 +14733,8 @@
           "share": "Share",
           "serversCaption": "Servers",
           "updatesCount_one": "{{count}} update",
-          "updatesCount_other": "{{count}} updates"
+          "updatesCount_other": "{{count}} updates",
+          "appearance": "Appearance…"
         },
         "sshBulkRemove": {
           "removedCount": "{{count}} removed",
