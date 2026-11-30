@@ -39,11 +39,11 @@ describe('retireRemovedNativeChatTabs', () => {
 
     const first = chatTab('tab-1', 'session-1')
     const second = chatTab('tab-2', 'session-1')
-    retireRemovedNativeChatTabs({ wt: [first, second] }, { wt: [second] }, 'wt')
+    retireRemovedNativeChatTabs({ wt: [first, second] }, { wt: [second] }, 'wt', {})
     expect(orchestrationSessionWorkersFeedCountForTests()).toBe(feeds)
     expect(structuredSessionSelectionController(LOCAL, 'session-1', 'claude')).toBe(controller)
 
-    retireRemovedNativeChatTabs({ wt: [second] }, { wt: [] }, 'wt')
+    retireRemovedNativeChatTabs({ wt: [second] }, { wt: [] }, 'wt', {})
     expect(orchestrationSessionWorkersFeedCountForTests()).toBe(feeds - 1)
     expect(structuredSessionSelectionController(LOCAL, 'session-1', 'claude')).not.toBe(controller)
   })

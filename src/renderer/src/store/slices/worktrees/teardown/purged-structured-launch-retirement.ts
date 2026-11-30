@@ -4,7 +4,10 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
-import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
+import {
+  disposeStructuredSessionSelection,
+  forgetStructuredSessionSelection
+} from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import {
   getStructuredAgentSessionLaunchOwner,
@@ -46,7 +49,11 @@ export function retirePurgedTabLaunches(
       )
       const target = structuredAgentSessionTargetForTab(s, tab)
       if (target) {
-        forgetStructuredSessionSelection(tab.entityId, target)
+        if (tab.agentSessionAgent) {
+          disposeStructuredSessionSelection(target, tab.entityId, tab.agentSessionAgent)
+        } else {
+          forgetStructuredSessionSelection(tab.entityId, target)
+        }
         retireStructuredAgentSessionReadOwner(tab.entityId, target)
         disposeOrchestrationSessionWorkers(target, tab.entityId)
       }
