@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { isMainThread } from 'node:worker_threads'
-import { enterSyncCall, exitSyncCall } from './main-sync-calls'
+import { enterSyncCall, exitSyncCall, SYNC_CALL_FD_LABEL } from './main-sync-calls'
 
 // Calls that resolve a path or touch a file or descriptor: each can wait on the filesystem's own locks.
 const ANNOTATED_FS_CALLS = [
@@ -14,6 +14,7 @@ const ANNOTATED_FS_CALLS = [
   'fstatSync',
   'fsyncSync',
   'ftruncateSync',
+  'linkSync',
   'lstatSync',
   'mkdirSync',
   'mkdtempSync',
@@ -23,14 +24,19 @@ const ANNOTATED_FS_CALLS = [
   'readFileSync',
   'readlinkSync',
   'readSync',
+  'readvSync',
   'realpathSync',
   'renameSync',
+  'rmdirSync',
   'rmSync',
   'statSync',
+  'symlinkSync',
+  'truncateSync',
   'unlinkSync',
   'utimesSync',
   'writeFileSync',
-  'writeSync'
+  'writeSync',
+  'writevSync'
 ] as const
 
 let installed = false
@@ -42,15 +48,13 @@ function isSyncFsCall(value: unknown): value is SyncFsCall {
   return typeof value === 'function'
 }
 
-// Type checks only: converting an arbitrary argument could throw where the real call would not.
+// typeof only: converting or inspecting an arbitrary argument could throw where the real call would not.
 function pathLabel(target: unknown): string {
-  if (typeof target === 'string') {
-    return target
-  }
-  if (typeof target === 'number') {
-    return 'fd'
-  }
-  return target instanceof URL ? target.pathname : 'path'
+  return typeof target === 'string'
+    ? target
+    : typeof target === 'number'
+      ? SYNC_CALL_FD_LABEL
+      : 'path'
 }
 
 function annotate(source: string, original: SyncFsCall): SyncFsCall {
@@ -65,7 +69,10 @@ function annotate(source: string, original: SyncFsCall): SyncFsCall {
   }
 }
 
-function replace(target: object, name: string, value: unknown): void {
+/** The fs module itself, or a wrapper that carries a static such as `native`. */
+type AnnotationOwner = typeof fs | SyncFsCall
+
+function replace(target: AnnotationOwner, name: string, value: unknown): void {
   Object.defineProperty(target, name, {
     configurable: true,
     enumerable: true,

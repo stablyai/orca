@@ -71,6 +71,16 @@ function readText(view: DataView, offset: number, size: number): string {
 }
 
 /** Odd sequence marks a write in progress; the reader retries rather than mix two calls. */
+export function mainBlockingCallSlotActive(): boolean {
+  return slot !== undefined
+}
+
+/** Main thread, once the watchdog is gone: nothing reads the slot, so main stops writing it. */
+export function retireMainBlockingCallSlot(): void {
+  clearMainBlockingCall()
+  slot = undefined
+}
+
 /** `tail` keeps a path's end (its file name); statements keep their start. */
 export function publishMainBlockingCall(
   source: string,

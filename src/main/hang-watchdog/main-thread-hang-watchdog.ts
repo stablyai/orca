@@ -8,7 +8,10 @@ import { resolveHangWatchdogWorkerPath } from './hang-watchdog-worker-path'
 import { getTraceFilePath, resolveObservabilityConsent } from '../observability'
 import { nativeHangCaptureDirectory } from './native-hang-capture-store'
 import { recordRecoveredMainThreadStall } from './recovered-stall-trace'
-import { ensureMainBlockingCallSlot } from '../diagnostics/main-blocking-call-slot'
+import {
+  ensureMainBlockingCallSlot,
+  retireMainBlockingCallSlot
+} from '../diagnostics/main-blocking-call-slot'
 import { annotateMainThreadSyncFs } from '../diagnostics/main-sync-fs-annotation'
 import {
   HANG_WATCHDOG_CHECK_INTERVAL_MS,
@@ -78,6 +81,7 @@ export function installMainThreadHangWatchdog(options: {
     })
   } catch (error) {
     console.error('[hang-watchdog] failed to start watchdog worker:', error)
+    retireMainBlockingCallSlot()
     return null
   }
   let stopped = false
@@ -134,6 +138,7 @@ export function installMainThreadHangWatchdog(options: {
   })
   worker.once('exit', () => {
     stopped = true
+    retireMainBlockingCallSlot()
     app.off('will-quit', stop)
     removePowerListeners()
     clearInterval(heartbeatTimer)

@@ -82,6 +82,7 @@ export class NodeSqliteStatement implements SqliteStatement {
 
   *iterate(...parameters: SqliteBindings): IterableIterator<SqliteRow> {
     let rows: IterableIterator<SqliteRow> | undefined
+    let finished = false
     try {
       rows = this.execution(parameters).iterate(...parameters)
       parameters.length = 0
@@ -95,11 +96,16 @@ export class NodeSqliteStatement implements SqliteStatement {
           exitSyncCall(call, this.database, this.sql)
         }
         if (step.done) {
+          finished = true
           break
         }
         yield this.integers.row(step.value)
       }
     } finally {
+      // A consumer that stops early must still reset the statement, or its read snapshot stays pinned.
+      if (!finished) {
+        rows?.return?.()
+      }
       rows = undefined
       parameters.length = 0
     }

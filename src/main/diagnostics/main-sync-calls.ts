@@ -1,6 +1,10 @@
 // The synchronous disk call that ran longest into the stall probe's next gap, so a long gap can name it.
 // Scalars hold references to existing strings: recording allocates nothing.
-import { clearMainBlockingCall, publishMainBlockingCall } from './main-blocking-call-slot'
+import {
+  clearMainBlockingCall,
+  mainBlockingCallSlotActive,
+  publishMainBlockingCall
+} from './main-blocking-call-slot'
 
 const TIME_ORIGIN = performance.timeOrigin
 let recording = false
@@ -31,27 +35,44 @@ export function recordSyncCallsOnThisThread(enabled: boolean): void {
   recording = enabled
 }
 
-/** Returns the start time for exitSyncCall; -1 when not recording. Always pair with exitSyncCall. */
+/** enterSyncCall's result when nothing reads the call: no stall probe and no watchdog slot (workers). */
+const UNTRACKED_CALL = -2
+/** A descriptor call names the file its caller opened, when the caller is a path call. */
+export const SYNC_CALL_FD_LABEL = 'fd'
+
+/** Returns the start time for exitSyncCall. Always pair with exitSyncCall. */
 export function enterSyncCall(source: string, label: string): number {
+  if (!recording && !mainBlockingCallSlotActive()) {
+    return UNTRACKED_CALL
+  }
   const now = performance.now()
-  // Wall clock from one monotonic read: the watchdog thread has its own performance origin.
-  const startedAt = TIME_ORIGIN + now
+  // Past the stack's depth nothing is published, so unwinding always restores what was shown.
   if (depth < MAX_NESTED_CALLS) {
+    const caller = depth - 1
+    const shown =
+      label === SYNC_CALL_FD_LABEL && caller >= 0 && isPathSource(nestedSources[caller])
+        ? nestedLabels[caller]
+        : label
+    // Wall clock from one monotonic read: the watchdog thread has its own performance origin.
+    const startedAt = TIME_ORIGIN + now
     nestedSources[depth] = source
-    nestedLabels[depth] = label
+    nestedLabels[depth] = shown
     nestedStarts[depth] = startedAt
+    publishMainBlockingCall(source, shown, startedAt, isPathSource(source))
   }
   depth += 1
-  publishMainBlockingCall(source, label, startedAt, isPathSource(source))
-  return recording ? now : -1
+  return now
 }
 
 export function exitSyncCall(startedAt: number, source: string, label: string): void {
+  if (startedAt === UNTRACKED_CALL) {
+    return
+  }
   depth -= 1
   if (depth === 0) {
     clearMainBlockingCall()
-  } else {
-    const caller = Math.min(depth, MAX_NESTED_CALLS) - 1
+  } else if (depth < MAX_NESTED_CALLS) {
+    const caller = depth - 1
     const callerSource = nestedSources[caller]
     publishMainBlockingCall(
       callerSource,
@@ -60,7 +81,7 @@ export function exitSyncCall(startedAt: number, source: string, label: string): 
       isPathSource(callerSource)
     )
   }
-  if (startedAt >= 0) {
+  if (recording) {
     recordSyncCall(source, label, startedAt, performance.now())
   }
 }
