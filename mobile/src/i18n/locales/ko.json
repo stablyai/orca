@@ -853,6 +853,8 @@
       "canContinue": "이 대화에서 계속할 수 있습니다.",
       "crash": "이 응답이 진행되는 동안 {{machine}}의 Orca가 예기치 않게 중지되었습니다.",
       "quit": "이 응답이 진행되는 동안 {{machine}}의 Orca가 종료되었습니다.",
+      "reboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+      "rebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
       "remote": "이 응답이 진행되는 동안 {{machine}}의 Orca가 중지되었습니다.",
       "unnamedServer": "원격 서버",
       "update": "이 응답이 진행되는 동안 {{machine}}의 Orca가 업데이트를 위해 다시 시작되었습니다."
@@ -1998,6 +2000,7 @@
       "hostOfflineDetail": "컴퓨터가 절전 모드가 아닌지, Orca가 실행 중인지, 로그인되어 있는지 확인하세요.",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "페어링이 유효하지 않습니다. 데스크톱과 다시 페어링하세요.",
+      "relayAccessRefreshDetail": "{{host}}와(과) 같은 네트워크에서 한 번 연결해 Relay 액세스를 갱신하세요. 계속 거부되면 다시 페어링하세요",
       "rePairDetail": "데스크톱과 다시 페어링하세요.",
       "reconnecting": "다시 연결 중…",
       "relayAccessRefused": "Relay가 {{host}}에 대한 액세스를 거부했습니다",
@@ -3293,7 +3296,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "워크스페이스 생성 경고 닫기",
-      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다."
+      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다.",
+      "dismissSetupUpdateNotice": "업데이트 알림 닫기"
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}}행에 메모 추가",
@@ -5475,6 +5479,7 @@
       "repositoryServer": "이 저장소를 실행하는 서버"
     },
     "trackerAccount": {
+      "destinationChanged": "이 계정을 저장하는 컴퓨터가 변경되었습니다. 새 대상을 확인하려면 설정을 다시 여세요.",
       "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
     }
   },
@@ -5552,7 +5557,6 @@
       "automaticName": "자동 이름",
       "existing": "기존 브랜치",
       "existingHint": "새 커밋이 이 브랜치에 추가됩니다.",
-      "hostUpdateRequired": "브랜치를 재사용하거나 별도의 브랜치를 명시적으로 생성하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "newHint": "새 로컬 브랜치 만들기",
       "newName": "새 브랜치 이름",
       "title": "이 워크트리의 브랜치"
@@ -7406,6 +7410,14 @@
         "madeNeedsYou": "· 이 항목을 확인 필요로 추가함",
         "made": "· 이 항목을 추가함",
         "linked": "· {{links}} 연결함",
+        "openChat": "채팅 열기",
+        "waitCancelled": "대기 {{name}}이(가) 취소됨",
+        "waitExpired": "대기 {{name}}이(가) 깨어나지 않고 만료됨",
+        "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
+        "waitWoke": "대기 {{name}}이(가) 깨어남",
+        "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
+        "setWait": "대기 {{name}}을(를) 설정함",
+        "onPr": "PR #{{number}}",
         "workerStarted": "워커 시작됨:",
         "workerFailed": "워커 중지됨:",
         "workerFinished": "워커 완료:",
@@ -7450,7 +7462,7 @@
         "fileOutside": "{{path}}은(는) 이 봇의 폴더에 없습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "automationEnded": "종료됨"
+        "watchingPr": "PR #{{number}} 지켜보는 중"
       },
       "open": {
         "failed": "이 항목을 열 수 없습니다.",

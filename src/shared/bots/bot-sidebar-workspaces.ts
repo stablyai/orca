@@ -38,11 +38,9 @@ export function countLiveBotWorkspaces(
   return counts
 }
 
-/** A folded bot's glyph: its most urgent live workspace's status, or none. */
-export function botFoldLiveStatus(
-  counts: BotWorkspaceLiveCounts
-): 'permission' | 'working' | 'failed' | null {
-  return (['permission', 'working', 'failed'] as const).find((status) => counts[status] > 0) ?? null
+/** A folded bot's glyph: only exception statuses (needs you or failed); working is shown by the row's line. */
+export function botFoldLiveStatus(counts: BotWorkspaceLiveCounts): 'permission' | 'failed' | null {
+  return (['permission', 'failed'] as const).find((status) => counts[status] > 0) ?? null
 }
 
 /** The bot's dot: the busiest of the bot and its workspaces, needs you over working. */
