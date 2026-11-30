@@ -28,6 +28,7 @@ import {
   historyRowOwners,
   historyRowOwnershipLookup,
   oneRowPerChat,
+  ownershipMatchesResumePath,
   type HistoryRowWithOwner
 } from './history-row-ownership-lookup'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
@@ -254,14 +255,9 @@ function resumeOwnerships(
     return []
   }
   const owned = listOwnership().filter((ownership) => owners.has(ownership.provider))
-  const segments = args.filePath.split(/[\\/]/)
-  const fileName = segments.at(-1) ?? ''
-  const parentDir = segments.at(-2)
   return [
     ...(args.sessionId ? owned.filter((o) => o.providerSessionId === args.sessionId) : []),
-    ...owned.filter(
-      (o) => fileName.includes(o.providerSessionId) || parentDir === o.providerSessionId
-    )
+    ...owned.filter((o) => ownershipMatchesResumePath(o, args.filePath))
   ]
 }
 

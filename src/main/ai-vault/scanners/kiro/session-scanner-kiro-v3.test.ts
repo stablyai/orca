@@ -6,6 +6,8 @@ import {
   aiVaultSessionLogFilePath,
   kiroV3TranscriptPathForManifest
 } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
+import { kiroHomeFromSessionFilePath } from '../../../../shared/ai-vault/resume/ai-vault-resume-path'
+import { buildAiVaultLocalResumeStartup } from '../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { createAiVaultScopeCwdMatcher } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { SessionSearchDirectoryListings } from '../../../ai-vault-search/discovery/session-search-directory-listings'
 import {
@@ -26,6 +28,8 @@ import { scanAiVaultSessions } from '../../session-scanner'
 import type { FileWithMtime } from '../../session-scanner-types'
 import {
   assertLegacyAiVaultResumeAllowed,
+  assertLegacyAiVaultResumeCommandAllowed,
+  findResumeOwnership,
   OPENS_EVERY_STRUCTURED_CHAT,
   projectStructuredAiVaultSessions
 } from '../../structured-sessions/structured-session-ownership'
@@ -451,5 +455,85 @@ describe('Kiro V3 end-to-end discovery, search indexing, dedup, and native chat 
         executionHostId: 'local'
       })
     ).toThrow('agent_session_conflict')
+  })
+
+  it('pins KIRO_HOME to the manifest home on terminal resume across POSIX, PowerShell, cmd, and WSL', async () => {
+    const winManifest = `C:\\Users\\Ada\\.kiro\\sessions\\5fab923ac92fb45c\\${V3_SESSION_ID}\\session.json`
+    const posixManifest = `/home/ada/.kiro/sessions/5fab923ac92fb45c/${V3_SESSION_ID}/session.json`
+    const v2Manifest = `D:\\custom-kiro\\sessions\\cli\\${V2_SESSION_ID}.json`
+    const wslManifest = `\\\\wsl.localhost\\Ubuntu\\home\\ada\\.kiro\\sessions\\5fab923ac92fb45c\\${V3_SESSION_ID}\\session.json`
+
+    expect(kiroHomeFromSessionFilePath(winManifest)).toBe('C:\\Users\\Ada\\.kiro')
+    expect(kiroHomeFromSessionFilePath(posixManifest)).toBe('/home/ada/.kiro')
+    expect(kiroHomeFromSessionFilePath(v2Manifest)).toBe('D:\\custom-kiro')
+    expect(kiroHomeFromSessionFilePath(`/sessions/h/${V3_SESSION_ID}/session.json`)).toBeNull()
+    expect(
+      kiroHomeFromSessionFilePath(`C:\\sessions\\h\\${V3_SESSION_ID}\\session.json`)
+    ).toBeNull()
+
+    const psStartup = buildAiVaultLocalResumeStartup({
+      session: {
+        agent: 'kiro',
+        sessionId: V3_SESSION_ID,
+        cwd: 'C:\\Users\\Ada\\My Project',
+        codexHome: null,
+        filePath: winManifest
+      },
+      host: { platform: 'win32', codexHome: null, liveShell: 'powershell' },
+      settings: undefined,
+      embedCwd: true
+    })
+    expect(psStartup.env).toMatchObject({ KIRO_HOME: 'C:\\Users\\Ada\\.kiro' })
+    expect(psStartup.command).toContain("$env:KIRO_HOME='C:\\Users\\Ada\\.kiro'")
+
+    const posixStartup = buildAiVaultLocalResumeStartup({
+      session: {
+        agent: 'kiro',
+        sessionId: V3_SESSION_ID,
+        cwd: '/home/ada/repo',
+        codexHome: null,
+        filePath: wslManifest
+      },
+      host: { platform: 'linux', codexHome: null, liveShell: undefined },
+      settings: undefined,
+      embedCwd: true
+    })
+    expect(posixStartup.env).toMatchObject({ KIRO_HOME: '/home/ada/.kiro' })
+    expect(posixStartup.command).toContain("KIRO_HOME='/home/ada/.kiro' kiro-cli")
+
+    // Owned native chat resume guard still catches KIRO_HOME-prefixed commands.
+    installOwnership({
+      handle: { transport: 'acp', agent: 'kiro', nativeId: V3_SESSION_ID },
+      providerSessionId: V3_SESSION_ID
+    })
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(posixStartup.command, async () => undefined)
+    ).rejects.toThrow('agent_session_conflict')
+  })
+
+  it('scopes path-derived ownership matches to the request execution namespace (local vs WSL distro)', () => {
+    installOwnership({
+      handle: { transport: 'acp', agent: 'kiro', nativeId: V3_SESSION_ID },
+      providerSessionId: V3_SESSION_ID,
+      wslDistro: 'Ubuntu'
+    })
+    const localManifest = `C:\\Users\\Ada\\.kiro\\sessions\\h\\${V3_SESSION_ID}\\session.json`
+    const sameDistroManifest = `\\\\wsl.localhost\\ubuntu\\home\\ada\\.kiro\\sessions\\h\\${V3_SESSION_ID}\\session.json`
+    const otherDistroManifest = `\\\\wsl.localhost\\Debian\\home\\ada\\.kiro\\sessions\\h\\${V3_SESSION_ID}\\session.json`
+
+    // A WSL-distro chat must not block a local path or a different distro's path.
+    expect(() =>
+      assertLegacyAiVaultResumeAllowed({
+        agent: 'kiro',
+        filePath: localManifest,
+        codexHome: null,
+        executionHostId: 'local'
+      })
+    ).not.toThrow()
+    expect(findResumeOwnership({ agent: 'kiro', filePath: otherDistroManifest })).toBeNull()
+    expect(findResumeOwnership({ agent: 'kiro', filePath: sameDistroManifest })).toMatchObject({
+      providerSessionId: V3_SESSION_ID,
+      wslDistro: 'Ubuntu'
+    })
   })
 })
