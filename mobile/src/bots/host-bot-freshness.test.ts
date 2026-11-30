@@ -22,5 +22,15 @@ it('rebuilds at the soonest fresh home agent, and ignores rows the clock cannot 
     ],
     now
   )
-  expect(at).toBe(now - 1_000 + AGENT_STATUS_STALE_AFTER_MS)
+  expect(at).toBe(now - 1_000 + AGENT_STATUS_STALE_AFTER_MS + 1)
+})
+
+it('wakes one millisecond after the last fresh instant', () => {
+  const evidence = now - AGENT_STATUS_STALE_AFTER_MS
+  expect(
+    earliestBotHomeAgentFreshness(
+      [{ botHome: true, agents: [{ state: 'working', updatedAt: evidence }] }],
+      now
+    )
+  ).toBe(now + 1)
 })

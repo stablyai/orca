@@ -15,11 +15,13 @@ export function earliestBotHomeAgentFreshness(
     }
     for (const agent of row.agents ?? []) {
       const at = agentRowStateDecaysAfter(agent)
-      if (at === undefined || at <= now) {
+      // `at` is still fresh. Wake on the first stale millisecond.
+      const deadline = at === undefined ? undefined : at + 1
+      if (deadline === undefined || deadline <= now) {
         continue
       }
-      if (earliest === null || at < earliest) {
-        earliest = at
+      if (earliest === null || deadline < earliest) {
+        earliest = deadline
       }
     }
   }
