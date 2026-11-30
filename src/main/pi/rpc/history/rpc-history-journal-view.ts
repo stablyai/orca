@@ -80,7 +80,12 @@ export async function readPiHistoryJournalView(
     // A prompt accepted before its turn row landed still counts from its acceptance.
     let ownWorkSequence = accepted.latestReceiptSequence
     await journal.reads.visitItems(
-      { kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'] },
+      {
+        kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
+        // Only ids, kinds and turn facts are read here, never output text; a run's tool rows
+        // take their whole output from Pi's entries.
+        outputs: 'preview'
+      },
       (itemId, sequence, body, attribution) => {
         const identity = parseAgentJournalItemKey(itemId)
         if (

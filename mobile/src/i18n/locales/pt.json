@@ -6723,6 +6723,7 @@
         "madeNeedsYou": "adicionou este item como “Precisa de você”",
         "made": "adicionou este item",
         "linked": "vinculou {{links}}",
+        "onPr": "no PR #{{number}}",
         "workerStarted": "Worker iniciado:",
         "workerFailed": "Worker interrompido:",
         "workerFinished": "Worker concluído:",
@@ -6767,7 +6768,7 @@
         "fileOutside": "{{path}} não está na pasta deste bot",
         "automation": "Automação",
         "automationOn": "Vai despertar o agente para este item",
-        "automationEnded": "Encerrada"
+        "watchingPr": "Acompanhando o PR #{{number}}"
       },
       "open": {
         "failed": "Não foi possível abrir este item.",

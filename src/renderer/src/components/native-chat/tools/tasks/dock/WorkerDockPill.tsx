@@ -53,9 +53,9 @@ function WorkerDockChipDot({ glyph, terminal }: { glyph: Glyph | false; terminal
 
 /** The chip's text. Short of room (the open header beside its actions), what needs you or runs
  *  ("2 needs you") stays whole and the worker count after it ("· 5 workers") drops out whole, onto a
- *  hidden second line, rather than being cut to a dangling "·…"; a lone worker's title truncates. */
-function WorkerDockChipLabel({ label, titled }: { label: string; titled: boolean }) {
-  const [lead, ...rest] = titled ? [label] : label.split(' · ')
+ *  hidden second line, rather than being cut to a dangling "·…". */
+function WorkerDockChipLabel({ label }: { label: string }) {
+  const [lead, ...rest] = label.split(' · ')
   return (
     <span data-worker-dock-pill-title="" className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden">
       <span className={rest.length ? 'shrink-0' : 'min-w-0 truncate'}>{lead}</span>
@@ -74,7 +74,6 @@ export function WorkerDockPill({
   label,
   spokenLabel = label,
   ariaLabel,
-  titled = false,
   commandsOnly = false,
   latest,
   total,
@@ -86,14 +85,12 @@ export function WorkerDockPill({
 }: {
   pill: RefObject<HTMLButtonElement | null>
   glyph: Glyph | false
-  /** The chip's text: the one worker's title, how many run or need you, or what is known. */
+  /** The chip's text: how many run or need you, or what is known. */
   label: string
   /** The chip's count for assistive technology, both groups in full. */
   spokenLabel?: string
   /** The chip's whole accessible name, when it lists no worker of this chat (Other chats only). */
   ariaLabel?: string
-  /** The label is a worker's own title: drawn whole (truncated), never split at a " · ". */
-  titled?: boolean
   /** Only background commands are listed: the running chip draws a terminal, not the worker grid. */
   commandsOnly?: boolean
   /** The most relevant worker's title, for assistive technology. */
@@ -128,7 +125,7 @@ export function WorkerDockPill({
         data-worker-dock-pill=""
         aria-expanded={expanded}
         aria-controls={expanded ? listId : undefined}
-        // A lone worker's chip is its title, which already names it.
+        // The visible text leads the name; the latest worker's title follows it.
         aria-label={
           ariaLabel ??
           (total === 0 || label === latest
@@ -161,7 +158,7 @@ export function WorkerDockPill({
         }}
       >
         <WorkerDockChipDot glyph={glyph} terminal={commandsOnly} />
-        <WorkerDockChipLabel label={label} titled={titled} />
+        <WorkerDockChipLabel label={label} />
       </button>
       {expanded ? action : null}
     </div>
