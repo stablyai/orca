@@ -223,6 +223,19 @@ describe('usage-limit Waiting', () => {
     expect(note()).toBe('working')
   })
 
+  it('drops a deleted chat’s stop, so its item goes back to In progress', async () => {
+    const { waits, note } = setup({ ctx_a: { session: 'a', state: 'working' } })
+    waits.saw(
+      { type: 'snapshot', sessions: [summary('a', { resetsAt: NOW + HOUR, state: 'off' })] },
+      NOW
+    )
+    await waits.settled()
+    expect(note()).toMatch(/usage resets/)
+    waits.saw({ type: 'removed', sessionIds: ['a'] }, NOW)
+    await waits.settled()
+    expect(note()).toBe('working')
+  })
+
   it('takes a running newer session of the lineage over the older one’s stop', async () => {
     const { waits, note } = setup({ ctx_a: { session: 'a', state: 'working' } })
     const stopped = summary('a', { resetsAt: NOW + HOUR, state: 'off' })

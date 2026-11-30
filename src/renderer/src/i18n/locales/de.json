@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
       "permissionsTitle": "Berechtigungen für neue Chats",
+      "permissionsAgentList": "Berechtigungen für neue Chats, nach Agent",
       "permissionsDescription": "Nur für neue Chats. Agentenspezifische Standardwerte befinden sich unter Einstellungen → Agenten.",
       "description": "Aussehen und Verhalten von Chats auswählen.",
       "names": {
@@ -6421,9 +6422,7 @@
                   "sessionsGroupedByWorkspace": "Terminal-Sitzungen sind nach Arbeitsbereich gruppiert.",
                   "noTerminalSessions": "Noch keine Terminal-Sitzungen.",
                   "ariaLabel": "Ressourcenverwaltung, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Ressourcenverwaltung, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Arbeitsspeicher der Orca-App: {{memory}}",
-                  "appMemoryAndSessions": "Arbeitsspeicher der Orca-App {{memory}} (Orcas eigene Prozesse, keine Terminals oder Agenten-CLIs), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Ressourcenverwaltung, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11381,7 +11380,7 @@
             "4355f18ac6": "Arbeitsspeicher",
             "9c4d5f0894": "Verwaltung",
             "c690a15849": "Ressource",
-            "81ef5abc2f": "CPU- und Arbeitsspeichernutzung, Terminal-Sitzungen und Speicherplatzbelegung der Arbeitsbereiche in der Statusleiste anzeigen.",
+            "81ef5abc2f": "Öffne die Ressourcenverwaltung über die Statusleiste, um CPU- und Arbeitsspeichernutzung, Terminalsitzungen und die Speicherplatzbelegung der Arbeitsbereiche zu sehen.",
             "fe192b060e": "Host",
             "f4997e0f8a": "Verbindung",
             "a278406ed5": "entfernt",
@@ -11495,11 +11494,7 @@
             "c29089716e": "Kimi-Nutzung",
             "96e32c1118": "MiniMax-Nutzung",
             "e8d2710689": "Muse-Nutzung",
-            "aff6e6afdf": "IDE-Schriftart",
-            "statusBarMemory": {
-              "title": "Arbeitsspeicher in der Statusleiste anzeigen",
-              "description": "Den Arbeitsspeicher der Orca-App neben dem Symbol der Ressourcenverwaltung anzeigen. Wird alle 30 Sekunden aktualisiert, solange das Fenster im Fokus ist."
-            }
+            "aff6e6afdf": "IDE-Schriftart"
           }
         },
         "auto": {
@@ -13940,8 +13935,6 @@
           "rcDescription": "Release-Kandidaten vor der Veröffentlichung einer stabilen Version.",
           "hourlyLabel": "Stündlich",
           "hourlyDescription": "Wird stündlich aus main gebaut.",
-          "dailyLabel": "Täglich",
-          "dailyDescription": "Wird einmal täglich aus main gebaut.",
           "adhocLabel": "Ad hoc",
           "adhocDescription": "Einmalige Versionen aus einem Branch, um Änderungen vor dem Merge auszuprobieren.",
           "devChannelPlatforms": "macOS und Windows",
@@ -15314,10 +15307,6 @@
             "653c105ecc": "Weitere PR-Aktionen",
             "f316a8ca2b": "Keine offenen Kommentare ausgewählt.",
             "d00ebdc402": "{{value0}} Kommentare mit KI erledigen",
-            "5eb2163b6b": "Vor dem Start eines Agenten den Prompt prüfen. Nach der Übermittlung des Prompts markiert Orca die ausgewählten Threads auf der Plattform als erledigt und antwortet auf Kommentare, die es nicht erledigen kann.",
-            "f273f2271c": "Agent gestartet. {{value0}} als erledigt markiert, auf {{value1}} geantwortet, {{value2}} übersprungen, {{value3}} fehlgeschlagen.{{value4}}",
-            "aa95b81a3a": "Agent gestartet. {{value0}} als erledigt markiert, auf {{value1}} geantwortet, {{value2}} übersprungen, {{value3}} fehlgeschlagen.",
-            "495b2f8c4b": "Der Agent wurde gestartet, aber die ausgewählten Kommentare konnten weder als erledigt markiert noch beantwortet werden.",
             "review": {
               "auto_retry": "Orca versucht es um {{time}} erneut.",
               "open_review": "Review öffnen",
@@ -15327,12 +15316,16 @@
               "pending": "Wird synchronisiert…",
               "branch": "Branch synchronisieren"
             },
-            "7e4b2a19c0": "Der GitHub-PR zum Antworten konnte nicht ermittelt werden.",
             "430f1a62d4": "Der ausgewählte Thread auf der Plattform konnte nicht als erledigt markiert werden.",
             "updateReactionFailed": "Die Reaktion konnte nicht aktualisiert werden.",
             "gitlabMoreActions": "Weitere MR-Aktionen",
             "gitlabLinkAnother": "Weiteren MR verknüpfen",
-            "reviewUpdatedAt": "{{review}} aktualisiert {{time}}"
+            "reviewUpdatedAt": "{{review}} aktualisiert {{time}}",
+            "5c1e8f0a7d": "Vor dem Start eines Agenten den Prompt prüfen. Nach der Übermittlung des Prompts markiert Orca die ausgewählten Threads auf der Plattform als erledigt.",
+            "3b7d0e95c2": "Agent gestartet. Threads als erledigt markiert: {{value0}}, fehlgeschlagen: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Agent gestartet. Threads als erledigt markiert: {{value0}}.",
+            "6f2a8d13b4": "Agent gestartet.",
+            "d84c2f0e61": "Der Agent wurde gestartet, aber die ausgewählten Threads konnten nicht als erledigt markiert werden."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Pushen und {{value0}} erstellen"
@@ -19849,9 +19842,13 @@
           "failed": "Diese Automatisierungsaktion wurde nicht abgeschlossen."
         },
         "externalScope": {
-          "uncheckedHost": "Externe Automatisierungsmanager auf {{hostLabel}} konnten nicht geprüft werden.",
-          "uncheckedHostCount_one": "Externe Automatisierungsmanager auf {{count}} Host konnten nicht geprüft werden.",
-          "uncheckedHostCount_other": "Externe Automatisierungsmanager auf {{count}} Hosts konnten nicht geprüft werden."
+          "uncheckedHost": "{{host}} konnte nicht geprüft werden",
+          "uncheckedHostCount_one": "{{count}} Host konnte nicht geprüft werden",
+          "uncheckedHostCount_other": "{{count}} Hosts konnten nicht geprüft werden",
+          "retryUncheckedHosts": "Erneut versuchen",
+          "uncheckedHostActions": "Host-Aktionen",
+          "removeNamedUncheckedHost": "{{host}} entfernen…",
+          "removeUncheckedHost": "Host entfernen…"
         },
         "enablement": {
           "paused": "Pausiert"
@@ -23054,7 +23051,21 @@
         "workersKeepRunning": "Worker laufen weiter",
         "clearFailedWorkers": "Fehlgeschlagene Worker entfernen",
         "mixedCount": "{{workers}} · {{commands}}",
-        "mixedCountSpoken": "{{workers}}, {{commands}}"
+        "mixedCountSpoken": "{{workers}}, {{commands}}",
+        "elsewhereChip_one": "{{count}} anderswo",
+        "elsewhereChip_other": "{{count}} anderswo",
+        "elsewhereSpoken_one": "{{count}} Worker läuft in anderen Chats",
+        "elsewhereSpoken_other": "{{count}} Worker laufen in anderen Chats",
+        "elsewhereMoreSpoken_one": "{{count}} weiterer läuft in anderen Chats",
+        "elsewhereMoreSpoken_other": "{{count}} weitere laufen in anderen Chats",
+        "elsewhereRow_one": "{{chat}}, {{count}} laufend, öffnet den Chat",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} laufend",
+        "elsewhereRow_other": "{{chat}}, {{count}} laufend, öffnet den Chat",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} laufend",
+        "moreChats_one": "+{{count}} weiterer Chat",
+        "moreChats_other": "+{{count}} weitere Chats",
+        "otherChats": "Andere Chats",
+        "untitledChat": "Unbenannter Chat"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -23696,7 +23707,10 @@
           "bottom": "unten",
           "scrollback": "scrollback",
           "snap": "einrasten",
-          "position": "position"
+          "position": "position",
+          "bold": "fett",
+          "bright": "hell",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",
@@ -24266,6 +24280,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Git-Benutzername auf {{host}}"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Fetter Text in hellen Farben",
+        "boldBrightDescription": "Fetten Text in der hellen Variante der acht ANSI-Grundfarben darstellen. Deaktiviere dies, um die normalen Farben beizubehalten."
       }
     },
     "agentChildRow": {
@@ -25716,6 +25734,15 @@
       "currentLogin": "Aktuelle agy-Anmeldung",
       "currentNotSaved": "Aktuelle agy-Anmeldung · nicht gespeichert",
       "noEmailNotSaved": "agy hat keine E-Mail-Adresse gemeldet · nicht gespeichert",
+      "adcAuth": "AGY_ADC_AUTH ist gesetzt, daher verwenden agy und Chats gcloud · entfernen Sie es, um ein Google-Konto zu verwenden",
+      "adcAuthTerminal": "AGY_ADC_AUTH ist gesetzt, daher verwendet agy im Terminal gcloud · entfernen Sie es, um ein Google-Konto zu verwenden",
+      "adcTitle": "gcloud-Anmeldedaten",
+      "environment": "Umgebung",
+      "googleLogin": "Google-Anmeldung",
+      "expired": "Abgelaufen",
+      "expiredUnused": "Abgelaufen am {{date}} · nicht gespeichert",
+      "expiredOn": "Abgelaufen am {{date}}",
+      "signInAgain": "Erneut anmelden",
       "saveShort": "Speichern",
       "chatTitle": "Antigravity-Chat",
       "terminalTitle": "agy im Terminal",
@@ -25855,8 +25882,6 @@
       "refresh": "Konten aktualisieren",
       "upgrade": "Falls keine Konten angezeigt werden, den Orca-Host aktualisieren oder neu starten.",
       "system": "Systemstandard",
-      "active": "Aktiv",
-      "select": "Auswählen",
       "remove": "Entfernen",
       "removeTitle": "Verwaltetes Konto entfernen?",
       "removeDescription": "Zuerst die Agenten stoppen, die dieses Profil verwenden. Beim Entfernen werden die gespeicherten Anmeldedaten und Gesprächsdaten gelöscht. Die Systemanmeldung bleibt unverändert.",
@@ -29013,7 +29038,9 @@
     "usageLimit": {
       "continuesAt": "Fortsetzung um {{time}}",
       "continuesShort": "Fortsetzung {{time}}",
-      "rowLine": "Nutzungslimit · {{time}}",
+      "reachedTitle": "Nutzungslimit erreicht",
+      "resumesDetail": "Wird fortgesetzt: {{time}}",
+      "resetsDetail": "Wird zurückgesetzt: {{time}}",
       "continuesTip": "Automatische Fortsetzung um {{time}}",
       "hitLimit": "Limit erreicht · Reset {{time}}",
       "hitShort": "Limit erreicht",
@@ -29042,7 +29069,8 @@
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
       "avatarHomeUnreadable": "Das gespeicherte Bild konnte nicht gelesen werden. Wähle es erneut aus.",
       "folderNotOwned": "Der Ordner dieses Bots konnte nicht überprüft werden.",
-      "avatarInvalid": "Dieses Bild konnte nicht verwendet werden. Wähle ein PNG- oder JPG-Bild."
+      "avatarInvalid": "Dieses Bild konnte nicht verwendet werden. Wähle ein PNG- oder JPG-Bild.",
+      "avatarTooBusy": "Dieses Bild ist zu detailreich zum Senden. Versuche es mit einem einfacheren."
     },
     "slack": {
       "setup": {

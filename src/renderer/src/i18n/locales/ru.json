@@ -840,6 +840,7 @@
     "chat": {
       "permissionsAgentsLink": "Настройки → Агенты",
       "permissionsTitle": "Разрешения для новых чатов",
+      "permissionsAgentList": "Разрешения для новых чатов по агентам",
       "permissionsDescription": "Только для новых чатов. Настройки отдельных агентов находятся в разделе «Настройки → Агенты».",
       "description": "Выберите оформление и поведение чатов.",
       "names": {
@@ -6601,9 +6602,7 @@
                   "sessionsGroupedByWorkspace": "Сессии терминалов сгруппированы по рабочим пространствам.",
                   "noTerminalSessions": "Сессий терминалов пока нет.",
                   "ariaLabel": "Диспетчер ресурсов, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Диспетчер ресурсов, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Память приложения Orca: {{memory}}",
-                  "appMemoryAndSessions": "память приложения Orca {{memory}} (только процессы Orca, без терминалов и CLI агентов), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "Диспетчер ресурсов, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -11757,7 +11756,7 @@
             "4355f18ac6": "память",
             "9c4d5f0894": "диспетчер",
             "c690a15849": "ресурс",
-            "81ef5abc2f": "Показывать процессор, память, сессии терминалов и использование диска рабочими пространствами в строке состояния.",
+            "81ef5abc2f": "Откройте диспетчер ресурсов из строки состояния, чтобы посмотреть загрузку процессора, использование памяти, сеансы терминалов и место на диске, занятое рабочими пространствами.",
             "fe192b060e": "сервер",
             "f4997e0f8a": "подключение",
             "a278406ed5": "удалённый",
@@ -11871,11 +11870,7 @@
             "c29089716e": "Использование Kimi",
             "96e32c1118": "Использование MiniMax",
             "e8d2710689": "Использование Muse",
-            "aff6e6afdf": "Шрифт IDE",
-            "statusBarMemory": {
-              "title": "Показывать память в строке состояния",
-              "description": "Показывать память приложения Orca рядом со значком диспетчера ресурсов. Обновляется каждые 30 секунд, пока окно в фокусе."
-            }
+            "aff6e6afdf": "Шрифт IDE"
           }
         },
         "auto": {
@@ -14318,8 +14313,6 @@
           "rcDescription": "Кандидаты в релиз, которые выходят перед стабильной сборкой.",
           "hourlyLabel": "Почасовой",
           "hourlyDescription": "Сборки из main выходят каждый час.",
-          "dailyLabel": "Ежедневный",
-          "dailyDescription": "Сборки из main выходят раз в день.",
           "adhocLabel": "Разовый",
           "adhocDescription": "Разовые сборки из ветки, чтобы опробовать изменения до слияния.",
           "devChannelPlatforms": "macOS и Windows",
@@ -15709,10 +15702,6 @@
             "653c105ecc": "Другие действия с PR",
             "f316a8ca2b": "Нет выбранных неразрешённых комментариев.",
             "d00ebdc402": "Разобрать комментарии с ИИ: {{value0}}",
-            "5eb2163b6b": "Проверьте запрос перед запуском агента. После его отправки Orca закроет выбранные обсуждения на хостинге и ответит на комментарии, которые не удастся закрыть.",
-            "f273f2271c": "Агент запущен. Закрыто обсуждений: {{value0}}, отправлено ответов: {{value1}}, пропущено: {{value2}}, ошибок: {{value3}}.{{value4}}",
-            "aa95b81a3a": "Агент запущен. Закрыто обсуждений: {{value0}}, отправлено ответов: {{value1}}, пропущено: {{value2}}, ошибок: {{value3}}.",
-            "495b2f8c4b": "Агент запущен, но не удалось закрыть выбранные обсуждения или ответить на комментарии.",
             "review": {
               "auto_retry": "Orca повторит попытку в {{time}}.",
               "open_review": "Открыть ревью",
@@ -15722,13 +15711,17 @@
               "pending": "Синхронизация…",
               "branch": "Синхронизировать ветку"
             },
-            "7e4b2a19c0": "Не удалось определить PR на GitHub для ответа.",
             "430f1a62d4": "Не удалось закрыть выбранное обсуждение на хостинге.",
             "updateReactionFailed": "Не удалось обновить реакцию.",
             "gitlabMoreActions": "Другие действия с MR",
             "gitlabLinkAnother": "Связать другой MR",
             "abf59262fb": "Перед запуском агента проверьте и отредактируйте полный текст команды.",
-            "reviewUpdatedAt": "{{review}} — обновлено {{time}}"
+            "reviewUpdatedAt": "{{review}} — обновлено {{time}}",
+            "5c1e8f0a7d": "Проверьте запрос перед запуском агента. После его отправки Orca закроет выбранные обсуждения на хостинге.",
+            "3b7d0e95c2": "Агент запущен. Закрыто обсуждений: {{value0}}, ошибок: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Агент запущен. Закрыто обсуждений: {{value0}}.",
+            "6f2a8d13b4": "Агент запущен.",
+            "d84c2f0e61": "Агент запущен, но не удалось закрыть выбранные обсуждения."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Отправить и создать {{value0}}"
@@ -20389,11 +20382,15 @@
           "failed": "Действие с автоматизацией не завершилось."
         },
         "externalScope": {
-          "uncheckedHost": "Не удалось проверить внешние средства автоматизации на {{hostLabel}}.",
-          "uncheckedHostCount_one": "Не удалось проверить внешние менеджеры автоматизаций на {{count}} сервере.",
-          "uncheckedHostCount_few": "Не удалось проверить внешние менеджеры автоматизаций на {{count}} серверах.",
-          "uncheckedHostCount_many": "Не удалось проверить внешние менеджеры автоматизаций на {{count}} серверах.",
-          "uncheckedHostCount_other": "Не удалось проверить внешние менеджеры автоматизаций на серверах ({{count}})."
+          "uncheckedHost": "Не удалось проверить {{host}}",
+          "uncheckedHostCount_one": "Не удалось проверить {{count}} сервер",
+          "uncheckedHostCount_few": "Не удалось проверить {{count}} сервера",
+          "uncheckedHostCount_many": "Не удалось проверить {{count}} серверов",
+          "uncheckedHostCount_other": "Не удалось проверить {{count}} сервера",
+          "retryUncheckedHosts": "Повторить",
+          "uncheckedHostActions": "Действия с сервером",
+          "removeNamedUncheckedHost": "Удалить {{host}}…",
+          "removeUncheckedHost": "Удалить сервер…"
         },
         "enablement": {
           "paused": "Приостановлено"
@@ -23788,7 +23785,33 @@
         "workersKeepRunning": "Исполнители продолжат работу",
         "clearFailedWorkers": "Очистить исполнителей с ошибками",
         "mixedCount": "{{workers}} · {{commands}}",
-        "mixedCountSpoken": "{{workers}}, {{commands}}"
+        "mixedCountSpoken": "{{workers}}, {{commands}}",
+        "elsewhereChip_one": "{{count}} в других чатах",
+        "elsewhereChip_few": "{{count}} в других чатах",
+        "elsewhereChip_many": "{{count}} в других чатах",
+        "elsewhereChip_other": "{{count}} в других чатах",
+        "elsewhereSpoken_one": "В других чатах выполняется {{count}} исполнитель",
+        "elsewhereSpoken_few": "В других чатах выполняется {{count}} исполнителя",
+        "elsewhereSpoken_many": "В других чатах выполняется {{count}} исполнителей",
+        "elsewhereSpoken_other": "В других чатах выполняется {{count}} исполнителя",
+        "elsewhereMoreSpoken_one": "Ещё {{count}} выполняется в других чатах",
+        "elsewhereMoreSpoken_few": "Ещё {{count}} выполняются в других чатах",
+        "elsewhereMoreSpoken_many": "Ещё {{count}} выполняются в других чатах",
+        "elsewhereMoreSpoken_other": "Ещё {{count}} выполняются в других чатах",
+        "elsewhereRow_one": "{{chat}}, выполняется: {{count}}, открывает чат",
+        "elsewhereRowStatic_one": "{{chat}}, выполняется: {{count}}",
+        "elsewhereRow_few": "{{chat}}, выполняется: {{count}}, открывает чат",
+        "elsewhereRowStatic_few": "{{chat}}, выполняется: {{count}}",
+        "elsewhereRow_many": "{{chat}}, выполняется: {{count}}, открывает чат",
+        "elsewhereRowStatic_many": "{{chat}}, выполняется: {{count}}",
+        "elsewhereRow_other": "{{chat}}, выполняется: {{count}}, открывает чат",
+        "elsewhereRowStatic_other": "{{chat}}, выполняется: {{count}}",
+        "moreChats_one": "Ещё {{count}} чат",
+        "moreChats_few": "Ещё {{count}} чата",
+        "moreChats_many": "Ещё {{count}} чатов",
+        "moreChats_other": "Ещё {{count}} чата",
+        "otherChats": "Другие чаты",
+        "untitledChat": "Чат без названия"
       },
       "webhookSetup": {
         "heading": "Настройка вебхука",
@@ -24480,7 +24503,10 @@
           "bottom": "вниз",
           "scrollback": "история прокрутки",
           "snap": "привязка",
-          "position": "позиция"
+          "position": "позиция",
+          "bold": "жирный",
+          "bright": "яркий",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code на этом компьютере использует цвета вашего терминала и сразу следует изменениям темы, в том числе вне Orca. Если выключить, восстановится ваша прежняя тема Claude Code. Выбор темы в Claude Code останавливает синхронизацию.",
@@ -25074,6 +25100,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Имя пользователя Git на {{host}}"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Жирный текст яркими цветами",
+        "boldBrightDescription": "Отображать жирный текст яркими вариантами восьми базовых цветов ANSI. Отключите, чтобы сохранить их обычные цвета."
       }
     },
     "agentChildRow": {
@@ -26562,6 +26592,15 @@
       "currentLogin": "Текущая учётная запись agy",
       "currentNotSaved": "Текущая учётная запись agy · не сохранена",
       "noEmailNotSaved": "agy не сообщил адрес электронной почты · не сохранено",
+      "adcAuth": "Задан AGY_ADC_AUTH, поэтому agy и чаты используют gcloud · удалите его, чтобы использовать аккаунт Google",
+      "adcAuthTerminal": "Задан AGY_ADC_AUTH, поэтому agy в терминале использует gcloud · удалите его, чтобы использовать аккаунт Google",
+      "adcTitle": "Учётные данные gcloud",
+      "environment": "Окружение",
+      "googleLogin": "Вход Google",
+      "expired": "Истёк",
+      "expiredUnused": "Истёк {{date}} · не сохранён",
+      "expiredOn": "Истёк {{date}}",
+      "signInAgain": "Войти снова",
       "saveShort": "Сохранить",
       "chatTitle": "Чат Antigravity",
       "terminalTitle": "agy в терминале",
@@ -26715,8 +26754,6 @@
       "refresh": "Обновить учётные записи",
       "upgrade": "Если учётные записи не появляются, обновите или перезапустите сервер Orca.",
       "system": "Как в системе",
-      "active": "Активна",
-      "select": "Выбрать",
       "remove": "Удалить",
       "removeTitle": "Удалить управляемую учётную запись?",
       "removeDescription": "Сначала остановите агентов, использующих этот профиль. Удаление стирает сохранённые учётные данные и данные диалогов. Системный вход не изменится.",
@@ -29551,7 +29588,9 @@
     "usageLimit": {
       "continuesAt": "Продолжит в {{time}}",
       "continuesShort": "Продолжит {{time}}",
-      "rowLine": "Лимит использования · {{time}}",
+      "reachedTitle": "Достигнут лимит использования",
+      "resumesDetail": "Возобновится: {{time}}",
+      "resetsDetail": "Сбросится: {{time}}",
       "continuesTip": "Автоматически продолжит в {{time}}",
       "hitLimit": "Лимит исчерпан · сброс в {{time}}",
       "hitShort": "Лимит исчерпан",
@@ -29725,7 +29764,8 @@
       "generic": "Что-то пошло не так. Повторите попытку.",
       "avatarHomeUnreadable": "Не удалось прочитать сохранённое изображение. Выберите его снова.",
       "folderNotOwned": "Не удалось подтвердить, что папка принадлежит этому боту.",
-      "avatarInvalid": "Эту картинку нельзя использовать. Выберите изображение PNG или JPG."
+      "avatarInvalid": "Эту картинку нельзя использовать. Выберите изображение PNG или JPG.",
+      "avatarTooBusy": "В этой картинке слишком много деталей, чтобы её отправить. Выберите картинку попроще."
     },
     "googleSetup": {
       "receipt": {

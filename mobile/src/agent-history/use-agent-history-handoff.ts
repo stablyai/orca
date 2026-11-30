@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import type { AgentSessionContinuationContextMode } from '../../../src/shared/agent-session/conversation-context/agent-session-continuation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -53,6 +54,8 @@ export function useAgentHistoryHandoff(args: {
   const { client, connState, isBusy, claimOwnership, setBusySessionId, showMessage } = args
   // The session already open below gets the pane rather than a second copy of itself.
   const openLaunchedAgent = useOpenLaunchedAgent()
+  // A computer too old to start an agent from a phone says so as the shared update line.
+  const hostUpdateLine = useHostUpdateToast(args.hostId).message
   // Kept past the sheet's close: the picked agent runs once the sheet has gone.
   const [target, setTarget] = useState<HandoffTarget | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -89,12 +92,7 @@ export function useAgentHistoryHandoff(args: {
           )
         )
         if (!supportsMobileHistoryHandoff(host.capabilities)) {
-          fail(
-            t(
-              'session.prAiTriageLaunch.updateRequired',
-              'Update Orca on this host to start an agent from your phone.'
-            )
-          )
+          fail(hostUpdateLine)
           return
         }
         // The new agent runs where Resume would continue this session.
@@ -145,6 +143,7 @@ export function useAgentHistoryHandoff(args: {
       args.worktreeId,
       args.worktrees,
       claimOwnership,
+      hostUpdateLine,
       client,
       connState,
       fail,
@@ -198,6 +197,9 @@ export function useAgentHistoryHandoff(args: {
           case 'not-started':
           case 'unconfirmed':
             fail(result.message)
+            return
+          case 'host-update':
+            fail(hostUpdateLine)
         }
       } finally {
         setBusySessionId(null)
@@ -209,6 +211,7 @@ export function useAgentHistoryHandoff(args: {
       client,
       contextMode,
       fail,
+      hostUpdateLine,
       openLaunchedAgent,
       setBusySessionId,
       showMessage,
