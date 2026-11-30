@@ -115,6 +115,10 @@ describe("a background job's exit wake to the bot chat that started it", () => {
       ok: false,
       error: { message: expect.stringContaining('cannot act as') }
     })
+    // Nor to hand its own chat new work.
+    expect(await wake({ from: 'orca-bg-wake', type: 'handoff' }, SESSION_X)).toMatchObject({
+      ok: false
+    })
     expect(wakes).toEqual([])
   })
 
