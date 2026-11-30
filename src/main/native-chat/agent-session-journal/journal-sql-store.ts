@@ -71,10 +71,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   private closing: Promise<void> | undefined
   private listener: ((commit: JournalWriterCommit) => void) | undefined
   readonly epochReplacements = new JournalEpochReplacements()
-
-  get stateDirectory(): string {
-    return this.database.stateDirectory
-  }
+  readonly stateDirectory: string
 
   private constructor(
     private readonly database: JournalSqlDatabase,
@@ -84,6 +81,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     opened: JournalWriterCommit
   ) {
     super()
+    this.stateDirectory = database.stateDirectory
     this.goalAttachments = new JournalGoalAttachmentInverse(identity.sessionId)
     this.reads = journalSqlReads(database.readers, identity.sessionId)
     this.stopMarks = new SqlJournalStopMarks(this.reads, (run) => this.readInOrder(run))
