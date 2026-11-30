@@ -1,5 +1,5 @@
 import { AGENT_SIGN_IN_ERRORS } from '../../shared/agent-session/lifecycle/launch/agent-sign-in-contract'
-import type { SignInPreparation } from './sign-in-shell-environment'
+import type { SignInPreparation } from './sign-in-preparation'
 
 /** Sign-in's whole preparation budget, from the click to the spawn request. */
 export const SIGN_IN_PREPARATION_DEADLINE_MS = 5_000

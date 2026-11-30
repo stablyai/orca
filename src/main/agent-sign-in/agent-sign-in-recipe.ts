@@ -45,7 +45,8 @@ import {
   reportManagedAgentUse,
   withoutManagedAgentUseReports
 } from '../managed-agent-cli/managed-agent-cli-registry'
-import { type SignInPreparation, signInHostShellEnvironment } from './sign-in-shell-environment'
+import type { SignInPreparation } from './sign-in-preparation'
+import { signInHostShellEnvironment } from './sign-in-shell-environment'
 
 export type AgentSignInSettings = LaunchEnvironmentSettings &
   StructuredAgentCommandSettings &

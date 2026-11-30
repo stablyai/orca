@@ -57,12 +57,7 @@ import { requireSwitchedOn } from './construction/require-sidebar-inputs-enabled
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getHostDisplayLabelOverrides } from '../../shared/execution-host/host-setting-overrides'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
-import { AgentSignInPanes, type AgentSignInCompleted } from '../agent-sign-in/agent-sign-in-panes'
-import type { AgentSignInRequest } from '../../shared/agent-session/lifecycle/launch/agent-sign-in-contract'
-import { getProvider } from '../ipc/pty/provider/registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { mintPtySessionId } from '../daemon/sessions/pty-session-id'
-import { parseWslPath } from '../wsl/filesystem/unc-path-access'
+import { OrcaRuntimeWithAgentSignIn } from './terminal/launch/runtime-agent-sign-in'
 import {
   notifyAgentQuestionLazy,
   startRestoredWorkerMailLazy
@@ -74,7 +69,7 @@ import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
+class OrcaRuntimeService extends OrcaRuntimeWithAgentSignIn {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -197,107 +192,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
 
   findWorkspaceReferences(params: RuntimeReferenceFindParams) {
     return this.references.find(params)
-  }
-
-  private agentSignInPanes: AgentSignInPanes | null = null
-
-  private signInPanes(): AgentSignInPanes {
-    this.agentSignInPanes ??= new AgentSignInPanes({
-      resolveWorkspace: async (selector) => {
-        const scope = await this.resolveTerminalWorkspaceLaunchScope(selector)
-        return {
-          id: scope.id,
-          // An SSH or WSL workspace's terminal runs elsewhere (or under another account route),
-          // so it keeps the typed command.
-          runsProgramsHere:
-            scope.connectionId === null &&
-            parseWslPath(scope.path) === null &&
-            !process.env.WSL_DISTRO_NAME
-        }
-      },
-      programSpawnOwner: () => getProvider(LOCAL_EXECUTION_HOST_ID).programSpawnOwner?.() ?? null,
-      getSettings: () => this.requireStore().getSettings(),
-      resolveAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent),
-      mintPtyId: (worktreeId) => mintPtySessionId(worktreeId),
-      startProgramPane: async (input) => {
-        const created = await this.createTerminal(`id:${input.worktreeId}`, {
-          program: input.program,
-          env: input.env,
-          envToDelete: input.envToDelete,
-          title: input.title,
-          tabId: input.tabId,
-          leafId: input.leafId,
-          sessionId: input.ptyId,
-          isNewSession: true,
-          viewMode: 'terminal',
-          presentation: input.focused ? 'focused' : 'background',
-          wslUserAct: true,
-          ...(input.targetGroupId ? { targetGroupId: input.targetGroupId } : {})
-        })
-        return { ptyId: created.ptyId ?? input.ptyId, tabId: created.tabId ?? input.tabId }
-      },
-      revealPane: async (pane, focused) => {
-        await this.notifier?.revealTerminalSession?.(pane.worktreeId, {
-          ptyId: pane.ptyId,
-          title: pane.title,
-          tabId: pane.tabId,
-          leafId: pane.leafId,
-          viewMode: 'terminal',
-          activate: focused,
-          presentation: focused ? 'focused' : 'background',
-          programPane: true
-        })
-      },
-      paneExists: (worktreeId, tabId, ptyId) =>
-        this.ptysById.get(ptyId)?.connected === true ||
-        this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]?.some(
-          (tab) => tab.id === tabId
-        ) === true ||
-        this.mobileSessionTabsByWorktree
-          .get(worktreeId)
-          ?.tabs.some((tab) => tab.id === tabId || (tab.type === 'terminal' && tab.parentTabId === tabId)) ===
-          true,
-      holdModelThroughExit: (ptyId) => this.holdHeadlessTerminalThroughExit(ptyId),
-      observeExit: (ptyId, onExit) => {
-        this.programPaneExitObservers.set(ptyId, onExit)
-        return () => {
-          if (this.programPaneExitObservers.get(ptyId) === onExit) {
-            this.programPaneExitObservers.delete(ptyId)
-          }
-        }
-      },
-      readModel: async (ptyId, scrollbackRows) => {
-        const screen = await this.serializeHeadlessTerminalBuffer(ptyId, {
-          scrollbackRows,
-          includeEmpty: true
-        })
-        return screen ? { data: screen.data, cols: screen.cols, rows: screen.rows } : null
-      }
-    })
-    return this.agentSignInPanes
-  }
-
-  /** Sign in to an agent as its native chat launches it, in one host-owned pane per account. */
-  signInAgent(
-    selector: string,
-    request: AgentSignInRequest,
-    caller: { clientId?: string; signal?: AbortSignal; focused: boolean }
-  ) {
-    return this.signInPanes().signIn(selector, request, caller)
-  }
-
-  /** A finished sign-in pane's last screen and exit code, or null. */
-  agentSignInCompletedOutput(ptyId: string): AgentSignInCompleted | null {
-    return this.agentSignInPanes?.completedOutput(ptyId) ?? null
-  }
-
-  /** As above, waiting for an exit's capture already underway. */
-  async settledAgentSignInOutput(ptyId: string): Promise<AgentSignInCompleted | null> {
-    return (await this.agentSignInPanes?.settledCompletedOutput(ptyId)) ?? null
-  }
-
-  protected override keepsPaneAfterExit(ptyId: string): boolean {
-    return this.agentSignInPanes?.ownsPane(ptyId) === true
   }
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithRelayHostNotices>) {

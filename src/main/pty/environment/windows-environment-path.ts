@@ -290,17 +290,11 @@ export async function readPersistedWindowsPathSegmentsAsync(
 }
 
 /** The committed registry PATH with its age and each hive's last good read; reading starts nothing. */
-export function peekPersistedWindowsPathCache(): {
-  readAt: number | null
-  segments: string[]
-  lastGoodByHive: (string[] | undefined)[]
-} {
+export function peekPersistedWindowsPathCache() {
   return {
     readAt: persistedWindowsPathCache?.readAt ?? null,
-    segments: persistedWindowsPathCache ? [...persistedWindowsPathCache.segments] : [],
-    lastGoodByHive: WINDOWS_PATH_REGISTRY_KEYS.map((_, index) =>
-      windowsPathRegistryFallback.lastGood(index)
-    )
+    segments: [...(persistedWindowsPathCache?.segments ?? [])],
+    lastGoodByHive: WINDOWS_PATH_REGISTRY_KEYS.map((_, i) => windowsPathRegistryFallback.lastGood(i))
   }
 }
 

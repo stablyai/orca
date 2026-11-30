@@ -9,7 +9,6 @@ import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/ter
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { createPtyExitPayload, emitPtyListeners } from './daemon-pty-listener-emission'
 
 export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
   protected async finishSpawn(
@@ -34,8 +33,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
     let result = initialResult
     // A sign-in's codes and URLs never reach disk: no history writer, checkpoint or cold restore.
-    const historyManager =
-      opts.program || initialResult.programSession === true ? null : this.historyManager
+    const historyManager = opts.program || initialResult.programSession ? null : this.historyManager
     const finalizeSpawnResult = (spawnResult: PtySpawnResult): PtySpawnResult =>
       this.resultForExitBeforeSpawnReply(sessionId, result, operation) ?? {
         ...spawnResult,
@@ -82,33 +80,9 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     this.clearSessionAwaitingDaemonRecovery(requestedSessionId)
     this.clearSessionAwaitingDaemonRecovery(sessionId)
     this.ptyInventory.spawned(sessionId, result.incarnationId)
-    if (result.exitedDuringStart) {
-      // Replay its last screen and exit as the stream would have, so the runtime's model holds it.
-      const { code, cause, output } = result.exitedDuringStart
-      const data = output.truncated
-        ? `${output.data}\r\n(Earlier output was truncated.)\r\n`
-        : output.data
-      if (data) {
-        emitPtyListeners(this.dataListeners, (listener) => listener({ id: sessionId, data }))
-      }
-      this.clearExitedSessionState(sessionId, code, result.incarnationId)
-      emitPtyListeners(this.exitListeners, (listener) =>
-        listener(
-          createPtyExitPayload(sessionId, {
-            code,
-            ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
-            ...(cause ? { cause } : {})
-          })
-        )
-      )
-      return {
-        id: sessionId,
-        exitedBeforeSpawnReply: true,
-        ...(cause ? { exitCause: cause } : {}),
-        ...(result.incarnationId ? { incarnationId: result.incarnationId } : {})
-      }
-    }
-    const exitedResult = this.resultForExitBeforeSpawnReply(sessionId, result, operation)
+    const exitedResult =
+      this.programExitedDuringStart(sessionId, result) ??
+      this.resultForExitBeforeSpawnReply(sessionId, result, operation)
     if (exitedResult) {
       return exitedResult
     }

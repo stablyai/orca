@@ -136,9 +136,6 @@ export type IPtyProvider = {
   /** Re-probes a degraded durable host before main commits to fallback spawn semantics. */
   recoverFreshSpawnRouting?: () => Promise<boolean>
   spawn(opts: PtySpawnOptions): Promise<PtySpawnResult>
-  /** Who a fresh `program` spawn would run on now, so a change before dispatch can be told; null
-   *  where this provider can't run one (older daemons, remote hosts). */
-  programSpawnOwner?(): string | null
   /** Process-owner cleanup for history stored outside the workspace tree. */
   deleteWorktreeHistory?: (worktreeId: string) => Promise<void>
   /** Whether this spawn target can append the Git guard after its final env merge. */

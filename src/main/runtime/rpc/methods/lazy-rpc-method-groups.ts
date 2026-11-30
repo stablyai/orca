@@ -1,4 +1,5 @@
 import { ORCAD_TERMINAL_CENSUS_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { AGENT_SESSION_RPC_METHOD_NAMES } from '../../../../shared/rpc-contract/terminal/agent-session-method-names'
 import { AUTO_NAME_RPC_METHODS } from '../../../../shared/worktree/branch-auto-rename-attempt'
 import { AGENT_SESSION_AGENTS_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
 import { AGENT_SESSION_AVAILABILITY_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
@@ -243,14 +244,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(
     [],
     async () => (await import('./terminal/agent-session')).AGENT_SESSION_METHODS,
-    {
-      exactNames: [
-        'terminal.ensureAgentSession',
-        'terminal.createAgentSession',
-        'terminal.signInAgent',
-        'terminal.signInAgentOutput'
-      ]
-    }
+    { exactNames: AGENT_SESSION_RPC_METHOD_NAMES }
   ),
   prefixRpcMethodGroup(
     ['terminal.', 'agentTeams.'],

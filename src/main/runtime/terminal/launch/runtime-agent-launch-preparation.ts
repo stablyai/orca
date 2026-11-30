@@ -13,6 +13,10 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
     opts: TerminalCreateOptions,
     sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined = opts.sessionOptions
   ): Promise<TerminalCreateOptions> {
+    // A program carries its own prepared recipe: no terminal agent plan or host account env.
+    if (opts.program) {
+      return opts
+    }
     const resolvedLaunch = await resolveAgentTerminalCreateOptions(
       workspace,
       opts,

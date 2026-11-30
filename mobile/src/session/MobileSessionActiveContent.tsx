@@ -1,6 +1,6 @@
 import { MobileSessionBotIdentity } from './native-chat/MobileSessionBotIdentity'
 import { MobileBotCardHostProvider } from './native-chat/transcript/bot-cards/MobileBotCardHostProvider'
-import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-runner'
+import { nativeChatTerminalActions } from './native-chat/native-chat-terminal-runner'
 import { useCallback, useMemo, useState } from 'react'
 import { computeActiveTerminalKeyboardLift } from '../terminal/keyboard/terminal-keyboard-avoidance-lift'
 import {
@@ -371,10 +371,7 @@ export function MobileSessionActiveContent({
                     onOpenUrlInOrca={openUrlInOrca}
                     linkOpenMode={controller.linkOpenMode}
                     hostOutage={nativeChatHostOutage}
-                    onRunInTerminal={nativeChatTerminalRunner(controller)}
-                    onSignIn={(agent, account, command) =>
-                      void controller.handleAgentSignIn(agent, account, command)
-                    }
+                    {...nativeChatTerminalActions(controller)}
                     onOpenAccounts={chatAccounts.openAccounts}
                     accountSignIn={chatAccounts.accountSignIn}
                     onToast={controller.showToast}

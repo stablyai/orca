@@ -81,11 +81,6 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return this.freshSpawns.routesToFallback
   }
 
-  programSpawnOwner = (): string | null =>
-    this.freshSpawns.routesToFallback
-      ? (this.fallback.programSpawnOwner?.() ?? null)
-      : this.current.programSpawnOwner()
-
   recoverFreshSpawnRouting = (): Promise<boolean> => this.freshSpawns.recover()
 
   supportsGitCredentialGuardHost = (id?: string): boolean =>

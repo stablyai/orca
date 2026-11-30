@@ -69,10 +69,6 @@ export class LocalPtyProvider implements IPtyProvider {
     return spawnLocalPty(args, () => this.opts)
   }
 
-  programSpawnOwner(): string {
-    return `in-process:${this.foregroundAuthority}`
-  }
-
   // Local PTYs are always attached -- no-op. Remote providers use this to resubscribe.
   async attach(_id: string): Promise<void> {}
   hasPty(id: string): boolean {

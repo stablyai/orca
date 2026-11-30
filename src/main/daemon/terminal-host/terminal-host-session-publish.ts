@@ -36,6 +36,7 @@ import {
 } from './terminal-host-session-process'
 import type { TerminalHostSessionCreateDependencies } from './terminal-host-session-create'
 import { fitCompletedOutput } from '../../../shared/terminal/pty/launch/terminal-completed-output'
+import { markProgramSession } from '../sessions/program-sessions'
 export async function spawnAndPublishSession(
   opts: InternalCreateOrAttachOptions,
   deps: TerminalHostSessionCreateDependencies,
@@ -115,7 +116,6 @@ export async function spawnAndPublishSession(
     rows: size.rows,
     terminalHandle: opts.env?.ORCA_TERMINAL_HANDLE,
     launchAgent: opts.launchAgent,
-    runsProgram: opts.program !== undefined,
     subprocess,
     ownerBackend: resolvePtyOwnerBackend({
       platform: process.platform,
@@ -141,6 +141,9 @@ export async function spawnAndPublishSession(
       ? { shellReadyTimeoutMs: opts.shellReadyTimeoutMs }
       : {})
   })
+  if (opts.program) {
+    markProgramSession(session)
+  }
   recordRoot = (root) => recordSessionWslGuestRoot(session, root)
   if (heldRoot) {
     recordRoot(heldRoot)
@@ -149,7 +152,8 @@ export async function spawnAndPublishSession(
   opts.onPhysicalOwner?.(session.physicalCompletion, terminalSessionExitCode(session))
   if (!session.isAlive && opts.program) {
     // A program that ended this fast still shows its last screen, captured before the model goes.
-    await session.flushParsedOutput()
+    // The exit already drained startup output; this parses what is queued into the model.
+    await session.settleShellOwnershipConfirmation()
     const output = await fitCompletedOutput((scrollbackRows) => {
       const snapshot = session.getSnapshot({ scrollbackRows })
       return snapshot

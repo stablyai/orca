@@ -18,6 +18,7 @@ import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
+import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../host-env/spawn-env-keys'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -149,6 +150,9 @@ export async function prepareRuntimePtySpawn(
   }
   if (args.program) {
     // No host injection (hooks, accounts, shell PATH, registry merge): pane identity only.
+    for (const key of AGENT_HOOK_RUNTIME_ENV_KEYS) {
+      delete ctx.env?.[key]
+    }
     ctx.launchCommand = undefined
     ctx.agentResumeUnavailable = false
     ctx.codexResumeArgvDropped = false

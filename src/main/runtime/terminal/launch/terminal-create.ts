@@ -62,10 +62,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         throw new Error('runtime_unavailable')
       }
       const workspace = await this.resolveTerminalCreateLaunchScope(selector, opts, ...evidence)
-      // A program carries its own prepared recipe: no terminal agent plan or host account env.
-      const launchOpts = opts.program
-        ? opts
-        : await this.resolveAgentTerminalCreateOptions(workspace, opts)
+      const launchOpts = await this.resolveAgentTerminalCreateOptions(workspace, opts)
       const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
       let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
       const session = this.getWorkspaceSessionForWorktree(workspace.id)
@@ -118,9 +115,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           })
         const { plan: agentTeamsPlan, sequencedStartupCommand } = agentTeams
         effectiveLaunchConfig = agentTeams.effectiveLaunchConfig
-        const env = launchOpts.program
-          ? { ...baseEnv, ORCA_WORKSPACE_ID: workspace.id }
-          : this.buildTerminalWorkspaceEnv(
+        const env = this.buildTerminalWorkspaceEnv(
           workspace,
           {
             ...baseEnv,
