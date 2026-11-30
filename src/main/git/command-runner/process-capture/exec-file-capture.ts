@@ -8,7 +8,6 @@ import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-p
 import { createAbortError } from './abort-error'
 import { endAbandonedWorkerChild, killSpawnedCommandTree } from './spawned-command-tree-kill'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
-import { execFileCaptureOnHost } from './host-exec-file-capture'
 import type { ExecFileCaptureOptions } from './exec-file-capture-options'
 
 import {
@@ -45,7 +44,6 @@ export function execFileCapture(
     let settled = false
     let terminating = false
     let child: ChildProcess | WorkerThreadChildProcess | null = null
-    let enteredHostExec = false
     let groupTermination: ReturnType<typeof createPosixGroupTermination> | undefined
     const ownedPosixGroup = options.ownedPosixGroup === true && process.platform !== 'win32'
     let useWorker = false
@@ -147,21 +145,6 @@ export function execFileCapture(
         if (settled) {
           return
         }
-        // Buffered captures with no live stderr observer run end-to-end in the utility host in one RPC.
-        if (useWorker && !options.onStderr) {
-          cleanup()
-          enteredHostExec = true
-          const { stdout, stderr } = await execFileCaptureOnHost(
-            command,
-            args,
-            options,
-            ownedPosixGroup,
-            deadline,
-            reportChildTerminated
-          )
-          finish(null, stdout, stderr)
-          return
-        }
         const resolvedEnv = resolveCaptureEnv(options.env, options.envPreset)
         const spawnStartedAt = performance.now()
         // Why: our abort listener owns tree cleanup; Node's signal handler could kill wsl.exe before taskkill sees its children.
@@ -249,9 +232,7 @@ export function execFileCapture(
           }
         }
       } catch (error) {
-        if (!enteredHostExec) {
-          reportChildTerminated()
-        }
+        reportChildTerminated()
         finish(error instanceof Error ? error : new Error(String(error)))
         return
       }
@@ -305,7 +286,7 @@ export function execFileCapture(
       }
     }
     void launch().catch((error: unknown) => {
-      if (!child && !enteredHostExec) {
+      if (!child) {
         reportChildTerminated()
       }
       finish(error instanceof Error ? error : new Error(String(error)))
