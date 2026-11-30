@@ -57,7 +57,8 @@ export const PLUGIN_GROUP_ROW_CAP = 12
 
 /** A capped group's rows: the first ones, plus every installed one so its switch stays in view. */
 export function cappedPluginRows(rows: readonly PluginListEntry[]): PluginListEntry[] {
-  return visibleWithOverflow(rows, PLUGIN_GROUP_ROW_CAP, (entry) => entry.installed).visible
+  return visibleWithOverflow(rows, PLUGIN_GROUP_ROW_CAP, (entry) => entry.installed !== null)
+    .visible
 }
 
 type PluginManagerProps = {
