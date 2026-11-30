@@ -141,10 +141,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
   arm = (dispatchId: string): void => {
     try {
       const db = this.deps.getDb()
-      if (!db) {
-        return
-      }
-      const stall = readUsageLimitStall(db, dispatchId)
+      const stall = db ? readUsageLimitStall(db, dispatchId) : null
       if (this.armed.get(dispatchId)?.report === stall?.report && stall) {
         return
       }
@@ -158,6 +155,8 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       }
     } catch (error) {
       console.warn('[orchestration] arming a usage-limit stall failed', dispatchId, error)
+      this.exhausted.add(dispatchId)
+      this.probeLater()
     }
   }
 
@@ -238,18 +237,17 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       return
     }
     queueMicrotask(() => {
-      try {
-        const db = this.deps.getDb()
-        const ids = dispatchId === null ? [...this.armed.keys(), ...this.exhausted] : [dispatchId]
-        for (const id of ids) {
+      const db = this.deps.getDb()
+      const ids = dispatchId === null ? [...this.armed.keys(), ...this.exhausted] : [dispatchId]
+      for (const id of ids) {
+        try {
           if (!db || !isOpen(db.getDispatchContextById(id)) || db.isWorkerStopRequested(id)) {
             this.release(id)
           }
+        } catch (error) {
+          // Unreadable is not obsolete: its timer, or the hourly probe, reads it again.
+          console.warn('[orchestration] retiring a usage-limit stall failed', id, error)
         }
-      } catch (error) {
-        // A database closed meanwhile has no worker left to remind about.
-        this.dispose()
-        console.warn('[orchestration] retiring usage-limit stalls failed', error)
       }
     })
   }
