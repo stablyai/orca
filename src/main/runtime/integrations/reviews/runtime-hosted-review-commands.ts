@@ -203,7 +203,7 @@ export class RuntimeHostedReviewCommands {
       ...executionOptions
     })
     const review = read.review
-    if (review?.provider === 'github') {
+    if (review) {
       this.deps.recordCreated(repo.id, review.number, review.url)
     }
     return hostedReviewForBranchReply(read, args.reportReadOutcome)

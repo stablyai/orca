@@ -162,7 +162,7 @@ export function registerHostedReviewHandlers(
       { wake: args.wakeWslDistro === true, wslDistro: localGitOptions.wslDistro }
     )
     const review = read.review
-    if (review?.provider === 'github' && !stats.hasCountedPR(review.url)) {
+    if (review && !stats.hasCountedPR(review.url)) {
       stats.record({
         type: 'pr_created',
         at: Date.now(),
