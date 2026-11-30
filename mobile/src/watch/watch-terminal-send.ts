@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
 import { sidebarSessionTabForPane, sidebarSessionTabs } from './watch-session-tab'
 import { sessionTabsListRead } from '../session/tabs/mobile-session-tab-read-operations'
 import {
@@ -8,14 +9,16 @@ import {
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { WatchSendResult } from './watch-gateway'
 
-const watchedTerminalTranscript = z.object({
-  id: z.string(),
-  type: z.literal('terminal'),
-  agentStatus: z.object({
-    agentType: z.string().optional(),
-    providerSession: z.object({ id: z.string().min(1), transcriptPath: z.string().optional() })
+const watchedTerminalTranscript = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    type: z.literal('terminal'),
+    agentStatus: z.object({
+      agentType: z.string().optional(),
+      providerSession: z.object({ id: z.string().min(1), transcriptPath: z.string().optional() })
+    })
   })
-})
+)
 
 export async function resolveWatchTerminalTranscript(
   client: RpcClient,
