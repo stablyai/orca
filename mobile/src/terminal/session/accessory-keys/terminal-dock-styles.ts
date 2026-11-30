@@ -10,6 +10,12 @@ export const PHONE_BAR_KEY_SIZE = 48
 export const PHONE_BAR_KEY_PADDING = spacing.sm
 export const PHONE_BAR_PADDING = spacing.sm
 export const PHONE_BAR_GAP = KEY_GAP
+export const PHONE_DOCK_PADDING = spacing.sm
+export const PHONE_DOCK_SHORTCUT_COLUMNS = 3
+export const PHONE_DOCK_HEADING_HEIGHT = 20
+export const PHONE_DOCK_HEADING_GAP = spacing.xs
+export const PHONE_DOCK_BORDER_WIDTH = 1
+export const TERMINAL_KEY_FONT_SIZE = 13
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
@@ -92,6 +98,11 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   phoneBarMore: {
     borderColor: colors.composerBorder
   },
+  // While its keys are open: the picked-segment fill and a 3:1 edge, apart from a held modifier's.
+  phoneBarMoreOpen: {
+    backgroundColor: colors.translucentFill,
+    borderColor: colors.inputBorder
+  },
   // Enter's hidden copy, laid out at full width so the bar can tell whether ⌫ fits.
   phoneBarMeasure: {
     position: 'absolute',
@@ -145,7 +156,7 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   },
   keyText: {
     color: colors.textPrimary,
-    fontSize: 13,
+    fontSize: TERMINAL_KEY_FONT_SIZE,
     fontWeight: '500',
     fontFamily: typography.monoFamily
   },
@@ -213,6 +224,66 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   },
   disabled: {
     opacity: feedback.disabledOpacity
+  },
+  phoneDock: {
+    borderTopWidth: PHONE_DOCK_BORDER_WIDTH,
+    borderTopColor: colors.borderSubtle,
+    backgroundColor: colors.bgBase
+  },
+  phoneDockShortcuts: {
+    padding: PHONE_DOCK_PADDING,
+    flexShrink: 0
+  },
+  phoneDockShortcutKey: {
+    height: PHONE_BAR_KEY_SIZE,
+    paddingHorizontal: spacing.xs
+  },
+  phoneDockContent: {
+    gap: spacing.md,
+    padding: PHONE_DOCK_PADDING
+  },
+  phoneDockHeading: {
+    height: PHONE_DOCK_HEADING_HEIGHT,
+    lineHeight: PHONE_DOCK_HEADING_HEIGHT,
+    includeFontPadding: false,
+    color: colors.textSecondary,
+    fontSize: typography.metaSize,
+    fontWeight: '600',
+    marginBottom: PHONE_DOCK_HEADING_GAP
+  },
+  phoneDockGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: KEY_GAP
+  },
+  // A full-size key that grows with its label at a large text size rather than cutting it short.
+  phoneDockKey: {
+    height: 'auto',
+    minHeight: PHONE_BAR_KEY_SIZE,
+    minWidth: PHONE_BAR_KEY_SIZE,
+    paddingVertical: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.inputBorder
+  },
+  phoneDockKeyText: {
+    textAlign: 'center'
+  },
+  phoneDockCustomKeyText: {
+    flexShrink: 1,
+    minWidth: 0
+  },
+  phoneDockKeyFocused: {
+    outlineColor: colors.accentBlue,
+    outlineStyle: 'solid',
+    outlineWidth: 2,
+    outlineOffset: -2
+  },
+  // The agent's keys keep their capsule but wrap, at full size, in the open keys.
+  phoneDockSmartGroup: {
+    height: 'auto',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+    paddingVertical: SMART_GROUP_INSET
   },
   sheetContent: {
     paddingBottom: spacing.lg

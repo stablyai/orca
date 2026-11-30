@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { BackHandler, Platform } from 'react-native'
 
-export { useShellDuoSideRelease } from '../use-shell-duo-side-release'
+export { useShellSideRelease } from '../use-shell-side-release'
 
 type GestureOptions = { setOptions: (options: { gestureEnabled: boolean }) => void }
 

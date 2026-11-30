@@ -14,5 +14,13 @@ const store = createComposerUsageChoiceStore<UsagePercentageDisplay>(
 
 export const setComposerUsageDisplay = store.set
 
+subscribeMirroredKey(COMPOSER_USAGE_DISPLAY_KEY, (raw, source) => {
+  if (source !== 'page') {
+    return
+  }
+  revision += 1
+  publish(normalizeUsagePercentageDisplay(raw))
+})
+
 /** Whether every composer meter on this device shows used (default) or remaining. */
 export const useComposerUsageDisplay = store.use

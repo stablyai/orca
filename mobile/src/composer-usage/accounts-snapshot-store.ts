@@ -30,6 +30,7 @@ function startStream(client: RpcClient, entry: Entry): () => void {
   // A retained snapshot must not block a later list. Only a snapshot from this call's stream is newer.
   let sawStream = false
   const accept = (snapshot: AccountsSnapshot): void => {
+    received = true
     entry.snapshot = snapshot
     for (const listener of entry.listeners) {
       listener()
