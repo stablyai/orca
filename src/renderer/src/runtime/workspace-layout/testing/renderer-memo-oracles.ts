@@ -1,5 +1,9 @@
 // Cache oracles for the window's per-write memos: a memo hit must equal a fresh build.
 
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
   HostPersistenceState,
   HostSessionRouting
@@ -25,10 +29,12 @@ export function verifyMemoizedView(worktreeId: string, json: string, build: () =
 
 function routingOf(state: HostPersistenceState, routing: HostSessionRouting): string {
   const keys = [
-    ...Object.values(state.worktreesByRepo).flatMap((worktrees) => worktrees.map((w) => w.id)),
+    ...Object.values(selectWorktreesByRepo(state)).flatMap((worktrees) =>
+      worktrees.map((w) => w.id)
+    ),
     ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}),
     ...Object.keys(state.contestedPrimaryHostBySessionKey ?? {}),
-    ...(state.folderWorkspaces ?? []).map((folder) => folder.id)
+    ...(selectFolderWorkspaces(state) ?? []).map((folder) => folder.id)
   ]
   return JSON.stringify({
     hosts: keys.map((key) => [key, routing.hostIdByWorktreeId(key)]),

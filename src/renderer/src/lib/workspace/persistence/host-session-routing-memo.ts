@@ -1,15 +1,19 @@
 // The last host routing, kept while its inputs are the same records: frame and tab writes reuse it.
 
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { verifyMemoizedHostRouting } from '@/runtime/workspace-layout/testing/renderer-memo-oracles'
 import type { HostPersistenceState, HostSessionRouting } from './workspace-session-host-persistence'
 
 /** Everything routing reads. */
 const routingInputs = (state: HostPersistenceState): readonly unknown[] => [
   state.repos,
-  state.worktreesByRepo,
+  selectWorktreesByRepo(state),
   state.contestedPrimaryHostBySessionKey,
   state.restoredRuntimeHostIdByWorkspaceSessionKey,
-  state.folderWorkspaces,
+  selectFolderWorkspaces(state),
   state.projectGroups
 ]
 
