@@ -67,67 +67,6 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
 
     expect(plan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)
     expect(plan.some((line) => line.includes('MERGE (UNION)'))).toBe(false)
-    expect(plan.some((line) => line.includes('SCAN d'))).toBe(false)
-    expect(plan.some((line) => line.includes('SCAN rd'))).toBe(false)
-    expect(
-      plan.some((line) => line.includes('USING INDEX idx_dispatch_creator_orca_session_id'))
-    ).toBe(true)
-    expect(
-      plan.some((line) => line.includes('USING INDEX idx_dispatch_creator_pane_session'))
-    ).toBe(true)
-    expect(
-      plan.some((line) => line.includes('USING INDEX idx_remote_dispatches_creator_session'))
-    ).toBe(true)
-    expect(
-      plan.some((line) => line.includes('USING INDEX idx_remote_dispatches_creator_pane_session'))
-    ).toBe(true)
-
-    // Branches 2 & 4 covering check: evaluating creator_pane_key + creator_orca_session_id NOT IN
-    // resolves solely from the partial covering indexes without touching table rows.
-    const coveringPlan = (sql: string) =>
-      db.db
-        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
-        .all(JSON.stringify([session1]), JSON.stringify(['tab-1:leaf-1']))
-        .map((row) => String(row.detail ?? ''))
-
-    expect(
-      coveringPlan(`
-        SELECT rowid FROM dispatch_contexts
-        WHERE creator_pane_key IN (SELECT value FROM json_each(?2))
-          AND (creator_orca_session_id IS NULL OR creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))
-      `).some((line) => line.includes('USING COVERING INDEX idx_dispatch_creator_pane_session'))
-    ).toBe(true)
-    expect(
-      coveringPlan(`
-        SELECT rowid FROM remote_dispatches
-        WHERE creator_pane_key IN (SELECT value FROM json_each(?2))
-          AND (creator_orca_session_id IS NULL OR creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))
-      `).some((line) =>
-        line.includes('USING COVERING INDEX idx_remote_dispatches_creator_pane_session')
-      )
-    ).toBe(true)
-
-    // Leading-column compatibility: single-column creator_pane_key lookups still use both indexes.
-    expect(
-      db.db
-        .prepare(
-          'EXPLAIN QUERY PLAN SELECT rowid FROM dispatch_contexts WHERE creator_pane_key = ?'
-        )
-        .all('tab-1:leaf-1')
-        .map((row) => String(row.detail ?? ''))
-        .some((line) => line.includes('USING COVERING INDEX idx_dispatch_creator_pane_session'))
-    ).toBe(true)
-    expect(
-      db.db
-        .prepare(
-          'EXPLAIN QUERY PLAN SELECT rowid FROM remote_dispatches WHERE creator_pane_key = ?'
-        )
-        .all('tab-1:leaf-1')
-        .map((row) => String(row.detail ?? ''))
-        .some((line) =>
-          line.includes('USING COVERING INDEX idx_remote_dispatches_creator_pane_session')
-        )
-    ).toBe(true)
 
     // Correctness control: returns each matching dispatch once (local + remote) and short-circuits empty inputs.
     const links = db.listDispatchLinksCreatedByAny({

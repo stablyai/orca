@@ -10,7 +10,7 @@ const runId = 'run_legacy_local'
 const NEW_INDEXES = [
   'idx_dispatch_contexts_origin',
   'idx_dispatch_creator_orca_session_id',
-  'idx_dispatch_creator_pane_session',
+  'idx_dispatch_creator_pane_key',
   'idx_bot_requests_send',
   'idx_bot_requests_awaiting',
   'idx_question_threads_awaiting',
@@ -236,52 +236,5 @@ describe('v47-v48 bot dispatch migrations', () => {
     raw.close()
 
     expectCurrentSchema(path, taskId)
-  })
-
-  it('replaces shipped single-column creator-pane indexes with covering ones on open', () => {
-    const path = dbPath()
-    const taskId = seedWithDispatch(path)
-    const raw = new Database(path)
-    raw.exec(`
-      DROP INDEX idx_dispatch_creator_pane_session;
-      CREATE INDEX idx_dispatch_creator_pane_key
-        ON dispatch_contexts(creator_pane_key) WHERE creator_pane_key IS NOT NULL;
-      DROP INDEX idx_remote_dispatches_creator_pane_session;
-      CREATE INDEX idx_remote_dispatches_creator_pane
-        ON remote_dispatches(creator_pane_key);
-    `)
-    raw.close()
-
-    expectCurrentSchema(path, taskId)
-    const db = new OrchestrationDb(path)
-    try {
-      const indexSql = (name: string) => {
-        const row = db.db
-          .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
-          .get(name)
-        return typeof row === 'object' &&
-          row !== null &&
-          'sql' in row &&
-          typeof row.sql === 'string'
-          ? row.sql
-          : ''
-      }
-      expect(indexSql('idx_dispatch_creator_pane_key')).toBe('')
-      expect(indexSql('idx_remote_dispatches_creator_pane')).toBe('')
-      expect(indexSql('idx_dispatch_creator_pane_session')).toContain(
-        '(creator_pane_key, creator_orca_session_id)'
-      )
-      expect(indexSql('idx_dispatch_creator_pane_session')).toContain(
-        'WHERE creator_pane_key IS NOT NULL'
-      )
-      expect(indexSql('idx_remote_dispatches_creator_pane_session')).toContain(
-        '(creator_pane_key, creator_orca_session_id)'
-      )
-      expect(indexSql('idx_remote_dispatches_creator_pane_session')).toContain(
-        'WHERE creator_pane_key IS NOT NULL'
-      )
-    } finally {
-      db.close()
-    }
   })
 })

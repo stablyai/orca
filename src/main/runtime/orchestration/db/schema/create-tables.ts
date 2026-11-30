@@ -66,26 +66,12 @@ export function createTables(this: OrchestrationDb): void {
     }
   }
   // After the columns exist: a chat's tree finds its remote Dispatches as it finds its local ones.
-  // New names, so every open converges on the covering pane indexes without a schema version.
   this.db.exec(`
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_session
       ON remote_dispatches(creator_orca_session_id);
-    DROP INDEX IF EXISTS idx_remote_dispatches_creator_pane;
-    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane_session
-      ON remote_dispatches(creator_pane_key, creator_orca_session_id)
-      WHERE creator_pane_key IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
+      ON remote_dispatches(creator_pane_key);
   `)
-  if (
-    this.hasColumn('dispatch_contexts', 'creator_pane_key') &&
-    this.hasColumn('dispatch_contexts', 'creator_orca_session_id')
-  ) {
-    this.db.exec(`
-      DROP INDEX IF EXISTS idx_dispatch_creator_pane_key;
-      CREATE INDEX IF NOT EXISTS idx_dispatch_creator_pane_session
-        ON dispatch_contexts(creator_pane_key, creator_orca_session_id)
-        WHERE creator_pane_key IS NOT NULL;
-    `)
-  }
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
 }
