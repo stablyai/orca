@@ -702,3 +702,21 @@ it('posts a pick-several line’s checks in the agent’s order, not the recomme
   fireEvent.keyDown(rows.container.querySelector('input')!, { key: 'Enter' })
   expect(hook.result.current.steps!.picks[1]?.words).toBe('A, C')
 })
+
+it('leaves a reopened pick-several check out of the picks words with no line named go with', () => {
+  const uid = 'reopen-multi-ride-along'
+  const { hook, posted } = steps(uid, multiAsking, { ...item, uid })
+  act(() => hook.result.current.steps!.pick(0, 'Keep'))
+  act(() => hook.result.current.steps!.pick(1, 'A'))
+  act(() => hook.result.current.steps!.reopen(1))
+  // Its check removed on screen but not held: the words answering no line go without it, and it
+  // stays off the held picks too.
+  act(() => hook.result.current.fromBox('see the shot', [], null))
+  const riding = posted.at(-1)!
+  expect(riding.text).not.toContain('Which hosts? → A')
+  expect(riding.intent!.answers).toEqual(['Keep', null])
+  expect(hook.result.current.steps!.picks.map((pick) => pick?.words ?? null)).toEqual([
+    'Keep',
+    null
+  ])
+})

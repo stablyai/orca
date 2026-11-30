@@ -278,8 +278,13 @@ export function useBotItemQuestionSteps(
         setReopenedAt(null)
       }
     } else if (picks.some(Boolean)) {
-      // The picks name their lines; the words ride along answering none.
-      post(botItemHeldAnswersComment(shape, picks, answer))
+      // The picks name their lines; the words ride along answering none. A reopened line's check
+      // missed on screen is no longer its answer, so it goes alone with the words.
+      const riding = picks.map((pick, at) => (at === reopenedMulti ? null : pick))
+      if (reopenedMulti !== null) {
+        hold(stored(reopenedMulti, null))
+      }
+      post(botItemHeldAnswersComment(shape, riding, answer))
     } else {
       send(text, paths, undefined, true, skills)
     }
