@@ -14,7 +14,6 @@ import {
   hasNativeChatPendingAttachment,
   nativeChatPendingAttachmentScope
 } from '../chips/native-chat-pending-attachment-scopes'
-import { mapWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
 import type {
   NativeChatAttachmentFocusOptions,
   NativeChatResolvedPathOptions
@@ -59,33 +58,34 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       owner.kind === 'local' && !owner.stagingScope && owner.acceptsImages === true
         ? owner.structuredSessionId
         : undefined
-    const results = await mapWithConcurrency(pending, 4, async (entry) => {
-      if (isAbandoned() || !ownerStillCurrent()) {
-        return null
+    const readable: typeof pending = []
+    for (const entry of pending) {
+      if (isAbandoned()) {
+        return
+      }
+      if (!ownerStillCurrent()) {
+        setNotice(nativeChatAttachmentOwnerChangedNotice())
+        return
       }
       try {
         const info = readBrowserAttachmentFile(entry.path)
           ? undefined
           : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
-        return { ...entry, info }
-      } catch {
-        // Skip unreadable paths, matching workspace composer drops.
-        chips.drop(entry.chipId)
-        return null
-      }
-    })
-    const readable = results.filter((entry) => entry !== null)
-    if (localSessionId && readable.some(({ path }) => isAgentInlineImagePath(path))) {
-      const { prepareNativeChatLocalImage } = await import('./native-chat-local-image-preparation')
-      for (const { path, chipId, info } of readable) {
-        if (isAgentInlineImagePath(path)) {
+        if (localSessionId && isAgentInlineImagePath(entry.path)) {
+          const { prepareNativeChatLocalImage } =
+            await import('./native-chat-local-image-preparation')
           await prepareNativeChatLocalImage(
-            path,
+            entry.path,
             localSessionId,
-            () => !isAbandoned() && ownerStillCurrent() && hasNativeChatPendingAttachment(chipId),
+            () =>
+              !isAbandoned() && ownerStillCurrent() && hasNativeChatPendingAttachment(entry.chipId),
             info
           )
         }
+        readable.push(entry)
+      } catch {
+        // Skip unreadable paths, matching workspace composer drops.
+        chips.drop(entry.chipId)
       }
     }
     if (isAbandoned()) {

@@ -30,6 +30,7 @@ import type { AgentImageFitRequest, AgentImageFitResponse } from './agent-image-
 class AgentImageFitError extends Error {}
 const bufferedImages = new PrioritySemaphore(2)
 const decoder = new PrioritySemaphore(1)
+const fittingDrafts = new Set<string>()
 const publishing = new Map<string, Promise<void>>()
 const HASH_SLICE_BYTES = 4 * 1024 * 1024
 let queue: WorkerThreadRequestQueue<AgentImageFitRequest, AgentImageFitResponse> | null = null
@@ -166,6 +167,9 @@ export async function fitAgentMessageImages(
   if (!agentMessageHasLocalImages(body)) {
     return body
   }
+  if (sessionId && fittingDrafts.has(sessionId)) {
+    return body
+  }
   if (
     (provider === 'claude' || provider === 'pi') &&
     body.blocks.filter((block) => block.type === 'image-ref').length >
@@ -175,36 +179,43 @@ export async function fitAgentMessageImages(
   }
   const batch = new AbortController()
   const attachmentSignal = signal ? AbortSignal.any([signal, batch.signal]) : batch.signal
+  if (sessionId) {
+    fittingDrafts.add(sessionId)
+  }
+  const reading = mapWithConcurrency(body.blocks, 1, async (block) => {
+    attachmentSignal.throwIfAborted()
+    if (block.type !== 'image-ref' || !block.path || block.url) {
+      return block
+    }
+    const source = block.path
+    const cached = fitted.get(source)
+    if (cached !== undefined) {
+      return cached === source ? block : { ...block, path: cached }
+    }
+    const prepared = sessionId
+      ? getAgentSessionAttachmentStore()?.preparedImage(sessionId, source)
+      : undefined
+    const path =
+      prepared &&
+      (await agentImageSourceMatches(
+        readableAgentImagePath(source),
+        prepared.source,
+        attachmentSignal
+      )) &&
+      (await lstat(prepared.path).catch(() => null))?.isFile()
+        ? prepared.path
+        : await fitAgentImagePath(source, attachmentSignal)
+    attachmentSignal.throwIfAborted()
+    fitted.set(source, path)
+    return path === source ? block : { ...block, path }
+  }).finally(() => {
+    // Stop withdraws delivery before a read may finish. A retry keeps the same draft limit.
+    if (sessionId) {
+      fittingDrafts.delete(sessionId)
+    }
+  })
   try {
-    const blocks = await waitForPromiseWithSignal(
-      mapWithConcurrency(body.blocks, 1, async (block) => {
-        if (block.type !== 'image-ref' || !block.path || block.url) {
-          return block
-        }
-        const source = block.path
-        const cached = fitted.get(source)
-        if (cached !== undefined) {
-          return cached === source ? block : { ...block, path: cached }
-        }
-        const prepared = sessionId
-          ? getAgentSessionAttachmentStore()?.preparedImage(sessionId, source)
-          : undefined
-        const path =
-          prepared &&
-          (await agentImageSourceMatches(
-            readableAgentImagePath(source),
-            prepared.source,
-            attachmentSignal
-          )) &&
-          (await lstat(prepared.path).catch(() => null))?.isFile()
-            ? prepared.path
-            : await fitAgentImagePath(source, attachmentSignal)
-        attachmentSignal.throwIfAborted()
-        fitted.set(source, path)
-        return path === source ? block : { ...block, path }
-      }),
-      signal
-    )
+    const blocks = await waitForPromiseWithSignal(reading, signal)
     return blocks.some((block, index) => block !== body.blocks[index]) ? { ...body, blocks } : body
   } finally {
     batch.abort()

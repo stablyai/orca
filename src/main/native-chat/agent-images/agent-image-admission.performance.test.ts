@@ -27,7 +27,7 @@ vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
   }
 }))
 vi.mock('../agent-session-attachments/agent-session-attachment-store-registry', () => ({
-  getAgentSessionAttachmentStore: () => ({ rootDir: '/copies' })
+  getAgentSessionAttachmentStore: () => ({ rootDir: '/copies', preparedImage: () => undefined })
 }))
 vi.mock('./agent-image-publication', () => ({
   publishAgentImage: async ({ path }: { path: string }) => path
@@ -59,15 +59,18 @@ it.each([100, 1000])('a draft uses one slot while %i other sends can fit', async
     ]
   }
   const controller = new AbortController()
-  const preparing = fitAgentMessageImages(body, controller.signal)
+  const preparing = fitAgentMessageImages(body, controller.signal, undefined, undefined, 'draft-a')
   try {
     await stalledRead.promise
+    controller.abort()
+    await expect(preparing).rejects.toBe(controller.signal.reason)
+    await expect(
+      fitAgentMessageImages(body, undefined, undefined, undefined, 'draft-a')
+    ).resolves.toBe(body)
     for (let index = 0; index < count; index++) {
       await expect(fitAgentImagePath('/healthy.png')).resolves.not.toBe('/healthy.png')
     }
     expect(reader.consumed.mock.calls.map(([path]) => path)).not.toContain('/stalled-sibling.png')
-    controller.abort()
-    await expect(preparing).rejects.toBe(controller.signal.reason)
   } finally {
     resume.resolve()
   }
