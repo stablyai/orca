@@ -1,6 +1,5 @@
 // A teammate's own workspace in a shared agent's Home: one per (Home, person), kept on the agent's
 // host and never sent to any client, which addresses the Home itself (`folder:<id>`).
-import { folderWorkspaceKey, type WorkspaceKey } from './workspace-scope'
 
 export type PersonWorkspaceKey = `person:${string}`
 
@@ -46,7 +45,7 @@ export function physicalWorkspaceOf(worktreeId: string): string {
 }
 
 /** The Home whose folder, files and git a person's workspace shows. */
-export function homeOfPersonWorkspace(key: PersonWorkspaceKey): WorkspaceKey | null {
+export function homeOfPersonWorkspace(key: PersonWorkspaceKey): `folder:${string}` | null {
   const ref = parsePersonWorkspaceKey(key)
-  return ref ? folderWorkspaceKey(ref.folderWorkspaceId) : null
+  return ref ? `folder:${ref.folderWorkspaceId}` : null
 }
