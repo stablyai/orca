@@ -20,6 +20,7 @@ import {
   nativeChatModelSearchMatcher,
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
+import { choiceSections } from '../../../../../../../shared/native-chat/input/session-options/native-chat-choice-sections'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionChoiceBody } from './NativeChatSessionOptionChoiceBody'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -80,10 +81,23 @@ export function NativeChatModelCombobox({
     (choice) => searching || !choice.hidden || choice.value === currentValue
   )
   const legacyChoices = listed.filter(folded)
+  // A catalog serving one name from several providers names each row's provider as its heading.
+  const modelSections = choiceSections(listed.filter((choice) => !folded(choice)))
+  const grouped = modelSections.length > 1
   // A model the CLI already lists is pickable, whatever the list says it needs.
   const needsUpdate = cliUpdate
     ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
     : []
+  const updateRows =
+    cliUpdate && needsUpdate.length > 0
+      ? needsUpdate.map((model) => (
+          <NativeChatModelNeedsCliUpdateRow
+            key={`cli-update:${model.id}`}
+            model={model}
+            update={cliUpdate}
+          />
+        ))
+      : []
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
@@ -91,7 +105,7 @@ export function NativeChatModelCombobox({
       <CommandItem
         key={choice.value}
         value={choice.value}
-        keywords={[label, choice.description ?? '']}
+        keywords={[label, choice.description ?? '', choice.group ?? '']}
         selection="palette"
         disabled={readOnly}
         aria-current={current || undefined}
@@ -105,6 +119,8 @@ export function NativeChatModelCombobox({
           label={label}
           description={nativeChatModelDescription(choice.value, choice.description, t)}
         />
+        {/* cmdk hides its headings from screen readers, so the row carries its provider too. */}
+        {grouped && choice.group ? <span className="sr-only">{choice.group}</span> : null}
         {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
         <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">
           {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
@@ -139,29 +155,45 @@ export function NativeChatModelCombobox({
           {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
         </CommandEmpty>
         <NativeChatSessionOptionWriteGroup busy={busy}>
-          <CommandGroup>
-            {/* One keyed array, so a row moving between sections keeps its highlight. */}
-            {[
-              ...(cliUpdate
-                ? needsUpdate.map((model) => (
-                    <NativeChatModelNeedsCliUpdateRow
-                      key={`cli-update:${model.id}`}
-                      model={model}
-                      update={cliUpdate}
-                    />
-                  ))
-                : []),
-              ...listed.filter((choice) => !folded(choice)).map(renderChoice),
-              ...(legacyExpanded ? legacyChoices.map(renderChoice) : []),
-              <AgentPickerLegacyModelsToggle
-                key="legacy-toggle"
-                total={legacyChoices.length}
-                expanded={legacyExpanded}
-                selection="palette"
-                onToggle={toggleLegacy}
-              />
-            ]}
-          </CommandGroup>
+          {grouped ? (
+            <>
+              {updateRows.length > 0 ? <CommandGroup>{updateRows}</CommandGroup> : null}
+              {modelSections.map((section) => (
+                <CommandGroup key={section.heading ?? 'rows'} heading={section.heading}>
+                  {section.choices.map(renderChoice)}
+                </CommandGroup>
+              ))}
+              {/* Rows folded under More models keep their place below the headings. */}
+              {legacyChoices.length > 0 ? (
+                <CommandGroup>
+                  {legacyExpanded ? legacyChoices.map(renderChoice) : []}
+                  <AgentPickerLegacyModelsToggle
+                    key="legacy-toggle"
+                    total={legacyChoices.length}
+                    expanded={legacyExpanded}
+                    selection="palette"
+                    onToggle={toggleLegacy}
+                  />
+                </CommandGroup>
+              ) : null}
+            </>
+          ) : (
+            <CommandGroup>
+              {/* One keyed array, so a row moving between sections keeps its highlight. */}
+              {[
+                ...updateRows,
+                ...modelSections[0].choices.map(renderChoice),
+                ...(legacyExpanded ? legacyChoices.map(renderChoice) : []),
+                <AgentPickerLegacyModelsToggle
+                  key="legacy-toggle"
+                  total={legacyChoices.length}
+                  expanded={legacyExpanded}
+                  selection="palette"
+                  onToggle={toggleLegacy}
+                />
+              ]}
+            </CommandGroup>
+          )}
         </NativeChatSessionOptionWriteGroup>
       </CommandList>
     </Command>

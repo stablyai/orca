@@ -1,10 +1,8 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Check } from 'lucide-react'
-import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
+import { AgentLaunchSetupModelList } from './AgentLaunchSetupModelList'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
-import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
 import { AgentPickerRefreshModelsButton } from './AgentPickerRefreshModelsButton'
@@ -21,8 +19,7 @@ import {
   CommandInput,
   CommandList,
   CommandEmpty,
-  CommandGroup,
-  CommandItem
+  CommandGroup
 } from '@/components/ui/command'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -162,25 +159,6 @@ export function AgentLaunchSetupPanel({
   }
   const use = (surface: AgentPickerSurface) =>
     mode === 'select' ? handleUse(surface) : footer.current?.launch(surface)
-  const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
-    const current = model.unlisted || (currentModel === model.id && !modelInArguments)
-    return (
-      <CommandItem
-        key={model.id}
-        value={model.id}
-        keywords={[model.label]}
-        selection="palette"
-        disabled={state.modelDisabled}
-        data-current={current}
-        onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}
-      >
-        <span className="min-w-0 flex-1 truncate">{model.label}</span>
-        <span className="flex size-3.5 shrink-0 items-center justify-center">
-          {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-        </span>
-      </CommandItem>
-    )
-  }
   const focusSearch = () =>
     modelList.current
       ?.querySelector<HTMLInputElement>('[cmdk-input]')
@@ -313,8 +291,8 @@ export function AgentLaunchSetupPanel({
                 {t('agentPicker.noModels', 'No models match your search.')}
               </CommandEmpty>
             ) : null}
-            <CommandGroup>
-              {searching ? (
+            {searching ? (
+              <CommandGroup>
                 <AgentPickerSearchResults
                   agents={agentResults}
                   results={results}
@@ -324,30 +302,22 @@ export function AgentLaunchSetupPanel({
                   onPick={(setup) => search?.onPick(setup, takeEnterPick())}
                   onPickAgent={(candidate) => search?.onPickAgent(candidate, takeEnterPick())}
                 />
-              ) : (
-                <>
-                  <AgentLaunchTextModelDefault
-                    entry={entry}
-                    disabled={state.modelDisabled}
-                    modelInArguments={modelInArguments}
-                    onSelect={pickModel}
-                  />
-                  {/* One keyed array, so a row moving between sections keeps its highlight. */}
-                  {[
-                    ...modelRows.rows.map(renderModelRow),
-                    ...modelRows.legacyRows.map(renderModelRow),
-                    <AgentPickerLegacyModelsToggle
-                      key="legacy-toggle"
-                      total={modelRows.legacyCount}
-                      expanded={legacyExpanded}
-                      disabled={disabled}
-                      selection="palette"
-                      onToggle={toggleLegacy}
-                    />
-                  ]}
-                </>
-              )}
-            </CommandGroup>
+              </CommandGroup>
+            ) : (
+              <AgentLaunchSetupModelList
+                entry={entry}
+                rows={modelRows.rows}
+                legacyRows={modelRows.legacyRows}
+                legacyCount={modelRows.legacyCount}
+                legacyExpanded={legacyExpanded}
+                currentModel={currentModel}
+                modelInArguments={modelInArguments}
+                modelDisabled={state.modelDisabled}
+                disabled={disabled}
+                onPickModel={pickModel}
+                onToggleLegacy={toggleLegacy}
+              />
+            )}
           </CommandList>
         )}
       </Command>

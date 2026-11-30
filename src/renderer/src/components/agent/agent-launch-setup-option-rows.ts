@@ -256,6 +256,14 @@ export function agentLaunchSetupCatalogState(
   return { hasModels, catalogPending, catalogMessage, catalogRetryable }
 }
 
+/** One listed model row: a provider-grouped catalog row, or the saved model the catalog omits. */
+export type AgentLaunchSetupModelRow = {
+  id: string
+  label: string
+  unlisted?: true
+  group?: string
+}
+
 /** Visible model rows, the expanded legacy rows below their toggle, and the model the list starts on. */
 export function agentLaunchSetupModelRows(
   models: readonly AgentPickerModel[],
@@ -264,7 +272,7 @@ export function agentLaunchSetupModelRows(
   legacyExpanded: boolean,
   modelInArguments: boolean
 ) {
-  type Row = { id: string; label: string; unlisted?: true }
+  type Row = AgentLaunchSetupModelRow
   // A hidden row is listed by a matching search, or while it is the current choice.
   const listed = models.filter((model) => !model.hidden || query || model.id === currentModel)
   // Membership ignores the selection, so picking a model never moves rows in the open list.

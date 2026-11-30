@@ -52,6 +52,8 @@ export type CatalogModel = {
   id: string
   label: string
   description?: string
+  /** Provider heading this row sits under, where the catalog serves one name from several. */
+  group?: string
   isDefault?: boolean
   /** The model this listed row runs (Claude's alias `opus` → `claude-opus-5-5`), where the host's listing states it. */
   resolvedModel?: string

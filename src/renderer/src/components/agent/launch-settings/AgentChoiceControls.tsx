@@ -157,9 +157,10 @@ export function AgentChoiceFields({
                 defaultLabels?.model ??
                 t('settings.sourceControl.actionModel.agentDefault', 'Agent default')
             },
-            ...listedModels.map(({ id, label }) => ({
+            ...listedModels.map(({ id, label, group }) => ({
               value: id,
               label,
+              ...(group ? { group } : {}),
               legacy: classes.legacy.has(id)
             })),
             ...(unlistedModel ? [{ value: unlistedModel, label: unlistedModel }] : [])

@@ -9,7 +9,7 @@ function normalize(text: string): string {
   return text.toLowerCase().replace(BETWEEN_DIGITS, '$1\u0001').replace(SEPARATORS, '')
 }
 
-/** A model's id, label and description as one searchable string. */
+/** A model's id, label, description and provider group as one searchable string. */
 export function nativeChatModelSearchText(fields: readonly string[]): string {
   // Why: NUL between fields, so a term never matches across two of them.
   return normalize(fields.join('\u0000'))
@@ -37,7 +37,12 @@ export function nativeChatModelSearchIndex(
     index = new Map(
       choices.map((choice) => [
         choice.value,
-        nativeChatModelSearchText([choice.value, label(choice), choice.description ?? ''])
+        nativeChatModelSearchText([
+          choice.value,
+          label(choice),
+          choice.description ?? '',
+          choice.group ?? ''
+        ])
       ])
     )
     indexes.set(choices, index)
