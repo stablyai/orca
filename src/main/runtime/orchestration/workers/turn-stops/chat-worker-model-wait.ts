@@ -48,7 +48,8 @@ const hostJournal: ChatModelWaitJournal = {
   // The host's item read serves any item, not only approvals.
   item: async (sessionId, itemId) =>
     (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
-  tail: async (sessionId) => (await getStructuredAgentSessionHost()?.reads.rootTail(sessionId)) ?? []
+  tail: async (sessionId) =>
+    (await getStructuredAgentSessionHost()?.reads.rootTail(sessionId)) ?? []
 }
 
 type Watch = {
