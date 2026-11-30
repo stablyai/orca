@@ -171,14 +171,14 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         })
         return null
       }
-      const gitAccess = record.gitAccess
-      if (gitAccess !== undefined && !isGitAccess(gitAccess)) {
+      const gitAccess = isGitAccess(record.gitAccess) ? record.gitAccess : undefined
+      if (record.gitAccess !== undefined && gitAccess === undefined) {
+        // Keep the recipe so its passEnv still applies to lifecycle scripts.
         diagnostics.push({
           index,
           field: 'gitAccess',
-          message: `Recipe "${id}" gitAccess must be "write", "read", or "none".`
+          message: `Recipe "${id}" gitAccess must be "write", "read", or "none". Using the default "write".`
         })
-        return null
       }
       const suspend = asTrimmedString(record.suspend)
       const resume = asTrimmedString(record.resume)

@@ -6,12 +6,27 @@ it('keeps declared Git access separate from recipes that use the default', () =>
 environmentRecipes:
   - {id: legacy, name: Legacy, create: ./create}
   - {id: bundled, name: Bundled, create: ./create, gitAccess: none}
-  - {id: malformed, name: Malformed, create: ./create, gitAccess: null}
 `)
 
   expect(hooks?.environmentRecipes).toEqual([
     { id: 'legacy', name: 'Legacy', create: './create' },
     { id: 'bundled', name: 'Bundled', create: './create', gitAccess: 'none' }
   ])
-  expect(hooks?.environmentRecipeDiagnostics).toMatchObject([{ index: 2, field: 'gitAccess' }])
+})
+
+it('keeps a recipe and its environment allowlist when Git access is invalid', () => {
+  const hooks = parseOrcaYaml(`
+environmentRecipes:
+  - id: restricted
+    name: Restricted
+    create: ./create
+    destroy: ./destroy
+    gitAccess: null
+    passEnv: []
+`)
+
+  expect(hooks?.environmentRecipes).toEqual([
+    { id: 'restricted', name: 'Restricted', create: './create', destroy: './destroy', passEnv: [] }
+  ])
+  expect(hooks?.environmentRecipeDiagnostics).toMatchObject([{ index: 0, field: 'gitAccess' }])
 })
