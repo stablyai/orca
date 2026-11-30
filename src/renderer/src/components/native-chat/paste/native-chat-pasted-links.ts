@@ -13,6 +13,19 @@ function linkUrl(href: string): URL | null {
   }
 }
 
+// URL parsing trims only leading and trailing C0 controls and ASCII space.
+function trimUrlPadding(href: string): string {
+  let start = 0
+  let end = href.length
+  while (start < end && href.charCodeAt(start) <= 0x20) {
+    start++
+  }
+  while (end > start && href.charCodeAt(end - 1) <= 0x20) {
+    end--
+  }
+  return href.slice(start, end)
+}
+
 function markdownLink(label: string, href: string): string {
   const escapedLabel = label.replace(/[\\[\]]/g, '\\$&')
   const destination = href
@@ -70,7 +83,7 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
       continue
     }
     const end = at + label.length
-    const href = anchor.getAttribute('href')?.trim() ?? ''
+    const href = trimUrlPadding(anchor.getAttribute('href') ?? '')
     const url = linkUrl(href)
     // Unlinked anchors still advance the cursor, so a later label cannot match inside them.
     const linked =
