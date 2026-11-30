@@ -77,6 +77,33 @@ export function projectGitHistoryAnswer(answer: ReturnType<typeof historyAnswer>
   }
 }
 
+/**
+ * Maps one runtime status answer to the plugin answer. The runtime names the branch as
+ * `refs/heads/<name>`; plugins read the short name their other calls return (workspace repos, refs).
+ */
+export function projectGitStatusAnswer(answer: ReturnType<typeof statusAnswer>) {
+  return {
+    entries: answer.entries.map((entry) => ({
+      path: entry.path,
+      status: entry.status,
+      area: entry.area,
+      oldPath: entry.oldPath ?? null,
+      added: entry.added ?? null,
+      removed: entry.removed ?? null
+    })),
+    head: answer.head ?? null,
+    branch: answer.branch ? answer.branch.replace(/^refs\/heads\//, '') : null,
+    upstream: answer.upstreamStatus
+      ? {
+          hasUpstream: answer.upstreamStatus.hasUpstream,
+          upstreamName: answer.upstreamStatus.upstreamName ?? null,
+          ahead: answer.upstreamStatus.ahead,
+          behind: answer.upstreamStatus.behind
+        }
+      : null
+  }
+}
+
 /** The paired-server half of the route: absent where no relay runs (headless serve, tests). */
 export type PluginGitHostRelay =
   NonNullable<PluginGitHostDeps['callRuntimeEnvironment']> extends never
@@ -173,26 +200,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
       })
     )
-    return {
-      entries: answer.entries.map((entry) => ({
-        path: entry.path,
-        status: entry.status,
-        area: entry.area,
-        oldPath: entry.oldPath ?? null,
-        added: entry.added ?? null,
-        removed: entry.removed ?? null
-      })),
-      head: answer.head ?? null,
-      branch: answer.branch ?? null,
-      upstream: answer.upstreamStatus
-        ? {
-            hasUpstream: answer.upstreamStatus.hasUpstream,
-            upstreamName: answer.upstreamStatus.upstreamName ?? null,
-            ahead: answer.upstreamStatus.ahead,
-            behind: answer.upstreamStatus.behind
-          }
-        : null
-    }
+    return projectGitStatusAnswer(answer)
   }),
   'git.commitFiles': bind(api['git.commitFiles'], async (params, ctx) => {
     const answer = compareAnswer(
