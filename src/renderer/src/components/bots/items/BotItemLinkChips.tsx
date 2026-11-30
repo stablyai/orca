@@ -72,7 +72,8 @@ function LinkChips({
   const fileContext = useBotItemFileContext(bot)
   const list = useRef<HTMLUListElement | null>(null)
   const overflow = useRef<HTMLDivElement | null>(null)
-  const shown = useChipsThatFit(list, rows)
+  const measured = useChipsThatFit(list, rows)
+  const shown = measured ?? rows.length
   if (rows.length === 0) {
     return null
   }
@@ -93,7 +94,13 @@ function LinkChips({
             aria-hidden={index >= shown || undefined}
             className="flex min-w-0 max-w-full"
           >
-            <Chip bot={bot} chat={chat} row={row} fileContext={fileContext} />
+            <Chip
+              bot={bot}
+              chat={chat}
+              row={row}
+              fileContext={fileContext}
+              visible={measured !== null && index < shown}
+            />
           </li>
         ))}
       </ul>
@@ -140,11 +147,11 @@ function LinkChips({
 function useChipsThatFit(
   list: React.RefObject<HTMLUListElement | null>,
   rows: readonly BotItemLinkRow[]
-): number {
+): number | null {
   const count = rows.length
   // A new set of chips is new elements to watch; a chip that only changes its text keeps its element.
   const keys = rows.map((row) => row.key).join('\n')
-  const [shown, setShown] = useState(count)
+  const [shown, setShown] = useState<number | null>(null)
   useLayoutEffect(() => {
     const root = list.current
     if (!root) {
@@ -171,7 +178,7 @@ function useChipsThatFit(
     }
     return () => observer.disconnect()
   }, [list, keys])
-  return Math.min(shown, count)
+  return shown === null ? null : Math.min(shown, count)
 }
 
 /** A worker, as its row in the full list offers it: open on click, its details card on hover or
@@ -242,19 +249,21 @@ function Chip({
   bot,
   chat,
   row,
-  fileContext
+  fileContext,
+  visible
 }: {
   bot: Bot
   chat: string
   row: BotItemLinkRow
   fileContext: BotItemFileContext | undefined
+  visible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   switch (row.kind) {
     case 'worker':
       return <WorkerChip bot={bot} chat={chat} link={row.link} />
     case 'github':
-      return <GitHubChip row={row} />
+      return <GitHubChip row={row} visible={visible} />
     case 'server-pr':
       return (
         <ChipButton

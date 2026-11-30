@@ -1,7 +1,10 @@
 import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/NativeChatLinkPeek'
-import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
+import {
+  hasGitHubLinkPeek,
+  useGitHubLinkPeekPrState
+} from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { getTaskPageGitHubWorkItemStateLabel } from '@/components/task-page/github/listing/task-page-github-work-item-status'
 import type { BotItemGitHubRow } from '../../../../../shared/bots/bot-item-link-rows'
@@ -16,8 +19,19 @@ import { useBotItemLivePr } from './use-bot-item-live-pr'
 
 /** A PR or issue chip: the GitHub card a chat's link shows when Orca can look the item up, opening
  *  below the chip so a second line's card leaves the first line in view; the tooltip otherwise. */
-export function BotItemGitHubChip({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Element {
-  const row = useBotItemLivePr(hostRow)
+export function BotItemGitHubChip({
+  row: hostRow,
+  visible
+}: {
+  row: BotItemGitHubRow
+  visible: boolean
+}): React.JSX.Element {
+  const live = useBotItemLivePr(hostRow)
+  const state = useGitHubLinkPeekPrState(
+    live.url,
+    visible && live.type === 'pr' && live.state === null
+  )
+  const row = state ? { ...live, state } : live
   const t = useTranslate()
   const openWeb = useOpenWeb()
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
