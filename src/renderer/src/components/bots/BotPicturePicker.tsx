@@ -224,15 +224,16 @@ export function BotPicturePicker({
     }
   }, [generateOpen])
   // A run ending swaps the slot's Cancel and the field's stop button for the picture or the send button,
-  // which drops focus from them; it goes to the field instead of the page.
+  // and an agent found not ready disables Try again; either drops focus, which goes to the field.
   const focusInside = useRef(false)
   const made = face.made
+  const agentReady = face.agentReady
   useLayoutEffect(() => {
     const active = document.activeElement
     if (generateOpen && focusInside.current && (active === null || active === document.body)) {
       latestFace.current.focusField()
     }
-  }, [generateOpen, running, made])
+  }, [generateOpen, running, made, agentReady])
   const { line } = intake
   const dropping = line.kind === 'drop'
   const outfitsId = useId()

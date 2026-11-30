@@ -69,8 +69,11 @@ export function useGenerateFace(
     nudgeSetup: () => setNudge((now) => now + 1),
     focus,
     focusField: () => setFocus((now) => now + 1),
-    /** Asks for a picture, dropping the one made before. */
+    /** Asks for a picture, dropping the one made before; nothing happens without a ready agent. */
     generate: () => {
+      if (!generation.agentReady || !description.trim()) {
+        return
+      }
       setSuperseded(true)
       generation.generate(description)
     },
@@ -329,10 +332,17 @@ export function GenerateField({
           />
         ) : null}
       </BotPictureRowFold>
-      <BotPictureRowFold open={face.made !== null && generator === null && note === null}>
+      {/* A picture made stays usable whatever a later check finds; only Try again needs a ready agent. */}
+      <BotPictureRowFold open={face.made !== null}>
         {/* Ends at the field's right edge; with the actions folded away, it keeps the card's 16px below. */}
         <div className="flex justify-end gap-1.5 pt-2 pb-2">
-          <Button type="button" variant="outline" size="xs" onClick={face.generate}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={!face.agentReady}
+            onClick={face.generate}
+          >
             {t('bots.avatar.generate.tryAgain', 'Try again')}
           </Button>
           <Button
