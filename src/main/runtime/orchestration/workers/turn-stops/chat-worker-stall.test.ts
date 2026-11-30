@@ -360,7 +360,7 @@ it("labels no stall when a tool's read lands after the read of the output that f
   worker.db.close()
 })
 
-it('keeps the stall label when an earlier reply\'s read lands after the tool that followed it', async () => {
+it("keeps the stall label when an earlier reply's read lands after the tool that followed it", async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
   const watch = worker.watch()
