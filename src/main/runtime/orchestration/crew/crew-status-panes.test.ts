@@ -13,6 +13,11 @@ it('held statuses patched pane by pane equal a full projection, skipped panes in
     // Worker 0 and worker 3's broken-out pane keep waiting; their clocks move with no notice. Only worker 7 then changes.
     crew.refreshSilently(crew.workers[0], 50_000)
     crew.refreshSilently(crew.brokenOut, 50_000)
+    // A pane no crew shows renews its clock too: noted, read on the next status read, waking nothing.
+    const reads = crew.projected.length
+    crew.refreshClock(crew.unshownPane, 50_000)
+    await Promise.resolve()
+    expect(crew.projected.length).toBe(reads)
     await crew.observeWorker(7, 'done')
     // In order too: equal delivery times keep the first, so order picks the shown evidence.
     expect(crew.held()).toEqual(crew.fullProjection())

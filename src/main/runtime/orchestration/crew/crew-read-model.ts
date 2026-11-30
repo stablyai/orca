@@ -99,8 +99,7 @@ export class CrewReadModel {
 
   private invalidate = (facets: CrewInvalidation) => {
     // Noted before admission: a skipped pane's evidence must be current when a later read patches.
-    this.statusPanes.note(facets)
-    if (!this.admits(facets)) {
+    if (!this.statusPanes.note(facets) || !this.admits(facets)) {
       return
     }
     for (const id of facets.recordIds ?? []) {

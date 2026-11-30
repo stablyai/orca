@@ -19,13 +19,15 @@ export class CrewStatusPanes {
   private broad = false
   private fullAt = Number.NEGATIVE_INFINITY
 
-  note(facets: CrewInvalidation): void {
-    if (!facets.has('status') || this.broad) {
-      return
+  /** False for a change that only moved clocks: noted, and nothing to wake. */
+  note(facets: CrewInvalidation): boolean {
+    const clocksOnly = facets.size === 1 && facets.has('freshness')
+    if ((!clocksOnly && !facets.has('status')) || this.broad) {
+      return !clocksOnly
     }
     if (!facets.paneKeys && !facets.sessionIds) {
       this.broad = true
-      return
+      return true
     }
     for (const pane of facets.paneKeys ?? []) {
       this.panes.add(pane)
@@ -34,6 +36,7 @@ export class CrewStatusPanes {
       this.sessions.add(session)
     }
     this.broad = this.panes.size + this.sessions.size > PANE_CAP
+    return !clocksOnly
   }
 
   /** `skipped`: a terminal identity write no crew showed, so held evidence may name a stale binding. */

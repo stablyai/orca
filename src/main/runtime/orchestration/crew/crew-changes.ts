@@ -13,6 +13,8 @@ export type CrewFacet =
   | 'names'
   | 'traffic'
   | 'identity'
+  /** A hook row's clock moved with no row change: noted for the next status read, never a wake. */
+  | 'freshness'
 export type CrewInvalidation = ReadonlySet<CrewFacet> & {
   readonly recordIds?: readonly string[]
   readonly trafficAddresses?: ReadonlySet<string>
@@ -50,6 +52,30 @@ export function crewStatusRowChange(mutation: {
     }
   }
   return scopedCrewChange(['status', 'names'], { paneKeys })
+}
+
+/** A hook store's rows for crews: a row change names its pane, so a crew that shows neither pane
+ *  reads nothing for it; a clock that moved with no row change (a repeated wait) is only noted. */
+export function watchHookRowsForCrews(
+  store: {
+    subscribeStatusRowMutations: (
+      listener: (mutation: Parameters<typeof crewStatusRowChange>[0]) => void
+    ) => () => void
+    subscribeStatusFreshness: (listener: (status: { paneKey: string }) => void) => () => void
+  },
+  changes: Pick<CrewChanges, 'notify'>,
+  freshness: Pick<CrewChanges, 'notify'>
+): () => void {
+  const detachRows = store.subscribeStatusRowMutations((mutation) =>
+    changes.notify(crewStatusRowChange(mutation))
+  )
+  const detachClocks = store.subscribeStatusFreshness(({ paneKey }) =>
+    freshness.notify(scopedCrewChange(['freshness'], { paneKeys: new Set([paneKey]) }))
+  )
+  return () => {
+    detachRows()
+    detachClocks()
+  }
 }
 
 /** What the mounted crews' rows read: wakes about anything else cannot change a row. */

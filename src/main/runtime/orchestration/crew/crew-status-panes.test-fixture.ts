@@ -6,7 +6,12 @@ import { CrewReadModel } from './crew-read-model'
 import { fixture } from './crew-read-model.test-fixture'
 import { readCrewRuntimeInputs, type CrewRuntimeReaders } from './crew-runtime-watch'
 import { subscribeCrew } from './crew-stream'
-import { crewChatStatusChange, crewStatusRowChange } from './crew-changes'
+import {
+  CrewChanges,
+  crewChatStatusChange,
+  crewStatusRowChange,
+  watchHookRowsForCrews
+} from './crew-changes'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 
 function hookRow(paneKey: string, index: number, state: string): AgentStatusIpcPayload {
@@ -78,7 +83,23 @@ export function crewOnBusyHost(fleet: number) {
   }
   const inputs = (previous?: CrewReadDependencies) =>
     readCrewRuntimeInputs(readers, f.db, true, 'test-host', previous)
-  const model = new CrewReadModel(inputs, (wake) => f.db.crewChanges.subscribe(wake))
+  // The hook store's two notices, wired as the runtime wires them.
+  const rowListeners = new Set<(mutation: { before: null; after: { paneKey: string } }) => void>()
+  const clockListeners = new Set<(status: { paneKey: string }) => void>()
+  const listen = <T>(set: Set<T>, listener: T) => (set.add(listener), () => set.delete(listener))
+  const clocks = new CrewChanges()
+  watchHookRowsForCrews(
+    {
+      subscribeStatusRowMutations: (listener) => listen(rowListeners, listener),
+      subscribeStatusFreshness: (listener) => listen(clockListeners, listener)
+    },
+    f.db.crewChanges,
+    clocks
+  )
+  const model = new CrewReadModel(inputs, (wake) => {
+    const unwatch = [f.db.crewChanges.subscribe(wake), clocks.subscribe(wake)]
+    return () => unwatch.forEach((stop) => stop())
+  })
   const stop = subscribeCrew(
     () => model.read('term_coord'),
     (wake) => model.subscribe(wake, 'term_coord'),
@@ -87,7 +108,7 @@ export function crewOnBusyHost(fleet: number) {
   )
   const observe = async (key: string, index: number, state: string) => {
     rows.set(key, hookRow(key, index, state))
-    f.db.crewChanges.notify(crewStatusRowChange({ before: null, after: { paneKey: key } }))
+    rowListeners.forEach((listener) => listener({ before: null, after: { paneKey: key } }))
     await Promise.resolve()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads the host's held statuses to compare with a full projection.
@@ -103,6 +124,11 @@ export function crewOnBusyHost(fleet: number) {
   /** A clock refresh with no row-change notice, as a repeated wait sends. */
   const refreshSilently = (key: string, receivedAt: number) =>
     rows.set(key, { ...rows.get(key)!, receivedAt })
+  /** As a repeated wait sends: the clock moves and only the freshness notice names the pane. */
+  const refreshClock = (key: string, receivedAt: number) => {
+    refreshSilently(key, receivedAt)
+    clockListeners.forEach((listener) => listener({ paneKey: key }))
+  }
   return {
     projected,
     workers,
@@ -119,6 +145,8 @@ export function crewOnBusyHost(fleet: number) {
       await Promise.resolve()
     },
     refreshSilently,
+    refreshClock,
+    unshownPane: pane('fleet', fleet - 1),
     brokenOut,
     held,
     fullProjection: () => inputs().statuses,
