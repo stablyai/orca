@@ -216,6 +216,7 @@ export function usePluginInstallAction({
             { value0: preview.manifest.name }
           ),
           {
+            durationWithoutButton: PLUGIN_ACTION_TOAST_DURATION_MS,
             action: tryIt
               ? {
                   label: translate('auto.components.settings.pluginInstallAction.tryIt', 'Try it'),
