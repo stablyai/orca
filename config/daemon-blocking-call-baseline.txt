@@ -5,7 +5,6 @@
 2 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
 1 src/main/daemon/endpoint/identity/daemon-process-identity-query.ts
 1 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
-2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
 1 src/main/daemon/process-scopes/daemon-user-manager-lifetime.ts
 1 src/main/daemon/process-scopes/terminal-scopes.ts
 2 src/main/orcad/native-runtime/node-pty-precondition.ts

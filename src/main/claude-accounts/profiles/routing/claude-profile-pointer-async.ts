@@ -1,24 +1,27 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
+import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
+import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 
-export function writeClaudeProfilePointerSync(
-  pointerPath: string,
-  hasManagedAccounts: boolean,
-  routedHome: string | null
-): boolean {
-  if (!hasManagedAccounts) {
-    void rm(pointerPath, { force: true }).catch(() => {})
-    return false
+export function buildClaudeProfilePreparation(args: {
+  profile: ClaudeProfileDescriptor | null
+  home: string | null
+  systemDefaultHome: string
+  envPatch: Record<string, string>
+}): ClaudeRuntimeAuthPreparation {
+  const { profile, home, systemDefaultHome, envPatch } = args
+  return {
+    configDir: home ?? systemDefaultHome,
+    runtime: 'host',
+    wslDistro: null,
+    wslLinuxConfigDir: null,
+    envPatch,
+    provenance: home ? `profile:${profile?.accountId}` : 'system',
+    ...(home && profile
+      ? { readingAccount: { accountId: profile.accountId, runtime: 'host', wslDistro: null } }
+      : {})
   }
-  const home = routedHome ?? ''
-  if (!existsSync(pointerPath) || readFileSync(pointerPath, 'utf8') !== home) {
-    mkdirSync(dirname(pointerPath), { recursive: true, mode: 0o700 })
-    writeFileAtomically(pointerPath, home, { mode: 0o600 })
-  }
-  return true
 }
 
 export async function writeClaudeProfilePointerAsync(

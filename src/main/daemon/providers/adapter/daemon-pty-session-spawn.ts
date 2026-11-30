@@ -240,12 +240,11 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCwd = restoreInfo?.cwd ?? opts.cwd
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
-
-    const effectiveShellPath =
+    const shellReadySupported = shellPathSupportsPtyStartupBarrier(
       process.platform !== 'win32' && opts.command
         ? await resolveUnixShellPathAsync(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
         : ''
-    const shellReadySupported = shellPathSupportsPtyStartupBarrier(effectiveShellPath)
+    )
     const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
     const context: DaemonPtySpawnContext = {
       // Older daemons also need the existing hint to enable their ready marker.

@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { getHistorySessionDirName } from './history-paths'
 import {
+  closeTerminalHistorySessionAsync,
+  evaluateTerminalHistoryWriterRegistration,
   markTerminalHistoryWritersEndedAsync,
   prepareOpenedTerminalHistorySessionDir,
   runTerminalHistoryCheckpoint
@@ -12,6 +14,7 @@ import {
   fingerprintTerminalHistorySessionAsync,
   hasTerminalHistoryRecoveryProtection,
   hasTerminalHistoryRecoveryProtectionAsync,
+  quarantineTerminalHistorySession,
   type ActiveHistoryRecoveryFreeze,
   type HistoryRecoveryFreeze
 } from './terminal-history-recovery-quarantine'
@@ -24,7 +27,6 @@ import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
   readTerminalHistoryMetaFromDir,
   updateTerminalHistoryMeta,
-  updateTerminalHistoryMetaAsync,
   type SessionMeta
 } from './terminal-history-metadata'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
@@ -73,6 +75,8 @@ export class HistoryManager {
         opts,
         activeFreeze,
         hostingResizeModel: this.hostingResizeModel() ?? null,
+        quarantine: () =>
+          quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null),
         releaseFreeze: () => this.recoveryFreezes.release(sessionId)
       })
       this.writers.set(
@@ -91,12 +95,8 @@ export class HistoryManager {
     if (this.recoveryFreezes.has(sessionId)) {
       throw new Error('terminal_history_recovery_already_frozen')
     }
-
     this.writers.delete(sessionId)
-    const handle: HistoryRecoveryFreeze = {
-      sessionId,
-      token: randomUUID()
-    }
+    const handle: HistoryRecoveryFreeze = { sessionId, token: randomUUID() }
     const activeFreeze: ActiveHistoryRecoveryFreeze = { handle }
     this.recoveryFreezes.hold(sessionId, activeFreeze)
     try {
@@ -155,29 +155,24 @@ export class HistoryManager {
     isProtected: boolean,
     readFingerprint: () => string | null | undefined
   ): void {
-    if (isProtected) {
-      this.abandonRecoveryFreeze(recoveryFreeze)
-      return void this.disabledSessions.add(sessionId)
-    }
-    if (recoveryFreeze) {
-      try {
-        const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
-        if (readFingerprint() !== activeFreeze.fingerprint) {
-          throw new Error('terminal_history_recovery_generation_changed')
-        }
-        this.recoveryFreezes.release(sessionId)
-      } catch (err) {
-        this.abandonRecoveryFreeze(recoveryFreeze)
-        this.handleWriteError(sessionId, err)
-        return
-      }
-    } else if (this.recoveryFreezes.has(sessionId)) {
-      return
-    }
-    this.writers.set(
+    const ok = evaluateTerminalHistoryWriterRegistration({
       sessionId,
-      new TerminalHistorySessionWriter(this.sessionDir(sessionId), false, this.checkpointMaxBytes)
-    )
+      recoveryFreeze,
+      isProtected,
+      hasActiveFreeze: this.recoveryFreezes.has(sessionId),
+      requireFreeze: (id, freeze) => this.requireRecoveryFreeze(id, freeze),
+      readFingerprint,
+      releaseFreeze: () => this.recoveryFreezes.release(sessionId),
+      abandonFreeze: (freeze) => this.abandonRecoveryFreeze(freeze),
+      disableSession: () => this.disabledSessions.add(sessionId),
+      onWriteError: (err) => this.handleWriteError(sessionId, err)
+    })
+    if (ok) {
+      this.writers.set(
+        sessionId,
+        new TerminalHistorySessionWriter(this.sessionDir(sessionId), false, this.checkpointMaxBytes)
+      )
+    }
   }
 
   // Wake preserves the sleep checkpoint and clears the clean-end marker for future recovery.
@@ -269,20 +264,15 @@ export class HistoryManager {
     if (!writer) {
       return
     }
-
     this.writers.delete(sessionId)
-    // Normal exit must also release IDs disabled by transient write failures.
     this.disabledSessions.delete(sessionId)
-    await this.mutations.wait(sessionId)
-    try {
-      await updateTerminalHistoryMetaAsync(writer.dir, {
-        endedAt: new Date().toISOString(),
-        exitCode
-      })
-    } catch (err) {
-      // Missing endedAt would falsely authorize cold restore on the next launch.
-      this.handleWriteError(sessionId, err)
-    }
+    await closeTerminalHistorySessionAsync({
+      sessionId,
+      dir: writer.dir,
+      exitCode,
+      waitMutations: () => this.mutations.wait(sessionId),
+      onWriteError: (err) => this.handleWriteError(sessionId, err)
+    })
   }
 
   async removeSession(sessionId: string): Promise<void> {

@@ -2,13 +2,14 @@ import { claudeAccountUsagePreparation } from './claude-account-usage-preparatio
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import {
-  writeClaudeProfilePointerAsync,
-  writeClaudeProfilePointerSync
+  buildClaudeProfilePreparation,
+  writeClaudeProfilePointerAsync
 } from './claude-profile-pointer-async'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -20,6 +21,7 @@ import { claudeProfileMissing } from './claude-profile-launch-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveClaudeCommand } from '../../../codex-cli/command'
 import {
   describeClaudeProfile,
@@ -159,11 +161,16 @@ export class ClaudeProfileRouter {
   }
 
   private writePointer(): boolean {
-    return writeClaudeProfilePointerSync(
-      this.pointerPath,
-      this.args.getSettings().claudeManagedAccounts.length > 0,
-      this.routedProfile()?.home ?? null
-    )
+    if (this.args.getSettings().claudeManagedAccounts.length === 0) {
+      void rm(this.pointerPath, { force: true }).catch(() => {})
+      return false
+    }
+    const home = this.routedProfile()?.home ?? ''
+    if (!existsSync(this.pointerPath) || readFileSync(this.pointerPath, 'utf8') !== home) {
+      mkdirSync(dirname(this.pointerPath), { recursive: true, mode: 0o700 })
+      writeFileAtomically(this.pointerPath, home, { mode: 0o600 })
+    }
+    return true
   }
 
   private writePointerAsync(): Promise<boolean> {
@@ -307,19 +314,12 @@ export class ClaudeProfileRouter {
   }
 
   preparation(): ClaudeRuntimeAuthPreparation {
-    const profile = this.routedProfile()
-    const home = this.routedHome()
-    return {
-      configDir: home ?? this.systemDefaultHome(),
-      runtime: 'host',
-      wslDistro: null,
-      wslLinuxConfigDir: null,
-      envPatch: this.launchEnv(),
-      provenance: home ? `profile:${profile?.accountId}` : 'system',
-      ...(home && profile
-        ? { readingAccount: { accountId: profile.accountId, runtime: 'host', wslDistro: null } }
-        : {})
-    }
+    return buildClaudeProfilePreparation({
+      profile: this.routedProfile(),
+      home: this.routedHome(),
+      systemDefaultHome: this.systemDefaultHome(),
+      envPatch: this.launchEnv()
+    })
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */

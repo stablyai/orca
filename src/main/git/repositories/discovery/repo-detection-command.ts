@@ -1,13 +1,6 @@
-import { statSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
-import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitExecFileSync } from '../../command-runner/git-exec-file-sync'
-import {
-  scanGitMarkerAsync,
-  scanGitMarkerSync,
-  type GitMarkerScanResult
-} from './repo-git-marker-scan'
+import { scanGitMarkerAsync, type GitMarkerScanResult } from './repo-git-marker-scan'
 
 type GitRepoCommand =
   | { kind: 'git'; args: string[]; cwd: string }
@@ -20,19 +13,23 @@ type GitRepoCommandResult = string | boolean | GitMarkerScanResult | null
 export type GitRepoCommands<T> = Generator<GitRepoCommand, T, GitRepoCommandResult>
 
 export function* gitRepoOutput(args: string[], options: { cwd: string }): GitRepoCommands<string> {
-  return (yield { kind: 'git', args, cwd: options.cwd }) as string
+  const result = yield { kind: 'git', args, cwd: options.cwd }
+  return typeof result === 'string' ? result : ''
 }
 
 export function* gitRepoIsDirectory(path: string): GitRepoCommands<boolean> {
-  return (yield { kind: 'isDirectory', path }) as boolean
+  const result = yield { kind: 'isDirectory', path }
+  return result === true
 }
 
 export function* gitRepoScanMarker(path: string): GitRepoCommands<GitMarkerScanResult> {
-  return (yield { kind: 'scanGitMarker', path }) as GitMarkerScanResult
+  const result = yield { kind: 'scanGitMarker', path }
+  return result && typeof result === 'object' && 'status' in result ? result : { status: 'absent' }
 }
 
 export function* gitRepoResolveRealPath(path: string): GitRepoCommands<string | null> {
-  return (yield { kind: 'resolveRealPath', path }) as string | null
+  const result = yield { kind: 'resolveRealPath', path }
+  return typeof result === 'string' ? result : null
 }
 
 async function resolveRealPathAsync(path: string): Promise<string | null> {
@@ -66,34 +63,6 @@ export async function runGitRepoCommands<T>(commands: GitRepoCommands<T>): Promi
         step = commands.next(await scanGitMarkerAsync(command.path))
       } else {
         step = commands.next(await resolveRealPathAsync(command.path))
-      }
-    } catch (error) {
-      step = commands.throw(error)
-    }
-  }
-  return step.value
-}
-
-export function runGitRepoCommandsSync<T>(commands: GitRepoCommands<T>): T {
-  let step = commands.next()
-  while (!step.done) {
-    const command = step.value
-    try {
-      if (command.kind === 'git') {
-        // Host Git on purpose: read-only detection of whether and where a folder is a repo.
-        step = commands.next(gitExecFileSync(command.args, { cwd: command.cwd, hostGit: true }))
-      } else if (command.kind === 'isDirectory') {
-        let isDir = false
-        try {
-          isDir = statSync(command.path, { throwIfNoEntry: false })?.isDirectory() ?? false
-        } catch {
-          isDir = false
-        }
-        step = commands.next(isDir)
-      } else if (command.kind === 'scanGitMarker') {
-        step = commands.next(scanGitMarkerSync(command.path))
-      } else {
-        step = commands.next(resolveRealPathSync(command.path))
       }
     } catch (error) {
       step = commands.throw(error)

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import {
+  access,
   chmod,
   lstat,
   mkdir,
@@ -12,6 +13,17 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import {
+  getOpenCodeLegacySharedConfigDir,
+  OPENCODE2_LEGACY_HOOKS_DIR,
+  OPENCODE_LEGACY_HOOKS_DIR
+} from './legacy-shared-config-dir'
+import { ORCA_OPENCODE_PLUGIN_FILE } from './overlay-dir-names'
+import {
+  getOpenCode2PluginSource,
+  getOpenCodePluginSource
+} from './plugin-source/status-plugin-module-source'
 import {
   isInstalledOpenCodePluginCurrent,
   isOverlayOpenCodePluginCurrent
@@ -152,6 +164,71 @@ export async function refreshLegacySharedOpenCodePluginAsync(options: {
   } catch (error) {
     console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
   }
+}
+
+export async function prepareOpenCodeCanonicalDirAsync(options: {
+  targetDir: string
+  pluginFileName: string
+  getSource: () => string
+  installsTuiPlugin: boolean
+  tuiOnlyDirectory: string | undefined
+  preparedDirs: Set<string>
+}): Promise<void> {
+  if (options.preparedDirs.has(options.targetDir)) {
+    return
+  }
+  const pluginPath = join(options.targetDir, 'plugins', options.pluginFileName)
+  const existing = await readFile(pluginPath, 'utf8').catch(() => null)
+  if (existing !== options.getSource()) {
+    await writeOpenCodePluginConfigAsync({
+      configDir: options.targetDir,
+      pluginFileName: options.pluginFileName,
+      getSource: options.getSource,
+      installsTuiPlugin: options.installsTuiPlugin,
+      tuiOnlyDirectory: options.tuiOnlyDirectory
+    }).catch(() => {})
+  }
+  options.preparedDirs.add(options.targetDir)
+}
+
+const preparedCanonicalDirsByAgent = {
+  opencode: new Set<string>(),
+  opencode2: new Set<string>()
+}
+
+export async function prepareDefaultOpenCodePluginsAsync(
+  agent: 'opencode' | 'opencode2',
+  targetDir: string
+): Promise<void> {
+  const isV2 = agent === 'opencode2'
+  const pluginFileName = isV2 ? 'orca-opencode2-status.js' : ORCA_OPENCODE_PLUGIN_FILE
+  const getSource = isV2 ? getOpenCode2PluginSource : getOpenCodePluginSource
+  const legacyHooksDir = isV2 ? OPENCODE2_LEGACY_HOOKS_DIR : OPENCODE_LEGACY_HOOKS_DIR
+  const sharedConfigDir = getOpenCodeLegacySharedConfigDir(
+    getAppEnvironment().getPath('userData'),
+    legacyHooksDir
+  )
+  void refreshLegacySharedOpenCodePluginAsync({
+    sharedConfigDir,
+    pluginFileName,
+    getSource,
+    installsTuiPlugin: isV2
+  })
+  await prepareOpenCodeCanonicalDirAsync({
+    targetDir,
+    pluginFileName,
+    getSource,
+    installsTuiPlugin: isV2,
+    tuiOnlyDirectory: undefined,
+    preparedDirs: preparedCanonicalDirsByAgent[agent]
+  })
+}
+
+export async function openCodeConfigDirExistsAsync(dir: string): Promise<boolean> {
+  return access(dir).then(
+    () => true,
+    () => false
+  )
 }
 
 export async function writeOpenCodePluginConfigAsync(options: {

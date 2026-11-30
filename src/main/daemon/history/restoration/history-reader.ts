@@ -17,6 +17,7 @@ import {
   type RestorableTerminalHistorySession
 } from './terminal-history-restorable-retention'
 import {
+  hasTerminalHistoryRecoveryProtection,
   hasTerminalHistoryRecoveryProtectionAsync,
   isTerminalHistoryQuarantineEntry
 } from '../storage/terminal-history-recovery-quarantine'
@@ -38,7 +39,6 @@ import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 import { openDirectorySync, type DirectoryHandle } from '../../../../shared/open-directory'
 
 import {
-  probeRestorableTerminalHistory,
   probeRestorableTerminalHistoryAsync,
   type RestorableHistoryProbe
 } from './terminal-history-probe'
@@ -56,7 +56,16 @@ export class HistoryReader {
 
   // Check small metadata before paying for checkpoint parsing and log replay.
   probeRestorableHistory(sessionId: string): RestorableHistoryProbe {
-    return probeRestorableTerminalHistory(this.basePath, sessionId)
+    if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
+      return { status: 'unreadable', sessionId }
+    }
+    const metaRead = this.readMetaState(sessionId)
+    if (metaRead.status === 'unreadable') {
+      return { status: 'unreadable', sessionId }
+    }
+    return metaRead.status === 'missing' || metaRead.meta.endedAt !== null
+      ? { status: 'none' }
+      : { status: 'restorable', sessionId }
   }
 
   probeRestorableHistoryAsync(sessionId: string): Promise<RestorableHistoryProbe> {

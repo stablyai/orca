@@ -73,10 +73,8 @@ export function openVersionedCacheDatabase(
       'code' in error &&
       error.code === 'SQLITE_CANTOPEN'
     ) {
-      const dir = dirname(path)
-      preparedCacheDirs.delete(dir)
-      mkdirSync(dir, { recursive: true, mode: schema.directoryMode })
-      preparedCacheDirs.add(dir)
+      preparedCacheDirs.delete(dirname(path))
+      prepareVersionedCacheDirectory(path, schema.directoryMode)
       return openExisting(path, schema)
     }
     if (!isUnusableDatabaseError(error)) {

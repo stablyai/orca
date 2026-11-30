@@ -275,11 +275,6 @@ export const _shellStartupEnvInternals = {
   zshStartupFilePaths
 }
 
-export {
-  readSessionShellStartupEnvVarAsync,
-  readShellStartupEnvVarAsync
-} from './shell-startup-env-async'
-
 export function __resetShellStartupEnvCache(): void {
   cache.clear()
 }

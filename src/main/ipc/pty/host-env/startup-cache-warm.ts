@@ -1,5 +1,5 @@
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
-import { readSessionShellStartupEnvVarAsync } from '../../../pty/shell-startup/shell-startup-env'
+import { readSessionShellStartupEnvVarAsync } from '../../../pty/shell-startup/shell-startup-env-async'
 
 export async function warmPtyHostEnvStartupCache(
   baseEnv: Record<string, string>,

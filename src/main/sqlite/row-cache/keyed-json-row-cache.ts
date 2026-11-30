@@ -59,11 +59,10 @@ export class KeyedJsonRowCache {
   load<T>(parse: (text: string) => T | null, busyTimeoutMs?: number): RowPlan.KeyedJsonRowLoad<T> {
     const rows: RowPlan.KeyedJsonRow[] = []
     const loaded = this.loadStreamed(parse, (row) => rows.push(row), busyTimeoutMs, true)
-    return loaded.kind === 'unavailable'
-      ? loaded
-      : loaded.kind === 'import'
-        ? { ...loaded, rows }
-        : { kind: 'rows', rows: loaded.rebuilt ? [] : rows }
+    if (loaded.kind === 'unavailable') {
+      return loaded
+    }
+    return loaded.kind === 'import' ? { ...loaded, rows } : { kind: 'rows', rows: loaded.rebuilt ? [] : rows }
   }
 
   loadStreamed<T>(

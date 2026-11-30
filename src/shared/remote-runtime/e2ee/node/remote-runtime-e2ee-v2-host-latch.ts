@@ -41,10 +41,16 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
   let latched = new Set<string>()
   let persistQueue: Promise<void> = Promise.resolve()
+  let mutationVersion = 0
 
   const hydrateFromDisk = async (): Promise<Set<string>> => {
-    for (const key of await readLatchedHostsAsync(filePath)) {
-      latched.add(key)
+    await persistQueue.catch(() => {})
+    const versionBeforeRead = mutationVersion
+    const diskHosts = await readLatchedHostsAsync(filePath)
+    if (mutationVersion === versionBeforeRead) {
+      for (const key of diskHosts) {
+        latched.add(key)
+      }
     }
     return latched
   }
@@ -79,11 +85,13 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
       if (!hostPublicKeyB64 || latched.has(hostPublicKeyB64)) {
         return
       }
+      mutationVersion += 1
       latched.add(hostPublicKeyB64)
       enqueuePersist()
     },
     unlatch: (hostPublicKeyB64) => {
       if (latched.delete(hostPublicKeyB64)) {
+        mutationVersion += 1
         enqueuePersist()
       }
     }

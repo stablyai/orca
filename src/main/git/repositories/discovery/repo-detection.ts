@@ -1,19 +1,22 @@
+import { statSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
+import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
 import {
   isWslUncPath,
   parseWslUncPath,
   toWindowsWslPath
 } from '../../../../shared/file-access/wsl-paths'
+import { gitExecFileSync } from '../../command-runner/git-exec-file-sync'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { isLocalGitRuntimeRouterInstalled } from '../../command-runner/host-routing/local-git-runtime-route'
+import { scanGitMarkerSync } from './repo-git-marker-scan'
 import {
   gitRepoIsDirectory,
   gitRepoOutput,
   gitRepoResolveRealPath,
   gitRepoScanMarker,
   runGitRepoCommands,
-  runGitRepoCommandsSync,
   type GitRepoCommands
 } from './repo-detection-command'
 
@@ -255,6 +258,33 @@ export function normalizeGitRepoRootForInputPath(inputPath: string, rootPath: st
   }
   // Why: on POSIX a backslash is a filename character, and git already reports `/` separators.
   return process.platform === 'win32' ? normalizeRuntimePathSeparators(rootPath) : rootPath
+}
+
+function runGitRepoCommandsSync<T>(commands: GitRepoCommands<T>): T {
+  let step = commands.next()
+  while (!step.done) {
+    const command = step.value
+    try {
+      if (command.kind === 'git') {
+        step = commands.next(gitExecFileSync(command.args, { cwd: command.cwd, hostGit: true }))
+      } else if (command.kind === 'isDirectory') {
+        let isDir = false
+        try {
+          isDir = statSync(command.path, { throwIfNoEntry: false })?.isDirectory() ?? false
+        } catch {
+          isDir = false
+        }
+        step = commands.next(isDir)
+      } else if (command.kind === 'scanGitMarker') {
+        step = commands.next(scanGitMarkerSync(command.path))
+      } else {
+        step = commands.next(resolveRealPathSync(command.path))
+      }
+    } catch (error) {
+      step = commands.throw(error)
+    }
+  }
+  return step.value
 }
 
 export function isGitRepo(path: string): boolean {

@@ -6,6 +6,7 @@ import {
   openCode2HookService,
   openCodeHookService
 } from '../../../opencode/status-hooks/hook-service'
+import { prepareDefaultOpenCodePluginsAsync } from '../../../opencode/status-hooks/opencode-plugin-config-writer'
 import { resolveOpenCodeSourceConfigDir } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup/opencode-launch-command'
@@ -88,7 +89,7 @@ export function applyOpenCodeStatusPluginEnv(
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
     if (!config.directory) {
-      void service.buildPtyEnvAsync(id, config.directory, defaultConfigDir)
+      void prepareDefaultOpenCodePluginsAsync(agent, defaultConfigDir)
     } else {
       Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir))
     }

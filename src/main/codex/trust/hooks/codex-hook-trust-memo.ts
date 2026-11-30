@@ -103,6 +103,20 @@ function readHashes(value: unknown): CodexHookHashes | null {
   return Object.keys(hashes).length > 0 ? hashes : null
 }
 
+function lookupVersionInMemo(
+  codexVersion: string,
+  command: string,
+  memo: MemoFile
+): MemoizedCodexHookAnswer | null {
+  const record = memo.versions[codexVersion]
+  if (record?.command !== command) {
+    return null
+  }
+  return 'hashes' in record
+    ? { kind: 'hashes', codexVersion, hashes: record.hashes }
+    : { kind: 'refused', codexVersion, failure: record.failure }
+}
+
 // App main must re-probe versions: unchanged shim bytes can point to an updated Codex.
 export function readMemoizedCodexHookAnswer(
   codexPath: string,
@@ -112,7 +126,7 @@ export function readMemoizedCodexHookAnswer(
   const memo = readMemo()
   const binary = memo.binaries[codexBinaryKey(codexPath)]
   return binary?.fingerprint === fingerprint
-    ? readMemoizedVersionAnswer(binary.codexVersion, command, memo)
+    ? lookupVersionInMemo(binary.codexVersion, command, memo)
     : null
 }
 
@@ -121,13 +135,7 @@ export function readMemoizedVersionAnswer(
   command: string,
   memo: MemoFile = readMemo()
 ): MemoizedCodexHookAnswer | null {
-  const record = memo.versions[codexVersion]
-  if (record?.command !== command) {
-    return null
-  }
-  return 'hashes' in record
-    ? { kind: 'hashes', codexVersion, hashes: record.hashes }
-    : { kind: 'refused', codexVersion, failure: record.failure }
+  return lookupVersionInMemo(codexVersion, command, memo)
 }
 
 /** Retain old versions' hashes to recognize earlier Orca approvals. */
@@ -151,7 +159,7 @@ export async function readMemoizedCodexHookAnswerAsync(
   const memo = await readMemoAsync()
   const binary = memo.binaries[codexBinaryKey(codexPath)]
   return binary?.fingerprint === fingerprint
-    ? readMemoizedVersionAnswer(binary.codexVersion, command, memo)
+    ? lookupVersionInMemo(binary.codexVersion, command, memo)
     : null
 }
 
@@ -159,7 +167,7 @@ export async function readMemoizedVersionAnswerAsync(
   codexVersion: string,
   command: string
 ): Promise<MemoizedCodexHookAnswer | null> {
-  return readMemoizedVersionAnswer(codexVersion, command, await readMemoAsync())
+  return lookupVersionInMemo(codexVersion, command, await readMemoAsync())
 }
 
 export async function memoizeCodexHookAnswerAsync(

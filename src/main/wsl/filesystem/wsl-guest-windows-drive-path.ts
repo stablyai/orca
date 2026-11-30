@@ -177,7 +177,7 @@ export async function resolveGuestNativeProgramAsync(
   }
   const native = await resolve(command, {
     ...options,
-    pathEnv: guestNativePathEnv(options.pathEnv, mounts)
+    pathEnv: withoutWindowsDriveMountDirs(options.pathEnv ?? process.env.PATH ?? '', mounts)
   })
   if (isAbsolute(native)) {
     return native

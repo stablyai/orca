@@ -237,7 +237,7 @@ async function buildPrivateFileOnDiskLookup(
   if (Array.isArray(entries)) {
     for (const entry of entries) {
       if (entry && typeof entry === 'object' && !Array.isArray(entry) && 'resources' in entry) {
-        const resources = (entry as { resources?: unknown }).resources
+        const { resources } = entry
         if (Array.isArray(resources)) {
           for (const resource of resources) {
             if (typeof resource === 'string' && !/[*?]/.test(resource)) {
