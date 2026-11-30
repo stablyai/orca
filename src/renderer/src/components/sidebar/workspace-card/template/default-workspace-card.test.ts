@@ -100,4 +100,28 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  // Compact layout is its own style value, so a folder project must get its icon there like in classic.
+  it('draws the project chip for a folder project in classic and compact, not in new style', () => {
+    for (const [style, drawsChip] of [
+      ['classic', true],
+      ['compact', true],
+      ['new', false]
+    ] as const) {
+      const facts = {
+        ws: { kind: 'folder', title: 'notes', name: 'notes', branch: '', identity: null },
+        repo: { id: 'r', name: 'notes', ssh: false },
+        options: { style, show: allShown, detailsRow: true },
+        links: { count: 0 },
+        ports: { count: 0 },
+        place: {},
+        host: { kind: 'local' }
+      }
+      const drawn = flatten(compiled.render(facts, null).content)
+      expect(
+        drawn.some(({ node }) => node.el === 'RepoChip'),
+        style
+      ).toBe(drawsChip)
+    }
+  })
 })
