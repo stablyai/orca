@@ -51,6 +51,8 @@ export function settleLateClaudePromptSubmit(
     claudePaneHasRunningChildWork(state, paneKey)
   ) {
     lead.turnCompletedAt = own.stateStartedAt
+    // A child's wait shows no stamp; the record its answer restores carries it.
+    own.turnCompletedAt = own.stateStartedAt
   }
   // A wakeup's own end is no one's news.
   if (own?.turnOrigin === 'task-wakeup') {

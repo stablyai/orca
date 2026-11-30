@@ -291,6 +291,7 @@ export function normalizeClaudeEvent(
       paneKey,
       {
         eventName,
+        promptId: hookPayload.prompt_id,
         eventAgentId,
         isTaskWakeup,
         opensTurn,

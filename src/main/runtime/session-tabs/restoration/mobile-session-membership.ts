@@ -64,16 +64,19 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   /** Bump snapshotVersion before emitting (coalesced and owed until a client frame unless immediate); clients discard re-emits at the same version. */
   touchMobileSessionTabsForWorktree(
     worktreeId: string,
-    options: { immediate?: boolean; statusPaneKeys?: readonly string[] } = {}
+    options: { immediate?: boolean; statusPaneKeys?: readonly string[]; stampOnly?: true } = {}
   ): void {
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (!snapshot) {
       return
     }
     if (!options.immediate && snapshot.worktree === worktreeId) {
-      const listened = options.statusPaneKeys
-        ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
-        : this.mobileSessionTabListeners.size > 0
+      const listened =
+        (options.statusPaneKeys
+          ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
+          : this.mobileSessionTabListeners.size > 0) &&
+        // A completion stamp alone reaches only clients that watch this workspace.
+        (!options.stampOnly || this.selectMobileSessionTabsListeners(worktreeId).length > 0)
       touchMobileSessionStatus(worktreeId, listened, {
         heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
         snapshots: this.mobileSessionTabsByWorktree,

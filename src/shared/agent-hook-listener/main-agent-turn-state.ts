@@ -25,6 +25,8 @@ export type ClaudeLeadTurnState = {
   untoldEnd?: true
   /** That end time, held because the turn's late prompt event has not said whether a task wakeup started it. */
   unclassifiedTurnCompletedAt?: number
+  /** The prompt id of the turn whose end this record holds, so a repeated end of that turn is recognized. */
+  endedTurnId?: string
   /** Claude hook model. Later events that omit it keep the last reported value. */
   model?: string
   /** Restore the lead state displaced by a child wait; inventing working cannot later fold back to done. */

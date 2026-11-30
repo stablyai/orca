@@ -11,6 +11,9 @@ export function stampOnlyMark(
   return mark &&
     stored !== undefined &&
     stored.stateStartedAt === next.stateStartedAt &&
+    stored.worktreeId === next.worktreeId &&
+    stored.terminalHandle === next.terminalHandle &&
+    stored.providerSession?.id === next.providerSession?.id &&
     payloadRestatesAllButTurnCompletion(stored.payload, next.payload)
     ? true
     : undefined

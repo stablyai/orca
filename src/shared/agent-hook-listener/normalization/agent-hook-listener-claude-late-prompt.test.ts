@@ -403,6 +403,59 @@ describe('Claude prompt event arriving after its turn', () => {
     expect(repeated?.turnCompletedAt).toBeUndefined()
   })
 
+  it('announces a finished wakeup the person joins during a child’s permission prompt', () => {
+    const done = `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<event>tick</event>`
+    claude({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'watch' })
+    claude({
+      hook_event_name: 'PostToolUse',
+      prompt_id: FIRST,
+      tool_name: 'Bash',
+      tool_input: { command: SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SHELL.id }
+    })
+    claude({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL] })
+    claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })
+    claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [SHELL] })
+    const ask = { agent_id: 'child-1', tool_name: 'Bash', tool_use_id: 'c1', prompt_id: SECOND }
+    claude({ hook_event_name: 'PermissionRequest', ...ask })
+    claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: 'also this' })
+
+    const answered = claude({ hook_event_name: 'PostToolUse', ...ask })
+    expect(typeof answered?.turnCompletedAt).toBe('number')
+  })
+
+  it.each([
+    ['with a fresh prompt id', { prompt_id: SECOND }],
+    ['without a prompt id', {}]
+  ])('holds the first Stop seen after a restore %s', (_label, id) => {
+    vi.useFakeTimers()
+    try {
+      seedClaudeLeadTurnFromPersistedStatus(state, PANE_KEY, {
+        claudeRunningNonAgentTask: false,
+        payload: {
+          agentType: 'claude',
+          state: 'done',
+          mainAgent: { state: 'done', stateStartedAt: 1_000 }
+        }
+      } as unknown as Parameters<typeof seedClaudeLeadTurnFromPersistedStatus>[2])
+      const end = claude({ hook_event_name: 'Stop', ...id, background_tasks: [SHELL] })
+      seedLegacyAgentStatusForTests(state, {
+        paneKey: PANE_KEY,
+        connectionId: null,
+        payload: { state: 'working', prompt: '', agentType: 'claude' }
+      })
+      const published: AgentHookEventPayload[] = []
+      new ClaudeOwedNotificationExpiryTimers(state).arm(PANE_KEY, (row) => published.push(row))
+      vi.advanceTimersByTime(5_000)
+
+      expect(end?.turnCompletedAt ?? published.at(-1)?.payload.turnCompletedAt).toEqual(
+        expect.any(Number)
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   describe('a turn whose Stop beats its prompt event while a shell runs', () => {
     function startWatching(): AgentHookEventPayload['payload'] | undefined {
       claude({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'watch' })

@@ -10,6 +10,7 @@ import {
 } from './claude-pane-hold-evidence'
 import { isClaudeTurnStartUnclassified } from './claude-prompt-turn-order'
 import { AGENT_DONE_QUIET_MS } from '../../../../agent-status/lifecycle/agent-transitions'
+import { normalizeClaudePromptId } from '../../../listener-limits'
 
 /**
  * Stamp (announce now, pair the later all-clear) only a held lead turn end that already counts as finished; cancelled
@@ -159,33 +160,46 @@ export function claudeLeadTurnFields(
   state: HookListenerState,
   paneKey: string,
   event: Parameters<typeof claudeLeadTurnStart>[2] & {
+    promptId: unknown
     isTurnBoundary: boolean
     resolvedStatus: ClaudePaneStatusResolution
     outcome: ClaudeLeadTurnState['outcome']
   },
   previousLead: ClaudeLeadTurnState | undefined
-): ReturnType<typeof claudeLeadTurnStart> & ReturnType<typeof claudeHeldTurnEnd> {
+): ReturnType<typeof claudeLeadTurnStart> &
+  ReturnType<typeof claudeHeldTurnEnd> &
+  Pick<ClaudeLeadTurnState, 'endedTurnId'> {
   const endingTurn = previousLead?.waitingAgentId ? previousLead.stateBeforeWait : previousLead
+  const leadEnd = event.eventAgentId === undefined && event.isTurnBoundary
+  const promptId = normalizeClaudePromptId(event.promptId)
   // A repeated end of a turn that already ended keeps that end as it stands: no second hold, stamp or release.
-  const repeatedEnd = previousLead?.state === 'done' && !event.opensTurn
-  const heldEnd =
-    event.eventAgentId !== undefined || !event.isTurnBoundary
-      ? {}
-      : repeatedEnd
-        ? {
-            ...(previousLead.turnCompletedAt !== undefined
-              ? { turnCompletedAt: previousLead.turnCompletedAt }
-              : {}),
-            ...(previousLead.unclassifiedTurnCompletedAt !== undefined
-              ? { unclassifiedTurnCompletedAt: previousLead.unclassifiedTurnCompletedAt }
-              : {})
-          }
-        : claudeHeldTurnEnd(state, paneKey, {
-            resolvedStatus: event.resolvedStatus,
-            outcome: event.outcome,
-            endingTurn
-          })
-  return { ...claudeLeadTurnStart(state, paneKey, event, previousLead), ...heldEnd }
+  const repeated =
+    previousLead?.state === 'done' &&
+    promptId !== undefined &&
+    previousLead.endedTurnId === promptId
+      ? previousLead
+      : undefined
+  const heldEnd = !leadEnd
+    ? {}
+    : repeated
+      ? {
+          ...(repeated.turnCompletedAt !== undefined
+            ? { turnCompletedAt: repeated.turnCompletedAt }
+            : {}),
+          ...(repeated.unclassifiedTurnCompletedAt !== undefined
+            ? { unclassifiedTurnCompletedAt: repeated.unclassifiedTurnCompletedAt }
+            : {})
+        }
+      : claudeHeldTurnEnd(state, paneKey, {
+          resolvedStatus: event.resolvedStatus,
+          outcome: event.outcome,
+          endingTurn
+        })
+  return {
+    ...claudeLeadTurnStart(state, paneKey, event, previousLead),
+    ...heldEnd,
+    ...(leadEnd && promptId !== undefined ? { endedTurnId: promptId } : {})
+  }
 }
 
 /** Whether a lead event belongs to a task wakeup turn: a prompt says so; other events continue the turn they're in. */
