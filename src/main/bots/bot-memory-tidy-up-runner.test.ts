@@ -31,7 +31,7 @@ function rig(count: number) {
     name: `Bot ${index}`,
     hostId: 'local',
     folder: `bot-${index}`,
-    folderWorkspaceId: null,
+    folderWorkspaceId: `fw-${index}`,
     agent: 'codex',
     avatar: null,
     paused: false,
