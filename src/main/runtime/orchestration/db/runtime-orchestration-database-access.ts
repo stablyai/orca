@@ -15,6 +15,9 @@ import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-ap
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
+/** When restored mail is offered to its chat: once the chat host is up, then while its lease reconciles. */
+const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
+
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationDbConversionAllowed = false
@@ -82,22 +85,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
-   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here.
-   *  Only chats whose agent runs, or was kept running across the restart: a delivery can start an agent,
-   *  and this pass must start none (an idle chat gets its mail on its next start, as before). */
+   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
   redriveRestoredStructuredMail(): void {
     const db = this._orchestrationDb
-    const host = getStructuredAgentSessionHost()
-    if (!db || !host || this.orchestrationDbClosedForQuit) {
+    if (!db || this.orchestrationDbClosedForQuit) {
       return
-    }
-    const agentRuns = (handle: string): boolean => {
-      const sessionId = this.resolveStructuredMailboxTarget(handle)?.sessionId
-      return (
-        sessionId !== undefined &&
-        (host.agentRunning(sessionId) ||
-          (host.deps.store.getRecord(sessionId)?.lease?.ownerProcess ?? null) !== null)
-      )
     }
     try {
       // Only mailboxes a chat can hold: a terminal's mail and routing did not change with the chat host.
@@ -112,14 +104,48 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
           isStructuredWorkerHandle(handle)
         ) {
-          if (agentRuns(handle)) {
-            this.mailPointerRepointScheduler.schedule(handle)
-          }
+          this.redriveWhenAgentProvenRunning(handle, 0)
         }
       }
     } catch (error) {
       console.warn('[orchestration] restored chat mail was not redriven', error)
     }
+  }
+
+  /** A delivery can start an agent and this pass must start none, so it delivers only once the chat's
+   *  agent is proven running (attached here, or its lease reconciled as live); a chat that never proves
+   *  so gets its mail on its next start, as before. Unreconciled leases are asked again a few times. */
+  private redriveWhenAgentProvenRunning(handle: string, attempt: number): void {
+    setTimeout(() => {
+      if (this.orchestrationDbClosedForQuit || !this._orchestrationDb) {
+        return
+      }
+      const verdict = this.restoredChatAgent(handle)
+      if (verdict === 'running') {
+        this.orchestrationMailboxNotifications.deliverForHandle(handle)
+      } else if (verdict === 'unknown' && attempt + 1 < RESTORED_MAIL_RECHECK_MS.length) {
+        this.redriveWhenAgentProvenRunning(handle, attempt + 1)
+      }
+    }, RESTORED_MAIL_RECHECK_MS[attempt]).unref?.()
+  }
+
+  private restoredChatAgent(handle: string): 'running' | 'unknown' | 'none' {
+    const host = getStructuredAgentSessionHost()
+    const sessionId = this.resolveStructuredMailboxTarget(handle)?.sessionId
+    if (!host || sessionId === undefined) {
+      return 'none'
+    }
+    if (host.agentRunning(sessionId)) {
+      return 'running'
+    }
+    const lease = host.deps.store.getRecord(sessionId)?.lease
+    if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
+      return 'none'
+    }
+    // A saved process identity proves nothing until reconciliation has checked it.
+    return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
+      ? 'unknown'
+      : 'running'
   }
 
   /** Desktop only: only the desktop quit converts the file. */
