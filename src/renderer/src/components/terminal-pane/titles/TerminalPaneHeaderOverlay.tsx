@@ -147,7 +147,7 @@ export default function TerminalPaneHeaderOverlay({
         {...(isEditing ? { 'data-editing': '' } : {})}
         {...(heldChip ? { 'data-has-held-viewport': '' } : {})}
         onPointerDownCapture={
-          title || isEditing
+          title || isEditing || heldChip
             ? (event) => {
                 if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
                   onActivatePaneTitleInteraction(pane.id)

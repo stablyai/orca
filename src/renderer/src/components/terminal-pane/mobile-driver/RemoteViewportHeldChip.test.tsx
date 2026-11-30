@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StableCellFitAddon } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
 import { HeldPaneRemoteViewportChip } from './RemoteViewportHeldChip'
 
-type Grid = { cols: number; rows: number }
+const CELL = { width: 8, height: 16 }
+const PADDING_Y = 4
+const HELD_ROW = 30
+// What terminal.css takes from the terminal host for the usual inset and for the pill's row.
+const USUAL_HOST_HEIGHT = (paneHeight: number): number => paneHeight - 2 * PADDING_Y
+const HELD_HOST_HEIGHT = (paneHeight: number): number => paneHeight - HELD_ROW - PADDING_Y
 
 let resizeCallbacks: (() => void)[] = []
 
@@ -19,71 +26,131 @@ beforeEach(() => {
       disconnect(): void {}
     }
   )
+  document.documentElement.style.setProperty('--orca-pane-title-height', '24px')
 })
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  document.body.replaceChildren()
 })
 
-function renderHeldPane(ownerGrid: Grid, paneGrid: Grid) {
+/** A pane whose host box follows terminal.css: the pill's row shrinks the host while the pane attribute is set. */
+function mountPane(paneHeight: number, paneWidth: number) {
   const container = document.createElement('div')
-  const proposed = { ...paneGrid }
-  const pane = { container, fitAddon: { proposeDimensions: () => ({ ...proposed }) } }
-  const onFitHere = vi.fn()
-  render(
-    <HeldPaneRemoteViewportChip
-      pane={pane}
-      ownerGrid={ownerGrid}
-      onFitHere={onFitHere}
-      renderHeader={(chip) => (
-        <div data-testid="title-row" className="pane-title-bar">
-          <div className="flex min-w-0 flex-1">{chip}</div>
-          <div className="pane-title-actions flex shrink-0">
-            <button type="button">Split Terminal Right</button>
-            <button type="button">Close</button>
-          </div>
-        </div>
-      )}
-    />
-  )
-  const resize = (next: Grid): void => {
-    Object.assign(proposed, next)
+  container.style.setProperty('--pane-padding-y', `${PADDING_Y}px`)
+  const host = document.createElement('div')
+  const element = document.createElement('div')
+  host.append(element)
+  container.append(host)
+  document.body.append(container)
+  const size = { height: paneHeight, width: paneWidth }
+  const layout = (): void => {
+    const held = container.hasAttribute('data-has-held-viewport')
+    container.style.setProperty('--orca-pane-title-height', held ? `${HELD_ROW}px` : '24px')
+    host.style.width = `${size.width}px`
+    host.style.height = `${held ? HELD_HOST_HEIGHT(size.height) : USUAL_HOST_HEIGHT(size.height)}px`
+  }
+  layout()
+  // Stand in for CSS: the host box follows the pane attribute synchronously.
+  const setAttribute = container.setAttribute.bind(container)
+  const removeAttribute = container.removeAttribute.bind(container)
+  container.setAttribute = (name: string, value: string): void => {
+    setAttribute(name, value)
+    if (name === 'data-has-held-viewport') {
+      layout()
+    }
+  }
+  container.removeAttribute = (name: string): void => {
+    removeAttribute(name)
+    if (name === 'data-has-held-viewport') {
+      layout()
+    }
+  }
+  const canvas = { width: size.width, height: size.height }
+  const terminal = {
+    element,
+    dimensions: { device: { cell: CELL, canvas }, css: { cell: CELL, canvas } },
+    options: { scrollback: 0, scrollbar: undefined }
+  }
+  const fitAddon = new StableCellFitAddon()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the addon reads only element, dimensions and options.
+  fitAddon.activate(terminal as unknown as Terminal)
+  const resizePane = (height: number): void => {
+    size.height = height
+    layout()
     act(() => resizeCallbacks.forEach((callback) => callback()))
   }
-  return { container, onFitHere, resize }
+  return { pane: { container, fitAddon }, fitAddon, resizePane }
+}
+
+function renderHeldPane(ownerGrid: { cols: number; rows: number }, paneHeight: number) {
+  const mounted = mountPane(paneHeight, 400)
+  const onFitHere = vi.fn()
+  const renders = vi.fn()
+  const view = render(
+    <HeldPaneRemoteViewportChip
+      pane={mounted.pane}
+      ownerGrid={ownerGrid}
+      onFitHere={onFitHere}
+      renderHeader={(chip) => {
+        renders(chip !== null)
+        return (
+          <div data-testid="title-row" className="pane-title-bar">
+            <div className="flex min-w-0 flex-1">{chip}</div>
+            <div className="pane-title-actions flex shrink-0">
+              <button type="button">Split Terminal Right</button>
+            </div>
+          </div>
+        )
+      }}
+    />
+  )
+  return { ...mounted, onFitHere, renders, view }
 }
 
 describe('HeldPaneRemoteViewportChip', () => {
-  it('renders the pill in the title row ahead of the pane controls and reserves that row', () => {
-    const { container, onFitHere } = renderHeldPane({ cols: 80, rows: 24 }, { cols: 120, rows: 40 })
+  it('renders the pill in the title row ahead of the pane controls, not as an overlay', () => {
+    renderHeldPane({ cols: 40, rows: 20 }, 600)
 
     const pill = screen.getByRole('group', { name: 'Sized for another window' })
-    const row = screen.getByTestId('title-row')
-    expect(row.contains(pill)).toBe(true)
+    expect(screen.getByTestId('title-row').contains(pill)).toBe(true)
     expect(pill.className).not.toMatch(/\babsolute\b/)
-    expect(pill.className).toContain('min-w-0')
+    expect(pill.className).toMatch(/\bmin-w-0\b/)
     expect(
       pill.compareDocumentPosition(screen.getByText('Split Terminal Right')) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
-    expect(container.hasAttribute('data-has-held-viewport')).toBe(true)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Fit here' }))
-    expect(onFitHere).toHaveBeenCalledWith({ cols: 120, rows: 40 })
   })
 
-  it('keeps the pill when only its own reserved row makes the pane match the owner', () => {
-    const { container, resize } = renderHeldPane({ cols: 120, rows: 39 }, { cols: 120, rows: 40 })
-    expect(container.hasAttribute('data-has-held-viewport')).toBe(true)
+  it('measures the same grid with and without the pill row, so showing it never flickers', () => {
+    // 592px host / 16px cells = 37 rows; the pill row alone would leave 566px = 35 rows.
+    const { pane, renders, resizePane } = renderHeldPane({ cols: 50, rows: 35 }, 600)
 
-    // The reserved row costs a terminal row; dropping the pill would give it back and flicker forever.
-    resize({ cols: 120, rows: 39 })
-    expect(screen.queryByRole('group')).not.toBeNull()
+    expect(pane.container.hasAttribute('data-has-held-viewport')).toBe(true)
+    expect(pane.fitAddon.proposeDimensions()).toEqual({ cols: 50, rows: 37 })
+    resizePane(600)
+    resizePane(600)
+    expect(renders.mock.calls.every(([shown]) => shown)).toBe(true)
+  })
 
-    container.setAttribute('data-has-title', '')
-    resize({ cols: 120, rows: 39 })
+  it('hides once the pane without the pill row matches the owner grid', () => {
+    const { pane, resizePane } = renderHeldPane({ cols: 50, rows: 35 }, 600)
+
+    resizePane(35 * CELL.height + 2 * PADDING_Y)
+
     expect(screen.queryByRole('group')).toBeNull()
-    expect(container.hasAttribute('data-has-held-viewport')).toBe(false)
+    expect(pane.container.hasAttribute('data-has-held-viewport')).toBe(false)
+  })
+
+  it('claims the grid the pane keeps after the pill goes, so Fit here resizes the PTY once', () => {
+    const { fitAddon, onFitHere, view } = renderHeldPane({ cols: 40, rows: 20 }, 600)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fit here' }))
+    expect(onFitHere).toHaveBeenCalledTimes(1)
+    const claimed = onFitHere.mock.calls[0][0]
+
+    view.unmount()
+    expect(fitAddon.proposeDimensions()).toEqual(claimed)
   })
 })

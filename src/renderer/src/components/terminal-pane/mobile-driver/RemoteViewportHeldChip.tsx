@@ -1,9 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useId, useLayoutEffect, useState, type ReactElement } from 'react'
 import { Monitor } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { FitHoldMode } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import { HELD_VIEWPORT_ROW_ATTRIBUTE } from '@/lib/pane-manager/terminal-fit/held-viewport-row-reserve'
 
 type Grid = { cols: number; rows: number }
 type MeasurablePane = {
@@ -35,7 +36,7 @@ export function RemoteViewportHeldChip({ onFitHere }: { onFitHere: () => void })
     <div
       role="group"
       aria-labelledby={labelId}
-      className="pane-title-held-viewport mr-1.5 ml-auto flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-border bg-card pr-0.5 pl-2 font-sans text-xs font-medium text-card-foreground shadow-xs [.pane-title-recent-images+&]:ml-1"
+      className="pane-title-held-viewport mr-1.5 ml-auto flex h-6 min-w-0 items-center self-center overflow-hidden gap-1.5 rounded-full border border-border bg-card pr-0.5 pl-2 font-sans text-xs font-medium text-card-foreground shadow-xs [.pane-title-recent-images+&]:ml-1"
     >
       <Monitor className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span id={labelId} className="min-w-0 truncate">
@@ -60,8 +61,6 @@ export function RemoteViewportHeldChip({ onFitHere }: { onFitHere: () => void })
   )
 }
 
-const OTHER_HEADER_ROW_SELECTOR = '[data-has-title], [data-has-recent-images]'
-
 /** Measures the pane, reserves its header row while the pill shows, and hands the pill to that row. */
 export function HeldPaneRemoteViewportChip({
   pane,
@@ -75,39 +74,32 @@ export function HeldPaneRemoteViewportChip({
   renderHeader: (chip: ReactElement | null) => ReactElement | null
 }): ReactElement | null {
   const { cols: ownerCols, rows: ownerRows } = ownerGrid
-  const [heldGrid, setHeldGrid] = useState(() => {
-    const grid = proposePaneGrid(pane)
-    return shouldShowRemoteViewportHeldChip('remote-desktop-fit', ownerGrid, grid) ? grid : null
-  })
-  const heldGridRef = useRef(heldGrid)
+  // The fit addon measures as if the pill's row were absent, so showing it never changes this grid.
+  const [paneGrid, setPaneGrid] = useState(() => proposePaneGrid(pane))
   useEffect(() => {
-    const owner = { cols: ownerCols, rows: ownerRows }
     const remeasure = (): void => {
       const next = proposePaneGrid(pane)
-      // A grid that matches only because the pill's own row shrank the pane still differs without it.
-      const keepOwnRow =
-        heldGridRef.current !== null &&
-        sameGrid(next, owner) &&
-        !pane.container.matches(OTHER_HEADER_ROW_SELECTOR)
-      const held =
-        keepOwnRow || shouldShowRemoteViewportHeldChip('remote-desktop-fit', owner, next)
-          ? next
-          : null
-      heldGridRef.current = held
-      setHeldGrid((prev) => (sameGrid(prev, held) ? prev : held))
+      setPaneGrid((prev) => (sameGrid(prev, next) ? prev : next))
     }
     remeasure()
     const observer = new ResizeObserver(remeasure)
     observer.observe(pane.container)
     return () => observer.disconnect()
-  }, [pane, ownerCols, ownerRows])
+  }, [pane])
+  const heldGrid = shouldShowRemoteViewportHeldChip(
+    'remote-desktop-fit',
+    { cols: ownerCols, rows: ownerRows },
+    paneGrid
+  )
+    ? paneGrid
+    : null
   const isHeld = heldGrid !== null
   useLayoutEffect(() => {
     if (!isHeld) {
       return
     }
-    pane.container.setAttribute('data-has-held-viewport', '')
-    return () => pane.container.removeAttribute('data-has-held-viewport')
+    pane.container.setAttribute(HELD_VIEWPORT_ROW_ATTRIBUTE, '')
+    return () => pane.container.removeAttribute(HELD_VIEWPORT_ROW_ATTRIBUTE)
   }, [pane.container, isHeld])
   return renderHeader(
     heldGrid ? <RemoteViewportHeldChip onFitHere={() => onFitHere(heldGrid)} /> : null
