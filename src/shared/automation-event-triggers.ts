@@ -121,12 +121,14 @@ export type AutomationConnectorEventTrigger = {
     subject?: string
     /** Only these people's events, by their id in the source; absent means anyone. */
     from?: string[]
+    /** Never these people's events, by their id in the source, even when `from` names them. */
+    exceptFrom?: string[]
     /** A Slack reaction only on a message the bot's owner wrote. */
     onOwnerMessage?: true
     /** The owner's own events count too, beside anyone `from` names; with no `from`, only theirs.
      *  github.pr_opened only (OWN_EVENT_KINDS): the bot works as its owner on GitHub. */
     fromOwner?: true
-    /** Display names ("#orca", "Nora") by the in, subject or from value they name; never matched. */
+    /** Display names ("#orca", "Nora") by the in, subject or people value they name; never matched. */
     names?: Record<string, string>
   }
 }[ConnectorEventSource]
@@ -144,14 +146,14 @@ export type AutomationWebhookTrigger = WebhookFilters & {
 }
 
 /**
- * The rule with `names` cut to its own in, subject and from values, each within the cloud's display
+ * The rule with `names` cut to its own in, subject and people values, each within the cloud's display
  * cap; absent when none is named. Saved automations from before names have none.
  */
 export function withTriggerNames(
   rule: AutomationConnectorEventTrigger,
   names: Readonly<Record<string, string | undefined>>
 ): AutomationConnectorEventTrigger {
-  const values = [...(rule.in ?? []), ...(rule.subject ? [rule.subject] : []), ...(rule.from ?? [])]
+  const values = [...(rule.in ?? []), ...(rule.subject ? [rule.subject] : []), ...rulePeople(rule)]
   const kept = Object.fromEntries(
     values.flatMap((value) => {
       const name = names[value]?.trim()
@@ -163,6 +165,11 @@ export function withTriggerNames(
     delete named.names
   }
   return named
+}
+
+/** Everyone the rule's `from` and `exceptFrom` name. */
+export function rulePeople(rule: Pick<AutomationConnectorEventTrigger, 'from' | 'exceptFrom'>) {
+  return [...(rule.from ?? []), ...(rule.exceptFrom ?? [])]
 }
 
 export function isWebhookTrigger(
@@ -341,7 +348,8 @@ export function assertAutomationEventTriggers(automation: Automation): void {
     if (
       (trigger.in?.length ?? 0) > MAX_TRIGGER_PLACES ||
       (trigger.from?.length ?? 0) > MAX_TRIGGER_PLACES ||
-      [trigger.id, ...(trigger.in ?? []), ...(trigger.from ?? [])].some(
+      (trigger.exceptFrom?.length ?? 0) > MAX_TRIGGER_PLACES ||
+      [trigger.id, ...(trigger.in ?? []), ...rulePeople(trigger)].some(
         (id) => id.length > MAX_TRIGGER_ID_LENGTH
       ) ||
       [trigger.textContains, trigger.subject, trigger.label].some(

@@ -72,7 +72,7 @@ export function MobileSessionActiveContent(props: {
     createError,
     dictationMode,
     dictationEnabled,
-    toastMessage,
+    toast: toastContent,
     browserScreencastSupported,
     showToast,
     nativeChatSendError,
@@ -155,7 +155,7 @@ export function MobileSessionActiveContent(props: {
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  const toast = renderAnimatedToast(toastMessage, toastAnimatedStyle)
+  const toast = renderAnimatedToast(toastContent, toastAnimatedStyle)
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
