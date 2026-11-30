@@ -58,7 +58,7 @@ export type OpenCodeNativeChatReadRequest = {
   limit?: number
   beforeMessageRowId?: number
   findPaging?: true
-  find?: Pick<NativeChatFindInput, 'query' | 'start'>
+  find?: Pick<NativeChatFindInput, 'query' | 'start' | 'messageAnchor'>
   /** When 'zcode', reads apply ZCode's hidden-transcript filter. */
   agent?: 'zcode'
 }

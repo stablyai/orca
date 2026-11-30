@@ -1,3 +1,4 @@
+import type { NativeChatOpenFind } from '@/components/native-chat/viewport/find/native-chat-open-find'
 import {
   notifyAiVaultSessionNoContinuationContext,
   notifyAiVaultSessionPreparationFailure,
@@ -195,7 +196,7 @@ export function useAiVaultSessionLaunchActions({
   )
 
   const handleResumeInNewChat = useCallback(
-    (session: AiVaultSession, targetWorktreeId?: string): void => {
+    (session: AiVaultSession, targetWorktreeId?: string, find?: NativeChatOpenFind): void => {
       if (!adoptsCliConversations(session.agent)) {
         return
       }
@@ -213,7 +214,9 @@ export function useAiVaultSessionLaunchActions({
         session,
         session.agent,
         worktreeId,
-        createNonSecureContextUuid()
+        createNonSecureContextUuid(),
+        undefined,
+        find
       )
     },
     [activeWorktree?.id, activeWorktreeId]

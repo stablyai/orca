@@ -153,8 +153,40 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
             AND files.session_row_id = sessions.id)
       `)
       addSessionSearchPrefixHashColumn(db)
+      addSessionSearchMessageAnchor(db)
     }
   })
+}
+
+function addSessionSearchMessageAnchor(db: SyncDatabase): void {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const columns = db.prepare('PRAGMA table_info(messages)').all()
+    if (!columns.some((column) => column.name === 'message_anchor')) {
+      db.exec('ALTER TABLE messages ADD COLUMN message_anchor BLOB')
+    }
+    if (
+      !db
+        .prepare('PRAGMA table_info(files)')
+        .all()
+        .some((column) => column.name === 'anchor_stamp')
+    ) {
+      db.exec('ALTER TABLE files ADD COLUMN anchor_stamp INTEGER NOT NULL DEFAULT 0')
+    }
+    // Older binaries keep the index usable; their writes automatically become due on re-upgrade.
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS files_anchor_old_writer
+      AFTER UPDATE OF byte_offset, session_row_id, mtime_ms ON files
+      WHEN OLD.anchor_stamp<>0 AND NEW.anchor_stamp=OLD.anchor_stamp
+      BEGIN
+        UPDATE files SET anchor_stamp=0 WHERE path=NEW.path;
+      END;
+    `)
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
 }
 
 /** Version 8 indexes predate the column; check under the write lock so concurrent openers add it once. */

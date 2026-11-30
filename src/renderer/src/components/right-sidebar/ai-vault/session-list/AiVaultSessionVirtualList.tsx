@@ -1,3 +1,4 @@
+import type { NativeChatOpenFind } from '@/components/native-chat/viewport/find/native-chat-open-find'
 import { SubagentExpansionProvider } from './ai-vault-subagent-expansion'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
@@ -29,19 +30,17 @@ import {
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
 import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
-import {
-  resolveAiVaultSessionRowChatActions,
-  type AiVaultSessionRowChatActions
-} from '../session-actions/ai-vault-session-chat-action'
-import {
-  resumeAiVaultSessionHere,
-  type AiVaultResumeHere
-} from '../session-actions/ai-vault-session-resume-here'
+import type { AiVaultResumeHere } from '../session-actions/ai-vault-session-resume-here'
+import { useAiVaultResumeHerePicker } from './use-ai-vault-resume-here-picker'
 import {
   useAiVaultSessionListKeyboard,
   useAiVaultSessionSelection,
   type AiVaultSessionListKeyboard
 } from './use-ai-vault-session-keyboard-navigation'
+import {
+  aiVaultSearchFindRequest,
+  useAiVaultSearchMatchPicker
+} from '../search/open-ai-vault-search-match'
 
 const VAULT_ROW_OVERSCAN = 8
 const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
@@ -112,11 +111,15 @@ export function AiVaultSessionVirtualList({
   getSessionResumeActions: (session: AiVaultSession) => AiVaultSessionResumeActions
   getSessionResumeInChat: (session: AiVaultSession) => AiVaultResumeInChatEligibility
   onToggleGroup: (key: string) => void
-  onJumpToOriginalPane: (session: AiVaultSession) => void
+  onJumpToOriginalPane: (session: AiVaultSession) => void | Promise<boolean>
   onJumpToWorktree: (worktreeId: string) => void
   onResume: (session: AiVaultSession, worktreeId: string) => void
   onContinueInNewSession: (session: AiVaultSession, worktreeId: string) => void
-  onResumeInNewChat: (session: AiVaultSession, worktreeId: string) => void
+  onResumeInNewChat: (
+    session: AiVaultSession,
+    worktreeId: string,
+    find?: NativeChatOpenFind
+  ) => void
   onResumeInNewCli: (session: AiVaultSession, worktreeId: string) => void
   onCopyResume: (session: AiVaultSession, worktreeId?: string | null) => void
   onCopyId: (session: AiVaultSession) => void
@@ -219,60 +222,32 @@ export function AiVaultSessionVirtualList({
     })
   }, [])
 
-  // Keep a synchronous single-flight latch while resume opens its destination so repeated picks cannot start duplicate resumes.
-  const pickInFlight = useRef(false)
-  const pickHere = (session: AiVaultSession): boolean => {
-    if (!resumeHere) {
-      return false
-    }
-    if (pickInFlight.current) {
-      return true
-    }
-    const actions = resolveAiVaultSessionRowChatActions({
+  const pickMatch = useAiVaultSearchMatchPicker({
+    enabled: !stale && !resumeHere,
+    searchHits,
+    query,
+    getOriginalPaneTarget,
+    jumpToOriginalPane: onJumpToOriginalPane
+  })
+  const pickHere = useAiVaultResumeHerePicker({
+    resumeHere,
+    getOriginalPaneTarget,
+    isStructuredSessionOpen,
+    getSessionResumeState,
+    getSessionResumeInChat,
+    searchHits,
+    onJumpToOriginalPane,
+    onResume,
+    onResumeInNewChat
+  })
+  const resumeAtResult = useLatestHandler((session: AiVaultSession, worktreeId: string) => {
+    const hit = !stale && !resumeHere ? searchHits?.get(session.id) : undefined
+    onResumeInNewChat(
       session,
-      originalPaneTarget: getOriginalPaneTarget(session),
-      structuredSessionOpen: isStructuredSessionOpen(session),
-      resumeState: getSessionResumeState(session),
-      resumeInChat: getSessionResumeInChat(session),
-      searchHit: searchHits?.get(session.id)
-    })
-    if (resumeHere.alongside) {
-      return pickAlongside(session, actions, resumeHere)
-    }
-    const picked = resumeAiVaultSessionHere({
-      session,
-      here: resumeHere,
-      actions,
-      jump: onJumpToOriginalPane
-    })
-    if (!picked) {
-      return false
-    }
-    pickInFlight.current = true
-    const release = (): void => {
-      pickInFlight.current = false
-    }
-    void picked.then(release, release)
-    return true
-  }
-  // The row's own Resume and Resume in New Chat, so their eligibility and ownership checks hold.
-  const pickAlongside = (
-    session: AiVaultSession,
-    actions: AiVaultSessionRowChatActions,
-    here: AiVaultResumeHere
-  ): boolean => {
-    if (actions.canJumpToOriginalPane) {
-      onJumpToOriginalPane(session)
-    } else if (session.structuredSession && actions.resumeWorktreeId) {
-      onResume(session, actions.resumeWorktreeId)
-    } else if (actions.resumeInNewChatWorkspaceId) {
-      onResumeInNewChat(session, actions.resumeInNewChatWorkspaceId)
-    } else {
-      return false
-    }
-    here.dismiss()
-    return true
-  }
+      worktreeId,
+      hit ? (aiVaultSearchFindRequest(hit, query) ?? undefined) : undefined
+    )
+  })
 
   // Enter resumes the row in the chat; a row that can't shows its details instead.
   const activateSession = (session: AiVaultSession, index: number): void => {
@@ -280,14 +255,17 @@ export function AiVaultSessionVirtualList({
     if (stale) {
       return
     }
-    if (!pickHere(session)) {
+    if (!pickMatch(session) && !pickHere(session)) {
       setExpandedSessionIds((current) => new Set(current).add(session.id))
       virtualizer.scrollToIndex(index)
     }
   }
   const selectRow = useLatestHandler(selection.select)
   const pickSession = useLatestHandler((session: AiVaultSession) => {
-    if (!pickHere(session)) {
+    if (stale) {
+      return
+    }
+    if (!pickMatch(session) && !pickHere(session)) {
       toggleSessionDetails(session.id)
     }
   })
@@ -350,6 +328,7 @@ export function AiVaultSessionVirtualList({
           >
             {virtualItems.map((virtualRow) => {
               const row = vaultRows[virtualRow.index]
+              const hit = row?.type === 'session' ? searchHits?.get(row.session.id) : undefined
               return (
                 <AiVaultVirtualRow
                   key={virtualRow.key}
@@ -365,7 +344,7 @@ export function AiVaultSessionVirtualList({
                     row?.type === 'session' && expandedSessionIds.has(row.session.id)
                   }
                   vaultScope={vaultScope}
-                  searchHit={row?.type === 'session' ? searchHits?.get(row.session.id) : undefined}
+                  searchHit={hit}
                   sourceHostLabel={
                     row?.type === 'session'
                       ? searchHitHostLabels?.get(row.session.executionHostId)
@@ -385,7 +364,7 @@ export function AiVaultSessionVirtualList({
                   onJumpToWorktree={onJumpToWorktree}
                   onResume={onResume}
                   onContinueInNewSession={onContinueInNewSession}
-                  onResumeInNewChat={onResumeInNewChat}
+                  onResumeInNewChat={resumeAtResult}
                   onResumeInNewCli={onResumeInNewCli}
                   onCopyResume={onCopyResume}
                   onCopyId={onCopyId}
@@ -397,7 +376,11 @@ export function AiVaultSessionVirtualList({
                   onRequestDelete={onRequestDelete}
                   selected={keyboardRef ? virtualRow.index === selectedIndex : undefined}
                   onSelect={keyboardRef ? selectRow : undefined}
-                  onPickSession={resumeHere ? pickSession : undefined}
+                  onPickSession={
+                    resumeHere || hit?.evidence?.messageAnchor !== undefined
+                      ? pickSession
+                      : undefined
+                  }
                 />
               )
             })}

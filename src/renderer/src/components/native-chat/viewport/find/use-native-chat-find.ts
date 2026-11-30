@@ -17,11 +17,13 @@ import type { NativeChatMessageListHandle } from '../../messages/actions/use-nat
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { NativeChatFindSearch } from './use-native-chat-host-find'
+import { useTerminalChatFindTarget, type NativeChatOpenFind } from './native-chat-open-find'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
 export type NativeChatFind = {
   isOpen: boolean
   query: string
+  result: NativeChatOpenFind | null
   setQuery: (query: string) => void
   close: () => void
   /** Opens the bar, or refocuses it when open; absent where the chat's find does not run. */
@@ -65,11 +67,42 @@ export function useNativeChatFind(
         Partial<Pick<NativeChatMessageListHandle, 'revealFindEntry'>>)
     | null
   >,
-  search?: NativeChatFindSearch
+  search?: NativeChatFindSearch,
+  terminal?: { paneKey: string; sessionId: string | null }
 ): NativeChatFind {
   // Kept with the chat tab: a released view returns with Find open on the same query.
   const [isOpen, setIsOpen] = useNativeChatViewState('find-open', false)
-  const [query, setQuery] = useNativeChatViewState('find-query', '')
+  const [query, setKeptQuery] = useNativeChatViewState('find-query', '')
+  const [result, setResult] = useNativeChatViewState<NativeChatOpenFind | null>(
+    'find-search-result',
+    null
+  )
+  const terminalTarget = useTerminalChatFindTarget(({ target }) =>
+    terminal &&
+    target?.paneKey === terminal.paneKey &&
+    target.sourceSessionId === terminal.sessionId
+      ? target
+      : null
+  )
+  useEffect(() => {
+    if (
+      enabled &&
+      terminalTarget &&
+      useTerminalChatFindTarget.getState().target === terminalTarget
+    ) {
+      setKeptQuery(terminalTarget.query)
+      setResult(terminalTarget)
+      setIsOpen(true)
+      useTerminalChatFindTarget.setState({ target: null })
+    }
+  }, [enabled, terminalTarget, setKeptQuery, setResult, setIsOpen])
+  const setQuery = useCallback(
+    (value: string) => {
+      setResult(null)
+      setKeptQuery(value)
+    },
+    [setKeptQuery, setResult]
+  )
   const barRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
@@ -88,6 +121,7 @@ export function useNativeChatFind(
     const focusInBar =
       active === null || active === root?.ownerDocument.body || barRef.current?.contains(active)
     setIsOpen(false)
+    setResult(null)
     if (!focusInBar || !root) {
       return
     }
@@ -108,7 +142,7 @@ export function useNativeChatFind(
     if (!composerRef.current?.focus()) {
       root.focus({ preventScroll: true })
     }
-  }, [composerRef, rootRef, setIsOpen])
+  }, [composerRef, rootRef, setIsOpen, setResult])
 
   const open = useCallback(
     (returnFocusTo = rootRef.current?.ownerDocument.activeElement) => {
@@ -188,6 +222,7 @@ export function useNativeChatFind(
   return {
     isOpen,
     query,
+    result,
     setQuery,
     close,
     open: isWebClientLocation() ? undefined : open,

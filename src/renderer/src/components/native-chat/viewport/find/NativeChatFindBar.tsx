@@ -34,6 +34,7 @@ export function NativeChatFindBar({
     search: find.search,
     query,
     isVisible,
+    openAt: find.result,
     restoredQuery,
     readStart: () => nativeChatFindStartOnScreen(rootRef.current)
   })

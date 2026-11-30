@@ -70,6 +70,7 @@ export type NativeChatSurfaceArgs = {
   sessionHistory?: NativeChatSessionHistoryScope
   /** Finds in the whole chat on its host; without it find searches the drawn rows. */
   findSearch?: NativeChatFindSearch
+  terminalPaneKey?: string
 }
 
 /** Everything a chat screen's root owns, identical for every chat: find, links, context menu,
@@ -91,7 +92,8 @@ export function useNativeChatSurface({
   onPointerDownCapture: screenPointerDownCapture,
   onKeyDown,
   sessionHistory = 'conversation',
-  findSearch
+  findSearch,
+  terminalPaneKey
 }: NativeChatSurfaceArgs) {
   const rootRef = useRef<HTMLDivElement>(null)
   const noAnswerInputRef = useRef<HTMLInputElement>(null)
@@ -100,7 +102,14 @@ export function useNativeChatSurface({
   const keybindings = useAppStore((state) => state.keybindings)
   const appearance = useNativeChatStoreAppearanceStyle()
   useNativeChatFontSize(conversationShown && active, rootRef)
-  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findSearch)
+  const find = useNativeChatFind(
+    active,
+    rootRef,
+    composerRef,
+    transcriptRef,
+    findSearch,
+    terminalPaneKey ? { paneKey: terminalPaneKey, sessionId } : undefined
+  )
   const { onLinkClick, linkActionRequest, requestLinkActions, closeLinkActions } =
     useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
   const rootInput = useNativeChatRootInputRouting({

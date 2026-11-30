@@ -46,12 +46,12 @@ export function useAiVaultSessionRowHandlers({
   copyResumeCommand: (session: AiVaultSession, worktreeId?: string | null) => Promise<void>
   requestDelete: (session: AiVaultSession) => Promise<void>
 }) {
-  const onJumpToOriginalPane = useLatestHandler((session: AiVaultSession) => {
-    void jumpToOriginalPane(session).then((opened) => {
-      if (opened) {
-        onSessionOpened?.()
-      }
-    })
+  const onJumpToOriginalPane = useLatestHandler(async (session: AiVaultSession) => {
+    const opened = await jumpToOriginalPane(session)
+    if (opened) {
+      onSessionOpened?.()
+    }
+    return opened
   })
   const onCopyResume = useLatestHandler(
     (session: AiVaultSession, worktreeId?: string | null) =>

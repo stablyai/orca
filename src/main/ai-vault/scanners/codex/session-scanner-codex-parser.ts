@@ -1,15 +1,8 @@
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import {
-  isZstdTranscriptPath,
-  zstdTranscriptStream
-} from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import { createInterface } from 'node:readline'
 import type {
   AiVaultSession,
   AiVaultSessionTitleKind
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { readCodexSessionIndexTitle } from './session-scanner-codex-title-index'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   accumulatorSessionIdentity,
@@ -41,38 +34,16 @@ import { asRecord, extractGitBranch, extractModel } from '../../parsing/session-
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { readCodexTimelineOnlyRecord } from './session-scanner-codex-record-fast-path'
+import {
+  codexFindMessageAnchor,
+  codexFindTurn,
+  type CodexFindTurn
+} from './session-scanner-codex-find-anchor'
 import { extractCodexSessionMetadataTitle } from './session-scanner-codex-session-meta'
 import {
   readCodexNonUserOrigin,
   type CodexNonUserOrigin
 } from './session-scanner-codex-non-user-origin'
-export async function parseCodexSessionFile(
-  file: FileWithMtime,
-  platform: NodeJS.Platform = process.platform,
-  codexHome: string | null = null,
-  executionHostId?: ExecutionHostId,
-  messages?: TranscriptMessageSink
-): Promise<AiVaultSession | null> {
-  // readline decodes UTF-8 across chunk boundaries, so both streams stay binary.
-  const raw = openTranscriptReadStream(file.path, {}, 'scan')
-  const input = isZstdTranscriptPath(file.path) ? zstdTranscriptStream(raw) : raw
-  const lines = createInterface({ input, crlfDelay: Infinity })
-  try {
-    return await parseCodexSessionLines({
-      file,
-      lines,
-      platform,
-      codexHome,
-      executionHostId,
-      messages,
-      titleReader: (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
-    })
-  } finally {
-    // readline.close() leaves its input open; an abandoned zstd decoder would keep inflating.
-    lines.close()
-    input.destroy()
-  }
-}
 type CodexSessionParseState = {
   accumulator: SessionAccumulator
   previousTotals: CodexUsageSnapshot | null
@@ -80,6 +51,7 @@ type CodexSessionParseState = {
   nonUserOrigin: CodexNonUserOrigin | null
   sawSessionMeta: boolean
   historyMode: string | null
+  findTurn: CodexFindTurn | null
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
 }
@@ -98,6 +70,7 @@ function createCodexParseState(
     nonUserOrigin: null,
     sawSessionMeta: false,
     historyMode: null,
+    findTurn: null,
     titleSource: null
   }
 }
@@ -105,6 +78,7 @@ function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseS
   return {
     // previousTotals snapshots are replaced, never mutated, so sharing is safe.
     ...state,
+    findTurn: state.findTurn && { ...state.findTurn, ordinals: new Map(state.findTurn.ordinals) },
     accumulator: cloneSessionAccumulator(state.accumulator)
   }
 }
@@ -169,8 +143,15 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     return
   }
 
+  const indexFindTurn = state.historyMode === 'paginated' && accumulator.messages.active
+  if (indexFindTurn && payload.type === 'task_started') {
+    state.findTurn = codexFindTurn(payload, accumulator.sessionId)
+  } else if (indexFindTurn && payload.type === 'item_started') {
+    codexFindMessageAnchor(state.findTurn, payload)
+  }
   if (state.historyMode === 'paginated' && payload.type === 'item_completed') {
-    if (consumeCodexCompletedMessage(accumulator, payload, record.timestamp)) {
+    const anchor = indexFindTurn ? codexFindMessageAnchor(state.findTurn, payload) : undefined
+    if (consumeCodexCompletedMessage(accumulator, payload, record.timestamp, anchor)) {
       state.titleSource = 'user'
     }
     return
@@ -291,7 +272,7 @@ function codexResumeStateFromParseState(
   }
 }
 
-async function parseCodexSessionLines(args: {
+export async function parseCodexSessionLines(args: {
   file: FileWithMtime
   lines: AsyncIterable<string> | Iterable<string>
   platform: NodeJS.Platform

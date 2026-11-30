@@ -14,6 +14,7 @@ import {
   type NativeChatFindPosition,
   type NativeChatFindResult
 } from '../../../../../../shared/native-chat/find/native-chat-session-find'
+import type { NativeChatOpenFind } from './native-chat-open-find'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
 
 /** Searches the chat's whole history on the host that owns it. */
@@ -46,6 +47,7 @@ const CONTENT_REFRESH_MS = 300
 
 type Request = {
   query: string
+  openAt?: NativeChatOpenFind
   restoreOnly?: boolean
   start?: NativeChatFindPosition
   offset: number
@@ -56,6 +58,7 @@ type Shown = {
   result: NativeChatFindResult
   activeIndex: number
   match: NativeChatFindPosition | null
+  openAt?: NativeChatOpenFind
   restoreOnly?: boolean
   navigationId: number
 }
@@ -65,12 +68,14 @@ export function useNativeChatHostFind({
   search,
   query,
   isVisible,
+  openAt,
   restoredQuery,
   readStart
 }: {
   search: NativeChatFindSearch | undefined
   query: string
   isVisible: boolean
+  openAt: NativeChatOpenFind | null
   restoredQuery: string | null
   /** The message the reader is looking at, where a new query starts. */
   readStart: () => NativeChatFindPosition | undefined
@@ -84,13 +89,14 @@ export function useNativeChatHostFind({
   const keptMatch = useNativeChatViewRef<{
     query: string
     match: NativeChatFindPosition
+    openAt?: NativeChatOpenFind
   } | null>('find-host-active', null)
   const navigationRef = useRef(0)
   const shownRef = useRef(shown)
   useLayoutEffect(() => {
     shownRef.current = shown
     if (shown?.match) {
-      keptMatch.current = { query: shown.query, match: shown.match }
+      keptMatch.current = { query: shown.query, match: shown.match, openAt: shown.openAt }
     }
   }, [keptMatch, shown])
   const startHere = useEffectEvent(readStart)
@@ -101,28 +107,47 @@ export function useNativeChatHostFind({
     if (!active || !trimmed) {
       return
     }
-    const timer = setTimeout(() => {
-      const kept = keptMatch.current
-      const restoreOnly = trimmed === restoredQuery && kept?.query === trimmed
-      navigationRef.current += 1
-      setRequest({
-        query: trimmed,
-        start: restoreOnly ? kept.match : startHere(),
-        restoreOnly,
-        offset: 0,
-        navigationId: navigationRef.current
-      })
-    }, QUERY_DEBOUNCE_MS)
+    const timer = setTimeout(
+      () => {
+        const kept = keptMatch.current
+        const restoreOnly =
+          trimmed === restoredQuery &&
+          kept?.query === trimmed &&
+          (!openAt || openAt === kept.openAt)
+        navigationRef.current += 1
+        setRequest({
+          query: trimmed,
+          ...(restoreOnly
+            ? { start: kept.match, restoreOnly: true }
+            : openAt
+              ? { openAt }
+              : { start: startHere() }),
+          offset: 0,
+          navigationId: navigationRef.current
+        })
+      },
+      openAt ? 0 : QUERY_DEBOUNCE_MS
+    )
     return () => clearTimeout(timer)
-  }, [active, keptMatch, restoredQuery, trimmed])
+  }, [active, keptMatch, openAt, restoredQuery, trimmed])
 
   useEffect(() => {
     if (!active || !run || !request || request.query !== trimmed) {
       return
     }
     const controller = new AbortController()
-    const { query: submitted, start, offset } = request
-    void run({ query: submitted, start, offset }, controller.signal).then(
+    const { query: submitted, start, offset, openAt: anchor } = request
+    void run(
+      {
+        query: submitted,
+        start,
+        offset,
+        ...(anchor
+          ? { messageAnchor: anchor.messageAnchor, sourceSessionId: anchor.sourceSessionId }
+          : {})
+      },
+      controller.signal
+    ).then(
       (outcome) => {
         if (controller.signal.aborted) {
           return
@@ -141,7 +166,10 @@ export function useNativeChatHostFind({
           query: submitted,
           result: outcome,
           activeIndex: outcome.activeIndex,
-          match: outcome.match,
+          match:
+            outcome.match ??
+            (outcome.anchorEntryId ? { entryId: outcome.anchorEntryId, occurrence: 0 } : null),
+          ...(anchor ? { openAt: anchor } : {}),
           restoreOnly: request.restoreOnly,
           navigationId: request.navigationId
         })

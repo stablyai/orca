@@ -23,6 +23,7 @@ const SNIPPET_MAX_CHARS = 512
 export type SessionSearchSnippet = {
   text: string
   truncated: boolean
+  messageAnchor?: string | number
 }
 
 export const EMPTY_SNIPPET: SessionSearchSnippet = { text: '', truncated: false }
@@ -50,23 +51,34 @@ export function sessionSearchSnippet(
     // A purge can leave orphaned messages between reads; require a live session.
     const row = db
       .prepare(
-        `SELECT ${select} FROM messages_fts
+        `SELECT ${select}, m.message_anchor FROM messages_fts
          JOIN messages m ON m.id = messages_fts.rowid
          JOIN sessions s ON s.id = m.session_row_id
          WHERE messages_fts MATCH ? AND messages_fts.rowid IN (SELECT ?)`
       )
       .get(scopedExpression(scope, routeExpression(plan, route)), rowid)
-    if (!isSnippetRow(row)) {
+    if (!row) {
+      return EMPTY_SNIPPET
+    }
+    const { message_anchor: offset, ...columnsByName } = row
+    if (!isSnippetRow(columnsByName)) {
       return EMPTY_SNIPPET
     }
     const index = columns.findIndex(
-      (_column, at) => row[`c${at}`] !== undefined && row[`c${at}`] !== row[`p${at}`]
+      (_column, at) =>
+        columnsByName[`c${at}`] !== undefined && columnsByName[`c${at}`] !== columnsByName[`p${at}`]
     )
     if (index === -1) {
       return EMPTY_SNIPPET
     }
-    const pieces = splitMarks(row[`c${index}`]!, row[`p${index}`]!)
-    return pieces === null ? EMPTY_SNIPPET : renderSnippet(pieces)
+    const pieces = splitMarks(columnsByName[`c${index}`]!, columnsByName[`p${index}`]!)
+    if (pieces === null) {
+      return EMPTY_SNIPPET
+    }
+    return {
+      ...renderSnippet(pieces),
+      ...(typeof offset === 'number' || typeof offset === 'string' ? { messageAnchor: offset } : {})
+    }
   } catch {
     return EMPTY_SNIPPET
   }

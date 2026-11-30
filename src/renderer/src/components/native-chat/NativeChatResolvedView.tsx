@@ -283,6 +283,7 @@ export function NativeChatResolvedView({
   )
   const surface = useNativeChatSurface({
     tabId: terminalTabId,
+    terminalPaneKey: paneKey,
     sessionId,
     isVisible,
     isFocusedGroup,

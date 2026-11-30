@@ -100,10 +100,14 @@ const CLAUDE_RECORD_FIELDS: ReadonlySet<string> = new Set([
   'isMeta',
   'message'
 ])
+const CLAUDE_INDEX_RECORD_FIELDS = new Set([...CLAUDE_RECORD_FIELDS, 'uuid'])
 
 // Tool results and attachments can parse to ~20x their size; listing never reads them (#42921).
 export function consumeClaudeSessionLine(state: ClaudeSessionParseState, line: string): void {
-  const members = readJsonObjectMembers(line, CLAUDE_RECORD_FIELDS)
+  const members = readJsonObjectMembers(
+    line,
+    state.accumulator.messages.active ? CLAUDE_INDEX_RECORD_FIELDS : CLAUDE_RECORD_FIELDS
+  )
   if (!members) {
     return
   }
@@ -179,9 +183,11 @@ export function consumeClaudeSessionRecord(
     // Known injected tags may lack isMeta; custom tags must remain real prompts rather than fallback titles.
     const isHarnessTurn = title != null && isKnownHarnessInjectedUserTurnText(title)
     const isMetaUserTurn = record.isMeta === true || isHarnessTurn
-    const content = asRecord(record.message)?.content
+    const message = asRecord(record.message)
+    const content = message?.content
     addSessionContent(accumulator, 'user', content, record.timestamp, {
-      seedFirstUserPrompt: !isMetaUserTurn
+      seedFirstUserPrompt: !isMetaUserTurn,
+      messageId: extractString(record.uuid) ?? extractString(message?.id)
     })
     // A caveat precedes local commands (/clear, /model) and bash-mode input, which name nothing.
     const followsLocalCommandCaveat = state.afterLocalCommandCaveat
@@ -203,7 +209,9 @@ export function consumeClaudeSessionRecord(
   if (record.type === 'assistant') {
     accumulator.messageCount++
     const message = asRecord(record.message)
-    addSessionContent(accumulator, 'assistant', message?.content, record.timestamp)
+    addSessionContent(accumulator, 'assistant', message?.content, record.timestamp, {
+      messageId: extractString(record.uuid) ?? extractString(message?.id)
+    })
     const model = extractString(message?.model)
     if (model) {
       accumulator.model = model

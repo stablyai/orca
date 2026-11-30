@@ -10,6 +10,11 @@ import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { SESSION_SEARCH_JUMP_AGENTS } from '../../../shared/ai-vault/search/ai-vault-search-jump'
+
+const ANCHOR_AGENTS_SQL = SESSION_SEARCH_JUMP_AGENTS.map((agent) => `'${agent}'`).join(', ')
+
+export const FILE_NEEDS_MESSAGE_ANCHORS_SQL = `f.anchor_stamp=0 AND s.agent IN (${ANCHOR_AGENTS_SQL})`
 
 /** Use the sidebar’s path normalization so indexed cwd keys join its folder groups. */
 export function cwdKey(cwd: string | null): string | null {
@@ -19,6 +24,7 @@ export function cwdKey(cwd: string | null): string | null {
 export type SessionSearchFileCursor = {
   session_row_id: number | null
   byte_offset: number
+  anchor_stamp: number
 }
 
 type FileRow = SessionSearchFileCursor & {
@@ -26,6 +32,7 @@ type FileRow = SessionSearchFileCursor & {
   ino: number | null
   mtime_ms: number
   size_bytes: number | null
+  needs_anchors: number | null
 }
 
 export class SessionSearchFileRecords {
@@ -56,8 +63,10 @@ export class SessionSearchFileRecords {
   indexedFile(path: string, identity: SessionSearchFileIdentity): SessionSearchIndexedFile | null {
     this.indexedFileStmt ??= this.db.prepare(
       // REAL recovers the original numeric stat IDs, including existing oversized INTEGER rows.
-      `SELECT CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino,
-              byte_offset, mtime_ms, size_bytes, session_row_id FROM files WHERE path = ?`
+      `SELECT CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
+              f.byte_offset, f.mtime_ms, f.size_bytes, f.session_row_id,
+              (${FILE_NEEDS_MESSAGE_ANCHORS_SQL}) AS needs_anchors
+            FROM files f LEFT JOIN sessions s ON s.id=f.session_row_id WHERE f.path = ?`
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The files schema defines FileRow; REAL casts return numeric IDs or null.
     const row = this.indexedFileStmt.get(path) as FileRow | undefined
@@ -71,7 +80,8 @@ export class SessionSearchFileRecords {
       }
     }
     return {
-      byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : row.byte_offset,
+      byteOffset:
+        row.needs_anchors || row.byte_offset === PARTIAL_FILE_CURSOR ? null : row.byte_offset,
       mtimeMs: row.mtime_ms,
       sizeBytes: row.size_bytes
     }
@@ -79,7 +89,7 @@ export class SessionSearchFileRecords {
 
   cursor(path: string): SessionSearchFileCursor | undefined {
     this.cursorStmt ??= this.db.prepare(
-      'SELECT session_row_id,byte_offset FROM files WHERE path = ?'
+      'SELECT session_row_id,byte_offset,anchor_stamp FROM files WHERE path = ?'
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: files schema defines session_row_id and byte_offset matching SessionSearchFileCursor.
     return this.cursorStmt.get(path) as SessionSearchFileCursor | undefined
@@ -173,8 +183,8 @@ export class SessionSearchFileRecords {
     const identity = fileIdentity(file)
     this.upsertFileStmt ??= this.db.prepare(
       `INSERT INTO files(path, dev, ino, byte_offset, mtime_ms, size_bytes, session_row_id,
-                           prefix_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                           prefix_hash, anchor_stamp)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
          ON CONFLICT(path) DO UPDATE SET
            -- Partial observations must never create a pair that no stat proved.
            dev = CASE WHEN excluded.dev IS NOT NULL AND excluded.ino IS NOT NULL
@@ -183,7 +193,8 @@ export class SessionSearchFileRecords {
              THEN excluded.ino ELSE files.ino END,
            byte_offset = excluded.byte_offset, mtime_ms = excluded.mtime_ms,
            size_bytes = excluded.size_bytes, session_row_id = excluded.session_row_id,
-           prefix_hash = excluded.prefix_hash`
+           prefix_hash = excluded.prefix_hash,
+           anchor_stamp = CASE WHEN files.anchor_stamp=1 THEN 2 ELSE 1 END`
     )
     this.upsertFileStmt.run(
       file.path,

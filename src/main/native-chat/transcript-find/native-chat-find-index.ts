@@ -91,6 +91,19 @@ export class NativeChatFindIndex {
     return this.bytes
   }
 
+  resolveId(predicate: (id: string) => boolean): string | undefined {
+    let match: string | undefined
+    for (const id of this.byId.keys()) {
+      if (predicate(id)) {
+        if (match !== undefined) {
+          return undefined
+        }
+        match = id
+      }
+    }
+    return match
+  }
+
   has(id: string): boolean {
     return this.byId.has(id)
   }
@@ -152,14 +165,18 @@ export class NativeChatFindIndex {
 
   select(input: NativeChatFindInput): NativeChatFindResult {
     const { matches: totalMatches, entries } = this.ranks.total()
-    const row = input.start === undefined ? undefined : this.byId.get(input.start.entryId)
+    const anchor = input.messageAnchor === undefined ? input.start?.entryId : input.messageAnchor
+    const row = typeof anchor === 'string' ? this.byId.get(anchor) : undefined
     const document = row === undefined ? undefined : this.rows[row]
-    if (!totalMatches) {
+    if (!totalMatches || (input.messageAnchor !== undefined && !document?.count)) {
       return {
         totalMatches,
         activeIndex: -1,
         navigation: [],
-        match: null
+        match: null,
+        ...(document && input.messageAnchor !== undefined
+          ? { anchorEntryId: document.entryId }
+          : {})
       }
     }
     const wrap = (rank: number, total: number): number => ((rank % total) + total) % total
