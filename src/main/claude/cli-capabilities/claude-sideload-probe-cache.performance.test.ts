@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest'
 import { createClaudeCliFlagSupport } from './claude-cli-flag-support'
 
-function support() {
+function support(now = () => performance.now()) {
   return createClaudeCliFlagSupport({
     probe: async () => '2.1.325',
     keyOf: async (command, cwd) => `${command}:${cwd}`,
     budgetMs: 1000,
-    now: () => performance.now()
+    now
   })
 }
 
@@ -35,7 +35,8 @@ it.each([10, 100])(
 )
 
 it('bounds a burst of background account checks and admits a skipped account after the burst', async () => {
-  const flags = support()
+  let now = 0
+  const flags = support(() => now)
   const gate = Promise.withResolvers<void>()
   let running = 0
   let peak = 0
@@ -64,6 +65,7 @@ it('bounds a burst of background account checks and admits a skipped account aft
   await pending
   expect(peak).toBe(2)
   expect(runs).toBe(32)
+  now = 30_001
   await flags.probeSideload?.(
     { command: '/bin/claude', cwd: '/project', env: { CLAUDE_CONFIG_DIR: '/account/199' } },
     run
@@ -91,6 +93,28 @@ it.each([100, 1000])(
       )
     }
     expect(runs).toBe(33)
+  }
+)
+
+it.each([100, 1000])(
+  'starts at most 64 checks per 30 seconds while cycling through 300 folders %i times',
+  async (count) => {
+    const flags = support(() => 0)
+    let runs = 0
+    for (let index = 0; index < count; index++) {
+      await flags.probeSideload?.(
+        {
+          command: '/bin/claude',
+          cwd: '/project',
+          env: { CLAUDE_CONFIG_DIR: `/account/${index % 300}` }
+        },
+        async () => {
+          runs++
+          return { code: 1, stdout: '', stderr: 'unrelated failure' }
+        }
+      )
+    }
+    expect(runs).toBe(64)
   }
 )
 
