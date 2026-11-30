@@ -65,11 +65,12 @@ export function peopleOf(
 
 /** from= and except= as --on filters. */
 export function peopleFilters(
-  trigger: Pick<AutomationConnectorEventTrigger, 'from' | 'fromOwner' | 'exceptFrom'>
+  trigger: Pick<AutomationConnectorEventTrigger, 'from' | 'fromOwner' | 'exceptFrom'>,
+  quote: (value: string) => string = (value) => value
 ): string[] {
   return [
-    ...(peopleOf(trigger).length ? [`from=${peopleOf(trigger).join(',')}`] : []),
-    ...(trigger.exceptFrom?.length ? [`except=${trigger.exceptFrom.join(',')}`] : [])
+    ...(peopleOf(trigger).length ? [`from=${quote(peopleOf(trigger).join(','))}`] : []),
+    ...(trigger.exceptFrom?.length ? [`except=${quote(trigger.exceptFrom.join(','))}`] : [])
   ]
 }
 

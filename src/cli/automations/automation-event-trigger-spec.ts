@@ -134,7 +134,7 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
     ...(trigger.label ? [`label=${quoteValue(trigger.label)}`] : []),
     ...(trigger.run ? [`run=${trigger.run}`] : []),
     ...(trigger.subject ? [`subject=${quoteValue(trigger.subject)}`] : []),
-    ...own.peopleFilters(trigger),
+    ...own.peopleFilters(trigger, quoteValue),
     ...(trigger.onOwnerMessage ? ['on=mine'] : [])
   ].join(' ')
 }

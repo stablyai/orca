@@ -122,7 +122,12 @@ describe('--on trigger specs', () => {
     expect(narrowed).toMatchObject({ from: ['@sam'], exceptFrom: ['@ci', '@release-service'] })
     expect(narrowed.id).not.toBe(plain.id)
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(narrowed))).toEqual(narrowed)
-    expect(plain.id).toBe(parseAutomationEventTrigger('linear.issue_moved in=ENG from=@sam').id)
+    // Hardcoded pre-except= digest so rules saved before except= stay byte-identical.
+    expect(plain.id).toBe('on-7d7dd67766c3c3e0')
+    expect(plain).not.toHaveProperty('exceptFrom')
+    const spaced = parseAutomationEventTrigger('linear.issue_moved except="Release Service"')
+    expect(formatAutomationEventTrigger(spaced)).toBe('linear.issue_moved except="Release Service"')
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(spaced))).toEqual(spaced)
     expect(() => parseAutomationEventTrigger('linear.assigned except=@ci,')).toThrow(
       'needs except= to list people'
     )

@@ -73,4 +73,31 @@ describe('except=', () => {
       names: { [sam]: 'Sam', [ci]: 'ci' }
     })
   })
+
+  it('scopes saved-id reuse to the event source so one source id does not bypass another lookup', async () => {
+    const savedSlack: AutomationEventTrigger = {
+      id: 'r-slack',
+      source: 'slack',
+      event: 'mentioned',
+      from: ['U0123ABCD'],
+      names: { U0123ABCD: 'Slack Sam' }
+    }
+    const githubRule: AutomationEventTrigger = {
+      id: 'r-gh',
+      source: 'github',
+      event: 'pr_opened',
+      exceptFrom: ['U0123ABCD']
+    }
+    const [resolved] =
+      (await withTriggerPeople(
+        async (source, query) =>
+          source === 'github' && query === 'U0123ABCD' ? [{ id: '42', name: 'U0123ABCD' }] : [],
+        [githubRule],
+        [savedSlack]
+      )) ?? []
+    expect(resolved).toMatchObject({
+      exceptFrom: ['42'],
+      names: { '42': 'U0123ABCD' }
+    })
+  })
 })

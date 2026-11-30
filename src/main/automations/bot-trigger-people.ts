@@ -131,10 +131,21 @@ export async function withTriggerPeople(
   if (!on) {
     return on
   }
-  const kept = new Set(saved.flatMap((rule) => (isConnectorTrigger(rule) ? rulePeople(rule) : [])))
-  const savedNames: Record<string, string> = Object.assign(
-    {},
-    ...saved.map((rule) => (isConnectorTrigger(rule) ? rule.names : {}))
+  const personKey = (source: AutomationConnectorEventTrigger['source'], id: string) =>
+    `${source}\0${id}`
+  const kept = new Set(
+    saved.flatMap((rule) =>
+      isConnectorTrigger(rule) ? rulePeople(rule).map((id) => personKey(rule.source, id)) : []
+    )
+  )
+  const savedNames = new Map<string, string>(
+    saved.flatMap((rule) =>
+      isConnectorTrigger(rule) && rule.names
+        ? Object.entries(rule.names).map(
+            ([id, name]) => [personKey(rule.source, id), name] as const
+          )
+        : []
+    )
   )
   const keptMine = new Set(
     saved.flatMap((rule) => (!isConnectorTrigger(rule) || !rule.onOwnerMessage ? [] : [rule.id]))
@@ -156,11 +167,12 @@ export async function withTriggerPeople(
           return undefined
         }
         const people = await Promise.all(
-          written.map(async (who) =>
-            kept.has(who)
-              ? { id: who, name: savedNames[who] }
+          written.map(async (who) => {
+            const key = personKey(rule.source, who)
+            return kept.has(key)
+              ? { id: who, name: savedNames.get(key) }
               : await person(search, rule.source, who)
-          )
+          })
         )
         for (const each of people) {
           if (each.name) {
