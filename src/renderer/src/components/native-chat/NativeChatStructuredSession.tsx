@@ -8,7 +8,8 @@ import { NativeChatStructuredDockFooter } from './pane/dock/NativeChatStructured
 import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-stop-context'
 import { useNativeChatHandOff } from './pane/actions/use-native-chat-hand-off'
 import { useNativeChatStructuredPaneNotices } from '@/components/native-chat/messages/notices/use-native-chat-structured-pane-notices'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
+import { useNativeChatSessionSwapState } from './pane/ownership/use-native-chat-session-swap-state'
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatHistoryPlaceholder } from './host-access/NativeChatHistoryPlaceholder'
@@ -23,7 +24,6 @@ import {
   selectNativeChatViewState,
   structuredChatHistoryPhase
 } from './session/status/native-chat-view-state'
-import type { NativeChatOptionPickerRequest } from '@/components/native-chat/session/options/controls/native-chat-option-picker-request'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { useNativeChatFileLinkContext } from './links/actions/use-native-chat-file-link-context'
@@ -113,42 +113,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller.commandRefusalCauses,
     props.sessionId
   )
-  const [optionPickerState, setOptionPickerState] = useState<{
-    sessionId: string
-    request: NativeChatOptionPickerRequest | null
-  }>({ sessionId: props.sessionId, request: null })
-  const optionPickerRequest =
-    optionPickerState.sessionId === props.sessionId ? optionPickerState.request : null
-  const setOptionPickerRequest = (request: NativeChatOptionPickerRequest | null) =>
-    setOptionPickerState({ sessionId: props.sessionId, request })
-  // Only a rewind or /clear within the same session remounts the transcript list; switching chats reuses it.
-  const [transcriptReset, setTranscriptReset] = useState(() => ({
-    sessionId: props.sessionId,
-    epoch: controller.epoch,
-    clears: controller.contextClear.clears,
-    resets: 0
-  }))
-  let transcriptResetCount = transcriptReset.resets
-  if (
-    transcriptReset.sessionId !== props.sessionId ||
-    transcriptReset.epoch !== controller.epoch ||
-    transcriptReset.clears !== controller.contextClear.clears
-  ) {
-    const sameSession = transcriptReset.sessionId === props.sessionId
-    const conversationReplaced =
-      sameSession &&
-      ((transcriptReset.epoch !== null &&
-        controller.epoch !== null &&
-        transcriptReset.epoch !== controller.epoch) ||
-        transcriptReset.clears !== controller.contextClear.clears)
-    transcriptResetCount = conversationReplaced ? transcriptReset.resets + 1 : transcriptReset.resets
-    setTranscriptReset({
-      sessionId: props.sessionId,
-      epoch: controller.epoch,
-      clears: controller.contextClear.clears,
-      resets: transcriptResetCount
-    })
-  }
+  const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
+    useNativeChatSessionSwapState(props.sessionId, controller.epoch, controller.contextClear.clears)
   const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller.status)
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)

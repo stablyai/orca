@@ -1,6 +1,6 @@
 // Instant jumps still settle as virtualized rows are measured; retain the target until arrival.
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 
@@ -89,11 +89,9 @@ export function useNativeChatViewportAlign({
       })
     | null
   >(null)
-  const alignTranscriptKeyRef = useRef(transcriptKey)
-  if (alignTranscriptKeyRef.current !== transcriptKey) {
-    alignTranscriptKeyRef.current = transcriptKey
+  useLayoutEffect(() => {
     alignRef.current = null
-  }
+  }, [transcriptKey])
 
   const alignToViewportTop = useCallback(
     (element: HTMLElement, edge: NativeChatAlignEdge = 'start', inset = 0) => {

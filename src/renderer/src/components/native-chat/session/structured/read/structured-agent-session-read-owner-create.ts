@@ -1,11 +1,4 @@
 import { createStructuredAgentSessionReadHydrate } from './structured-agent-session-read-hydrate'
-import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import {
-  EMPTY_STRUCTURED_AGENT_SESSION,
-  reduceStructuredAgentSession,
-  type StructuredAgentSessionAction
-} from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
 import { withDocumentSavesOnly } from './document-viewer-visibility'
@@ -15,9 +8,9 @@ import { createReadOwnerCommandCredit } from './structured-agent-session-read-ow
 
 import { createStructuredAgentSessionReadActivity } from './structured-agent-session-read-activity'
 import { createStructuredAgentSessionOlderPageLoader } from './structured-agent-session-older-page-loader'
+import { createStructuredAgentSessionReadSnapshotStore } from './structured-agent-session-read-snapshot-store'
 import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
 import type {
-  StructuredAgentSessionReadSnapshot,
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadEffects
 } from './structured-agent-session-read-owner-contract'
@@ -32,13 +25,6 @@ export function createReadOwner(
   sessionId: string,
   target: RuntimeClientTarget | null
 ): StructuredAgentSessionReadOwner {
-  let snapshot: StructuredAgentSessionReadSnapshot = {
-    state: EMPTY_STRUCTURED_AGENT_SESSION,
-    loadingOlder: false,
-    olderHistoryGeneration: 0,
-    initialHistoryAutoLoad: true,
-    current: false
-  }
   let stopActiveRun: (() => void) | null = null
   const retiredHistoryRead = (): boolean => true
   let captureActiveHistoryReadGuard = (): (() => boolean) => retiredHistoryRead
@@ -49,92 +35,49 @@ export function createReadOwner(
   let disposed = false
   // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
   let shownAsTranscript = false
+  const emit = (): void => {
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+  const store = createStructuredAgentSessionReadSnapshotStore({
+    emit,
+    observeActivity: (state) => activity.observe(state),
+    canTrim: () => !disposed && historyReaders.size === 0
+  })
+  const {
+    getSnapshot,
+    setSnapshot,
+    apply,
+    markStale,
+    setProviderSession,
+    invalidateOlderPages,
+    trimUnusedHistory
+  } = store
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
-    () => snapshot.state,
+    () => getSnapshot().state,
     () => deleteIfUnused()
   )
   const observePRLinks = target
     ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
     : () => {}
 
-  const emit = (): void => {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
-  const setSnapshot = (next: StructuredAgentSessionReadSnapshot): void => {
-    if (next === snapshot) {
-      return
-    }
-    snapshot = next
-    emit()
-  }
-  const apply = (action: StructuredAgentSessionAction): void => {
-    const state = reduceStructuredAgentSession(snapshot.state, action, Date.now())
-    if (
-      state.submissions !== snapshot.state.submissions ||
-      state.queuedMessages !== snapshot.state.queuedMessages
-    ) {
-      activity.observe(state)
-    }
-    // Published even when the frame changed nothing: a caught-up resume is an empty batch.
-    const current =
-      snapshot.current ||
-      (action.type === 'event' &&
-        action.event.type !== 'end' &&
-        !(action.event.type === 'batch' && action.event.hasNewer))
-    if (state !== snapshot.state || current !== snapshot.current) {
-      setSnapshot({ ...snapshot, state, current })
-    }
-  }
-  const markStale = (): void => {
-    if (snapshot.current) {
-      setSnapshot({ ...snapshot, current: false })
-    }
-  }
   const commandCredit = createReadOwnerCommandCredit(markStale)
-  const setProviderSession = (providerSession: AgentProviderSessionMetadata | undefined): void => {
-    if (!agentProviderSessionsEqual(undefined, snapshot.providerSession, providerSession)) {
-      setSnapshot({ ...snapshot, providerSession })
-    }
-  }
-  const invalidateOlderPages = (): void => {
-    setSnapshot({
-      ...snapshot,
-      loadingOlder: false,
-      olderHistoryGeneration: snapshot.olderHistoryGeneration + 1
-    })
-  }
-  const trimUnusedHistory = (ownLimit?: number): void => {
-    if (disposed || historyReaders.size > 0) {
-      return
-    }
-    const state = reduceStructuredAgentSession(snapshot.state, { type: 'trim-history', ownLimit })
-    if (state === snapshot.state && !snapshot.loadingOlder) {
-      return
-    }
-    if (state.submissions !== snapshot.state.submissions) {
-      activity.observe(state)
-    }
-    setSnapshot({
-      ...snapshot,
-      state,
-      loadingOlder: false,
-      olderHistoryGeneration: snapshot.olderHistoryGeneration + 1
-    })
-  }
   const trimHistory = (): void => {
-    // trimUnusedHistory does nothing once disposed.
-    if (!disposed && snapshot.initialHistoryAutoLoad) {
-      setSnapshot({ ...snapshot, initialHistoryAutoLoad: false })
+    if (disposed) {
+      return
+    }
+    const current = getSnapshot()
+    if (current.initialHistoryAutoLoad) {
+      setSnapshot({ ...current, initialHistoryAutoLoad: false })
     }
     trimUnusedHistory()
   }
   const hydrate = createStructuredAgentSessionReadHydrate({
     target,
     sessionId,
-    getState: () => snapshot.state,
+    getState: () => getSnapshot().state,
     apply,
     setProviderSession
   })
@@ -143,7 +86,7 @@ export function createReadOwner(
     if (!target) {
       return
     }
-    if (snapshot.state.epoch === null) {
+    if (getSnapshot().state.epoch === null) {
       apply({ type: 'loading' })
     }
     const transport = startStructuredAgentSessionReadTransport({
@@ -153,7 +96,7 @@ export function createReadOwner(
       applyRequests: apply,
       applyEvent: (event, options) => {
         const lostCommands =
-          snapshot.state.commands != null && 'commands' in event && event.commands === null
+          getSnapshot().state.commands != null && 'commands' in event && event.commands === null
         apply({ type: 'event', event, ...options })
         if (
           event.type !== 'end' &&
@@ -165,15 +108,15 @@ export function createReadOwner(
       },
       applyError: (message, refusal) => {
         // After loading, transport failures retain history while retrying; host refusals are explicit answers to show.
-        if (snapshot.state.epoch !== null && refusal === undefined) {
+        if (getSnapshot().state.epoch !== null && refusal === undefined) {
           return
         }
         apply({ type: 'error', message, refusal })
       },
-      getCursor: () => snapshot.state.cursor,
+      getCursor: () => getSnapshot().state.cursor,
       ...commandCredit.forRun(),
       onHistoryReadInvalidated: invalidateOlderPages,
-      hydrate: snapshot.state.epoch === null ? hydrate : undefined,
+      hydrate: getSnapshot().state.epoch === null ? hydrate : undefined,
       sessionId,
       target
     })
@@ -211,7 +154,7 @@ export function createReadOwner(
     !activity.retained()
   const deleteIfUnused = (): void => {
     if (isUnused()) {
-      const keepWarm = !disposed && shownAsTranscript && snapshot.state.epoch !== null
+      const keepWarm = !disposed && shownAsTranscript && getSnapshot().state.epoch !== null
       if (keepWarm) {
         // Kept without a reader: only the initial window, so each kept chat stays small.
         trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
@@ -253,7 +196,7 @@ export function createReadOwner(
       return activity.admit(intent, valid, effect)
     },
     publishCreated: (page) => {
-      if (snapshot.state.epoch === null) {
+      if (getSnapshot().state.epoch === null) {
         apply({ type: 'history-page', page })
       }
     },
@@ -298,7 +241,7 @@ export function createReadOwner(
       commandListeners.clear()
       stopActiveRun?.()
     },
-    getSnapshot: () => snapshot,
+    getSnapshot,
     trimHistory,
     retainHistory: () => {
       const reader = Symbol('history-reader')
@@ -310,7 +253,7 @@ export function createReadOwner(
         if (isUnused()) {
           // The view went before its last history reader: trim this kept chat to its first page now.
           trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
-        } else if (!snapshot.initialHistoryAutoLoad) {
+        } else if (!getSnapshot().initialHistoryAutoLoad) {
           trimUnusedHistory()
         }
       }
@@ -320,13 +263,13 @@ export function createReadOwner(
     loadOlder: createStructuredAgentSessionOlderPageLoader({
       target,
       sessionId,
-      getSnapshot: () => snapshot,
+      getSnapshot,
       setSnapshot,
       apply,
       captureHistoryReadGuard: () => {
         const stopped = captureActiveHistoryReadGuard()
-        const generation = snapshot.olderHistoryGeneration
-        return () => stopped() || generation !== snapshot.olderHistoryGeneration
+        const generation = getSnapshot().olderHistoryGeneration
+        return () => stopped() || generation !== getSnapshot().olderHistoryGeneration
       }
     }),
     subscribe: (listener) => subscribeTo(listeners, listener)

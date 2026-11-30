@@ -34,12 +34,7 @@ export function TerminalSplitWorkspaceSurfaces({
     return null
   }
   const activeChatWorktreeId =
-    activeView === 'terminal' &&
-    renderedActiveWorktreeId &&
-    mountedWorktreeIdsRef.current.has(renderedActiveWorktreeId) &&
-    Boolean(getEffectiveLayoutForWorktree(renderedActiveWorktreeId))
-      ? renderedActiveWorktreeId
-      : null
+    activeView === 'terminal' && Boolean(effectiveActiveLayout) ? renderedActiveWorktreeId : null
   return (
     <div
       className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${

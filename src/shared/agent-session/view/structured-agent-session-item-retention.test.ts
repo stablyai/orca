@@ -3,6 +3,7 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import { trimRetainedItems } from './structured-agent-session-item-retention'
 
 const row = (sequence: number, id: string): AgentJournalRenderItem =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture only reads itemId and sequence.
   ({ itemId: id, sequence, revision: 1, observedAt: 0, body: { kind: 'status' } }) as never
 
 describe('trimRetainedItems', () => {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -141,9 +141,7 @@ describe('assignNativeChatSurfaceSlots', () => {
     expect(state.slots[0]!.slotId).not.toBe(beforeHostChange)
 
     const afterHostChange = state.slots[0]!.slotId
-    state = assignNativeChatSurfaceSlots(state, [
-      makeEntry('d', { groupId: 'g4', owner: 'local' })
-    ])
+    state = assignNativeChatSurfaceSlots(state, [makeEntry('d', { groupId: 'g4', owner: 'local' })])
     expect(state.slots[0]!.slotId).toBe(afterHostChange)
   })
 })
@@ -166,7 +164,7 @@ describe('surviving chat surface isolation across swaps', () => {
     let mounts = 0
     const acquired: string[] = []
     const disposed: string[] = []
-    let latestState: {
+    type ProbeState = {
       findQuery: string
       promptHold: string | null
       keptRows: unknown
@@ -176,7 +174,8 @@ describe('surviving chat surface isolation across swaps', () => {
       setPromptHold: (v: string | null) => void
       setNotice: (text: string | null) => void
       reportError: (text: string | null) => void
-    } | null = null
+    }
+    const stateRef: { current: ProbeState | null } = { current: null }
 
     function Probe({ sessionId }: { sessionId: string }) {
       const [mounted] = useState(() => {
@@ -191,17 +190,19 @@ describe('surviving chat surface isolation across swaps', () => {
       const keptRows = useNativeChatViewMemory('row-sizes:1')
       const { notices, setNotice } = useNativeChatComposerNotice(undefined, null, sessionId)
       const { composerError, reportComposerError } = useNativeChatComposerError(
-        { working: false, prompt: false, stopping: false, rewind: false },
+        { working: false, prompt: false, background: false, sending: false, retry: false },
         sessionId
       )
-      useNativeChatPaneLifetimeEffect(() => {
-        acquired.push(sessionId)
-        return () => {
-          disposed.push(sessionId)
-        }
-      })
+      useNativeChatPaneLifetimeEffect(
+        useCallback(() => {
+          acquired.push(sessionId)
+          return () => {
+            disposed.push(sessionId)
+          }
+        }, [sessionId])
+      )
       useEffect(() => {
-        latestState = {
+        stateRef.current = {
           findQuery,
           promptHold,
           keptRows: keptRows.saved,
@@ -231,18 +232,18 @@ describe('surviving chat surface isolation across swaps', () => {
     const view = render(<Harness active="a" />)
     expect(mounts).toBe(1)
     expect(acquired).toEqual(['session-a'])
-    expect(latestState?.keptRows).toEqual({ width: 600, rows: ['a-1'] })
+    expect(stateRef.current?.keptRows).toEqual({ width: 600, rows: ['a-1'] })
 
     act(() => {
-      latestState?.setFindQuery('needle-a')
-      latestState?.setPromptHold('prompt-a:1')
-      latestState?.setNotice('attachment warning a')
-      latestState?.reportError('send error a')
+      stateRef.current?.setFindQuery('needle-a')
+      stateRef.current?.setPromptHold('prompt-a:1')
+      stateRef.current?.setNotice('attachment warning a')
+      stateRef.current?.reportError('send error a')
     })
-    expect(latestState?.findQuery).toBe('needle-a')
-    expect(latestState?.promptHold).toBe('prompt-a:1')
-    expect(latestState?.noticesCount).toBe(1)
-    expect(latestState?.errorText).toBe('send error a')
+    expect(stateRef.current?.findQuery).toBe('needle-a')
+    expect(stateRef.current?.promptHold).toBe('prompt-a:1')
+    expect(stateRef.current?.noticesCount).toBe(1)
+    expect(stateRef.current?.errorText).toBe('send error a')
 
     // Swap to chat B without unmounting the slot.
     view.rerender(<Harness active="b" />)
@@ -252,11 +253,11 @@ describe('surviving chat surface isolation across swaps', () => {
     expect(mounts).toBe(1)
     expect(acquired).toEqual(['session-a', 'session-b'])
     expect(disposed).toEqual(['session-a'])
-    expect(latestState?.findQuery).toBe('')
-    expect(latestState?.promptHold).toBeNull()
-    expect(latestState?.keptRows).toEqual({ width: 600, rows: ['b-1'] })
-    expect(latestState?.noticesCount).toBe(0)
-    expect(latestState?.errorText).toBeNull()
+    expect(stateRef.current?.findQuery).toBe('')
+    expect(stateRef.current?.promptHold).toBeNull()
+    expect(stateRef.current?.keptRows).toEqual({ width: 600, rows: ['b-1'] })
+    expect(stateRef.current?.noticesCount).toBe(0)
+    expect(stateRef.current?.errorText).toBeNull()
 
     // Swap back to chat A: its tab-kept find query, prompt hold, and kept rows return intact.
     view.rerender(<Harness active="a" />)
@@ -265,9 +266,9 @@ describe('surviving chat surface isolation across swaps', () => {
     })
     expect(mounts).toBe(1)
     expect(disposed).toEqual(['session-a', 'session-b'])
-    expect(latestState?.findQuery).toBe('needle-a')
-    expect(latestState?.promptHold).toBe('prompt-a:1')
-    expect(latestState?.keptRows).toEqual({ width: 600, rows: ['a-1'] })
+    expect(stateRef.current?.findQuery).toBe('needle-a')
+    expect(stateRef.current?.promptHold).toBe('prompt-a:1')
+    expect(stateRef.current?.keptRows).toEqual({ width: 600, rows: ['a-1'] })
 
     view.unmount()
     releaseNativeChatViewTabs(['tab-a', 'tab-b'])
