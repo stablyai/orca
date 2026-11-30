@@ -24,6 +24,8 @@ import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInpu
 import { NativeChatBackgroundTaskRun } from '../tasks/NativeChatBackgroundTaskRun'
 import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
+import { NativeChatMcpToolName } from '../lines/NativeChatToolAnnotations'
+import { mcpToolIdentity } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
 import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
@@ -130,8 +132,21 @@ export function NativeChatToolRun({
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
   const showsHeader = !hasAskCall || callCount > 0
-  // A single command is more recognizable than its category summary. Its words read translate(), so key it on `t`.
-  const runSentence = recomputeOn([t], () => nativeChatToolRunSentence(headerBlocks, { live }))
+  const standalone = callCount === 1
+  const latestCall = live && !standalone ? headerBlocks.findLast(isToolCallBlock) : undefined
+  const latestMcp = latestCall ? mcpToolIdentity(latestCall.name, latestCall.mcpIdentity) : null
+  const runSentence = standalone
+    ? null
+    : recomputeOn([t], () => nativeChatToolRunSentence(headerBlocks, { live }))
+  const callCounts = (
+    <NativeChatToolRunCallCounts failed={failedCallCount} interrupted={interruptedCallCount} />
+  )
+  const successMark =
+    !live && runSucceeded ? (
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
+      </span>
+    ) : null
   const fallbackLabel =
     fallbackKey === 'result'
       ? t('components.native-chat.tool.result', NATIVE_CHAT_TOOL_ACTIVITY_COPY.result)
@@ -145,6 +160,15 @@ export function NativeChatToolRun({
     return standaloneRows.length > 0 ? <div className={spacing}>{standaloneRows}</div> : null
   }
 
+  const pageButton = <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
+  const images = (
+    <NativeChatImageAttachments
+      blocks={viewedImages}
+      runtimeContext={runtimeContext}
+      className="mb-0 mt-1"
+    />
+  )
+
   return (
     <div className={spacing}>
       {standaloneRows}
@@ -157,7 +181,7 @@ export function NativeChatToolRun({
           listsQuestions={false}
         />
       ) : null}
-      {!showsHeader ? null : (
+      {showsHeader && !standalone ? (
         <div className="flex items-start gap-1">
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
           <button
@@ -192,45 +216,56 @@ export function NativeChatToolRun({
             >
               {runSentence ?? fallbackLabel}
             </span>
-            <NativeChatToolRunCallCounts
-              failed={failedCallCount}
-              interrupted={interruptedCallCount}
-            />
+            {callCounts}
             {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
-            {!live && runSucceeded ? (
-              <span className="flex h-[1lh] shrink-0 items-center">
-                <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
-              </span>
-            ) : null}
+            {successMark}
             {latestCallLabel ? (
               <span className="flex h-[1lh] min-w-0 items-center">
                 <span className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint">
-                  {latestCallLabel}
+                  {latestCall && latestMcp ? (
+                    <NativeChatMcpToolName name={latestCall.name} identity={latestMcp} />
+                  ) : (
+                    latestCallLabel
+                  )}
                 </span>
               </span>
             ) : null}
           </button>
-          <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
+          {pageButton}
         </div>
-      )}
+      ) : null}
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}
-      <NativeChatImageAttachments
-        blocks={viewedImages}
-        runtimeContext={runtimeContext}
-        className="mb-0 mt-1"
-      />
-      <NativeChatExpandable open={open && showsHeader}>
-        <NativeChatToolRunMemberList
-          blocks={blocks}
-          headerBlocks={headerBlocks}
-          asides={asides}
-          previousTodoWrite={previousTodoWrite}
-          previousUpdatePlan={previousUpdatePlan}
-          revealedDiff={revealedDiff}
-          onRevealDiff={onRevealDiff}
-          disclosureId={disclosureId}
-        />
-      </NativeChatExpandable>
+      {!standalone ? images : null}
+      <div
+        className={standalone ? 'flex items-start gap-1' : undefined}
+        data-native-chat-tool-run-state={standalone ? (live ? 'live' : 'settled') : undefined}
+      >
+        <div className={standalone ? 'min-w-0 flex-1' : undefined}>
+          <NativeChatExpandable open={showsHeader && (standalone || open)}>
+            <NativeChatToolRunMemberList
+              blocks={blocks}
+              headerBlocks={headerBlocks}
+              asides={asides}
+              previousTodoWrite={previousTodoWrite}
+              previousUpdatePlan={previousUpdatePlan}
+              revealedDiff={revealedDiff}
+              onRevealDiff={onRevealDiff}
+              disclosureId={disclosureId}
+              standalone={standalone}
+              runStatus={
+                standalone ? (
+                  <>
+                    {callCounts}
+                    {successMark}
+                  </>
+                ) : undefined
+              }
+            />
+          </NativeChatExpandable>
+        </div>
+        {standalone ? pageButton : null}
+      </div>
+      {standalone ? images : null}
     </div>
   )
 }

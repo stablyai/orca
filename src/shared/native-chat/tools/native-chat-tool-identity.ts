@@ -5,6 +5,8 @@ export type NativeChatWebSearchResult = { title: string; url: string }
 export type NativeChatMcpIdentity = { server: string; tool: string }
 
 export type NativeChatToolMetadata = {
+  /** Provider-supplied text describing the call, independent of its tool name and input. */
+  title?: string
   mcpIdentity?: NativeChatMcpIdentity
   exitCode?: number
   durationMs?: number

@@ -268,11 +268,13 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   const output = body.output ?? saved.output
   // Its name is a fallback, but a given input stands.
   const input = body.input ?? saved.input
+  const title = body.title ?? saved.title
   const images = body.outputImagePaths ?? saved.outputImagePaths
   const merged = {
     ...body,
     name: saved.name,
     input,
+    ...(title === undefined ? {} : { title }),
     ...(output ? { output } : {}),
     ...(images ? { outputImagePaths: images } : {})
   }

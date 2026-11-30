@@ -270,7 +270,12 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       )}
       {newRowsMarker?.place === 'above-turn-bar' ? marker : null}
       {slot.statusAbove ? null : statusRow}
-      {turnDiff ? <NativeChatTurnDiffRollup diff={turnDiff} /> : null}
+      {turnDiff ? (
+        <NativeChatTurnDiffRollup
+          diff={turnDiff}
+          worktreePath={context.runtimeContext?.worktreePath}
+        />
+      ) : null}
       {openedPullRequests ? (
         <NativeChatOpenedPullRequestCard
           pullRequests={openedPullRequests}

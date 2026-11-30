@@ -1,6 +1,33 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { NativeChatToolRowVerb } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
+import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatToolLineLabel,
+  NativeChatToolRowVerb
+} from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
+import {
+  nativeChatFullCommand,
+  nativeChatToolInputText
+} from '../../../../../../shared/native-chat/tools/native-chat-tool-input-text'
+import { summarizeToolInput } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
+
+export function nativeChatToolRowSummary(
+  call: NativeChatToolCallBlock,
+  label: NativeChatToolLineLabel
+): { text: string; command: string | null } | null {
+  if (label.filePath) {
+    return null
+  }
+  const title = call.title?.trim()
+  const command = label.fullCommand ?? (title ? nativeChatFullCommand(call.input) : null)
+  const description =
+    label.command && command ? nativeChatToolInputText(call.input, 'description') : null
+  const text = summarizeToolInput(description?.trim() || title)
+  const commandPreview = command === null ? '' : summarizeToolInput(command)
+  const repeatsToolName =
+    (command === null || label.command) && text.toLowerCase() === call.name.trim().toLowerCase()
+  return text && text !== commandPreview && !repeatsToolName ? { text, command } : null
+}
 
 /** Keep literal translation call sites for extraction; parity tests match the shared mobile record. */
 export function nativeChatToolRowVerb(

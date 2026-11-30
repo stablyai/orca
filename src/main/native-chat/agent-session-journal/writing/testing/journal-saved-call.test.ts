@@ -12,6 +12,7 @@ const saved: AgentJournalToolCallItem = {
   kind: 'tool-call',
   callId: 'c1',
   name: 'task',
+  title: 'Review the diff',
   input: { prompt: 'review the diff' },
   state: 'running'
 }
@@ -21,7 +22,7 @@ const view = {
 }
 
 describe('a call update whose start a cut replay lost', () => {
-  it('settles the saved row and keeps its name and input', () => {
+  it('settles the saved row and keeps fields omitted by the update', () => {
     const bare: AgentJournalToolCallItem = {
       kind: 'tool-call',
       callId: 'c1',
@@ -34,8 +35,11 @@ describe('a call update whose start a cut replay lost', () => {
     expect(
       resolveJournalGuardedItem(view, { ...resolution, keepsSavedCall: true }, thread)
     ).toEqual({ kind: 'resolved', item: { identity, body: { ...saved, state: 'completed' } } })
-    // An input the update gives stands.
-    const given = { ...bare, input: { prompt: 'review the whole diff' } }
+    const given = {
+      ...bare,
+      input: { prompt: 'review the whole diff' },
+      title: 'Review all changes'
+    }
     expect(
       resolveJournalGuardedItem(view, { ...resolution, body: given, keepsSavedCall: true }, thread)
     ).toEqual({ kind: 'resolved', item: { identity, body: { ...given, name: 'task' } } })

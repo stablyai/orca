@@ -5,26 +5,26 @@ import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-cli
 import {
   type NativeChatMcpIdentity,
   formatToolDuration,
-  mcpToolIdentity,
   toolWebSearchResults
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 
-export function NativeChatToolName({
+export function NativeChatMcpToolName({
   name,
-  mcpIdentity
+  identity
 }: {
   name: string
-  mcpIdentity?: NativeChatMcpIdentity
+  identity: NativeChatMcpIdentity
 }): React.JSX.Element {
-  const identity = mcpToolIdentity(name, mcpIdentity)
-  return identity ? (
-    <span title={name} className="inline-flex min-w-0 items-center gap-1.5">
-      <span className="truncate">{identity.server}</span>
-      <span className="font-normal text-chat-foreground-faint">/</span>
-      <span className="truncate font-normal">{identity.tool}</span>
+  return (
+    <span title={name} className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate text-chat-foreground">
+        {identity.tool.charAt(0).toUpperCase() + identity.tool.slice(1)}
+      </span>
+      <span aria-hidden className="text-chat-foreground-faint">
+        ·
+      </span>
+      <span className="truncate text-chat-foreground-faint">{identity.server.toLowerCase()}</span>
     </span>
-  ) : (
-    <>{name}</>
   )
 }
 

@@ -23,6 +23,7 @@ import type {
 import { AGENT_JOURNAL_PROMPT_INTENTS } from './agent-session-journal-types'
 
 const ToolMetadata = {
+  title: z.lazy(() => z.string()).optional(),
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
