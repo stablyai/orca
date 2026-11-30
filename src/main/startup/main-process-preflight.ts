@@ -30,6 +30,7 @@ import {
   shouldApplyPreReadyAppName
 } from './profile-startup/dev-instance-identity'
 import { enableRendererHeapHeadroom } from './chromium-policy/renderer-heap-headroom'
+import { enableBaselineCodeFlushing } from './chromium-policy/baseline-code-flushing'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
@@ -313,6 +314,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   optOutOfHiddenPageWakeUpThrottling()
   configureElectronNetworkCompatibility()
   enableRendererHeapHeadroom()
+  enableBaselineCodeFlushing()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()
   if (!state.gpuFallbackActiveThisLaunch) {

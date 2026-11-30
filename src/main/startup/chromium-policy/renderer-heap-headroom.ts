@@ -1,5 +1,5 @@
-import { app } from 'electron'
 import { totalmem } from 'node:os'
+import { appendRendererJsFlag, hasRendererJsFlag } from './renderer-js-flags'
 
 const RENDERER_HEAP_ENV_VAR = 'ORCA_RENDERER_HEAP_MB'
 const BYTES_PER_GIB = 1024 * 1024 * 1024
@@ -69,12 +69,9 @@ export function enableRendererHeapHeadroom(
   if (ceilingMb === null) {
     return
   }
-  const existing = app.commandLine.getSwitchValue('js-flags')
   // Respect explicit heap flags rather than append an ignored duplicate.
-  if (existing.includes('--max-old-space-size')) {
+  if (hasRendererJsFlag('--max-old-space-size')) {
     return
   }
-  const flag = `--max-old-space-size=${ceilingMb}`
-  // Set process-wide js-flags before ready so newly spawned V8 isolates inherit them.
-  app.commandLine.appendSwitch('js-flags', existing ? `${existing} ${flag}` : flag)
+  appendRendererJsFlag(`--max-old-space-size=${ceilingMb}`)
 }
