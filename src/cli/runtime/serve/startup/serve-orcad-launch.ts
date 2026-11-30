@@ -152,7 +152,8 @@ export async function serveWithOrcad(
       ? {
           targetVersion: pendingState.targetVersion,
           onHealthFailure: (reason) =>
-            tarballUpdate.rollbackAfterHealthFailure(pendingState, reason)
+            tarballUpdate.rollbackAfterHealthFailure(pendingState, reason),
+          onInterrupted: () => tarballUpdate.releasePendingHealthAttempt(pendingState)
         }
       : null
   const usesHealthChannel = args.recipeJson !== true && Boolean(pendingUpdateHealth)
@@ -183,6 +184,9 @@ export async function serveWithOrcad(
     ? redactingSpawn(spawnProcess)
     : spawnProcess
   if (isSupervisedSpawnHeld()) {
+    if (pendingState && tarballUpdate) {
+      await tarballUpdate.releasePendingHealthAttempt(pendingState)
+    }
     return 0
   }
   const child = spawnChild(spec)

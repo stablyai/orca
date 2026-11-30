@@ -281,13 +281,40 @@ describe('serve-orcad-tarball-update', () => {
     expect(writeBrake).not.toHaveBeenCalled()
   })
 
-  it('does not roll back when graceful SIGTERM stops child cleanly before ready, and recovers from interrupted migration or failed execve', async () => {
+  it('does not roll back on restart after graceful SIGTERM, ignores stale current on manual flat replacement, and recovers from interrupted migration or failed execve', async () => {
+    const stopRoot = await makeTempDir('orca-graceful-stop-')
+    writeVersionedInstall(stopRoot, ['1.4.214', '1.4.285'], '1.4.285')
+    await writeOrcadUpdateState(stopRoot, {
+      schemaVersion: 1,
+      phase: 'pending-health',
+      fromVersion: '1.4.214',
+      targetVersion: '1.4.285',
+      previousRelease: 'releases/1.4.214',
+      targetRelease: 'releases/1.4.285',
+      attempts: 0,
+      requestedAtMs: Date.now()
+    })
+    const stopInstall = detectOrcadTarballInstall(
+      join(stopRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.285')
+    )!
+    const stopUpdater = createSupervisedOrcadTarballUpdate({
+      install: stopInstall,
+      argv: ['/node', '/cli/index.js', 'serve', '--supervise'],
+      env: {},
+      execve: vi.fn(),
+      log: () => undefined,
+      probe: async () => null
+    })
+    const firstAttempt = await stopUpdater.preparePendingHealthAttempt(() => false)
+    expect(firstAttempt?.attempts).toBe(1)
+
     const stoppingChild = fakeChild()
     const onStopFail = vi.fn()
     const stopPromise = waitForOrcadChildWithHealthCheck(stoppingChild, {
       targetVersion: '1.4.285',
       timeoutMs: 5_000,
-      onHealthFailure: onStopFail
+      onHealthFailure: onStopFail,
+      onInterrupted: () => stopUpdater.releasePendingHealthAttempt(firstAttempt!)
     })
     process.emit('SIGTERM', 'SIGTERM')
     expect(stoppingChild.killedSignals).toContain('SIGTERM')
@@ -295,11 +322,70 @@ describe('serve-orcad-tarball-update', () => {
     stoppingChild.emit('exit', 0, null)
     expect(await stopPromise).toBe(0)
     expect(onStopFail).not.toHaveBeenCalled()
+    expect(readOrcadUpdateStateSync(stopRoot)).toMatchObject({
+      phase: 'pending-health',
+      attempts: 0
+    })
+    // Next startup gets a fresh attempt instead of rolling back.
+    const nextSupervisor = createSupervisedOrcadTarballUpdate({
+      install: stopInstall,
+      argv: ['/node', '/cli/index.js', 'serve', '--supervise'],
+      env: {},
+      execve: vi.fn(),
+      log: () => undefined,
+      probe: async () => null
+    })
+    const retryAttempt = await nextSupervisor.preparePendingHealthAttempt(() => false)
+    expect(retryAttempt?.attempts).toBe(1)
+    expect(resolveOrcadCurrentReleasePath(stopRoot)).toBe(
+      realpathSync(join(stopRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))
+    )
 
-    // Interrupted flat migration: current points to releases/1.4.285 while bin/orca-ide is still flat.
+    // Manual flat extraction over a previously versioned install must not switch back to stale `current`.
+    const manualRoot = await makeTempDir('orca-manual-flat-')
+    writeVersionedInstall(manualRoot, ['1.4.214', '1.4.285'], '1.4.285')
+    mkdirSync(join(manualRoot, 'orcad', 'out', 'cli'), { recursive: true })
+    mkdirSync(join(manualRoot, 'runtimes', 'node-test', 'bin'), { recursive: true })
+    const manualSel = join(manualRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
+    mkdirSync(dirname(manualSel), { recursive: true })
+    writeFileSync(manualSel, '// select\n')
+    writeFileSync(join(manualRoot, 'orcad', 'orcad-server.js'), '// server\n')
+    writeFileSync(join(manualRoot, 'orcad', 'out', 'cli', 'index.js'), '// cli\n')
+    writeFileSync(
+      join(manualRoot, 'VERSION'),
+      'orca 1.4.300\norcad 0.1.0+deadbeef1234\nnode 24.22.3\ntarget linux-x64-glibc\n'
+    )
+    writeFileSync(join(manualRoot, 'bin', 'orca-ide'), '#!/bin/sh\necho flat-1.4.300\n', {
+      mode: 0o755
+    })
+    const manualInstall = detectOrcadTarballInstall(manualRoot)!
+    const manualExecve = vi.fn()
+    const manualUpdater = createSupervisedOrcadTarballUpdate({
+      install: manualInstall,
+      argv: ['/node', '/cli/index.js', 'serve', '--supervise'],
+      env: {},
+      execve: manualExecve,
+      log: () => undefined,
+      probe: async () => null
+    })
+    expect(manualUpdater.isCurrentSuperseded()).toBe(false)
+    expect(await manualUpdater.reexecIfSuperseded(() => false)).toBeNull()
+    expect(manualExecve).not.toHaveBeenCalled()
+    expect(readFileSync(join(manualRoot, 'bin', 'orca-ide'), 'utf8')).toContain('flat-1.4.300')
+
+    // Interrupted flat migration with committed pending-health: repairs bin/orca-ide and re-execs.
     const flatRoot = await makeTempDir('orca-interrupted-mig-')
     writeVersionedInstall(flatRoot, ['1.4.214', '1.4.285'], '1.4.285')
-    // Overwrite root bin/orca-ide with a flat launcher to simulate crash before writeStableOrcadLauncher.
+    await writeOrcadUpdateState(flatRoot, {
+      schemaVersion: 1,
+      phase: 'pending-health',
+      fromVersion: '1.4.214',
+      targetVersion: '1.4.285',
+      previousRelease: 'releases/1.4.214',
+      targetRelease: 'releases/1.4.285',
+      attempts: 0,
+      requestedAtMs: Date.now()
+    })
     mkdirSync(join(flatRoot, 'orcad', 'out', 'cli'), { recursive: true })
     mkdirSync(join(flatRoot, 'runtimes', 'node-test', 'bin'), { recursive: true })
     const sel = join(flatRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)

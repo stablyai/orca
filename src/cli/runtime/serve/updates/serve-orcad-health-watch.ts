@@ -9,6 +9,7 @@ export type OrcadPendingUpdateHealthWatch = {
   targetVersion: string
   timeoutMs?: number
   onHealthFailure: (reason: string) => Promise<void> | void
+  onInterrupted?: () => Promise<void> | void
 }
 
 /** Monitor a freshly updated orcad child until it reports healthy over IPC, or trigger rollback on crash/timeout. */
@@ -99,8 +100,9 @@ export function waitForOrcadChildWithHealthCheck(
     const handleExit = (code: number | null, signal: NodeJS.Signals | null): void => {
       childSettled = true
       cleanup()
-      // orcad handles SIGTERM/SIGINT and exits 0 cleanly, so any forwarded stop suppresses rollback.
+      // orcad handles SIGTERM/SIGINT cleanly, so a forwarded stop before any health failure cancels the attempt.
       const stopForwarded = forwardedSignals.size > 0
+      const interruptedByStop = stopForwarded && failedReason === null
       const finish = (): void => {
         if (typeof code === 'number' || stopForwarded) {
           resolveWait(code ?? 0)
@@ -112,7 +114,21 @@ export function waitForOrcadChildWithHealthCheck(
         }
         rejectWait(serveSignalExitError(signal))
       }
-      if (!healthy && !stopForwarded) {
+      if (!healthy && interruptedByStop) {
+        if (!watch.onInterrupted) {
+          finish()
+          return
+        }
+        void Promise.resolve(watch.onInterrupted())
+          .catch((error: unknown) => {
+            process.stderr.write(
+              `[serve] could not release interrupted health-check attempt: ${String(error)}\n`
+            )
+          })
+          .finally(finish)
+        return
+      }
+      if (!healthy) {
         const reason =
           failedReason ??
           (signal

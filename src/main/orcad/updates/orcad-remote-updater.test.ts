@@ -26,6 +26,7 @@ import {
   resolveOrcadCurrentReleasePath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
 import { readOrcadUpdateStateSync } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
+import { cleanupAfterHealthyOrcadUpdate } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { OrcadRemoteUpdater } from './orcad-remote-updater'
 import { settlePendingOrcadUpdateHealth } from './orcad-update-health'
@@ -593,5 +594,56 @@ describe('OrcadRemoteUpdater', () => {
     expect(notified).toEqual(['1.4.286'])
     releaseCleanup!()
     await settled.cleanup
+  })
+
+  it('preserves live current and newly accepted releases during concurrent pruning and multi-profile downloads', async () => {
+    const root = await makeTempDir('orca-prune-safety-')
+    writeReleaseTree(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'), '1.4.214')
+    writeReleaseTree(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'), '1.4.285')
+    mkdirSync(join(root, 'bin'), { recursive: true })
+    writeFileSync(
+      join(root, 'bin', 'orca-ide'),
+      '#!/bin/sh\nroot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)\nexec "$root/current/bin/orca-ide" "$@"\n',
+      { mode: 0o755 }
+    )
+    // Profile 1 already moved `current` to 1.4.285 while Profile 2 is still serving 1.4.214.
+    symlinkSync('releases/1.4.285', join(root, ORCAD_TARBALL_CURRENT_LINK))
+    const profile2Install = detectOrcadTarballInstall(
+      join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214')
+    )!
+    const t286 = await packTestTarball('1.4.286')
+    const url286 = await startReleaseServer({
+      latestTag: 'v1.4.286',
+      sumsText: `${t286.sha256}  ${t286.asset}\n`,
+      archiveAsset: t286.asset,
+      archiveBytes: t286.bytes
+    })
+    const profile2Updater = new OrcadRemoteUpdater({
+      install: profile2Install,
+      supervised: true,
+      platform: 'linux',
+      arch: 'x64',
+      releaseBaseUrl: url286,
+      restartDelayMs: 5,
+      requestRestart: () => true
+    })
+    await profile2Updater.check('rt_p2')
+    await profile2Updater.download('rt_p2')
+    await profile2Updater.waitForDownload()
+    // Profile 2 staging 1.4.286 must NOT delete Profile 1's live `current` release (1.4.285).
+    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))).toBe(true)
+    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))).toBe(true)
+    expect(resolveOrcadCurrentReleasePath(root)).toBe(
+      realpathSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))
+    )
+
+    // Now install 1.4.286 (switching current -> 1.4.286) and run delayed cleanup for 1.4.285:
+    // background cleanup must NOT delete the newly accepted 1.4.286 release.
+    await profile2Updater.install('rt_p2')
+    await cleanupAfterHealthyOrcadUpdate(root, '1.4.285', '1.4.214')
+    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))).toBe(true)
+    expect(resolveOrcadCurrentReleasePath(root)).toBe(
+      realpathSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))
+    )
   })
 })

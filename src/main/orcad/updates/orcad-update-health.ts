@@ -64,10 +64,16 @@ export async function settlePendingOrcadUpdateHealth(input: {
   appVersion: string
   requestFailedExit: (reason: string) => void
   notifyReady?: (version: string, runtimeId: string) => void
+  protectedVersions?: () => readonly string[]
+  shouldContinueCleanup?: () => boolean
   runCleanup?: (
     installRoot: string,
     activeVersion: string,
-    previousVersion?: string
+    previousVersion?: string,
+    options?: {
+      protectedVersions?: () => readonly string[]
+      shouldContinue?: () => boolean
+    }
   ) => Promise<void>
 }): Promise<PendingOrcadUpdateSettlement> {
   const notifyReady = input.notifyReady ?? sendServeReadyMessage
@@ -82,7 +88,9 @@ export async function settlePendingOrcadUpdateHealth(input: {
     notifyReady(input.appVersion, input.readiness.runtimeId)
     // Reclaim abandoned uninstalled downloads from previous sessions without delaying startup.
     const cleanup = pruneOrcadReleases(input.install.installRoot, {
-      activeVersion: input.appVersion
+      activeVersion: input.appVersion,
+      protectedVersions: input.protectedVersions,
+      shouldContinue: input.shouldContinueCleanup
     }).catch((error: unknown) => {
       console.warn('[orcad] background release pruning skipped:', error)
     })
@@ -111,7 +119,11 @@ export async function settlePendingOrcadUpdateHealth(input: {
   const cleanup = runCleanup(
     input.install.installRoot,
     input.appVersion,
-    basename(state.previousRelease)
+    basename(state.previousRelease),
+    {
+      protectedVersions: input.protectedVersions,
+      shouldContinue: input.shouldContinueCleanup
+    }
   ).catch((error: unknown) => {
     console.warn('[orcad] post-update cleanup skipped:', error)
   })

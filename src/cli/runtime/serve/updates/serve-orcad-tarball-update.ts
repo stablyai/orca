@@ -31,6 +31,7 @@ export type SupervisedOrcadTarballUpdate = {
   preparePendingHealthAttempt: (
     isStopped: () => boolean
   ) => Promise<OrcadPendingHealthUpdateState | null>
+  releasePendingHealthAttempt: (state: OrcadPendingHealthUpdateState) => Promise<void>
   rollbackAfterHealthFailure: (
     state: OrcadPendingHealthUpdateState,
     reason: string
@@ -106,7 +107,21 @@ export function createSupervisedOrcadTarballUpdate(
 
   const currentDiffersFromRunning = (): string | null => {
     const current = resolveOrcadCurrentReleasePath(install.installRoot)
-    return current !== null && current !== runningRelease ? current : null
+    if (current === null || current === runningRelease) {
+      return null
+    }
+    // Manual flat extraction overwrites bin/orca-ide while leaving a stale `current` symlink behind.
+    if (install.layout === 'flat' && !isStableOrcadLauncherSync(install.installRoot)) {
+      const state = readOrcadUpdateStateSync(install.installRoot)
+      const pendingMatchesCurrent =
+        state?.phase === 'pending-health' &&
+        state.fromVersion === install.version &&
+        safeRealpathSync(join(install.installRoot, ...state.targetRelease.split('/'))) === current
+      if (!pendingMatchesCurrent) {
+        return null
+      }
+    }
+    return current
   }
 
   const isCurrentSuperseded = (): boolean =>
@@ -239,10 +254,28 @@ export function createSupervisedOrcadTarballUpdate(
     return nextState
   }
 
+  const releasePendingHealthAttempt = async (
+    state: OrcadPendingHealthUpdateState
+  ): Promise<void> => {
+    const latest = readOrcadUpdateStateSync(install.installRoot)
+    if (
+      latest?.phase !== 'pending-health' ||
+      latest.targetVersion !== state.targetVersion ||
+      latest.attempts <= 0
+    ) {
+      return
+    }
+    await writeOrcadUpdateState(install.installRoot, {
+      ...latest,
+      attempts: latest.attempts - 1
+    })
+  }
+
   return {
     isCurrentSuperseded,
     reexecIfSuperseded,
     preparePendingHealthAttempt,
+    releasePendingHealthAttempt,
     rollbackAfterHealthFailure,
     rollbackPendingHealthIfActive
   }

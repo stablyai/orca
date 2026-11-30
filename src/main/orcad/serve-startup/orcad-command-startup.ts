@@ -33,8 +33,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const startup = startOrcad(options)
   const requestShutdown = installOrcadShutdownSignals(async () => (await startup).stop())
   shutdownTrigger = requestShutdown
+  let updater: OrcadRemoteUpdater | null = null
   if (tarballInstall) {
-    const updater = new OrcadRemoteUpdater({
+    updater = new OrcadRemoteUpdater({
       install: tarballInstall,
       supervised,
       requestRestart: () => requestShutdown('remote update')
@@ -52,6 +53,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       install: tarballInstall,
       readiness: handle.readiness,
       appVersion: tarballInstall.version,
+      protectedVersions: () => updater?.protectedVersions() ?? [],
+      shouldContinueCleanup: () => updater?.isIdle() ?? true,
       requestFailedExit: (reason) =>
         requestShutdown(`update health check failed: ${reason}`, undefined, 1)
     })

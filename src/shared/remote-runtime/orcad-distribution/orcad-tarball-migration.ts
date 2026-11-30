@@ -1,22 +1,21 @@
 import { randomUUID } from 'node:crypto'
 import { constants, existsSync } from 'node:fs'
 import { access, cp, mkdir, readdir, rename, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
 import { isProcessAlive } from '../serve-supervisor/serve-bundle-coordination'
 import {
-  ORCAD_TARBALL_CURRENT_LINK,
   ORCAD_TARBALL_LAUNCHER_REL,
   ORCAD_TARBALL_RELEASES_DIR,
   hasValidOrcadReleaseTreeSync,
   isSafeOrcadReleaseVersion,
   isStableOrcadLauncherSync,
-  isSymlinkSync,
   resolveOrcadCurrentReleasePath,
   safeRealpathSync,
   switchOrcadCurrentRelease,
   writeStableOrcadLauncher
 } from './orcad-tarball-layout'
+import { readOrcadUpdateStateSync } from './orcad-tarball-update-state'
 
 const FLAT_RELEASE_ENTRIES = ['bin', 'orcad', 'out', 'runtimes', 'VERSION', 'LICENSE'] as const
 const FLAT_ROOT_CLEANUP_ENTRIES = ['orcad', 'out', 'runtimes', 'VERSION', 'LICENSE'] as const
@@ -64,9 +63,7 @@ export async function migrateFlatOrcadInstall(
       throw error
     }
   }
-  if (!isSymlinkSync(join(installRoot, ORCAD_TARBALL_CURRENT_LINK))) {
-    await switchOrcadCurrentRelease(installRoot, targetRelative)
-  }
+  await switchOrcadCurrentRelease(installRoot, targetRelative)
   await writeStableOrcadLauncher(installRoot)
   return targetRelative
 }
@@ -88,15 +85,50 @@ export async function removeOrphanedOrcadStagingDirs(
   }
 }
 
-/** Bound retained release directories to required versions plus at most one previous rollback version. */
+function collectLiveProtectedReleases(
+  installRoot: string,
+  releasesDir: string,
+  extra?: () => readonly string[]
+): Set<string> {
+  const protectedNames = new Set<string>()
+  const currentResolved = resolveOrcadCurrentReleasePath(installRoot)
+  if (currentResolved && dirname(currentResolved) === safeRealpathSync(releasesDir)) {
+    const currentName = basename(currentResolved)
+    if (isSafeOrcadReleaseVersion(currentName)) {
+      protectedNames.add(currentName)
+    }
+  }
+  const state = readOrcadUpdateStateSync(installRoot)
+  if (state) {
+    for (const rel of [state.targetRelease, state.previousRelease]) {
+      const name = basename(rel)
+      if (isSafeOrcadReleaseVersion(name)) {
+        protectedNames.add(name)
+      }
+    }
+  }
+  for (const version of extra?.() ?? []) {
+    if (isSafeOrcadReleaseVersion(version)) {
+      protectedNames.add(version)
+    }
+  }
+  return protectedNames
+}
+
+/** Bound retained release directories while always preserving live `current`, state, and active versions. */
 export async function pruneOrcadReleases(
   installRoot: string,
   input: {
     activeVersion: string
     pendingVersion?: string | null
     previousVersion?: string | null
+    protectedVersions?: () => readonly string[]
+    shouldContinue?: () => boolean
   }
 ): Promise<void> {
+  if (input.shouldContinue?.() === false) {
+    return
+  }
   const releasesDir = join(installRoot, ORCAD_TARBALL_RELEASES_DIR)
   const releaseNames = (await readdir(releasesDir).catch(() => [])).filter((name) =>
     isSafeOrcadReleaseVersion(name)
@@ -104,7 +136,10 @@ export async function pruneOrcadReleases(
   if (releaseNames.length === 0) {
     return
   }
-  const keep = new Set<string>([input.activeVersion])
+  const keep = new Set<string>([
+    input.activeVersion,
+    ...collectLiveProtectedReleases(installRoot, releasesDir, input.protectedVersions)
+  ])
   if (input.pendingVersion && isSafeOrcadReleaseVersion(input.pendingVersion)) {
     keep.add(input.pendingVersion)
   }
@@ -120,9 +155,17 @@ export async function pruneOrcadReleases(
     }
   }
   for (const name of releaseNames) {
-    if (!keep.has(name)) {
-      await rm(join(releasesDir, name), { recursive: true, force: true }).catch(() => undefined)
+    if (input.shouldContinue?.() === false) {
+      return
     }
+    if (keep.has(name)) {
+      continue
+    }
+    // Re-check live pointers right before removal so concurrent installs or profiles never lose their target.
+    if (collectLiveProtectedReleases(installRoot, releasesDir, input.protectedVersions).has(name)) {
+      continue
+    }
+    await rm(join(releasesDir, name), { recursive: true, force: true }).catch(() => undefined)
   }
 }
 
@@ -130,20 +173,38 @@ export async function pruneOrcadReleases(
 export async function cleanupAfterHealthyOrcadUpdate(
   installRoot: string,
   activeVersion: string,
-  keepPreviousVersion?: string
+  keepPreviousVersion?: string,
+  options?: {
+    protectedVersions?: () => readonly string[]
+    shouldContinue?: () => boolean
+  }
 ): Promise<void> {
   const activeDir = join(installRoot, ORCAD_TARBALL_RELEASES_DIR, activeVersion)
-  const currentResolved = resolveOrcadCurrentReleasePath(installRoot)
-  if (!currentResolved || currentResolved !== safeRealpathSync(activeDir)) {
+  const isActiveStillCurrent = (): boolean => {
+    if (options?.shouldContinue?.() === false) {
+      return false
+    }
+    const currentResolved = resolveOrcadCurrentReleasePath(installRoot)
+    return currentResolved !== null && currentResolved === safeRealpathSync(activeDir)
+  }
+  if (!isActiveStillCurrent()) {
     return
   }
   const releasesDir = join(installRoot, ORCAD_TARBALL_RELEASES_DIR)
   await removeOrphanedOrcadStagingDirs(releasesDir)
   for (const entry of FLAT_ROOT_CLEANUP_ENTRIES) {
+    if (!isActiveStillCurrent() || !isStableOrcadLauncherSync(installRoot)) {
+      return
+    }
     await rm(join(installRoot, entry), { recursive: true, force: true }).catch(() => undefined)
+  }
+  if (!isActiveStillCurrent()) {
+    return
   }
   await pruneOrcadReleases(installRoot, {
     activeVersion,
-    previousVersion: keepPreviousVersion
+    previousVersion: keepPreviousVersion,
+    protectedVersions: options?.protectedVersions,
+    shouldContinue: isActiveStillCurrent
   })
 }

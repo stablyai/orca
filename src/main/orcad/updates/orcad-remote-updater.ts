@@ -87,12 +87,9 @@ export class OrcadRemoteUpdater {
   }
 
   private isSupportedPlatform(): boolean {
-    return (
-      orcadTarballAssetName(
-        this.input.platform ?? process.platform,
-        this.input.arch ?? process.arch
-      ) !== null
-    )
+    const platform = this.input.platform ?? process.platform
+    const arch = this.input.arch ?? process.arch
+    return orcadTarballAssetName(platform, arch) !== null
   }
 
   canAdvertise(): boolean {
@@ -104,10 +101,11 @@ export class OrcadRemoteUpdater {
   }
 
   private async support(): Promise<RemoteServerUpdaterSnapshot['support']> {
-    if (!this.input.supervised || !this.isSupportedPlatform()) {
-      return manualSupport('manual-service-update-required')
-    }
-    if (!(await isOrcadTarballWritable(this.input.install.installRoot))) {
+    if (
+      !this.input.supervised ||
+      !this.isSupportedPlatform() ||
+      !(await isOrcadTarballWritable(this.input.install.installRoot))
+    ) {
       return manualSupport('manual-service-update-required')
     }
     return { installMode: 'supervised-headless-serve', automatic: true, reason: 'available' }
@@ -134,6 +132,12 @@ export class OrcadRemoteUpdater {
   waitForDownload(): Promise<void> {
     return this.downloadTask ?? Promise.resolve()
   }
+
+  /** Versions currently referenced by this updater that background pruning must preserve. */
+  protectedVersions = (): string[] =>
+    [this.candidate?.version, this.pending?.version].filter((v): v is string => Boolean(v))
+
+  isIdle = (): boolean => this.activeOperation === null && this.pending === null
 
   getSnapshot = (runtimeId: string): Promise<RemoteServerUpdaterSnapshot> =>
     this.snapshot(runtimeId)
