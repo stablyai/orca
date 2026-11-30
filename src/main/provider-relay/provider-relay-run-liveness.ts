@@ -20,7 +20,11 @@ import {
   providerRelayMayKeep,
   providerRelayAgentReattachable
 } from './provider-relay-launch-inventory'
-import { providerRelayLaunchListing, rememberLaunchListing } from './provider-relay-launch-listing'
+import {
+  providerRelayLaunchListing,
+  providerRelayLaunchListingSpent,
+  rememberLaunchListing
+} from './provider-relay-launch-listing'
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
@@ -102,6 +106,11 @@ async function decide(
   const launched = rebinding
     ? providerRelayLaunchListing(placement.daemon.instance, record.sessionId)
     : null
+  // An aged-out launch listing is renewed by a full listing, so a slow startup still lists each
+  // start about once per window rather than once per chat. Only a fresh ask that renews nothing
+  // names its relay: shared asks share one listing of the start, and a filtered answer never stands
+  // in for the start's whole inventory.
+  const renew = rebinding && !launched && !providerRelayLaunchListingSpent(record.sessionId)
   const listing =
     launched ??
     (client
@@ -111,15 +120,13 @@ async function decide(
             placement.daemon.instance,
             fresh,
             ask === null,
-            placement.relayId
+            fresh && !renew ? placement.relayId : undefined
           ),
           waitMs,
           null
         )
       : null)
-  // An aged-out launch listing is replaced by this fresh one, so a slow startup still lists each
-  // start about once per window rather than once per chat.
-  if (rebinding && !launched) {
+  if (renew) {
     rememberLaunchListing(placement.daemon.instance, listing)
   }
   if (client && listing) {

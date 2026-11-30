@@ -23,6 +23,11 @@ export function spendProviderRelayLaunchListing(chatKey: string): void {
   spent.set(chatKey, true)
 }
 
+/** This chat's attach failed this run, so its asks go to the daemon itself. */
+export function providerRelayLaunchListingSpent(chatKey: string): boolean {
+  return spent.has(chatKey)
+}
+
 /** Keeps the launch pass's listing of a daemon start, and hands it back. */
 export function rememberLaunchListing(
   instance: string,
@@ -42,7 +47,7 @@ export function providerRelayLaunchListing(
   instance: string,
   chatKey: string
 ): ReadonlyMap<string, ProviderRelayInfo> | null {
-  if (spent.has(chatKey)) {
+  if (providerRelayLaunchListingSpent(chatKey)) {
     return null
   }
   const kept = launchListings.get(instance)

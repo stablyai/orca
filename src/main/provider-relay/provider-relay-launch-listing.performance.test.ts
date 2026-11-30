@@ -92,6 +92,9 @@ it.skipIf(process.platform === 'win32')(
         idleStopMs: () => null
       })
       await inventory.listKeptProviderRelays(async () => [client])
+      // The launch's held-chat pass (shared asks, all at once) reuses the launch listing.
+      await Promise.all(relays.map((_, index) => liveness.providerRelayRunLiveness(record(index))))
+      expect(counts().lists).toBe(1)
       // The startup batch asks fresh, four at a time, as the launch continuation does.
       const verdicts = await mapWithConcurrency(relays, 4, (_, index) =>
         rebind.withProviderRelayRebind(`chat-${index}`, () =>
@@ -100,11 +103,18 @@ it.skipIf(process.platform === 'win32')(
       )
       expect(verdicts.every((verdict) => verdict === 'kept')).toBe(true)
       expect(counts()).toEqual({ lists: 1, rows: chats })
-      // A failed attach still asks its daemon start again.
+      // A failed attach still asks its daemon start again, about its own relay; that one-row answer
+      // never stands in for the start's inventory, so the other chats still read as kept.
       listing.spendProviderRelayLaunchListing('chat-0')
       await rebind.withProviderRelayRebind('chat-0', () =>
         liveness.providerRelayRunLiveness(record(0), { fresh: true })
       )
+      expect(counts()).toEqual({ lists: 2, rows: chats + 1 })
+      expect(
+        await rebind.withProviderRelayRebind('chat-1', () =>
+          liveness.providerRelayRunLiveness(record(1), { fresh: true })
+        )
+      ).toBe('kept')
       expect(counts().lists).toBe(2)
       // A startup slower than the launch listing's window renews it once, not once per chat.
       vi.useFakeTimers({ now: Date.now() + 6 * 60_000, toFake: ['Date'] })
