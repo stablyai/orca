@@ -80,7 +80,15 @@ export function codexSharedLeaseRelayView(
     endedWork: () => undefined,
     openWork: () => undefined,
     // A kept run whose reopen couldn't read its state goes on as it was, for a later reopen.
-    ...(lease.restored ? { keep: async () => lease.endQuietly() } : {})
+    ...(lease.restored ? { keep: async () => lease.endQuietly() } : {}),
+    claimHelper: (threadId) => {
+      if (!lease.open || lease.heldByOther(threadId)) {
+        return false
+      }
+      lease.claim(threadId, false, true)
+      return !lease.heldByOther(threadId) && lease.threads.has(threadId)
+    },
+    heldByOther: (threadId) => lease.heldByOther(threadId)
   }
 }
 

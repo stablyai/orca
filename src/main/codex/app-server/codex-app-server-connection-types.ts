@@ -58,6 +58,11 @@ export type CodexAppServerConnection = {
     recordSeq?: () => number | null
     /** A kept run rebuilt from Codex (a shared server's): history catch-up, then its running state. */
     rebuilt?: boolean
+    /** A shared server's helper thread found at reopen goes to this chat, so its later frames reach
+     *  it; false while another chat owns it. */
+    claimHelper?: (threadId: string) => boolean
+    /** Whether another chat on the shared server owns this thread. */
+    heldByOther?: (threadId: string) => boolean
     /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
     replayThrough?: () => number
   }

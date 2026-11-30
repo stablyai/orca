@@ -1,0 +1,267 @@
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalProducerLinkage
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
+import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
+import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
+import type { CodexThreadItem } from '../items/codex-thread-item-identity'
+import { readReceiverThreadIds } from '../items/codex-collab-agent-tool-call'
+import {
+  loadedThreadIds,
+  MAX_SNAPSHOT_THREADS,
+  readBounded,
+  readSource,
+  SOFT_READ_TIMEOUT_MS,
+  type ChildSource
+} from './codex-kept-loaded-threads'
+import { parentsFirst, spawnOf } from './codex-kept-spawns'
+import type { KeptCodexSpawn, KeptCodexTurn } from './codex-kept-turn-ordinals'
+import { readKeptThread } from './codex-kept-snapshot'
+import { seedKeptTurn } from './codex-kept-turn-seeding'
+import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
+
+/** Metadata reads of loaded threads in flight; the server's own limit (four) still holds them. */
+const LOADED_SOURCE_CONCURRENCY = 8
+/** The loaded threads' metadata phase: past it no read starts. */
+const LOADED_SOURCE_BUDGET_MS = 5_000
+/** Helper catch-ups start only within this of the first; later ones are still claimed. */
+const REBUILD_BUDGET_MS = 30_000
+
+type Connection = Pick<CodexAppServerConnection, 'request' | 'relay'>
+
+/** One helper's rebuild: the chat's own catch-up, run on its thread. */
+export type CodexHelperCatchUp = (
+  threadId: string,
+  helper: CodexHistoryHelper,
+  onSpawn: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
+) => Promise<void>
+
+/**
+ * A kept chat's helpers on a shared server, rebuilt from Codex's history as its own thread is.
+ * Which: those its imported turns spawned, those the snapshot followed (saved running rows), those
+ * whose saved card still reads working, and loaded threads whose metadata names a parent in the
+ * chat's tree; at most the snapshot's cap. Each is claimed for the chat (its later frames reach it)
+ * and caught up, parents before children. A helper's parent is the one whose imported spawn names
+ * it, else its saved card's or its metadata's; the chat's agent only when nothing names another.
+ * Returns the helpers claimed, and the spawns that register them, parents first.
+ */
+export async function rebuildKeptCodexHelpers(input: {
+  connection: Connection
+  sessionId: string
+  primaryThreadId: string
+  /** Spawns the chat's own catch-up imported, by the child each names. */
+  spawned: ReadonlyMap<string, KeptCodexSpawn>
+  /** Children the snapshot followed, each under the parent its metadata named (or a guess). */
+  followed: readonly KeptCodexSpawn[]
+  /** Subagents whose saved card reads working, by saved parent (null: the chat's agent). */
+  working: ReadonlyMap<string, string | null>
+  executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
+  catchUp: CodexHelperCatchUp
+  onError: (threadId: string, error: unknown) => void
+}): Promise<{ helpers: string[]; spawns: KeptCodexSpawn[] }> {
+  const primary = input.primaryThreadId
+  const tree = new Set([primary])
+  /** Parents a spawn item named: they win over any other source. */
+  const spawns = new Map<string, KeptCodexSpawn>()
+  const parentOf = new Map<string, string>()
+  const labels = new Map<string, string | null>()
+  const named: string[] = []
+  const guessed: string[] = []
+  /** Owned by another chat here: never this chat's helper. */
+  const refused = new Set<string>()
+  const add = (child: string, parent: string, spawn?: KeptCodexSpawn) => {
+    if (child === primary || refused.has(child)) {
+      return
+    }
+    if (spawn && !spawns.has(child)) {
+      spawns.set(child, spawn)
+      parentOf.set(child, parent)
+    } else if (!parentOf.has(child)) {
+      parentOf.set(child, parent)
+    }
+    if (!tree.has(child) && tree.size < MAX_SNAPSHOT_THREADS) {
+      tree.add(child)
+      if (spawn) {
+        named.push(child)
+      } else {
+        guessed.push(child)
+      }
+    }
+  }
+  const spawnItem = (parent: string) => (child: string, turnId: string, item: CodexThreadItem) =>
+    add(child, parent, { threadId: parent, turnId, item })
+  for (const [child, spawn] of input.spawned) {
+    add(child, spawn.threadId, spawn)
+  }
+  const relay = input.connection.relay
+  const rebuildUntil = Date.now() + REBUILD_BUDGET_MS
+  const rebuilt: string[] = []
+  const rebuild = async (threadId: string) => {
+    // Another chat's helper stays with it; a closing chat claims none.
+    if (relay?.claimHelper?.(threadId) === false) {
+      tree.delete(threadId)
+      refused.add(threadId)
+      return
+    }
+    rebuilt.push(threadId)
+    if (Date.now() > rebuildUntil) {
+      return
+    }
+    const helper: CodexHistoryHelper = {
+      turnScope: rootTurnScope(threadId),
+      linkage: (turnId) => helperLinkage(threadId, turnId)
+    }
+    await input.catchUp(threadId, helper, spawnItem(threadId)).catch((error: unknown) => {
+      input.onError(threadId, error)
+    })
+  }
+  const helperLinkage = (threadId: string, turnId: string): AgentJournalProducerLinkage => {
+    const parent = parentOf.get(threadId)
+    const attempt = input.executions?.turnOrdinal(threadId, turnId) ?? null
+    return {
+      agentId: threadId,
+      ...(parent !== undefined && parent !== primary ? { parentAgentId: parent } : {}),
+      producerKind: 'agent',
+      ...(attempt !== null && attempt > 1 ? { attempt } : {})
+    }
+  }
+  /** Live, a helper's rows sit in the chat's turn it was spawned in. */
+  const rootTurnScope = (threadId: string): AgentJournalTurnScope => {
+    let at = threadId
+    for (let hops = 0; hops < MAX_SNAPSHOT_THREADS && parentOf.get(at) !== primary; hops++) {
+      const parent = parentOf.get(at)
+      if (parent === undefined) {
+        return AGENT_JOURNAL_THREAD_SCOPE
+      }
+      at = parent
+    }
+    const turnId = spawns.get(at)?.turnId
+    return turnId
+      ? {
+          kind: 'turn',
+          turnItemId: agentJournalItemKey(codexTurnLifecycleIdentity(input.sessionId, turnId))
+        }
+      : AGENT_JOURNAL_THREAD_SCOPE
+  }
+  // Breadth-first: a spawn found in a helper's history queues its child behind its parent.
+  const drain = async () => {
+    for (
+      let next = named.shift() ?? guessed.shift();
+      next;
+      next = named.shift() ?? guessed.shift()
+    ) {
+      await rebuild(next)
+    }
+  }
+  await drain()
+  for (const { threadId: parent, item } of input.followed) {
+    for (const child of readReceiverThreadIds(item)) {
+      // A snapshot's guess of the chat's agent never beats a parent a saved card names.
+      const saved = input.working.get(child)
+      add(child, parent === primary && saved ? saved : parent)
+    }
+  }
+  for (const [child, parent] of input.working) {
+    add(child, parent ?? primary)
+  }
+  await drain()
+  // Loaded threads nothing named: one whose metadata names a parent in the tree is its helper.
+  const sources = await loadedSources(input.connection, tree, input.onError)
+  for (let found = true; found;) {
+    found = false
+    for (const [threadId, source] of sources) {
+      if (source.parentThreadId && tree.has(source.parentThreadId)) {
+        sources.delete(threadId)
+        labels.set(threadId, source.label)
+        add(threadId, source.parentThreadId)
+        found = true
+      }
+    }
+    await drain()
+  }
+  const registered = rebuilt.map(
+    (child) =>
+      spawns.get(child) ??
+      spawnOf(
+        parentOf.get(child) ?? primary,
+        child,
+        labels.get(child) ?? input.executions?.label(child) ?? null
+      )
+  )
+  return { helpers: rebuilt, spawns: parentsFirst(registered, primary) }
+}
+
+/** Loaded spawned threads no chat here owns and the tree doesn't hold, by their metadata. */
+async function loadedSources(
+  connection: Connection,
+  tree: ReadonlySet<string>,
+  onError: (threadId: string, error: unknown) => void
+): Promise<Map<string, ChildSource>> {
+  const ids = await loadedThreadIds(connection, SOFT_READ_TIMEOUT_MS).catch((error: unknown) => {
+    onError('', error)
+    return []
+  })
+  const candidates = ids
+    .filter((id) => !tree.has(id) && connection.relay?.heldByOther?.(id) !== true)
+    // Newest first (ids are time-ordered): a helper of this reopen's chat is likeliest among them.
+    .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+  const deadline = Date.now() + LOADED_SOURCE_BUDGET_MS
+  const read = await readBounded(candidates, LOADED_SOURCE_CONCURRENCY, deadline, (id, ms) =>
+    readSource(connection, id, Math.min(SOFT_READ_TIMEOUT_MS, ms)).catch(() => null)
+  )
+  const sources = new Map<string, ChildSource>()
+  read.forEach((source, at) => {
+    if (source?.spawned && source.parentThreadId) {
+      sources.set(candidates[at]!, source)
+    }
+  })
+  return sources
+}
+
+/** Latest-turn reads of rebuilt helpers the snapshot didn't follow, a few at once. */
+const HELPER_TURN_CONCURRENCY = 4
+const HELPER_TURN_BUDGET_MS = 10_000
+
+/**
+ * Rebuilt helpers the snapshot didn't read get their latest turn read and seeded as it seeds its
+ * own (live messages keep their numbering, running commands their rows), so the work restated from
+ * them reads as the snapshot's does.
+ */
+export async function readKeptCodexHelperTurns(input: {
+  connection: Pick<CodexAppServerConnection, 'request'>
+  translator: Pick<
+    CodexJournalTranslator,
+    'seedKeptTurns' | 'seedTurnOrdinals' | 'seedRunningItems'
+  >
+  threadIds: readonly string[]
+  timeoutMs: number
+  onError: (threadId: string, error: unknown) => void
+}): Promise<KeptCodexTurn[]> {
+  const deadline = Date.now() + HELPER_TURN_BUDGET_MS
+  const reads = await readBounded(
+    input.threadIds,
+    HELPER_TURN_CONCURRENCY,
+    deadline,
+    (threadId, ms) =>
+      readKeptThread({
+        connection: input.connection,
+        translator: input.translator,
+        threadId,
+        primary: false,
+        source: null,
+        timeoutMs: Math.min(input.timeoutMs, ms),
+        onError: input.onError
+      })
+  )
+  return reads.flatMap((read) => {
+    if (!read?.turn) {
+      return []
+    }
+    seedKeptTurn(input.translator, read.turn)
+    return [read.turn]
+  })
+}

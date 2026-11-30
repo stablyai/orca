@@ -53,14 +53,14 @@ export type KeptCodexSnapshot = {
   open?: string[][]
 }
 
-type ThreadRead = { turn: KeptCodexTurn | null; source: ChildSource | null }
+export type ThreadRead = { turn: KeptCodexTurn | null; source: ChildSource | null }
 
 /**
  * One thread's latest turn whole (its messages' numbering, running commands and state). One turn
  * read per thread: a read rebuilds the thread's history in the agent, so it is never repeated.
  * Only the chat's own read is required; any other that fails is logged and left out.
  */
-async function readKeptThread(input: {
+export async function readKeptThread(input: {
   connection: Connection
   translator: Pick<CodexJournalTranslator, 'seedKeptTurns'>
   threadId: string

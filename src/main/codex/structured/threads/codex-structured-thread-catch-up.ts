@@ -1,6 +1,10 @@
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import { readCodexJournalRecord } from '../journal/codex-structured-journal-translation-values'
-import { codexItemIdentity, readCodexThreadItem } from '../items/codex-thread-item-identity'
+import {
+  codexItemIdentity,
+  readCodexThreadItem,
+  type CodexThreadItem
+} from '../items/codex-thread-item-identity'
 import { CodexTurnOrdinals } from '../journal/codex-turn-ordinals'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -20,6 +24,11 @@ import {
   selectCodexHistoryTurn
 } from './codex-structured-thread-history-pages'
 import { readCodexHistoryJournalView } from '../../history/journal-views/codex-history-journal-view'
+import {
+  withStructuredHistoryInvocation,
+  type StructuredHistoryInvocationOwner
+} from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
+import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
 
 /** Catch-up failures do not fail open; abandoned invocations cannot write. */
 export async function catchUpCodexThread(input: {
@@ -29,6 +38,12 @@ export async function catchUpCodexThread(input: {
   paginate?: boolean
   /** The server kept running since the chat last saw it: its running turns are still running. */
   liveTurns?: boolean
+  /** A helper's thread, rebuilt as the chat's own is: its rows carry its producer linkage. */
+  helper?: CodexHistoryHelper
+  /** Each spawn the imported turns announce, with the thread that announced it. */
+  onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
+  /** Subagents whose saved card still reads working (the chat's own view only). */
+  onWorkingHelpers?: (helpers: ReadonlyMap<string, string | null>) => void
   subagentExecutions?: CodexSubagentExecutions
   sessionId: string
   sink: StructuredAgentSessionEventSink
@@ -52,9 +67,13 @@ export async function catchUpCodexThread(input: {
     ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
     timeoutMs: input.timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
-    readView: (history, signal) => readCodexHistoryJournalView(history, input.threadId, signal),
+    readView: (history, signal) =>
+      readCodexHistoryJournalView(history, input.threadId, signal, input.helper !== undefined),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn }) => {
       const view = await readView()
+      if (view.workingHelpers) {
+        input.onWorkingHelpers?.(view.workingHelpers)
+      }
       const read = {
         connection: input.connection,
         threadId: input.threadId,
@@ -138,7 +157,15 @@ export async function catchUpCodexThread(input: {
           break
         }
       }
-      Object.assign(view, await readCodexHistoryJournalView(history, input.threadId, signal))
+      Object.assign(
+        view,
+        await readCodexHistoryJournalView(
+          history,
+          input.threadId,
+          signal,
+          input.helper !== undefined
+        )
+      )
       const expectedCursor = view.physicalCursor
       const missing = paginate
         ? await discoverCodexHistory(read, view)
@@ -150,8 +177,11 @@ export async function catchUpCodexThread(input: {
         reads: history.reads,
         nativePromptKeys: view.nativePromptKeys,
         subagentExecutions: input.subagentExecutions,
-        outsideNotice: view.hasRows ? continuedOutsideNotice(missing.rewound) : undefined,
+        outsideNotice:
+          view.hasRows && !input.helper ? continuedOutsideNotice(missing.rewound) : undefined,
         liveTurns: input.liveTurns === true,
+        ...(input.helper ? { helper: input.helper } : {}),
+        ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
         check
       })
       discardHelpers = staging.discardHelpers
@@ -210,4 +240,25 @@ export async function catchUpCodexThread(input: {
   } finally {
     discardHelpers?.()
   }
+}
+
+type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]
+
+/** One open's catch-ups (the chat's thread, then its helpers'), each its own history invocation. */
+export function codexOpenCatchUps(
+  owner: StructuredHistoryInvocationOwner,
+  signal: AbortSignal,
+  shared: Pick<
+    CodexCatchUpInput,
+    'connection' | 'sessionId' | 'subagentExecutions' | 'assertCurrent' | 'timeoutMs' | 'logger'
+  >
+) {
+  return (
+    sink: CodexCatchUpInput['sink'],
+    threadId: string,
+    options: Partial<CodexCatchUpInput>
+  ): Promise<void> =>
+    withStructuredHistoryInvocation(owner, signal, (invocation) =>
+      catchUpCodexThread({ ...shared, threadId, sink, signal: invocation, ...options })
+    )
 }

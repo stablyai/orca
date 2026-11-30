@@ -11,6 +11,7 @@ import { codexNonMessageIdentity, type CodexThreadItem } from '../items/codex-th
 import { codexChildMessageText } from '../background-work/codex-child-work-translation'
 import type { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
 import { CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE } from '../items/codex-collab-agent-tool-call'
+import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 
 /** A subagent spawn as the tracker observes it. */
 export type KeptCodexSpawn = { threadId: string; turnId: string; item: CodexThreadItem }
@@ -124,7 +125,9 @@ export function restateKeptCodexBackgroundWork(
   turns: readonly KeptCodexTurn[],
   ended: readonly (readonly string[])[] = [],
   open: readonly (readonly string[])[] = [],
-  spawns: readonly KeptCodexSpawn[] = []
+  spawns: readonly KeptCodexSpawn[] = [],
+  /** A helper whose newer run already went live (in the open's window) keeps that one current. */
+  executions?: Pick<CodexSubagentExecutions, 'find'>
 ): void {
   if (turns.length === 0 && open.length === 0 && spawns.length === 0) {
     return
@@ -148,9 +151,12 @@ export function restateKeptCodexBackgroundWork(
     // A child that finished during the chat's latest turn (while no app was attached, say) is seen
     // working first, so its end settles its row and card as a live end does. One that finished
     // earlier was retired with the turn it ran in and is left so.
+    const current = executions?.find(threadId)?.execution
+    const superseded = current !== null && current !== undefined && current.turnId !== turnId
     const endedChild =
       status !== 'inProgress' &&
       threadId !== tracker.primaryThreadId &&
+      !superseded &&
       endedLately(primaryStartedAt, completedAt)
     if (status === 'inProgress' || endedChild) {
       const started = { id: turnId, status: 'inProgress' }
@@ -197,34 +203,6 @@ function endedLately(
   completedAt: number | null | undefined
 ): boolean {
   return typeof completedAt !== 'number' || typeof since !== 'number' || completedAt >= since
-}
-
-/**
- * A shared server's chat rebuilds its own thread from Codex, not its helpers': a helper turn that
- * ended while no app was attached gets its end here, as a kept agent's replay would give it, so its
- * rows and card don't stay running.
- */
-export function settleKeptCodexHelperTurns(
-  translator: Pick<CodexJournalTranslator, 'handle' | 'flush'>,
-  sessionId: string,
-  primaryThreadId: string,
-  turns: readonly KeptCodexTurn[]
-): void {
-  for (const { threadId, turnId, status, items, completedAt } of turns) {
-    if (threadId === primaryThreadId || status === null || status === 'inProgress') {
-      continue
-    }
-    const notify = (method: string, params: Record<string, unknown>) =>
-      translator.handle({ type: 'notification', sessionId, threadId, method, params })
-    notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } })
-    // A background command still running was seeded as such; its end arrives live.
-    for (const item of items.filter((entry) => entry.status !== 'inProgress')) {
-      notify('item/completed', { threadId, turnId, item })
-    }
-    const ended = typeof completedAt === 'number' ? { completedAt } : {}
-    notify('turn/completed', { threadId, turn: { id: turnId, status, items: [], ...ended } })
-  }
-  translator.flush()
 }
 
 /** The Codex thread and item a saved item row came from, read from its key. */
