@@ -14,6 +14,7 @@ import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autode
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
+import { reopenGitProjectAsFolder } from '../../workspaces/catalog/reopen-git-project-as-folder'
 
 export async function addLocalRepoFromPath(
   store: Store,
@@ -41,7 +42,10 @@ export async function addLocalRepoFromPath(
     .getRepos()
     .find((repo) => !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === pathKey)
   if (existing) {
-    return { repo: existing, alreadyExisted: true }
+    return {
+      repo: repoKind === 'folder' ? await reopenGitProjectAsFolder(store, existing) : existing,
+      alreadyExisted: true
+    }
   }
 
   const resolvedPathKey = normalizeRuntimePathForComparison(resolvedPath)
@@ -61,7 +65,13 @@ export async function addLocalRepoFromPath(
     resolvedPath
   )
   if (existingAtRealPath) {
-    return { repo: existingAtRealPath, alreadyExisted: true }
+    return {
+      repo:
+        repoKind === 'folder'
+          ? await reopenGitProjectAsFolder(store, existingAtRealPath)
+          : existingAtRealPath,
+      alreadyExisted: true
+    }
   }
 
   const isMainCheckout = matchLinkedWorktreeMainCheckout(gitInfo)
@@ -86,7 +96,10 @@ export async function addLocalRepoFromPath(
     return repoPathKey === pathKey || repoPathKey === resolvedPathKey || isMainCheckout(repo)
   })
   if (raceWinner) {
-    return { repo: raceWinner, alreadyExisted: true }
+    return {
+      repo: repoKind === 'folder' ? await reopenGitProjectAsFolder(store, raceWinner) : raceWinner,
+      alreadyExisted: true
+    }
   }
   const repo = createLocalProjectRecord({
     path: resolvedPath,

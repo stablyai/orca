@@ -107,7 +107,7 @@ export class RuntimeRepositoryRegistrationController {
       (await findProjectAtSameRealPath(sameHostRepos(), repoPath)) ??
       sameHostRepos().find(isMainCheckout)
     if (existing) {
-      return this.reuseExisting(store, existing, executionHostId)
+      return this.reuseExisting(store, existing, kind, executionHostId)
     }
     // This controller validated/read the path locally; runtime: is the paired-client address, not another machine.
     const { detectRepoLocalMetadata } = await import('../../repository-icons/repo-icon-autodetect')
@@ -119,7 +119,7 @@ export class RuntimeRepositoryRegistrationController {
     // A concurrent add of the same folder can finish while the awaits above are pending.
     const raceWinner = findAtPath() ?? sameHostRepos().find(isMainCheckout)
     if (raceWinner) {
-      return this.reuseExisting(store, raceWinner, executionHostId)
+      return this.reuseExisting(store, raceWinner, kind, executionHostId)
     }
     const repo: Repo = {
       id: randomUUID(),
@@ -140,22 +140,36 @@ export class RuntimeRepositoryRegistrationController {
     return store.getRepo(repo.id) ?? repo
   }
 
-  private reuseExisting(
+  private async reuseExisting(
     store: RuntimeStore,
     existing: Repo,
+    kind: NonNullable<Repo['kind']>,
     executionHostId: ExecutionHostId | null | undefined
-  ): Repo {
+  ): Promise<Repo> {
+    const current =
+      kind === 'folder'
+        ? await (
+            await import('../../workspaces/catalog/reopen-git-project-as-folder')
+          ).reopenGitProjectAsFolder(store, existing)
+        : existing
+    if (current.kind !== existing.kind) {
+      invalidateAuthorizedRootsCache()
+    }
     if (
-      existing.executionHostId == null &&
+      current.executionHostId == null &&
       parseExecutionHostId(executionHostId)?.kind === 'runtime'
     ) {
-      const adopted =
-        store.updateRepo(existing, { executionHostId }) ??
-        ({ ...existing, executionHostId } as Repo)
-      this.invalidate(existing.id)
+      const adopted = store.updateRepo(current, { executionHostId }) ?? {
+        ...current,
+        executionHostId
+      }
+      this.invalidate(current.id)
       return adopted
     }
-    return existing
+    if (current.kind !== existing.kind) {
+      this.invalidate(current.id)
+    }
+    return current
   }
 
   async create(

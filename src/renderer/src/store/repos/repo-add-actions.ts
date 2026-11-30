@@ -114,10 +114,13 @@ export function createRepoAddActions(
           get().clearOrcaHookTrustForRepo(repo.id)
         }
         set((s) => {
-          if (s.repos.some((r) => getRepoHostIdentity(r) === repoIdentity)) {
+          const previous = s.repos.find((r) => getRepoHostIdentity(r) === repoIdentity)
+          if (previous && previous.kind === repo.kind) {
             return s
           }
-          const nextRepos = [...s.repos, repo]
+          const nextRepos = previous
+            ? s.repos.map((entry) => (entry === previous ? repo : entry))
+            : [...s.repos, repo]
           const hostId = getRepoExecutionHostId(repo)
           return {
             repos: nextRepos,
