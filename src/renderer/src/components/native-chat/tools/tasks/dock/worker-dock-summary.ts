@@ -87,11 +87,11 @@ export function workerDockSummary(
   }
 }
 
-/** The chip's text, never empty, and never a worker's own title (its row names it):
- *  what needs the user ("1 needs you · 4 workers"), what runs among workers alone ("3 running"),
- *  or the count ("3 workers", "2 workers · 1 command", "1 background command"), or the empty copy
- *  with no rows. A held roster can outlive
- *  its live count by a gesture, so it then counts its own rows. */
+/** The chip's text, never empty, and never a worker's own title (its row names it): what needs the
+ *  user ("1 needs you · 4 workers", or "2 needs you" when all do), what runs among workers alone
+ *  ("3 running"), or the count ("3 workers", "2 workers · 1 command", "1 background command"), or
+ *  the empty copy with no rows. A held roster can outlive its live count by a gesture, so it then
+ *  counts its own rows. */
 export function workerDockChipLabel(
   t: Translate,
   {
@@ -124,12 +124,13 @@ export function workerDockChipLabel(
   }
   const attention = summary.failures + summary.needsYou
   if (attention) {
-    return [
-      t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
-        count: attention
-      }),
-      summary.label
-    ].join(' · ')
+    const needsYou = t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
+      count: attention
+    })
+    // Every listed worker needs you: the count after it would only repeat the number.
+    return attention === summary.total && !summary.commands
+      ? needsYou
+      : [needsYou, summary.label].join(' · ')
   }
   // With background commands listed, the count names them apart from the workers instead.
   return summary.running && !summary.commands

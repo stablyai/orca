@@ -21,19 +21,25 @@ export async function runChipNameChecks({ check, scene, assert }) {
     await check(`names the count and the most relevant worker on the chip (${count})`, () =>
       scene(count, {}, async (page) => {
         assert(await expanded(page), 'starts open')
-        // The chip leads with what needs the user, else what runs, else the count.
+        // All failed reads so; else what needs the user leads, else what runs, else the count.
         const states = (await rows(page)).map((row) => row.state)
         const attention = states.filter((state) =>
           ['failed', 'unexpected', 'needs-you'].includes(state)
         ).length
+        const failed = states.filter((state) => ['failed', 'unexpected'].includes(state)).length
         const running = states.filter((state) =>
           ['running', 'starting', 'stopping'].includes(state)
         ).length
-        const expected = attention
-          ? `${attention} needs you · ${total} workers`
-          : running
-            ? `${running} running`
-            : `${total} workers`
+        const expected =
+          failed === total
+            ? `${failed} failed`
+            : attention
+              ? attention === total
+                ? `${attention} needs you`
+                : `${attention} needs you · ${total} workers`
+              : running
+                ? `${running} running`
+                : `${total} workers`
         const open = await title(page)
         assert(open === expected, `open chip shows "${open}", not "${expected}"`)
         const openName = await toggle(page).getAttribute('aria-label')
@@ -76,7 +82,7 @@ export async function runChipNameChecks({ check, scene, assert }) {
       scene('oneFolded720', {}, async (page) => {
         assert(!(await expanded(page)), 'starts folded')
         const folded = await title(page)
-        assert(/^1 (running|worker|needs you · 1 worker)$/.test(folded), `chip shows "${folded}"`)
+        assert(/^1 (running|worker|needs you)$/.test(folded), `chip shows "${folded}"`)
         const name = await toggle(page).getAttribute('aria-label')
         await toggle(page).click()
         const row = await firstRowTitle(page)

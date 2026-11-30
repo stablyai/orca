@@ -275,6 +275,10 @@ export const foldedOneDone300 = defineFixture({
   width: 300,
   render: () => dock(false, [{ ...lone, state: 'idle', stoppable: false }])
 })
+export const foldedTwoOneNeedsYou300 = defineFixture({
+  width: 300,
+  render: () => dock(false, [rows[0], ask])
+})
 export const foldedTwoRunning300 = defineFixture({
   width: 300,
   render: () => dock(false, rows.slice(0, 2))
