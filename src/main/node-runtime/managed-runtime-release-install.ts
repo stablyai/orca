@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail,
@@ -25,6 +24,7 @@ import {
 } from './managed-runtime-release'
 import { verifyFileSha256 } from './pinned-runtime-materializer'
 import { extractPinnedZipMembers } from './pinned-zip-members'
+import { publishRuntimeRelease } from './managed-runtime-release-publication'
 import {
   downloadFailureMessage,
   downloadVerifiedArchive,
@@ -37,10 +37,6 @@ const PROGRESS_INTERVAL_MS = 250
 // Unpacked files aren't listed up front; packages unpack to about three times their download.
 const UNPACKED_RATIO = 3
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
-// Endpoint security can hold a release it just watched run for seconds; back off ~15s on Windows.
-async function publishRename(from: string, to: string, signal: AbortSignal): Promise<void> {
-  await renameFileWithWindowsRetryAsync(from, to, undefined, { attempts: 25, signal })
-}
 
 export type RuntimeReleaseInstall = {
   agent: string
@@ -104,6 +100,8 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
   assertFreeSpace(label, space ? space.bavail * space.bsize : null, needed, input)
   const staging = join(root, `.download-${process.pid}-${randomUUID()}`)
   const release = join(staging, 'release')
+  const previous = join(staging, 'damaged')
+  let published = false
   try {
     await mkdir(release, { recursive: true })
     const archive = join(staging, basename(new URL(pin.url).pathname))
@@ -155,13 +153,14 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await verifyMembers(release, pin, label, signal)
     await validate(input, release)
     await writeRuntimeReleaseReceipt(release, pin)
-    if (existsSync(folder)) {
-      await publishRename(folder, join(staging, 'damaged'), signal)
-    }
-    await publishRename(release, folder, signal)
+    await publishRuntimeRelease(release, folder, previous, signal)
+    published = true
     input.commit()
   } finally {
-    await rm(staging, { recursive: true, force: true })
+    // Preserve the displaced copy if a filesystem failure also prevents restoration.
+    if (published || !existsSync(previous)) {
+      await rm(staging, { recursive: true, force: true })
+    }
   }
 }
 
