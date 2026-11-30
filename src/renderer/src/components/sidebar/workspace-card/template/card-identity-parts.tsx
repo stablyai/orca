@@ -133,6 +133,7 @@ export const CARD_IDENTITY_PARTS = {
     <WorktreeCardRuntimeHostMark
       disconnected={card.isRuntimeDisconnected}
       hostLabel={card.runtimeHostLabel}
+      mark={card.hostMark}
     />
   )),
   RenameError: part([], (_props, _children, card) =>
