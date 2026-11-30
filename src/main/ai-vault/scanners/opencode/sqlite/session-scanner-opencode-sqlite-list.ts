@@ -13,6 +13,9 @@ import { scopedSessionRows } from '../../session-scanner-sqlite-scope-rows'
 import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
 import { canReadOpenCode2Sessions } from '../../opencode2/session-scanner-opencode2-sqlite-list'
 
+// Keeps each IN list well under SQLite's bound-parameter limit.
+const SESSION_ID_LOOKUP_CHUNK = 500
+
 type SessionRow = {
   id: string
   time_created: number
@@ -140,4 +143,36 @@ export async function listOpenCodeSqliteSessions(args: {
     }
   }
   return dedupeAndSortSqliteCandidates(candidates, agent)
+}
+
+/** The given IDs either session table holds, however far past the list limit they sit. */
+export function readStoredOpenCodeSessionIds(
+  dbPath: string,
+  sessionIds: readonly string[]
+): string[] {
+  return readOpenCodeDatabase({
+    dbPath,
+    read: (db) => {
+      // Only tables the listings can read. Unlike the listings, this skips the parent_id and
+      // time_archived filters, so legacy JSON for archived or child sessions is hidden too, as OpenCode hides them.
+      const tables = [
+        ...(canReadOpenCodeSessions(db) ? ['session'] : []),
+        ...(canReadOpenCode2Sessions(db) ? ['session_v2'] : [])
+      ]
+      const stored: string[] = []
+      for (let start = 0; start < sessionIds.length; start += SESSION_ID_LOOKUP_CHUNK) {
+        const chunk = sessionIds.slice(start, start + SESSION_ID_LOOKUP_CHUNK)
+        const marks = chunk.map(() => '?').join(',')
+        for (const table of tables) {
+          const rows = db.prepare(`SELECT id FROM ${table} WHERE id IN (${marks})`).all(...chunk)
+          for (const row of rows) {
+            if (typeof row.id === 'string') {
+              stored.push(row.id)
+            }
+          }
+        }
+      }
+      return stored
+    }
+  })
 }

@@ -57,3 +57,41 @@ test('a session copied into session_v2 is listed once, by OpenCode 2', async () 
     .sort()
   expect(listed).toEqual(['opencode opencode.db#ses_v1only', 'opencode2 opencode.db#ses_migrated'])
 })
+
+// #53296: legacy files must not reappear because their database row fell outside the listing limit.
+test.each([
+  { migratedToV2: true, expected: ['opencode2 opencode.db#ses_newer'] },
+  { migratedToV2: false, expected: ['opencode opencode.db#ses_newer'] }
+])(
+  'a session past the scan limit keeps its legacy JSON hidden (v2: $migratedToV2)',
+  async ({ migratedToV2, expected }) => {
+    const dbPath = join(root, 'opencode.db')
+    writeOpenCodeSqliteDatabase(dbPath, [
+      { id: 'ses_older', turns: [{ role: 'user', parts: ['hi'] }] },
+      {
+        id: 'ses_newer',
+        turns: [
+          { role: 'user', parts: ['hi'] },
+          { role: 'user', parts: ['again'] }
+        ]
+      }
+    ])
+    if (migratedToV2) {
+      copyOpenCodeSessionsToV2(dbPath, ['ses_older', 'ses_newer'])
+    }
+    const storageDir = join(root, 'storage')
+    await mkdir(join(storageDir, 'session', 'project'), { recursive: true })
+    await writeFile(
+      join(storageDir, 'session', 'project', 'ses_older.json'),
+      JSON.stringify({ id: 'ses_older', time: { created: 1, updated: 2 } })
+    )
+
+    const discoveries = await Promise.all(
+      opencodeDiscoveries({ opencodeDbPaths: [dbPath], opencodeStorageDir: storageDir }, [], 1, [])
+    )
+    const listed = discoveries.flatMap((discovery) =>
+      discovery.files.map((file) => `${discovery.agent} ${file.path.slice(root.length + 1)}`)
+    )
+    expect(listed).toEqual(expected)
+  }
+)

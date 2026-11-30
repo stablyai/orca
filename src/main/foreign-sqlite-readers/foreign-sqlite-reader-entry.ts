@@ -28,17 +28,21 @@ type ReaderRequest =
   | ForeignSqliteReaderRequest
   | OrcaJournalSqliteRequest
 
+// A Record so a new OpenCode request kind fails typecheck until it is routed here.
+const OPENCODE_REQUEST_KINDS: Record<OpenCodeSqliteWorkerRequest['kind'], true> = {
+  list: true,
+  parse: true,
+  capture: true,
+  'native-page': true,
+  'native-signal': true,
+  'hermes-history': true,
+  'hermes-exists': true,
+  'fork-coverage': true,
+  'stored-session-ids': true
+}
+
 function isOpenCodeRequest(request: ReaderRequest): request is OpenCodeSqliteWorkerRequest {
-  return (
-    request.kind === 'list' ||
-    request.kind === 'parse' ||
-    request.kind === 'capture' ||
-    request.kind === 'native-page' ||
-    request.kind === 'native-signal' ||
-    request.kind === 'hermes-history' ||
-    request.kind === 'hermes-exists' ||
-    request.kind === 'fork-coverage'
-  )
+  return Object.hasOwn(OPENCODE_REQUEST_KINDS, request.kind)
 }
 
 function handle(
