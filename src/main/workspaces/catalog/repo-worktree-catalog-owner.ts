@@ -5,16 +5,8 @@ import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import {
-  applyPendingFlightHeadPatches,
-  isWorktreeObservationAcceptable,
-  notifyWorktreeCatalogHeadPatchMismatch,
-  notifyWorktreeCatalogHeadsPatched,
-  onWorktreeCatalogHeadPatchMismatch,
   onWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
-  publishWorktreeCatalogObservation,
-  releaseWorktreeObservationWitness,
-  type PendingWorktreeHeadPatches,
   type WorktreeCatalogOutcome,
   type WorktreeCatalogObservation,
   type WorktreeCatalogFlightPlan,
@@ -22,7 +14,7 @@ import {
   type WorktreeCatalogRead,
   type WorktreeAdminProbeResult
 } from './repo-worktree-catalog-observation'
-export { onWorktreeCatalogHeadPatchMismatch, onWorktreeCatalogHeadsPatched }
+export { onWorktreeCatalogHeadsPatched }
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
@@ -34,8 +26,6 @@ import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
 
 type Flight = {
   revision: number
-  generation: number
-  pendingHeadPatches: PendingWorktreeHeadPatches
   promise: Promise<WorktreeCatalogObservation>
 }
 
@@ -64,11 +54,19 @@ function entryKey(repoId: string, hostId: string, runtimeKey: string): string {
   return `${repoId}\0${hostId}\0${runtimeKey}`
 }
 
+function releaseWitness(observation: WorktreeCatalogObservation | null): void {
+  const witness = observation?.witness
+  if (witness) {
+    observation.witness = undefined
+    witness.release()
+  }
+}
+
 function retireEntry(key: string, entry: Entry): void {
   entries.delete(key)
   entry.retired = true
   entry.revision += 1
-  releaseWorktreeObservationWitness(entry.success)
+  releaseWitness(entry.success)
 }
 
 function isLive(entry: Entry): boolean {
@@ -134,14 +132,13 @@ function startFlight(
   const startedAt = Date.now()
   const probe = pendingProbe ?? requirement.verifier?.probe() ?? null
   const witness = plan.captureWitness?.()
-  const pendingHeadPatches: PendingWorktreeHeadPatches = new Map()
   const run = (adminFingerprint: string | null): Promise<WorktreeCatalogObservation> =>
     plan
       .scan()
       .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
       .then((outcome) => {
         const completedAt = Math.max(startedAt, Date.now())
-        const raw: WorktreeCatalogObservation = {
+        const observation: WorktreeCatalogObservation = {
           outcome:
             outcome.kind === 'rows'
               ? // Owners are per repo id, so this registration's locator cannot leak into another.
@@ -160,38 +157,15 @@ function startFlight(
           // A pre-scan fingerprint can only vouch from scan start; the first verifier read after it probes once.
           confirmedAt: adminFingerprint ? startedAt : completedAt
         }
-        let mismatched = false
-        const { observation, patched } = applyPendingFlightHeadPatches(
-          raw,
-          pendingHeadPatches,
-          isCurrent(entry, raw),
-          () => {
-            mismatched = true
-            entry.revision += 1
-          }
-        )
         entryByObservation.set(observation, entry)
         if (entry.flight === flight) {
           entry.flight = null
         }
-        publishWorktreeCatalogObservation(
-          entry,
-          observation,
-          plan,
-          isLive(entry),
-          isCurrent(entry, observation)
-        )
-        if (mismatched) {
-          notifyWorktreeCatalogHeadPatchMismatch(entry.repoId)
-        } else if (patched && entry.success === observation) {
-          notifyWorktreeCatalogHeadsPatched(entry.repoId)
-        }
+        publish(entry, observation, plan)
         return observation
       })
   const flight: Flight = {
     revision,
-    generation,
-    pendingHeadPatches,
     // The fingerprint must settle before Git reads, or it could vouch for a mutation the scan missed.
     promise: probe
       ? probe.then((result) => run(result === 'timeout' ? null : result.fingerprint))
@@ -199,6 +173,56 @@ function startFlight(
   }
   entry.flight = flight
   return flight
+}
+
+function publish(
+  entry: Entry,
+  observation: WorktreeCatalogObservation,
+  plan: WorktreeCatalogFlightPlan
+): void {
+  const live = isLive(entry)
+  if (observation.outcome.kind === 'failed') {
+    // Like the evidence gate's own claim, a failed pass is not retried on every read (#17775); new evidence re-arms it.
+    observation.witness = undefined
+    if (live && (entry.failure?.startedAt ?? -1) <= observation.startedAt) {
+      entry.failure = observation
+    }
+    return
+  }
+  // An obsolete route or a newer published observation keeps late completions out.
+  if (!live || (entry.success?.startedAt ?? -1) > observation.startedAt) {
+    releaseWitness(observation)
+    return
+  }
+  releaseWitness(entry.success)
+  entry.success = observation
+  if (entry.failure && entry.failure.startedAt <= observation.startedAt) {
+    entry.failure = null
+  }
+  if (isCurrent(entry, observation)) {
+    plan.observed?.(observation)
+  }
+}
+
+function acceptable(
+  observation: WorktreeCatalogObservation,
+  requirement: WorktreeCatalogRequirement,
+  now: number
+): boolean {
+  if (requirement.needsHygieneClaim?.() && !observation.witness?.hygieneDue) {
+    return false
+  }
+  // Runtime verifier readers trust rows from their confirmation; desktop keeps its completion-timed
+  // window, which a verifier answer can only extend.
+  const basis = !requirement.verifier
+    ? observation.completedAt
+    : requirement.kind === 'runtime'
+      ? observation.confirmedAt
+      : Math.max(observation.completedAt, observation.confirmedAt)
+  // A completion-timed reuse must not outlive the verifier's full-list ceiling, which runs from scan start.
+  const withinCeiling =
+    !requirement.verifier || now - observation.startedAt < requirement.verifier.ceilingMs
+  return withinCeiling && now - basis <= requirement.maxAgeMs
 }
 
 /** The sole owner of a repo's raw worktree rows: readers state what they accept and share its one flight. */
@@ -230,7 +254,7 @@ export async function readWorktreeCatalog(
     const success = entry.success
     let pendingProbe: Promise<WorktreeAdminProbeResult> | null = null
     if (success && isCurrent(entry, success)) {
-      if (isWorktreeObservationAcceptable(success, requirement, now)) {
+      if (acceptable(success, requirement, now)) {
         return { observation: success, superseded: false }
       }
       if (requirement.verifier && !requirement.needsHygieneClaim?.()) {
@@ -292,18 +316,9 @@ export function patchWorktreeCatalogHeads(
   changed: readonly WorktreeHeadIdentity[],
   fresh: readonly WorktreeHeadIdentity[] = []
 ): boolean {
-  const isFlightCurrent = (e: Entry) =>
-    e.flight !== null &&
-    e.flight.revision === e.revision &&
-    isLocalWorktreeScanGenerationCurrent(e.repoId, e.flight.generation)
-  return patchMatchingCatalogEntries(
-    entries.values(),
-    repoId,
-    { changed, fresh },
-    isLive,
-    isCurrent,
-    isFlightCurrent,
-    (e, p) => entryByObservation.set(p, e)
+  const heads = { changed, fresh }
+  return patchMatchingCatalogEntries(entries.values(), repoId, heads, isLive, isCurrent, (e, p) =>
+    entryByObservation.set(p, e)
   )
 }
 

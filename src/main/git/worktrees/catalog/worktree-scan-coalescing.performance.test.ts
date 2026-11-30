@@ -215,8 +215,8 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
     }
   )
 
-  // Perf contract for #52404: a watcher head patch tells clients to refetch but keeps the patched
-  // catalog authoritative, so N and 10N HEAD moves still cost the one initial scan.
+  // Perf contract for #52404: a watcher head patch (including a hidden spare's tip refresh) tells
+  // clients to refetch but keeps the patched catalog authoritative, so N and 10N moves cost one scan.
   it.each([10, 100])(
     'keeps the catalog at one scan across %i watcher head patches',
     async (moves) => {
@@ -270,7 +270,13 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
           const head = (i % 2 === 0 ? 'a' : 'b').repeat(40)
           expect(
             patchWorktreeCatalogHeads(repo.id, [
-              { worktreePath: repo.path, head, branch: `refs/heads/move-${i}` }
+              { worktreePath: repo.path, head, branch: `refs/heads/move-${i}` },
+              // A spare checkout's tip refresh moves a hidden row the catalog never lists.
+              {
+                worktreePath: `/repos/.orca-preparing/123-11111111-1111-4111-8111-11111111111${i % 10}`,
+                head,
+                branch: null
+              }
             ])
           ).toBe(true)
           notifyWatchedWorktreeHeadsPatched(repo.id)
@@ -287,88 +293,6 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
       }
     }
   )
-
-  it('queues head patches arriving mid-flight and treats .orca-preparing paths as optional', async () => {
-    const repo: Repo = {
-      id: 'inflight-head-patch-repo',
-      path: '/repos/inflight-head-patch',
-      displayName: 'inflight-head-patch',
-      badgeColor: 'blue',
-      addedAt: 0,
-      kind: 'git'
-    }
-    invalidateWorktreeCatalogForRepo(repo.id)
-
-    let releaseFlight!: (outcome: { kind: 'rows'; worktrees: GitWorktreeInfo[] }) => void
-    let scans = 0
-    const patchedRepos: string[] = []
-    const unsub = onWorktreeCatalogHeadsPatched((id) => patchedRepos.push(id))
-    try {
-      const firstRead = readWorktreeCatalog(
-        repo,
-        'local:default',
-        { kind: 'runtime', maxAgeMs: 60_000 },
-        {
-          scan: () => {
-            scans += 1
-            return new Promise((resolve) => {
-              releaseFlight = resolve
-            })
-          }
-        }
-      )
-
-      // Patch arrives while the scan flight is in progress, including an optional `.orca-preparing` checkout.
-      const queued = patchWorktreeCatalogHeads(repo.id, [
-        { worktreePath: repo.path, head: 'a'.repeat(40), branch: 'refs/heads/updated' },
-        {
-          worktreePath: '/repos/.orca-preparing/123-11111111-1111-4111-8111-111111111111',
-          head: 'b'.repeat(40),
-          branch: 'refs/heads/prep'
-        }
-      ])
-      expect(queued).toBe(true)
-
-      releaseFlight({
-        kind: 'rows',
-        worktrees: [
-          {
-            path: repo.path,
-            head: '0'.repeat(40),
-            branch: 'refs/heads/main',
-            isBare: false,
-            isMainWorktree: true
-          }
-        ]
-      })
-      const settled = await firstRead
-      expect(settled.superseded).toBe(false)
-      expect(settled.observation?.outcome).toMatchObject({
-        kind: 'rows',
-        worktrees: [{ path: repo.path, head: 'a'.repeat(40), branch: 'refs/heads/updated' }]
-      })
-      expect(patchedRepos).toEqual([repo.id])
-
-      const cachedRead = await readWorktreeCatalog(
-        repo,
-        'local:default',
-        { kind: 'runtime', maxAgeMs: 60_000 },
-        {
-          scan: async () => {
-            scans += 1
-            return { kind: 'true-empty' as const }
-          }
-        }
-      )
-      expect(scans).toBe(1)
-      expect(cachedRead.observation?.outcome).toMatchObject({
-        kind: 'rows',
-        worktrees: [{ path: repo.path, head: 'a'.repeat(40), branch: 'refs/heads/updated' }]
-      })
-    } finally {
-      unsub()
-    }
-  })
 
   it('patches cached catalog heads in place without triggering a rescan and lets desktop reuse runtime scans for hygiene', async () => {
     vi.useFakeTimers()
