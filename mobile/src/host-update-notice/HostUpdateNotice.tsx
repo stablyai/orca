@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react'
+import { toastHostName } from './toast-host-name'
 import { AccessibilityInfo, Platform } from 'react-native'
 import { InsideBottomDrawerContext } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TransientToast } from '../components/feedback/TransientToast'
@@ -165,7 +166,7 @@ export function useHostUpdateToast(
   const t = useMobileTranslation()
   const target = useHostUpdateNoticeTarget(hostId, serverName ? { hostName: serverName } : {})
   const message = t('host.updateNotice.toast', 'Needs a newer Orca on {{host}}', {
-    host: serverName ?? target.name
+    host: toastHostName(serverName ?? target.name)
   })
   const label = serverName ? undefined : target.action?.label
   const onPress = serverName ? undefined : target.action?.onPress
