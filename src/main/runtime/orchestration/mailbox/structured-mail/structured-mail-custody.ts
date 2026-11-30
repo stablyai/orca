@@ -79,6 +79,8 @@ export function structuredMailOwed(input: {
 
 /** Whether a session may be handed mail now, from the mailbox's durable facts. Read only. */
 export class StructuredMailAuthority {
+  private readonly repointed = new Set<string>()
+
   constructor(
     private readonly deps: {
       getDb: () => OrchestrationDb | null
@@ -126,6 +128,21 @@ export class StructuredMailAuthority {
     return db ? this.owedTo(sessionId, mail.mailbox, ids, claimedDeliveryId) : 'stale'
   }
 
+  /** One more pointer for a pointer in doubt, once per message while this lane runs: a restart's
+   *  recovery may send one, and it cannot loop. */
+  repointOnce(row: StructuredMailSendRow): boolean {
+    const key = `${row.mailbox_handle}\0${row.message_id}`
+    if (this.repointed.has(key)) {
+      return false
+    }
+    // In doubt is rare; the bound keeps a long-running lane's memory flat.
+    if (this.repointed.size >= 1024) {
+      this.repointed.clear()
+    }
+    this.repointed.add(key)
+    return true
+  }
+
   ended(mailboxHandle: string): boolean {
     return (
       this.deps.mailboxEnded?.(mailboxHandle) ??
@@ -171,7 +188,9 @@ export function settleStructuredMailAttempt(
   db: OrchestrationDb,
   row: StructuredMailSendRow,
   observation: JournalMailObservation,
-  currentOwed: () => QueuedMessageOwed
+  currentOwed: () => QueuedMessageOwed,
+  /** Whether a pointer in doubt may be sent once more; without it, it ends where it is. */
+  repoint?: (row: StructuredMailSendRow) => boolean
 ) {
   const decision = { outstanding: false, released: false, resend: false, renew: false, wake: false }
   const current = db.getStructuredMailSend(row.mailbox_handle, row.message_id)
@@ -226,11 +245,13 @@ export function settleStructuredMailAttempt(
       break
     }
     case 'unknown':
-      // In doubt whether the agent got the content: point it at the mail once, with its whole offer
-      // kept, so the next card names it and `check` reads it. A pointer in doubt ends here.
+      // In doubt whether the agent got it: point it at the mail, with its whole offer kept, so the next
+      // card names it and `check` reads it, never the content again. A pointer in doubt is sent once
+      // more, bounded by the caller.
       if (
         owed === 'owed' &&
-        db.getMessageById(row.message_id)?.whole_offer_operation_id === row.operation_id
+        (db.getMessageById(row.message_id)?.whole_offer_operation_id === row.operation_id ||
+          repoint?.(row) === true)
       ) {
         retire(false)
         db.markAsUndelivered([row.message_id])

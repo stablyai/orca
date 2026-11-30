@@ -37,6 +37,8 @@ class Chat {
   /** A crash inside the send: 'before' admission; 'unjoined', once the journal has the card but
    *  before the lane hears it was admitted; or 'after' that, before the send returns. */
   crash: 'before' | 'unjoined' | 'after' | null = null
+  /** The chat can't say whether the agent got what it was handed. */
+  inDoubt = false
   /** Cards wait in the chat's queue instead of being handed over at once. */
   queues = false
   /** A card handed over starts a turn: the chat is working from then on. */
@@ -63,7 +65,7 @@ class Chat {
           this.cards.set(input.operationId, {
             operationId: input.operationId,
             body: input.body,
-            state: this.queues ? 'waiting' : 'accepted'
+            state: this.inDoubt ? 'unknown' : this.queues ? 'waiting' : 'accepted'
           })
         }
         if (this.crash === 'unjoined') {
@@ -78,6 +80,9 @@ class Chat {
         }
         this.sessions.set(input.operationId, input.sessionId)
         this.afterSend()
+        if (this.inDoubt) {
+          return { kind: 'sent', state: 'unknown' }
+        }
         return this.queues ? { kind: 'queued' } : { kind: 'sent', state: 'accepted' }
       },
       observe: async (_sessionId, operationId) => observe(operationId),
@@ -401,32 +406,43 @@ describe('structured mail: one turn per wake', () => {
   )
 
   it.each([1, 3])(
-    'a send of %i in doubt at restart wakes the agent once with a pointer, never the content twice',
+    'a send of %i in doubt at restart wakes the agent with one pointer, and a pointer in doubt with one more',
     async (count) => {
-      chat.crash = 'after'
       const ids = ['a', 'b', 'c'].slice(0, count).map((subject) => send(subject, 'question'))
+      const pointer = new RegExp(
+        `^You have ${count} orchestration messages? \\(${ids.join(', ')}\\)\\. Run`
+      )
+      const texts = () =>
+        [...chat.cards.values()].map((card) => {
+          const [block] = card.body.blocks
+          return block?.type === 'text' ? block.text : ''
+        })
+      // The lane stops before it hears back; on restart the chat can't say whether the agent got it.
+      const restartInDoubt = async () => {
+        for (const card of chat.cards.values()) {
+          card.state = 'unknown'
+        }
+        const restarted = lane(db, chat)
+        restarted.deliverForHandle(MAILBOX)
+        await drain()
+        return restarted
+      }
+      chat.crash = 'after'
       lane(db, chat).deliverForHandle(MAILBOX)
       await drain()
-      expect(chat.handed()).toEqual([ids])
-      // Restart: recovery could not tell whether the agent got it.
+      await restartInDoubt()
+      expect(chat.handed()).toEqual([ids, ids])
+      // The pointer in doubt at the next restart: exactly one more pointer, and that one in doubt too
+      // ends there in the same run.
       chat.crash = null
-      const [sent] = [...chat.cards.values()]
-      sent!.state = 'unknown'
-      const delivery = lane(db, chat)
-      delivery.deliverForHandle(MAILBOX)
+      chat.inDoubt = true
+      const restarted = await restartInDoubt()
+      expect(chat.handed()).toEqual([ids, ids, ids])
+      restarted.deliverForHandle(MAILBOX)
       await drain()
-      expect(chat.handed()).toEqual([ids, ids])
-      const pointer = [...chat.cards.values()][1]!.body.blocks[0]
-      expect(pointer?.type === 'text' && pointer.text).toMatch(
-        new RegExp(`^You have ${count} orchestration messages? \\(${ids.join(', ')}\\)\\. Run`)
-      )
-      // The pointer in doubt too: nothing more is sent, and the mail stays for `check`.
-      for (const card of chat.cards.values()) {
-        card.state = 'unknown'
-      }
-      delivery.deliverForHandle(MAILBOX)
-      await drain()
-      expect(chat.handed()).toEqual([ids, ids])
+      expect(chat.handed()).toEqual([ids, ids, ids])
+      // The content went once; every later card only points at it, and the mail waits for `check`.
+      expect(texts().map((text) => pointer.test(text))).toEqual([false, true, true])
       expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual(ids.map(() => 0))
       expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
     }

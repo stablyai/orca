@@ -20,6 +20,7 @@ export async function settleStructuredMailSends(input: {
   host: Pick<StructuredMailboxPointerHost, 'observe' | 'observeMail' | 'withdraw' | 'wakeQueue'>
   cliCommand: OrchestrationCliCommand
   owed: (sessionId: string, messageIds: readonly string[]) => QueuedMessageOwed
+  repoint?: (row: StructuredMailSendRow) => boolean
 }): Promise<StructuredMailSettlement> {
   const { db, mailboxHandle, host } = input
   const outstanding = new Set<string>()
@@ -58,8 +59,12 @@ export async function settleStructuredMailSends(input: {
       observation = await observeStructuredMailAttempt(host, first)
     }
     for (const row of rows) {
-      const decision = settleStructuredMailAttempt(db, row, observation, () =>
-        input.owed(row.session_id, [row.message_id])
+      const decision = settleStructuredMailAttempt(
+        db,
+        row,
+        observation,
+        () => input.owed(row.session_id, [row.message_id]),
+        input.repoint
       )
       if (decision.outstanding) {
         outstanding.add(row.message_id)

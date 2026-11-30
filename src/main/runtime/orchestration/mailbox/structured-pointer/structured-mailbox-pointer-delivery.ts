@@ -192,6 +192,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 mailboxHandle,
                 host: this.deps.host,
                 cliCommand: this.deps.getCliCommand(),
+                repoint: (row) => this.authority.repointOnce(row),
                 owed: (sessionId, messageIds) =>
                   ownerAdjustedOwed(
                     this.authority.owedTo(sessionId, mailboxHandle, messageIds),
