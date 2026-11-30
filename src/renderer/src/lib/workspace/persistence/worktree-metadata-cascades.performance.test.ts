@@ -235,5 +235,9 @@ describe('renderer activity Set reuse and worktreesByRepo cascade contracts', ()
 
     persistWorktreeSortOrderByHost(store.getState(), [wtB.id, wtA.id], lastPersisted)
     expect(persistSortOrder).toHaveBeenCalledTimes(2)
+
+    // A host that leaves the list drops its cached order instead of accumulating per host.
+    persistWorktreeSortOrderByHost(store.getState(), [], lastPersisted)
+    expect(lastPersisted.size).toBe(0)
   })
 })

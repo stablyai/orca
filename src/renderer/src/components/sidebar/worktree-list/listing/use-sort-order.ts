@@ -99,6 +99,7 @@ function useSettledSidebarWorktreeSortOrder(args: {
       return
     }
     if (sortedIds.length === 0) {
+      lastPersistedSortOrderByHost.current = null
       return
     }
     // Why: sortOrder lives in each host's worktreeMeta, so persist each host's ids on that host.

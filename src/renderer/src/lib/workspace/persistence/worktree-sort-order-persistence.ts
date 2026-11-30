@@ -36,7 +36,17 @@ export function persistWorktreeSortOrderByHost(
   orderedIds: readonly string[],
   lastPersistedByHost?: PersistedSortOrderByHost
 ): void {
-  for (const group of splitWorktreeSortOrderByHost(state, orderedIds)) {
+  const groups = splitWorktreeSortOrderByHost(state, orderedIds)
+  if (lastPersistedByHost) {
+    // Why: a host that left the list must not keep its ids cached for the list's lifetime.
+    const liveHostIds = new Set(groups.map((group) => group.hostId))
+    for (const hostId of lastPersistedByHost.keys()) {
+      if (!liveHostIds.has(hostId)) {
+        lastPersistedByHost.delete(hostId)
+      }
+    }
+  }
+  for (const group of groups) {
     const previous = lastPersistedByHost?.get(group.hostId)
     if (
       previous &&
