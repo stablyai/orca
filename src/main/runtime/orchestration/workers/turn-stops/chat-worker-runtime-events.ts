@@ -80,7 +80,10 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
     void escalateChatWorkerError(failure, this.workerTurnStopReportDeps, {
       runtimeId: this.getRuntimeId(),
       leaseSettled: chatWorkerLeaseSettled,
-      runLiveness: chatWorkerRunLiveness
+      runLiveness: chatWorkerRunLiveness,
+      idleNow: (sessionId) =>
+        chatWorkerLeaseSettled(sessionId) &&
+        getStructuredAgentSessionHost()?.agentRunning(sessionId) === false
     })
     this.botSessions.requestFailed(failure)
   }

@@ -1,4 +1,5 @@
 import {
+  AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
@@ -21,6 +22,6 @@ export async function cancelAutomationRun(
   return service.markDispatchResult({
     runId,
     status: 'dispatch_failed',
-    error: 'Cancelled before Orca saw it finish.'
+    error: AUTOMATION_RUN_CANCELLED_ERROR
   })
 }

@@ -96,6 +96,8 @@ export type ChatWorkerRestartFailure = {
   runtimeId: string
   leaseSettled: (sessionId: string) => boolean
   runLiveness: ChatWorkerRunLiveness
+  /** Read again with no await before settling: an agent started meanwhile keeps its Dispatch. */
+  idleNow: (sessionId: string) => boolean
 }
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
@@ -156,7 +158,7 @@ export async function escalateChatWorkerError(
       ) {
         continue
       }
-      if (ended && restart) {
+      if (ended && restart && restart.idleNow(request.sessionId)) {
         observeWorkerEnd(
           db,
           restart.runtimeId,

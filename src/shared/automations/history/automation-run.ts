@@ -16,6 +16,9 @@ export type AutomationRunStatus =
 
 export type AutomationRunTrigger = 'scheduled' | 'manual' | 'event'
 
+/** The error a cancelled run records; a later completion of its agent does not replace it. */
+export const AUTOMATION_RUN_CANCELLED_ERROR = 'Cancelled before Orca saw it finish.'
+
 /** Statuses a run can never leave; only these are safe to evict from history. */
 /**
  * The time a run is listed under everywhere (list, detail, rail, run tables): its scheduled

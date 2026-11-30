@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
+import {
+  AUTOMATION_RUN_CANCELLED_ERROR,
+  isFinalAutomationRunStatus
+} from '../../../shared/automations/history/automation-run'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -214,8 +217,15 @@ export function updateAutomationRun(
   }
   const now = Date.now()
   const previous = operations.state.automationRuns[index]
-  // A final run never reopens: a launch or watcher that answers after a cancel must not revive it.
-  if (isFinalAutomationRunStatus(previous.status) && !isFinalAutomationRunStatus(result.status)) {
+  // A final run never reopens, and a cancelled one stays cancelled: a launch, watcher or bot completion
+  // that answers after the cancel must not revive or relabel it.
+  if (
+    isFinalAutomationRunStatus(previous.status) &&
+    (!isFinalAutomationRunStatus(result.status) ||
+      (previous.status === 'dispatch_failed' &&
+        previous.error === AUTOMATION_RUN_CANCELLED_ERROR &&
+        !result.usage))
+  ) {
     return previous
   }
   const { errorCode: _code, errorParams: _params, ...current } = previous

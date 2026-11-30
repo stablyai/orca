@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import {
+  AUTOMATION_RUN_CANCELLED_ERROR,
+  type AutomationRun
+} from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { updateAutomationRun, type AutomationRunOperations } from './automation-run-operations'
 
@@ -27,7 +30,7 @@ function chatRunMidTurn(): AutomationRun {
   }
 }
 
-it('keeps a cancelled run final when its launch or watcher answers late', () => {
+it('keeps a cancelled run cancelled when its launch, watcher or agent answers late', () => {
   const operations: AutomationRunOperations = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
     state: { automations: [], automationRuns: [chatRunMidTurn()] } as unknown as PersistedState,
@@ -36,10 +39,14 @@ it('keeps a cancelled run final when its launch or watcher answers late', () => 
     getWorkspaceDisplayName: () => null
   }
 
-  updateAutomationRun(operations, { runId: 'run-1', status: 'dispatch_failed', error: 'Cancelled' })
-  const late = updateAutomationRun(operations, { runId: 'run-1', status: 'dispatched' })
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    error: AUTOMATION_RUN_CANCELLED_ERROR
+  })
+  updateAutomationRun(operations, { runId: 'run-1', status: 'dispatched' })
+  updateAutomationRun(operations, { runId: 'run-1', status: 'completed' })
 
-  expect(late.status).toBe('dispatch_failed')
   expect(operations.state.automationRuns[0].status).toBe('dispatch_failed')
-  expect(operations.state.automationRuns[0].error).toBe('Cancelled')
+  expect(operations.state.automationRuns[0].error).toBe(AUTOMATION_RUN_CANCELLED_ERROR)
 })

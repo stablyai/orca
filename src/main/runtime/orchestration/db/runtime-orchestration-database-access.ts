@@ -79,10 +79,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
-  /** The startup repoint ran before chats could be resolved, so it parked no chat's mail: redo it now. */
+  /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
+   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
   redriveRestoredStructuredMail(): void {
     try {
-      if (this.getExistingOrchestrationDb()) {
+      if (this._orchestrationDb && !this.orchestrationDbClosedForQuit) {
         this.scheduleRestoredMessageRepoints()
       }
     } catch (error) {

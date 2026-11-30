@@ -136,6 +136,21 @@ it('never settles on a refusal that came while the lease was unreconciled', asyn
   const restart = {
     runtimeId: THIS_ORCA,
     leaseSettled: () => false,
+    idleNow: () => true,
+    runLiveness: async () => 'exited' as const
+  }
+
+  await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
+
+  expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+})
+
+it('keeps the Dispatch of a worker whose agent started again while its exit was read', async () => {
+  const { database, dispatchId } = readyWorker()
+  const restart = {
+    runtimeId: THIS_ORCA,
+    leaseSettled: () => true,
+    idleNow: () => false,
     runLiveness: async () => 'exited' as const
   }
 
