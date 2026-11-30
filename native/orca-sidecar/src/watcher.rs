@@ -1,3 +1,4 @@
+use crate::canary::DeliveryCanary;
 #[cfg(not(target_os = "linux"))]
 use crate::filter::paths_equal_clean;
 use crate::filter::WatchFilter;
@@ -51,7 +52,11 @@ pub(crate) enum BatchItem {
 
 pub fn run_watch_loop() -> io::Result<()> {
     let emitter = NdjsonEmitter::new();
-    emitter.emit(&WatcherToHostMessage::DeliveryHealth { state: "healthy" });
+    let canary = DeliveryCanary::start(emitter.clone()).map(Arc::new);
+    if canary.is_none() {
+        // Standalone CLI/test mode without ORCA_WATCHER_CANARY_DIR reports ready immediately.
+        emitter.emit(&WatcherToHostMessage::DeliveryHealth { state: "healthy" });
+    }
 
     let subscriptions: Arc<Mutex<HashMap<u64, ActiveSubscription>>> =
         Arc::new(Mutex::new(HashMap::new()));
@@ -86,6 +91,9 @@ pub fn run_watch_loop() -> io::Result<()> {
                 if let Ok(mut subs) = subscriptions.lock() {
                     if let Some(prev) = subs.remove(&id) {
                         drop(subs);
+                        if let Some(c) = &canary {
+                            c.note_subscription_removed();
+                        }
                         teardown_subscription(prev);
                     }
                 }
@@ -98,6 +106,7 @@ pub fn run_watch_loop() -> io::Result<()> {
                 let subs_ref = subscriptions.clone();
                 let in_flight_ref = in_flight.clone();
                 let emitter_ref = emitter.clone();
+                let canary_ref = canary.clone();
                 let spawn_res = thread::Builder::new()
                     .name(format!("orca-sub-{id}"))
                     .spawn(move || {
@@ -108,6 +117,7 @@ pub fn run_watch_loop() -> io::Result<()> {
                             delivery,
                             emitter_ref.clone(),
                             cancel.clone(),
+                            canary_ref.clone(),
                         );
                         if let Ok(mut active) = in_flight_ref.lock() {
                             if active.get(&id).is_some_and(|c| Arc::ptr_eq(c, &cancel)) {
@@ -116,30 +126,39 @@ pub fn run_watch_loop() -> io::Result<()> {
                         }
                         match res {
                             Ok(sub) => {
-                                let (cancelled_after_insert, displaced) =
+                                let (cancelled_after_insert, displaced, count_delta) =
                                     if let Ok(mut subs) = subs_ref.lock() {
                                         if cancel.load(Ordering::Acquire) {
-                                            (true, Some(sub))
+                                            (true, Some(sub), 0i8)
                                         } else {
                                             let prev = subs.insert(id, sub);
                                             // Re-check cancel under the lock so a concurrent Unsubscribe
                                             // cannot race between the initial check and subs.insert.
                                             if cancel.load(Ordering::Acquire) {
                                                 let inserted = subs.remove(&id);
+                                                let delta = if prev.is_some() { -1 } else { 0 };
                                                 if let Some(p) = prev {
                                                     drop(subs);
                                                     teardown_subscription(p);
                                                 }
-                                                (true, inserted)
+                                                (true, inserted, delta)
                                             } else {
-                                                (false, prev)
+                                                let delta = if prev.is_none() { 1 } else { 0 };
+                                                (false, prev, delta)
                                             }
                                         }
                                     } else {
-                                        (true, Some(sub))
+                                        (true, Some(sub), 0)
                                     };
                                 if let Some(to_drop) = displaced {
                                     teardown_subscription(to_drop);
+                                }
+                                if let Some(c) = &canary_ref {
+                                    if count_delta > 0 {
+                                        c.note_subscription_added();
+                                    } else if count_delta < 0 {
+                                        c.note_subscription_removed();
+                                    }
                                 }
                                 if !cancelled_after_insert {
                                     emitter_ref.emit(&WatcherToHostMessage::Subscribed { id });
@@ -171,6 +190,9 @@ pub fn run_watch_loop() -> io::Result<()> {
                 }
                 let removed = subscriptions.lock().ok().and_then(|mut s| s.remove(&id));
                 if let Some(sub) = removed {
+                    if let Some(c) = &canary {
+                        c.note_subscription_removed();
+                    }
                     teardown_subscription(sub);
                 }
                 emitter.emit(&WatcherToHostMessage::Unsubscribed { id });
@@ -188,6 +210,9 @@ pub fn run_watch_loop() -> io::Result<()> {
                 };
                 let removed = subscriptions.lock().ok().and_then(|mut s| s.remove(&id));
                 if let Some(sub) = removed {
+                    if let Some(c) = &canary {
+                        c.note_subscription_removed();
+                    }
                     teardown_subscription(sub);
                 }
                 if was_in_flight {
@@ -211,6 +236,9 @@ pub fn run_watch_loop() -> io::Result<()> {
         for sub in drained {
             teardown_subscription(sub);
         }
+    }
+    if let Some(c) = &canary {
+        c.shutdown();
     }
     emitter.shutdown();
     Ok(())
@@ -242,6 +270,7 @@ fn start_subscription(
     delivery: WatcherDeliveryOptions,
     emitter: NdjsonEmitter,
     stop: Arc<AtomicBool>,
+    canary: Option<Arc<DeliveryCanary>>,
 ) -> Result<ActiveSubscription, String> {
     if !root.exists() {
         return Err(format!("Watch directory does not exist: {}", root.display()));
@@ -272,6 +301,7 @@ fn start_subscription(
         overflow_pending,
         linux_state: linux_state.clone(),
         filter,
+        canary,
     };
     let coalescer_handle = match thread::Builder::new()
         .name(format!("orca-watch-{id}"))
@@ -314,6 +344,7 @@ fn start_subscription(
     delivery: WatcherDeliveryOptions,
     emitter: NdjsonEmitter,
     stop: Arc<AtomicBool>,
+    canary: Option<Arc<DeliveryCanary>>,
 ) -> Result<ActiveSubscription, String> {
     if !root.exists() {
         return Err(format!("Watch directory does not exist: {}", root.display()));
@@ -449,6 +480,7 @@ fn start_subscription(
         overflow_pending,
         watcher: shared_watcher.clone(),
         filter,
+        canary,
     };
     let coalescer_handle = thread::Builder::new()
         .name(format!("orca-watch-{id}"))
@@ -575,6 +607,7 @@ struct CoalescerConfig {
     #[cfg(not(target_os = "linux"))]
     watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
     filter: Arc<WatchFilter>,
+    canary: Option<Arc<DeliveryCanary>>,
 }
 
 fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
@@ -590,6 +623,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         #[cfg(not(target_os = "linux"))]
         watcher,
         filter,
+        canary,
     } = cfg;
     let window = Duration::from_millis(COALESCE_WINDOW_MS);
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
@@ -604,15 +638,24 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         if overflow_pending.swap(false, Ordering::AcqRel) {
             pending.clear();
             flush_at = None;
+            if let Some(c) = &canary {
+                c.note_native_delivery();
+            }
             emitter.emit(&WatcherToHostMessage::Overflow { id });
         }
         // Check deadline BEFORE recv_timeout so continuous writes can never starve a flush.
         if let Some(deadline) = flush_at {
             if Instant::now() >= deadline {
                 #[cfg(target_os = "macos")]
-                flush_pending_macos(id, &mut pending, &mut seen_created, &emitter);
+                flush_pending_macos(
+                    id,
+                    &mut pending,
+                    &mut seen_created,
+                    &emitter,
+                    canary.as_deref(),
+                );
                 #[cfg(not(target_os = "macos"))]
-                flush_pending(id, &mut pending, &emitter);
+                flush_pending(id, &mut pending, &emitter, canary.as_deref());
                 flush_at = None;
                 continue;
             }
@@ -624,9 +667,15 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     Ok(ev) => Some(ev),
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         #[cfg(target_os = "macos")]
-                        flush_pending_macos(id, &mut pending, &mut seen_created, &emitter);
+                        flush_pending_macos(
+                            id,
+                            &mut pending,
+                            &mut seen_created,
+                            &emitter,
+                            canary.as_deref(),
+                        );
                         #[cfg(not(target_os = "macos"))]
-                        flush_pending(id, &mut pending, &emitter);
+                        flush_pending(id, &mut pending, &emitter, canary.as_deref());
                         flush_at = None;
                         continue;
                     }
@@ -711,9 +760,15 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
             }
             Some(BatchItem::RootDeleted) => {
                 #[cfg(target_os = "macos")]
-                flush_pending_macos(id, &mut pending, &mut seen_created, &emitter);
+                flush_pending_macos(
+                    id,
+                    &mut pending,
+                    &mut seen_created,
+                    &emitter,
+                    canary.as_deref(),
+                );
                 #[cfg(not(target_os = "macos"))]
-                flush_pending(id, &mut pending, &emitter);
+                flush_pending(id, &mut pending, &emitter, canary.as_deref());
                 stop.store(true, Ordering::Release);
                 emitter.emit(&WatcherToHostMessage::WatchError {
                     id,
@@ -730,6 +785,9 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
             Some(BatchItem::Overflow) => {
                 pending.clear();
                 flush_at = None;
+                if let Some(c) = &canary {
+                    c.note_native_delivery();
+                }
                 emitter.emit(&WatcherToHostMessage::Overflow { id });
             }
             Some(BatchItem::Event(ev)) => {
@@ -749,9 +807,17 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn flush_pending(id: u64, pending: &mut HashMap<String, WatcherEvent>, emitter: &NdjsonEmitter) {
+fn flush_pending(
+    id: u64,
+    pending: &mut HashMap<String, WatcherEvent>,
+    emitter: &NdjsonEmitter,
+    canary: Option<&DeliveryCanary>,
+) {
     if pending.is_empty() {
         return;
+    }
+    if let Some(c) = canary {
+        c.note_native_delivery();
     }
     let events: Vec<WatcherEvent> = pending.drain().map(|(_, ev)| ev).collect();
     emitter.emit(&WatcherToHostMessage::Events { id, events });
@@ -763,9 +829,13 @@ fn flush_pending_macos(
     pending: &mut HashMap<String, WatcherEvent>,
     seen_created: &mut HashSet<String>,
     emitter: &NdjsonEmitter,
+    canary: Option<&DeliveryCanary>,
 ) {
     if pending.is_empty() {
         return;
+    }
+    if let Some(c) = canary {
+        c.note_native_delivery();
     }
     // macOS FSEvents keeps kFSEventStreamEventFlagItemCreated sticky across subsequent writes.
     let events: Vec<WatcherEvent> = pending

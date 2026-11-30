@@ -202,7 +202,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       github2: takes('triggers.github2'),
       workflows: takes('triggers.workflows'),
       ciFinished: takes('triggers.ci_finished'),
-      except: takes('triggers.except')
+      except: takes('triggers.except'),
+      project: takes('triggers.project')
     })
   }
 

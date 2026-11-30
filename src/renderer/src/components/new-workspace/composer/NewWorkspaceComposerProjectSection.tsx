@@ -8,6 +8,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import type { ProjectComboboxAddProjectMenu } from '../project-selection/ProjectComboboxAddProjectOption'
 import WorkspaceRunTargetCombobox from '../run-target/WorkspaceRunTargetCombobox'
+import {
+  openManageHostsSettings,
+  openManageProjectsSettings
+} from '../type-ahead/manage-settings-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -187,6 +191,21 @@ export function NewWorkspaceComposerProjectSection({
               onValueChange={onProjectChange}
               onValueSelected={focusNameInput}
               onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
+              onManageProjects={() => {
+                const selectedOption = projectOptions.find(
+                  (option) =>
+                    option.id ===
+                    getSelectedNewWorkspaceProjectOptionId(
+                      projectOptions,
+                      selectedProjectId,
+                      selectedProjectHostSetupId,
+                      selectedRepoExecutionHostId
+                    )
+                )
+                openManageProjectsSettings(
+                  selectedOption?.kind === 'project' ? selectedOption.repo?.id : null
+                )
+              }}
               addProjectMenu={comboboxAddProjectMenu}
               placeholder={
                 projectPlaceholder ??
@@ -229,6 +248,7 @@ export function NewWorkspaceComposerProjectSection({
               onAddWslDistro={
                 handleAddWslDistro ? (distro) => handleAddWslDistro(distro.name) : undefined
               }
+              onManageHosts={openManageHostsSettings}
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />

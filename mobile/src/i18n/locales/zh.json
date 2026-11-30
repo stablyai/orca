@@ -527,6 +527,8 @@
       "canContinue": "你可以在此对话中继续",
       "crash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
       "quit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
+      "reboot": "{{machine}} 在此回复进行期间重新启动了。",
+      "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
       "remote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
       "unnamedServer": "远程服务器",
       "update": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动"
@@ -2600,7 +2602,8 @@
       "terminals_one": "{{count}} 个终端",
       "terminals_other": "{{count}} 个终端",
       "upToDate": "已是最新",
-      "alreadyCurrent": "Orca 已是最新版本"
+      "alreadyCurrent": "Orca 已是最新版本",
+      "updateComputerFirst": "请先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",

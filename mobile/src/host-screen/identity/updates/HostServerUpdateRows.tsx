@@ -17,6 +17,7 @@ import { relayHostsFeed, useRelayHosts } from '../../../worktree/execution-hosts
 import {
   runManagedServerUpdate,
   settleManagedServerUpdate,
+  managedServerBehindComputer,
   useDueManagedServerUpdateKeys,
   useManagedServerUpdate
 } from './host-managed-server-update'
@@ -70,6 +71,9 @@ function HostServerUpdateRow(props: {
   online: boolean
   /** The Orca this computer would move an SSH-managed server to: its own. */
   computerVersion: string | null
+  /** A newer Orca the computer's own updater offers, if any. */
+  computerOffer: string | null
+  computerName: string
   onOpenSheet: (key: string, name: string) => void
 }) {
   const relayed = useHostOrcaUpdate(props.updateKey)
@@ -130,6 +134,8 @@ function ManagedServerRow(props: {
   client: RpcClient | null
   online: boolean
   computerVersion: string | null
+  computerOffer: string | null
+  computerName: string
   update: ReturnType<typeof useManagedServerUpdate>
 }) {
   const t = useMobileTranslation()
@@ -199,6 +205,19 @@ function ManagedServerRow(props: {
             />
           }
         />
+      ) : run.phase === 'idle' && managedServerBehindComputer(props.update, props.computerOffer) ? (
+        // Nothing to deploy yet: the newer Orca comes to the server through the computer's update.
+        <ListRow
+          title={props.host.label}
+          leading={leading}
+          subtitle={status?.activeAppVersion ?? ''}
+          subtitleNote={{
+            text: t('host.updates.updateComputerFirst', 'Update {{computer}} first', {
+              computer: props.computerName
+            }),
+            color: colors.textSecondary
+          }}
+        />
       ) : (
         <ListRow
           title={props.host.label}
@@ -261,6 +280,9 @@ export function useHostServerUpdates(props: {
   online: boolean
   hostCapabilities: readonly string[]
   computerVersion: string | null
+  /** A newer Orca the computer's own updater offers, if any. */
+  computerOffer: string | null
+  computerName: string
   showToast: (message: string) => void
 }): { rows: ReactNode; anyDue: boolean; sheet: ReactNode } {
   const t = useMobileTranslation()
@@ -289,7 +311,10 @@ export function useHostServerUpdates(props: {
     listed.filter((host) => !managed(host)).map(keyOf),
     relayedServerUpdateDue
   )
-  const managedDue = useDueManagedServerUpdateKeys(listed.filter(managed).map(keyOf))
+  const managedDue = useDueManagedServerUpdateKeys(
+    listed.filter(managed).map(keyOf),
+    props.computerOffer
+  )
   // ListGroup draws a separator per row, so only servers with something to show get one.
   const due = new Set([...relayedDue.split('\n'), ...managedDue.split('\n')].filter(Boolean))
   const dueHosts = listed.filter((host) => due.has(keyOf(host)))
@@ -328,6 +353,8 @@ export function useHostServerUpdates(props: {
         client={client}
         online={online}
         computerVersion={props.computerVersion}
+        computerOffer={props.computerOffer}
+        computerName={props.computerName}
         onOpenSheet={openSheet}
       />
     )),

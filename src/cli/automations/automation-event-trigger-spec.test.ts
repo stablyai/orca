@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatAutomationEventTrigger,
-  formatAutomationTriggerOptions,
   offeredEvents,
   parseAutomationEventTrigger
 } from './automation-event-trigger-spec'
+import { formatAutomationTriggerOptions } from './automation-trigger-options'
 
 const WORKFLOW_RUN = 'https://github.com/acme/widgets/actions/runs/9000000001'
 
@@ -132,6 +132,25 @@ describe('--on trigger specs', () => {
       'needs except= to list people'
     )
     expect(() => parseAutomationEventTrigger('linear.assigned except=me')).toThrow('not me')
+  })
+
+  it('takes project= on Linear only, round-trips, and keeps the id of a rule without it', () => {
+    const plain = parseAutomationEventTrigger('linear.issue_created in=ENG')
+    const scoped = parseAutomationEventTrigger(
+      'linear.issue_created in=ENG project="Web App,Billing"'
+    )
+    expect(scoped).toMatchObject({ project: ['Billing', 'Web App'] })
+    expect(scoped.id).not.toBe(plain.id)
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(scoped))).toEqual(scoped)
+    // Hardcoded pre-project= digest so rules saved before project= stay byte-identical.
+    expect(plain.id).toBe('on-b7c2b857bf23246a')
+    expect(plain).not.toHaveProperty('project')
+    expect(() => parseAutomationEventTrigger('github.issue_opened project=Web')).toThrow(
+      'project= is for Linear events only'
+    )
+    expect(() => parseAutomationEventTrigger('linear.mentioned project=Web,')).toThrow(
+      'needs project= to list projects'
+    )
   })
 
   it('reads a pasted Slack channel or message link as its channel id', () => {
