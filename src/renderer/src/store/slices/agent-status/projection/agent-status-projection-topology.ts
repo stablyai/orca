@@ -117,10 +117,7 @@ export function stageProjectionTopology(
             changedTabs.add(tab.id)
             const key = chatPaneKey(tab.entityId)
             changedKeys.add(key)
-            // Why: an addressed diff names only changed tabs; another unchanged tab may still represent the key.
-            if (diff?.kind !== 'addressed' || represented.get(key)?.id === tab.id) {
-              represented.delete(key)
-            }
+            represented.delete(key)
             removedKeys.add(key)
             nextTabOwners.set(tab.id, null)
           }
@@ -140,9 +137,7 @@ export function stageProjectionTopology(
             const key = chatPaneKey(tab.entityId)
             changedKeys.add(key)
             removedKeys.delete(key)
-            // Under an addressed diff, a representative that survived the removals above is unchanged.
-            const kept = diff?.kind === 'addressed' && represented.has(key)
-            if (isStructuredTab(tab) && !insertedKeys.has(key) && !kept) {
+            if (isStructuredTab(tab) && !insertedKeys.has(key)) {
               insertedKeys.add(key)
               represented.set(key, tab)
             }
@@ -153,9 +148,6 @@ export function stageProjectionTopology(
     }
     // A closed tab's conversation that another open tab, in any workspace, still shows stays represented.
     for (const key of removedKeys) {
-      if (represented.has(key)) {
-        continue
-      }
       const [survivor] = structuredTabsShowingConversation(state.unifiedTabsByWorktree, key)
       if (survivor) {
         represented.set(key, survivor)

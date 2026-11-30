@@ -182,11 +182,9 @@ describe('host-mirror incremental sync performance contracts', () => {
       kind: 'addressed',
       workspaceIds: new Set([TARGET_WT])
     })
-    expect(
-      readTabMapChanges(after.unifiedTabsByWorktree, before.unifiedTabsByWorktree)
-    ).toMatchObject({
-      kind: 'addressed',
-      workspaceIds: new Set([TARGET_WT])
+    expect(readTabMapChanges(after.unifiedTabsByWorktree, before.unifiedTabsByWorktree)).toEqual({
+      kind: 'full-resync',
+      reason: 'host-mirror-frame'
     })
     expect(readRecordChanges(after.groupsByWorktree, before.groupsByWorktree)).toMatchObject({
       kind: 'addressed',

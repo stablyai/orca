@@ -215,21 +215,9 @@ export function createStructuredSessionMembership() {
         continue
       }
       listed.add(paneKey)
-      const current = members.get(paneKey)
-      if (current?.tab === tab) {
-        continue
+      if (members.get(paneKey)?.tab !== tab) {
+        placeTab(tab, paneKey)
       }
-      // Why: an addressed pass sees only changed tabs; an unchanged tab still showing the conversation keeps it.
-      if (
-        tabIds &&
-        showing &&
-        current &&
-        !tabIds.has(current.tab.id) &&
-        [...showing(paneKey)].some((shown) => shown.id === current.tab.id)
-      ) {
-        continue
-      }
-      placeTab(tab, paneKey)
     }
     const candidates = tabIds
       ? [...tabIds].flatMap((tabId) => [...(membersByTabId.get(tabId) ?? [])])

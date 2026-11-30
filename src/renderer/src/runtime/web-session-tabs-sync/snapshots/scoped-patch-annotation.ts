@@ -63,7 +63,8 @@ export function markHostMirrorPatchFullResync(
     if (!next || next === previous) {
       continue
     }
-    if (!hasDirectAddressedLink(field, next, previous)) {
+    // Why: chat-status readers of the chat tab map assume full-resync semantics (shared views, repeated legacy ids).
+    if (field === 'unifiedTabsByWorktree' || !hasDirectAddressedLink(field, next, previous)) {
       markFullResync(next, 'host-mirror-frame')
     }
   }

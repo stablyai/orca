@@ -9,13 +9,18 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { createStructuredSessionMembership } from './structured-agent-session-status-membership'
+import { markHostMirrorPatchFullResync } from '@/runtime/web-session-tabs-sync/snapshots/scoped-patch-annotation'
 import {
+  getStructuredAgentSessionTabs,
+  getStructuredAgentSessionTabsInWorkspace,
   structuredTabsShowingConversation,
   type StructuredTab
 } from './structured-agent-session-tabs'
 
-// #52360: host frames now carry addressed changes; an update to only B's view of a conversation
-// must keep A, the first listed view, as its representative, exactly as a full resync does.
+// #52360: host frames keep addressed provenance for most records, but chat-status readers of the chat
+// tab map rely on full-resync semantics. When a host frame changes or closes only B's view of a
+// conversation, A (the first listed view) must stay its representative and nothing may retire.
+// Legacy chat tab ids repeat across workspaces, so both id shapes are covered.
 function chat(id: string, worktreeId: string, label: string): StructuredTab {
   const tab = makeStructuredChatTab({ id, worktreeId, entityId: 'session-1', label })
   if (!isStructuredTab(tab)) {
@@ -25,24 +30,32 @@ function chat(id: string, worktreeId: string, label: string): StructuredTab {
 }
 
 const paneKey = chatPaneKey('session-1')
-const a = chat('chat-a', 'wt-a', 'Claude')
-const b = chat('chat-b', 'wt-b', 'Claude')
-const before: Record<string, Tab[]> = { 'wt-a': [a], 'wt-b': [b] }
-const renamedB = chat('chat-b', 'wt-b', 'Renamed')
-
-function addressedUpdateOfB(): Record<string, Tab[]> {
-  const draft = tabBucketDraft(before)
-  draft.set('wt-b', [renamedB])
-  return draft.finish()
-}
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-it('keeps the unchanged first view as representative when an addressed frame touches only B', () => {
-  const after = addressedUpdateOfB()
-  expect(readTabMapChanges(after, before)?.kind).toBe('addressed')
+it.each([
+  { ids: ['chat-a', 'chat-b'], change: 'rename' },
+  { ids: ['chat-a', 'chat-b'], change: 'close' },
+  {
+    ids: ['structured-agent-session-session-1', 'structured-agent-session-session-1'],
+    change: 'rename'
+  },
+  {
+    ids: ['structured-agent-session-session-1', 'structured-agent-session-session-1'],
+    change: 'close'
+  }
+])('a host frame that does $change on only B keeps A ($ids)', ({ ids, change }) => {
+  const a = chat(ids[0], 'wt-a', 'Claude')
+  const b = chat(ids[1], 'wt-b', 'Claude')
+  const before: Record<string, Tab[]> = { 'wt-a': [a], 'wt-b': [b] }
+  const draft = tabBucketDraft(before)
+  const renamedB = chat(ids[1], 'wt-b', 'Renamed')
+  draft.set('wt-b', change === 'rename' ? [renamedB] : [])
+  const after = draft.finish()
+  markHostMirrorPatchFullResync({ unifiedTabsByWorktree: before }, { unifiedTabsByWorktree: after })
+  const changes = readTabMapChanges(after, before)
 
   useAppStore.setState({ unifiedTabsByWorktree: before })
   const beforeState = useAppStore.getState()
@@ -50,26 +63,30 @@ it('keeps the unchanged first view as representative when an addressed frame tou
   const afterState = useAppStore.getState()
 
   const fullResync = stageProjectionTopology(new AgentStatusProjectionState(), afterState, [], [])
-  expect(fullResync.represented.get(paneKey)?.id).toBe('chat-a')
-
+  expect(fullResync.represented.get(paneKey)).toBe(a)
   const projection = new AgentStatusProjectionState()
   projection.inputs = beforeState
   projection.represented.set(paneKey, a)
-  const addressed = stageProjectionTopology(projection, afterState, [], [])
-  expect(addressed.represented.get(paneKey)?.id).toBe('chat-a')
+  expect(stageProjectionTopology(projection, afterState, [], []).represented.get(paneKey)).toBe(a)
 
   const membership = createStructuredSessionMembership()
   const place = (tab: StructuredTab, key: string) => {
     membership.place(tab, key, null, null)
   }
   membership.reconcileTabs([a, b], null, place)
-  expect(membership.members.get(paneKey)?.tab.id).toBe('chat-a')
-  const changes = readTabMapChanges(after, before)
-  if (changes?.kind !== 'addressed') {
-    throw new Error('expected addressed changes')
-  }
-  membership.reconcileTabs([renamedB], changes.tabIds, place, (key) =>
-    structuredTabsShowingConversation(after, key)
-  )
-  expect(membership.members.get(paneKey)?.tab.id).toBe('chat-a')
+  expect(membership.members.get(paneKey)?.tab).toBe(a)
+  // Mirrors the status bridge: addressed changes reconcile only changed workspaces' tabs.
+  const retired =
+    changes?.kind === 'addressed'
+      ? membership.reconcileTabs(
+          [...changes.workspaceIds].flatMap((id) => [
+            ...getStructuredAgentSessionTabsInWorkspace(after, id)
+          ]),
+          changes.tabIds,
+          place,
+          (key) => structuredTabsShowingConversation(after, key)
+        )
+      : membership.reconcileTabs(getStructuredAgentSessionTabs(after), null, place)
+  expect(retired).toEqual([])
+  expect(membership.members.get(paneKey)?.tab).toBe(a)
 })
