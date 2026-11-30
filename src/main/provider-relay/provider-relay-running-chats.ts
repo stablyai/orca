@@ -1,6 +1,7 @@
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { listProviderRelayInstance } from './provider-relay-launch-inventory'
+import { connectedRelayClient } from './provider-relay-connected-client'
 import { providerRelayRoute } from './provider-relay-route'
 
 type ListedRelay = { channel: ProviderRelayChannel; info: ProviderRelayInfo }
@@ -24,6 +25,8 @@ async function listEveryProviderRelay(): Promise<ListedRelay[] | null> {
   }
   const lists = await Promise.all(
     clients.map(async (client) => {
+      // A daemon that dropped and came back is asked again, not taken as unknown forever.
+      await connectedRelayClient(client)
       const identity = client.getDaemonIdentity()
       // A daemon without relays runs none; a disconnected one's are unknown.
       if (!identity?.providerRelay) {
