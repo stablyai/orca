@@ -135,15 +135,20 @@ async function buildSubscriberFrame(
         work
       )) ?? event)
     : event
-  if (subscriber.projectSubscribeEvent && (!isActive || isActive())) {
-    const projected = await subscriber.projectSubscribeEvent(event, subscriber.stopped)
-    event = subscriber.boundedFrames ? boundProjectedSubscribeEvent(event, projected) : projected
-  }
+  const active = !isActive || isActive()
+  const [projectedEvent, sideQueued] = await Promise.all([
+    subscriber.projectSubscribeEvent && active
+      ? subscriber.projectSubscribeEvent(event, subscriber.stopped)
+      : Promise.resolve(event),
+    attachedQueued && active
+      ? (subscriber.projectQueuePublication?.(queued, subscriber.stopped) ??
+        Promise.resolve(queued))
+      : Promise.resolve(undefined)
+  ])
+  event = subscriber.boundedFrames
+    ? boundProjectedSubscribeEvent(event, projectedEvent)
+    : projectedEvent
   const backgroundTasks = subscriberBackgroundTasks(hooks, subscriber, event)
-  const sideQueued =
-    attachedQueued && (!isActive || isActive())
-      ? ((await subscriber.projectQueuePublication?.(queued, subscriber.stopped)) ?? queued)
-      : undefined
   return {
     frames: subscriber.boundedFrames
       ? boundedFrames(event, { queued: sideQueued, backgroundTasks }, subscriber.cursor).map(

@@ -221,9 +221,17 @@ export function boundProjectedSubscribeEvent(
   }
   if (original.type === 'batch' && projected.type === 'batch') {
     const rows = boundProjectedRows(original.batch.items, projected.batch.items)
-    return rows.changed
+    const candidate = rows.changed
       ? { ...projected, batch: { ...projected.batch, items: [...rows.items] } }
       : projected
+    // Drop optional owner metadata if it would push a previously single-frame batch over 576 KiB and force a split.
+    if (
+      jsonBytes(candidate.batch) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES &&
+      jsonBytes(original.batch) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES
+    ) {
+      return original
+    }
+    return candidate
   }
   if (
     (original.type === 'snapshot' || original.type === 'reset') &&
