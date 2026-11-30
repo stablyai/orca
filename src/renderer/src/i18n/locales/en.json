@@ -32061,7 +32061,9 @@
       "approved": "Approved, not added yet",
       "notInstalled": "Not installed",
       "retry": "Retry",
-      "remove": "Remove"
+      "remove": "Remove",
+      "hostTitle": "Agent status hooks on {{host}}",
+      "hostDescription": "Install and Remove change the agent settings on {{host}}, not on this computer."
     }
   },
   "statusBar": {
