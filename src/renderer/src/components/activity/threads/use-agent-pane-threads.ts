@@ -30,6 +30,7 @@ import {
   buildActivityThreadGroups,
   isActivitySearchQueryTooLarge
 } from '../thread-list/activity-thread-grouping'
+import { activityThreadNeedsAttention } from './activity-thread-presentation'
 import type {
   ActivityGroupBy,
   ThreadReadFilter
@@ -82,6 +83,8 @@ export function useAgentPaneThreads(args: {
   groupBy: ActivityGroupBy
   selectedPaneKey: string | null
   showChildAgents?: boolean
+  /** Show only threads waiting on the owner: blocked, waiting for input, or permission. */
+  needsYouOnly?: boolean
   /** Prepare only live badge rows, omitting list groups and bulk-action sets. */
   badgeOnly?: boolean
 }): {
@@ -101,6 +104,7 @@ export function useAgentPaneThreads(args: {
     groupBy,
     selectedPaneKey,
     showChildAgents = false,
+    needsYouOnly = false,
     badgeOnly = false
   } = args
   const agentsVisibleHostIds = useAppStore(selectAgentsVisibleHostIds)
@@ -185,6 +189,14 @@ export function useAgentPaneThreads(args: {
       ) {
         return false
       }
+      // Why: keep the selected row visible so its detail pane does not vanish under a filter.
+      if (
+        needsYouOnly &&
+        !activityThreadNeedsAttention(thread) &&
+        thread.paneKey !== effectiveSelectedPaneKey
+      ) {
+        return false
+      }
       // Why: child agents (e.g. dispatched orchestration workers) are hidden by default to keep top-level agent views focused on root tasks; a live child always keeps its own row.
       if (
         !showChildAgents &&
@@ -201,6 +213,7 @@ export function useAgentPaneThreads(args: {
     deferredQuery,
     effectiveSelectedPaneKey,
     showChildAgents,
+    needsYouOnly,
     hiddenChildAgentPaneKeys
   ])
 

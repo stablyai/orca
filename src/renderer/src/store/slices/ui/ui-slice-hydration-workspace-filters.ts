@@ -80,6 +80,7 @@ export function hydrateWorkspaceFilters(
     agentsCompactMode: ui.agentsCompactMode !== false,
     agentsShowSearch: ui.agentsShowSearch !== false,
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
+    agentsNeedsYouOnly: ui.agentsNeedsYouOnly === true,
     agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
     activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
   }

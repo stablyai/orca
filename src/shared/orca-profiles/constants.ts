@@ -167,6 +167,7 @@ export function getDefaultUIState(): PersistedUIState {
     agentsCompactMode: true,
     agentsShowSearch: true,
     agentsReadFilter: DEFAULT_AGENTS_READ_FILTER,
+    agentsNeedsYouOnly: false,
     agentsGroupBy: DEFAULT_AGENTS_GROUP_BY,
     activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
     collapsedGroups: [],

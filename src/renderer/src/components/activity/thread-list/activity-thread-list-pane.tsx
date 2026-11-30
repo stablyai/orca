@@ -50,6 +50,8 @@ export function ActivityThreadListPane({
   onGroupByChange,
   readFilter,
   onReadFilterChange,
+  needsYouOnly,
+  onNeedsYouOnlyChange,
   compactMode,
   showChildAgents,
   hasUnreadThreads,
@@ -88,6 +90,8 @@ export function ActivityThreadListPane({
   onGroupByChange: (groupBy: ActivityGroupBy) => void
   readFilter: ThreadReadFilter
   onReadFilterChange: (readFilter: ThreadReadFilter) => void
+  needsYouOnly?: boolean
+  onNeedsYouOnlyChange?: (needsYouOnly: boolean) => void
   compactMode: boolean
   showChildAgents?: boolean
   hasUnreadThreads: boolean
@@ -309,6 +313,8 @@ export function ActivityThreadListPane({
         onGroupByChange={onGroupByChange}
         readFilter={readFilter}
         onReadFilterChange={onReadFilterChange}
+        needsYouOnly={needsYouOnly}
+        onNeedsYouOnlyChange={onNeedsYouOnlyChange}
         compactMode={compactMode}
         showChildAgents={showChildAgents}
         hasUnreadThreads={hasUnreadThreads}
