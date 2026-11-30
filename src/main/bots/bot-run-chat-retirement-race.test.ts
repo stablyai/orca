@@ -11,6 +11,7 @@ import {
 } from '../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { sessionAwaitsMail } from '../runtime/orchestration/db/bot-requests/bot-request-sender-pending'
+import { runChatQueueAtRest } from './bot-run-chat-queued-hold'
 
 it.each(['Run mail', 'an open item'])(
   'keeps a chat open when %s commits during retirement',
@@ -22,7 +23,9 @@ it.each(['Run mail', 'an open item'])(
     const realItems = itemClient.items.bind(itemClient)
     vi.spyOn(BotsDbWorkerClient.prototype, 'items').mockImplementation(realItems)
     await rig.store.setSessionTabVisibility(B, false, undefined, { background: true })
-    await rig.host.history({ sessionId: B, direction: 'tail' })
+    const opened = await rig.host.history({ sessionId: B, direction: 'tail' })
+    expect(opened).toMatchObject({ ok: true })
+    expect(rig.store.isSessionInBackground(B)).toBe(true)
     const bot = BotSchema.parse({
       id: 'seeded-bot',
       name: 'Builder',
@@ -32,6 +35,7 @@ it.each(['Run mail', 'an open item'])(
       agent: 'codex',
       avatar: null,
       paused: false,
+      runChatsCloseAfter: '24h',
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
       members: [],
       slack: null,
@@ -49,6 +53,19 @@ it.each(['Run mail', 'an open item'])(
     const items = rig.runtime.botItems.store(false)
     const closer = startBotRunChatCloser(rig.runtime, rig.profile)
     rig.runtime.botRunChatCloser = closer
+    expect(await runChatQueueAtRest(rig.host, B)).toBeTypeOf('function')
+    const close = rig.host.close.bind(rig.host)
+    const attempted: unknown[] = []
+    vi.spyOn(rig.host, 'close').mockImplementation((id, cause, admit) =>
+      close(id, cause, (work) => {
+        const accepted = admit?.(work) ?? true
+        attempted.push({ work, accepted })
+        return accepted
+      }).catch((error: unknown) => {
+        attempted.push(String(error))
+        throw error
+      })
+    )
     const at = Date.now()
     const clock = vi.spyOn(Date, 'now').mockReturnValue(at)
     closer.arm(bot, B)
@@ -59,7 +76,9 @@ it.each(['Run mail', 'an open item'])(
     vi.spyOn(database, 'effects').mockImplementation(async (batch) => {
       if (
         batch.some((effect) => {
-          if (effect.kind !== 'store' || effect.mutation.input.kind !== 'command') return false
+          if (effect.kind !== 'store' || effect.mutation.input.kind !== 'command') {
+            return false
+          }
           const { command } = effect.mutation.input
           return command.kind === 'tab-visibility' && command.sessionId === B && !command.visible
         })
@@ -75,7 +94,9 @@ it.each(['Run mail', 'an open item'])(
       await Promise.race([
         entered.promise,
         sweep.then(() => {
-          throw new Error('the scheduled close did not submit a visibility write')
+          throw new Error(
+            `the scheduled close did not submit a visibility write: ${JSON.stringify({ attempted, warnings: vi.mocked(console.warn).mock.calls.map((args) => args.map(String)), next: closer.nextSweepAt(), open: rig.store.isSessionInBackground(B) })}`
+          )
         })
       ])
       if (work === 'Run mail') {
