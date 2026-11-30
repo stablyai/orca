@@ -18023,6 +18023,11 @@
           "docLinkAmbiguous": "文件連結不明確",
           "docLinkNotFound": "找不到文件"
         },
+        "MarkdownImageCarousel": {
+          "label": "圖片輪播",
+          "roledescription": "輪播",
+          "unavailable": "無法載入圖片"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "無標題",
           "bbe8369097": "關閉目錄",
@@ -21322,6 +21327,8 @@
         "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
         "continuedOutside": "已在此聊天外繼續對話。",
         "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
+        "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
+        "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
         "stoppedBeforeStart": "已手動停止",
         "dismiss": "關閉",
         "copyError": "複製錯誤",
@@ -23948,6 +23955,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "以亮色繪製粗體文字",
         "boldBrightDescription": "使用八種基本 ANSI 顏色的明亮變體繪製粗體文字。關閉後維持其一般顏色。"
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} 用於手機與無頭終端機的終端機佈景主題。",
+        "serverLoadFailed": "無法從 {{host}} 載入終端機佈景主題。",
+        "retry": "重試"
       }
     },
     "agentChildRow": {

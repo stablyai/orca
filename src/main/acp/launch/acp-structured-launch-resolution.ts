@@ -160,32 +160,27 @@ async function readAcpLaunchInvocation(
   accountHome: AgentSessionAccountHome,
   deps: AcpLaunchInvocationDeps
 ): Promise<AcpLaunchInvocation> {
-  const spec = acpLaunchSpecForAccount(agentSpec, accountHome)
+  const baseSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const env: Record<string, string> = spec.account.environment(
+  const env: Record<string, string> = baseSpec.account.environment(
     accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(spec.agent), process.platform)
+    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
   )
   const commandSettings = deps.resolveCommandSettings?.()
-  // Orca's account-type setting reaches only agy run on a home Orca owns.
-  const antigravityChatAuth = launchAntigravityChatAuth(spec, commandSettings?.antigravityChatAuth)
-  const envToDelete =
-    spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, antigravityChatAuth) ?? []
-  if (antigravityChatAuth) {
-    Object.assign(env, await antigravityChatAuthEnvironment(antigravityChatAuth, env))
+  const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
+  const spec = baseSpec.dialectForAuth
+    ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
+    : baseSpec
+  const envToDelete = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
+  if (auth) {
+    Object.assign(env, await antigravityChatAuthEnvironment(auth, env))
     assertStructuredAgentResolutionCurrent(deps.operation)
   }
   Object.assign(env, spec.env)
   const invocation = resolveAcpLaunchCommand(spec, env, { ...deps, commandSettings })
-  return {
-    ...invocation,
-    env,
-    envToDelete,
-    spec,
-    ...(antigravityChatAuth ? { antigravityChatAuth } : {})
-  }
+  return { ...invocation, env, envToDelete, spec, ...(auth ? { antigravityChatAuth: auth } : {}) }
 }
 
 export function acpStructuredLaunchPart(

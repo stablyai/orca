@@ -161,15 +161,19 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installUnhandledRejectionLogging()
   // Expose version without Electron imports for main/daemon TERM_PROGRAM_VERSION.
   process.env.ORCA_APP_VERSION = app.getVersion()
-  configureRemoteServerUpdater({
-    getSnapshot: async (runtimeId) =>
-      (await loadUpdaterService()).getRemoteServerUpdaterSnapshot(runtimeId),
-    check: async (runtimeId, options) =>
-      (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
-    download: async (runtimeId) =>
-      (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
-    install: async (runtimeId) => (await loadUpdaterService()).installRemoteServerUpdate(runtimeId)
-  })
+  configureRemoteServerUpdater(
+    {
+      getSnapshot: async (runtimeId) =>
+        (await loadUpdaterService()).getRemoteServerUpdaterSnapshot(runtimeId),
+      check: async (runtimeId, options) =>
+        (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
+      download: async (runtimeId) =>
+        (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
+      install: async (runtimeId) =>
+        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId)
+    },
+    state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
+  )
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
   if (app.isPackaged && process.platform !== 'win32') {

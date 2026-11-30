@@ -17306,6 +17306,11 @@
           "docLinkAmbiguous": "文档链接不明确",
           "docLinkNotFound": "未找到文档"
         },
+        "MarkdownImageCarousel": {
+          "label": "图集",
+          "roledescription": "轮播",
+          "unavailable": "无法加载图片"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "无标题",
           "bbe8369097": "关闭目录",
@@ -20888,6 +20893,8 @@
         "historyItemTooLarge": "聊天的这一部分过大，无法显示",
         "continuedOutside": "已在此聊天之外继续",
         "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
+        "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+        "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "stoppedBeforeStart": "已手动停止",
         "dismiss": "关闭",
         "copyError": "复制错误",
@@ -23246,6 +23253,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "以亮色绘制粗体文本",
         "boldBrightDescription": "使用八种基础 ANSI 颜色的明亮变体绘制粗体文本。关闭后保持其常规颜色。"
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} 用于手机和无头终端的终端主题。",
+        "serverLoadFailed": "无法从 {{host}} 加载终端主题。",
+        "retry": "重试"
       }
     },
     "agentChildRow": {

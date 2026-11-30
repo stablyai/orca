@@ -11,6 +11,7 @@ import { filterPathsToRunningWslDistrosAsync } from '../../wsl/filesystem/wsl-ru
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
 import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { prepareOpenCodeWslReaders } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
 import { getAiVaultSessionSources } from './ai-vault-session-sources-registry'
@@ -31,6 +32,8 @@ type LocalAiVaultScanRoots = Required<
     | 'claudeProfileProjectsDirs'
     | 'opencodeAccountDataDirs'
     | 'antigravityChatBrainDir'
+    | 'orcaJournalDbPath'
+    | 'folderWorkspacePathsById'
   >
 
 /** Resolve fresh WSL roots for both listing and indexing; distros can start or stop between scans. */
@@ -62,6 +65,10 @@ export async function resolveLocalAiVaultScanRoots(): Promise<{
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
+      orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
+      ...(getAiVaultSessionSources().getFolderWorkspacePathsById
+        ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
+        : {}),
       wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes),
       // Runtime-addressed callers restamp host-local results at the RPC edge instead of rescanning.
       executionHostId: LOCAL_EXECUTION_HOST_ID

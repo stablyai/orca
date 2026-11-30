@@ -17449,6 +17449,11 @@
           "docLinkAmbiguous": "문서 링크가 모호합니다",
           "docLinkNotFound": "문서를 찾을 수 없습니다"
         },
+        "MarkdownImageCarousel": {
+          "label": "이미지 캐러셀",
+          "roledescription": "캐러셀",
+          "unavailable": "이미지를 불러올 수 없음"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "제목 없음",
           "bbe8369097": "목차 닫기",
@@ -21214,6 +21219,8 @@
         "historyItemTooLarge": "채팅의 이 부분은 너무 커서 표시할 수 없습니다.",
         "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
         "continuedOutsideRewound": "이 채팅 밖에서 이어졌습니다. 위의 이전 답변은 더 이상 이 대화 기록에 없습니다.",
+        "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
+        "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "stoppedBeforeStart": "수동으로 중지됨",
         "dismiss": "닫기",
         "copyError": "오류 복사",
@@ -23525,6 +23532,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "굵은 텍스트를 밝은 색으로 표시",
         "boldBrightDescription": "굵은 텍스트를 기본 ANSI 색상 8가지의 밝은 변형으로 그립니다. 끄면 일반 색상을 유지합니다."
+      },
+      "terminalThemes": {
+        "serverDescription": "휴대폰과 헤드리스 터미널에서 {{host}}가 사용하는 터미널 테마입니다.",
+        "serverLoadFailed": "{{host}}에서 터미널 테마를 불러올 수 없습니다.",
+        "retry": "다시 시도"
       }
     },
     "agentChildRow": {
