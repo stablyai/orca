@@ -198,6 +198,7 @@ class RigRun {
       nativeSample = false,
       loopResolutionMs = 1,
       during = null,
+      trace = false,
       extra = {}
     }
   ) {
@@ -229,11 +230,34 @@ class RigRun {
           )
         )
       : Promise.resolve(null)
+    if (trace) {
+      // Chromium's own trace of the browser main thread: names the native tasks V8's profiler sees as idle.
+      await app.evaluate(({ contentTracing }) =>
+        contentTracing.startRecording({
+          included_categories: [
+            'toplevel',
+            'toplevel.flow',
+            'ipc',
+            'mojom',
+            'electron',
+            'node',
+            'v8',
+            'disabled-by-default-devtools.timeline'
+          ]
+        })
+      )
+    }
     const duringResult = during ? await during() : null
     const keys = type
       ? await typeIntoFocused(this.rig.page, { ptyId: this.focusPtyId, durationMs })
       : (await sleep(durationMs), [])
     sampling = false
+    const tracePath = trace
+      ? await app.evaluate(
+          ({ contentTracing }, file) => contentTracing.stopRecording(file),
+          path.join(this.outDir, `${window}.trace.json`)
+        )
+      : null
     const main = await app.evaluate(() => globalThis.__offmainRig.stopWindow())
     await sampler
     const nativeFile = await native
@@ -268,6 +292,7 @@ class RigRun {
         gc: main.gc
       },
       ...(duringResult ? { during: duringResult } : {}),
+      ...(tracePath ? { tracePath } : {}),
       ...extra
     })
     this.checkScreen(window)
@@ -299,7 +324,15 @@ class RigRun {
 
   async stormWindow(
     window,
-    { terminals, chats, stallMs = 0, browser = false, probes = true, nativeSample = false }
+    {
+      terminals,
+      chats,
+      stallMs = 0,
+      browser = false,
+      probes = true,
+      nativeSample = false,
+      trace = false
+    }
   ) {
     const durationMs = this.args.windowS * 1000
     const started = await this.storms(terminals, chats, this.args.windowS + 25)
@@ -320,6 +353,7 @@ class RigRun {
       spans: probes,
       stallMs,
       nativeSample,
+      trace,
       extra: {
         load: {
           terminals: started.terminals.ok,
@@ -426,6 +460,7 @@ class RigRun {
                 ['s10x5-stall200', { terminals: 10, chats: 5, stallMs: 200 }],
                 ['s10x5-browser', { terminals: 10, chats: 5, browser: true }],
                 ['s10x5-native', { terminals: 10, chats: 5, probes: false, nativeSample: true }],
+                ['s10x5-trace', { terminals: 10, chats: 5, probes: false, trace: true }],
                 ['s25x25', { terminals: 25, chats: 25 }]
               ],
               args.round
