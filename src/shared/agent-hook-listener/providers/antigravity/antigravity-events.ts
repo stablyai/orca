@@ -152,11 +152,14 @@ export function normalizeAntigravityEvent(
           work.swarmWaitParkedChildren?.delete(conversationId) === true &&
           !isAntigravityStopFailed(hookPayload) &&
           !isAntigravityStopCanceled(hookPayload)
-        // A child parking on swarm_wait is sleeping on the board, not ending the run; opening
-        // helpersIdleAt here would let OSC 7501 done settle a parked coordinator after the grace.
-        if (childParkedBySwarmWait) {
-          delete work.helpersIdleAt
-        } else if (open.size === 0 && (work.commands?.size ?? 0) === 0) {
+        // A parked child or parked coordinator is waiting on the board, not ending the run; opening
+        // helpersIdleAt here would let OSC 7501 done settle the coordinator after the grace.
+        if (
+          !childParkedBySwarmWait &&
+          work.swarmWaitParked !== true &&
+          open.size === 0 &&
+          (work.commands?.size ?? 0) === 0
+        ) {
           work.helpersIdleAt = Date.now()
         } else {
           delete work.helpersIdleAt

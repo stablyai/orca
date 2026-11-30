@@ -140,6 +140,20 @@ it('keeps the pane working when the coordinator parks on swarm_wait and drops sw
     ).toBeNull()
     expect(state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt).toBeUndefined()
 
+    // Another worker ending without swarm_wait while the coordinator is parked also keeps helpersIdleAt unset.
+    expect(
+      send('PreInvocation', '', { conversationId: 'worker-2', transcriptPath: workerTranscript })
+    ).toBeNull()
+    expect(
+      send('Stop', '', {
+        conversationId: 'worker-2',
+        transcriptPath: workerTranscript,
+        fullyIdle: true,
+        terminationReason: 'NO_TOOL_CALL'
+      })
+    ).toBeNull()
+    expect(state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt).toBeUndefined()
+
     // Coordinator wakes up, answers the user without swarm_wait, and finishes cleanly.
     send('PreInvocation', '', {
       conversationId: 'coord-1',
