@@ -68,6 +68,8 @@ export type GitHistoryOptions = {
   branchOnly?: boolean
   /** With branchOnly: list the commits only; `branch` names the base without range counts. */
   branchListOnly?: boolean
+  /** Append `--shortstat`, one diff per commit; ignored with branchListOnly. */
+  includeStatistics?: boolean
   skip?: number
 }
 
