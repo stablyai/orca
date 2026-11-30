@@ -205,7 +205,7 @@ export async function readActingSender(
 ): Promise<ActingSender | null> {
   if (
     receiving &&
-    runtime.bots.enabled() &&
+    (callerSessionId || runtime.bots.enabled()) &&
     isOwnBackgroundWake(mail, receiving, callerSessionId)
   ) {
     return null
