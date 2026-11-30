@@ -92,7 +92,7 @@ type Followed = {
   abort: AbortController
   revoked: boolean
   reading: boolean
-  path: string | null | undefined
+  path: string | null
   cursor: ClaudeForkedTranscriptCursor | null
   calls: Map<string, ClaudeToolUse>
   candidate: ClaudeForkedReportCandidate
@@ -248,7 +248,7 @@ export class ClaudeForkedCommandReports {
       abort: new AbortController(),
       revoked: false,
       reading: false,
-      path: undefined,
+      path: null,
       cursor: null,
       calls: new Map(),
       candidate: new ClaudeForkedReportCandidate(),
@@ -344,7 +344,8 @@ export class ClaudeForkedCommandReports {
   private async read(followed: Followed): Promise<ClaudeForkedTranscriptRead | null> {
     followed.reading = true
     try {
-      if (followed.path === undefined) {
+      if (!followed.path) {
+        // The parent transcript may not be flushed yet at the start; look again next time.
         followed.path = await locateClaudeForkedCommandTranscript(
           {
             projectsDir: followed.route.projectsDir,
@@ -355,8 +356,8 @@ export class ClaudeForkedCommandReports {
           followed.abort.signal
         )
       }
-      if (followed.path === null) {
-        return null
+      if (!followed.path) {
+        return { lines: [], more: false, grew: false }
       }
       if (!followed.cursor && !followed.revoked) {
         followed.cursor = await ClaudeForkedTranscriptCursor.open(followed.path)
@@ -403,6 +404,7 @@ export class ClaudeForkedCommandReports {
         // row (the provider's own result) is kept at the writer.
         const tool = followed.calls.get(result.toolUseId)
         if (tool) {
+          followed.calls.delete(result.toolUseId)
           rows.push({
             identity: claudeToolIdentity(scope.sessionId, result.toolUseId),
             body: claudeToolBody({ tool, result }),
