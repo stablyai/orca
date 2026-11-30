@@ -41,6 +41,21 @@ function readPillBox(anchor: DictationPillAnchor): DictationPillBox | null {
   }
 }
 
+/** A chat composer's `data-dictation-pill-slot`, when the pill goes above one: in the dock's flow,
+ *  above the composer's notices and joined card and below the queued rows, so it covers no row. Null
+ *  floats the pill. */
+export function useDictationPillSlot(anchor: DictationPillAnchor | null): HTMLElement | null {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    setSlot(
+      anchor?.placement === 'above'
+        ? anchor.element.querySelector<HTMLElement>('[data-dictation-pill-slot]')
+        : null
+    )
+  }, [anchor])
+  return slot
+}
+
 /** Follows the anchor pane's size; once it's hidden or gone, null puts the pill at the window's bottom centre. */
 export function useDictationPillBox(anchor: DictationPillAnchor | null): DictationPillBox | null {
   const [box, setBox] = useState<DictationPillBox | null>(null)

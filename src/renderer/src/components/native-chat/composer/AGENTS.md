@@ -10,6 +10,8 @@ below it, must consider every component around it:
 - goal banner
 - question card (replaces the composer; the goal banner hides while it shows)
 - queued messages
+- the dictation pill (`../../dictation/DictationPillShell.tsx`), in the composer's slot above its notices and
+  usage-limit card while a dictation into the chat runs or counts down
 - the composer itself (`editor/NativeChatComposerField.tsx`)
 - the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`), joined to the top of the composer or of the
   question card standing in for it (`../pane/dock/native-chat-dock-joined-card.tsx`)

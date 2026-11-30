@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -17,6 +17,9 @@ import {
   usageLimitFixtureMessages,
   type UsageLimitFixtureState
 } from '../usage/native-chat-usage-limit-fixture-state'
+import { DictationIndicator } from '../../dictation/DictationIndicator'
+import type { DictationPillAnchor } from '../../dictation/dictation-pill-anchor'
+import { resetDictationMeter } from '../../dictation/dictation-meter-store'
 
 // Dev-only: everything drawn around the message box, every neighbour on, in main's order.
 // Read composer/AGENTS.md before changing the composer or anything above or below it.
@@ -34,6 +37,8 @@ type Scene = {
   prompt?: 'approval' | 'folded'
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
+  /** Dictation just ended and "Send when dictation ends" counts down, its pill in the composer's slot. */
+  countdown?: boolean
 }
 
 const limitHit: UsageLimitFixtureState = {
@@ -138,40 +143,95 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+// The pill as the dictation controller draws it, anchored above the composer like a chat's.
+function CountdownPill({ pane }: { pane: React.RefObject<HTMLDivElement | null> }) {
+  const [anchor, setAnchor] = useState<DictationPillAnchor | null>(null)
+  const [deadline] = useState(() => performance.now() + 2000)
+  // After the commit, once the pane's ref is set.
+  useEffect(() => {
+    const composer = pane.current?.querySelector<HTMLElement>('[data-composer-field]')
+    setAnchor(composer ? { element: composer, placement: 'above' } : null)
+  }, [pane])
+  return anchor ? (
+    <DictationIndicator
+      captureLive
+      anchor={anchor}
+      failure={null}
+      queued={null}
+      cleanup={{ cleaning: false, notice: null, dismissNotice: () => {} }}
+      autoSend={{ deadline, delayMs: 2000 }}
+      setup={null}
+      onSetupClose={() => {}}
+    />
+  ) : null
+}
+
+function ScenePane({
+  width,
+  children
+}: {
+  width: number
+  children: (pane: React.RefObject<HTMLDivElement | null>) => React.ReactNode
+}) {
+  const pane = useRef<HTMLDivElement>(null)
+  return (
+    <div ref={pane} style={{ width }}>
+      {children(pane)}
+    </div>
+  )
+}
+
 function scene(
   width: number,
-  { open = false, question = false, bare = false, usage, stopped = true, prompt, zh = false }: Scene
+  {
+    open = false,
+    question = false,
+    bare = false,
+    usage,
+    stopped = true,
+    prompt,
+    zh = false,
+    countdown = false
+  }: Scene
 ) {
   return defineFixture({
+    ...(countdown
+      ? { store: { dictationState: 'stopping' as const }, setup: resetDictationMeter }
+      : {}),
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
-      <div style={{ width }}>
-        <UsageLimitFixtureProviders state={usage} active={stopped}>
-          {(block) => (
-            <NativeChatUsageLimitDock
-              messages={usageLimitFixtureMessages(block)}
-              agentName={usage.agent}
-              joinTo={question || prompt ? 'prompt' : 'composer'}
-            >
-              {workerDockFixturePane(
-                bare ? null : <Tray open={open} rows={running} />,
-                question || prompt ? 'both' : bare ? undefined : 'queue',
-                {
-                  goal: bare ? undefined : goal,
-                  find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
-                  queued: 2,
-                  tasks: !bare,
-                  hosted: true,
-                  dockTranscript: true,
-                  promptReplacesComposer: true,
-                  composer: <RealComposer />,
-                  promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
-                }
+      <ScenePane width={width}>
+        {(pane) => (
+          <>
+            <UsageLimitFixtureProviders state={usage} active={stopped}>
+              {(block) => (
+                <NativeChatUsageLimitDock
+                  messages={usageLimitFixtureMessages(block)}
+                  agentName={usage.agent}
+                  joinTo={question || prompt ? 'prompt' : 'composer'}
+                >
+                  {workerDockFixturePane(
+                    bare ? null : <Tray open={open} rows={running} />,
+                    question || prompt ? 'both' : bare ? undefined : 'queue',
+                    {
+                      goal: bare ? undefined : goal,
+                      find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
+                      queued: 2,
+                      tasks: !bare,
+                      hosted: true,
+                      dockTranscript: true,
+                      promptReplacesComposer: true,
+                      composer: <RealComposer />,
+                      promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
+                    }
+                  )}
+                </NativeChatUsageLimitDock>
               )}
-            </NativeChatUsageLimitDock>
-          )}
-        </UsageLimitFixtureProviders>
-      </div>
+            </UsageLimitFixtureProviders>
+            {countdown ? <CountdownPill pane={pane} /> : null}
+          </>
+        )}
+      </ScenePane>
     ),
     interact: async (frame) => {
       await setRendererUiLanguage(zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
@@ -220,3 +280,9 @@ export const zhQuestion390 = scene(390, { question: true, usage: back, zh: true 
 export const zhHantLimit320 = scene(320, { usage: limitHit, zh: 'zh-Hant' })
 export const backScheduled390 = scene(390, { usage: backScheduled })
 export const unknownScheduled390 = scene(390, { usage: noResetScheduled })
+export const countdown320 = scene(320, { usage: limitHit, countdown: true })
+export const countdown390 = scene(390, { usage: limitHit, countdown: true })
+export const countdown720 = scene(720, { usage: limitHit, countdown: true })
+export const countdownBack320 = scene(320, { usage: back, countdown: true })
+export const countdownBack390 = scene(390, { usage: back, countdown: true })
+export const countdownBack720 = scene(720, { usage: back, countdown: true })
