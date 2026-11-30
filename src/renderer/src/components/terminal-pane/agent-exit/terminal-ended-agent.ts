@@ -5,22 +5,27 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 /** The agent a terminal was running when the terminal itself ended, so its pane can offer it back. */
 export type TerminalEndedAgent = { paneKey: string; agent: TuiAgent; sessionId: string | null }
 
-/** Read before the exit retires the pane's agent state: an agent still in the foreground, or mid-turn, means the
- *  terminal ended under it (killed, out of memory), since agents run inside the pane's shell. */
-export function readTerminalEndedAgent(paneKey: string): TerminalEndedAgent | null {
+/** Read before the exit retires the pane's agent state. Agents run inside the pane's shell, so the terminal ended
+ *  under one when it was mid-turn, or still in the foreground and the terminal did not exit cleanly; a clean exit
+ *  with only the cached foreground can be the shell quitting just after the agent did, before that was published. */
+export function readTerminalEndedAgent(
+  paneKey: string,
+  exitCode: number
+): TerminalEndedAgent | null {
   const state = useAppStore.getState()
   if (state.settings?.terminalAgentExitResumePrompt === false) {
     return null
   }
-  const foreground = state.paneForegroundAgentByPaneKey[paneKey]
-  const agentInForeground =
-    foreground?.agent != null &&
-    !foreground.shellForeground &&
-    foreground.agentEvidence === 'process-read'
-  const working = state.agentStatusByPaneKey.get(paneKey)?.state === 'working'
-  if (!agentInForeground && !working) {
+  const last = getLastPaneAgent(state, paneKey)
+  if (!last) {
     return null
   }
-  const last = getLastPaneAgent(state, paneKey)
-  return last ? { paneKey, ...last } : null
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  const working = entry?.state === 'working' && entry.agentType === last.agent
+  const foreground = state.paneForegroundAgentByPaneKey[paneKey]
+  const agentInForeground =
+    foreground?.agent === last.agent &&
+    !foreground.shellForeground &&
+    foreground.agentEvidence === 'process-read'
+  return working || (agentInForeground && exitCode !== 0) ? { paneKey, ...last } : null
 }

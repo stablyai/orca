@@ -134,7 +134,9 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     // Abrupt exits may omit title reset; always clear the cache countdown.
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
     const endedAgent =
-      isSuppressedExit || isUnverifiedExit ? null : readTerminalEndedAgent(session.cacheKey)
+      isSuppressedExit || isUnverifiedExit
+        ? null
+        : readTerminalEndedAgent(session.cacheKey, exitCode)
     useAppStore.getState().retireAgentStatusProcess(session.cacheKey, ptyId)
     useAppStore.getState().clearPaneForegroundAgent(session.cacheKey)
     // Republish PTY loss to the runtime graph immediately; CLI bindings cannot wait for an unrelated layout change.

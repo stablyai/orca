@@ -70,7 +70,6 @@ export function MobileSessionActiveContent({
     notifyTerminalPaneFrame,
     diffComments,
     diffCommentBusy,
-    createError,
     dictationMode,
     dictationEnabled,
     toastMessage,
@@ -171,7 +170,7 @@ export function MobileSessionActiveContent({
         lastTabs={controller.visibleTabs.length > 0 ? { hostId, worktreeId } : null}
         loading={showLoadingState}
         creating={controller.createTabBusy}
-        createError={createError}
+        createError={controller.createError}
         onReconnect={forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
         onRetryTabs={() => void retryPendingTerminalRecovery()}
         onNewTab={controller.handleOpenNewTab}
