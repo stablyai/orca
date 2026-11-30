@@ -282,6 +282,8 @@ function analyzeWindow(dir) {
   return {
     window: win.window,
     dir,
+    startEpochMs: Math.round(win.epochAtHr.epochMs + (win.startHrUs - win.epochAtHr.hrUs) / 1000),
+    endEpochMs: Math.round(win.epochAtHr.epochMs + (win.endHrUs - win.epochAtHr.hrUs) / 1000),
     clockOffsetFound: offset !== null,
     wallMs: Math.round(wallMs),
     busyMs: Math.round(busyMs),
@@ -312,6 +314,21 @@ function analyzeWindow(dir) {
 }
 
 /** Entry-point spans over 16 ms and 50 ms, and the longest few, by label. */
+/** Time range only, for windows run without the CPU profile. */
+function windowSpan(dir) {
+  const windowPath = path.join(dir ?? '', 'main-window.json')
+  if (!dir || !fs.existsSync(windowPath)) {
+    return null
+  }
+  const win = JSON.parse(fs.readFileSync(windowPath, 'utf8'))
+  return {
+    window: win.window,
+    profiled: false,
+    startEpochMs: Math.round(win.epochAtHr.epochMs + (win.startHrUs - win.epochAtHr.hrUs) / 1000),
+    endEpochMs: Math.round(win.epochAtHr.epochMs + (win.endHrUs - win.epochAtHr.hrUs) / 1000)
+  }
+}
+
 function longTaskSummary(spans) {
   const long = spans.filter((span) => span[3] >= 16_000)
   return {
@@ -350,7 +367,7 @@ const results = fs
   .map((line) => JSON.parse(line))
 const lines = []
 for (const result of results.filter((entry) => entry.kind === 'window')) {
-  const analysis = result.probes?.profile ? analyzeWindow(result.dir) : null
+  const analysis = result.probes?.profile ? analyzeWindow(result.dir) : windowSpan(result.dir)
   lines.push(
     JSON.stringify({
       run: result.run,

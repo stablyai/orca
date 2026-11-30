@@ -43,7 +43,13 @@ for (const entry of windows) {
   const key = `${entry.profile}|${entry.window}`
   groups.set(key, [
     ...(groups.get(key) ?? []),
-    { ...entry, analysis: analysis.get(`${entry.run}|${entry.window}`) ?? null }
+    {
+      ...entry,
+      span: analysis.get(`${entry.run}|${entry.window}`) ?? null,
+      analysis: analysis.get(`${entry.run}|${entry.window}`)?.splitMs
+        ? analysis.get(`${entry.run}|${entry.window}`)
+        : null
+    }
   ])
 }
 const order = ['small', 'p300', 'p1900']
@@ -384,6 +390,56 @@ function ownedShare(allocation, klass) {
   }
   const owned = ['runtime', 'shell', 'host'].reduce((sum, name) => sum + (allocation[name] ?? 0), 0)
   return owned ? ((allocation[klass] ?? 0) / owned) * 100 : Number.NaN
+}
+
+line()
+line('## Background load during each window (other processes, % of all cores; free memory)')
+line()
+const loadFile = path.join(workRoot, 'machine-load.ndjson')
+const load = fs.existsSync(loadFile)
+  ? fs
+      .readFileSync(loadFile, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((text) => JSON.parse(text))
+  : []
+const HEAVY_PCT = 20
+line(
+  `Heavy = other processes averaged ${HEAVY_PCT}% or more of all cores during the window. "missing" = the sampler was not running yet.`
+)
+line()
+line(
+  '| profile | round | window | others CPU % avg / max | total CPU % avg | free MB min | flag | echo p99 | main busy split runtime % |'
+)
+line('|---|---|---|---|---|---|---|---|---|')
+for (const key of keys) {
+  for (const row of groups.get(key)) {
+    const span = row.span
+    const samples = span
+      ? load.filter((entry) => entry.at >= span.startEpochMs && entry.at <= span.endEpochMs)
+      : []
+    const [profile, window] = key.split('|')
+    if (samples.length === 0) {
+      line(
+        `| ${profile} | ${row.round} | ${window} | missing | missing | missing | - | ${row.echo?.p99 ?? '-'} | ${wholeRuntime(row) ?? '-'} |`
+      )
+      continue
+    }
+    const others = samples.map((entry) => entry.othersCpuPct)
+    const avg = mean(others)
+    line(
+      `| ${profile} | ${row.round} | ${window} | ${avg.toFixed(1)} / ${Math.max(...others).toFixed(1)} | ${mean(samples.map((entry) => entry.totalCpuPct)).toFixed(1)} | ${Math.min(...samples.map((entry) => entry.freeMemMb))} | ${avg >= HEAVY_PCT ? 'HEAVY' : ''} | ${row.echo?.p99 ?? '-'} | ${wholeRuntime(row) ?? '-'} |`
+    )
+  }
+}
+
+function wholeRuntime(row) {
+  const parts = wholeSplits.get(`${row.profile}|${row.window}`)
+  const index = groups
+    .get(`${row.profile}|${row.window}`)
+    .filter((r) => r.analysis)
+    .indexOf(row)
+  return parts && index !== -1 && parts[index] ? parts[index].runtime.toFixed(1) : null
 }
 
 console.log(out.join('\n'))
