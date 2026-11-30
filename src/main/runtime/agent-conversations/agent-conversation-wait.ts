@@ -114,7 +114,14 @@ export async function watchAgentSend(
       if (ended) {
         return { status: 'unproven', reason: 'host_stopped' }
       }
-      if (!(await changed(() => changes !== before, deadline, signal, (next) => (wake = next)))) {
+      if (
+        !(await changed(
+          () => changes !== before,
+          deadline,
+          signal,
+          (next) => (wake = next)
+        ))
+      ) {
         // The deadline won: answer from the records as they are now, with what blocks the turn.
         return signal?.aborted ? verdict : await readOrUnread(host, chat, true)
       }
@@ -133,9 +140,10 @@ function readOrUnread(
   chat: AgentSendChatTarget,
   final: boolean
 ): Promise<WaitVerdict> {
-  return readAgentSendVerdict(host, chat, final).catch(
-    (): WaitVerdict => ({ status: 'unproven', reason: 'unread' })
-  )
+  return readAgentSendVerdict(host, chat, final).catch((): WaitVerdict => ({
+    status: 'unproven',
+    reason: 'unread'
+  }))
 }
 
 /** The receipt's chat must still hold the admission it recorded, for this caller, in the
@@ -197,7 +205,10 @@ export async function readAgentSendVerdict(
   ) {
     return { status: 'unproven', reason: 'edited' }
   }
-  const placed = structuredAgentSessionSendTurn(journal, { clientMessageId: operationId, fingerprint })
+  const placed = structuredAgentSessionSendTurn(journal, {
+    clientMessageId: operationId,
+    fingerprint
+  })
   switch (placed.kind) {
     case 'unsent':
       // Gone from a queue that could be read; an unreadable queue may still hold it.
@@ -224,7 +235,8 @@ export async function readAgentSendVerdict(
   const outcome = readAgentJournalTurnOutcome(sent.turn)
   const running = sent.turn.state === 'running'
   // A turn stopped on a question or permission for the person has not finished.
-  const asking = (running && final) || outcome === 'success' ? await observed.asking(sent.itemId) : null
+  const asking =
+    (running && final) || outcome === 'success' ? await observed.asking(sent.itemId) : null
   if (running || asking) {
     return { status: 'timed_out', stage: 'turn_running', ...(asking ? { blockedOn: asking } : {}) }
   }

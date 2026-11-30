@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import { buildRuntimeRequestEnvelope } from '../runtime/connection/runtime-request-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { AGENT_CONVERSATION_HANDLERS } from './agent-conversations'
+import { AGENT_SEND_WAIT_HANDLERS } from './agent-send-wait'
 
 const ID = 'orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595'
 
@@ -22,7 +22,7 @@ it('an older host is refused by name, with nothing sent and no other route tried
   ])
 
   await expect(
-    AGENT_CONVERSATION_HANDLERS['agent send']!({ flags, client, cwd: '/', json: true })
+    AGENT_SEND_WAIT_HANDLERS['agent send']!({ flags, client, cwd: '/', json: true })
   ).rejects.toThrow(
     "This Orca host doesn't have `orca agent send` yet. Update Orca on build-box. Nothing was sent."
   )
@@ -36,7 +36,7 @@ it('a wait on an older host says nothing about the send', async () => {
     ['request-id', '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e']
   ])
 
-  const refused = AGENT_CONVERSATION_HANDLERS['agent wait']!({
+  const refused = AGENT_SEND_WAIT_HANDLERS['agent wait']!({
     flags,
     client,
     cwd: '/',
