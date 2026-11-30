@@ -4,6 +4,7 @@ import { RelayedProviderOutput } from '../../provider-relay/relayed-provider-out
 import { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { RelayedProviderContinuation } from '../../provider-relay/relayed-provider-continuation'
 import { relayAckFlags } from '../../provider-relay/relayed-provider-cut-keys'
+import { ProviderRelayCarriedWork } from '../../provider-relay/provider-relay-carried-work'
 import {
   EMPTY_RELAY_ATTACH,
   fakeProviderRelayChannel
@@ -379,7 +380,8 @@ describe('codex rows across a reattach', () => {
         params: { ...at, itemId: 'cmd', delta: `tick ${n}\n` }
       })
     const key = JSON.stringify(['t', 'cmd'])
-    const floor = createCodexRelayAckFloor()
+    // As the relay wraps it, so what the floor names on each ack reaches the daemon.
+    const floor = new ProviderRelayCarriedWork([]).withFloor(createCodexRelayAckFloor())
     floor.observe(1, started)
     for (const n of [2, 3, 4]) {
       floor.observe(n, tick(n))

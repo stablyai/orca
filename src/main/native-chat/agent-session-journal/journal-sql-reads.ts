@@ -286,6 +286,7 @@ export function journalSqlReads(
     visitItems: async (filter, visit) => {
       let afterOrdinal = -1
       for (;;) {
+        filter.signal?.throwIfAborted()
         const page = await read({
           kind: 'items-by-kind',
           kinds: filter.kinds,

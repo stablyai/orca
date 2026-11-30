@@ -15,6 +15,7 @@ import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { isSubagentBlock } from '../../../../shared/native-chat/native-chat-types'
 import { normalizeSubagentState } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { helperView } from './codex-history-helper-view'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
@@ -55,7 +56,7 @@ export type CodexHistoryJournalView = {
 export async function readCodexHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
   threadId: string,
-  _signal: AbortSignal,
+  signal: AbortSignal,
   helper = false
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(journal, async (physicalCursor) => {
@@ -100,6 +101,8 @@ export async function readCodexHistoryJournalView(
       journal.reads.visitItems(
         {
           kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
+          // An abandoned catch-up reads no further page.
+          signal,
           // A helper's view reads only its rows, so its rebuild never walks the chat's journal.
           ...(helper ? { agentId: threadId } : {})
         },
@@ -227,46 +230,6 @@ export async function readCodexHistoryJournalView(
       unresolvedOrigin: (hasLegacy || rawOrigin !== null) && importedAt === null && !copy
     }
   })
-}
-
-/**
- * A helper has no turn rows: its turns read settled are those before its latest, except around
- * each running tool row (its key names no turn, so the turns its position falls between are read
- * again until it ends). Turns with only tool rows aren't known, so they are always read.
- */
-function helperView(input: {
-  epoch: string
-  known: ReadonlySet<string>
-  assistants: ReadonlySet<string>
-  latest: string | null
-  latestPosition: AgentJournalPosition | null
-  hasRows: boolean
-  running: readonly AgentJournalPosition[]
-  starts: ReadonlyMap<string, AgentJournalPosition>
-}): CodexHistoryJournalView {
-  const { known, latest, running, starts, ...rest } = input
-  const ordered = [...starts].sort(([, a], [, b]) => compareAgentJournalPositions(a, b))
-  const open = new Set<string>()
-  for (const position of running) {
-    const after = ordered.findIndex(
-      ([, start]) => compareAgentJournalPositions(start, position) > 0
-    )
-    const at = after === -1 ? ordered.length : after
-    for (const [turnId] of ordered.slice(Math.max(0, at - 1), at + 1)) {
-      open.add(turnId)
-    }
-  }
-  return {
-    ...rest,
-    known,
-    latest,
-    nativePromptKeys: new Set(),
-    unresolvedIds: new Set(),
-    terminal: new Set([...known].filter((id) => id !== latest && !open.has(id))),
-    openTools: open,
-    importedAt: null,
-    unresolvedOrigin: false
-  }
 }
 
 function codexTurnIdOfRow(
