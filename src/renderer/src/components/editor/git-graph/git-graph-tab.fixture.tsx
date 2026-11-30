@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { GitGraphTab } from './git-graph-tab'
 import type { GitHistoryResult } from '../../../../../shared/git/history/git-history-types'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
 const now = Date.now()
@@ -107,7 +107,7 @@ function tab(width: number) {
     },
     render: () => (
       <div className="h-52 w-full">
-        <GitGraphTab worktreeId={current.id} />
+        <GitGraphTab worktreeId={current.id} tabId="fixture-git-graph" />
       </div>
     )
   })
