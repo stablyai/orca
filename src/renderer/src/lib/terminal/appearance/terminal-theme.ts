@@ -145,16 +145,24 @@ export function resolveAppearanceMinimumContrastRatio(
     : resolveTerminalMinimumContrastRatio(background, appearance.mode, override)
 }
 
+type TerminalOpacitySettings = Pick<
+  GlobalSettings,
+  | 'terminalBackgroundOpacity'
+  | 'terminalCursorOpacity'
+  | 'terminalActivePaneOpacity'
+  | 'terminalInactivePaneOpacity'
+>
+
 // Why undefined: the theme keeps its opaque hex colors, which the contrast gate measures against.
-const FORCED_COLORS_OPAQUE_TERMINAL = {
+const FORCED_COLORS_OPAQUE_TERMINAL: TerminalOpacitySettings = {
   terminalBackgroundOpacity: undefined,
   terminalCursorOpacity: undefined,
   terminalActivePaneOpacity: 1,
   terminalInactivePaneOpacity: 1
-} as const
+}
 
 /** Forced colors paint opaque OS colors, so terminal translucency and pane dimming are off meanwhile. */
-export function terminalSettingsUnderForcedColors<T extends object>(
+export function terminalSettingsUnderForcedColors<T extends TerminalOpacitySettings>(
   settings: T,
   appearance: Pick<EffectiveTerminalAppearance, 'forcedColors'>
 ): T {

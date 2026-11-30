@@ -12,6 +12,7 @@ import {
   type EffectiveTerminalAppearance
 } from '@/lib/terminal/appearance/terminal-theme'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
+import type { ForcedColorsPalette } from '@/lib/terminal/appearance/forced-colors-terminal-theme'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { syncPreviewTerminalLigatures } from '@/components/standalone-terminal/rendering/preview-terminal-ligatures'
 import {
@@ -76,7 +77,8 @@ type PlainSshThemeColors = {
 
 function resolveThemeColors(
   settings: GlobalSettings | null,
-  systemPrefersDark: boolean
+  systemPrefersDark: boolean,
+  forcedColors: ForcedColorsPalette | null
 ): PlainSshThemeColors {
   if (!settings) {
     const appearance = { mode: 'dark', forcedColors: false } as const
@@ -86,7 +88,7 @@ function resolveThemeColors(
       minimumContrastRatio: resolveAppearanceMinimumContrastRatio(appearance, undefined, undefined)
     }
   }
-  const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
+  const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark, forcedColors)
   const theme = composeActiveTerminalTheme(
     appearance.theme,
     terminalSettingsUnderForcedColors(settings, appearance)
@@ -123,14 +125,16 @@ export function PlainSshTerminalView({
   // Why refs: keys and appearance read live values; a remount would hang up the SSH session.
   const settingsRef = useRef(settings)
   const systemPrefersDarkRef = useRef(systemPrefersDark)
+  const forcedColorsRef = useRef(forcedColors)
   const macOptionAsAltRef = useRef(macOptionAsAlt)
   const onPhaseRef = useRef(onPhase)
   useLayoutEffect(() => {
     settingsRef.current = settings
     systemPrefersDarkRef.current = systemPrefersDark
+    forcedColorsRef.current = forcedColors
     macOptionAsAltRef.current = macOptionAsAlt
     onPhaseRef.current = onPhase
-  }, [settings, systemPrefersDark, macOptionAsAlt, onPhase])
+  }, [settings, systemPrefersDark, forcedColors, macOptionAsAlt, onPhase])
 
   useEffect(() => {
     const container = containerRef.current
@@ -139,7 +143,11 @@ export function PlainSshTerminalView({
       return
     }
     const mountSettings = settingsRef.current
-    const { theme, appearance } = resolveThemeColors(mountSettings, systemPrefersDarkRef.current)
+    const { theme, appearance } = resolveThemeColors(
+      mountSettings,
+      systemPrefersDarkRef.current,
+      forcedColorsRef.current
+    )
     const kittyKeyboardModes = new TerminalKittyKeyboardModeTracker({ kittyKeyboard: true })
     let sessionId: string | null = null
     const standalone = openStandaloneTerminal({
@@ -316,7 +324,8 @@ export function PlainSshTerminalView({
     }
     const { theme, appearance, minimumContrastRatio } = resolveThemeColors(
       settings,
-      systemPrefersDark
+      systemPrefersDark,
+      forcedColors
     )
     Object.assign(terminal.options, {
       ...buildPreviewAppearanceOptions(
@@ -345,7 +354,8 @@ export function PlainSshTerminalView({
   // Why the theme's background: fit leaves a remainder of pixels beside the grid that must not show the card.
   const { theme: backgroundTheme, appearance: backgroundAppearance } = resolveThemeColors(
     settings,
-    systemPrefersDark
+    systemPrefersDark,
+    forcedColors
   )
   const themeBackground = backgroundTheme?.background
   // Avoid double-painting xterm transparency; use allowTransparency’s setting test because rgba can still be opaque.

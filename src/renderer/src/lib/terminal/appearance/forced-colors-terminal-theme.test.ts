@@ -8,7 +8,10 @@ import {
 
 const PLUGIN_THEME = 'plugin:acme/neon'
 const settings: Parameters<typeof resolveEffectiveTerminalAppearance>[0] &
-  Pick<GlobalSettings, 'terminalBackgroundOpacity' | 'terminalInactivePaneOpacity'> = {
+  Pick<
+    GlobalSettings,
+    'terminalBackgroundOpacity' | 'terminalActivePaneOpacity' | 'terminalInactivePaneOpacity'
+  > = {
   theme: 'light',
   terminalThemeDark: PLUGIN_THEME,
   terminalThemeLight: PLUGIN_THEME,
@@ -21,6 +24,7 @@ const settings: Parameters<typeof resolveEffectiveTerminalAppearance>[0] &
   ],
   terminalCustomThemes: [],
   terminalBackgroundOpacity: 0.6,
+  terminalActivePaneOpacity: 1,
   terminalInactivePaneOpacity: 0.5,
   terminalDividerColorDark: '',
   terminalDividerColorLight: ''

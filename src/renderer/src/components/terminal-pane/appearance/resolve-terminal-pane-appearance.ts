@@ -8,19 +8,21 @@ import {
   resolveOpaqueTerminalBackground
 } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import type { CSSProperties } from 'react'
+import type { ForcedColorsPalette } from '@/lib/terminal/appearance/forced-colors-terminal-theme'
 import type { TerminalPaneMobileController } from '../controller/use-terminal-pane-mobile-actions'
 
 export function resolveTerminalPaneAppearance({
   isVisible,
   settings,
   shouldMeasureHiddenStartup,
-  systemPrefersDark
+  systemPrefersDark,
+  forcedColors
 }: Pick<
   TerminalPaneMobileController,
   'isVisible' | 'settings' | 'shouldMeasureHiddenStartup' | 'systemPrefersDark'
->) {
+> & { forcedColors: ForcedColorsPalette | null }) {
   const effectiveAppearance = settings
-    ? resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
+    ? resolveEffectiveTerminalAppearance(settings, systemPrefersDark, forcedColors)
     : null
   const terminalBackground = effectiveAppearance?.theme?.background
   // Why: forced colors paint the terminal opaque, so the title matches the OS canvas.

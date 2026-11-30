@@ -50,6 +50,10 @@ function watchForcedColors(): MediaQueryList | null {
 }
 
 function readSystemColors(): ForcedColorsPalette | null {
+  const root = typeof document === 'undefined' ? null : document.documentElement
+  if (!root) {
+    return null
+  }
   const probe = document.createElement('div')
   // Why forced-color-adjust none: otherwise the UA rewrites the probe's colors before we read them.
   // Why color-scheme: the root pins the app theme's scheme; system colors must follow the OS one.
@@ -57,18 +61,18 @@ function readSystemColors(): ForcedColorsPalette | null {
     'position:fixed;visibility:hidden;pointer-events:none;forced-color-adjust:none;' +
     'color-scheme:light dark;color:CanvasText;background-color:Canvas;' +
     'border-left-color:Highlight;border-right-color:HighlightText'
-  document.documentElement.appendChild(probe)
-  const style = getComputedStyle(probe)
-  const [canvas, canvasText, highlight, highlightText] = [
-    style.backgroundColor,
-    style.color,
-    style.borderLeftColor,
-    style.borderRightColor
-  ].map((value) => {
+  root.appendChild(probe)
+  let values: string[]
+  try {
+    const style = getComputedStyle(probe)
+    values = [style.backgroundColor, style.color, style.borderLeftColor, style.borderRightColor]
+  } finally {
+    probe.remove()
+  }
+  const [canvas, canvasText, highlight, highlightText] = values.map((value) => {
     const rgba = browserColorProbe(value)
     return rgba ? rgbaToHex(rgba) : null
   })
-  probe.remove()
   if (!canvas || !canvasText || !highlight || !highlightText) {
     return null
   }
