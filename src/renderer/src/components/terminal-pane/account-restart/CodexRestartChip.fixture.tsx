@@ -1,3 +1,5 @@
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import { useIntlLocale } from '@/i18n/use-translate'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import CodexRestartChip from './CodexRestartChip'
 
@@ -14,8 +16,9 @@ function notice(previousAccountLabel: string, nextAccountLabel: string) {
 }
 
 function Pane(): React.JSX.Element {
+  const locale = useIntlLocale()
   return (
-    <div className="relative h-80 bg-background">
+    <div className="relative h-80 bg-background" lang={locale}>
       <CodexRestartChip ptyId="fixture-pty" onReturnFocus={() => {}} />
     </div>
   )
@@ -48,11 +51,24 @@ export const accountSwitchedNarrowLongEmail = defineFixture({
   render: () => <Pane />
 })
 
-export const accountSwitchedNarrowLongDestination = defineFixture({
-  width: 360,
-  store: notice(
-    'acct-a@example.com',
-    'another.long.account.label.for.billing@operations.example.org'
-  ),
-  render: () => <Pane />
-})
+function narrowLongDestination(language: 'en' | 'de' | 'ru' | 'tr') {
+  return defineFixture({
+    width: 360,
+    store: notice(
+      'acct-a@example.com',
+      'another.long.account.label.for.billing@operations.example.org'
+    ),
+    interact: () => setRendererUiLanguage(language),
+    // Cancel the fixture frame's p-4 so the pane itself is 360px.
+    render: () => (
+      <div className="-mx-4">
+        <Pane />
+      </div>
+    )
+  })
+}
+
+export const narrowLongDestinationEn = narrowLongDestination('en')
+export const narrowLongDestinationDe = narrowLongDestination('de')
+export const narrowLongDestinationRu = narrowLongDestination('ru')
+export const narrowLongDestinationTr = narrowLongDestination('tr')
