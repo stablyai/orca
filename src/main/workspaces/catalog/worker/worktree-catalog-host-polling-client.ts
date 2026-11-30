@@ -198,11 +198,18 @@ export async function startHostedGitCommonPolling(
   })
   sendGitCommonStart(gitCommonSubs.get(id)!)
   await started
+  let lastPokeSentAtMs = -Infinity
+  const pokeThrottleMs = Math.min(1_000, options.minOnDemandScanIntervalMs ?? 1_000)
   return {
     poke: () => {
-      if (disposed) {
+      if (disposed || !visibility.isWindowVisible()) {
         return false
       }
+      const now = performance.now()
+      if (now - lastPokeSentAtMs < pokeThrottleMs) {
+        return false
+      }
+      lastPokeSentAtMs = now
       postToWorktreeCatalogWorker({ type: 'gitCommon:poke', id })
       return true
     },

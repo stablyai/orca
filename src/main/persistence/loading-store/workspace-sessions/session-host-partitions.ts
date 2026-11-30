@@ -157,13 +157,10 @@ export class SessionHostPartitionOperations {
   }
 
   /** Candidates for the post-scan cleanup, filtered before any path probe. */
-  selectRemovableLocalWorktreeSessionOwnersForRepo(repoId: string): string[] {
+  selectRemovableLocalWorktreeSessionOwnersForRepo(repoId: string, live?: ReadonlySet<string>) {
     const { state } = this[sessionHostPartitionOperationsContext].runtime
-    return selectRemovableLocalWorktreeSessionOwners(
-      state,
-      repoId,
-      selectLocalWorktreeSessionOwnersForRepo(state.workspaceSession, repoId)
-    )
+    const ids = selectLocalWorktreeSessionOwnersForRepo(state.workspaceSession, repoId)
+    return selectRemovableLocalWorktreeSessionOwners(state, repoId, ids, undefined, live)
   }
 
   /** Drops local saved session state of worktrees a scan no longer lists and whose folders are gone. */

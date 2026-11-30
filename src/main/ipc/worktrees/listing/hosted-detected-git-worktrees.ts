@@ -78,7 +78,12 @@ export async function buildDetectedGitWorktreesAsync(
   try {
     const { detected, backfillNeededIds } = await buildHostedDetectedGitWorktrees({
       repo,
-      settings,
+      settings: {
+        worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults,
+        workspaceDir: settings.workspaceDir,
+        nestWorkspaces: settings.nestWorkspaces,
+        workspaceDirHistory: settings.workspaceDirHistory
+      },
       gitWorktrees,
       metaById,
       hostSetupOwnership

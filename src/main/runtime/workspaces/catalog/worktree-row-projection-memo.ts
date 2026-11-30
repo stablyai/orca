@@ -54,6 +54,11 @@ function sameInput<Row>(entry: Entry<Row>, input: WorktreeRowProjectionInput): b
 export class WorktreeRowProjectionMemo<Row> {
   private readonly byRepo = new Map<string, Map<string, Entry<Row>>>()
 
+  peek(repoKey: string, worktreeId: string, input: WorktreeRowProjectionInput): Row | undefined {
+    const known = this.byRepo.get(repoKey)?.get(worktreeId)
+    return known && sameInput(known, input) ? known.row : undefined
+  }
+
   rowFor(
     repoKey: string,
     worktreeId: string,

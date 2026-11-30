@@ -1,7 +1,7 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../shared/worktree/id'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
@@ -154,10 +154,22 @@ export function selectRemovableLocalWorktreeSessionOwners(
   state: PersistedState,
   repoId: string,
   worktreeIds: readonly string[],
-  platform = process.platform
+  platform = process.platform,
+  liveWorktreePaths?: ReadonlySet<string>
 ): string[] {
   const candidateIds = new Set(
-    worktreeIds.filter((worktreeId) => isValidCandidateId(repoId, worktreeId, platform))
+    worktreeIds.filter((worktreeId) => {
+      if (!isValidCandidateId(repoId, worktreeId, platform)) {
+        return false
+      }
+      if (liveWorktreePaths) {
+        const parsed = splitWorktreeId(worktreeId)
+        if (parsed && liveWorktreePaths.has(parsed.worktreePath)) {
+          return false
+        }
+      }
+      return true
+    })
   )
   if (candidateIds.size === 0) {
     return []

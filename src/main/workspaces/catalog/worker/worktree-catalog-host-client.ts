@@ -4,12 +4,12 @@ import type {
 } from '../../../ipc/worktrees/creation/worktree-head-identity-reader'
 import type { WorktreeHeadIdentityScope } from '../../../ipc/worktrees/creation/worktree-head-identity-scope'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DetectedWorktree, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RepoWorktreeRow } from '../../../runtime/workspaces/catalog/repo-worktree-row-resolution'
 import type {
+  DetectedGitListingSettings,
   HostSetupOwnershipMeta,
   ProjectResolvedRepoInput,
   WorktreeCatalogWorkerResponse
@@ -149,7 +149,7 @@ export function readHostedGitCommonHeadIdentities(
 
 export function buildHostedDetectedGitWorktrees(params: {
   repo: Repo
-  settings: GlobalSettings
+  settings: DetectedGitListingSettings
   gitWorktrees: GitWorktreeInfo[]
   metaById: Record<string, WorktreeMeta>
   hostSetupOwnership: HostSetupOwnershipMeta

@@ -119,16 +119,6 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     return result([], generationCurrent())
   }
 
-  // Advisory eligibility shrinks stat fan-out; deletion still rechecks authoritatively (#17775).
-  const removableCandidates =
-    store.selectProbeableLocalWorktreeMetadataCandidates?.(scan) ?? scan.metadata
-  // Saved session state of a deleted worktree outlives its metadata; probe those owners too.
-  const rawSessionCandidates =
-    store.selectRemovableLocalWorktreeSessionOwnersForRepo?.(repo.id) ?? []
-  if (removableCandidates.length === 0 && rawSessionCandidates.length === 0) {
-    return result([], generationCurrent())
-  }
-
   const liveRawPaths = new Set<string>([repo.path])
   for (const worktree of gitWorktrees) {
     liveRawPaths.add(worktree.path)
@@ -167,14 +157,35 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     }
     return parsed.worktreePath
   }
+  const missingFromScan: { metadata: (typeof scan.metadata)[number]; pathValue: string }[] = []
+  for (const metadata of scan.metadata) {
+    const pathValue = isProbeable(metadata.worktreeId)
+    if (pathValue) {
+      missingFromScan.push({ metadata, pathValue })
+    }
+  }
+  // Advisory eligibility shrinks stat fan-out; skip store-wide session/alias scans when all rows are live.
+  const removableCandidates =
+    missingFromScan.length === 0
+      ? []
+      : (store.selectProbeableLocalWorktreeMetadataCandidates?.({
+          ...scan,
+          metadata: missingFromScan.map(({ metadata }) => metadata)
+        }) ?? missingFromScan.map(({ metadata }) => metadata))
+  const pathByWorktreeId = new Map(
+    missingFromScan.map(({ metadata, pathValue }) => [metadata.worktreeId, pathValue])
+  )
   const probeCandidates: { metadata: (typeof removableCandidates)[number]; pathValue: string }[] =
     []
   for (const metadata of removableCandidates) {
-    const pathValue = isProbeable(metadata.worktreeId)
+    const pathValue = pathByWorktreeId.get(metadata.worktreeId) ?? isProbeable(metadata.worktreeId)
     if (pathValue) {
       probeCandidates.push({ metadata, pathValue })
     }
   }
+  // Saved session state of a deleted worktree outlives its metadata; probe those owners too.
+  const rawSessionCandidates =
+    store.selectRemovableLocalWorktreeSessionOwnersForRepo?.(repo.id, liveRawPaths) ?? []
   const sessionCandidates: { worktreeId: string; pathValue: string }[] = []
   for (const worktreeId of rawSessionCandidates) {
     const pathValue = isProbeable(worktreeId)

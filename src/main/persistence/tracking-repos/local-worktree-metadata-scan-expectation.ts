@@ -173,19 +173,32 @@ export function captureNativeLocalWorktreeMetadataScanExpectation(
       expectedProjectUpdatedAt: expectedProject?.updatedAt,
       expectedSettings: state.settings
     },
-    metadata: [...candidateIds].map((worktreeId) => ({
-      worktreeId,
-      expectedLegacy: captureRow(state.worktreeMeta, worktreeId),
-      expectedAliases: (aliasesByWorktreeId.get(worktreeId) ?? []).map(([alias, identityKeys]) => ({
-        alias,
-        expectedAlias: identityKeys,
-        expectedIdentityKeys: [...identityKeys],
-        expectedIdentityRows: identityKeys.map((identityKey) => ({
-          identityKey,
-          ...captureRow(state.worktreeMetaByIdentity, identityKey)
-        }))
-      }))
-    }))
+    metadata: [...candidateIds].map((worktreeId) => {
+      const expectedLegacy = captureRow(state.worktreeMeta, worktreeId)
+      return {
+        worktreeId,
+        expectedLegacy,
+        expectedAliases: (aliasesByWorktreeId.get(worktreeId) ?? []).map(
+          ([alias, identityKeys]) => ({
+            alias,
+            expectedAlias: identityKeys,
+            expectedIdentityKeys: [...identityKeys],
+            expectedIdentityRows: identityKeys.map((identityKey) => {
+              const identityRecord = state.worktreeMetaByIdentity
+              const identityMeta = identityRecord?.[identityKey]
+              const row =
+                identityMeta !== undefined && identityMeta === expectedLegacy.expectedMeta
+                  ? {
+                      ...expectedLegacy,
+                      expectedPresent: Object.hasOwn(identityRecord ?? {}, identityKey)
+                    }
+                  : captureRow(identityRecord, identityKey)
+              return { identityKey, ...row }
+            })
+          })
+        )
+      }
+    })
   }
 }
 

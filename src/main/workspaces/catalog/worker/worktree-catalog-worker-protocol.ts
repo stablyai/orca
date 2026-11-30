@@ -31,6 +31,11 @@ export type HostSetupOwnershipMeta = {
   projectHostSetupId?: string
 }
 
+export type DetectedGitListingSettings = Pick<
+  GlobalSettings,
+  'worktreeVisibilityDefaults' | 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'
+>
+
 export type ProjectResolvedRepoInput = {
   repo: Repo
   expectedHostId: ExecutionHostId
@@ -109,7 +114,7 @@ export type WorktreeCatalogWorkerRequest =
       type: 'listing:buildDetectedGit'
       reqId: number
       repo: Repo
-      settings: GlobalSettings
+      settings: DetectedGitListingSettings
       gitWorktrees: GitWorktreeInfo[]
       metaById: Record<string, WorktreeMeta>
       hostSetupOwnership: HostSetupOwnershipMeta
