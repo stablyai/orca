@@ -177,7 +177,6 @@ export function useNativeChatOlderHistory({
         if (!readFindPage || heldAtRequest.phase !== 'ready') {
           return 'failed'
         }
-        const live = liveTailRef.current.list
         const openCode = resolveNativeChatTranscriptAgent(agent) === 'opencode'
         const overlapsLive = (base: readonly NativeChatMessage[]) => {
           const latest = base.at(-1)?.transcriptOrder
@@ -188,43 +187,81 @@ export function useNativeChatOlderHistory({
           )
         }
         // Return-to-end can evict the base entirely while keeping a complete suffix in the live tail.
-        const base = overlapsLive(heldAtRequest.messages) ? heldAtRequest.messages : []
-        const liveHead = live[0]
-        const head = base[0] ?? liveHead
-        const findCursor = head?.transcriptOffset ?? nativeChatHistoryCursor(agent, head)
+        const base = overlapsLive(heldAtRequest.messages)
+          ? heldAtRequest.messages
+          : liveTailRef.current.list
+        const cursorOf = (row: NativeChatMessage | undefined) =>
+          row?.transcriptOffset ?? nativeChatHistoryCursor(agent, row)
+        const findCursor = cursorOf(base[0])
         if (findCursor === undefined) {
           return 'failed'
         }
-        const superseded = () =>
-          !isCurrent() ||
-          heldRef.current !== heldAtRequest ||
-          (base.length > 0
-            ? !overlapsLive(base)
-            : liveHead !== undefined &&
-              liveTailRef.current.list[0]?.transcriptOrder !== liveHead.transcriptOrder)
-        const { pages, result } = await readTerminalNativeChatFindHistory({
-          find: request,
-          initial: findCursor,
-          opaqueCursor: openCode,
-          read: (before) =>
-            readFindPage(
-              agent,
-              sessionId,
-              NATIVE_CHAT_PAGE * 2,
-              transcriptPath ?? undefined,
-              before,
-              request.signal
-            ),
-          superseded
-        })
+        const superseded = () => !isCurrent() || heldRef.current !== heldAtRequest
+        const readPages = (initial: number, reaches?: (row: NativeChatMessage) => boolean) =>
+          readTerminalNativeChatFindHistory({
+            find: request,
+            initial,
+            opaqueCursor: openCode,
+            read: (before) =>
+              readFindPage(
+                agent,
+                sessionId,
+                NATIVE_CHAT_PAGE * 2,
+                transcriptPath ?? undefined,
+                before,
+                request.signal
+              ),
+            superseded,
+            reaches
+          })
+        const { pages, result } = await readPages(findCursor)
         if (request.signal.aborted || superseded()) {
           return 'superseded'
         }
         if (pages.length) {
+          let newer: readonly NativeChatMessage[] = []
+          if (!overlapsLive(base)) {
+            const live = liveTailRef.current.list
+            const end = base.at(-1)?.transcriptOrder
+            const start = cursorOf(live[0])
+            if (start === undefined || end === undefined) {
+              return 'superseded'
+            }
+            // A streaming burst may evict the overlap while older pages are still staged.
+            const release = () => {
+              pages.length = 0
+            }
+            request.signal.addEventListener('abort', release, { once: true })
+            try {
+              const connecting = await readPages(
+                start,
+                (row) => row.transcriptOrder !== undefined && row.transcriptOrder <= end
+              )
+              if (request.signal.aborted || superseded() || !overlapsLive(live)) {
+                return 'superseded'
+              }
+              if (connecting.result !== 'applied') {
+                return 'failed'
+              }
+              newer = [
+                ...connecting.pages
+                  .toReversed()
+                  .flatMap((page) =>
+                    page.messages.filter(
+                      (row) => row.transcriptOrder !== undefined && row.transcriptOrder > end
+                    )
+                  ),
+                ...live
+              ]
+            } finally {
+              request.signal.removeEventListener('abort', release)
+            }
+          }
           const more = pages.at(-1)?.hasMore === true
           const messages = [
             ...pages.toReversed().flatMap((page) => page.messages),
-            ...(base.length > 0 ? base : live)
+            ...base,
+            ...newer
           ]
           heldRef.current = { phase: 'ready', messages }
           setRead(heldRef.current)

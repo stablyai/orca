@@ -10,13 +10,15 @@ export function readTerminalNativeChatFindHistory({
   initial,
   opaqueCursor,
   read,
-  superseded
+  superseded,
+  reaches
 }: {
   find: NativeChatFindHistoryRequest
   initial: number
   opaqueCursor: boolean
   read: (beforeOffset: number) => Promise<NativeChatReadSessionResult>
   superseded: () => boolean
+  reaches?: (row: NativeChatMessage) => boolean
 }) {
   return collectNativeChatFindHistory<number, TranscriptPage>({
     find,
@@ -32,6 +34,6 @@ export function readTerminalNativeChatFindHistory({
       (opaqueCursor || page.beforeOffset < beforeOffset)
         ? page.beforeOffset
         : null,
-    contains: (page, entryId) => page.messages.some((row) => row.id === entryId)
+    contains: (page, entryId) => page.messages.some(reaches ?? ((row) => row.id === entryId))
   })
 }

@@ -7,12 +7,8 @@ import {
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { nativeChatLineDecoderForAgent } from '../transcript-decoding/native-chat-line-decoder'
 import { extendTranscriptBoundary } from '../transcript-watching/transcript-file-version'
-import { NativeChatFindIndex } from './native-chat-find-index'
-import {
-  countNativeChatFindSources,
-  NativeChatTranscriptFindScan,
-  type NativeChatFindSource
-} from './native-chat-transcript-find-scan'
+import type { NativeChatFindIndex } from './native-chat-find-index'
+import { NativeChatTranscriptFindScan } from './native-chat-transcript-find-scan'
 import type {
   NativeChatTranscriptFindCommand,
   NativeChatTranscriptFindResponse
@@ -34,7 +30,7 @@ type Completed = {
   documents: NativeChatFindDocument[]
   index?: NativeChatFindIndex
 }
-type Kept = Scan & { sources: NativeChatFindSource[] | null; completed: Completed }
+type Kept = Scan & { reusableSourceText: boolean; completed: Completed }
 const kept = new Map<string, Kept>()
 
 function send(response: NativeChatTranscriptFindResponse): void {
@@ -61,19 +57,17 @@ function handle(command: NativeChatTranscriptFindCommand): void {
     const { id, input, version } = command
     const source = findSourceKey(command.agent, command.filePath)
     const previous = kept.get(source)
-    if (previous?.version === version && previous.completed.query === input.query) {
-      finish(id, input, previous.completed, previous.boundary)
-      return
+    if (
+      previous &&
+      (previous.version === version || previous.version === command.resume?.version) &&
+      previous.completed.query !== input.query &&
+      previous.scan.retarget(input.query)
+    ) {
+      const { documents, index } = previous.scan.snapshot()
+      previous.completed = { query: input.query, documents, index }
+      previous.input = input
     }
-    if (previous?.version === version && previous.sources) {
-      const documents = countNativeChatFindSources(previous.sources, input.query)
-      previous.completed = {
-        query: input.query,
-        documents,
-        index: new NativeChatFindIndex(
-          documents.map((row, sequence) => ({ ...row, sequence, sequenceIndex: 0 }))
-        )
-      }
+    if (previous?.version === version && previous.completed.query === input.query) {
       finish(id, input, previous.completed, previous.boundary)
       return
     }
@@ -121,10 +115,10 @@ function handle(command: NativeChatTranscriptFindCommand): void {
   pending = null
   const completed = { query: scan.input.query, documents, index }
   kept.delete(scan.source)
-  kept.set(scan.source, { ...scan, sources, completed })
+  kept.set(scan.source, { ...scan, reusableSourceText: sources !== null, completed })
   while (
     kept.size > 2 ||
-    (kept.size > 1 && [...kept.values()].some((value) => value.sources === null))
+    (kept.size > 1 && [...kept.values()].some((value) => !value.reusableSourceText))
   ) {
     kept.delete(kept.keys().next().value!)
   }

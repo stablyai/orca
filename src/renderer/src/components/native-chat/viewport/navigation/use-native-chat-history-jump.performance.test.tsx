@@ -100,9 +100,14 @@ function mountTerminal(initial: number, paired: boolean, trimmed = false) {
   return { hook, published }
 }
 
-it.each([false, true])(
-  'terminal Find reads advancing pages and publishes one suffix (paired=%s)',
-  async (paired) => {
+it.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true]
+])(
+  'terminal Find reads advancing pages and publishes one suffix (paired=%s, live burst=%s)',
+  async (paired, burst) => {
     for (const [depth, pageCount] of [
       [2400, 6],
       [24000, 60]
@@ -110,16 +115,27 @@ it.each([false, true])(
       const { hook, published } = mountTerminal(depth, paired)
       let expectedCursor: number = depth
       let reads = 0
+      let connectingReads = 0
       let returned = 0
       wireTerminalReader(async (cursor, limit) => {
-        expect(cursor).toBe(expectedCursor)
         expect(limit).toBe(400)
+        if (burst && cursor === depth + 301) {
+          connectingReads++
+          const next = cursor - limit
+          return {
+            messages: Array.from({ length: limit }, (_, index) => terminalMessage(next + index)),
+            hasMore: true,
+            beforeOffset: next
+          }
+        }
+        expect(cursor).toBe(expectedCursor)
         reads++
-        // A live append arriving mid-jump is owned by the live tail, outside the historical publication.
-        hook.result.current.liveTailRef.current.list = [
-          terminalMessage(depth + 299),
-          terminalMessage(depth + 300)
-        ]
+        if (reads === 1) {
+          // A burst of 301 appends evicts the initial overlap and the first new message.
+          hook.result.current.liveTailRef.current.list = burst
+            ? Array.from({ length: 300 }, (_, index) => terminalMessage(depth + 301 + index))
+            : [terminalMessage(depth + 299), terminalMessage(depth + 300)]
+        }
         const next = Math.max(0, cursor - limit)
         const messages = Array.from({ length: cursor - next }, (_, index) =>
           terminalMessage(next + index)
@@ -137,6 +153,7 @@ it.each([false, true])(
         ).toBe('applied')
       })
       expect(reads).toBe(pageCount)
+      expect(connectingReads).toBe(burst ? 1 : 0)
       expect(returned).toBe(depth)
       expect(published).toHaveBeenCalledTimes(1)
       const { read, liveTailRef } = hook.result.current
@@ -144,9 +161,9 @@ it.each([false, true])(
         throw new Error('Transcript unavailable')
       }
       expect(read.messages.map((row) => row.transcriptOrder)).toEqual(
-        Array.from({ length: depth + 300 }, (_, index) => index)
+        Array.from({ length: depth + (burst ? 601 : 300) }, (_, index) => index)
       )
-      expect(liveTailRef.current.list.at(-1)?.transcriptOrder).toBe(depth + 300)
+      expect(liveTailRef.current.list.at(-1)?.transcriptOrder).toBe(depth + (burst ? 600 : 300))
       hook.unmount()
     }
   }

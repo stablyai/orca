@@ -36,8 +36,8 @@ export class NativeChatTranscriptFindScan {
   private carryBytes = 0
   private lineStart = 0
   private readonly byId = new Map<string, number>()
-  private readonly documents: OrderedFindDocument[] = []
-  private readonly foldedQuery: string
+  private documents: OrderedFindDocument[] = []
+  private foldedQuery: string
   private readonly budget = new NativeChatFindDocumentBudget()
   private sources: NativeChatFindSource[] | null = []
   private textLength = 0
@@ -62,6 +62,22 @@ export class NativeChatTranscriptFindScan {
       from = at + 1
     }
     this.retain(bytes.subarray(from))
+  }
+
+  retarget(query: string): boolean {
+    if (!this.sources || this.carryBytes !== 0) {
+      return false
+    }
+    const folded = foldNativeChatFindQuery(query)
+    const documents = this.sources.map((source, sequence) => ({
+      ...countSource(source, folded),
+      sequence,
+      sequenceIndex: 0
+    }))
+    this.rankIndex = new NativeChatFindIndex(documents, 64 * 1024 * 1024)
+    this.documents = documents
+    this.foldedQuery = folded
+    return true
   }
 
   beginAppend(): void {
@@ -215,14 +231,6 @@ export class NativeChatTranscriptFindScan {
       }
     }
   }
-}
-
-export function countNativeChatFindSources(
-  sources: readonly NativeChatFindSource[],
-  query: string
-): NativeChatFindDocument[] {
-  const folded = foldNativeChatFindQuery(query)
-  return sources.map((source) => countSource(source, folded))
 }
 
 function countSource(

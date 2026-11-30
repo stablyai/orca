@@ -62,8 +62,12 @@ it('decodes each record once and parses only messages that can match, at N and 1
 it('decodes only the appended records and returns a bounded match window at N and 10N', () => {
   for (const turns of [100, 1000]) {
     const decode = vi.fn(decodeClaudeChatTranscriptLine)
-    const scan = new NativeChatTranscriptFindScan('/chats/session.jsonl', decode, 'queue')
+    const scan = new NativeChatTranscriptFindScan('/chats/session.jsonl', decode, 'retry budget')
     scan.push(transcript(turns))
+    expect(scan.snapshot().index!.select({ query: 'retry budget' }).totalMatches).toBe(1)
+    decode.mockClear()
+    expect(scan.retarget('queue')).toBe(true)
+    expect(decode).not.toHaveBeenCalled()
     const first = scan.snapshot().index!.select({ query: 'queue', index: 0 })
     expect(first.totalMatches).toBe(turns)
     expect(first.navigation).toHaveLength(17)
