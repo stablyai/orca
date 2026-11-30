@@ -153,7 +153,7 @@ export function BotPanelRow({
   ]
     .filter(Boolean)
     .join(', ')
-  const rowFocus = useBotPanelRowLeaveFocus(rowKey, leaveFocusOwned)
+  const { ref: rowFocusRef, onBlur: onRowBlur } = useBotPanelRowLeaveFocus(rowKey, leaveFocusOwned)
   const keyboardTitle = useRef<HTMLButtonElement | null>(null)
   const restoreOnEscape = useRef(false)
   const hasContextMenu = Boolean(contextMenu?.length)
@@ -185,8 +185,8 @@ export function BotPanelRow({
   }
   const row = (
     <div
-      ref={rowFocus.ref}
-      onBlur={rowFocus.onBlur}
+      ref={rowFocusRef}
+      onBlur={onRowBlur}
       data-bot-panel-row={rowKey}
       className={cn(
         'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-state=open]]:bg-accent',
