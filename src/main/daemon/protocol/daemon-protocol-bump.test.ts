@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import contractJson from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
+import {
+  MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS,
+  parseLocalBuildCompatibility
+} from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS, PROTOCOL_VERSION } from './daemon-protocol-version'
 import {
   PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL,
@@ -40,5 +44,25 @@ it('the build compatibility contract follows the daemon protocol', () => {
   for (const contract of [LOCAL_BUILD_COMPATIBILITY_CONTRACT, contractJson]) {
     expect(contract.daemonProtocolVersion).toBe(PROTOCOL_VERSION)
     expect(contract.attachableDaemonProtocolVersions).toEqual(attachable)
+  }
+})
+
+// A switch to a local build reads its metadata, written from this contract, back through the parser.
+// The parser must take what packaging writes, with room for the newer builds a running one switches to.
+it("the parser accepts our own build's compatibility metadata", () => {
+  const written = {
+    ...LOCAL_BUILD_COMPATIBILITY_CONTRACT,
+    buildId: '1.0.0-abc-arm64',
+    version: '1.0.0',
+    commit: 'abc',
+    platform: 'darwin',
+    architecture: 'arm64'
+  }
+  expect(() => parseLocalBuildCompatibility(written)).not.toThrow()
+  for (const list of [
+    LOCAL_BUILD_COMPATIBILITY_CONTRACT.attachableDaemonProtocolVersions,
+    LOCAL_BUILD_COMPATIBILITY_CONTRACT.readableStateSchemaVersions
+  ]) {
+    expect(list.length * 2).toBeLessThanOrEqual(MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS)
   }
 })

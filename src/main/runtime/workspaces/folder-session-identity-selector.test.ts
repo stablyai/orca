@@ -1,0 +1,54 @@
+// `orca reference add` writes through the identity `reference.list` reports (#53244).
+import { expect, it } from 'vitest'
+import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../orca-runtime'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+
+const REPO = {
+  id: 'repo',
+  path: '/proj',
+  displayName: 'proj',
+  badgeColor: 'blue',
+  addedAt: 1,
+  kind: 'folder' as const
+}
+const SESSION_ID = 'repo::/proj::workspace:uuid-1'
+
+function meta(instanceId: string): WorktreeMeta {
+  return {
+    instanceId,
+    hostId: 'local',
+    displayName: instanceId,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0
+  }
+}
+
+it('resolves the identity selector reference.list reports for a folder-project session', async () => {
+  const rows: Record<string, WorktreeMeta> = {
+    'repo::/proj': meta('root'),
+    [SESSION_ID]: meta('uuid-1')
+  }
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({
+      getRepos: () => [REPO],
+      getRepo: (id) => (id === REPO.id ? REPO : undefined),
+      getAllWorktreeMeta: () => rows,
+      getWorktreeMeta: (id) => rows[id],
+      setWorktreeMeta: (target, updates) => (rows[target.id] = { ...rows[target.id], ...updates })
+    })
+  )
+  const { worktree } = await runtime.listWorkspaceReferences(`id:${SESSION_ID}`)
+  expect(worktree.identity?.key).toBe('wt2:local:uuid-1')
+
+  await runtime.updateManagedWorktreeMeta('identity:wt2:local:uuid-1', { comment: 'note' })
+
+  expect(rows[SESSION_ID].comment).toBe('note')
+})

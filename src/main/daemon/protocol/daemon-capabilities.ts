@@ -2,16 +2,16 @@ import type { DaemonEndpointIdentity } from './daemon-hello-protocol'
 import type { DaemonRequest } from './daemon-rpc-contract'
 
 // Why: a daemon outlives app updates and downgrades, and an app adopts a running daemon of its
-// protocol from any bundle. Wire additions after v65 ship as hello capabilities, not a bump, so
+// protocol from any bundle. Wire additions after v66 ship as hello capabilities, not a bump, so
 // one daemon keeps serving every build that speaks its protocol.
-export const DAEMON_CAPABILITY_BASELINE_PROTOCOL_VERSION = 65
+export const DAEMON_CAPABILITY_BASELINE_PROTOCOL_VERSION = 66
 
-/** Everything this bundle serves beyond the v65 wire. Never remove or redefine a shipped entry. */
+/** Everything this bundle serves beyond the v66 wire. Never remove or redefine a shipped entry. */
 export const DAEMON_CAPABILITIES = [] as const satisfies readonly string[]
 
 export type DaemonCapability = (typeof DAEMON_CAPABILITIES)[number]
 
-/** Frozen: the request types every v65 daemon serves. A newer type is never added here; it goes in
+/** Frozen: the request types every v66 daemon serves. A newer type is never added here; it goes in
  *  DAEMON_REQUEST_CAPABILITY with the capability that gates it. */
 type BaselineDaemonRequestType =
   | 'probeProviderCwd'
@@ -72,7 +72,7 @@ export const DAEMON_REQUEST_CAPABILITY: Readonly<
   Record<CapabilityGatedRequestType, DaemonCapability>
 > = {}
 
-/** Whether the daemon behind this hello identity serves an addition past the v65 wire. */
+/** Whether the daemon behind this hello identity serves an addition past the v66 wire. */
 export function daemonServes(
   identity: Pick<DaemonEndpointIdentity, 'capabilities'> | null,
   capability: DaemonCapability
