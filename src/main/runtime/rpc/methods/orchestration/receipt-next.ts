@@ -15,76 +15,30 @@ const AWAIT_WORKER_REPORTS =
 export const WORKER_DONE_RECORDED_NEXT = 'Recorded. End your turn.'
 // From the request, queue time included; the reader's own timeout starts only once a read runs.
 const WORKER_REPORT_WAIT_READ_DEADLINE_MS = 3_000
-// One read per Run in flight: checks that miss the deadline share it instead of queueing more.
-const reportWaitReads = new Map<string, Promise<WorkerTerminalListRow[][]>>()
+// One read per Run in flight, each cancelled at its deadline, so optional hints never queue up
+// ahead of other reads; checks that arrive meanwhile share it.
+const reportWaitReads = new WeakMap<OrchestrationDb, Map<string, Promise<WorkerTerminalListRow[][]>>>()
 
 function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTerminalListRow[][]> {
-  const pending = reportWaitReads.get(runId)
+  let reads = reportWaitReads.get(db)
+  if (!reads) {
+    reads = new Map()
+    reportWaitReads.set(db, reads)
+  }
+  const pending = reads.get(runId)
   if (pending) {
     return pending
   }
   const read = orchestrationReader()
-    .read(db, 'workerReportWaitRows', { runId })
-    .finally(() => reportWaitReads.delete(runId))
-  reportWaitReads.set(runId, read)
+    .read(
+      db,
+      'workerReportWaitRows',
+      { runId },
+      AbortSignal.timeout(WORKER_REPORT_WAIT_READ_DEADLINE_MS)
+    )
+    .finally(() => reads.delete(runId))
+  reads.set(runId, read)
   return read
-}
-
-const ReadyWorkerStart = lazyZodSchema(() =>
-  z.looseObject({
-    state: z.literal('ready'),
-    workerOutcome: z.never().optional()
-  })
-)
-
-const TakenRunCheck = lazyZodSchema(() =>
-  z.looseObject({
-    runId: z.string(),
-    deliveryAcknowledged: z.literal(true)
-  })
-)
-
-const EmptyRunCheck = lazyZodSchema(() =>
-  z.looseObject({
-    runId: z.string(),
-    count: z.literal(0),
-    cancelled: z.literal(false).optional(),
-    waitInterrupted: z.never().optional()
-  })
-)
-
-export function withWorkerStartNext(
-  receipt: unknown,
-  /** Set when an older execution host will not report this worker's turn stops. */
-  silentHost?: { name: string; dispatchId: string; cli: string }
-): unknown {
-  const ready = ReadyWorkerStart.safeParse(receipt)
-  if (!ready.success) {
-    return receipt
-  }
-  const next = silentHost
-    ? `${AWAIT_WAKE} ${silentHost.name} cannot report a worker that stops without worker_done, so if no report arrives, run \`${silentHost.cli} orchestration worker-show --dispatch ${silentHost.dispatchId}\`.`
-    : AWAIT_WAKE
-  return { ...ready.data, next }
-}
-
-export async function withRunCheckNext(
-  runtime: OrcaRuntimeService,
-  result: unknown
-): Promise<unknown> {
-  // A batch is capped, so a take that leaves unread mail behind is the one case that needs another check.
-  const taken = TakenRunCheck.safeParse(result)
-  if (taken.success) {
-    return withTakenRunCheckNext(runtime.getOrchestrationDb(), result, taken.data.runId)
-  }
-  const empty = EmptyRunCheck.safeParse(result)
-  return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
-    ? { ...empty.data, next: AWAIT_WORKER_REPORTS }
-    : result
-}
-
-export function withTakenRunCheckNext<T>(db: OrchestrationDb, result: T, runId: string): T {
-  return db.getUnreadRunMailbox(runId, 1).length > 0 ? { ...result, next: MORE_MAIL } : result
 }
 
 /** A question arrives in a batch the caller has not finished handling. */
@@ -97,25 +51,13 @@ async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): 
   const db = runtime.getOrchestrationDb()
   const workers: Awaited<ReturnType<typeof projectWorkerListFleet>>['workers'] = []
   // Settled history projects to no action, so a long Run's past workers are never projected here.
-  // The seed reads the whole fleet's unsettled rows, so it runs off main. The hint is optional: a failed
-  // read, or one still queued behind other reads at the deadline, returns the check without it.
-  let slices: WorkerTerminalListRow[][] | undefined
-  let deadline: ReturnType<typeof setTimeout> | undefined
+  // The seed reads the whole fleet's unsettled rows, so it runs off main. The hint is optional: a read
+  // that fails or misses its deadline returns the check without it.
+  let slices: WorkerTerminalListRow[][]
   try {
-    slices = await Promise.race([
-      reportWaitRows(db, runId),
-      new Promise<undefined>((resolve) => {
-        deadline = setTimeout(resolve, WORKER_REPORT_WAIT_READ_DEADLINE_MS)
-      })
-    ])
+    slices = await reportWaitRows(db, runId)
   } catch (error) {
-    console.warn('[orchestration] worker report wait read failed:', error)
-    return false
-  } finally {
-    clearTimeout(deadline)
-  }
-  if (!slices) {
-    console.warn(`[orchestration] worker report wait read for ${runId} missed its deadline`)
+    console.warn(`[orchestration] worker report wait read for ${runId} failed:`, error)
     return false
   }
   for (const rows of slices) {
