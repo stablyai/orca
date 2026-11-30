@@ -1,6 +1,9 @@
 import { useLayoutEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import {
+  NO_ACTIVITY_STAMPS,
+  withWorkspaceActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useVisibleWorkspaceKanbanWorktreeIds } from '../surface/use-visible-workspace-kanban-worktree-ids'
 import { groupWorkspaceKanbanWorktrees } from './workspace-kanban-worktree-groups'
 import { buildWorkspaceKanbanLaneViews } from '../search/workspace-kanban-search'
@@ -29,16 +32,20 @@ export function useWorkspaceKanbanBoardProjection(args: {
     allWorktrees: args.allWorktrees,
     repoMap: args.repoMap
   })
-  const activityStamps = useAppStore((s) => s.workspaceActivityAtByKey)
+  // Why worktree stamps only: the board shows no folders, so a folder stamp must not regroup it.
+  const worktreeActivityStamps = useAppStore((s) => s.worktreeActivityStamps)
   const worktreesByStatus = useMemo(
     () =>
       groupWorkspaceKanbanWorktrees({
-        worktrees: withWorkspaceActivityStamps(args.allWorktrees, activityStamps),
+        worktrees: withWorkspaceActivityStamps(args.allWorktrees, {
+          worktreeActivityStamps,
+          folderActivityStamps: NO_ACTIVITY_STAMPS
+        }),
         visibleWorktreeIds,
         workspaceStatuses: args.workspaceStatuses,
         sortBy: args.sortBy
       }),
-    [activityStamps, args.allWorktrees, args.sortBy, args.workspaceStatuses, visibleWorktreeIds]
+    [worktreeActivityStamps, args.allWorktrees, args.sortBy, args.workspaceStatuses, visibleWorktreeIds]
   )
   const worktreeById = useMemo(
     () => buildUnambiguousWorktreeIdIndex(args.allWorktrees),

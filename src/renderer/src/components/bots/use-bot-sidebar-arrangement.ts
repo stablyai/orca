@@ -1,7 +1,10 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import {
+  selectActivityStampsFor,
+  selectWorkspaceLastActivityAt
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { useBotWorkerWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -57,7 +60,9 @@ export function useBotSidebarArrangement(entries: readonly Entry[]): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
   const homes = useMemo(() => entries.map((entry) => entry.home), [entries])
   const homeWorkers = useBotHomeWorkers(homes)
-  const activityStamps = useAppStore((s) => s.workspaceActivityAtByKey)
+  const worktreeActivityStamps = useAppStore((s) => s.worktreeActivityStamps)
+  const folderActivityStamps = useAppStore((s) => s.folderActivityStamps)
+  const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
     entries.map((entry, index) => ({ ...entry, index })),
     view,
@@ -67,12 +72,14 @@ export function useBotSidebarArrangement(entries: readonly Entry[]): Entry[] {
         needsYou: [own, ...workerStatuses].some(botStatusNeedsAttention),
         activityAt: Math.max(
           selectWorkspaceLastActivityAt(
-            activityStamps,
+            folderActivityStamps,
             entry.home,
             getFolderWorkspaceHostIdentity(entry.home)
           ),
           entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
-          ...workers.map((worker) => selectWorkspaceLastActivityAt(activityStamps, worker))
+          ...workers.map((worker) =>
+            selectWorkspaceLastActivityAt(selectActivityStampsFor(activityStamps, worker.id), worker)
+          )
         )
       }
     }

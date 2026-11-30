@@ -24,7 +24,7 @@ export function openLinearIssueWorkspaceOrStart(
   const attached = findLinearIssueWorkspaceAttachment(
     withWorkspaceActivityStamps(
       [...state.allWorktrees(), ...selectFolderWorkspaces(state).map(folderWorkspaceToWorktree)],
-      state.workspaceActivityAtByKey
+      state
     ),
     issue
   )

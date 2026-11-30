@@ -13,15 +13,44 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 
-/** Live activity stamps by host identity, kept out of worktree and folder records so a stamp replaces no bucket or folder list. */
-export type WorkspaceActivityStamps = Readonly<Record<string, number>>
+type StampTable = {
+  byKey: Map<string, number>
+  keysById: Map<string, Set<string>>
+  sizeAfterPrune: number
+}
+
+/**
+ * Live activity stamps by host identity, kept out of worktree and folder records. Successive slot values share
+ * one table, so a stamp is a constant-time write; the new slot identity is what tells subscribers to reread.
+ */
+export type ActivityStamps = { readonly table: Readonly<StampTable> }
+
+export type WorkspaceActivityStampSlots = Pick<
+  AppState,
+  'worktreeActivityStamps' | 'folderActivityStamps'
+>
 
 type ActivityRow = { id: string; hostId?: ExecutionHostId; lastActivityAt: number }
 
-type StampState = Pick<
-  AppState,
-  'worktreesByRepo' | 'folderWorkspaces' | 'workspaceActivityAtByKey'
->
+type StampState = Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'> &
+  WorkspaceActivityStampSlots
+
+type StampTarget = { id: string; hostId?: ExecutionHostId }
+
+/** Shared by every store's initial state; the first write gives a store its own table. */
+export const NO_ACTIVITY_STAMPS: ActivityStamps = Object.freeze({
+  table: Object.freeze({ byKey: new Map(), keysById: new Map(), sizeAfterPrune: 0 })
+})
+
+function ownTable(stamps: ActivityStamps): StampTable {
+  return stamps === NO_ACTIVITY_STAMPS
+    ? { byKey: new Map(), keysById: new Map(), sizeAfterPrune: 0 }
+    : (stamps.table as StampTable)
+}
+
+function isFolderKey(workspaceId: string): boolean {
+  return parseWorkspaceKey(workspaceId)?.type === 'folder'
+}
 
 const folderIndexes = new WeakMap<
   readonly FolderWorkspace[],
@@ -63,80 +92,128 @@ function workspaceCopies(state: StampState, workspaceId: string): [string, numbe
   ])
 }
 
-/** Map size right after its last prune; a copy inherits it, so pruning runs only once the map doubles. */
-const sizeAfterPrune = new WeakMap<WorkspaceActivityStamps, number>()
+function deleteKey(table: StampTable, key: string): void {
+  table.byKey.delete(key)
+  const id = getWorktreeIdFromHostIdentity(key)
+  const keys = table.keysById.get(id)
+  keys?.delete(key)
+  if (keys?.size === 0) {
+    table.keysById.delete(id)
+  }
+}
+
 const PRUNE_FLOOR = 64
 
-function prunedStamps(state: StampState): Record<string, number> {
-  const next: Record<string, number> = {}
-  const checked = new Map<string, [string, number][]>()
-  for (const key in state.workspaceActivityAtByKey) {
-    const stamp = state.workspaceActivityAtByKey[key]!
-    const id = getWorktreeIdFromHostIdentity(key)
-    let copies = checked.get(id)
-    if (!copies) {
-      copies = workspaceCopies(state, id)
-      checked.set(id, copies)
-    }
-    if (copies.some(([identity, recorded]) => identity === key && recorded < stamp)) {
-      next[key] = stamp
+/** Drops stamps whose copy is gone or whose record caught up; runs once the table doubles, so it is amortized O(1). */
+function pruneIfDoubled(state: StampState, table: StampTable): void {
+  if (table.byKey.size < Math.max(PRUNE_FLOOR, table.sizeAfterPrune * 2)) {
+    return
+  }
+  for (const [id, keys] of [...table.keysById]) {
+    const copies = workspaceCopies(state, id)
+    for (const key of [...keys]) {
+      const stamp = table.byKey.get(key)!
+      if (!copies.some(([identity, recorded]) => identity === key && recorded < stamp)) {
+        deleteKey(table, key)
+      }
     }
   }
-  return next
+  table.sizeAfterPrune = table.byKey.size
 }
 
 /**
- * Stamps every copy loaded now (a copy that loads later keeps its own record). Stamps whose copy is gone or
- * whose record caught up are dropped once the map doubles, so it stays bounded by live workspaces at
- * amortized constant lookups per stamp. Null when nothing is loaded.
+ * Stamps every copy loaded now (a copy that loads later keeps its own record) and returns the slot patch to set.
+ * Null when nothing is loaded.
  */
 export function stampWorkspaceActivity(
   state: StampState,
   workspaceId: string,
   at: number
-): WorkspaceActivityStamps | null {
+): Partial<WorkspaceActivityStampSlots> | null {
   const stamped = workspaceCopies(state, workspaceId)
   if (stamped.length === 0) {
     return null
   }
-  const current = state.workspaceActivityAtByKey
-  const baseline = sizeAfterPrune.get(current) ?? 0
-  const prune = Object.keys(current).length >= Math.max(PRUNE_FLOOR, baseline * 2)
-  const next = prune ? prunedStamps(state) : { ...current }
+  const slot = isFolderKey(workspaceId) ? 'folderActivityStamps' : 'worktreeActivityStamps'
+  const table = ownTable(state[slot])
+  pruneIfDoubled(state, table)
   for (const [identity] of stamped) {
-    next[identity] = at
+    table.byKey.set(identity, at)
+    const id = getWorktreeIdFromHostIdentity(identity)
+    const keys = table.keysById.get(id)
+    if (keys) {
+      keys.add(identity)
+    } else {
+      table.keysById.set(id, new Set([identity]))
+    }
   }
-  sizeAfterPrune.set(next, prune ? Object.keys(next).length : baseline)
-  return next
+  return { [slot]: { table } }
+}
+
+/** Teardown patch: a target without a host retires every copy of its id, one with a host only that copy. */
+export function retireWorkspaceActivityStamps(
+  state: WorkspaceActivityStampSlots,
+  targets: readonly StampTarget[]
+): Partial<WorkspaceActivityStampSlots> {
+  const patch: Partial<WorkspaceActivityStampSlots> = {}
+  for (const target of targets) {
+    const slot = isFolderKey(target.id) ? 'folderActivityStamps' : 'worktreeActivityStamps'
+    const table = (patch[slot] ?? state[slot]).table as StampTable
+    const keys = target.hostId
+      ? [composeWorktreeHostIdentity(target.hostId, target.id)].filter((key) =>
+          table.byKey.has(key)
+        )
+      : [...(table.keysById.get(target.id) ?? [])]
+    if (keys.length === 0) {
+      continue
+    }
+    keys.forEach((key) => deleteKey(table, key))
+    patch[slot] = { table }
+  }
+  return patch
+}
+
+/** The slot holding a workspace id's stamps. */
+export function selectActivityStampsFor(
+  slots: WorkspaceActivityStampSlots,
+  workspaceId: string
+): ActivityStamps {
+  return isFolderKey(workspaceId) ? slots.folderActivityStamps : slots.worktreeActivityStamps
 }
 
 /** A row's activity: its live stamp when newer than the persisted record, else the record. */
 export function selectWorkspaceLastActivityAt(
-  stamps: WorkspaceActivityStamps,
+  stamps: ActivityStamps,
   row: ActivityRow,
   key: string = composeWorktreeHostIdentity(row.hostId, row.id)
 ): number {
-  const stamp = stamps[key]
+  const stamp = stamps.table.byKey.get(key)
   return stamp !== undefined && stamp > row.lastActivityAt ? stamp : row.lastActivityAt
 }
 
 /** Rows with live stamps applied; only stamped rows reallocate, and an unstamped list keeps its identity. */
 export function withWorkspaceActivityStamps<T extends ActivityRow>(
   rows: T[],
-  stamps: WorkspaceActivityStamps
+  slots: WorkspaceActivityStampSlots
 ): T[]
 export function withWorkspaceActivityStamps<T extends ActivityRow>(
   rows: readonly T[],
-  stamps: WorkspaceActivityStamps
+  slots: WorkspaceActivityStampSlots
 ): readonly T[]
 export function withWorkspaceActivityStamps<T extends ActivityRow>(
   rows: readonly T[],
-  stamps: WorkspaceActivityStamps
+  slots: WorkspaceActivityStampSlots
 ): readonly T[] {
+  if (
+    slots.worktreeActivityStamps.table.byKey.size === 0 &&
+    slots.folderActivityStamps.table.byKey.size === 0
+  ) {
+    return rows
+  }
   let result: T[] | null = null
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!
-    const lastActivityAt = selectWorkspaceLastActivityAt(stamps, row)
+    const lastActivityAt = selectWorkspaceLastActivityAt(selectActivityStampsFor(slots, row.id), row)
     if (lastActivityAt !== row.lastActivityAt) {
       result ??= rows.slice()
       result[index] = { ...row, lastActivityAt }

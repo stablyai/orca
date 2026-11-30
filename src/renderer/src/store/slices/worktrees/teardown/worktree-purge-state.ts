@@ -27,6 +27,7 @@ import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/h
 import type { AppState } from '../../../types'
 import type { WorktreePurgeTarget, WorktreePurgeTargets } from './worktree-purge-target'
 import { removeWorkspaceUnreadState } from '../../workspace-attention/workspace-unread-removal'
+import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
 
 /**
  * Builds a bulk cleanup patch and clears auxiliary warning records without requiring individual
@@ -80,6 +81,7 @@ export function buildWorktreePurgeState(
   return {
     ...patch,
     ...removeWorkspaceUnreadState(next, hostKeys),
+    ...retireWorkspaceActivityStamps(next, hostKeys),
     lastVisitedAtByWorktreeId: removeWorktreeVisitEntriesForTargets(
       next.lastVisitedAtByWorktreeId,
       hostKeys
@@ -165,6 +167,10 @@ export function buildFullWorktreePurgeState(
   return {
     editorBufferKeepRequest,
     ...removeWorkspaceUnreadState(
+      s,
+      [...worktreeIdSet].map((id) => ({ id }))
+    ),
+    ...retireWorkspaceActivityStamps(
       s,
       [...worktreeIdSet].map((id) => ({ id }))
     ),

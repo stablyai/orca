@@ -12,10 +12,12 @@ import { createUnreadBadgeCountSelector } from './unread-badge-count-selector'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
+import type { ActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { applyRemoveWorktreeSuccessState } from '@/store/slices/worktrees/teardown/remove-worktree-store-cleanup'
 
 // Perf contract (#46026): activity stamps and host health writes arrive several times a second at 100+ agents.
 // Neither may cost the Dock any row reads, at N and 10N worktrees, folders and paired hosts alike, and a stamp
-// must not replace a repo bucket or the folder list.
+// must not replace a repo bucket or the folder list, nor copy the stamps already held.
 
 const ROWS_PER_REPO = 10
 
@@ -60,6 +62,8 @@ function folder(index: number): FolderWorkspace {
 }
 
 type Store = ReturnType<typeof createTestStore>
+
+const stampKeys = (stamps: ActivityStamps): string[] => [...stamps.table.byKey.keys()]
 
 function storeOfSize(size: number): Store {
   const worktreesByRepo: Record<string, Worktree[]> = {}
@@ -107,7 +111,7 @@ it.each([100, 1_000])(
     const after = store.getState()
     expect(after.worktreesByRepo).toBe(before.worktreesByRepo)
     const row = before.worktreesByRepo['repo-0']![1]!
-    expect(Object.keys(after.workspaceActivityAtByKey)).toEqual([
+    expect(stampKeys(after.worktreeActivityStamps)).toEqual([
       composeWorktreeHostIdentity(row.hostId, row.id)
     ])
   }
@@ -122,9 +126,11 @@ it.each([100, 1_000])(
     expect(flagReadsAfter(store, () => before.bumpWorktreeActivity(key))).toBe(0)
     const after = store.getState()
     expect(after.folderWorkspaces).toBe(before.folderWorkspaces)
-    expect(Object.keys(after.workspaceActivityAtByKey)).toEqual([
+    expect(stampKeys(after.folderActivityStamps)).toEqual([
       getFolderWorkspaceHostIdentity(before.folderWorkspaces[1]!)
     ])
+    // The board reads worktree stamps only, so a folder stamp must leave that slot alone.
+    expect(after.worktreeActivityStamps).toBe(before.worktreeActivityStamps)
   }
 )
 
@@ -139,7 +145,32 @@ it('stamps stay bounded while workspaces are created and removed', () => {
     rows.forEach((row) => store.getState().bumpWorktreeActivity(row.id))
     store.setState((s) => ({ worktreesByRepo: { ...s.worktreesByRepo, [repoId]: [] } }))
   }
-  expect(Object.keys(store.getState().workspaceActivityAtByKey).length).toBeLessThanOrEqual(64)
+  expect(store.getState().worktreeActivityStamps.table.byKey.size).toBeLessThanOrEqual(64)
+})
+
+it.each([100, 1_000])('a stamp writes into the held stamps without copying them at %i', (size) => {
+  const store = storeOfSize(size)
+  for (let index = 0; index < size; index += 1) {
+    store.getState().bumpWorktreeActivity(`repo-${Math.floor(index / ROWS_PER_REPO)}::/wt-${index}`)
+  }
+  const before = store.getState().worktreeActivityStamps
+  store.getState().bumpWorktreeActivity('repo-0::/wt-1')
+  const after = store.getState().worktreeActivityStamps
+  expect(after).not.toBe(before)
+  expect(after.table).toBe(before.table)
+  expect(after.table.byKey.size).toBe(size)
+})
+
+it('removing a workspace retires its stamps', () => {
+  const store = storeOfSize(100)
+  const state = store.getState()
+  state.bumpWorktreeActivity('repo-0::/wt-1')
+  state.bumpWorktreeActivity('repo-0::/wt-2')
+  state.bumpWorktreeActivity(folderWorkspaceKey('folder-1'))
+  applyRemoveWorktreeSuccessState(store.setState, 'repo-0::/wt-1', new Set())
+  store.getState().purgeWorktreeTerminalState(['repo-0::/wt-2', folderWorkspaceKey('folder-1')])
+  expect(store.getState().worktreeActivityStamps.table.byKey.size).toBe(0)
+  expect(store.getState().folderActivityStamps.table.byKey.size).toBe(0)
 })
 
 it('agent activity inside the throttle window after a stamp writes nothing', () => {

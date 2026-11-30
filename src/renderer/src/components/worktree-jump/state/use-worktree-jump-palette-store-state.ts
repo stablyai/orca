@@ -26,8 +26,8 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
-  withWorkspaceActivityStamps,
-  type WorkspaceActivityStamps
+  NO_ACTIVITY_STAMPS,
+  withWorkspaceActivityStamps
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
@@ -36,7 +36,6 @@ const NO_WORKSPACES: Worktree[] = []
 const NO_UNIFIED_TABS: AppState['unifiedTabsByWorktree'] = {}
 const NO_BROWSER_PAGES: AppState['browserPagesByWorkspace'] = {}
 const NO_OPEN_FILES: AppState['openFiles'] = []
-const NO_ACTIVITY_STAMPS: WorkspaceActivityStamps = {}
 
 export function useWorktreeJumpPaletteStoreState({
   visible,
@@ -93,12 +92,19 @@ export function useWorktreeJumpPaletteStoreState({
     [folderWorkspaces, projectGroups, repos, worktreesByRepo, resultsReady]
   )
   // Why gated: a closed palette must not rerender on every activity stamp.
-  const activityStamps = useAppStore((state) =>
-    resultsReady ? state.workspaceActivityAtByKey : NO_ACTIVITY_STAMPS
+  const worktreeActivityStamps = useAppStore((state) =>
+    resultsReady ? state.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+  )
+  const folderActivityStamps = useAppStore((state) =>
+    resultsReady ? state.folderActivityStamps : NO_ACTIVITY_STAMPS
   )
   const workspaces = useMemo(
-    () => withWorkspaceActivityStamps(recordWorkspaces, activityStamps),
-    [recordWorkspaces, activityStamps]
+    () =>
+      withWorkspaceActivityStamps(recordWorkspaces, {
+        worktreeActivityStamps,
+        folderActivityStamps
+      }),
+    [recordWorkspaces, worktreeActivityStamps, folderActivityStamps]
   )
   const projects = useAppStore((state) => state.projects)
   const projectHostSetups = useAppStore((state) => state.projectHostSetups)

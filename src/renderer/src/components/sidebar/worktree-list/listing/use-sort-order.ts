@@ -48,7 +48,7 @@ function useSettledSidebarWorktreeSortOrder(args: {
         getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
           (worktree) => !worktree.isArchived
         ),
-        state.workspaceActivityAtByKey
+        state
       ),
       sortBy,
       latched: sessionHasHadLiveSmartSignal.current,

@@ -31,13 +31,13 @@ export function createBumpWorktreeActivity(
       const folderWorkspaceId = workspaceScope.folderWorkspaceId
       let shouldPersist = false
       set((s) => {
-        const workspaceActivityAtByKey = stampWorkspaceActivity(s, worktreeId, now)
-        if (!workspaceActivityAtByKey) {
+        const stamps = stampWorkspaceActivity(s, worktreeId, now)
+        if (!stamps) {
           return s
         }
         shouldPersist = true
         return {
-          workspaceActivityAtByKey,
+          ...stamps,
           // Why: active-workspace PTY events are click side-effects, so they must not reorder it.
           ...(s.activeWorktreeId === worktreeId ? {} : { sortEpoch: s.sortEpoch + 1 })
         }
@@ -53,7 +53,7 @@ export function createBumpWorktreeActivity(
         return s
       }
       shouldPersist = true
-      const workspaceActivityAtByKey = stampWorkspaceActivity(s, worktreeId, now)
+      const stamps = stampWorkspaceActivity(s, worktreeId, now)
       // Why: unlisted checkouts are not sidebar rows, so their record still carries the stamp.
       const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(s)
       const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
@@ -62,9 +62,9 @@ export function createBumpWorktreeActivity(
         { lastActivityAt: now }
       )
       return {
-        ...(workspaceActivityAtByKey
+        ...(stamps
           ? {
-              workspaceActivityAtByKey,
+              ...stamps,
               // Active-worktree PTY side effects must not reorder selection; persist activity for the next background sort (PR #209).
               ...(s.activeWorktreeId === worktreeId ? {} : { sortEpoch: s.sortEpoch + 1 })
             }

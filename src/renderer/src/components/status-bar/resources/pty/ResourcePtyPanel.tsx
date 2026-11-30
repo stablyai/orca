@@ -31,7 +31,8 @@ export function ResourcePtyPanel({
   worktrees,
   repos,
   projectGroups,
-  runtimePaneTitlesByTabId
+  runtimePaneTitlesByTabId,
+  activityStamps
 }: Props) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -49,10 +50,20 @@ export function ResourcePtyPanel({
             repos,
             projectGroups,
             runtimePaneTitlesByTabId,
+            activityStamps,
             sessions
           })
         : EMPTY_PTY_ROWS,
-    [active, sessions, bindings, worktrees, repos, projectGroups, runtimePaneTitlesByTabId]
+    [
+      active,
+      sessions,
+      bindings,
+      worktrees,
+      repos,
+      projectGroups,
+      runtimePaneTitlesByTabId,
+      activityStamps
+    ]
   )
   const groups = useMemo(() => groupResourcePtyRows(rows), [rows])
   const selectableRows = useMemo(

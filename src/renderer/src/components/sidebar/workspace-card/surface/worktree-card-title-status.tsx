@@ -4,7 +4,10 @@ import { useShallow } from 'zustand/react/shallow'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
-import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import {
+  selectActivityStampsFor,
+  selectWorkspaceLastActivityAt
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { lineageLaneStatus } from './worktree-card-lineage-lane-status'
 import {
@@ -103,7 +106,7 @@ export function WorktreeCardTitleStatusProvider({
     [worktree.hostId, worktree.id]
   )
   const activityAt = useAppStore((s) =>
-    selectWorkspaceLastActivityAt(s.workspaceActivityAtByKey, worktree, activityKey)
+    selectWorkspaceLastActivityAt(selectActivityStampsFor(s, worktree.id), worktree, activityKey)
   )
   const lastActivityAt = activityAt > 0 ? activityAt : null
   const visibleAgentTargets = useMemo(
