@@ -110,36 +110,3 @@ it("sends the owner's answer to an item question a thread asked back to that thr
     db.close()
   }
 })
-
-it("sends a bot's answer after its background job's wake back to the thread that asked", () => {
-  const db = new OrchestrationDb(':memory:')
-  try {
-    const run = db.createRun({
-      objective: 'thread work',
-      coordinatorHandle: 'term_c',
-      coordinatorPaneKey: null
-    })
-    const toThread = (from: string) => {
-      const message = db.insertMessage({
-        runId: run.id,
-        from,
-        to: `run:${run.id}`,
-        subject: 'WAKE: CI (exit 0)',
-        type: 'question'
-      })
-      const source = structuredMailSource({
-        db,
-        mailboxHandle: `run:${run.id}`,
-        dispatchId: null,
-        batch: [message],
-        senderSnapshot: () => ({ name: 'job', agent: null })
-      })
-      return isConversationReport({ kind: 'message', role: 'user', blocks: [], from: source })
-    }
-
-    expect(toThread('orca:background-tasks')).toBe(true)
-    expect(toThread('term_someone_else')).toBe(false)
-  } finally {
-    db.close()
-  }
-})

@@ -1,4 +1,3 @@
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
@@ -125,11 +124,8 @@ export function structuredMailSource(input: {
     const agreed = values.every((value) => value?.relation === relation)
     const workerReports =
       !accepted && agreed && values.every((value) => value && reportsToConversation(value))
-    // A job the conversation's turn left running finishes that turn's work, so its answer goes back there.
-    const askAnswers = group.every(
-      ({ message }) =>
-        message.from_handle === BACKGROUND_WAKE_SENDER ||
-        answersConversationAsk(input.db, message, input.sessionId)
+    const askAnswers = group.every(({ message }) =>
+      answersConversationAsk(input.db, message, input.sessionId)
     )
     senders.push({
       ...sender,
