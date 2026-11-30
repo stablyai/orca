@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
 import { BotAgentReadSchema } from '../../shared/bot-types'
+import { BotAvatarColorSchema } from '../../shared/bots/bot-avatar-color'
+import { BotStoredOutfitSchema } from '../../shared/bots/bot-avatar-outfit'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
 
@@ -13,6 +15,11 @@ const PairedRosterEntry = lazyZodSchema(() =>
     name: z.string().min(1),
     agent: BotAgentReadSchema,
     paused: z.boolean(),
+    avatar: z.string().nullable().optional().catch(undefined),
+    avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
+    avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
+    avatarRevision: z.number().int().nonnegative().optional().catch(undefined),
+    avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     specialty: z.string().nullable(),
     linked: z.array(z.string())
   })
