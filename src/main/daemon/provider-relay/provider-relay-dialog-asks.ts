@@ -1,6 +1,8 @@
 import type { ProviderRelayDialogSpec } from '../protocol/daemon-provider-relay-protocol'
 import { isProviderRelayDialogAsk } from './provider-relay-keep-spec'
 
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
+
 /** A held request's key: its JSON-RPC (or dialog) id, as the agent spelled it. */
 export function rpcId(value: unknown): string | null {
   return typeof value === 'number' || typeof value === 'string'
@@ -48,7 +50,8 @@ export class ProviderRelayDialogAsks {
         this.onExpire()
         this.arm()
       },
-      Math.max(0, next - now)
+      // Node runs a longer delay at once; a far deadline is armed again when this one fires.
+      Math.min(MAX_TIMER_DELAY_MS, Math.max(0, next - now))
     )
     this.timer.unref?.()
   }
