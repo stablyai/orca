@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Check, Server } from 'lucide-react-native'
@@ -217,6 +217,14 @@ function ManagedServerRow(props: {
   const colors = useMobileColors()
   const { status, run } = props.update
   const leading = <Server size={18} color={colors.textPrimary} />
+  // The answer can outlast this screen; a refusal buzzes only while it is shown.
+  const shownRef = useRef(true)
+  useEffect(() => {
+    shownRef.current = true
+    return () => {
+      shownRef.current = false
+    }
+  }, [])
   const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[3]) => {
     if (props.client) {
       triggerSelection()
@@ -226,7 +234,7 @@ function ManagedServerRow(props: {
         environmentIdOf(props.host),
         pastLiveTerminals
       ).then((refused) => {
-        if (refused) {
+        if (refused && shownRef.current) {
           triggerError()
         }
       })

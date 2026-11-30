@@ -9,6 +9,10 @@ import { themedStyleSheet } from '../theme/themed-styles'
 
 /** Where a row's text starts, as in a ListRow with a leading slot: separators and nested rows line up with it. */
 export const HOME_ROW_TEXT_INSET = LIST_LEADING_INSET
+// Where a row's title starts, shared with the agent rows so every status sits on its title.
+const ROW_TEXT_TOP = 9
+// ListRow's height with a subtitle.
+const TWO_LINE_ROW_HEIGHT = 60
 
 /** Home's grouped lists, on ListRow's values: a status column, a title and a wrapping detail line. */
 export const homeListStylesSheet = themedStyleSheet((colors) => ({
@@ -34,14 +38,25 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
   status: {
     width: LIST_LEADING_SLOT,
     height: type.rowTitle.lineHeight,
-    marginTop: 10,
+    marginTop: ROW_TEXT_TOP,
     alignItems: 'center',
     justifyContent: 'center'
   },
   // A computer's connection, centred in the status column like an agent's state.
   statusDot: { width: 8, height: 8, borderRadius: radii.pill },
-  // Title and subtitle make ListRow's 60 pt: 10 + 20 + 2 + 18 + 10.
-  text: { flex: 1, minWidth: 0, paddingVertical: 10, gap: spacing.xxs },
+  // Title and subtitle make ListRow's 60 pt: 9 + 20 + 2 + 18 + 11, the title on the agent rows' top edge.
+  text: {
+    flex: 1,
+    minWidth: 0,
+    paddingTop: ROW_TEXT_TOP,
+    paddingBottom:
+      TWO_LINE_ROW_HEIGHT -
+      ROW_TEXT_TOP -
+      type.rowTitle.lineHeight -
+      spacing.xxs -
+      type.rowSubtitle.lineHeight,
+    gap: spacing.xxs
+  },
   title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
   subtitle: { ...type.rowSubtitle, color: colors.textSecondary },
   detail: { ...type.rowSubtitle, color: colors.textMuted },

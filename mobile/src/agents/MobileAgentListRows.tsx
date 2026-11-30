@@ -71,6 +71,8 @@ export function MobileAgentListRows(props: {
   now: number
   /** Remembers the idle fold per list. */
   idleKey?: string
+  /** Stored rows draw no state, so their dots fade in when the live read lands (Feed's Active). */
+  staleStateEmpty?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -115,6 +117,7 @@ export function MobileAgentListRows(props: {
           workersOpen={item.workersOpen}
           onToggleWorkers={toggle}
           handlers={props.handlers}
+          staleStateEmpty={props.staleStateEmpty}
         />
       </Fragment>
     ))
@@ -157,6 +160,7 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   /** Undefined when the row has no workers to show. */
   workersOpen?: boolean
   onToggleWorkers: (key: string) => void
+  staleStateEmpty?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -283,8 +287,9 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            {/* A stored row's state isn't known yet: its slot stays empty and the dot fades in live. */}
-            <AgentSpinner status={row.stale ? null : GLYPH_STATUS[row.dotState]} />
+            <AgentSpinner
+              status={row.stale && props.staleStateEmpty ? null : GLYPH_STATUS[row.dotState]}
+            />
           </View>
           <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
             <View style={styles.titleLine}>

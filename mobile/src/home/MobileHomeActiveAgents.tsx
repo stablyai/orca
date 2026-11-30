@@ -66,6 +66,7 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
                   hosts={props.hosts}
                   now={props.now}
                   handlers={props.handlers}
+                  staleStateEmpty
                 />
               </ArrivalFade>
             ) : null}
