@@ -1,4 +1,7 @@
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import type {
+  RemoteServerUpdateEntry,
+  RemoteServerUpdateRetainedExplicitResult
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-entry'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 
 function withObservedHostFields(
@@ -16,6 +19,21 @@ function withObservedHostFields(
     support: observed.support,
     managedOverSsh: observed.managedOverSsh
   }
+}
+
+function explicitResultOf(
+  entry: RemoteServerUpdateEntry
+): RemoteServerUpdateRetainedExplicitResult | null {
+  if (entry.checkOptions) {
+    return {
+      phase: entry.phase,
+      currentVersion: entry.currentVersion,
+      targetVersion: entry.targetVersion,
+      runtimeId: entry.runtimeId,
+      checkOptions: entry.checkOptions
+    }
+  }
+  return entry.retainedExplicitResult ?? null
 }
 
 /**
@@ -51,16 +69,31 @@ export function reconcileObservedRemoteServerUpdate(
     }
     return observed.phase === 'current' ? withObservedHostFields(existing, observed) : observed
   }
+  if (!preserveFailureDetails || !preserveExplicitChannel) {
+    return observed
+  }
+  const explicit = explicitResultOf(existing)
+  if (!explicit) {
+    return observed
+  }
+  if (observed.phase === 'offline') {
+    return { ...observed, retainedExplicitResult: explicit }
+  }
   if (
-    preserveFailureDetails &&
-    preserveExplicitChannel &&
-    existing.checkOptions &&
-    observed.phase !== 'offline' &&
     observed.phase !== 'manual' &&
-    observed.currentVersion === existing.currentVersion &&
-    (existing.runtimeId === null || observed.runtimeId === existing.runtimeId)
+    observed.support?.automatic === true &&
+    observed.currentVersion === explicit.currentVersion &&
+    (explicit.runtimeId === null || observed.runtimeId === explicit.runtimeId)
   ) {
-    return withObservedHostFields(existing, observed)
+    return existing.checkOptions
+      ? withObservedHostFields(existing, observed)
+      : {
+          ...observed,
+          phase: explicit.phase,
+          targetVersion: explicit.targetVersion,
+          checkOptions: explicit.checkOptions,
+          error: null
+        }
   }
   return observed
 }

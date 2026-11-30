@@ -224,7 +224,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
         }
       }
     )
-  }, [refresh])
+  }, [refresh, setFailedIn])
   // Each opening gets its own check (joining an explicit Check already in flight without queuing
   // a plain second pass), so the opening id is a dependency too.
   const needsCheck =

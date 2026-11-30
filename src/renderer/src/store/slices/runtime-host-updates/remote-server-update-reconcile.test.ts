@@ -27,7 +27,7 @@ function server(id: string): PublicKnownRuntimeEnvironment {
   }
 }
 
-type Host = { runtimeId: string; appVersion: string; updater?: boolean } | Error
+type Host = { runtimeId: string; appVersion: string; updater?: boolean | 'disabled' } | Error
 
 function statusFor({
   runtimeId,
@@ -35,14 +35,27 @@ function statusFor({
   updater = false
 }: Exclude<Host, Error>): RuntimeStatus {
   const { result } = createCompatibleRuntimeStatusResponse(runtimeId)
-  return updater
-    ? {
-        ...result,
-        appVersion,
-        capabilities: [...(result.capabilities ?? []), REMOTE_SERVER_UPDATE_CAPABILITY],
-        remoteUpdateSupport: { installMode: 'interactive', automatic: true, reason: 'available' }
+  if (updater === true) {
+    return {
+      ...result,
+      appVersion,
+      capabilities: [...(result.capabilities ?? []), REMOTE_SERVER_UPDATE_CAPABILITY],
+      remoteUpdateSupport: { installMode: 'interactive', automatic: true, reason: 'available' }
+    }
+  }
+  if (updater === 'disabled') {
+    return {
+      ...result,
+      appVersion,
+      capabilities: [...(result.capabilities ?? []), REMOTE_SERVER_UPDATE_CAPABILITY],
+      remoteUpdateSupport: {
+        installMode: 'interactive',
+        automatic: false,
+        reason: 'updater-unavailable'
       }
-    : { ...result, appVersion }
+    }
+  }
+  return { ...result, appVersion }
 }
 
 type Held = { selector: string; release: () => void; released: boolean }
@@ -182,6 +195,167 @@ describe('R-01: explicit feed results and refresh purposes stay intact', () => {
     })
   })
 
+  it('preserves an explicit prerelease result across a transient offline read and drops it when automatic updates are disabled', async () => {
+    listed = [server(ID)]
+    hostById.set(ID, { runtimeId: 'primary-old', appVersion: APP_VERSION, updater: true })
+    updaterResponder = () => ({ status: { state: 'available', version: PRERELEASE_VERSION } })
+    const store = createTestStore()
+
+    await runRefresh(store, { includePrerelease: true, includePerfPrerelease: false })
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'available',
+      targetVersion: PRERELEASE_VERSION
+    })
+
+    // Transient offline observation displays offline without losing the retained explicit result.
+    hostById.set(ID, new Error('temporary disconnect'))
+    await runRefresh(store, undefined, { preserveFailureDetails: true })
+    expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('offline')
+    expect(
+      isRemoteServerUpdateActionable(store.getState().remoteServerUpdates.get(ID), undefined)
+    ).toBe(false)
+
+    // Returning on the same runtime, build, and automatic updater support restores the offer.
+    hostById.set(ID, { runtimeId: 'primary-old', appVersion: APP_VERSION, updater: true })
+    await runRefresh(store, undefined, { preserveFailureDetails: true })
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'available',
+      currentVersion: APP_VERSION,
+      targetVersion: PRERELEASE_VERSION
+    })
+
+    // Disabling automatic updates at desktop version must withdraw the retained offer instead of
+    // keeping phase=available with support.automatic=false.
+    hostById.set(ID, { runtimeId: 'primary-old', appVersion: APP_VERSION, updater: 'disabled' })
+    await runRefresh(store, undefined, { preserveFailureDetails: true })
+    const disabledEntry = store.getState().remoteServerUpdates.get(ID)
+    expect(disabledEntry).toMatchObject({
+      phase: 'current',
+      currentVersion: APP_VERSION,
+      support: { automatic: false }
+    })
+    expect(isRemoteServerUpdateActionable(disabledEntry, undefined)).toBe(false)
+  })
+
+  it('defers skipped explicit hosts when a batch starts during list() and settles after they run', async () => {
+    listed = [server(ID), server(CONTROL_ID)]
+    const store = createTestStore()
+    await runRefresh(store)
+    expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('available')
+
+    let releaseList!: () => void
+    let listCalls = 0
+    listResponder = async () => {
+      listCalls += 1
+      if (listCalls === 1) {
+        await new Promise<void>((resolve) => {
+          releaseList = resolve
+        })
+      }
+      return listed
+    }
+
+    let releaseBatch!: () => void
+    const batchGate = new Promise<void>((resolve) => {
+      releaseBatch = resolve
+    })
+    let downloaded = false
+    updaterResponder = (call) => {
+      if (call.method === 'updater.check') {
+        const host = hostById.get(call.selector)
+        const version =
+          call.selector === ID && !(host instanceof Error) && host?.appVersion !== APP_VERSION
+            ? APP_VERSION
+            : PRERELEASE_VERSION
+        return { status: { state: 'available', version } }
+      }
+      if (call.method === 'updater.download') {
+        downloaded = true
+        return { status: { state: 'downloaded', version: APP_VERSION } }
+      }
+      if (call.method === 'updater.install') {
+        hostById.set(ID, { runtimeId: 'primary-new', appVersion: APP_VERSION, updater: true })
+        return { runtimeId: 'primary-old', targetVersion: APP_VERSION }
+      }
+      return downloaded
+        ? { status: { state: 'downloaded', version: APP_VERSION } }
+        : { status: { state: 'available', version: APP_VERSION } }
+    }
+    const baseCall = window.api.runtimeEnvironments.call
+    window.api.runtimeEnvironments.call = async (call: {
+      selector: string
+      method: string
+      params?: unknown
+    }) => {
+      if (call.selector === ID && call.method === 'updater.download') {
+        await batchGate
+      }
+      return baseCall(call)
+    }
+
+    // Start explicit prerelease check, then start an update batch for ID before list() returns.
+    let explicitSettled = false
+    const explicit = store
+      .getState()
+      .refreshRemoteServerUpdates({ includePrerelease: true, includePerfPrerelease: false })
+      .then(() => {
+        explicitSettled = true
+      })
+    await flush()
+
+    const batch = store.getState().startRemoteServerUpdates([ID])
+    await flush()
+    expect(store.getState().remoteServerUpdatesRunning).toBe(true)
+
+    // Unblock list(): CONTROL_ID is inspected immediately; ID is deferred until after the batch.
+    statusReads.length = 0
+    updaterCalls.length = 0
+    releaseList()
+    await flush()
+    expect(statusReads.map((read) => read.selector)).toEqual([CONTROL_ID])
+    await releaseStatusReads()
+    await flush()
+
+    expect(store.getState().remoteServerUpdates.get(CONTROL_ID)).toMatchObject({
+      phase: 'available',
+      targetVersion: PRERELEASE_VERSION
+    })
+    expect(explicitSettled).toBe(false)
+
+    // Finish the batch; release its replacement status probe so batch finishes, then verify deferred pass.
+    releaseBatch()
+    await flush()
+    const replacement = statusReads.find((read) => !read.released && read.selector === ID)
+    expect(replacement).toBeDefined()
+    replacement!.released = true
+    replacement!.release()
+    await batch
+    await flush()
+
+    const deferredReads = statusReads.filter((read) => !read.released)
+    expect(deferredReads.map((read) => read.selector)).toEqual([ID])
+    await releaseStatusReads()
+    await explicit
+
+    expect(explicitSettled).toBe(true)
+    expect(
+      updaterCalls.filter((call) => call.selector === ID && call.method === 'updater.check')
+    ).toEqual([
+      {
+        selector: ID,
+        method: 'updater.check',
+        params: { includePrerelease: true, includePerfPrerelease: false },
+        timeoutMs: 15_000
+      }
+    ])
+    expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
+      phase: 'available',
+      currentVersion: APP_VERSION,
+      targetVersion: PRERELEASE_VERSION,
+      runtimeId: 'primary-new'
+    })
+  })
+
   it('keeps mixed queued refreshes separated so plain refreshes never inherit explicit options', async () => {
     listed = [server(ID), server(MANAGED_ID)]
     hostById.set(ID, { runtimeId: 'primary-old', appVersion: APP_VERSION, updater: true })
@@ -199,12 +373,10 @@ describe('R-01: explicit feed results and refresh purposes stay intact', () => {
     const explicit = store
       .getState()
       .refreshRemoteServerUpdates({ includePrerelease: true, includePerfPrerelease: false })
-    const plainManaged = store
-      .getState()
-      .refreshRemoteServerUpdates(undefined, {
-        environmentIds: [MANAGED_ID],
-        preserveFailureDetails: true
-      })
+    const plainManaged = store.getState().refreshRemoteServerUpdates(undefined, {
+      environmentIds: [MANAGED_ID],
+      preserveFailureDetails: true
+    })
 
     for (const read of firstPassReads) {
       read.released = true

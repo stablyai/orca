@@ -192,7 +192,7 @@ export function RuntimeServerRow({
   )
   const availableText =
     getRuntimeServerAvailableUpdateText(remoteUpdate, t) ??
-    (managed?.status?.availableUpdate
+    (managed?.status?.availableUpdate && !row.updateWithdrawn
       ? t('auto.components.settings.RemoteServerUpdateStatus.available', 'Update available')
       : null)
   const availableVersion =
@@ -285,11 +285,14 @@ export function RuntimeServerRow({
       </Button>
     ) : null
 
+  const managedRowProps = managed
+    ? { lifecycle: managed, forgettable: managedForgettable, updateWithdrawn: row.updateWithdrawn }
+    : null
   const showSshAccess = sshAccessApi !== null && !deployment && !pendingSshAccess
   const footer =
     pendingSshAccess ||
     expanded ||
-    (managed && managedServerHasConfirmation(managed, managedForgettable)) ? (
+    (managed && managedServerHasConfirmation(managed, managedForgettable, row.updateWithdrawn)) ? (
       <>
         {pendingSshAccess && sshAccessApi ? (
           <RuntimeSshAccessControl
@@ -299,9 +302,7 @@ export function RuntimeServerRow({
             onChanged={() => onChanged?.()}
           />
         ) : null}
-        {managed ? (
-          <ManagedServerConfirmations lifecycle={managed} forgettable={managedForgettable} />
-        ) : null}
+        {managedRowProps ? <ManagedServerConfirmations {...managedRowProps} /> : null}
         {expanded ? (
           <RuntimeServerRowDetails
             endpoint={endpoint}
@@ -364,11 +365,7 @@ export function RuntimeServerRow({
             actionBusy={actionBusy}
             isBusy={isBusy}
             connectDisabled={row.connectionState === 'checking'}
-            managedItems={
-              managed ? (
-                <ManagedServerMenuItems lifecycle={managed} forgettable={managedForgettable} />
-              ) : null
-            }
+            managedItems={managedRowProps ? <ManagedServerMenuItems {...managedRowProps} /> : null}
             onUpdate={() => openRemoteServerUpdateDialog(() => menuTriggerRef.current)}
             onConnect={() => onConnect(environment)}
             onDisconnect={() => onDisconnect(environment)}
