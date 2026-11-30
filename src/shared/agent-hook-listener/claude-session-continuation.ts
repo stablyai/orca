@@ -247,8 +247,10 @@ async function findForkedTranscript(
     return byId
   }
   const state = await readJobState(transcriptPath, sessionId)
-  return state && (await isSiblingFile(transcriptPath, state.linkScanPath))
-    ? (state.linkScanPath as string)
+  return state &&
+    isSiblingTranscript(transcriptPath, state.linkScanPath) &&
+    (await isFile(state.linkScanPath))
+    ? state.linkScanPath
     : undefined
 }
 
@@ -264,15 +266,16 @@ async function resolveClearedJobSession(
     !state ||
     !isClaudeSessionId(state.resumeSessionId) ||
     state.resumeSessionId === session.id ||
-    !(await isSiblingFile(transcriptPath, state.linkScanPath)) ||
-    !(await forkHeadNamesSession(state.linkScanPath as string, state.resumeSessionId))
+    !isSiblingTranscript(transcriptPath, state.linkScanPath) ||
+    !(await isFile(state.linkScanPath)) ||
+    !(await forkHeadNamesSession(state.linkScanPath, state.resumeSessionId))
   ) {
     return null
   }
   return normalizeAgentProviderSession({
     key: 'session_id',
     id: state.resumeSessionId,
-    transcriptPath: state.linkScanPath as string,
+    transcriptPath: state.linkScanPath,
     cwd: session.cwd
   })
 }
@@ -300,13 +303,12 @@ async function readJobState(
     : undefined
 }
 
-async function isSiblingFile(transcriptPath: string, candidate: unknown): Promise<boolean> {
+function isSiblingTranscript(transcriptPath: string, candidate: unknown): candidate is string {
   return (
     typeof candidate === 'string' &&
     path.dirname(candidate) === path.dirname(transcriptPath) &&
     isClaudeSessionId(path.basename(candidate, '.jsonl')) &&
-    path.extname(candidate) === '.jsonl' &&
-    (await isFile(candidate))
+    path.extname(candidate) === '.jsonl'
   )
 }
 

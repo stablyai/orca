@@ -23,11 +23,12 @@ it('follows a persisted continuation, rejects a stale pane read, and notices a l
     const tracker = new ClaudeSessionContinuationTracker()
     const session = { key: 'session_id' as const, id, transcriptPath }
     expect((await tracker.resolve(session))?.id).toBe(nextId)
-    const row = {
+    const row: AgentHookEventPayload = {
       paneKey: 'pane-a',
       providerSession: session,
-      payload: { agentType: 'claude' }
-    } as AgentHookEventPayload
+      connectionId: null,
+      payload: { agentType: 'claude', state: 'working', prompt: '' }
+    }
     const rows = new Map([['pane-a', row]])
     const pending = resolvePaneClaudeContinuation(tracker, rows, 'pane-a')
     rows.set('pane-a', { ...row, providerSession: { ...session, id: 'replacement' } })

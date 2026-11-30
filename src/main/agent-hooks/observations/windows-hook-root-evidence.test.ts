@@ -14,18 +14,17 @@ vi.mock('../../windows/windows-process-table', () => ({
 
 it('binds an empty Windows owner slot to the pane child, never its nested agent or a reused PID', async () => {
   const read = createWindowsHookRootEvidenceReader(async () => ({ pid: 100, incarnation: 'pty-a' }))
-  const hook = (pid: number, startTime: string, ended = false): AgentHookEventPayload =>
-    ({
-      paneKey: 'pane-a',
-      connectionId: null,
-      payload: { agentType: 'claude', state: 'working' },
-      providerSession: { key: 'session_id', id: 'same-session' },
-      agentPresence: {
-        agent: 'claude',
-        process: { pid, platform: 'win32', startTime },
-        ...(ended ? { ended: true } : {})
-      }
-    }) as AgentHookEventPayload
+  const hook = (pid: number, startTime: string, ended = false): AgentHookEventPayload => ({
+    paneKey: 'pane-a',
+    connectionId: null,
+    payload: { agentType: 'claude', state: 'working', prompt: '' },
+    providerSession: { key: 'session_id', id: 'same-session' },
+    agentPresence: {
+      agent: 'claude',
+      process: { pid, platform: 'win32', startTime },
+      ...(ended ? { ended: true } : {})
+    }
+  })
   const evidence = (event: AgentHookEventPayload) =>
     read({
       paneKey: event.paneKey,
