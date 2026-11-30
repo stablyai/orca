@@ -539,7 +539,7 @@ describe('journal stop cache and waiting-card gate equivalence', () => {
     ).toBe(1)
     // Waiting count was seeded accurately at reopen (queued-after-reopen + queued-1 returned by hold-unsent recovery).
     expect(cached.reopenedWaitingCount).toBe(2)
-  }, 30_000)
+  })
 
   it('memoizes chatHash identically to sha256 across repeated and evicted entries', () => {
     const expected = (sessionId: string) =>
