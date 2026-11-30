@@ -1,10 +1,5 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import {
-  resolveProjectGroupingMode,
-  type ProjectGroupingSettings
-} from '../../../../../shared/project/grouping/project-grouping-settings'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import type {
   ProjectHostSetupSelection,
@@ -12,27 +7,6 @@ import type {
 } from './project-host-setup-options'
 
 export type SelectedProjectHostSetup = { projectHostSetupId: string; hostId: ExecutionHostId }
-
-/** The project's checkouts that resolve to Combine and so have no project picker entry of their own. */
-export function getCombinedSetupIds(
-  projectHostSetups: readonly ProjectHostSetup[],
-  projectId: string,
-  groupingSettings: ProjectGroupingSettings | undefined
-): Set<string> {
-  const ids = new Set<string>()
-  if (!groupingSettings) {
-    return ids
-  }
-  for (const setup of projectHostSetups) {
-    if (
-      setup.projectId === projectId &&
-      resolveProjectGroupingMode(setup, groupingSettings) === 'repository'
-    ) {
-      ids.add(setup.id)
-    }
-  }
-  return ids
-}
 
 /** Collapses ready setup rows to one per host, then one per checkout on a merged machine. */
 export function dedupeReadySetupRows(
