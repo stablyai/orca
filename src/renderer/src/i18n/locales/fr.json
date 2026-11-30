@@ -29135,8 +29135,6 @@
     "items": {
       "view": {
         "activity": "Activité",
-        "canceledNote": "Annulé :",
-        "doneNote": "Terminé :",
         "links": "Liens",
         "showLess": "Afficher moins",
         "showMore": "Afficher plus",
@@ -29147,11 +29145,9 @@
         "firstItem": "Premier élément",
         "lastItem": "Dernier élément",
         "deleted": "Cet élément a été supprimé.",
-        "moreLinks": "Liens supplémentaires : {{count}}",
         "previous": "Élément précédent",
         "place": "{{index}} / {{total}}",
         "next": "Élément suivant",
-        "subWhere": "Élément {{number}} · {{chat}}",
         "showEarlier": "Afficher les précédents",
         "loading": "Chargement de l’élément…"
       },
@@ -29250,9 +29246,7 @@
         "short": "Aucun élément pour le moment. Lorsque {{bot}} prend quelque chose en charge, cela apparaît ici."
       },
       "field": {
-        "chat": "Chat",
         "description": "description",
-        "doneMeans": "Critère de fin",
         "doneMeansLower": "critère de fin",
         "title": "titre"
       },

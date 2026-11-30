@@ -28568,8 +28568,6 @@
     "items": {
       "view": {
         "activity": "アクティビティ",
-        "canceledNote": "キャンセル:",
-        "doneNote": "完了:",
         "links": "リンク",
         "showLess": "表示を減らす",
         "showMore": "さらに表示",
@@ -28580,12 +28578,10 @@
         "firstItem": "最初の項目",
         "lastItem": "最後の項目",
         "deleted": "この項目は削除されました。",
-        "moreLinks": "ほか {{count}} 件のリンク",
         "loading": "項目を読み込み中…",
         "previous": "前の項目",
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
-        "subWhere": "項目 {{number}} · {{chat}}",
         "showEarlier": "以前のものを表示"
       },
       "activity": {
@@ -28683,9 +28679,7 @@
         "short": "項目はまだありません。{{bot}} が何かを引き受けると、ここに表示されます。"
       },
       "field": {
-        "chat": "チャット",
         "description": "説明",
-        "doneMeans": "完了の条件",
         "doneMeansLower": "完了の条件",
         "title": "タイトル"
       },

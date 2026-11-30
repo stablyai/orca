@@ -339,7 +339,7 @@ export function BotItemActivityList({
               <span className="flex shrink-0 @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7">
                 <NativeChatMessageTimestamp
                   timestamp={entry.at}
-                  className="text-2xs text-muted-foreground"
+                  className="text-muted-foreground"
                 />
               </span>
             </div>

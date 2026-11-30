@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotItemMarkdown } from './BotItemMarkdown'
+import { BotItemMoreButton } from './BotItemMoreButton'
 
 export function BotItemClampedText({
   text,
@@ -42,11 +43,11 @@ export function BotItemClampedText({
         <BotItemMarkdown text={text} />
       </div>
       {clamped || open ? (
-        <button
-          type="button"
+        <BotItemMoreButton
+          up={open}
+          className="mt-1"
           aria-expanded={open}
           aria-controls={id}
-          className="text-xs font-medium text-foreground hover:underline"
           onClick={() => {
             onToggle?.()
             setOpen(!open)
@@ -55,7 +56,7 @@ export function BotItemClampedText({
           {open
             ? t('bots.items.view.showLess', 'Show less')
             : t('bots.items.view.showMore', 'Show more')}
-        </button>
+        </BotItemMoreButton>
       ) : null}
     </div>
   )

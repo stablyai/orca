@@ -1,6 +1,7 @@
-// A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
+// A comment in an item's Activity: plain on the page for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
-// its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
+// its body and attachments, then its question footer (BotItemQuestionLines); while it waits it is the
+// page's one card. A reply to a question quotes it, and leads back to it.
 // Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
 // its reply rows, a Needs you tag by its name. Answered, a one-question ask folds to
 // "Answered <answer>", which opens the whole comment again.
@@ -156,8 +157,9 @@ export function BotItemCommentCard({
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
-    // Opaque under the surface's tint so the Activity rail never shows through.
-    <div className="relative my-1.5 rounded-[12px] bg-sidebar">
+    // The waiting question is the page's one card: opaque under its tint so the Activity rail never
+    // shows through. Every other comment sits plain on the page, on the rail.
+    <div className={waiting ? 'relative my-1.5 rounded-[12px] bg-sidebar' : 'relative py-1'}>
       <div
         ref={article}
         {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
@@ -168,23 +170,29 @@ export function BotItemCommentCard({
           time: fullTime ?? ''
         })}
         className={cn(
+          'outline-none focus:ring-2 focus:ring-ring/50',
           // In dark, the muted surface: a tint alone lost the card's edge on the page.
-          'rounded-[12px] bg-foreground/[0.035] p-5 outline-none focus:ring-2 focus:ring-ring/50 dark:bg-muted',
+          waiting
+            ? 'rounded-[12px] bg-foreground/[0.035] p-5 dark:bg-muted'
+            : '-mx-1.5 rounded-md px-1.5 py-0.5',
           // A hairline (an inset ring, so its size and padding hold); an answered card goes without.
-          !done && 'inset-ring inset-ring-border',
+          waiting && !done && 'inset-ring inset-ring-border',
           // Shown from "Replying to": a full ring and tint, easing out as it ends.
           'data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8'
         )}
       >
         <div className="mb-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
           <div className="flex min-w-0 max-w-full flex-auto items-center gap-2">
-            <Avatar bot={bot} event={event} name={name} />
+            {/* Over the Activity rail. */}
+            <span className="flex shrink-0 rounded bg-sidebar">
+              <Avatar bot={bot} event={event} name={name} />
+            </span>
             <b className="min-w-0 truncate text-[13px] font-medium text-foreground">{name}</b>
             {waiting ? <NeedsYouTag /> : null}
           </div>
           <NativeChatMessageTimestamp
             timestamp={event.at}
-            className="ml-auto shrink-0 text-2xs text-muted-foreground"
+            className="ml-auto shrink-0 text-muted-foreground"
           />
         </div>
         {replyTo ? (
@@ -209,33 +217,38 @@ export function BotItemCommentCard({
           </button>
         ) : null}
         {folded ? (
-          <button
-            type="button"
-            aria-expanded={false}
-            title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
-            className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-            ref={summary}
-            onClick={() => {
-              setUnfolded(true)
-              // The summary goes; focus stays in the pane, on the card it opened.
-              article.current?.focus({ preventScroll: true })
-            }}
-          >
-            {total === 1 ? (
-              <>
-                <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
-                <span className="min-w-0 truncate font-medium text-foreground">{lineWords[0]}</span>
-              </>
-            ) : (
-              <span className="min-w-0 truncate">
-                {t('bots.items.ask.sentCount', 'Sent {{count}} of {{total}}', {
-                  count: answeredCount,
-                  total
-                })}
-              </span>
-            )}
-            <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
-          </button>
+          // On the text's edge, as the comment's words are; a card puts it on its own.
+          <div className={waiting ? undefined : 'pl-7'}>
+            <button
+              type="button"
+              aria-expanded={false}
+              title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
+              className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              ref={summary}
+              onClick={() => {
+                setUnfolded(true)
+                // The summary goes; focus stays in the pane, on the card it opened.
+                article.current?.focus({ preventScroll: true })
+              }}
+            >
+              {total === 1 ? (
+                <>
+                  <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
+                  <span className="min-w-0 truncate font-medium text-foreground">
+                    {lineWords[0]}
+                  </span>
+                </>
+              ) : (
+                <span className="min-w-0 truncate">
+                  {t('bots.items.ask.sentCount', 'Sent {{count}} of {{total}}', {
+                    count: answeredCount,
+                    total
+                  })}
+                </span>
+              )}
+              <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
+            </button>
+          </div>
         ) : null}
         {/* An open ask's rows, and its folded line, start on the avatar's edge, as wide as the card allows. */}
         <div ref={body} className={cn(rows ? undefined : 'pl-7', folded && 'hidden')}>

@@ -15,12 +15,19 @@ function createNativeChatMessageTimeFormatter(locale: string | undefined, timeZo
   const dateTimeWithYear = new Intl.DateTimeFormat(locale, { ...dateOptions, year: 'numeric' })
   const full = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'long', timeZone })
   const day = new Intl.DateTimeFormat(locale, { timeZone, month: 'short', day: 'numeric' })
+  const weekday = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'short' })
   const dayWithYear = new Intl.DateTimeFormat(locale, {
     timeZone,
     year: 'numeric',
     month: 'short',
     day: 'numeric'
   })
+  const compact = (date: Date, now = new Date()): string => {
+    if (date.toDateString() === now.toDateString()) {
+      return time.format(date)
+    }
+    return date.getFullYear() === now.getFullYear() ? day.format(date) : dayWithYear.format(date)
+  }
 
   return {
     /** `yesterday` wraps the time in the UI language's "Yesterday {{time}}"; without it, yesterday shows its date. */
@@ -40,11 +47,16 @@ function createNativeChatMessageTimeFormatter(locale: string | undefined, timeZo
         : dateTimeWithYear.format(date)
     },
     /** For a narrow column: today's time, else only the day. */
-    formatCompact(date: Date, now = new Date()): string {
-      if (date.toDateString() === now.toDateString()) {
-        return time.format(date)
+    formatCompact: compact,
+    /** Shortest: today's time, the weekday within the last six days, else the day. */
+    formatDay(date: Date, now = new Date()): string {
+      const sixDaysAgo = new Date(now)
+      sixDaysAgo.setHours(0, 0, 0, 0)
+      sixDaysAgo.setDate(sixDaysAgo.getDate() - 6)
+      if (date.toDateString() !== now.toDateString() && date >= sixDaysAgo && date <= now) {
+        return weekday.format(date)
       }
-      return date.getFullYear() === now.getFullYear() ? day.format(date) : dayWithYear.format(date)
+      return compact(date, now)
     },
     formatFull(date: Date): string {
       return full.format(date)

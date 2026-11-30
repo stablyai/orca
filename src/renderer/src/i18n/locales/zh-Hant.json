@@ -28318,8 +28318,6 @@
     "items": {
       "view": {
         "activity": "活動",
-        "canceledNote": "已取消：",
-        "doneNote": "已完成：",
         "links": "連結",
         "showLess": "收合",
         "showMore": "顯示更多",
@@ -28330,12 +28328,10 @@
         "firstItem": "第一個項目",
         "lastItem": "最後一個項目",
         "deleted": "這個項目已被刪除。",
-        "moreLinks": "另有 {{count}} 個連結",
         "previous": "上一個項目",
         "place": "{{index}} / {{total}}",
         "next": "下一個項目",
         "loading": "正在載入項目…",
-        "subWhere": "事項 {{number}} · {{chat}}",
         "showEarlier": "顯示較早的"
       },
       "activity": {
@@ -28433,9 +28429,7 @@
         "short": "還沒有項目。{{bot}} 接手的項目會顯示在這裡。"
       },
       "field": {
-        "chat": "聊天",
         "description": "說明",
-        "doneMeans": "完成的定義",
         "doneMeansLower": "完成的定義",
         "title": "標題"
       },

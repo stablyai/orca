@@ -13,16 +13,16 @@ import {
   store,
   header,
   narrowHeader,
-  chip,
+  row,
   hover,
   hoverElement,
   signedIn,
   PaneProbe,
   wait,
   escape
-} from './bot-item-link-chips-fixtures'
+} from './bot-item-link-peeks-fixtures'
 
-/** Hovering an open PR chip whose checks fail: the GitHub card, not the text tooltip. */
+/** Hovering an open PR row whose checks fail: the GitHub card, not the text tooltip. */
 export const hoverOpenPr = defineFixture({
   width: 720,
   store,
@@ -47,19 +47,19 @@ export const hoverIssue = defineFixture({
   interact: (frame) => hover(frame, '#41201')
 })
 
-/** Tab onto a chip: the same card opens. */
+/** Tab onto a row: the same card opens. */
 export const keyboardFocus = defineFixture({
   width: 720,
   store,
   setup: signedIn(),
   render: () => header(),
   interact: async (frame) => {
-    chip(frame, '#41230').focus()
+    row(frame, '#41230').focus()
     await new Promise((resolve) => setTimeout(resolve, 700))
   }
 })
 
-/** A narrow item pane: the chip still truncates and the card stays inside the window. */
+/** A narrow item pane: the row still truncates and the card stays inside the window. */
 export const narrowPane = defineFixture({
   width: 720,
   store,
@@ -81,7 +81,7 @@ export const hoverPassingPr = defineFixture({
   interact: (frame) => hover(frame, '#41236')
 })
 
-/** While the lookup runs: what the chip knows, not a skeleton. */
+/** While the lookup runs: what the row knows, not a skeleton. */
 export const lookupLoading = defineFixture({
   width: 720,
   store,
@@ -90,7 +90,7 @@ export const lookupLoading = defineFixture({
   interact: (frame) => hover(frame, `#${LOADING}`)
 })
 
-/** The lookup fails: the card says what the chip knows (title, state, checks, repo). */
+/** The lookup fails: the card says what the row knows (title, state, checks, repo). */
 export const lookupFails = defineFixture({
   width: 720,
   store,
@@ -99,47 +99,45 @@ export const lookupFails = defineFixture({
   interact: (frame) => hover(frame, `#${FAILING}`)
 })
 
-/** "+N": a GitHub row in its popover shows the same card. */
+/** "Show all": a GitHub row past the first five shows the same card. */
 export const overflowRow = defineFixture({
   width: 420,
   store,
   setup: signedIn(),
-  render: () => header(),
+  render: () =>
+    header([
+      ...Array.from({ length: 5 }, (_, i) => ({
+        kind: 'file' as const,
+        ref: `notes/step-${i}.md`
+      })),
+      ...LINKS
+    ]),
   interact: async (frame) => {
-    const more = [...frame.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
-      button.textContent?.startsWith('+')
-    )
-    more?.click()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const row = [
-      ...document.querySelectorAll<HTMLButtonElement>('[data-radix-popper-content-wrapper] button')
-    ].find((button) => button.textContent?.includes('#41188'))
-    if (!row) {
-      throw new Error('Missing overflow row')
-    }
-    hoverElement(row)
-    await new Promise((resolve) => setTimeout(resolve, 700))
+    row(frame, 'Show all').click()
+    await wait(100)
+    hoverElement(row(frame, '#41188'))
+    await wait(700)
   }
 })
 
-/** No repo on this host to read GitHub with: the chip keeps its text tooltip. */
+/** No repo on this host to read GitHub with: the row keeps its text tooltip. */
 export const noGitHubRepo = defineFixture({
   width: 720,
   render: () => header(),
   interact: async (frame) => {
-    hoverElement(chip(frame, '#41230'))
+    hoverElement(row(frame, '#41230'))
     await new Promise((resolve) => setTimeout(resolve, 900))
   }
 })
 
-/** A file chip keeps its tooltip. */
-export const fileChipTooltip = defineFixture({
+/** A file row keeps its tooltip. */
+export const fileRowTooltip = defineFixture({
   width: 720,
   store,
   setup: signedIn(),
   render: () => header(),
   interact: async (frame) => {
-    hoverElement(chip(frame, 'share-dialog-mock'))
+    hoverElement(row(frame, 'share-dialog-mock'))
     await new Promise((resolve) => setTimeout(resolve, 900))
   }
 })
@@ -175,7 +173,7 @@ export const escapeClosesCardFirst = defineFixture({
   setup: signedIn(),
   render: () => <PaneProbe />,
   interact: async (frame) => {
-    const target = chip(frame, '#41230')
+    const target = row(frame, '#41230')
     target.focus()
     await wait(700)
     escape(target)
@@ -185,14 +183,14 @@ export const escapeClosesCardFirst = defineFixture({
   }
 })
 
-/** A click on a chip whose card is open opens the link, as before, and the card goes away. */
+/** A click on a row whose card is open opens the link, as before, and the card goes away. */
 export const clickOpensLink = defineFixture({
   width: 720,
   store,
   setup: signedIn(),
   render: () => <PaneProbe />,
   interact: async (frame) => {
-    const target = chip(frame, '#41188')
+    const target = row(frame, '#41188')
     hoverElement(target)
     await wait(700)
     target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))
@@ -210,7 +208,7 @@ export const zoomedNarrowWindow = defineFixture({
   interact: (frame) => hover(frame, '#41230')
 })
 
-/** Nothing pre-hovered: for driving the chips with a real pointer and keyboard. */
+/** Nothing pre-hovered: for driving the rows with a real pointer and keyboard. */
 export const idle = defineFixture({
   width: 720,
   store,
@@ -219,7 +217,7 @@ export const idle = defineFixture({
 })
 
 /** The failing PR's first lookup fails and a retry answers: for driving Retry and a reopened card with
- *  a real pointer and keyboard, on a chip and, in a short window, in the "+N" list. */
+ *  a real pointer and keyboard, on a row and, in a short window, past "Show all". */
 export const retryRecovers = defineFixture({
   width: 720,
   store,
@@ -231,8 +229,8 @@ export const retryRecovers = defineFixture({
   )
 })
 
-/** The PR changed after the chip read its checks: the loaded card shows the new title and never the
- *  chip's older reading as if current (the lookup itself carries no CI). */
+/** The PR changed after the row read its checks: the loaded card shows the new title and never the
+ *  row's older reading as if current (the lookup itself carries no CI). */
 export const staleChecksOmitted = defineFixture({
   width: 720,
   store,
@@ -266,16 +264,15 @@ const MANY: BotItemLinkView[] = Array.from({ length: 1000 }, (_, i): BotItemLink
   }
 })
 
-/** A busy item's 1,000 links: "+N" lists the first page, scrolled to its Show more. */
+/** A busy item's 1,000 links: Show all, then the newest 50, then the next page. */
 export const thousandLinks = defineFixture({
   width: 720,
   store,
   render: () => header(MANY),
   interact: async (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[aria-label$="more links"]')?.click()
+    row(frame, 'Show all').click()
     await wait(100)
-    const list = document.querySelector('[data-radix-popper-content-wrapper] .overflow-y-auto')
-    list?.scrollTo({ top: list.scrollHeight })
+    row(frame, 'more of').click()
     await wait(100)
   }
 })

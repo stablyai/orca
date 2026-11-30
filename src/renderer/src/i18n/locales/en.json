@@ -30818,9 +30818,7 @@
         "short": "No items yet. When {{bot}} takes something on, it shows up here."
       },
       "field": {
-        "chat": "Chat",
         "description": "description",
-        "doneMeans": "Done means",
         "doneMeansLower": "done means",
         "title": "title"
       },
@@ -30847,7 +30845,13 @@
         "serverPr": "PR not shown for server work yet",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "automationEnded": "Ended"
+        "automationEnded": "Ended",
+        "linear": "Linear",
+        "running": "Running",
+        "finished": "Finished",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "automationOnShort": "On"
       },
       "menu": {
         "waiting": "Waiting…"
@@ -30883,12 +30887,9 @@
       "tab": "Home",
       "view": {
         "activity": "Activity",
-        "canceledNote": "Canceled:",
-        "doneNote": "Done:",
         "links": "Links",
         "showLess": "Show less",
         "showMore": "Show more",
-        "subWhere": "Item {{number}} · {{chat}}",
         "showEarlier": "Show earlier",
         "next": "Next item",
         "previous": "Previous item",
@@ -30900,8 +30901,14 @@
         "firstItem": "First item",
         "lastItem": "Last item",
         "deleted": "This item was deleted.",
-        "moreLinks": "{{count}} more links",
-        "loading": "Loading item…"
+        "loading": "Loading item…",
+        "closingNote": "Closing note",
+        "doneWhen": "Done when",
+        "showAllLinks": "Show all {{count}}",
+        "showMoreOf": "Show {{count}} more of {{total}}",
+        "goToLinks": "Go to Links",
+        "linkCount_one": "{{count}} link",
+        "linkCount_other": "{{count}} links"
       },
       "loading": "Loading items…",
       "readFailed": "Couldn't read items.",
@@ -30923,7 +30930,8 @@
         "week": "In a week",
         "inHours_one": "In {{count}} hours",
         "inHours_other": "In {{count}} hours",
-        "pickCustom": "Custom time"
+        "pickCustom": "Custom time",
+        "short": "Snoozed · {{when}}"
       },
       "ask": {
         "notSentYet": "not sent yet",

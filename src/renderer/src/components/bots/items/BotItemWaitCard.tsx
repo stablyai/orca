@@ -25,7 +25,7 @@ export function BotItemWaitCard({ text, at }: { text: string; at: number }): Rea
           </div>
           <NativeChatMessageTimestamp
             timestamp={at}
-            className="ml-auto shrink-0 text-2xs text-muted-foreground"
+            className="ml-auto shrink-0 text-muted-foreground"
           />
         </div>
         <p className="min-w-0 pl-7 text-[13px] leading-[19px] text-foreground [overflow-wrap:anywhere]">

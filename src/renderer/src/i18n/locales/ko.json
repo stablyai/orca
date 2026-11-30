@@ -29258,8 +29258,6 @@
     "items": {
       "view": {
         "activity": "활동",
-        "canceledNote": "취소됨:",
-        "doneNote": "완료:",
         "links": "링크",
         "showLess": "접기",
         "showMore": "더 보기",
@@ -29270,12 +29268,10 @@
         "firstItem": "첫 항목",
         "lastItem": "마지막 항목",
         "deleted": "이 항목은 삭제되었습니다.",
-        "moreLinks": "링크 {{count}}개 더",
         "previous": "이전 항목",
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "subWhere": "항목 {{number}} · {{chat}}",
         "showEarlier": "이전 활동 보기"
       },
       "activity": {
@@ -29373,9 +29369,7 @@
         "short": "아직 항목이 없습니다. {{bot}}이(가) 일을 맡으면 여기에 표시됩니다."
       },
       "field": {
-        "chat": "채팅",
         "description": "설명",
-        "doneMeans": "완료 기준",
         "doneMeansLower": "완료 기준",
         "title": "제목"
       },

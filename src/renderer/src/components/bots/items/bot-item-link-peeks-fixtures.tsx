@@ -1,4 +1,4 @@
-// Shared seeded data and probes for the BotItemLinkChips fixtures: invented repos, people and PRs only.
+// Shared seeded data and probes for the item Links block's hover fixtures: invented repos, people and PRs only.
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -8,8 +8,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { rememberRepoSlug, repoSlugCacheKey } from '@/lib/workspace/catalog/repo-slug-cache'
 import { useRef, useState, type ReactNode } from 'react'
 import { NativeChatLinkClickContext } from '@/components/native-chat/links/actions/native-chat-link-click-context'
-import { BotItemLinkChips } from './BotItemLinkChips'
-import { useBotItemFileContext } from './BotItemLinks'
+import { BotItemLinks, useBotItemFileContext } from './BotItemLinks'
 import { typeIntoBotItemComment } from './bot-item-comment-typing'
 import { NativeChatLinkPeekProvider } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 
@@ -31,7 +30,7 @@ const avatar = (color: string): string =>
 
 export const FAILING = 41299
 export const LOADING = 41298
-// Pushed to since the chip last read its checks.
+// Pushed to since the row last read its checks.
 export const STALE_CHECKS = 41240
 
 const author = {
@@ -189,12 +188,12 @@ function PanePeeks({ children }: { children: ReactNode }): React.JSX.Element {
   )
 }
 
-// Room below for the card, which opens under the chip as tooltips do.
+// Room below for the card, which opens under the row as tooltips do.
 export const header = (links: BotItemLinkView[] = LINKS) => (
-  <div className="flex flex-col gap-1.5 px-3 pb-44 pt-6">
-    <div className="text-sm font-semibold text-foreground">#1385 Share dialog follow-up</div>
+  <div className="flex flex-col gap-1.5 px-5 pb-44 pt-6">
+    <div className="text-sm font-semibold text-foreground">Share dialog follow-up</div>
     <PanePeeks>
-      <BotItemLinkChips bot={fixtureCos} links={links} chat="Home Chat" />
+      <BotItemLinks bot={fixtureCos} links={links} chat="Home Chat" />
     </PanePeeks>
   </div>
 )
@@ -207,18 +206,18 @@ export const narrowHeader = () => (
   </div>
 )
 
-export const chip = (frame: HTMLElement, text: string): HTMLButtonElement => {
+export const row = (frame: HTMLElement, text: string): HTMLButtonElement => {
   const found = [...frame.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
     button.textContent?.includes(text)
   )
   if (!found) {
-    throw new Error(`Missing chip ${text}`)
+    throw new Error(`Missing row ${text}`)
   }
   return found
 }
 
 export const hover = async (frame: HTMLElement, text: string): Promise<void> => {
-  hoverElement(chip(frame, text))
+  hoverElement(row(frame, text))
   await new Promise((resolve) => setTimeout(resolve, 700))
 }
 
@@ -229,7 +228,7 @@ export const hoverElement = (element: Element): void => {
 }
 
 /** The item pane's keys and link handler, reduced to what they report: Escape the pane would take as
- *  Back (only when nothing before it claimed the key), the link a chip opened, and the pane's own
+ *  Back (only when nothing before it claimed the key), the link a row opened, and the pane's own
  *  type-to-comment handler sending stray keys into a draft, as the real pane does. */
 export function PaneProbe({ links }: { links?: BotItemLinkView[] }): React.JSX.Element {
   const [log, setLog] = useState<string[]>([])

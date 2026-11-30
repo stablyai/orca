@@ -1,8 +1,17 @@
-// The open item's top: number and title, when and where it was made, its status (and snooze) and its links. It
-// stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
-// links are in view while the owner reads the activity or answers a question below.
+// The open item's top: its title, one muted line (number, chat, when it was made, and how many links,
+// which jumps to them), and a snooze line. It stays at the top of the item's scroll the whole time (CSS
+// sticky, nothing read on scroll); its status menu sits at the right of the back row above it.
 import { useEffect, useRef } from 'react'
-import { AlarmClock, Check, ChevronDown } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import {
+  AlarmClock,
+  ArrowDown,
+  Check,
+  ChevronDown,
+  ExternalLink,
+  House,
+  MessageSquare
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -22,7 +31,6 @@ import {
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
-import { BotItemLinkChips } from './BotItemLinkChips'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
@@ -37,18 +45,28 @@ export function BotItemHeader({
   bot,
   item,
   chatTitle,
+  linkCount,
   deleted,
   onStatus,
+  onOpenChat,
+  onJumpToLinks,
   snoozing,
+  statusSlot,
   scrollRef
 }: {
   bot: Bot
   item: BotItem
   chatTitle: string
+  /** The Links block's rows; "N links" jumps to it. */
+  linkCount: number
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
   onStatus: (to: BotItemStatus) => void
+  onOpenChat: () => void
+  onJumpToLinks: () => void
   snoozing: BotItemSnoozing
+  /** The back row's right end, where the status menu goes; without one it gets a row of its own. */
+  statusSlot?: HTMLElement | null
   /** The item's scroller: a control Tab reaches is scrolled clear of this header, not under it. */
   scrollRef: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
@@ -57,69 +75,116 @@ export function BotItemHeader({
   useScrollPaddingBelow(scrollRef, header)
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
+  const status = (
+    <StatusMenu
+      item={item}
+      waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
+      disabled={deleted}
+      onStatus={onStatus}
+      snoozing={snoozing}
+    />
+  )
+  const ChatIcon = item.chat.kind === 'home' ? House : MessageSquare
+  const dot = (
+    <span aria-hidden className="shrink-0">
+      ·
+    </span>
+  )
+  const created = !Number.isNaN(new Date(item.createdAt).getTime())
   return (
     <div
       ref={header}
       className={cn(
-        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-sidebar pt-1 pb-2',
+        'sticky top-0 z-10 flex shrink-0 flex-col border-b border-border/60 bg-sidebar pt-1 pb-2.5',
         BOT_ITEM_GUTTER
       )}
     >
-      <div>
-        <h2
-          title={item.title}
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+      {statusSlot ? (
+        createPortal(status, statusSlot)
+      ) : statusSlot === undefined ? (
+        <div className="-mr-1.5 mb-1 flex justify-end">{status}</div>
+      ) : null}
+      <h2
+        title={item.title}
+        className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+      >
+        {item.title}
+      </h2>
+      {/* Only the chat's name gives way; a narrow pane shows the time as its day (the full time on hover).
+          The number and "N links" stay whole. */}
+      <p className="mt-1 flex h-4 min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground @max-[300px]:gap-1">
+        <span className="shrink-0 tabular-nums">{formatBotItemNumber(item.number)}</span>
+        {dot}
+        <button
+          type="button"
+          title={chatTitle}
+          className="flex min-w-[58px] shrink-[100] items-center @max-[300px]:min-w-6 gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&:hover>span]:underline"
+          onClick={onOpenChat}
         >
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {formatBotItemNumber(item.number)}
-          </span>{' '}
-          {item.title}
-        </h2>
-        <div className="flex min-w-0 items-center gap-2">
-          <StatusMenu
-            item={item}
-            waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
-            disabled={deleted}
-            onStatus={onStatus}
-            snoozing={snoozing}
-          />
-          {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title's
-              number and the Chat row already say both). */}
-          <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate @max-[360px]:hidden">
-              {t('bots.items.view.subWhere', 'Item {{number}} · {{chat}}', {
-                number: item.number,
-                chat: chatTitle
-              })}
-              {Number.isNaN(new Date(item.createdAt).getTime()) ? null : ' ·'}
+          <ChatIcon className="size-3 shrink-0" />
+          <span className="min-w-0 truncate underline-offset-2">{chatTitle}</span>
+          <ExternalLink className="size-3 shrink-0 @max-[300px]:hidden" />
+        </button>
+        {created ? (
+          <>
+            {dot}
+            <span className="flex shrink-0">
+              <NativeChatMessageTimestamp
+                timestamp={item.createdAt}
+                className="text-muted-foreground @max-[360px]:hidden"
+              />
+              <NativeChatMessageTimestamp
+                timestamp={item.createdAt}
+                short
+                className="hidden text-muted-foreground @max-[360px]:inline"
+              />
             </span>
-            <NativeChatMessageTimestamp
-              timestamp={item.createdAt}
-              className="shrink-0 text-muted-foreground"
-            />
-          </p>
-        </div>
-        {snoozed && item.snoozedUntil !== null ? (
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <AlarmClock className="size-3 shrink-0" />
-            <span className="min-w-0 truncate">
+          </>
+        ) : null}
+        {linkCount > 0 ? (
+          <>
+            {dot}
+            <button
+              type="button"
+              title={t('bots.items.view.goToLinks', 'Go to Links')}
+              className="flex shrink-0 items-center gap-0.5 rounded-sm tabular-nums outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              onClick={onJumpToLinks}
+            >
+              {t('bots.items.view.linkCount', '{{count}} links', {
+                count: linkCount,
+                defaultValue_one: '{{count}} link'
+              })}
+              <ArrowDown className="size-3 shrink-0" />
+            </button>
+          </>
+        ) : null}
+      </p>
+      {snoozed && item.snoozedUntil !== null ? (
+        <p className="mt-1 flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground @max-[300px]:gap-1">
+          <AlarmClock className="size-3 shrink-0" />
+          <span className="min-w-0 truncate">
+            <span className="@max-[300px]:hidden">
               {t('bots.items.snooze.until', 'Snoozed until {{when}}', {
                 when: formatBotItemSnoozeTime(item.snoozedUntil, now)
               })}
             </span>
-            <Button
-              variant="outline"
-              size="xs"
-              className="ml-auto h-[22px]"
-              disabled={deleted}
-              onClick={() => snoozing.snooze([item], null)}
-            >
-              {t('bots.items.snooze.unsnooze', 'Unsnooze')}
-            </Button>
-          </div>
-        ) : null}
-      </div>
-      <BotItemLinkChips bot={bot} links={item.links} chat={chatTitle} />
+            <span className="hidden @max-[300px]:inline">
+              {t('bots.items.snooze.short', 'Snoozed · {{when}}', {
+                when: formatBotItemSnoozeTime(item.snoozedUntil, now)
+              })}
+            </span>
+          </span>
+          {dot}
+          <button
+            type="button"
+            disabled={deleted}
+            className="shrink-0 rounded-sm underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+            onClick={() => snoozing.snooze([item], null)}
+          >
+            {t('bots.items.snooze.unsnooze', 'Unsnooze')}
+          </button>
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -168,13 +233,18 @@ function StatusMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="-mr-1.5 shrink-0 font-medium"
+          disabled={disabled}
+        >
           <BotItemStatusIcon status={item.status} />
           {botItemStatusName(item.status, t)}
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="end">
         {botItemPickerStatuses(waiting).map((status) => (
           <DropdownMenuItem
             key={status}

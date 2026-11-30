@@ -252,7 +252,7 @@ export function BotItemNavRow({
     <div
       ref={box}
       className={cn(
-        'mx-3 mt-auto mb-3 flex shrink-0 flex-col',
+        'mx-5 mt-auto mb-3 flex shrink-0 flex-col',
         plain ? 'px-[13px] pt-1 pb-[13px]' : 'rounded-[10px] border border-border bg-background p-3'
       )}
     >

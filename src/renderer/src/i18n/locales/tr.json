@@ -28635,17 +28635,13 @@
         "previous": "Önceki öğe",
         "next": "Sonraki öğe",
         "activity": "Etkinlik",
-        "canceledNote": "İptal edildi:",
-        "doneNote": "Tamamlandı:",
         "links": "Bağlantılar",
         "showLess": "Daha az göster",
         "showMore": "Daha fazla göster",
         "showEarlier": "Öncekileri göster",
         "place": "{{index}} / {{total}}",
         "deleted": "Bu öğe silindi.",
-        "loading": "Öğe yükleniyor…",
-        "subWhere": "Öğe {{number}} · {{chat}}",
-        "moreLinks": "{{count}} bağlantı daha"
+        "loading": "Öğe yükleniyor…"
       },
       "activity": {
         "linked": "{{links}} bağlantılarını bağladı",
@@ -28795,9 +28791,7 @@
         "short": "Henüz öğe yok. {{bot}} bir iş üstlendiğinde burada görünür."
       },
       "field": {
-        "chat": "Sohbet",
         "description": "açıklama",
-        "doneMeans": "Tamamlanma ölçütü",
         "doneMeansLower": "tamamlandı sayılması için",
         "title": "başlık"
       },

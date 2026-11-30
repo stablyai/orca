@@ -1,12 +1,11 @@
-// One item, in the list's place: a frozen header (title, status, links), then the description
-// (clamped), chat, done means and activity scrolling under it, and a comment box that wakes its chat.
+// One item, in the list's place: a frozen header (title, and one line with its number, chat, time and
+// links), then the description (clamped), closing note, done when, links and activity scrolling under
+// it, and a comment box that wakes its chat.
 // BotItemPane holds it under the back row and sends typing from anywhere in it to the comment box.
 // The comment box always stays at the bottom: a reply to the agent's question is a comment, typed there
 // or picked from the question's quick replies.
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react'
-import { ExternalLink, House, MessageSquare } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -35,7 +34,6 @@ import { NativeChatLinkPeekProvider } from '../../native-chat/links/previews/nat
 import { useNativeChatLinkActions } from '../../native-chat/links/actions/use-native-chat-link-actions'
 import { BotItemActivityList } from './BotItemActivityList'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
-import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
 import { revealBotItemComment } from './bot-item-comment-reveal'
@@ -47,8 +45,10 @@ import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
-import { BotItemCloseNote } from './BotItemCloseNote'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
+import { BotItemDetails } from './BotItemDetails'
+import { BotItemMoreButton } from './BotItemMoreButton'
+import { botItemLinkRows } from '../../../../../shared/bots/bot-item-link-rows'
 
 const NO_FOLDERS: never[] = []
 
@@ -58,6 +58,7 @@ export function BotItemView({
   listed,
   takeFocus,
   commentRef,
+  statusSlot,
   nav,
   onShown,
   onLoading,
@@ -67,6 +68,8 @@ export function BotItemView({
   uid: string
   listed?: BotItem
   commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
+  /** The back row's right end, for the status menu. */
+  statusSlot?: HTMLElement | null
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
   takeFocus?: () => boolean
   /** The previous / next arrows, for the comment box's tool row. */
@@ -96,7 +99,7 @@ export function BotItemView({
     return (
       <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
         {deleted ? <BotItemDeletedNotice /> : null}
-        {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
+        {view.failed ? <BotItemsReadFailed onRetry={view.retry} className="px-5" /> : null}
         {!view.failed && !deleted ? <BotItemLoading /> : null}
       </BotItemUnread>
     )
@@ -110,6 +113,7 @@ export function BotItemView({
       deleted={deleted}
       takeFocus={takeFocus}
       commentRef={commentRef}
+      statusSlot={statusSlot}
       nav={nav}
     />
   )
@@ -152,7 +156,7 @@ function BotItemUnread({
 export function BotItemDeletedNotice(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <p role="status" className="px-2 py-1.5 text-xs text-muted-foreground">
+    <p role="status" className="px-5 py-1.5 text-xs text-muted-foreground">
       {t('bots.items.view.deleted', 'This item was deleted.')}
     </p>
   )
@@ -167,6 +171,7 @@ export function BotItemBody({
   deleted = false,
   takeFocus,
   commentRef,
+  statusSlot,
   nav
 }: {
   bot: Bot
@@ -178,6 +183,8 @@ export function BotItemBody({
   takeFocus?: () => boolean
   /** Where the comment box's handle goes, for the pane's type-to-focus. */
   commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
+  /** The back row's right end, for the status menu. */
+  statusSlot?: HTMLElement | null
   /** The previous / next arrows, for the comment box's tool row. */
   nav?: React.ReactNode
 }): React.JSX.Element {
@@ -202,7 +209,8 @@ export function BotItemBody({
       toast.error(botErrorMessage(error))
     )
   const notes = useBotItemStatusNotes((_items, to, note) => setStatus(to, note))
-  const ChatIcon = item.chat.kind === 'home' ? House : MessageSquare
+  const linkCount = useMemo(() => botItemLinkRows(item.links).length, [item.links])
+  const linksBlock = useRef<HTMLElement | null>(null)
   const pending = useBotItemPendingComments(bot, item.uid, view.events)
   // The header and comment box paint first; the Activity, the costly part, renders right after.
   const activityMounted = useDeferredValue(true, false)
@@ -304,7 +312,7 @@ export function BotItemBody({
       className="flex min-h-0 flex-1 flex-col outline-none"
     >
       {notice}
-      {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
+      {view.failed ? <BotItemsReadFailed onRetry={view.retry} className="px-5" /> : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>
         <NativeChatTextAttachmentScope enabled>
@@ -327,57 +335,40 @@ export function BotItemBody({
                         bot={bot}
                         item={item}
                         chatTitle={chatTitle}
+                        linkCount={linkCount}
                         deleted={deleted}
                         onStatus={(to) => notes.move([item], to)}
+                        onOpenChat={() => openBotSession(bot, item.chat.id)}
+                        onJumpToLinks={() => {
+                          leaveEnd()
+                          const block = linksBlock.current
+                          block?.scrollIntoView({ block: 'start' })
+                          block?.focus({ preventScroll: true })
+                        }}
                         snoozing={snoozing}
+                        statusSlot={statusSlot}
                         scrollRef={scrollRef}
                       />
-                      <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
-                        {item.description ? (
-                          <BotItemClampedText
-                            text={item.description}
-                            clampClassName="max-h-[57px]"
-                            // Opening the description above the Activity must not follow it to the end.
-                            onToggle={leaveEnd}
-                          />
-                        ) : null}
-                        {item.status === 'canceled' || item.status === 'done' ? (
-                          <BotItemCloseNote item={item} />
-                        ) : null}
-                        <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
-                          <dt className="leading-6 text-muted-foreground">
-                            {t('bots.items.field.chat', 'Chat')}
-                          </dt>
-                          <dd className="flex h-6 items-center">
-                            <button
-                              type="button"
-                              className="flex min-w-0 items-center gap-1.5 text-foreground hover:underline"
-                              onClick={() => openBotSession(bot, item.chat.id)}
-                            >
-                              <ChatIcon className="size-3 shrink-0 text-muted-foreground" />
-                              <span className="truncate">{chatTitle}</span>
-                              <ExternalLink className="size-3 shrink-0 text-muted-foreground" />
-                            </button>
-                          </dd>
-                          {item.doneMeans ? (
-                            <>
-                              <dt className="leading-[18px] text-muted-foreground">
-                                {t('bots.items.field.doneMeans', 'Done means')}
-                              </dt>
-                              <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
-                                {item.doneMeans}
-                              </dd>
-                            </>
-                          ) : null}
-                        </dl>
+                      <div ref={contentRef} className={`flex flex-col gap-4 pt-3 ${GUTTER}`}>
+                        <BotItemDetails
+                          bot={bot}
+                          item={item}
+                          chat={chatTitle}
+                          linksRef={linksBlock}
+                          onToggleDescription={leaveEnd}
+                        />
                         <section className="pb-2">
-                          <h3 className="mb-1.5 text-xs text-muted-foreground">
+                          <h3 className="mb-1 text-xs text-muted-foreground">
                             {t('bots.items.view.activity', 'Activity')}
                           </h3>
                           {view.hasEarlier ? (
-                            <Button variant="ghost" size="xs" onClick={view.loadEarlier}>
+                            <BotItemMoreButton
+                              up
+                              className="mt-2 mb-2.5"
+                              onClick={view.loadEarlier}
+                            >
                               {t('bots.items.view.showEarlier', 'Show earlier')}
-                            </Button>
+                            </BotItemMoreButton>
                           ) : null}
                           {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                           {view.eventsRead && activityMounted ? (

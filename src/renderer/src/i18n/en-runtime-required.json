@@ -1840,6 +1840,10 @@
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
         "confirm_other": "Cancel {{count}} stale items?"
+      },
+      "view": {
+        "linkCount_one": "{{count}} link",
+        "linkCount_other": "{{count}} links"
       }
     },
     "new": {

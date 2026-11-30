@@ -29503,17 +29503,13 @@
         "loading": "Carregando item…",
         "previous": "Item anterior",
         "next": "Próximo item",
-        "subWhere": "Item {{number}} · {{chat}}",
         "activity": "Atividade",
-        "canceledNote": "Cancelado:",
-        "doneNote": "Concluído:",
         "links": "Links",
         "showLess": "Mostrar menos",
         "showMore": "Mostrar mais",
         "showEarlier": "Mostrar anteriores",
         "place": "{{index}} / {{total}}",
-        "deleted": "Este item foi excluído.",
-        "moreLinks": "Mais {{count}} links"
+        "deleted": "Este item foi excluído."
       },
       "activity": {
         "linked": "vinculou {{links}}",
@@ -29694,9 +29690,7 @@
         "short": "Nenhum item ainda. Quando {{bot}} assume algo, aparece aqui."
       },
       "field": {
-        "chat": "Chat",
         "description": "descrição",
-        "doneMeans": "Concluído significa",
         "doneMeansLower": "concluído significa",
         "title": "título"
       },

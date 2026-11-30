@@ -1,6 +1,7 @@
-// An item's links, one row layout for all: workers as the Chats tab draws them, then PRs and issues with
-// live state, other links, files. Every link opens on click or Enter: web links as the workspace card's
-// linked PR does (the link setting's popover or browser), files in Orca's editor, only from the bot's folder.
+// An item's Links block: one row per link (workers, PRs and issues with live state, Linear, other links,
+// files, automations), each with its icon, name, a muted label and a fixed slot for CI or Stop. Every link
+// opens on click or Enter: web links as the workspace card's linked PR does (the link setting's popover or
+// browser), files in Orca's editor, only from the bot's folder, workers as the Chats tab opens them.
 import {
   Check,
   CircleCheck,
@@ -15,16 +16,15 @@ import {
   X,
   type LucideIcon
 } from 'lucide-react'
-import { useContext, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { useContext, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { HoverScrollText } from '@/components/hover-scroll-text'
 import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/NativeChatLinkPeek'
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import {
@@ -33,19 +33,26 @@ import {
 } from '@/components/task-page/github/listing/task-page-github-work-item-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
-import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
-import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import {
   BOT_ITEM_LINK_ROWS,
   botItemLinkPage,
-  botItemWorkerRow,
+  botItemLinkRows,
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
+import { botItemLinkPagePreview } from '../../../../../shared/bots/bot-item-link-order'
 import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
-import { useBotItemLivePr } from './use-bot-item-live-pr'
+import { useBotItemLivePr, useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
+import { BotItemMoreButton } from './BotItemMoreButton'
+import {
+  BotItemLinkLine,
+  BotItemLinkMiddleTruncated,
+  BotItemLinkName,
+  botItemLinkTip
+} from './BotItemLinkLine'
+import { BotItemWorkerLinkRow } from './BotItemWorkerLinkRow'
 import {
   checksLabel,
   GITHUB_RETRY_KEY,
@@ -60,62 +67,6 @@ const PR_ICONS: Record<NonNullable<BotItemGitHubRow['state']>, LucideIcon> = {
 }
 
 const noFolders: never[] = []
-
-/** One line per link; what a second line would say (domain, folder, repo, state) is on hover. */
-function LinkRow({
-  tip,
-  ...row
-}: React.ComponentProps<typeof ActivityRowButton> & {
-  tip?: string
-}): React.JSX.Element {
-  const line = (
-    <div className={cn('flex w-full min-w-0 rounded-sm', !row.disabled && 'hover:bg-accent')}>
-      <ActivityRowButton nested={{ settled: false }} {...row} />
-    </div>
-  )
-  if (!tip) {
-    return line
-  }
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{line}</TooltipTrigger>
-      <TooltipContent side="bottom" align="start">
-        {tip}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
-/** A title, then a muted label beside it that stays whole. */
-function TitleWithLabel({
-  title,
-  label,
-  muted
-}: {
-  title: ReactNode
-  label: ReactNode
-  muted?: boolean
-}): React.JSX.Element {
-  return (
-    <span className="flex min-w-0 items-baseline gap-1.5">
-      <HoverScrollText className={cn(muted && 'text-muted-foreground')}>{title}</HoverScrollText>
-      {label ? (
-        <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">{label}</span>
-      ) : null}
-    </span>
-  )
-}
-
-/** A long host and path loses its middle, so the last path segment stays readable. */
-function MiddleTruncated({ text }: { text: string }): React.JSX.Element {
-  const cut = text.lastIndexOf('/') + 1
-  return (
-    <span className="flex min-w-0">
-      <span className="min-w-0 truncate">{text.slice(0, cut)}</span>
-      <span className="max-w-[60%] shrink-0 truncate">{text.slice(cut)}</span>
-    </span>
-  )
-}
 
 // Each cache the store holds, its titles by upper-cased identifier: built once per cache, shared by
 // every Linear row, so a store write elsewhere costs a row one lookup, not a scan of the cache.
@@ -215,7 +166,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
   const row = useBotItemLivePr(hostRow)
   const t = useTranslate()
   const openWeb = useOpenWeb()
-  // Under the item page's chips, "+N" rows show the chips' GitHub card instead of the tooltip.
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
   const where = `${row.showRepo ? row.repo : ''}#${row.number}`
   const tip = [
@@ -237,44 +187,40 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
           number: row.number
         }))
   const fallback = useGitHubLinkPeekFallback(name, tip)
-  const line = (
-    <LinkRow
+  return (
+    <BotItemLinkLine
       icon={gitHubIcon(row)}
-      title={
-        <TitleWithLabel
-          title={name}
-          label={row.title ? where : row.showRepo ? row.repo : null}
-          muted={!row.title}
-        />
-      }
-      meta={ciGlyph(t, row)}
-      metaClassName="self-center"
-      tip={card ? undefined : tip}
+      name={<BotItemLinkName muted={!row.title}>{name}</BotItemLinkName>}
+      label={row.title ? where : row.showRepo ? row.repo : null}
+      slot={ciGlyph(t, row)}
       onClick={(event) => openWeb(row.url, event)}
+      wrap={
+        card
+          ? (button) => (
+              <NativeChatLinkPeek
+                href={row.url}
+                side="bottom"
+                githubFallback={fallback.pending}
+                githubFailedFallback={fallback.failed}
+                retryKey={GITHUB_RETRY_KEY}
+              >
+                {button}
+              </NativeChatLinkPeek>
+            )
+          : botItemLinkTip(tip)
+      }
     />
-  )
-  return card ? (
-    // Beside the "+N" list, as a worker row's card opens, so it covers no other row.
-    <NativeChatLinkPeek
-      href={row.url}
-      side="left"
-      githubFallback={fallback.pending}
-      githubFailedFallback={fallback.failed}
-      retryKey={GITHUB_RETRY_KEY}
-      overPopover
-    >
-      {line}
-    </NativeChatLinkPeek>
-  ) : (
-    line
   )
 }
 
+/** A web link. A Linear issue reads as its key and "Linear", or as its title and key once Orca's Linear
+ *  cache has read it. */
 function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): React.JSX.Element {
+  const t = useTranslate()
   const linearTitle = useLinearTitle(row.linear)
   const openWeb = useOpenWeb()
   return (
-    <LinkRow
+    <BotItemLinkLine
       icon={
         row.brand ? (
           <BotAppBrandLogo app={{ id: row.brand }} size="xs" />
@@ -282,17 +228,18 @@ function WebRow({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): Rea
           <Link2 className="size-3.5 text-muted-foreground" />
         )
       }
-      title={
+      name={
         linearTitle ? (
-          <TitleWithLabel title={linearTitle} label={row.title} />
+          <BotItemLinkName>{linearTitle}</BotItemLinkName>
         ) : row.linear ? (
-          <HoverScrollText>{row.title}</HoverScrollText>
+          <BotItemLinkName>{row.title}</BotItemLinkName>
         ) : (
-          <MiddleTruncated text={row.title} />
+          <BotItemLinkMiddleTruncated text={row.title} />
         )
       }
-      tip={row.tip}
+      label={linearTitle ? row.title : row.linear ? t('bots.items.link.linear', 'Linear') : null}
       onClick={(event) => openWeb(row.url, event)}
+      wrap={botItemLinkTip(row.tip)}
     />
   )
 }
@@ -311,17 +258,17 @@ function Row({
   const t = useTranslate()
   switch (row.kind) {
     case 'worker':
-      return <BotChatTreeWorkerRow bot={bot} worker={botItemWorkerRow(row.link)} chat={chat} />
+      return <BotItemWorkerLinkRow bot={bot} chat={chat} link={row.link} />
     case 'github':
       return <GitHubRow row={row} />
     case 'server-pr':
       return (
-        <LinkRow
+        <BotItemLinkLine
           icon={<GitPullRequest className="size-3.5 text-muted-foreground" />}
-          title={
-            <span className="text-muted-foreground">
+          name={
+            <BotItemLinkName>
               {t('bots.items.link.serverPr', 'PR not shown for server work yet')}
-            </span>
+            </BotItemLinkName>
           }
           disabled
         />
@@ -330,10 +277,10 @@ function Row({
       return <WebRow row={row} />
     case 'file':
       return (
-        <LinkRow
+        <BotItemLinkLine
           icon={<FileText className="size-3.5 text-muted-foreground" />}
-          title={<HoverScrollText>{row.name}</HoverScrollText>}
-          tip={row.path}
+          name={<BotItemLinkName>{row.name}</BotItemLinkName>}
+          wrap={botItemLinkTip(row.path)}
           disabled={!fileContext}
           onClick={() => {
             if (fileContext) {
@@ -344,62 +291,113 @@ function Row({
       )
     case 'automation':
       return (
-        <LinkRow
+        <BotItemLinkLine
           icon={<Hourglass className="size-3.5 text-muted-foreground" />}
-          title={row.name ?? t('bots.items.link.automation', 'Automation')}
-          tip={
+          name={
+            <BotItemLinkName>
+              {row.name ?? t('bots.items.link.automation', 'Automation')}
+            </BotItemLinkName>
+          }
+          label={
+            row.active
+              ? t('bots.items.link.automationOnShort', 'On')
+              : t('bots.items.link.automationEnded', 'Ended')
+          }
+          wrap={botItemLinkTip(
             row.active
               ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
               : t('bots.items.link.automationEnded', 'Ended')
-          }
+          )}
           disabled={!row.active}
         />
       )
   }
 }
 
+/** The item's Links block: five rows (running work and PRs first, finished workers last), then "Show
+ *  all N", then the newest 50 per page; nothing for an item with no links. */
 export function BotItemLinks({
   bot,
   links,
-  chat
+  chat,
+  ref
 }: {
   bot: Bot
   links: readonly BotItemLinkView[]
   /** The item's chat, as the worker row's hover card names it. */
   chat: string
-}): React.JSX.Element {
-  return <BotItemLinkRowList bot={bot} links={links} chat={chat} />
+  /** The block, for the header's "N links" jump. */
+  ref?: React.Ref<HTMLElement>
+}): React.JSX.Element | null {
+  return links.length === 0 ? null : (
+    <LinksBlock bot={bot} links={links} chat={chat} sectionRef={ref} />
+  )
 }
 
-/** An item's links as rows, newest page first; each Show more adds the next older page. */
-export function BotItemLinkRowList({
+function LinksBlock({
   bot,
   links,
-  chat
+  chat,
+  sectionRef
 }: {
   bot: Bot
   links: readonly BotItemLinkView[]
   chat: string
-}): React.JSX.Element {
+  sectionRef?: React.Ref<HTMLElement>
+}): React.JSX.Element | null {
   const t = useTranslate()
   const fileContext = useBotItemFileContext(bot)
-  const [shown, setShown] = useState(BOT_ITEM_LINK_ROWS)
-  const { rows, more } = useMemo(() => botItemLinkPage(links, shown), [links, shown])
+  // 0: the first five; n: n pages of 50.
+  const [pages, setPages] = useState(0)
+  const list = useRef<HTMLUListElement | null>(null)
+  const total = useMemo(() => botItemLinkRows(links).length, [links])
+  // The five: running and failed work and open PRs first, a finished worker after every other link.
+  const preview = useMemo(() => botItemLinkPagePreview(links), [links])
+  const rows = useMemo(() => {
+    if (pages === 0) {
+      return preview
+    }
+    // The five stay where they were; each page adds the next 50 newest below them.
+    const keys = new Set(preview.map((row) => row.key))
+    const page = botItemLinkPage(links, BOT_ITEM_LINK_ROWS * pages).rows
+    return [...preview, ...page.filter((row) => !keys.has(row.key))]
+  }, [links, pages, preview])
+  const more = Math.min(total - rows.length, BOT_ITEM_LINK_ROWS)
+  useBotItemPrWorkspacesVisible(rows)
+  const label = t('bots.items.view.links', 'Links')
+  const shownBefore = rows.length
   return (
-    <div className="flex flex-col">
-      {rows.map((row) => (
-        <Row key={row.key} bot={bot} chat={chat} row={row} fileContext={fileContext} />
-      ))}
+    <section ref={sectionRef} tabIndex={-1} className="outline-none">
+      <h3 className="mb-1 text-xs text-muted-foreground">{label}</h3>
+      <ul ref={list} aria-label={label} className="flex flex-col">
+        {rows.map((row) => (
+          <li key={row.key} className="min-w-0">
+            <Row bot={bot} chat={chat} row={row} fileContext={fileContext} />
+          </li>
+        ))}
+      </ul>
       {more > 0 ? (
-        <button
-          type="button"
-          className="self-start px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => setShown(shown + BOT_ITEM_LINK_ROWS)}
+        <BotItemMoreButton
+          className="mt-1"
+          onClick={() => {
+            // Focus moves to the first row it reveals, not back to the page.
+            flushSync(() => setPages(pages + 1))
+            const revealed = Array.from(list.current?.children ?? []).slice(shownBefore)
+            revealed
+              .map((item) => item.querySelector<HTMLButtonElement>('button:enabled'))
+              .find(Boolean)
+              ?.focus()
+          }}
         >
-          {t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
-        </button>
+          {pages === 0
+            ? t('bots.items.view.showAllLinks', 'Show all {{count}}', { count: total })
+            : t('bots.items.view.showMoreOf', 'Show {{count}} more of {{total}}', {
+                count: more,
+                total
+              })}
+        </BotItemMoreButton>
       ) : null}
-    </div>
+    </section>
   )
 }
 
