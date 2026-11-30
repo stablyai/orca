@@ -21,8 +21,8 @@ export class SharedMcpResourceSubscriptions {
   private readonly byUri = new Map<string, Set<string>>()
   /** Sessions with at least one completed subscribe for a URI (not yet unsubscribed). */
   private readonly established = new Map<string, Set<string>>()
-  /** Count of in-flight subscribe calls per `(uri, session)` so cancelling one preserves others. */
-  private readonly pendingCalls = new Map<string, Map<string, number>>()
+  /** Per-call tokens for in-flight subscribes so retired callers cannot drop a replacement subscribe. */
+  private readonly pendingCalls = new Map<string, Map<string, Set<symbol>>>()
   /** The child's answer to a resource's first subscribe, which later subscribers wait on. */
   private readonly pending = new Map<string, Promise<Result>>()
   /** A resource's last unsubscribe the child hasn't answered; a newer first subscribe supersedes it. */
@@ -54,7 +54,7 @@ export class SharedMcpResourceSubscriptions {
       const first = holders.size === 0
       holders.add(session)
       this.byUri.set(uri, holders)
-      this.addPendingCall(uri, session)
+      const callToken = this.addPendingCall(uri, session)
       let shared: Promise<Result>
       if (!first) {
         shared = this.pending.get(uri)?.then(() => ({})) ?? Promise.resolve({})
@@ -86,16 +86,23 @@ export class SharedMcpResourceSubscriptions {
       if (!signal) {
         return shared.then(
           (result) => {
-            this.completePendingCall(uri, session)
+            this.completePendingCall(uri, session, callToken)
             return result
           },
           (error: unknown) => {
-            this.removePendingCall(uri, session)
+            this.removePendingCall(uri, session, callToken)
             throw error
           }
         )
       }
-      return this.awaitWithCallerAbort(uri, session, shared, signal, options?.unsubscribe)
+      return this.awaitWithCallerAbort(
+        uri,
+        session,
+        callToken,
+        shared,
+        signal,
+        options?.unsubscribe
+      )
     }
     if (request.method === 'resources/unsubscribe') {
       return this.drop(uri, session) ? this.unsubscribe(uri, session, send) : Promise.resolve({})
@@ -107,26 +114,30 @@ export class SharedMcpResourceSubscriptions {
   private awaitWithCallerAbort(
     uri: string,
     session: string,
+    callToken: symbol,
     shared: Promise<Result>,
     signal: AbortSignal,
     unsubscribe?: (uri: string) => void
   ): Promise<Result> {
     return new Promise<Result>((resolve, reject) => {
       const onAbort = (): void => {
-        const remaining = this.removePendingCall(uri, session)
-        const stillNeeded = remaining > 0 || this.established.get(uri)?.has(session) === true
-        if (!stillNeeded) {
-          const wasLast = this.drop(uri, session)
-          if (wasLast && unsubscribe) {
-            // Wait for the in-flight child subscribe to settle before releasing if nobody else joined.
-            void shared.then(
-              () => {
-                if (!this.byUri.has(uri)) {
-                  unsubscribe(uri)
-                }
-              },
-              () => {}
-            )
+        const removed = this.removePendingCall(uri, session, callToken)
+        if (removed.found) {
+          const stillNeeded =
+            removed.remaining > 0 || this.established.get(uri)?.has(session) === true
+          if (!stillNeeded) {
+            const wasLast = this.drop(uri, session)
+            if (wasLast && unsubscribe) {
+              // Wait for the in-flight child subscribe to settle before releasing if nobody else joined.
+              void shared.then(
+                () => {
+                  if (!this.byUri.has(uri)) {
+                    unsubscribe(uri)
+                  }
+                },
+                () => {}
+              )
+            }
           }
         }
         reject(signal.reason instanceof Error ? signal.reason : new Error('Subscription aborted'))
@@ -136,14 +147,14 @@ export class SharedMcpResourceSubscriptions {
         (result) => {
           signal.removeEventListener('abort', onAbort)
           if (!signal.aborted) {
-            this.completePendingCall(uri, session)
+            this.completePendingCall(uri, session, callToken)
             resolve(result)
           }
         },
         (error: unknown) => {
           signal.removeEventListener('abort', onAbort)
           if (!signal.aborted) {
-            this.removePendingCall(uri, session)
+            this.removePendingCall(uri, session, callToken)
             reject(error)
           }
         }
@@ -151,29 +162,38 @@ export class SharedMcpResourceSubscriptions {
     })
   }
 
-  private addPendingCall(uri: string, session: string): void {
-    const counts = this.pendingCalls.get(uri) ?? new Map<string, number>()
-    counts.set(session, (counts.get(session) ?? 0) + 1)
-    this.pendingCalls.set(uri, counts)
+  private addPendingCall(uri: string, session: string): symbol {
+    const token = Symbol('subscribe')
+    const bySession = this.pendingCalls.get(uri) ?? new Map<string, Set<symbol>>()
+    const tokens = bySession.get(session) ?? new Set<symbol>()
+    tokens.add(token)
+    bySession.set(session, tokens)
+    this.pendingCalls.set(uri, bySession)
+    return token
   }
 
-  private removePendingCall(uri: string, session: string): number {
-    const counts = this.pendingCalls.get(uri)
-    const next = (counts?.get(session) ?? 0) - 1
-    if (!counts || next <= 0) {
-      counts?.delete(session)
-      if (counts?.size === 0) {
+  private removePendingCall(
+    uri: string,
+    session: string,
+    token: symbol
+  ): { found: boolean; remaining: number } {
+    const bySession = this.pendingCalls.get(uri)
+    const tokens = bySession?.get(session)
+    if (!tokens?.delete(token)) {
+      return { found: false, remaining: tokens?.size ?? 0 }
+    }
+    const remaining = tokens.size
+    if (remaining === 0) {
+      bySession?.delete(session)
+      if (bySession?.size === 0) {
         this.pendingCalls.delete(uri)
       }
-      return 0
     }
-    counts.set(session, next)
-    return next
+    return { found: true, remaining }
   }
 
-  private completePendingCall(uri: string, session: string): void {
-    this.removePendingCall(uri, session)
-    if (this.byUri.get(uri)?.has(session)) {
+  private completePendingCall(uri: string, session: string, token: symbol): void {
+    if (this.removePendingCall(uri, session, token).found && this.byUri.get(uri)?.has(session)) {
       const done = this.established.get(uri) ?? new Set<string>()
       done.add(session)
       this.established.set(uri, done)
