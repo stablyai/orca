@@ -102,8 +102,13 @@ function lane(db: OrchestrationDb, chat: Chat) {
   })
 }
 
-async function drain(): Promise<void> {
-  await vi.advanceTimersByTimeAsync(0)
+/** Let passes finish: fake timers, then a few real event-loop turns (each card yields one). */
+async function drain(ms = 0): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms)
+  for (let turn = 0; turn < 10; turn++) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    await vi.advanceTimersByTimeAsync(0)
+  }
 }
 
 describe('structured mail: one turn per wake', () => {
@@ -148,7 +153,7 @@ describe('structured mail: one turn per wake', () => {
     await drain()
     expect(chat.handed()).toEqual([[fyi, question]])
     // The deferral's own timer then finds nothing left to send.
-    await vi.advanceTimersByTimeAsync(STRUCTURED_MAIL_COALESCE_MS)
+    await drain(STRUCTURED_MAIL_COALESCE_MS)
     expect(chat.handed()).toEqual([[fyi, question]])
   })
 
@@ -156,9 +161,9 @@ describe('structured mail: one turn per wake', () => {
     const delivery = lane(db, chat)
     const fyi = send('fyi')
     delivery.deliverForHandle(MAILBOX)
-    await vi.advanceTimersByTimeAsync(STRUCTURED_MAIL_COALESCE_MS - 1)
+    await drain(STRUCTURED_MAIL_COALESCE_MS - 1)
     expect(chat.handed()).toEqual([])
-    await vi.advanceTimersByTimeAsync(1)
+    await drain(1)
     expect(chat.handed()).toEqual([[fyi]])
 
     chat.idle = false
