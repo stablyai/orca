@@ -10,8 +10,13 @@ type Ask = { chatKey: string; relayId?: string }
 const runningChats = vi.fn(
   async (_asks: readonly Ask[]): Promise<ReadonlySet<string> | null> => new Set()
 )
+// Both lookups ask through one spy; a chat it names runs one relay.
 vi.mock('../provider-relay/provider-relay-running-chats', () => ({
-  providerRelayRunningChats: (asks: readonly Ask[]) => runningChats(asks)
+  providerRelayRunningChats: (asks: readonly Ask[]) => runningChats(asks),
+  providerRelayRunningRelays: async (asks: readonly Ask[]) => {
+    const running = await runningChats(asks)
+    return running && new Map([...running].map((chat) => [chat, [`relay-of-${chat}`]]))
+  }
 }))
 
 const { AgyAccountSelection } = await import('./agy-account-selection')

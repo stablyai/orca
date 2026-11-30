@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,7 +6,8 @@ import { nativeChatScratchFolderName } from '../../../native-chat/conversation-f
 
 // The terminal host still runs the kept chat's agent.
 vi.mock('../../../provider-relay/provider-relay-running-chats', () => ({
-  providerRelayRunningChats: async () => new Set(['kept-chat'])
+  providerRelayRunningChats: async () => new Set(['kept-chat']),
+  providerRelayRunningRelays: async () => new Map([['kept-chat', ['kept-relay']]])
 }))
 
 const { acpPrivateTempConnect } = await import('../acp-private-temp')
@@ -45,10 +46,16 @@ describe('ACP private temp folders', () => {
       const left = new Set([...(await readdir(dataRoot)), ...(await readdir(root))])
       expect([...left].sort()).toEqual([folder('kept-chat')])
     })
-    expect((await readdir(join(dataRoot, folder('kept-chat')))).sort()).toEqual([
-      '.orca-chat',
-      'agent.sock'
-    ])
+    // Its owner adopts the relay its chat runs, replaced whole (no staged file stays behind).
+    await vi.waitFor(async () => {
+      expect((await readdir(join(dataRoot, folder('kept-chat')))).sort()).toEqual([
+        '.orca-chat',
+        'agent.sock'
+      ])
+      expect(await readFile(join(dataRoot, folder('kept-chat'), '.orca-chat'), 'utf8')).toBe(
+        'kept-chat\nkept-relay'
+      )
+    })
     // A fresh spawn of the chat starts in its emptied folder.
     await mkdir(temp.env.TMPDIR, { recursive: true })
     await writeFile(join(temp.env.TMPDIR, 'stale.sock'), '')
