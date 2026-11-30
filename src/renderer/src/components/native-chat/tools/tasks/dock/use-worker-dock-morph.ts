@@ -8,7 +8,6 @@ import {
 } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
 import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
 
 const OPEN_DELAY = 120
@@ -38,22 +37,17 @@ export function useWorkerDockMorph({
   card,
   shown,
   expanded,
-  counts,
-  workers,
-  rows
+  counts
 }: {
   card: RefObject<HTMLElement | null>
   /** Whether the chip is drawn at all: the card mounts only once it is. */
   shown: boolean
   expanded: boolean
-  /** Everything the folded chip's text is made from (its counts, and a lone worker's title once its
-   *  details arrive); when any of it changes, a running fold re-aims at the new width. */
+  /** Everything the folded chip's text is made from; when any of it changes, a running fold
+   *  re-aims at the new width. */
   counts: readonly (string | number)[]
-  workers: readonly { id: string }[]
-  rows: ReadonlyMap<string, WorkerDockRowView>
 }): { mounted: boolean; entering: boolean } {
-  const lone = workers.length === 1 ? rows.get(workers[0].id) : undefined
-  const labelKey = [...counts, lone ? workerDockRowTitle(lone) : ''].join('|')
+  const labelKey = counts.join('|')
   const [phase, setPhase] = useState<'idle' | 'entering' | 'folding'>('idle')
   const [previous, setPrevious] = useState(expanded)
   const [reversed, setReversed] = useState(false)

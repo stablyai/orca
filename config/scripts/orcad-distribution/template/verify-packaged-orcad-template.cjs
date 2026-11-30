@@ -1,5 +1,5 @@
 const { createHash } = require('node:crypto')
-const { lstatSync, readFileSync, readdirSync } = require('node:fs')
+const { existsSync, lstatSync, readFileSync, readdirSync } = require('node:fs')
 const { basename, join, relative, sep } = require('node:path')
 const {
   ORCAD_MOBILE_WEB_MANIFEST,
@@ -7,6 +7,7 @@ const {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
+  isSafeOrcadPackagedCommonPath,
   orcadMobileWebAssetFilenames,
   orcadTemplateCommonFilenames,
   orcadTemplatePackagedRipgrep,
@@ -160,13 +161,39 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion) {
 function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARGETS) {
   const templateDir = join(resourcesDir, 'orcad-template')
   const manifest = requireRecord(readManifest(templateDir), 'manifest')
-  if (![TEMPLATE_SCHEMA_VERSION, 4].includes(manifest.schemaVersion)) {
+  if (![TEMPLATE_SCHEMA_VERSION, 4, 5].includes(manifest.schemaVersion)) {
     throw new Error(
-      `[verify-packaged-orcad-template] manifest schemaVersion must be ${TEMPLATE_SCHEMA_VERSION} or 4`
+      `[verify-packaged-orcad-template] manifest schemaVersion must be ${TEMPLATE_SCHEMA_VERSION}, 4, or 5`
     )
   }
+  const hasPackagedCommon = Object.hasOwn(manifest, 'packagedCommonPaths')
+  if (hasPackagedCommon && manifest.schemaVersion !== 5) {
+    throw new Error('[verify-packaged-orcad-template] packagedCommonPaths requires schemaVersion 5')
+  }
+  const packagedCommonPaths = hasPackagedCommon
+    ? requireRecord(manifest.packagedCommonPaths, 'packagedCommonPaths')
+    : {}
   const commonSha256 = requireRecord(manifest.commonSha256, 'commonSha256')
-  const pageManifest = join(templateDir, ...ORCAD_MOBILE_WEB_MANIFEST.split('/'))
+  const resolveCommonPath = (filename) => {
+    const sharedRel = Object.hasOwn(packagedCommonPaths, filename)
+      ? packagedCommonPaths[filename]
+      : undefined
+    if (sharedRel !== undefined) {
+      if (!isSafeOrcadPackagedCommonPath(sharedRel)) {
+        throw new Error(
+          `[verify-packaged-orcad-template] invalid packagedCommonPaths target for ${filename}: ${String(sharedRel)}`
+        )
+      }
+      if (existsSync(join(templateDir, ...filename.split('/')))) {
+        throw new Error(
+          `[verify-packaged-orcad-template] duplicate common file still on disk: ${filename}`
+        )
+      }
+      return join(resourcesDir, ...sharedRel.split('/'))
+    }
+    return join(templateDir, ...filename.split('/'))
+  }
+  const pageManifest = resolveCommonPath(ORCAD_MOBILE_WEB_MANIFEST)
   verifyFile(
     pageManifest,
     requireSha256(commonSha256[ORCAD_MOBILE_WEB_MANIFEST], `${ORCAD_MOBILE_WEB_MANIFEST} checksum`),
@@ -176,9 +203,17 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
     orcadMobileWebAssetFilenames(readFileSync(pageManifest, 'utf8'))
   )
   requireExactNames(Object.keys(commonSha256), commonFilenames, 'common manifest inventory')
+  const commonSet = new Set(commonFilenames)
+  for (const filename of Object.keys(packagedCommonPaths)) {
+    if (!commonSet.has(filename)) {
+      throw new Error(
+        `[verify-packaged-orcad-template] packagedCommonPaths references unknown common file: ${filename}`
+      )
+    }
+  }
   for (const filename of commonFilenames) {
     verifyFile(
-      join(templateDir, ...filename.split('/')),
+      resolveCommonPath(filename),
       requireSha256(commonSha256[filename], `${filename} checksum`),
       filename
     )

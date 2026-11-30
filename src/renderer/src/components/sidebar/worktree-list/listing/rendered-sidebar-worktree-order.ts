@@ -1,7 +1,17 @@
 import {
+  selectDetectedWorktreesByRepo,
   selectWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  buildImportedWorktreesCardCandidates,
+  getExternalWorktreeNoticeFilterRepoIds
+} from './imported-worktrees-card-candidates'
+import { buildNewExternalWorktreesInboxCandidates } from './new-external-worktrees-inbox-candidates'
+import {
+  selectPendingWorktreeCreationKeys,
+  toPendingCreationRefs
+} from './pending-worktree-creation-keys'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
@@ -18,15 +28,10 @@ import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-r
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import {
   getPinnedWorktreeDisplayPolicy,
-  getSectionGroupBy,
-  type ImportedWorktreesCardCandidate,
-  type NewExternalWorktreesInboxCandidate,
-  type PendingCreationRef
+  getSectionGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
-import {
-  addHostSectionRows,
-  type HostSectionRow
-} from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
 import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
@@ -35,21 +40,15 @@ import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
+  filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
+import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
-import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { resolveWorkspaceGroupBy } from '../../../../../../shared/workspace-view/workspace-view-options'
-import { deferHostSectionCollapse } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
-
-const EMPTY_REPO_ID_SET: ReadonlySet<string> = Object.freeze(new Set<string>())
-const EMPTY_IMPORTED_BY_REPO: ReadonlyMap<string, ImportedWorktreesCardCandidate> = new Map()
-const EMPTY_INBOX_BY_REPO: ReadonlyMap<string, NewExternalWorktreesInboxCandidate> = new Map()
-const EMPTY_PENDING_CREATIONS: readonly PendingCreationRef[] = []
-
-function getSidebarPinnedDisplayPolicy(state: AppState) {
-  return getPinnedWorktreeDisplayPolicy(state.settings, resolveWorkspaceGroupBy(state))
-}
+import { usesHostScopedCollapse } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 /** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
 export function computeRenderedSidebarWorktrees(
@@ -59,7 +58,7 @@ export function computeRenderedSidebarWorktrees(
 ): Worktree[] {
   return getRenderedWorktreesInSidebarOrder(
     computeRenderedSidebarRows(state, statuses, visibleWorktrees),
-    getSidebarPinnedDisplayPolicy(state)
+    getPinnedWorktreeDisplayPolicy(state.settings, resolveWorkspaceGroupBy(state))
   )
 }
 
@@ -68,10 +67,12 @@ export function computeRenderedSidebarRows(
   statuses: RuntimeStatuses,
   visibleWorktrees: readonly Worktree[]
 ): HostSectionRow[] {
-  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   const groupBy = resolveWorkspaceGroupBy(state)
-  const groupByHost = groupBy === 'host'
-  const pinnedDisplayPolicy = getSidebarPinnedDisplayPolicy(state)
+  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
+  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(
+    state.settings,
+    resolveWorkspaceGroupBy(state)
+  )
   const projection = getProjectHostSetupProjectionFromState(state)
   const visibleHostIdSet = getVisibleSidebarHostIdSet(
     state.visibleWorkspaceHostIds,
@@ -85,7 +86,18 @@ export function computeRenderedSidebarRows(
   )
 
   const repoMap = getIndexedRepoMap(state.repos)
-  const rows = planSidebarRows({
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const hiddenProjects = indexHiddenProjects(state.repos, defaultHostId)
+  const visibleRepos = filterReposForVisibleHosts(state.repos, visibleHostIdSet, defaultHostId)
+  // The mounted list's notice inputs: their rows decide which host sections exist.
+  const noticeInputs = {
+    repos: visibleRepos,
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    filterRepoIds: getExternalWorktreeNoticeFilterRepoIds(state.filterRepoIds, state.repos),
+    settings: state.settings,
+    visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
+  }
+  const plan = planSidebarRows({
     groupBy: getSectionGroupBy(groupBy),
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
@@ -96,18 +108,28 @@ export function computeRenderedSidebarRows(
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
-    worktreeMap: getIndexedWorktreeMap(selectWorktreesByRepo(state)),
+    worktreeMap: getIndexedWorktreeMap(worktreesByRepo),
     nestLineage: true,
     projectGroups: filterProjectGroupsForVisibleHosts(
       projectGroups,
       visibleHostIdSet,
       defaultHostId
     ),
-    // Why empty: placeholder/imported/inbox/pending inputs never emit item or folder-workspace rows, the only two the order reads.
-    placeholderRepoIds: EMPTY_REPO_ID_SET,
-    importedWorktreesByRepo: EMPTY_IMPORTED_BY_REPO,
-    newExternalWorktreesInboxByRepo: EMPTY_INBOX_BY_REPO,
-    pendingCreations: EMPTY_PENDING_CREATIONS,
+    // Same empty-project headers as the mounted list.
+    placeholderRepoIds: getEmptyProjectPlaceholderRepoIds({
+      groupBy: getSectionGroupBy(groupBy),
+      repos: visibleRepos,
+      worktreesByRepo,
+      visibleWorktrees,
+      filterRepoIds: state.filterRepoIds,
+      hiddenProjects,
+      pendingVmRepoIds: readHiddenVmCheckouts().repoIds
+    }),
+    importedWorktreesByRepo: buildImportedWorktreesCardCandidates(noticeInputs),
+    newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
+    pendingCreations: toPendingCreationRefs(
+      selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
+    ),
     projectGrouping: { projects: projection.projects, projectHostSetups: projection.setups },
     folderWorkspaces: filterFolderWorkspacesForVisibleHosts(
       selectFolderWorkspaces(state),
@@ -119,38 +141,41 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     pinnedDisplayPolicy,
     filterRepoIds: state.filterRepoIds,
-    hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
-    omitLaneHeaders: groupByHost
-  }).render(
-    // Host sections drop the flat plan's lane headers, so their collapse must not hide rows.
-    groupByHost ? deferHostSectionCollapse(state.collapsedGroups) : state.collapsedGroups
-  )
+    hiddenProjects,
+    omitLaneHeaders: groupBy === 'host'
+  })
 
-  // Only Group by Host reorders rows; build the host registry for it alone.
-  return groupByHost
-    ? addHostSectionRows({
-        rows,
-        hostOptions: orderHostSectionOptions(
-          buildSidebarHostOptions({
-            repos: state.repos,
-            sshTargetLabels: state.sshTargetLabels,
-            sshConnectionStates: state.sshConnectionStates,
-            settings: state.settings,
-            runtimeEnvironments: state.runtimeEnvironments,
-            runtimeStatusByEnvironmentId: statuses,
-            hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-          }),
-          state.workspaceHostOrder
-        ),
-        workspaceHostScope: state.workspaceHostScope,
-        visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-        defaultHostId,
-        localHostLabel: getLocalExecutionHostLabel(),
-        collapsedHostKeys: state.collapsedGroups,
-        forceCollapseHosts: false,
-        groupByHost
-      })
-    : rows
+  // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
+  const hostScoped = usesHostScopedCollapse({ ...state, groupBy })
+  // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
+  return hostScoped
+    ? renderSidebarFeedRows(
+        {
+          plan,
+          hostScoped,
+          orderedHostOptions: orderHostSectionOptions(
+            buildSidebarHostOptions({
+              repos: state.repos,
+              sshTargetLabels: state.sshTargetLabels,
+              sshConnectionStates: state.sshConnectionStates,
+              settings: state.settings,
+              runtimeEnvironments: state.runtimeEnvironments,
+              runtimeStatusByEnvironmentId: statuses,
+              hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
+            }),
+            state.workspaceHostOrder
+          )
+        },
+        {
+          groupBy,
+          workspaceHostScope: state.workspaceHostScope,
+          visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+          defaultHostId,
+          localHostLabel: getLocalExecutionHostLabel()
+        },
+        state.collapsedGroups
+      ).sectionRows
+    : plan.render(state.collapsedGroups)
 }
 
 export function computeRenderedSidebarWorktreeOrder(

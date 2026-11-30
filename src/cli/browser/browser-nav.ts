@@ -14,6 +14,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { formatScreenshot, formatSnapshot, saveBrowserScreenshot } from './browser-format'
 import { printResult } from '../output/command-result-output'
 import {
+  getOptionalImageFormatFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getRequiredStringFlag
@@ -41,10 +42,10 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatSnapshot)
   },
   screenshot: async ({ flags, client, cwd, json }) => {
-    const format = getOptionalStringFlag(flags, 'format')
+    const format = getOptionalImageFormatFlag(flags, 'format')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserScreenshotResult>('browser.screenshot', {
-      format: format === 'jpeg' ? 'jpeg' : undefined,
+      format,
       ifChanged: flags.has('if-changed') || undefined,
       annotate: flags.has('annotate') || undefined,
       ...target
@@ -133,7 +134,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (v) => `PDF exported (${v.data.length} bytes base64)`)
   },
   'full-screenshot': async ({ flags, client, cwd, json }) => {
-    const format = getOptionalStringFlag(flags, 'format') === 'jpeg' ? 'jpeg' : 'png'
+    const format = getOptionalImageFormatFlag(flags, 'format') ?? 'png'
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserScreenshotResult>('browser.fullScreenshot', {
       format,

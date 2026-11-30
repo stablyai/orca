@@ -1,5 +1,4 @@
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostIdOrDefault,
   getWorktreeExecutionHostId,
@@ -16,6 +15,7 @@ import type { RuntimeHostBlockedReason } from '../../remote-runtime/host-status/
 import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
 import type { Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
+import { getVisibleSidebarHostIds } from './host-filtering'
 import { countWorkspaceRows } from './host-section-workspace-count'
 import {
   localizeProjectHeaderToShownHosts,
@@ -104,9 +104,10 @@ export function addHostSectionRows(args: {
   hostWorkspaceCounts?: ReadonlyMap<ExecutionHostId, number>
 }): HostSectionRow[] {
   if (!args.groupByHost) {
-    const visibleHostIds =
-      args.visibleWorkspaceHostIds ??
-      (args.workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE ? null : [args.workspaceHostScope])
+    const visibleHostIds = getVisibleSidebarHostIds(
+      args.visibleWorkspaceHostIds,
+      args.workspaceHostScope
+    )
     if (!visibleHostIds) {
       return [...args.rows]
     }

@@ -293,7 +293,13 @@ export function createDocumentCommentMarkdownComponents(
       ),
     code: CommentMarkdownDocumentCode,
     pre: ({ node, children }) => (
-      <CommentMarkdownDocumentPre renderCodeBlock={renderCodeBlock} node={node}>
+      <CommentMarkdownDocumentPre
+        renderCodeBlock={renderCodeBlock}
+        renderDefaultCarouselImage={(image) => (
+          <DocumentMarkdownImage alt={image.alt} src={image.src} onLinkClick={onLinkClick} />
+        )}
+        node={node}
+      >
         {children}
       </CommentMarkdownDocumentPre>
     ),
