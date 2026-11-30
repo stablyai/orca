@@ -92,6 +92,10 @@ const RATCHET_INPUTS = {
     'src/renderer/src/',
     'config/whole-workspace-map-walk-baseline.txt'
   ],
+  'check-person-workspace-key-check-ratchet.mjs': [
+    'src/renderer/src/',
+    'config/person-workspace-key-check-baseline.txt'
+  ],
   'check-worktree-id-composer-ratchet.mjs': ['src/', 'mobile/src/']
 }
 
