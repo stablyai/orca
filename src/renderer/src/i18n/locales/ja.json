@@ -27127,6 +27127,7 @@
       "subject": "{{subject}} について",
       "contains": "「{{text}}」を含む",
       "from": "{{people}} から",
+      "except": "{{people}} を除く",
       "you": "あなた",
       "onOwnerMessage": "あなたのメッセージ",
       "slackThread": "{{channel}} のスレッド内",

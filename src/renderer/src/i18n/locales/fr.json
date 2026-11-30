@@ -27940,6 +27940,7 @@
       "subject": "sur {{subject}}",
       "contains": "contenant « {{text}} »",
       "from": "par {{people}}",
+      "except": "sauf par {{people}}",
       "you": "vous",
       "onOwnerMessage": "sur vos messages",
       "slackThread": "dans un fil de {{channel}}",

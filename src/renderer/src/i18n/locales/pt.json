@@ -27913,6 +27913,7 @@
       "subject": "em {{subject}}",
       "contains": "contendo “{{text}}”",
       "from": "de {{people}}",
+      "except": "exceto de {{people}}",
       "you": "você",
       "onOwnerMessage": "em suas mensagens",
       "slackThread": "em uma thread em {{channel}}",

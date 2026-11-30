@@ -114,6 +114,21 @@ describe('--on trigger specs', () => {
     expect(plain.id).toBe(parseAutomationEventTrigger('slack.reaction in=C1').id)
   })
 
+  it('takes except= people beside from=, round-trips, and keeps the id of a rule without it', () => {
+    const plain = parseAutomationEventTrigger('linear.issue_moved in=ENG from=@sam')
+    const narrowed = parseAutomationEventTrigger(
+      'linear.issue_moved in=ENG from=@sam except=@deploy-bot,@ci'
+    )
+    expect(narrowed).toMatchObject({ from: ['@sam'], exceptFrom: ['@ci', '@deploy-bot'] })
+    expect(narrowed.id).not.toBe(plain.id)
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(narrowed))).toEqual(narrowed)
+    expect(plain.id).toBe(parseAutomationEventTrigger('linear.issue_moved in=ENG from=@sam').id)
+    expect(() => parseAutomationEventTrigger('linear.assigned except=@ci,')).toThrow(
+      'needs except= to list people'
+    )
+    expect(() => parseAutomationEventTrigger('linear.assigned except=me')).toThrow('not me')
+  })
+
   it('reads a pasted Slack channel or message link as its channel id', () => {
     expect(
       parseAutomationEventTrigger(
