@@ -388,7 +388,12 @@ describe('a terminal Codex worker waiting on its model', () => {
     const { runId } = localRoute(db)
     const watcher = observer(db, ['• Here is what I found so far'])
     // The reply streamed after the tool returned and then paused: output resumed.
-    const resumed = codexStretch(rollout(stuck()), Date.now() - 2 * MINUTE, undefined, Date.now() - 2 * MINUTE)
+    const resumed = codexStretch(
+      rollout(stuck()),
+      Date.now() - 2 * MINUTE,
+      undefined,
+      Date.now() - 2 * MINUTE
+    )
     expect(await look(watcher, resumed)).toBe(true)
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
     // An open call: nothing to tell until the rollout changes, so no timer keeps waking.

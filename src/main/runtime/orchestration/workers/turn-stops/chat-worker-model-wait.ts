@@ -166,7 +166,11 @@ export class ChatWorkerModelWait {
       .then((tail) => {
         const { tool, open } = seedChatWatch(tail)
         // The stopwatch still runs from this watch's start: a row doesn't say when it was revised.
-        if (!watch.changed && this.watches.get(sessionId) === watch && watch.generation === generation) {
+        if (
+          !watch.changed &&
+          this.watches.get(sessionId) === watch &&
+          watch.generation === generation
+        ) {
           // Their next change classifies them again, which ends the pause.
           for (const itemId of open) {
             watch.paused.add(itemId)
@@ -253,11 +257,15 @@ export class ChatWorkerModelWait {
     watch.lastRetry = undefined
     // A running root tool's output is tool time: the finished call it runs beside still keys the stall.
     const rootTool = body.kind === 'tool-call' && isRootAgentJournalItem(item)
-    const output = body.kind !== 'turn' && body.kind !== 'status' && !(rootTool && body.state === 'running')
+    const output =
+      body.kind !== 'turn' && body.kind !== 'status' && !(rootTool && body.state === 'running')
     if (rootTool && body.state !== 'running') {
       // Parallel calls finish in any order: the newest-created one keys the stall, as at a restart.
       const { tool } = watch
-      watch.tool = { row: !tool || journalRowAfter(item, tool.row) ? journalRowRef(item) : tool.row, at }
+      watch.tool = {
+        row: !tool || journalRowAfter(item, tool.row) ? journalRowRef(item) : tool.row,
+        at
+      }
     } else if (output) {
       watch.tool = undefined
     }
