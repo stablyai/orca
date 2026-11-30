@@ -2,7 +2,10 @@ import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orches
 import type { RuntimeTerminalInteractiveWait } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { OrchestrationFleetWorker } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import type {
+  FleetModelWait,
+  OrchestrationFleetWorker
+} from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { projectWorkerFleet } from '../fleet/worker-list-projection'
 import { createSessionWorkerLivenessReader } from '../../../../../orchestration/workers/lifecycle/session-worker-liveness'
 import { inspectSessionWorker } from './session-worker-observation'
@@ -239,7 +242,7 @@ export function projectFleetWorker(
 }
 
 export function exposeFederatedWorkerObservation(
-  observation: { status?: string; exactWorker: boolean; reason?: string },
+  observation: { status?: string; exactWorker: boolean; reason?: string; modelWait?: FleetModelWait },
   projected: boolean
 ) {
   if (!projected) {
@@ -282,6 +285,7 @@ export async function callFederatedWorkerShow(
     reason?: string
     /** Absent from servers that predate the field; absence is unknown, not "not waiting". */
     agentWait?: RuntimeTerminalInteractiveWait | null
+    modelWait?: FleetModelWait
   }
 }> {
   const server = await resolvePinnedFederatedServer(runtime, federated)

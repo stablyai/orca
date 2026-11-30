@@ -52,7 +52,7 @@ export function reportWorkerModelWait(
   ) {
     return false
   }
-  if (target.kind === 'local' && notice.kind === 'waiting' && notice.stillWaiting) {
+  if (notice.kind === 'waiting' && notice.stillWaiting) {
     const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
     const clear = recordWorkerModelWaitStall(
       dispatchId,

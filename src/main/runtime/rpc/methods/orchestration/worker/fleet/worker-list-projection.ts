@@ -148,7 +148,8 @@ export async function projectWorkerListFleet(
     ? await readFederatedFleetSnapshots({
         runtime,
         db,
-        dispatchIds: rows.map((row) => row.dispatchId)
+        dispatchIds: rows.map((row) => row.dispatchId),
+        includeModelWait: options.includeModelWait
       })
     : null
   if (federated) {
