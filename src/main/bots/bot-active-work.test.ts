@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
@@ -6,7 +6,7 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
-import { botActiveWorkSection, botIdleItemsNote } from './bot-active-work'
+import { botActiveWorkSection, botIdleItemsNote, type BotIdleItemMemo } from './bot-active-work'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -41,7 +41,7 @@ describe('an In progress item nothing runs for', () => {
   })
 
   it('prompts the live owner or Home once while work stays visible across chats', () => {
-    const memo = new Map<string, Map<number, string>>()
+    const memo: BotIdleItemMemo = new Map()
     const owner = { id: 'rail-chat', kind: 'thread', title: 'Rail redesign' } as const
     const item = makeTestBotItem(7, { chat: owner })
     const next = 'rail-after-clear'
@@ -147,8 +147,32 @@ describe('an In progress item nothing runs for', () => {
     expect(say(bot.chatSessionId, [{ ...item, lastEventId: 'e16' }]).action).toBeNull()
   })
 
+  it('rechecks unchanged idle items after a bounded interval without delaying other items', () => {
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      clock.mockReturnValue(1_000_000)
+      const memo: BotIdleItemMemo = new Map()
+      const first = { number: 7, key: 'e10', chatId: 'chat' }
+      const second = { number: 8, key: 'e11', chatId: 'chat' }
+      const note = (items: (typeof first)[]) => botIdleItemsNote(memo, 'chat', items, (id) => id)
+      note([first])?.given()
+      clock.mockReturnValue(1_000_000 + 10 * 60_000)
+      note([first, second])?.given()
+      expect(note([first, second])).toBeNull()
+      clock.mockReturnValue(1_000_000 + 15 * 60_000)
+      const reminder = note([first, second])
+      expect(reminder?.text).toContain('Item 7 ')
+      reminder?.given()
+      expect(note([first, second])).toBeNull()
+      clock.mockReturnValue(1_000_000 + 25 * 60_000)
+      expect(note([first, second])?.text).toContain('Item 8 ')
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('is said again when the turn that had it never delivered it', () => {
-    const memo = new Map<string, Map<number, string>>()
+    const memo: BotIdleItemMemo = new Map()
     const idle7 = [{ number: 7, key: 'e10', chatId: 'chat' }]
     const sessionForChat = (id: string) => id
     expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')

@@ -4,6 +4,7 @@
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
   type BotActiveWorkSection,
+  type BotIdleItemMemo,
   botIdleItemsNote,
   type BotTurnNoteRead,
   joinedTurnSections,
@@ -70,7 +71,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       undefined
     )
   const sections: TurnSectionsMemo = new Map()
-  const idleSaid = new Map<string, Map<number, string>>()
+  const idleSaid: BotIdleItemMemo = new Map()
   const needsYouSaid = new Map<string, string>()
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
