@@ -183,7 +183,9 @@ export function mutateWithChatStop<TValue>(
     if (turnId === undefined && !params.workerInterrupt) {
       withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitCut())
     }
-    const operations = context.acquireAborts.captureOperations(sessionId)
+    const operations = params.workerInterrupt
+      ? []
+      : context.acquireAborts.captureOperations(sessionId)
     const flight = context.startFlights.get(sessionId)
     const target = await captureChatStopTarget(ctx, {
       child: context.sessions.get(ctx.sessionId)?.child ?? null,

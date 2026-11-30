@@ -222,6 +222,9 @@ async function prepareChatInterrupt(
     if (!result.ok) {
       throw refuseWorkerInterrupt(result.refusal.message)
     }
+    if (!result.value.cancelled) {
+      return false
+    }
     // Stop enqueues wind-down before it returns, so verify behind it without reopening the lane.
     const completion = await host.serialize(sessionId, () => host.currentWork(sessionId))
     if (
@@ -231,7 +234,7 @@ async function prepareChatInterrupt(
     ) {
       throw refuseWorkerInterrupt('Orca could not confirm the chat worker’s turn ended.')
     }
-    return result.value.cancelled
+    return true
   }
 }
 
