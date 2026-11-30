@@ -8,7 +8,11 @@ import { readString } from '../../../tool-input-preview'
 import { buildClaudeCachedLeadStatusPayload } from './claude-lifecycle-events'
 import { releaseClaudeUnclassifiedTurnEnd } from './claude-held-turn-end'
 import { claudePaneHasRunningChildWork } from './claude-pane-hold-evidence'
-import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT, isCurrentClaudeTurn } from './claude-prompt-turn-order'
+import {
+  CLAUDE_LATE_PROMPT_SUBMIT_EVENT,
+  isCurrentClaudeTurn,
+  restoreClaudeLabelBeforeTurn
+} from './claude-prompt-turn-order'
 
 /** Settles the late prompt's task notification and, for the pane's current turn, its label, wakeup flag and held completion. */
 export function settleLateClaudePromptSubmit(
@@ -60,6 +64,7 @@ export function settleLateClaudePromptSubmit(
   }
   // A person's turn that Stop already ended earns the completion it held; a wakeup's never does.
   if (fromTask) {
+    restoreClaudeLabelBeforeTurn(state, paneKey)
     lead.unclassifiedTurnCompletedAt = undefined
     // Including the end a child's wait set aside, which the wait's answer would restore.
     if (own) {

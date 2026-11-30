@@ -42,6 +42,8 @@ export type ClaudePromptTurns = {
   live: boolean
   /** The newest turn's UserPromptSubmit arrived, so whether a person or a task wakeup started it is known. */
   promptArrived: boolean
+  /** The label a newest turn opened ahead of its prompt event cleared; a task wakeup's late prompt restores it. */
+  labelBeforeTurn?: string
 }
 
 export type ClaudeTurnOrder = {
@@ -146,7 +148,10 @@ function orderClaudeTurn(
   turns.promptArrived = isPrompt
   // Spool replay before live events restates recorded turns in order; the pane's first observed event (Orca started
   // mid-turn) cannot tell a new turn from a running one. Neither opens a turn.
-  return { eventName, opensTurn: known !== undefined && !isReplay, turnKey: promptId }
+  const opensTurn = known !== undefined && !isReplay
+  turns.labelBeforeTurn =
+    opensTurn && !isPrompt ? state.lastPromptByPaneKey.get(paneKey) : undefined
+  return { eventName, opensTurn, turnKey: promptId }
 }
 
 type ClaudeHookOrder = ClaudeTurnOrder & {
@@ -212,4 +217,12 @@ export function isCurrentClaudeTurn(
     promptId !== undefined &&
     state.claudePromptTurnsByPaneKey.get(paneKey)?.turnIds.at(-1) === promptId
   )
+}
+
+/** A task wakeup's late prompt names no person, so the pane keeps the label its turn's opening cleared. */
+export function restoreClaudeLabelBeforeTurn(state: HookListenerState, paneKey: string): void {
+  const label = state.claudePromptTurnsByPaneKey.get(paneKey)?.labelBeforeTurn
+  if (label && !state.lastPromptByPaneKey.has(paneKey)) {
+    state.lastPromptByPaneKey.set(paneKey, label)
+  }
 }

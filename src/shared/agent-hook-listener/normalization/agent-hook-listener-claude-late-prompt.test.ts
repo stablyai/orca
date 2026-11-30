@@ -90,7 +90,7 @@ describe('Claude prompt event arriving after its turn', () => {
         claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })?.mainAgent
       ).toMatchObject({ state: 'working', taskWakeup: true })
       const end = claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
-      expect(end).toMatchObject({ state: 'done', turnCompletedAt: undefined })
+      expect(end).toMatchObject({ state: 'done', prompt: 'watch', turnCompletedAt: undefined })
       expect(end?.mainAgent).toMatchObject({ state: 'done', taskWakeup: true })
     })
 
@@ -98,7 +98,7 @@ describe('Claude prompt event arriving after its turn', () => {
       personTurnHeldByShell()
       claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
       const late = claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })
-      expect(late).toMatchObject({ state: 'done', turnCompletedAt: undefined })
+      expect(late).toMatchObject({ state: 'done', prompt: 'watch', turnCompletedAt: undefined })
       expect(late?.mainAgent).toMatchObject({ state: 'done', taskWakeup: true })
     })
 
