@@ -1,5 +1,6 @@
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
 import * as z from 'zod'
+import { BotRunChatCloseAfterSchema } from '../bots/bot-run-chat-close'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -170,6 +171,8 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
+        /** null follows the host's default again. */
+        runChatsCloseAfter: BotRunChatCloseAfterSchema.nullable().optional(),
         slackMirror: z.boolean().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.

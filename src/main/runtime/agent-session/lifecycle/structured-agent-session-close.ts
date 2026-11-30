@@ -39,6 +39,7 @@ export type StructuredAgentSessionCloseOptions = {
   afterClose?: () => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  retireSurface?: typeof retireCapturedStructuredSessionSurface
 }
 
 export async function closeStructuredAgentSessionChild(
@@ -107,7 +108,11 @@ export async function closeStructuredAgentSessionChild(
         'The structured session is still attached after close.'
     }
   }
-  await retireCapturedStructuredSessionSurface(host, sessionId, surface, options.runtime)
+  const retire = options.retireSurface ?? retireCapturedStructuredSessionSurface
+  const retired = await retire(host, sessionId, surface, options.runtime)
+  if (options.retireSurface && !retired.committed) {
+    return { stopped: false, closeAttempted: true }
+  }
   return {
     stopped: true,
     closeAttempted: true,
@@ -205,11 +210,12 @@ export async function retireCapturedStructuredSessionSurface(
   sessionId: string,
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
-  background = false
+  background = false,
+  admit?: () => boolean
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
     structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, hidden)
-  if (!current()) {
+  if (!current() || admit?.() === false) {
     return { committed: false }
   }
   let committed = false
@@ -220,7 +226,7 @@ export async function retireCapturedStructuredSessionSurface(
       deferHiddenNotice: true,
       ...(background ? { background } : {}),
       check: () => {
-        if (!current()) {
+        if (!current() || admit?.() === false) {
           throw obsolete
         }
       }
@@ -271,7 +277,8 @@ export async function closeCapturedStructuredSession(
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime & Partial<Pick<OrcaRuntimeService, 'bots'>>
+  runtime: StructuredSessionSurfaceRuntime &
+    Partial<Pick<OrcaRuntimeService, 'bots' | 'botRunChatCloser'>>
 ): Promise<boolean> {
   if (surface && !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)) {
     return false
@@ -294,6 +301,9 @@ export async function closeCapturedStructuredSession(
   }
   if (!keepRunning) {
     await host.close(sessionId, cause)
+  } else {
+    // A finished run chat its tab held open counts down again.
+    runtime.botRunChatCloser?.wake([sessionId])
   }
   return result.committed
 }

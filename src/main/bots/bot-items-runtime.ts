@@ -7,14 +7,17 @@ import {
   type BotChangeScope,
   type BotNeedsYouCounts
 } from '../../shared/bots/bot-change-scope'
-import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
 import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
-import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
+import {
+  readIdleChatItems,
+  trackDispatchLinks,
+  type TrackedBotItems
+} from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
-import { botItemsStoreFile } from './bot-items-input'
+import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
   type BotItemAutomations,
@@ -115,6 +118,12 @@ export class BotItemsHost {
     return this.stores.get(botItemsStoreFile(getProfileUserDataPath())) ?? null
   }
 
+  /** An open item, or a proof that nothing wrote after the items worker answered. */
+  async chatItemsAtRest(botId: string, chatId: string): Promise<(() => boolean) | null> {
+    await this.existingStore()
+    return readIdleChatItems(() => this.openedTracked(), botId, this.deps.chatRoot(chatId))
+  }
+
   async owedCommentAttachmentUploads(
     stateDirectory: string,
     root: string
@@ -137,18 +146,18 @@ export class BotItemsHost {
   }
 
   private async recover(): Promise<void> {
-    const path = botItemsStoreFile(getProfileUserDataPath())
-    if (!this.stores.has(path)) {
-      const exists = await access(path).then(
-        () => true,
-        () => false
-      )
-      if (!exists) {
-        return
-      }
-      this.store()
+    if (await this.existingStore()) {
+      await this.sendOwedMail()
     }
-    await this.sendOwedMail()
+  }
+
+  /** This profile's store when it has an items file, opened on first use; null when it has none. */
+  private async existingStore(): Promise<BotItemsRemote | null> {
+    const path = botItemsStoreFile(getProfileUserDataPath())
+    if (this.stores.has(path)) {
+      return this.store()
+    }
+    return (await botItemsFileExists(path)) ? this.store() : null
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */

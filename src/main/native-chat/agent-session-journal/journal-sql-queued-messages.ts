@@ -128,6 +128,10 @@ export class SqlJournalQueuedMessages {
     return (await this.read({ kind: 'list' }, 'list')).cards
   }
 
+  async hasUnsettled(): Promise<boolean> {
+    return (await this.read({ kind: 'has-unsettled' }, 'has-unsettled')).held
+  }
+
   async get(messageId: string): Promise<QueuedMessageRow | null> {
     return (await this.read({ kind: 'get', messageId }, 'get')).card
   }

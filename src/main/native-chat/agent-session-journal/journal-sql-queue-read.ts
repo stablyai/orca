@@ -16,6 +16,7 @@ import { failureHoldsMail, type DerivedQueuePause } from './queued-messages/queu
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import {
+  journalDomainHasUnsettledQueue,
   journalDomainQueueAwaitsReopen,
   readJournalDomainQueueHead,
   readJournalDomainQueueList,
@@ -42,6 +43,7 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
       resolved?: JournalSqlWorkResult
     }
   | { kind: 'list' }
+  | { kind: 'has-unsettled' }
   | { kind: 'get'; messageId: string }
   | { kind: 'revision' }
   | { kind: 'cleared-through' }
@@ -57,6 +59,7 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
 export type JournalSqlQueueReadResult =
   | { kind: 'eligible-input-card'; card: QueuedMessageRow | null; work?: JournalSqlWorkResult }
   | { kind: 'list'; cards: QueuedMessageRow[] }
+  | { kind: 'has-unsettled'; held: boolean }
   | { kind: 'get'; card: QueuedMessageRow | null }
   | { kind: 'revision'; revision: string }
   | { kind: 'cleared-through'; sequence: number }
@@ -128,6 +131,8 @@ export function readJournalSqlQueue(
     }
     case 'list':
       return { kind: 'list', cards: readJournalDomainQueueList(db, target) }
+    case 'has-unsettled':
+      return { kind: 'has-unsettled', held: journalDomainHasUnsettledQueue(db, target) }
     case 'get':
       return {
         kind: 'get',

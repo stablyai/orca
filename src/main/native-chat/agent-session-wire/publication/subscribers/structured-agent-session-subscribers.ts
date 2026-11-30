@@ -77,6 +77,7 @@ export class AgentSessionSubscribers {
   subscriberCount(sessionId: string): number {
     return this.bySession.get(sessionId)?.size ?? 0
   }
+  hasViewer = (id: string): boolean => liveText.hasSessionViewer(this.bySession.get(id))
 
   open(
     input: AgentSessionSubscribeInput & { journal: AgentSessionJournal; fence: number }
@@ -333,7 +334,7 @@ export class AgentSessionSubscribers {
     this.lanes.clear(subscriber)
     const session = this.bySession.get(subscriber.sessionId)
     session?.delete(subscriber.id)
-    liveText.noteLiveTextReadersChanged(session)
+    liveText.noteLiveTextReadersChanged(session, subscriber.sessionId)
     if (session?.size === 0) {
       this.bySession.delete(subscriber.sessionId)
       this.forkMarkers.delete(subscriber)

@@ -1,4 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { runPeerMailCli } from './peer-mail-cli.test-fixture'
+import { assertPeerMailLoss } from './peer-mail-loss.test-fixture'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,9 +26,7 @@ import { ORCHESTRATION_METHODS } from '../orchestration'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
-import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
-import { STATUS_METHODS } from '../../host-management/status'
-import { TERMINAL_QUERY_METHODS } from '../../terminal/terminal-query-methods'
+import type { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 
 // Retries run at once so a recovering pull loop is observable without waiting out its backoff.
 vi.mock(
@@ -54,46 +54,8 @@ describe('agent mail between paired Orca servers', () => {
   let hasEnvironment: () => boolean
   const cliServers = new Map<Side, OrcaRuntimeRpcServer>()
 
-  async function cli(side: Side, ...args: string[]) {
-    for (const name of [
-      'AGENT_SESSION_ID',
-      'TERMINAL_HANDLE',
-      'PANE_KEY',
-      'PAIRING_CODE',
-      'REMOTE_PAIRING',
-      'ENVIRONMENT',
-      'AGENT_LAUNCH_TOKEN'
-    ]) {
-      vi.stubEnv(`ORCA_${name}`, '')
-    }
-    for (const name of ['ID', 'INCARNATION', 'PROFILE_PATH']) {
-      vi.stubEnv(`ORCA_RUNTIME_SOURCE_${name}`, '')
-    }
-    const userDataPath = join(dir, side === a ? 'cli-a' : 'cli-b')
-    vi.stubEnv('ORCA_USER_DATA_PATH', userDataPath)
-    if (!cliServers.has(side)) {
-      mkdirSync(userDataPath, { recursive: true })
-      const server = new OrcaRuntimeRpcServer({
-        runtime: side.runtime,
-        userDataPath,
-        methods: [...STATUS_METHODS, ...TERMINAL_QUERY_METHODS, ...ORCHESTRATION_METHODS]
-      })
-      await server.start()
-      cliServers.set(side, server)
-    }
-    const logs = vi.spyOn(console, 'log').mockImplementation(() => {})
-    process.exitCode = 0
-    try {
-      const cliPath = '../../../../../../cli/index'
-      const { main } = await import(cliPath)
-      await main(['orchestration', ...args, '--json', '--full'])
-      const last: unknown = logs.mock.lastCall?.[0]
-      return typeof last === 'string' ? JSON.parse(last) : undefined
-    } finally {
-      logs.mockRestore()
-      process.exitCode = 0
-    }
-  }
+  const cli = (side: Side, ...args: string[]) =>
+    runPeerMailCli(side, join(dir, side === a ? 'cli-a' : 'cli-b'), cliServers, args)
 
   function openSide(name: string, machine: string, transport?: OrchestrationEnvironmentTransport) {
     const db = new OrchestrationDb(join(dir, `${name}.db`))
@@ -134,7 +96,7 @@ describe('agent mail between paired Orca servers', () => {
         }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-      return (await b.dispatcher.dispatch(
+      const answer = (await b.dispatcher.dispatch(
         {
           id: `from_a_${method}`,
           authToken: 'a-device-token',
@@ -148,13 +110,19 @@ describe('agent mail between paired Orca servers', () => {
           clientKind: bClientKind
         }
       )) as RuntimeRpcResponse<unknown>
+      if (loseDeliverAnswer && method === 'orchestration.peerMailDeliver') {
+        throw new Error('The connection closed before the server answered.')
+      }
+      return answer
     }
   }
+  let loseDeliverAnswer = false
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'orca-peer-mail-'))
     bCapabilities = (capabilities) => capabilities
     bClientKind = 'runtime'
+    loseDeliverAnswer = false
     aCredential = 'fingerprint_a'
     hasEnvironment = () => true
     b = openSide('b', 'Build Box')
@@ -751,6 +719,17 @@ describe('agent mail between paired Orca servers', () => {
     expect(retried).toMatchObject({ ok: true, result: { message: { id: 'msg_aaaaaaaaaaaa' } } })
     expect(b.db.getInbox(10).filter((message) => message.subject === 'Once')).toHaveLength(1)
   })
+
+  it('keeps a question or handoff the server took though its answer was lost, not one it refused', () =>
+    assertPeerMailLoss({
+      asker: a.db,
+      server: b.db,
+      recipientPane: B_PANE,
+      send: (params) => mutation(a, 'orchestration.send', params),
+      loseResponse: (lose) => {
+        loseDeliverAnswer = lose
+      }
+    }))
 
   it('refuses mail to a worker another Orca coordinates', async () => {
     vi.spyOn(b.db, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>

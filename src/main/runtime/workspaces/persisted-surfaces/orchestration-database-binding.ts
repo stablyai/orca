@@ -47,8 +47,18 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       }
     }
     db.sessionWorkersListener = (sessionId) => {
+      if (this._orchestrationDb !== db) {
+        return
+      }
+      // A worker that ended without a report (stopped, failed to start) no longer holds its chat.
+      this.botRunChatCloser?.wake([sessionId])
       this.notifier?.orchestrationSessionWorkersChanged?.(sessionId)
       this.emitClientEvent({ type: 'orchestrationSessionWorkersChanged', sessionId })
+    }
+    db.sessionMailSettledListener = (sessionId) => {
+      if (this._orchestrationDb === db) {
+        this.botRunChatCloser?.wake([sessionId])
+      }
     }
     // A paired server's changed verdict writes no row, so its readers are told here.
     db.federatedWorkersListener = (dispatchIds) => {

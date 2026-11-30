@@ -1,7 +1,9 @@
 import { assertBotLinkOpenAuthority } from '../../../../../bots/bot-link-open-authority'
+import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { StructuredWorkspaceUnavailable } from '../../../../session-tabs/chat/structured-workspace-authority'
+import { deliverReopenedChatMail } from '../../../../orchestration/mailbox/notifications/reopened-chat-mail'
 import type { StructuredSessionWorkspaceRemovedDetails } from '../../../../../../shared/agent-session/view/open-structured-agent-session'
 // Republish an existing host-owned record's tab for history entries holding only session id; unpublished tabs disappear on sync.
 // Unlike ensure, read workspace/provider from host state so callers cannot redirect publication.
@@ -92,6 +94,11 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         : undefined
       try {
         const host = requireStructuredHost(ctx)
+        const closer = ctx.runtime.botRunChatCloser
+        const wasClosed =
+          closer &&
+          !host.isSessionTabVisible(revealed.sessionId) &&
+          !host.deps.store.isSessionInBackground(revealed.sessionId)
         const record = host.deps.store.getConversation(revealed.sessionId)
         if (
           !record ||
@@ -166,6 +173,14 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           throw new Error('Could not publish the chat to its caller.')
         }
         check()
+        if (closer && wasClosed) {
+          const bot = botOfSession(ctx.runtime.bots, revealed.sessionId, host)
+          if (bot && closer.reopened(bot, revealed.sessionId, false)) {
+            deliverReopenedChatMail(ctx.runtime, revealed.sessionId)
+          }
+        } else {
+          closer?.userOpened(revealed.sessionId)
+        }
         // A bot thread is no longer new once opened anywhere.
         for (const id of new Set([params.sessionId, revealed.sessionId])) {
           ctx.runtime.markBotThreadSeen(id)

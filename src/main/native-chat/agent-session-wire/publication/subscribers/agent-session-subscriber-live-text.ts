@@ -22,6 +22,7 @@ import {
 } from './agent-session-subscriber-live-text-readers'
 export {
   forgetEndedTurnRows,
+  hasSessionViewer,
   letsGoOfLiveRows,
   liveTextRecipients,
   LiveTextViewerShows,

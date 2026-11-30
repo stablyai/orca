@@ -232,16 +232,16 @@ export function createRuntimeAutomationService(input: {
           if (run.sessionKind === 'chat') {
             try {
               // A bot automation sends its own prompt; any other chat run is launched with a receipt.
-              const sentByRun = Boolean(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.bot
-              )
-              const { observeAutomationChatRun } =
-                await import('./observation/runtime-chat-run-observer')
+              const automation = store
+                .listAutomations()
+                .find((entry) => entry.id === run?.automationId)
+              const sentByRun = Boolean(automation?.bot)
               if (sentByRun) {
                 const recovery = await import('./observation/self-sent-run-restart-recovery')
                 await recovery.sendRunPromptKeptAtRestart(runtime, run, options.signal)
               }
-              return await observeAutomationChatRun(runtime, run, options.signal, sentByRun)
+              const { observeAutomationRunChat } = await import('./bot-automation-run-chat-close')
+              return await observeAutomationRunChat(runtime, automation, run, options.signal)
             } catch (error) {
               if (options.signal.aborted) {
                 throw error

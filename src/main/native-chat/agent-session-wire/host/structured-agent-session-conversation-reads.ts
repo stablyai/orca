@@ -32,13 +32,14 @@ import {
 } from '../termination/structured-agent-session-quit-keeps-agent'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 
 type ReadContext = {
   deps: StructuredAgentSessionHostDeps
-  sessions: Map<string, StructuredAgentSessionHostSession>
+  sessions: StructuredAgentSessionConversations
   serialize: <T>(id: string, task: () => Promise<T>) => Promise<T>
   seal: (id: string) => void
-  readCommands: StructuredAgentSessionClientDelivery['readCommandsSettled']
+  client: Pick<StructuredAgentSessionClientDelivery, 'readCommandsSettled' | 'subscribers'>
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
   runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights'>
@@ -191,7 +192,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         messageId
       ),
     readCommands: (id: string, commandsOnRequest = false) =>
-      context().readCommands(id, commandsOnRequest),
+      context().client.readCommandsSettled(id, commandsOnRequest),
+    viewed: (id: string) => context().client.subscribers.hasViewer(id),
+    onQueueSettled: (listener: (id: string) => void) => context().sessions.onQueueSettled(listener),
     supportsCreate: (location: AgentSessionExecutionLocation, agent: string) =>
       providerSupport.adapterSupportsCreate(context().deps.adapter, location, agent),
     knownAgentIds: () => providerSupport.knownAgentIds(context().deps),

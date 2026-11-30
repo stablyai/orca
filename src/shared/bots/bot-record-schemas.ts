@@ -1,4 +1,6 @@
 import * as z from 'zod'
+import { BotItemsStaleSchema } from './bot-items-stale'
+import { BotRunChatCloseAfterSchema } from './bot-run-chat-close'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -133,12 +135,7 @@ export const BOT_MAX_SKILL_PROJECTS = 20
 const BotSlackLinkSchema = lazyZodSchema(() => BotSlackAppSchema.extend(createBotLinkOwner()))
 const BotLinearLinkSchema = lazyZodSchema(() => BotLinearSchema.extend(createBotLinkOwner()))
 
-/** Its choices in order, as Settings offers them. */
-export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
-export const BotItemsStaleSchema = lazyZodSchema(() =>
-  z.union([z.literal(3), z.literal(5), z.literal(7), z.literal(14), z.literal('never')])
-)
-export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
+export { BOT_ITEMS_STALE_CHOICES, BotItemsStaleSchema, type BotItemsStale } from './bot-items-stale'
 
 export const BotSchema = lazyZodSchema(() =>
   z.object({
@@ -206,6 +203,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched ask waits before it moves to Stale (planned items 3× as long), or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** How long its finished run chats stay open; absent follows its host's default. */
+    runChatsCloseAfter: BotRunChatCloseAfterSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */

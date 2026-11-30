@@ -15,7 +15,7 @@ import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
-import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
@@ -47,19 +47,6 @@ export const BotChatSearch = lazyZodSchema(() =>
 )
 export type BotChatSearchParams = z.infer<typeof BotChatSearch>
 
-/** Each bot's own side chats; `botIds` answers only those (a notice named them), absent every bot. */
-export const BOT_CHATS_OWN_MAX_IDS = 500
-export const BotChatsOwn = lazyZodSchema(() =>
-  z.object({
-    botIds: z.array(z.string().min(1)).max(BOT_CHATS_OWN_MAX_IDS).optional()
-  })
-)
-
-/** Chats the owner opened on a client without a reveal (their tab already open); their bot threads stop being new. */
-export const BotChatsSeen = lazyZodSchema(() =>
-  z.object({ sessionIds: z.array(z.string().min(1)).max(100) })
-)
-
 /** The bot's Chat: open it (created on first use), or reset it to a new conversation. */
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
@@ -90,16 +77,6 @@ export const BotMemoryEdit = lazyZodSchema(() =>
 /** One row of a bot's memory history to undo. */
 export const BotMemoryUndo = lazyZodSchema(() =>
   BotChat.extend({ id: requiredString('Missing change id') })
-)
-
-/** A bot's chats; from a bot's own chat with no botId, that bot's, with the calling chat marked. */
-export const BotChats = lazyZodSchema(() =>
-  z.object({
-    botId: OptionalString,
-    callerSessionId: OptionalString,
-    /** Closed chats (earlier Home Chats) too. */
-    all: OptionalBoolean
-  })
 )
 
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
@@ -181,6 +158,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     tidyUp,
     offerAnswer,
     cancelledWait,
+    runChatsCloseAfter,
     lookAtRevision,
     lookAtEpoch,
     ...rest
@@ -236,6 +214,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linear = rest.linearWorkspaces[0] ?? null
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
+  }
+  if (runChatsCloseAfter !== undefined) {
+    next.runChatsCloseAfter = runChatsCloseAfter ?? undefined
   }
   if (permissionMode === null) {
     delete next.permissionMode

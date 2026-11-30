@@ -15,6 +15,7 @@ const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'workingDispatchItemUids',
   'usageLimitWaitUids',
   'list',
+  'chatOwnsOpenItem',
   'needsYou',
   'viewRows',
   'showRows',
@@ -29,6 +30,21 @@ export type TrackedBotItems = {
   remote: BotItemsRemote
   /** Every Dispatch ref an item links, as of the last write this store made. */
   linkedDispatches: () => Promise<ReadonlySet<string>>
+  writesUnchanged: () => () => boolean
+}
+
+/** Judge the item worker's answer under the same write stamp as its dispatch-link cache. */
+export async function readIdleChatItems(
+  current: () => TrackedBotItems | null,
+  botId: string,
+  chatId: string
+): Promise<(() => boolean) | null> {
+  const store = current()
+  const unchanged = store?.writesUnchanged()
+  if (await store?.remote.chatOwnsOpenItem(botId, chatId)) {
+    return null
+  }
+  return () => current() === store && (unchanged?.() ?? true)
 }
 
 /** The store `open` makes, its writes counted on the way through. */
@@ -54,6 +70,10 @@ export function trackDispatchLinks(
   })
   return {
     remote,
+    writesUnchanged: () => {
+      const at = generation
+      return () => writing === 0 && at === generation
+    },
     linkedDispatches: async () => {
       if (cached?.generation === generation) {
         return cached.refs

@@ -40,7 +40,7 @@ export class UsageLimitColdCuts {
   }
 
   /** The sweep reads the journal's own cut: it attributes the chat before a switch can stand in. */
-  private async readJournal(id: string, cold = false): Promise<HostUsageLimitCut | null> {
+  async readJournal(id: string, cold = false): Promise<HostUsageLimitCut | null> {
     if (this.deps.sessions.has(id)) {
       this.cuts.delete(id)
       return this.deps.readLoadedCut(id)
