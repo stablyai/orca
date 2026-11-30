@@ -24,7 +24,11 @@ export class ClaudeForkedParentTranscript {
     signal: AbortSignal
   ): Promise<string | null> {
     if (!this.found && !this.disposed && !signal.aborted) {
-      const search = (this.search ??= this.start(route, scan))
+      // A search its last waiter just abandoned is not joined.
+      const search =
+        this.search && !this.search.stop.signal.aborted
+          ? this.search
+          : (this.search = this.start(route, scan))
       search.waiters++
       const leave = () => {
         if (--search.waiters === 0) {
@@ -53,14 +57,17 @@ export class ClaudeForkedParentTranscript {
     const wide = scan && this.scans < 2
     this.scans += wide ? 1 : 0
     const stop = new AbortController()
-    const found = locateClaudeForkedParentTranscript(
+    const search: ParentSearch = { found: Promise.resolve(null), stop, waiters: 0 }
+    search.found = locateClaudeForkedParentTranscript(
       { projectsDir: route.projectsDir, cwd: route.cwd, sessionId: route.providerSessionId },
       { scan: wide, signal: stop.signal }
     ).finally(() => {
-      this.search = null
+      if (this.search === search) {
+        this.search = null
+      }
       // An abandoned scan leaves its turn to a later fork.
       this.scans -= wide && stop.signal.aborted ? 1 : 0
     })
-    return { found, stop, waiters: 0 }
+    return search
   }
 }

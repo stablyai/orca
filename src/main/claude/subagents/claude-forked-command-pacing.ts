@@ -10,7 +10,7 @@ export const CLAUDE_FORKED_QUIET_MS = 750
 export const CLAUDE_FORKED_FINAL_WINDOW_MS = 3_000
 /** How often a followed transcript is read again while it grows, and after success. */
 export const CLAUDE_FORKED_REREAD_MS = 250
-/** Rereads before the file opens, and retries under journal pressure, back off to this. */
+/** Rereads before the file opens back off to this. */
 const BACKOFF_MAX_MS = 2_000
 
 /** When to read next: at once for bytes on disk, soon while it grows or drains, backed off until
@@ -31,15 +31,6 @@ export function claudeFollowedForkDelay(
   return followed.cursor
     ? Math.max(0, untilExpiry)
     : Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.idleReads, BACKOFF_MAX_MS)
-}
-
-/** Writes journal pressure turned away are retried this many times before waiting for a drain. */
-const BLOCKED_RETRIES = 6
-
-export function claudeFollowedForkBlockedDelay(followed: ClaudeFollowedFork): number | null {
-  return followed.blockedRetries < BLOCKED_RETRIES
-    ? Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.blockedRetries++, BACKOFF_MAX_MS)
-    : null
 }
 
 export function defaultClaudeForkedTimer(run: () => void, ms: number): () => void {

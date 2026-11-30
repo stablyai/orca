@@ -93,12 +93,12 @@ export class StructuredAgentSessionSinkQueue {
   /** The epoch a resolved step is written in, and whether optional work this size fits now,
    *  without startup queueing or reaching a pause mark. */
   optionalRoom = (bytes: number, operations: number): { epoch: string; fits: boolean } | null =>
-    this.target === null || this.closed || this.failure !== null
+    // Without bound reading control it never has room, so none is offered.
+    this.target === null || this.closed || this.failure !== null || !this.hasBoundReadingControl
       ? null
       : {
           epoch: this.target.journal.physicalCursor().epoch,
           fits:
-            this.hasBoundReadingControl &&
             !this.readingPaused &&
             this.queuedBytes + bytes < this.deps.watermarks.pauseQueuedBytes &&
             this.queuedOperations + operations < this.deps.watermarks.pauseQueuedOperations

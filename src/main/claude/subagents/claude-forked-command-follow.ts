@@ -77,8 +77,8 @@ export type ClaudeFollowedFork = {
   woken: boolean
   /** Rereads in a row that found nothing new while it runs; each one waits longer. */
   idleReads: number
-  /** Writes in a row that journal pressure turned away. */
-  blockedRetries: number
+  /** Waiting for the journal's admitted writes to land before its held batch retries. */
+  awaitingRoom: boolean
   /** Waiting, untimed, for a Stop decision or another fork's batch to clear. */
   parked: boolean
   cursor: ClaudeForkedTranscriptCursor | null
@@ -110,7 +110,7 @@ export function createClaudeFollowedFork(
     watchTried: false,
     woken: false,
     idleReads: 0,
-    blockedRetries: 0,
+    awaitingRoom: false,
     parked: false,
     cursor: null,
     calls: new Map(),
@@ -279,7 +279,7 @@ export function writeClaudeForkedRows(
   for (let bytes = 0; count < rows.length; count++) {
     bytes += rows[count]!.bytes
     const room = sink.optionalRoom?.(bytes, count + 2)
-    if (room && !room.fits) {
+    if (!room?.fits) {
       break
     }
   }
@@ -298,4 +298,20 @@ export function writeClaudeForkedRows(
     }
   }
   return count
+}
+
+/** Wakes a held batch once the journal's admitted writes land; one wait at a time. */
+export function awaitClaudeForkedRoom(
+  sink: StructuredAgentSessionEventSink,
+  followed: ClaudeFollowedFork,
+  wake: () => void
+): void {
+  if (!followed.awaitingRoom) {
+    followed.awaitingRoom = true
+    const done = () => {
+      followed.awaitingRoom = false
+      wake()
+    }
+    void sink.landed().then(done, done)
+  }
 }

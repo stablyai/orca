@@ -14,6 +14,7 @@ import {
 import { claudeText } from '../structured/journal/claude-structured-item-translation'
 import { isClaudeForkedCommandTask } from './claude-subagent-task-frames'
 import {
+  awaitClaudeForkedRoom,
   claudeFollowedForkReport,
   closeClaudeFollowedFork,
   watchClaudeFollowedFork,
@@ -27,7 +28,6 @@ import {
 } from './claude-forked-command-follow'
 import {
   CLAUDE_FORKED_FINAL_WINDOW_MS,
-  claudeFollowedForkBlockedDelay,
   claudeFollowedForkDelay,
   claudeFollowedForkSettles,
   defaultClaudeForkedTimer,
@@ -243,11 +243,10 @@ export class ClaudeForkedCommandReports {
     if (followed.revoked || followed.reading) {
       return
     }
-    const now = this.now()
-    const expired = followed.drain
-      ? now > followed.drain.at + CLAUDE_FORKED_FINAL_WINDOW_MS + HELD_REPORT_MAX_MS
-      : now > followed.startedAt + RUNNING_MAX_MS
-    if (!this.authorized(followed) || expired) {
+    const deadline = followed.drain
+      ? followed.drain.at + CLAUDE_FORKED_FINAL_WINDOW_MS + HELD_REPORT_MAX_MS
+      : followed.startedAt + RUNNING_MAX_MS
+    if (!this.authorized(followed) || this.now() > deadline) {
       this.revoke(followed)
       return
     }
@@ -257,8 +256,9 @@ export class ClaudeForkedCommandReports {
       return
     }
     if (followed.pending !== null && !this.write(followed)) {
-      // Journal pressure: a few backed-off retries, then it waits, untimed, for a drain's retry.
-      this.schedule(followed, claudeFollowedForkBlockedDelay(followed))
+      // Journal pressure: retry once admitted writes land or delivery drains, until its deadline.
+      this.schedule(followed, deadline - this.now() + 1)
+      awaitClaudeForkedRoom(this.deps.sink, followed, () => this.retryHeld())
       return
     }
     if (followed.finished) {
@@ -329,7 +329,6 @@ export class ClaudeForkedCommandReports {
       return false
     }
     followed.pending = written < followed.pending.length ? followed.pending.slice(written) : null
-    followed.blockedRetries = written > 0 ? 0 : followed.blockedRetries
     if (!followed.pending && this.held === followed) {
       this.held = null
       this.wakeParked()
