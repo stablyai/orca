@@ -1,6 +1,5 @@
 // Unwraps Orca's known subfolder-resume prefixes (`cd ... &&`, `Set-Location ...;`, env setup)
 // and trailing draft-cleanup suffixes around an agent invocation, tracking any `cd` directories.
-import { isAbsolute, resolve } from 'node:path'
 import {
   isPosixStartupShell,
   tokenizeStartupCommand,
@@ -218,25 +217,4 @@ export function unwrapAgentCommandSlice(
   return start < end
     ? { start, end, setupDirs, unsafeSetupDir }
     : { start: 0, end: command.length, setupDirs: [], unsafeSetupDir: false }
-}
-
-/** Resolves the effective cwd after any setup `cd` prefixes; `{ ok: false }` when unresolvable. */
-export function resolveAgentCommandCwd(
-  slice: UnwrappedAgentCommandSlice,
-  baseCwd: string | undefined
-): { ok: true; cwd: string | undefined } | { ok: false } {
-  if (slice.unsafeSetupDir) {
-    return { ok: false }
-  }
-  let cwd = baseCwd
-  for (const dir of slice.setupDirs) {
-    if (isAbsolute(dir)) {
-      cwd = dir
-    } else if (cwd) {
-      cwd = resolve(cwd, dir)
-    } else {
-      return { ok: false }
-    }
-  }
-  return { ok: true, cwd }
 }

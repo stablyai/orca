@@ -3,10 +3,7 @@
 import { createHash } from 'node:crypto'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import {
-  resolveAgentCommandCwd,
-  unwrapAgentCommandSlice
-} from '../../../shared/agent-launch/startup/agent-executable-args'
+import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
@@ -34,7 +31,7 @@ import {
   type TerminalMcpAdapter,
   type TerminalMcpDelivery
 } from './terminal-mcp-adapters'
-import { effectiveLaunchEnv } from './terminal-mcp-delivery'
+import { effectiveLaunchEnv, resolveAgentCommandCwd } from './terminal-mcp-delivery'
 
 /** What a pane got, so a later change to the list can tell whether it still matches. */
 export type TerminalMcpPaneLaunch = {

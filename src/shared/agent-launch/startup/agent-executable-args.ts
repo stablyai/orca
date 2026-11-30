@@ -7,7 +7,6 @@ import {
 } from './tui-agent-startup-shell'
 import { unwrapAgentCommandSlice } from './agent-command-setup-prefix'
 export {
-  resolveAgentCommandCwd,
   unwrapAgentCommandSlice,
   type UnwrappedAgentCommandSlice
 } from './agent-command-setup-prefix'

@@ -1,11 +1,13 @@
 // What the terminal adapters share: the launch they shape servers for, how a CLI's config names the
 // relay token, the per-launch config file, and the checks a CLI must pass before its route is used.
 import { homedir } from 'node:os'
+import { isAbsolute, resolve } from 'node:path'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import {
   findAgentExecutableIndex,
   isAgentExecutableToken,
-  withArgsAfterAgentExecutable
+  withArgsAfterAgentExecutable,
+  type UnwrappedAgentCommandSlice
 } from '../../../shared/agent-launch/startup/agent-executable-args'
 import {
   quoteStartupArg,
@@ -246,4 +248,25 @@ export async function claudeRefusesMcpConfig(
     false
   )
   return fact === 'unsupported'
+}
+
+/** Resolves the effective cwd after any setup `cd` prefixes; `{ ok: false }` when unresolvable. */
+export function resolveAgentCommandCwd(
+  slice: UnwrappedAgentCommandSlice,
+  baseCwd: string | undefined
+): { ok: true; cwd: string | undefined } | { ok: false } {
+  if (slice.unsafeSetupDir) {
+    return { ok: false }
+  }
+  let cwd = baseCwd
+  for (const dir of slice.setupDirs) {
+    if (isAbsolute(dir)) {
+      cwd = dir
+    } else if (cwd) {
+      cwd = resolve(cwd, dir)
+    } else {
+      return { ok: false }
+    }
+  }
+  return { ok: true, cwd }
 }
