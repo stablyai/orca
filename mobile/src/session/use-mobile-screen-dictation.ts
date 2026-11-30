@@ -292,8 +292,10 @@ export function useMobileScreenDictation(
 
   const cancelDictation = useCallback(() => {
     dictationRouteContextRef.current = null
+    // Nothing of a cancelled run sends, so it keeps no pending send or listeners.
+    autoSend.withdraw()
     void dictation.cancel()
-  }, [dictationRouteContextRef, dictation])
+  }, [autoSend, dictationRouteContextRef, dictation])
 
   const handleDictationToggle = useCallback(() => {
     if (dictation.isProcessing) {
