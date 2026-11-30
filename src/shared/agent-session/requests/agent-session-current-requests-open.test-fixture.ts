@@ -102,7 +102,7 @@ export function openingBatch(
   sequence: number,
   currentRequests: AgentSessionCurrentRequestsMarker,
   items: AgentJournalRenderItem[] = []
-): AgentSessionSubscribeEvent {
+): Extract<AgentSessionSubscribeEvent, { type: 'batch' }> {
   return {
     type: 'batch',
     sessionId,

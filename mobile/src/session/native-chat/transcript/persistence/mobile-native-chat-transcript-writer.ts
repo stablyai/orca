@@ -12,6 +12,7 @@ import {
   MAX_RETAINED_OWN_ITEMS
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-item-retention'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
+import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   chatTranscriptStoreKey,
   peekStoredChatTranscript,
@@ -236,7 +237,8 @@ export function unconfirmedStructuredStateSavedAt(
 export function reduceStructuredChatState(
   previous: StructuredAgentSessionState,
   action: StructuredAgentSessionAction,
-  receivedAt: number
+  receivedAt: number,
+  source?: StructuredStateOwner
 ): StructuredAgentSessionState {
   const savedAt = unconfirmedStates.get(previous)
   const live =
@@ -263,6 +265,11 @@ export function reduceStructuredChatState(
   if (fromDisk && !replacesRows) {
     diskRowStates.add(next)
   }
+  // Loading and other local transitions keep the last host's authority.
+  const owner = live ? source : stateOwners.get(previous)
+  if (owner) {
+    stateOwners.set(next, owner)
+  }
   return next
 }
 
@@ -282,23 +289,12 @@ export function storedStructuredCopy(
   }
 }
 
-/** Which chat (its transcript identity: host, agent and session) and which client connection each
- *  reduced state was reduced for. */
-const stateOwners = new WeakMap<StructuredAgentSessionState, { key: string; client: unknown }>()
-
-/** Records the chat and client `state` was reduced for; returns the state. */
-export function keyedStructuredState(
-  state: StructuredAgentSessionState,
-  key: string,
-  client: unknown
-): StructuredAgentSessionState {
-  stateOwners.set(state, { key, client })
-  return state
-}
+type StructuredStateOwner = { key: string; client: RpcClient | null }
+const stateOwners = new WeakMap<StructuredAgentSessionState, StructuredStateOwner>()
 
 /** The chat and client a reduced state was recorded for, if any. */
 export function structuredStateOwner(
   state: StructuredAgentSessionState
-): { key: string; client: unknown } | undefined {
+): StructuredStateOwner | undefined {
   return stateOwners.get(state)
 }

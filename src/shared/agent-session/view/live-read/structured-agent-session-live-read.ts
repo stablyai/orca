@@ -153,13 +153,13 @@ export function startStructuredAgentSessionLiveRead(args: {
       return
     }
     const read = readTextAppends ? readTextAppends(received) : received
-    const event = requests.qualifyRequestMarker(read, args.sessionId)
-    if (!event) {
+    if (!read) {
       replaceStream(eventOpenGeneration)
       return
     }
     clearUnattachedReadGrace()
-    args.credit?.observeFrame(event, eventOpenGeneration, runtimeId)
+    args.credit?.observeFrame(read, eventOpenGeneration, runtimeId)
+    const event = requests.qualifyRequestMarker(read, args.sessionId)
     // Note delivered frames; local subscribe can resolve before the host refuses opening.
     if (event.type !== 'end') {
       reconnectScheduler.noteDelivered()

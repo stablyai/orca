@@ -9,6 +9,7 @@ import {
 } from '../view/live-read/structured-agent-session-reducer'
 import {
   approval,
+  EPOCH,
   marker,
   reply,
   shownPromptIds,
@@ -40,7 +41,7 @@ function frame(
     type: 'batch',
     sessionId: S,
     batch: {
-      cursor: { epoch: 'epoch-a', sequence },
+      cursor: { epoch: EPOCH, sequence },
       items: options.items ?? [],
       removedItemIds: [],
       submissions: []
@@ -71,12 +72,15 @@ const hydrated = run(EMPTY_STRUCTURED_AGENT_SESSION, {
   type: 'history-page',
   page: tailPage(S, [reply('r1', 1), a1])
 })
-const held = run(hydrated, opening(frame(2, { marker: v1 })))
+const firstMarker = frame(2, { marker: v1 })
+const held = run(hydrated, opening(firstMarker))
 
 // Every frame here carries a qualified marker (this session, the frame's own epoch, a supported
 // contract) or none, as the live read lets through; unqualified ones are checked apart below.
 describe('opening frames and markers, in the orders a host can send them', () => {
   it('the baseline: a whole listed card on the same journal is kept through the marker', () => {
+    expect(shownPromptIds(hydrated)).toEqual(['a1'])
+    expect(held.requestMarker).toEqual(v1)
     expect(retained(held)).toBe(true)
     expect(shownPromptIds(held)).toEqual(['a1'])
   })
@@ -84,6 +88,7 @@ describe('opening frames and markers, in the orders a host can send them', () =>
   it('a duplicate or older revision of the same publisher changes nothing', () => {
     const v2 = marker(S, 'v2', { revision: 2 })
     const at2 = run(held, live(frame(3, { marker: v2 })))
+    expect(at2.requestMarker).toEqual(v2)
     expect(run(at2, live(frame(4, { marker: v2 }))).currentRequests).toBe(at2.currentRequests)
     const older = run(at2, live(frame(5, { marker: marker(S, 'v1') })))
     expect(older.requestMarker?.version).toBe('v2')

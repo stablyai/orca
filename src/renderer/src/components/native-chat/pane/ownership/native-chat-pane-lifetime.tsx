@@ -106,10 +106,19 @@ export function NativeChatPaneLifetime({
   return <Lifetime value={owner}>{children}</Lifetime>
 }
 
-/** Whether the pane this runs in is still mounted; true outside any pane lifetime. */
+/** A hidden Activity stays open. Callers outside a pane follow their own mount. */
 export function useNativeChatPaneLifetimeOpen(): () => boolean {
   const owner = useContext(Lifetime)
-  return useCallback(() => owner?.closed !== true, [owner])
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    if (!owner) {
+      mounted.current = true
+      return () => {
+        mounted.current = false
+      }
+    }
+  }, [owner])
+  return useCallback(() => (owner ? !owner.closed : mounted.current), [owner])
 }
 
 export function useNativeChatPaneLifetimeEffect(setup: EffectCallback) {

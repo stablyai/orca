@@ -41,7 +41,13 @@ import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   type StructuredAgentSessionState
 } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../../shared/agent-session/requests/agent-session-current-requests-capability'
+import {
+  approval,
+  marker,
+  openingBatch,
+  tailPage
+} from '../../../../../shared/agent-session/requests/agent-session-current-requests-open.test-fixture'
+import { reduceStructuredAgentSession } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const S = 's1'
@@ -51,50 +57,32 @@ const prompt = { itemId: 'a1', expectedRevision: 1 }
 
 /** A chat whose marker the host has not answered, history standing in with one whole listed card. */
 function awaiting(fence = 1): StructuredAgentSessionState {
-  const marker = {
-    contract: AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
-    sessionId: S,
-    epoch: 'e',
-    publisher: 'p',
-    revision: 1,
-    owner: 'o',
-    version: 'v1'
-  }
-  return {
-    ...EMPTY_STRUCTURED_AGENT_SESSION,
-    epoch: 'e',
-    fence,
-    cursor: { epoch: 'e', sequence: 2 },
-    status: 'ready',
-    items: [
-      {
-        itemId: 'a1',
-        revision: 1,
-        sequence: 2,
-        observedAt: 2,
-        body: {
-          kind: 'approval',
-          title: 'Run a command?',
-          detail: null,
-          options: [{ id: 'allow', label: 'Allow' }],
-          resolution: {
-            state: 'pending',
-            selectedOptionId: null,
-            resolvedBy: null,
-            resolvedAt: null
-          }
-        }
-      }
-    ],
-    actionablePromptIds: ['a1'],
-    requestMarker: marker
-  }
+  const history = reduceStructuredAgentSession(
+    EMPTY_STRUCTURED_AGENT_SESSION,
+    { type: 'history-page', page: tailPage(S, [approval('a1', 2)], { fence }) },
+    0
+  )
+  const opened = reduceStructuredAgentSession(
+    history,
+    {
+      type: 'event',
+      event: { ...openingBatch(S, 2, marker(S, 'v1')), fence },
+      opensSubscription: true
+    },
+    0
+  )
+  expect(opened.requestMarker?.version).toBe('v1')
+  expect(opened.currentRequests).toBeUndefined()
+  return opened
 }
 
 /** Registers the chat's reader on a host, holding `state`; the returned call replaces it. */
 function reader(target: RuntimeClientTarget, initial: StructuredAgentSessionState) {
   let state = initial
-  const owner = { getSnapshot: () => ({ state }) } as unknown as StructuredAgentSessionReadOwner
+  const owner = {
+    getSnapshot: () => ({ state }),
+    dispose: () => {}
+  } as unknown as StructuredAgentSessionReadOwner
   getOrCreateStructuredReadOwner(structuredReadOwnerKey(S, target), () => owner)
   return (next: StructuredAgentSessionState) => {
     state = next
@@ -127,9 +115,9 @@ function Pane({ target, visible }: { target: RuntimeClientTarget; visible: boole
   )
 }
 
-async function press(): Promise<Promise<unknown>> {
+function press(): Promise<unknown> {
   let sent: Promise<unknown> = Promise.resolve()
-  await act(async () => {
+  act(() => {
     sent = pressedCancel!('turn-1', prompt)
   })
   expect(probe.pending).toHaveLength(1)
@@ -157,7 +145,7 @@ describe('Cancel through the real mutate and pane lifetime, across the capabilit
   it('control: unchanged, it sends exactly the pressed card to the pressed host', async () => {
     reader(HOST_A, awaiting())
     render(<Pane target={HOST_A} visible />)
-    await answerProbe(await press())
+    await answerProbe(press())
     expect(calls).toHaveLength(1)
     expect(calls[0]!.target).toBe(HOST_A)
     expect(calls[0]!.method).toBe('agentSession.cancel')
@@ -171,7 +159,7 @@ describe('Cancel through the real mutate and pane lifetime, across the capabilit
   it('hidden during the probe (same pane, same chat): still the pressed card, sent once to the pressed host', async () => {
     reader(HOST_A, awaiting())
     const view = render(<Pane target={HOST_A} visible />)
-    const sent = await press()
+    const sent = press()
     view.rerender(<Pane target={HOST_A} visible={false} />)
     await answerProbe(sent)
     expect(calls).toHaveLength(1)
@@ -181,7 +169,7 @@ describe('Cancel through the real mutate and pane lifetime, across the capabilit
   it('closed during the probe: nothing is sent', async () => {
     reader(HOST_A, awaiting())
     const view = render(<Pane target={HOST_A} visible />)
-    const sent = await press()
+    const sent = press()
     view.unmount()
     retireStructuredAgentSessionReadOwner(S, HOST_A)
     await answerProbe(sent)
@@ -191,7 +179,7 @@ describe('Cancel through the real mutate and pane lifetime, across the capabilit
   it('closed and reopened on the same chat during the probe: the old press sends nothing', async () => {
     reader(HOST_A, awaiting())
     const first = render(<Pane target={HOST_A} visible />)
-    const sent = await press()
+    const sent = press()
     first.unmount()
     retireStructuredAgentSessionReadOwner(S, HOST_A)
     // The same chat opens again: a new pane and reader holding an identical state.
@@ -205,7 +193,7 @@ describe('Cancel through the real mutate and pane lifetime, across the capabilit
     reader(HOST_A, awaiting())
     reader(HOST_B, awaiting())
     const view = render(<Pane target={HOST_A} visible />)
-    const sent = await press()
+    const sent = press()
     view.rerender(<Pane target={HOST_B} visible />)
     await answerProbe(sent)
     expect(calls).toHaveLength(0)
@@ -214,35 +202,36 @@ describe('Cancel through the real mutate and pane lifetime, across the capabilit
   it('a new fence on the pressed chat during the probe: nothing is sent', async () => {
     const replace = reader(HOST_A, awaiting(1))
     render(<Pane target={HOST_A} visible />)
-    const sent = await press()
+    const sent = press()
     replace(awaiting(2))
     await answerProbe(sent)
     expect(calls).toHaveLength(0)
   })
 
-  it('unmounted, with the reader still registered: an answer during effect cleanup sends nothing', async () => {
+  it('a different reader for the same host and session cannot complete the old press', async () => {
     reader(HOST_A, awaiting())
-    // Answers the held probe from its own unmount cleanup: after the unmount commit, before the
-    // pane's lifetime retires its visits. The reader stays registered, as a group member's would.
-    function AnswerOnUnmount(): null {
-      useEffect(() => () => probe.pending.shift()?.(true), [])
-      return null
-    }
-    const view = render(
-      <NativeChatPaneLifetime isVisible>
-        <Activity mode="visible">
-          <AnswerOnUnmount />
-          <Harness target={HOST_A} />
-        </Activity>
-      </NativeChatPaneLifetime>
-    )
-    const sent = await press()
-    await act(async () => {
-      view.unmount()
-      await sent
-    })
+    render(<Pane target={HOST_A} visible />)
+    const sent = press()
+    retireStructuredAgentSessionReadOwner(S, HOST_A)
+    reader(HOST_A, awaiting())
+    await answerProbe(sent)
     expect(calls).toHaveLength(0)
   })
+
+  it.each(['overlay', 'bot group'] as const)(
+    'unmounting the %s in the probe window sends nothing while the reader stays registered',
+    async (surface) => {
+      reader(HOST_A, awaiting())
+      // BotGroupSessionReader uses the session hook directly, without an Activity or pane lifetime.
+      const view = render(
+        surface === 'overlay' ? <Pane target={HOST_A} visible /> : <Harness target={HOST_A} />
+      )
+      const sent = press()
+      view.unmount()
+      await answerProbe(sent)
+      expect(calls).toHaveLength(0)
+    }
+  )
 })
 
 describe('the pane lifetime', () => {

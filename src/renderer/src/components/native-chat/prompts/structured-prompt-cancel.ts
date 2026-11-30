@@ -20,11 +20,15 @@ export function structuredPromptCancel(args: {
   return (turnId: string | undefined, prompt?: { itemId: string; expectedRevision: number }) => {
     const presented = capturePresentation()
     const host = structuredAgentSessionHostKey(target)
+    const pressedReader = findStructuredAgentSessionReadOwner(sessionId, target)
     return cancelStructuredAgentSessionPrompt(admit(), turnId, prompt, () => {
-      // A reader retired since (its chat closed) has nothing to cancel: it never matches the press.
       const reader = findStructuredAgentSessionReadOwner(sessionId, target)
       return reader
-        ? { ...reader.getSnapshot().state, host, presented: presented() }
+        ? {
+            ...reader.getSnapshot().state,
+            host,
+            presented: reader === pressedReader && presented()
+          }
         : { ...EMPTY_STRUCTURED_AGENT_SESSION, host, presented: false }
     })
   }

@@ -151,10 +151,10 @@ export function createAgentSessionCurrentRequestsReader(args: {
  *  marker, and the frame's own journal epoch. Any other is treated as absent, before the reducer
  *  and the reader see it; a frame without one is returned as it is. */
 export function qualifyRequestMarker(
-  event: AgentSessionSubscribeEvent | null,
+  event: AgentSessionSubscribeEvent,
   sessionId: string
-): AgentSessionSubscribeEvent | null {
-  if (!event || event.type === 'end' || !event.currentRequests) {
+): AgentSessionSubscribeEvent {
+  if (event.type === 'end' || !event.currentRequests) {
     return event
   }
   const marker = event.currentRequests

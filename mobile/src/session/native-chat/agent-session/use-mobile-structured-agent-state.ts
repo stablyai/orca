@@ -49,8 +49,7 @@ import {
   noteChatTranscript,
   storedStructuredSessionState,
   storedStructuredCopy,
-  unconfirmedStructuredStateSavedAt,
-  keyedStructuredState
+  unconfirmedStructuredStateSavedAt
 } from '../transcript/persistence/mobile-native-chat-transcript-writer'
 import { useStoredChatTranscript } from '../transcript/persistence/use-stored-chat-transcript'
 
@@ -143,18 +142,19 @@ export function useMobileStructuredAgentState(args: {
       if (!sessionKey) {
         return
       }
+      const source = { key: sessionKey, client }
       setSessionStates((current) => {
         const previous =
           current.get(sessionKey) ??
           storedStructuredSessionState(sessionKey) ??
           EMPTY_STRUCTURED_AGENT_SESSION
-        const next = reduceStructuredChatState(previous, action, Date.now())
+        const next = reduceStructuredChatState(previous, action, Date.now(), source)
         if (next === previous) {
           return current
         }
         const updated = new Map(current)
         updated.delete(sessionKey)
-        updated.set(sessionKey, keyedStructuredState(next, sessionKey, client))
+        updated.set(sessionKey, next)
         while (updated.size > MAX_RETAINED_SESSION_STATES) {
           const oldest = updated.keys().next().value
           if (oldest === undefined) {
