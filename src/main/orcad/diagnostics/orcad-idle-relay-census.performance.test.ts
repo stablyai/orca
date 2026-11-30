@@ -10,7 +10,14 @@ it('answers ten idle checks of N and 10N quiet relays from one census each', asy
     let censuses = 0
     const census = (runningRelays: number | undefined) => async () => {
       censuses += 1
-      return [{ protocolVersion: 1, sessions: [], liveRelays: relays, runningRelays }]
+      return [
+        {
+          protocolVersion: 1,
+          sessions: [],
+          liveRelays: relays,
+          ...(runningRelays === undefined ? {} : { runningRelays })
+        }
+      ]
     }
     let listings = 0
     const listing = (outstanding: number) => async () => {
