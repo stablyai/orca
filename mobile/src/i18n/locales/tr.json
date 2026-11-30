@@ -5480,6 +5480,7 @@
       "repositoryServer": "bu depoyu çalıştıran sunucu"
     },
     "trackerAccount": {
+      "destinationChanged": "Bu hesabı kaydeden bilgisayar değişti. Yeni hedefi onaylamak için kurulumu yeniden açın.",
       "destinationUnconfirmed": "Bu hesabı hangi bilgisayarın kaydedeceği doğrulanamadı. Yeniden bağlan, sonra tekrar dene."
     }
   },

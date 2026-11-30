@@ -5633,6 +5633,7 @@
       "repositoryServer": "le serveur qui exécute ce dépôt"
     },
     "trackerAccount": {
+      "destinationChanged": "L'ordinateur qui enregistre ce compte a changé. Rouvrez la configuration pour confirmer la nouvelle destination.",
       "destinationUnconfirmed": "Impossible de confirmer quel ordinateur enregistre ce compte. Reconnectez-vous, puis réessayez."
     }
   },

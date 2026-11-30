@@ -5579,6 +5579,7 @@
       "repositoryServer": "the server running this repository"
     },
     "trackerAccount": {
+      "destinationChanged": "The computer saving this account changed. Reopen setup to confirm the new destination.",
       "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
     }
   },

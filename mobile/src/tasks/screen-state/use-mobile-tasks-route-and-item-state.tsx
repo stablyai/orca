@@ -123,15 +123,19 @@ export function useMobileTasksRouteAndItemState() {
   const linearAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
   // Called as Linear setup opens; its connect and workspace switch go only to that confirmed host.
   const bindLinearAccountHost = useCallback(() => {
-    linearAccountBindingRef.current = client ? bindTrackerAccount(client, hostCapabilities) : null
-  }, [client, hostCapabilities])
+    linearAccountBindingRef.current = client
+      ? bindTrackerAccount(client, hostCapabilities, hostId)
+      : null
+  }, [client, hostCapabilities, hostId])
   const jiraConnectSupported = hostCapabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
   const [showJiraConnect, setShowJiraConnect] = useState(false)
   const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
   // Called as Jira setup opens; its connect and the status read after it share one host.
   const bindJiraAccountHost = useCallback(() => {
-    jiraAccountBindingRef.current = client ? bindTrackerAccount(client, hostCapabilities) : null
-  }, [client, hostCapabilities])
+    jiraAccountBindingRef.current = client
+      ? bindTrackerAccount(client, hostCapabilities, hostId)
+      : null
+  }, [client, hostCapabilities, hostId])
   const [linearApiKeyDraft, setLinearApiKeyDraft] = useState('')
   const [linearConnectState, setLinearConnectState] = useState<'idle' | 'connecting' | 'error'>(
     'idle'
