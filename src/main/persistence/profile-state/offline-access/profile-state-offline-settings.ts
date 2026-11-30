@@ -14,16 +14,12 @@ import {
   openProfileStateDatabaseReadOnly
 } from '../database/profile-state-database'
 import { isSqliteAvailable as isProfileStateSqliteAvailable } from '../../../sqlite/sync-database'
-import {
-  readProfileStateDomains,
-  readProfileStateDomainsWithRevisionFromDatabase
-} from '../documents/profile-state-domain-reader'
+import { readProfileStateDomains } from '../documents/profile-state-domain-reader'
 import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import { assertProfileStateCanInitialize } from '../recovery/profile-state-recovery-required'
 import { classifyProfileStateStorage } from '../database/profile-state-storage-classification'
 import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
-import { withProfileStateReadSnapshot } from '../database/profile-state-read-snapshot'
 import {
   isTelemetryOnlyProfile,
   NEW_OFFLINE_PROFILE_NOTICES,
@@ -80,7 +76,7 @@ export function updateAgentHookSettingsFromProfileState(
   location: ProfileStateOfflineLocation,
   enabled: boolean
 ): AgentHookSettingsUpdate {
-  let classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
+  const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
   if (classification === 'json-only' || classification === 'neither') {
     assertProfileStateCanInitialize(location)
     assertOfflineProfileStateMutationRuntime()
@@ -98,10 +94,8 @@ export function updateAgentHookSettingsFromProfileState(
           : seedTelemetryOnlyProfileJson(rawJson)
     })
     migrated.authority.close()
-    classification = existsSync(location.dataFile) ? 'both' : 'sqlite-only'
   }
-
-  return writeAgentHookSettingsToSqlite(location, enabled, classification)
+  return updateAgentHookSettingsInProfileState(location, enabled)
 }
 
 /** Update established SQLite state without initializing a missing profile. */
@@ -113,35 +107,18 @@ export function updateAgentHookSettingsInProfileState(
   if (classification === 'json-only' || classification === 'neither') {
     throw new Error('SQLite profile state is not established for this profile')
   }
-  return writeAgentHookSettingsToSqlite(location, enabled, classification)
-}
 
-function writeAgentHookSettingsToSqlite(
-  location: ProfileStateOfflineLocation,
-  enabled: boolean,
-  classification: 'sqlite-only' | 'both'
-): AgentHookSettingsUpdate {
   assertSqliteCapability()
   assertAcceptedLegacyJson(location, classification)
   const opened = openProfileStateDatabase(location.databaseFile, location.profileId)
   try {
     ensureProfileStateAuthorityMarker(location.databaseFile)
-    const { revision, persistedSettings, freshProfile } = withProfileStateReadSnapshot(
-      opened.db,
-      () => {
-        const domains = readProfileStateDomainsWithRevisionFromDatabase(opened.db, ['settings'])
-        if (domains.kind === 'unreadable') {
-          throw domains.error
-        }
-        const persistedSettings = domains.values.get('settings')
-        // Other saved domains distinguish an existing profile from a sparse import.
-        const freshProfile =
-          (domains.revision === 0 || isTelemetryOnlyProfile({ settings: persistedSettings })) &&
-          Object.keys(readProfileStateParsedSnapshot(opened.db).state).length ===
-            (domains.revision === 0 ? 0 : 1)
-        return { revision: domains.revision, persistedSettings, freshProfile }
-      }
-    )
+    // One snapshot supplies the fenced revision, the saved settings, and the other saved
+    // domains that distinguish an existing profile from a sparse import.
+    const { revision, state } = readProfileStateParsedSnapshot(opened.db)
+    const persistedSettings = state.settings
+    const freshProfile =
+      revision === 0 ? Object.keys(state).length === 0 : isTelemetryOnlyProfile(state)
     const {
       uiLanguagePortugueseMigrationApplied: _migrationApplied,
       nestedWorkerMaxDepthDefaultedToFour: _depthMigrated,
