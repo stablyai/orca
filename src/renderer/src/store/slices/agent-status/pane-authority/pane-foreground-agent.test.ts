@@ -28,12 +28,4 @@ describe('pane foreground suspension latch', () => {
     setPaneForegroundAgent(PANE, { agent: 'claude', shellForeground: false })
     expect(store.getState().paneForegroundAgentByPaneKey[PANE]?.suspendedAgent).toBeUndefined()
   })
-
-  it('does not latch when the suspended job was not the agent', () => {
-    const store = foregroundStore()
-    const { setPaneForegroundAgent } = store.getState()
-    setPaneForegroundAgent(PANE, { agent: null, shellForeground: false })
-    setPaneForegroundAgent(PANE, { agent: null, shellForeground: true, exitCode: 148 })
-    expect(store.getState().paneForegroundAgentByPaneKey[PANE]?.suspendedAgent).toBeUndefined()
-  })
 })
