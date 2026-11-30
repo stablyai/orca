@@ -111,9 +111,11 @@ export async function discoverCodexHistory(
         !anchor.assistants?.has(id) &&
         Array.isArray(turn.items) &&
         turn.items.some((item) => readCodexJournalRecord(item).type === 'agentMessage')
+      const newest = anchor.newestOpen === true && seen.size === 1
       if (
         !selectCodexHistoryTurn(turn, anchor) ||
-        (anchor.known.has(id) &&
+        (!newest &&
+          anchor.known.has(id) &&
           anchor.terminal?.has(id) &&
           !missingAnswer &&
           !anchor.openTools?.has(id))

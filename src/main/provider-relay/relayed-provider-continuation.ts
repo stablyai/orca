@@ -141,7 +141,11 @@ export class RelayedProviderContinuation {
       return [line]
     }
     if (item.inPlace) {
-      if (named && !this.started.has(item.key) && !this.continuedInPlace.has(item.key)) {
+      if (item.end) {
+        // Ended: nothing of it is left to continue, so a long run keeps no record of it.
+        this.started.delete(item.key)
+        this.continuedInPlace.delete(item.key)
+      } else if (named && !this.started.has(item.key) && !this.continuedInPlace.has(item.key)) {
         this.continuedInPlace.add(item.key)
         const cut = this.hook.cut?.(line)
         if (cut) {
@@ -153,6 +157,9 @@ export class RelayedProviderContinuation {
     let tag = this.moved.get(item.key)
     if (tag === undefined) {
       if (this.started.has(item.key) || !named) {
+        if (item.end) {
+          this.started.delete(item.key)
+        }
         return [line]
       }
       tag = `relay:${this.relayId}:${seq}`

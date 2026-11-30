@@ -417,7 +417,11 @@ describe('codex rows across a reattach', () => {
     expect(next.cutKeys?.()).toEqual([key])
     expect(replay.lines(6, completed, next)).toEqual([completed])
     next.observe(6, completed)
+    // Until the reader takes its end, a crash still replays from inside it: still named.
+    next.floor(5)
+    expect(next.cutKeys?.()).toEqual([key])
     // Its end is named once as nothing, so the daemon's record drops it.
+    next.floor(6)
     expect(next.namesEveryAck).toBe(true)
     expect(next.cutKeys?.()).toEqual([])
     expect(next.namesEveryAck).toBe(false)

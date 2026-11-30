@@ -76,6 +76,8 @@ export function createCodexRelayAckFloor(): ProviderRelayAckFloor {
   const ending = new Map<string, [number, number]>()
   /** Open items whose start a release let go: a replay starts inside them until they end. */
   const cut = new Set<string>()
+  /** Cut items whose end was handed on, by its seq: named until the reader took it. */
+  const cutEnding = new Map<string, number>()
   /** The last cut item ended: the next ack names none, so the daemon's record drops them. */
   let unnamed = false
   /** Each open or cut item's own `id` and `threadId` fields, as they appear in its completion. */
@@ -87,6 +89,7 @@ export function createCodexRelayAckFloor(): ProviderRelayAckFloor {
     }
   }
   const uncut = (key: string): void => {
+    cutEnding.delete(key)
     if (cut.delete(key)) {
       unnamed ||= cut.size === 0
       if (!open.has(key)) {
@@ -117,8 +120,9 @@ export function createCodexRelayAckFloor(): ProviderRelayAckFloor {
         // Only an open item's end matters, and its text is never parsed to find it.
         const key = completedKey(line, needles)
         const start = key === null ? undefined : open.get(key)
-        if (key !== null) {
-          uncut(key)
+        // A replay from before the reader took this end starts inside it still.
+        if (key !== null && cut.has(key)) {
+          cutEnding.set(key, seq)
         }
         if (key !== null && start !== undefined) {
           forget(key)
@@ -142,6 +146,11 @@ export function createCodexRelayAckFloor(): ProviderRelayAckFloor {
     },
     // An item whose end the reader hasn't taken yet still needs its start after a crash.
     floor: (through = Number.POSITIVE_INFINITY, released = 0) => {
+      for (const [key, end] of cutEnding) {
+        if (end <= through) {
+          uncut(key)
+        }
+      }
       for (const [key, start] of open) {
         if (start > released) {
           break

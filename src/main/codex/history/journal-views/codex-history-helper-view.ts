@@ -44,6 +44,8 @@ export function helperView(input: {
     unresolvedIds: new Set(),
     terminal: new Set([...known].filter((id) => id !== latest && !open.has(id))),
     openTools: open,
+    // A backfilled older turn's rows land after a newer one's, so journal order can't name its last.
+    newestOpen: true,
     importedAt: null,
     unresolvedOrigin: false
   }

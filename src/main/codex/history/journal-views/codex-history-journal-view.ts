@@ -44,6 +44,8 @@ export type CodexHistoryJournalView = {
   /** Proven transcript origin, independent of subsequently imported provider identities. */
   importedAt: number | null
   covered?: ReadonlySet<string>
+  /** Codex's newest turn is read whatever the journal holds (a helper's rows are in arrival order). */
+  newestOpen?: boolean
   origin?: unknown
   unresolvedOrigin: boolean
   /** Subagents whose saved card still reads working, by their parent (null: the chat's agent). */
