@@ -99,7 +99,7 @@ export function ResourceTree({
   )
   const sortedRepos = useMemo(
     () =>
-      sortProjectGroups(repos, sortOption).map((repo) => {
+      sortProjectGroups(repos, sortOption, t).map((repo) => {
         const cached = sortedGroups.get(repo)
         if (cached?.sortOption === sortOption) {
           return cached.sorted
@@ -108,7 +108,7 @@ export function ResourceTree({
         sortedGroups.set(repo, { sortOption, sorted })
         return sorted
       }),
-    [repos, sortOption, sortedGroups]
+    [repos, sortOption, sortedGroups, t]
   )
 
   const rowProps: ProjectRowsProps = {

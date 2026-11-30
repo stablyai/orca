@@ -151,9 +151,7 @@ export function WorkspaceSpaceCompactPanel({
       {scanError ? (
         <div className="flex items-start gap-1.5 px-2 pb-1 text-2xs text-destructive">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
-          <span className="min-w-0 truncate" title={scanError}>
-            {scanError}
-          </span>
+          <span className="min-w-0 break-words">{scanError}</span>
         </div>
       ) : null}
     </>

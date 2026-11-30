@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest'
 import type {
+  UnifiedProjectGroup,
   UnifiedSessionRow,
   UnifiedWorktreeRow
 } from '../workspace-attribution/resource-usage-merge-types'
-import { sortWorktrees } from './resource-row-sort'
+import { sortProjectGroups, sortWorktrees } from './resource-row-sort'
+import type { Translate } from '@/i18n/use-translate'
 
 const MB = 1024 * 1024
 
@@ -73,4 +75,22 @@ it('orders workspaces by the sorted column', () => {
     'large',
     'small'
   ])
+})
+
+it('sorts project groups by the label their row shows', () => {
+  const group = (repoId: string, repoName: string): UnifiedProjectGroup => ({
+    repoId,
+    repoName,
+    cpu: 0,
+    memory: 0,
+    hasRemoteChildren: false,
+    worktrees: []
+  })
+  const t: Translate = (key) => (key === 'resourceManager.homeFolder' ? 'Home folder' : key)
+  const sorted = sortProjectGroups(
+    [group('z', 'zeta'), group('h', '~'), group('a', 'atlas')],
+    'name',
+    t
+  )
+  expect(sorted.map((g) => g.repoId)).toEqual(['a', 'h', 'z'])
 })

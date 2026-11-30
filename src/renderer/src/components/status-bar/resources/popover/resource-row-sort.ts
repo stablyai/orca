@@ -6,6 +6,9 @@ import type {
   UnifiedWorktreeRow
 } from '../workspace-attribution/resource-usage-merge-types'
 
+import type { Translate } from '@/i18n/use-translate'
+import { resourceProjectGroupLabel } from './resource-project-group-label'
+
 export type SortOption = 'memory' | 'cpu' | 'name'
 
 function compareMetricDesc(a: Metric, b: Metric): number {
@@ -109,14 +112,16 @@ export function sortWorktrees(
   })).map((wt) => withSortedChildren(wt, sort))
 }
 
+/** Projects sort by the label their row shows, so "~" sorts as "Home folder". */
 export function sortProjectGroups(
   groups: readonly UnifiedProjectGroup[],
-  sort: SortOption
+  sort: SortOption,
+  t?: Translate
 ): UnifiedProjectGroup[] {
   return sortRows(groups, sort, (group) => ({
     cpu: group.cpu,
     memory: group.memory,
-    name: group.repoName,
+    name: resourceProjectGroupLabel(group.repoName, t),
     id: group.repoId
   }))
 }

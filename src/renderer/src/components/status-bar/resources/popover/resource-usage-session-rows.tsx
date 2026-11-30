@@ -158,6 +158,8 @@ function SessionKillButton({
       <TooltipTrigger asChild>
         <button
           type="button"
+          // Why: the clickable row turns Enter/Space into navigation; the × must handle its own keys.
+          onKeyDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
             const current = currentLabel(session)
