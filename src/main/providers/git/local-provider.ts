@@ -3,7 +3,12 @@ import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignore
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
 import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
-import { getRemoteCommitUrl, getRemoteFileUrl } from '../../git/remotes/repo-remote-queries'
+import { isGitRepo } from '../../git/repositories/discovery/repo-detection'
+import {
+  getRemoteCommitUrl,
+  getRemoteFileUrl,
+  listRemoteUrls
+} from '../../git/remotes/repo-remote-queries'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -200,6 +205,10 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     getRemoteCommitUrl: async (worktreePath, sha) => {
       await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
       return getRemoteCommitUrl(worktreePath, sha)
+    },
+    listRemoteUrls: async (worktreePath) => {
+      await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
+      return listRemoteUrls(worktreePath)
     }
   }
 }
