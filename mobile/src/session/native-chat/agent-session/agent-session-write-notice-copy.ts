@@ -60,6 +60,11 @@ function writeNoticeSentences(t: Translate): Record<AgentSessionWriteNoticeSente
     historyUnreadable: () =>
       t('session.writeNotice.historyUnreadable', "Orca couldn't read this chat's saved history."),
     historyUnusable: () => t('session.writeNotice.historyUnusable', 'Unable to load this chat.'),
+    historyCurrentUnconfirmed: () =>
+      t(
+        'session.writeNotice.historyCurrentUnconfirmed',
+        "Orca couldn't confirm this chat's current saved history."
+      ),
     historyUnavailable: () =>
       t(
         'session.writeNotice.historyUnavailable',

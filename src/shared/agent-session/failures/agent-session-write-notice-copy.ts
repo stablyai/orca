@@ -41,6 +41,7 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   cancelNotSaved: "Couldn't cancel this question or approval.",
   historyUnreadable: "Orca couldn't read this chat's saved history.",
   historyUnusable: 'Unable to load this chat.',
+  historyCurrentUnconfirmed: "Orca couldn't confirm this chat's current saved history.",
   historyUnavailable: "Orca couldn't open this chat's history right now.",
   diskFull: 'The disk on the computer running this chat is full.',
   freeDiskSpace: 'Free up space on that disk, then try again.',
@@ -123,6 +124,7 @@ export const AGENT_SESSION_HISTORY_UNREAD_CAUSES: ReadonlySet<AgentSessionWriteN
   new Set([
     'historyUnusable',
     'historyUnavailable',
+    'historyCurrentUnconfirmed',
     'historyUnreadable',
     'savedByNewerOrca',
     'chatSavedByNewerOrca'

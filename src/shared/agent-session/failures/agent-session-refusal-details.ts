@@ -137,7 +137,12 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'mailOwnerUnconfirmed'
   ],
   agent_session_checkpoint_stale: ['fenceStale', 'leaseMoved', 'recordMissing'],
-  agent_session_identity_required: ['recordMissing', 'transcriptNotFound', 'transcriptUnreadable'],
+  agent_session_identity_required: [
+    'recordMissing',
+    'transcriptNotFound',
+    'transcriptUnreadable',
+    'transcriptCurrentUnconfirmed'
+  ],
   agent_session_operation_conflict: ['fingerprintMismatch', 'operationIdReused', 'handoffInFlight'],
   agent_session_operation_expired: ['operationExpired'],
   agent_session_operation_capacity: ['operationCapacity'],

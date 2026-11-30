@@ -45,6 +45,7 @@ export function absoluteConversationStore(path: string | null | undefined): stri
 }
 
 export function directoryTranscriptImport(directories: {
+  admitTranscriptPath?: StructuredAgentTranscriptImport['admitTranscriptPath']
   conversationStore: (input: {
     accountHomePath: string
     launchEnv: NodeJS.ProcessEnv
@@ -71,8 +72,10 @@ export function directoryTranscriptImport(directories: {
             directories.conversationStore({ accountHomePath: accountHome.path, launchEnv })
           )
         : null,
-    admitTranscriptPath: async ({ store, transcriptPath }) =>
-      (await admitTranscriptPath(store, transcriptPath))?.path ?? null,
+    admitTranscriptPath:
+      directories.admitTranscriptPath ??
+      (async ({ store, transcriptPath }) =>
+        (await admitTranscriptPath(store, transcriptPath))?.path ?? null),
     ...(directories.handleNamesTranscript ? { handleNamesTranscript: true } : {}),
     accountHomeCandidates: ({ settings, selectedAccountHome }) =>
       isLegacyAgentSessionAccountHome(selectedAccountHome)

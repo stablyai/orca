@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-scan-roots'
-import { findCodexAdoptionRollout } from './codex-adoption-rollout'
+import { admitCodexAdoptionPath, findCodexAdoptionRollout } from './codex-adoption-rollout'
 import {
   directoryTranscriptImport,
   resumeInvocationAfterMarker,
@@ -13,6 +13,7 @@ import {
 } from '../../configuration/homes/codex-home-paths'
 
 const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
+  admitTranscriptPath: admitCodexAdoptionPath,
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
   accountHomeCandidates: ({ settings, selectedAccountHomePath }) => [
     selectedAccountHomePath,

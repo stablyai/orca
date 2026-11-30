@@ -168,7 +168,8 @@ const REASON_WORDS = {
     recordMissing: causeWords('chatNotFound', 'goElsewhere', 'startNewChat'),
     // Usually not written yet: the agent saves it after its first reply.
     transcriptNotFound: causeWords('historyUnavailable', 'retry', 'tryAgain'),
-    transcriptUnreadable: causeWords('historyUnavailable', 'retry', 'tryAgain')
+    transcriptUnreadable: causeWords('historyUnavailable', 'retry', 'tryAgain'),
+    transcriptCurrentUnconfirmed: causeWords('historyCurrentUnconfirmed', 'retry', 'tryAgain')
   },
   agent_session_operation_conflict: {
     fingerprintMismatch: codeWords('hostFinding'),

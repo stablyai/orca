@@ -168,6 +168,7 @@ export type JournalWriterContextOperation =
     }
   | {
       kind: 'epoch-replace'
+      expectedPhysicalCursor?: AgentJournalCursor
       historyOrigin?: JournalEpochRow['historyOrigin']
       reason: AgentJournalEpochReason
       fence: number

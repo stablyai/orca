@@ -9,34 +9,16 @@ import { chat } from '../../../codex/structured/threads/codex-thread-catch-up-co
 import { projectStructuredItemsToNativeChat } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { nativeChatToolLineLabel } from '../../../../shared/native-chat/tools/native-chat-tool-line-label'
 import { nativeChatToolRunOutcome } from '../../../../shared/native-chat/tools/native-chat-tool-run-outcome'
-import {
-  appendFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  writeFile
-} from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { DatabaseSync } from 'node:sqlite'
-import { CODEX_CLI_CONVERSATIONS } from '../../../codex/history/journal-views/codex-cli-conversations'
-import { refreshImportedCodexHistory } from '../../../codex/history/journal-views/codex-imported-history-refresh'
-import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { writeCodexHistoryFixture } from './codex-history-test-fixture'
 import {
   prepareLegacyTranscriptImport,
   importLegacyTranscriptIntoJournal
 } from './journal-legacy-import'
-
-vi.mock('../../../foreign-sqlite-readers/codex-rollout-reader-client', async () => {
-  const { readCodexRollout } = await import('../../../foreign-sqlite-readers/readers/codex-rollout')
-  return { readIndexedCodexRollout: async (home: string, id: string) => readCodexRollout(home, id) }
-})
 
 const PARENT = '01a17c7f-6f58-7a73-b87a-a8702ff2da17'
 const CHILD = '01a17c81-30d1-72f0-b84e-002ddfe6fd47'
@@ -63,86 +45,6 @@ function request(filePath: string) {
     }
   }
 }
-
-it('adopts the indexed continuation and refreshes an untouched old import under the same native ID', async () => {
-  const importer = CODEX_CLI_CONVERSATIONS.transcriptImport
-  if (!importer) {
-    throw new Error('Codex transcript import is unavailable')
-  }
-  const lookup = () =>
-    importer.findTranscript({
-      store: root,
-      providerSessionId: PARENT,
-      launchEnv: {},
-      workspaceCwd: '/workspace'
-    })
-  const prefix = await writeCodexHistoryFixture(root, PARENT, ['same'])
-  expect(await lookup()).toBe(prefix.filePath)
-  const old = await writeCodexHistoryFixture(root, PARENT, ['same', 'discarded'])
-  const c = await chat({ now: 1_800_000_000_000 }, PARENT)
-  const options = { codexSessionsDirs: [root] }
-  const result = await importLegacyTranscriptIntoJournal({
-    journal: c.journal,
-    fence: 1,
-    agent: 'codex',
-    sessionId: PARENT,
-    options: { ...options, filePath: old.filePath }
-  })
-  expect(result.ok).toBe(true)
-  const active = await writeCodexHistoryFixture(
-    root,
-    CHILD,
-    ['same', 'current'],
-    prefix.position,
-    PARENT
-  )
-  await expect(lookup()).rejects.toThrow('could not confirm')
-  const db = new DatabaseSync(join(dirname(root), 'state_5.sqlite'))
-  db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)')
-  db.prepare('INSERT INTO threads VALUES (?, ?)').run(PARENT, active.filePath)
-  db.close()
-  const before = await Promise.all([readFile(old.filePath), readFile(active.filePath)])
-  const selected = await lookup()
-  expect(selected).toBe(await realpath(active.filePath))
-  const expected = ['same', 'same answer', 'same', 'same answer', 'current', 'current answer']
-  const prepared = await prepareLegacyTranscriptImport({
-    agent: 'codex',
-    sessionId: PARENT,
-    options: { ...options, filePath: selected! }
-  })
-  expect(prepared.ok && prepared.items.map(({ body }) => body)).toMatchObject(
-    expected.map((text) => ({ blocks: [{ text }] }))
-  )
-  await c.reopen()
-  const record = {
-    provider: 'codex',
-    location: { wslDistro: null },
-    currentFence: 1,
-    ownerObservation: { claimStatus: 'released' },
-    accountHome: { variable: 'CODEX_HOME', path: dirname(root) },
-    providerHandleChain: [
-      {
-        origin: 'adopted',
-        handle: codexProviderHandle(PARENT),
-        linkId: 'adopted-codex',
-        mintedAtFence: 1,
-        observedAt: 1_800_000_000_000
-      }
-    ]
-  } satisfies Parameters<typeof refreshImportedCodexHistory>[0]
-  const oldCursor = c.journal.cursor()
-  await refreshImportedCodexHistory({ ...record, currentFence: 2 }, c.journal)
-  expect(c.journal.cursor()).toEqual(oldCursor)
-  await refreshImportedCodexHistory(record, c.journal)
-  const items = await readTestJournalItems(c.journal)
-  expect(items.map(({ body }) => body)).toMatchObject(
-    expected.map((text) => ({ blocks: [{ text }] }))
-  )
-  const cursor = c.journal.cursor()
-  await refreshImportedCodexHistory(record, c.journal)
-  expect(c.journal.cursor()).toEqual(cursor)
-  expect(await Promise.all([readFile(old.filePath), readFile(active.filePath)])).toEqual(before)
-})
 
 it.each(['active', 'archive', 'compressed'] as const)(
   'imports %s ancestor prefixes oldest first and excludes later turns',

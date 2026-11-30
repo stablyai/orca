@@ -11,7 +11,7 @@ import { usableJournalHistoryOrigin } from '../../../native-chat/agent-session-j
 import { decodeJsonlReplacementItems } from '../../../native-chat/agent-session-journal/history-import/journal-jsonl-import'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
-import { findIndexedCodexAdoptionRollout } from './codex-adoption-rollout'
+import { findCodexAdoptionRollout } from './codex-adoption-rollout'
 
 export async function refreshImportedCodexHistory(
   record: Pick<
@@ -38,6 +38,7 @@ export async function refreshImportedCodexHistory(
   }
   const id = head.handle.nativeId
   const reads = journal.reads
+  const expectedPhysicalCursor = await reads.physicalCursor()
   const origin = usableJournalHistoryOrigin(await reads.historyOrigin())
   if (
     origin?.kind !== 'legacy_import' ||
@@ -50,11 +51,10 @@ export async function refreshImportedCodexHistory(
   }
 
   const store = join(home, 'sessions')
-  const path = await findIndexedCodexAdoptionRollout(store, id)
+  const path = await findCodexAdoptionRollout(store, id)
   if (!path || codexPhysicalRolloutId(path) === id) {
     return
   }
-  const cursor = await reads.physicalCursor()
   const { items } = await decodeJsonlReplacementItems({
     agent: 'codex',
     transcriptAgent: 'codex',
@@ -71,11 +71,9 @@ export async function refreshImportedCodexHistory(
   const current = items
     .filter(({ body }) => body.kind === 'message')
     .map(({ identity }) => agentJournalItemKey(identity))
-  const after = await reads.physicalCursor()
   if (
-    cursor.epoch !== after.epoch ||
-    cursor.sequence !== after.sequence ||
-    (previous.length === current.length && previous.every((item, index) => item === current[index]))
+    previous.length === current.length &&
+    previous.every((item, index) => item === current[index])
   ) {
     return
   }
@@ -83,6 +81,7 @@ export async function refreshImportedCodexHistory(
     kind: 'epoch-replace',
     reason: 'legacy_import',
     fence: record.currentFence,
+    expectedPhysicalCursor,
     items
   })
 }

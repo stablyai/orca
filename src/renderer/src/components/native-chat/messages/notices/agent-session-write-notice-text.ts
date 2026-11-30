@@ -65,6 +65,11 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.historyUnreadable', COPY.historyUnreadable),
   historyUnusable: () =>
     translate('components.native-chat.writeNotice.historyUnusable', COPY.historyUnusable),
+  historyCurrentUnconfirmed: () =>
+    translate(
+      'components.native-chat.writeNotice.historyCurrentUnconfirmed',
+      COPY.historyCurrentUnconfirmed
+    ),
   historyUnavailable: () =>
     translate('components.native-chat.writeNotice.historyUnavailable', COPY.historyUnavailable),
   diskFull: () => translate('components.native-chat.writeNotice.diskFull', COPY.diskFull),
