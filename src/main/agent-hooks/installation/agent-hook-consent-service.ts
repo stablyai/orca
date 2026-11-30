@@ -21,12 +21,22 @@ import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agen
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentHookConsentOffer } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-offer'
 import { adoptPresentAgentHooks } from './agent-hook-consent-adoption'
+import { MANAGED_AGENT_HOOK_STATUS_READERS } from './managed-agent-hook-registry'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import {
   getManagedAgentHookStatuses,
   installManagedAgentHooks,
   removeManagedAgentHooks
 } from './managed-agent-hook-controls'
+
+function readOwnStatus(agent: AgentHookTarget): AgentHookInstallStatus[] {
+  const read = MANAGED_AGENT_HOOK_STATUS_READERS.find(([target]) => target === agent)?.[1]
+  try {
+    return read ? [read()] : []
+  } catch {
+    return []
+  }
+}
 
 export type ConsentServiceStore = {
   getSettings: () => GlobalSettings
@@ -58,10 +68,9 @@ export function createAgentHookConsentService(
       return NO_OFFER
     }
     // Why re-check here: a restored pane can appear before startup's adoption pass has run.
-    adoptPresentAgentHooks(
-      { getSettings: () => store.getSettings(), writeConsent },
-      getManagedAgentHookStatuses
-    )
+    // Only this agent's config: startup adoption covers the rest, and each read is sync on main.
+    const own = readOwnStatus(agent)
+    adoptPresentAgentHooks({ getSettings: () => store.getSettings(), writeConsent }, () => own)
     const current = store.getSettings()
     if (readAgentHookConsent(current, agent) !== null) {
       return NO_OFFER
@@ -72,8 +81,7 @@ export function createAgentHookConsentService(
         readAgentHookConsent(current, target.agent) === null &&
         isTuiAgentEnabled(target.tuiAgent, current.disabledTuiAgents)
     ).map((target) => target.agent)
-    const configPath =
-      getManagedAgentHookStatuses().find((status) => status.agent === agent)?.configPath ?? ''
+    const configPath = own[0]?.configPath ?? ''
     return { ask: true, agents: [agent, ...others], configPath: shortHomePath(configPath) }
   }
 

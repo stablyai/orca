@@ -191,7 +191,8 @@ describe('agent hook consent', () => {
     const decline = service.decide(['claude'], 'declined')
     await Promise.all([grant, decline])
 
-    expect(store.getSettings().agentHookConsent).toEqual({ claude: 'declined', cursor: 'granted' })
+    // An offer reads only its own agent's config; startup adoption owns the others (cursor).
+    expect(store.getSettings().agentHookConsent).toEqual({ claude: 'declined' })
     expect(calls.removed.at(-1)).toBe('claude')
     expect(service.resolveOffer('claude').ask).toBe(false)
   })
