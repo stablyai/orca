@@ -22,12 +22,12 @@ type ReadWindowsPathOptions = {
   platform?: NodeJS.Platform
 }
 
-const WINDOWS_PATH_REGISTRY_KEYS = [
+export const WINDOWS_PATH_REGISTRY_KEYS = [
   ['HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', 'Path'],
   ['HKCU\\Environment', 'Path']
 ] as const
 
-const PERSISTED_WINDOWS_PATH_CACHE_TTL_MS = 30_000
+export const PERSISTED_WINDOWS_PATH_CACHE_TTL_MS = 30_000
 const PERSISTED_WINDOWS_PATH_QUERY_TIMEOUT_MS = 5_000
 const windowsPathRegistryFallback = new WindowsPathRegistryFallback(
   WINDOWS_PATH_REGISTRY_KEYS.length
@@ -286,6 +286,21 @@ export async function readPersistedWindowsPathSegmentsAsync(
     if (pendingPersistedWindowsPathRefresh === refresh) {
       pendingPersistedWindowsPathRefresh = undefined
     }
+  }
+}
+
+/** The committed registry PATH with its age and each hive's last good read; reading starts nothing. */
+export function peekPersistedWindowsPathCache(): {
+  readAt: number | null
+  segments: string[]
+  lastGoodByHive: (string[] | undefined)[]
+} {
+  return {
+    readAt: persistedWindowsPathCache?.readAt ?? null,
+    segments: persistedWindowsPathCache ? [...persistedWindowsPathCache.segments] : [],
+    lastGoodByHive: WINDOWS_PATH_REGISTRY_KEYS.map((_, index) =>
+      windowsPathRegistryFallback.lastGood(index)
+    )
   }
 }
 

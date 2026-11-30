@@ -10,8 +10,8 @@ import {
 import { shellProbeDetached } from './shell-path-probe'
 import { bindShellProbeLifetime } from './shell-probe-lifetime'
 
-const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
-const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
+export const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
+export const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
 const SPAWN_TIMEOUT_MS = 5000
 
 export type LoginShellEnvironmentCapture = {
@@ -56,7 +56,7 @@ function cachedEnvironment(key: string): CachedEnvironment {
   return entry
 }
 
-function processEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function processEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return Object.fromEntries(
     Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
   )
@@ -70,7 +70,7 @@ const POWERSHELL_ENVIRONMENT_DUMP =
   `[Console]::Write(($values | ConvertTo-Json -Compress)); ` +
   `[Console]::Write('${END_MARKER}')`
 
-function shellProbe(shell: string): string[] | null {
+export function shellProbe(shell: string): string[] | null {
   if (process.platform !== 'win32') {
     const command =
       `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; ` + `printf '\\0${END_MARKER}\\0'`
@@ -88,7 +88,7 @@ function shellProbe(shell: string): string[] | null {
   return ['-NoLogo', '-Command', POWERSHELL_ENVIRONMENT_DUMP]
 }
 
-function parsePosixEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
+export function parsePosixEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
   const start = output.indexOf(Buffer.from(`\0${START_MARKER}\0`))
   const end = output.indexOf(Buffer.from(`\0${END_MARKER}\0`), start + START_MARKER.length + 2)
   if (start === -1 || end === -1) {
@@ -106,7 +106,7 @@ function parsePosixEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
   return Object.keys(environment).length > 0 ? environment : null
 }
 
-function parsePowerShellEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
+export function parsePowerShellEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
   const text = output.toString('utf8')
   const start = text.indexOf(START_MARKER)
   const end = text.indexOf(END_MARKER, start + START_MARKER.length)
@@ -173,12 +173,62 @@ function spawnShellAndReadEnvironment(
 }
 
 /** Shell PATH order first, then Orca's own entries the shell lacks, so nothing reachable before goes missing. */
-function keepOrcaPathEntries(
+export function keepOrcaPathEntries(
   captured: NodeJS.ProcessEnv,
   orcaEnv: NodeJS.ProcessEnv
 ): NodeJS.ProcessEnv {
   const segments = [captured.PATH, orcaEnv.PATH].flatMap((value) => value?.split(delimiter) ?? [])
   return { ...captured, PATH: [...new Set(segments.filter(Boolean))].join(delimiter) }
+}
+
+function environmentCacheKey(
+  shell: string,
+  fallback: string | null,
+  env: NodeJS.ProcessEnv,
+  hasEnv: boolean
+): string {
+  const envKey = !hasEnv
+    ? ''
+    : createHash('sha256')
+        .update(JSON.stringify(Object.entries(env).sort(([a], [b]) => a.localeCompare(b))))
+        .digest('hex')
+  return `${shell}\0${fallback ?? ''}\0${envKey}`
+}
+
+export type LoginShellEnvironmentPeek = {
+  /** Null when no profile-loading shell is configured: callers use the process env, as chat does. */
+  shell: string | null
+  fallback: string | null
+  /** The process env a failed capture falls back to. */
+  env: NodeJS.ProcessEnv
+  /** Whether the probe runs from Orca's launch PATH (POSIX, default env). */
+  fromLaunchPath: boolean
+  last?: LoginShellEnvironmentCapture
+  lastStartedAt: number
+  attemptedAt: number
+  runningStartedAt?: number
+}
+
+/** The cache entry the default capture would read, without creating, evicting or starting anything. */
+export function peekLoginShellEnvironment(): LoginShellEnvironmentPeek {
+  const shell = resolveProfileLoadingShell()
+  const fallback = resolveProfileLoadingFallbackShell()
+  const env = processEnvironment()
+  const fromLaunchPath = process.platform !== 'win32'
+  if (!shell) {
+    return { shell, fallback, env, fromLaunchPath, lastStartedAt: -Infinity, attemptedAt: -Infinity }
+  }
+  const entry = environmentCache.get(environmentCacheKey(shell, fallback, env, false))
+  return {
+    shell,
+    fallback,
+    env,
+    fromLaunchPath,
+    ...(entry?.last ? { last: entry.last } : {}),
+    lastStartedAt: entry?.lastStartedAt ?? -Infinity,
+    attemptedAt: entry?.attemptedAt ?? -Infinity,
+    ...(entry?.running ? { runningStartedAt: entry.running.startedAt } : {})
+  }
 }
 
 export type ResolveLoginShellEnvironmentOptions = {
@@ -211,13 +261,9 @@ export function captureLoginShellEnvironment(
   if (!shell) {
     return Promise.resolve(fellBack)
   }
-  const envKey =
-    options.env === undefined
-      ? ''
-      : createHash('sha256')
-          .update(JSON.stringify(Object.entries(env).sort(([a], [b]) => a.localeCompare(b))))
-          .digest('hex')
-  const entry = cachedEnvironment(`${shell}\0${fallback ?? ''}\0${envKey}`)
+  const entry = cachedEnvironment(
+    environmentCacheKey(shell, fallback, env, options.env !== undefined)
+  )
   const run = (): Promise<LoginShellEnvironmentCapture> => {
     const startedAt = Date.now()
     const probeEnv = fromLaunchPath ? withLaunchPath(env) : env

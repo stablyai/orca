@@ -160,6 +160,25 @@ export function agentSessionSignInCommand(
   return argv.length > 0 ? argv.join(' ') : null
 }
 
+/** The words after the agent's own program that sign it in, as chat runs that program; null where
+ *  Sign in can't use a terminal. Explicit System for Claude is an account route, not other words. */
+export function agentSessionSignInProgramArgs(
+  agent: string | undefined,
+  options: { account?: AgentSessionAccountKind; remote: boolean }
+): string[] | null {
+  const entry = agentSessionSetupFor(agent)
+  if (!entry || (options.account === 'managed' && entry.agent !== 'claude')) {
+    return null
+  }
+  const argv =
+    options.account === 'system' && 'systemLoginCommand' in entry
+      ? entry.systemLoginCommand
+      : options.remote && 'remoteLoginCommand' in entry
+        ? entry.remoteLoginCommand
+        : entry.loginCommand
+  return argv.length > 0 ? argv.slice(1) : null
+}
+
 /** What the sign-in terminal adds to its environment, e.g. so a self-updating CLI doesn't update. */
 export function agentSessionSignInEnv(
   agent: string | undefined

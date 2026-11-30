@@ -27,6 +27,12 @@ export class WindowsPathRegistryFallback {
       : resolved.flatMap((segments) => segments ?? [])
   }
 
+  /** A copy of the source's last good read, without committing anything. */
+  lastGood(index: number): string[] | undefined {
+    const segments = this.lastGoodBySource[index]
+    return segments ? [...segments] : undefined
+  }
+
   reset(): void {
     this.lastGoodBySource.fill(undefined)
   }
