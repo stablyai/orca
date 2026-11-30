@@ -416,3 +416,24 @@ it('keeps only the newest shown failure when the latest retry had its chat delet
   expect(failedTotal).toBe(1)
   expect(retired).toEqual([`worker:${first}`])
 })
+
+it("keeps a local retry's failure newest when the server's attempt reads as made later", async () => {
+  const orchestration = openDb()
+  const runId = serverRun(orchestration)
+  const task = orchestration.createTask({ runId, spec: 'clock went back' }).id
+  placeOnServer(orchestration, runId, task, 'ctx_remote000008')
+  serverFailed(orchestration, 'ctx_remote000008')
+  // The home's clock stepped back between recording the server's attempt and the local retry.
+  orchestration.db
+    .prepare(
+      "UPDATE remote_dispatches SET created_at = '2099-01-01 00:00:00' WHERE dispatch_id = ?"
+    )
+    .run('ctx_remote000008')
+  const retry = localStart(orchestration, task, 'ctx_remote000008')
+  orchestration.failDispatch(retry, 'boom again')
+
+  const { workers, failedTotal, retired } = await rows(orchestration)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([[retry, 'failed']])
+  expect(failedTotal).toBe(1)
+  expect(retired).toEqual(['worker:ctx_remote000008'])
+})
