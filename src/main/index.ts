@@ -128,13 +128,11 @@ function requestDesktopActivation(argv: readonly string[] = [], origin?: Activat
         if (state.isQuitting || isQuittingForUpdate()) {
           return
         }
-        if (handOff) {
-          // Initial AppKit activation belongs to server startup, not a desktop request.
-          if (origin === 'os-open' || !initializing) {
-            requestDesktopHandoff({ userRequested: true })
-          }
-        } else {
+        if (!handOff) {
           state.desktopActivationGate?.requestActivation({ background: false })
+        } else if (origin === 'os-open' || !initializing) {
+          // Initial AppKit activation belongs to server startup.
+          requestDesktopHandoff({ userRequested: true })
         }
       })
       .catch((error: unknown) => {
