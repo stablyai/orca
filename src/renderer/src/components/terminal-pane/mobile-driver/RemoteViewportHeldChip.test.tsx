@@ -9,8 +9,10 @@ const CELL = { width: 8, height: 16 }
 const PADDING_Y = 4
 const HELD_ROW = 30
 // What terminal.css takes from the terminal host for the usual inset and for the pill's row.
-const USUAL_HOST_HEIGHT = (paneHeight: number): number => paneHeight - 2 * PADDING_Y
-const HELD_HOST_HEIGHT = (paneHeight: number): number => paneHeight - HELD_ROW - PADDING_Y
+const USUAL_HOST_HEIGHT = (paneHeight: number, paddingY: number): number =>
+  paneHeight - 2 * paddingY
+const HELD_HOST_HEIGHT = (paneHeight: number, paddingY: number): number =>
+  paneHeight - HELD_ROW - paddingY
 
 let resizeCallbacks: (() => void)[] = []
 
@@ -36,9 +38,9 @@ afterEach(() => {
 })
 
 /** A pane whose host box follows terminal.css: the pill's row shrinks the host while the pane attribute is set. */
-function mountPane(paneHeight: number, paneWidth: number) {
+function mountPane(paneHeight: number, paneWidth: number, paddingY = PADDING_Y) {
   const container = document.createElement('div')
-  container.style.setProperty('--pane-padding-y', `${PADDING_Y}px`)
+  container.style.setProperty('--pane-padding-y', `${paddingY}px`)
   const host = document.createElement('div')
   const element = document.createElement('div')
   host.append(element)
@@ -49,7 +51,7 @@ function mountPane(paneHeight: number, paneWidth: number) {
     const held = container.hasAttribute('data-has-held-viewport')
     container.style.setProperty('--orca-pane-title-height', held ? `${HELD_ROW}px` : '24px')
     host.style.width = `${size.width}px`
-    host.style.height = `${held ? HELD_HOST_HEIGHT(size.height) : USUAL_HOST_HEIGHT(size.height)}px`
+    host.style.height = `${held ? HELD_HOST_HEIGHT(size.height, paddingY) : USUAL_HOST_HEIGHT(size.height, paddingY)}px`
   }
   layout()
   // Stand in for CSS: the host box follows the pane attribute synchronously.
@@ -132,6 +134,16 @@ describe('HeldPaneRemoteViewportChip', () => {
     resizePane(600)
     resizePane(600)
     expect(renders.mock.calls.every(([shown]) => shown)).toBe(true)
+  })
+
+  it('measures the same grid with a fractional pane padding', () => {
+    // 4.5px padding: the usual host is 384px (24 rows); held it is 358.5px plus a 25.5px reserve.
+    const { pane, fitAddon } = mountPane(393, 400, 4.5)
+    expect(fitAddon.proposeDimensions()).toEqual({ cols: 50, rows: 24 })
+
+    pane.container.setAttribute('data-has-held-viewport', '')
+
+    expect(fitAddon.proposeDimensions()).toEqual({ cols: 50, rows: 24 })
   })
 
   it('hides once the pane without the pill row matches the owner grid', () => {

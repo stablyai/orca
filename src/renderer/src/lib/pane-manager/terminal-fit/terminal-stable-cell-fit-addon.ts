@@ -60,9 +60,9 @@ export class StableCellFitAddon extends FitAddon {
     return terminalGridSizeForBox(
       {
         width: Number.parseInt(parentStyle.getPropertyValue('width'), 10) || 0,
-        // The held-size pill's row must not change the grid, or showing it would resize the PTY.
+        // The held-size pill's row must not change the grid; add its fractional reserve before the one truncation.
         height:
-          (Number.parseInt(parentStyle.getPropertyValue('height'), 10) || 0) +
+          (Number.parseFloat(parentStyle.getPropertyValue('height')) || 0) +
           heldViewportRowReserve(parent)
       },
       {
