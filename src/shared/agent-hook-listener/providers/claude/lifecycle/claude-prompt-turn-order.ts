@@ -28,8 +28,6 @@ export function isLateClaudePromptSent(
 // Why 16: a late prompt trails its own turn by milliseconds; this only has to outlast a burst of short wakeup turns.
 const TURN_IDS_PER_SESSION = 16
 const RETIRED_SESSIONS_PER_PANE = 4
-// Why 2,000: a pane label shows a line or two; a longer prompt is not kept while its turn waits for its prompt event.
-const KEPT_LABEL_MAX_LENGTH = 2_000
 
 /** One pane's Claude turns, keyed by prompt_id; a new prompt_id opens a turn, so the prompt event may arrive late. */
 export type ClaudePromptTurns = {
@@ -44,10 +42,6 @@ export type ClaudePromptTurns = {
   live: boolean
   /** The newest turn's UserPromptSubmit arrived, so whether a person or a task wakeup started it is known. */
   promptArrived: boolean
-  /** The newest turn opened on a non-prompt event, so its label waits for its prompt event. */
-  openedWithoutPrompt?: true
-  /** A prompt event of this session arrived since Orca began tracking it, so the pane's label is this session's. */
-  promptSeen?: true
 }
 
 export type ClaudeTurnOrder = {
@@ -127,9 +121,6 @@ function orderClaudeTurn(
   if (!isReplay) {
     turns.live = true
   }
-  if (isPrompt) {
-    turns.promptSeen = true
-  }
   const promptId = normalizeClaudePromptId(hookPayload.prompt_id)
   const current = turns.turnIds.at(-1)
   if (promptId === undefined) {
@@ -151,30 +142,11 @@ function orderClaudeTurn(
     // Its prompt event is an older turn's: settle it as late so it never shows the pane working.
     return { eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName, opensTurn: false }
   }
-  const previousPromptLost = turns.openedWithoutPrompt === true && !turns.promptArrived
   turns.turnIds = [...turns.turnIds, promptId].slice(-TURN_IDS_PER_SESSION)
   turns.promptArrived = isPrompt
   // Spool replay before live events restates recorded turns in order; the pane's first observed event (Orca started
   // mid-turn) cannot tell a new turn from a running one. Neither opens a turn.
-  const opensTurn = known !== undefined && !isReplay
-  // Replays before live delivery restate turns in order, so they settle the label like live turns.
-  const ordered = known !== undefined
-  // A compaction has no prompt event of its own and keeps the label it summarizes.
-  const awaitsPrompt =
-    ordered && !isPrompt && eventName !== 'PreCompact' && eventName !== 'PostCompact'
-  turns.openedWithoutPrompt = awaitsPrompt ? true : undefined
-  const label = state.lastPromptByPaneKey.get(paneKey)
-  // A turn whose prompt never came may have been a person's, and a label no prompt of this session set (restart,
-  // replay, another session) may not be this session's. Only a short label is kept for a pending prompt event.
-  if (
-    (ordered && previousPromptLost) ||
-    (awaitsPrompt &&
-      label !== undefined &&
-      (!turns.promptSeen || label.length > KEPT_LABEL_MAX_LENGTH))
-  ) {
-    state.lastPromptByPaneKey.delete(paneKey)
-  }
-  return { eventName, opensTurn, turnKey: promptId }
+  return { eventName, opensTurn: known !== undefined && !isReplay, turnKey: promptId }
 }
 
 type ClaudeHookOrder = ClaudeTurnOrder & {
@@ -240,10 +212,4 @@ export function isCurrentClaudeTurn(
     promptId !== undefined &&
     state.claudePromptTurnsByPaneKey.get(paneKey)?.turnIds.at(-1) === promptId
   )
-}
-
-/** The newest turn opened ahead of its prompt event, so whether a person's prompt labels it is still unknown. */
-export function isClaudeTurnLabelPending(state: HookListenerState, paneKey: string): boolean {
-  const turns = state.claudePromptTurnsByPaneKey.get(paneKey)
-  return turns?.openedWithoutPrompt === true && !turns.promptArrived
 }

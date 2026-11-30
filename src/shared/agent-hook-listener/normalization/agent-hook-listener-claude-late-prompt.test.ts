@@ -90,7 +90,7 @@ describe('Claude prompt event arriving after its turn', () => {
         claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })?.mainAgent
       ).toMatchObject({ state: 'working', taskWakeup: true })
       const end = claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
-      expect(end).toMatchObject({ state: 'done', prompt: 'watch', turnCompletedAt: undefined })
+      expect(end).toMatchObject({ state: 'done', turnCompletedAt: undefined })
       expect(end?.mainAgent).toMatchObject({ state: 'done', taskWakeup: true })
     })
 
@@ -98,63 +98,8 @@ describe('Claude prompt event arriving after its turn', () => {
       personTurnHeldByShell()
       claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
       const late = claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })
-      expect(late).toMatchObject({ state: 'done', prompt: 'watch', turnCompletedAt: undefined })
+      expect(late).toMatchObject({ state: 'done', turnCompletedAt: undefined })
       expect(late?.mainAgent).toMatchObject({ state: 'done', taskWakeup: true })
-    })
-
-    it('never gives another session’s wakeup the person’s label', () => {
-      personTurnHeldByShell()
-      claude({
-        hook_event_name: 'PreCompact',
-        session_id: 'session-b',
-        prompt_id: SECOND,
-        trigger: 'auto'
-      })
-      claude({ hook_event_name: 'Stop', session_id: 'session-b', prompt_id: THIRD })
-      const late = claude({
-        hook_event_name: 'UserPromptSubmit',
-        session_id: 'session-b',
-        prompt_id: THIRD,
-        prompt: done
-      })
-      expect(late?.prompt).toBe('')
-    })
-
-    it('shows no older prompt on a wakeup after a person’s turn whose prompt event was lost', () => {
-      personTurnHeldByShell()
-      expect(claude({ hook_event_name: 'Stop', prompt_id: SECOND })?.prompt).toBe('')
-      claude({ hook_event_name: 'Stop', prompt_id: THIRD, background_tasks: [] })
-      const late = claude({ hook_event_name: 'UserPromptSubmit', prompt_id: THIRD, prompt: done })
-      expect(late?.prompt).toBe('')
-    })
-
-    it('keeps the label for a late wakeup after a manual compaction with no prompt event', () => {
-      personTurnHeldByShell()
-      claude({ hook_event_name: 'PreCompact', prompt_id: SECOND, trigger: 'manual' })
-      claude({ hook_event_name: 'Stop', prompt_id: THIRD, background_tasks: [] })
-      const late = claude({ hook_event_name: 'UserPromptSubmit', prompt_id: THIRD, prompt: done })
-      expect(late?.prompt).toBe('watch')
-    })
-
-    it('shows no older prompt on a live wakeup after a replayed turn whose prompt event was lost', () => {
-      event({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'watch' }, true)
-      event({ hook_event_name: 'Stop', prompt_id: FIRST }, true)
-      event(
-        { hook_event_name: 'PreToolUse', prompt_id: SECOND, tool_name: 'Bash', tool_use_id: 'p' },
-        true
-      )
-      event({ hook_event_name: 'Stop', prompt_id: SECOND }, true)
-      claude({ hook_event_name: 'Stop', prompt_id: THIRD, background_tasks: [] })
-      const late = claude({ hook_event_name: 'UserPromptSubmit', prompt_id: THIRD, prompt: done })
-      expect(late?.prompt).toBe('')
-    })
-
-    it('keeps no long prompt while a wakeup waits for its prompt event', () => {
-      const long = 'x'.repeat(2_001)
-      claude({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: long })
-      claude({ hook_event_name: 'Stop', prompt_id: FIRST })
-      claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
-      expect(state.lastPromptByPaneKey.has(PANE_KEY)).toBe(false)
     })
 
     it('makes the wakeup the person’s once they type into it', () => {
