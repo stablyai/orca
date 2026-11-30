@@ -272,7 +272,11 @@ function AgentHookConsentOfferCard({
           <WhatHooksDo agent={offer.agent} configPath={offer.configPath} t={t} />
           {closeButton}
         </div>
-        <div className="mx-2 mt-2 overflow-hidden rounded-lg bg-(--notice-secondary)">
+        <div
+          className="mx-2 mt-2 overflow-hidden rounded-lg bg-(--notice-secondary)"
+          // Once the pass ends, the samples hold still like an offscreen subtree; hover brings them back.
+          data-animation-offscreen={!paused && slide >= slides.length - 1 ? '' : undefined}
+        >
           <div
             className="flex transition-transform duration-300 ease-out motion-reduce:transition-none"
             style={{ transform: `translateX(-${slide * 100}%)` }}

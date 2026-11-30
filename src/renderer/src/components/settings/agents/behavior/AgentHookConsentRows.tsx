@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -46,8 +46,12 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
   }, [ensureNativeDetectedAgents])
   // Re-read disk whenever an answer lands here, on the card, or from another client.
   const consent = settings?.agentHookConsent
+  // While this row's own answer runs, disk isn't final yet; `change` reads once it finishes.
+  const answering = useRef(false)
   useEffect(() => {
-    readStatuses(agentsKey, setStatuses)
+    if (!answering.current) {
+      readStatuses(agentsKey, setStatuses)
+    }
   }, [consent, agentsKey])
   useEffect(
     () => onAgentHookStatusesChanged(() => readStatuses(agentsKey, setStatuses)),
@@ -62,14 +66,12 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
     agent: AgentHookTarget,
     decision: 'granted' | 'declined'
   ): Promise<void> => {
-    const unchanged = readAgentHookConsent(settings, agent) === decision
     setBusy(agent)
+    answering.current = true
     const failure = await decideAgentHooks(agent, decision)
+    answering.current = false
     setBusy(null)
-    // A changed answer re-reads through the consent effect above; read here only if it won't.
-    if (failure !== null || unchanged) {
-      refresh()
-    }
+    refresh()
     if (failure !== null) {
       const label = formatAgentProductName(agent)
       toast.error(
