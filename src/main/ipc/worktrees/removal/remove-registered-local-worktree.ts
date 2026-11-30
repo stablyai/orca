@@ -53,6 +53,7 @@ export async function removeRegisteredLocalWorktree(
     guard,
     markerMissing
   } = await prepareRegisteredLocalWorktreeRemoval({
+    worktreeId: args.worktreeId,
     repo,
     canonicalWorktreePath,
     force: args.force ?? false,

@@ -117,6 +117,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 
   const linkedPaths = getWorktreeSharedLinkPaths(repo)
   const { refreshed, guard, markerMissing } = await prepareRegisteredLocalWorktreeRemoval({
+    worktreeId: args.target.id,
     repo,
     canonicalWorktreePath: canonicalPath,
     force: args.force,

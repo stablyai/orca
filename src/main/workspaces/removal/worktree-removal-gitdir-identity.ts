@@ -7,7 +7,9 @@ import {
 } from '../../../shared/worktree/removal/removal'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import {
+  isRecordedCheckoutRoot,
   toRecordedCheckoutRoot,
+  type HostRootStats,
   type RecordedCheckoutRoot
 } from '../../filesystem/checkout-root-identity'
 import {
@@ -135,9 +137,11 @@ export async function readCheckoutMarkerIdentity(
   }
 }
 
+/** `acceptedRoot` is a failed delete's saved root; the guard then refuses any other folder at the path. */
 export async function captureAcceptedCheckoutGuard(
   worktreePath: string,
-  options: LocalWorktreeFilesystemOptions = {}
+  options: LocalWorktreeFilesystemOptions = {},
+  acceptedRoot?: RecordedCheckoutRoot
 ): Promise<AcceptedCheckoutGuard> {
   const initial = await readCheckoutMarkerState(worktreePath, options)
   if (initial.kind === 'other') {
@@ -149,10 +153,14 @@ export async function captureAcceptedCheckoutGuard(
   const rootState = isWslWorktreeTarget(worktreePath, options)
     ? undefined
     : await readCheckoutRootState(worktreePath, options)
-  const root =
-    rootState?.kind === 'directory' && rootState.stats
-      ? toRecordedCheckoutRoot(rootState.stats)
-      : undefined
+  const stats = rootState?.kind === 'directory' ? rootState.stats : undefined
+  const root = acceptedRoot ?? (stats ? toRecordedCheckoutRoot(stats) : undefined)
+  const assertRootIsAccepted = async (current: HostRootStats | undefined): Promise<void> => {
+    if (root && current && !(await isRecordedCheckoutRoot(worktreePath, current, root))) {
+      throw differentCheckoutAtPathError(worktreePath)
+    }
+  }
+  await assertRootIsAccepted(stats)
   return {
     gitdir,
     root,
@@ -162,6 +170,8 @@ export async function captureAcceptedCheckoutGuard(
       ...(root ? { recordedRoot: root } : {})
     },
     verify: async () => {
+      const rootNow = root ? await readCheckoutRootState(worktreePath, options) : undefined
+      await assertRootIsAccepted(rootNow?.kind === 'directory' ? rootNow.stats : undefined)
       const current = await readCheckoutMarkerState(worktreePath, options)
       if (current.kind === 'absent') {
         return

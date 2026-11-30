@@ -18,6 +18,8 @@ import {
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
+import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
+import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
 import {
   formatWorktreeRemovalError,
@@ -25,6 +27,7 @@ import {
 } from '../paths/worktree-logic'
 
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
+  worktreeId: string
   repo: Repo
   canonicalWorktreePath: string
   force: boolean
@@ -59,7 +62,15 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
-  const guard = await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions)
+  // A retry after a failed delete stays bound to the folder that delete accepted.
+  const failed = failedWorktreeRemovals.get(args.worktreeId)
+  const guard = await captureAcceptedCheckoutGuard(
+    canonicalWorktreePath,
+    localOptions,
+    failed && areWorktreePathsEqual(failed.worktreePath, canonicalWorktreePath)
+      ? failed.root
+      : undefined
+  )
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
