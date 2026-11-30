@@ -155,6 +155,16 @@ describe('matchesTrigger', () => {
     expect(matchesTrigger(mine, reaction, bot)).toBe(false)
   })
 
+  it('never starts for the people a rule excepts, beside or without from', () => {
+    const exceptCi = { ...rule, exceptFrom: ['U0CI'] }
+    expect(matchesTrigger(exceptCi, { ...event, actorId: 'U0CI' }, bot)).toBe(false)
+    expect(matchesTrigger(exceptCi, { ...event, actorId: 'U0DANA' }, bot)).toBe(true)
+    const danaNotCi = { ...rule, from: ['U0DANA', 'U0CI'], exceptFrom: ['U0CI'] }
+    expect(matchesTrigger(danaNotCi, { ...event, actorId: 'U0DANA' }, bot)).toBe(true)
+    expect(matchesTrigger(danaNotCi, { ...event, actorId: 'U0CI' }, bot)).toBe(false)
+    expect(matchesTrigger(danaNotCi, { ...event, actorId: 'U0SAM' }, bot)).toBe(false)
+  })
+
   it("takes the owner's own events only for a rule that says so, beside the people it names", () => {
     const github = { ...event, source: 'github', event: 'pr_opened' } as const
     const mine: ConnectorTrigger = { ...rule, source: 'github', event: 'pr_opened', fromOwner: true }
@@ -201,6 +211,8 @@ describe('hello triggers', () => {
       botId: id('b'),
       event: 'e'.repeat(64),
       in: Array.from({ length: CONNECTOR_LIMITS.maxTriggerPlaces }, () => id('c')),
+      from: Array.from({ length: CONNECTOR_LIMITS.maxTriggerPlaces }, () => id('p')),
+      exceptFrom: Array.from({ length: CONNECTOR_LIMITS.maxTriggerPlaces }, () => id('x')),
       textContains: 't'.repeat(CONNECTOR_LIMITS.maxDisplayTextLength),
       subject: 's'.repeat(CONNECTOR_LIMITS.maxDisplayTextLength)
     }
