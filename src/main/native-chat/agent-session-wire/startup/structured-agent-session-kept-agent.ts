@@ -10,16 +10,14 @@ import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-a
 import { startStructuredAgentSessionAgentForOperation } from './structured-agent-session-agent-start'
 import { forgetIdleProviderRelayRunVerdict } from '../../../provider-relay/provider-relay-launch-inventory'
 
-/** A reattached agent that had already ended: settles once its replay reached the chat and its
- *  end followed. Null for a live agent. */
-function endedAgentReplay(sessionId: string): Promise<void> | null {
+/** A reattached agent that had already ended: settles once its reader took the whole replay, which
+ *  its exit event follows (the child stays attached until then). Null for a live or no agent. */
+function endedAgentReplay(sessionId: string): Promise<'delivered'> | null {
   const child = attachedProviderRelayChild(sessionId)
   if (!child?.attachResult?.exit) {
     return null
   }
-  return child.exited !== null
-    ? Promise.resolve()
-    : new Promise((resolve) => child.once('exit', () => resolve()))
+  return new Promise((resolve) => child.once('exit', () => resolve('delivered')))
 }
 
 /** Long enough for a full spool to reach the chat; a stuck reader then frees its slot. */
@@ -53,13 +51,16 @@ async function rebind(
     await open(sessionId)
     return startStructuredAgentSessionAgentForOperation(context, sessionId)
   })
-  if (hasAttachedProviderRelay(sessionId)) {
-    // An ended agent's replay holds this rebind's slot until it lands, so launch never holds more
-    // unread output at once than its few rebind slots.
-    const replay = endedAgentReplay(sessionId)
-    if (replay) {
-      await withTimeout(replay, ENDED_REPLAY_WAIT_MS, undefined)
+  // An ended agent's replay holds this rebind's slot until it lands, so launch never holds more
+  // unread output at once than its few rebind slots. Then it is gone like any ended agent: a turn
+  // the replay finished offers nothing, and one it left unfinished takes the usual crash cut.
+  const replay = endedAgentReplay(sessionId)
+  if (replay) {
+    const landed = await withTimeout(replay, ENDED_REPLAY_WAIT_MS, 'stuck')
+    if (landed === 'stuck') {
+      return 'attached'
     }
+  } else if (hasAttachedProviderRelay(sessionId)) {
     return 'attached'
   }
   if (!outcome.ok) {
@@ -72,9 +73,10 @@ async function rebind(
     })
   }
   // Only its daemon start's word (or proof) ends the run, never what this app's maps hold: an
-  // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
+  // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved. A
+  // delivered replay's exit is that proof.
   const record = context.deps.store.getRecord(sessionId)
-  if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
+  if (!replay && record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
     return 'unresolved'
   }
   // Open skipped settling the last run's turn while the agent was kept; it ended, so settle now.
