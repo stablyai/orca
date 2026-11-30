@@ -33,6 +33,10 @@ export function interruptAcpTurn(
     return
   }
   session.prompts.withdrawAll()
+  if (workerInterrupt) {
+    // A quiet-time guess must not confirm an autonomous turn ended after cancellation.
+    session.lane.agentTurn.restart()
+  }
   void session.connection.cancel().catch(() => undefined)
   if (!workerInterrupt) {
     session.lane.agentTurn.end('cancelled')
