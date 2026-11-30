@@ -8,8 +8,7 @@ import { readHooksJson } from '../../../agent-hooks/installation/configuration/h
 import {
   assertLoadableHookTrustConfig,
   isCodexConfigTomlRefusedError,
-  readHookTrustEntries,
-  readHookTrustKeySpellings,
+  readHookTrustSnapshot,
   type CodexHookTrustState,
   type CodexTrustEntry
 } from '../../trust/toml/config-toml-trust'
@@ -30,20 +29,31 @@ import {
   getRealHomeCodexHookHome,
   type CodexHookHome
 } from '../../trust/hooks/codex-hook-orca-approvals'
-import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
-import { readKnownCodexHookAnswer } from '../../trust/hooks/codex-hook-hash-lookup'
+import type {
+  CodexHookAnswer,
+  CodexHookHashes
+} from '../../trust/hooks/codex-hook-trust-derivation'
+import {
+  readAnsweredCodexHookHashes,
+  readKnownCodexHookAnswer
+} from '../../trust/hooks/codex-hook-hash-lookup'
 import { resolveCodexHookStatusHome } from './codex-hook-reconcile'
 import {
   getRealHomeHooksJsonPath,
   readRealHomeHooksFileProblem
 } from './codex-real-home-hooks-json'
 
-/** Default to the next native pane's home, or ~/.codex outside the app. */
-export function readCurrentCodexHookStatus(runtimeHomePath?: string): AgentHookInstallStatus {
+/** What only main knows for a status read; the file reads that remain can run on a worker. */
+export type CodexHookStatusTarget = {
+  home: { kind: 'real' } | { kind: 'managed'; path: string }
+  answer: CodexHookAnswer | null
+  /** Main's in-memory Codex answers; a worker has none of its own. */
+  answeredHashes: CodexHookHashes[]
+}
+
+/** The selected home and Codex's answer from main's memory, or the status when the home is unknown. */
+export function prepareCodexHookStatus(): CodexHookStatusTarget | AgentHookInstallStatus {
   const answer = readKnownCodexHookAnswer()
-  if (runtimeHomePath !== undefined) {
-    return readCodexHookHomeStatus(runtimeHomePath, answer)
-  }
   const home = resolveCodexHookStatusHome()
   if (home.kind === 'unknown') {
     return {
@@ -54,20 +64,35 @@ export function readCurrentCodexHookStatus(runtimeHomePath?: string): AgentHookI
       detail: "The selected Codex account's home is not available yet"
     }
   }
-  if (home.kind === 'real') {
-    return readRealHomeCodexHookStatus(answer)
+  return { home, answer, answeredHashes: readAnsweredCodexHookHashes() }
+}
+
+/** Default to the next native pane's home, or ~/.codex outside the app. */
+export function readCurrentCodexHookStatus(runtimeHomePath?: string): AgentHookInstallStatus {
+  if (runtimeHomePath !== undefined) {
+    return readCodexHookHomeStatus(runtimeHomePath, readKnownCodexHookAnswer())
   }
-  return readCodexHookHomeStatus(home.path, answer)
+  const target = prepareCodexHookStatus()
+  if ('agent' in target) {
+    return target
+  }
+  return target.home.kind === 'real'
+    ? readRealHomeCodexHookStatus(target.answer)
+    : readCodexHookHomeStatus(target.home.path, target.answer)
 }
 
 export function readCodexHookHomeStatus(
   runtimeHomePath: string,
-  answer: CodexHookAnswer | null
+  answer: CodexHookAnswer | null,
+  knownHashes?: CodexHookHashes[]
 ): AgentHookInstallStatus {
-  return readHomeStatus(getManagedCodexHookHome(runtimeHomePath), answer)
+  return readHomeStatus(getManagedCodexHookHome(runtimeHomePath), answer, knownHashes)
 }
 
-function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookInstallStatus {
+export function readRealHomeCodexHookStatus(
+  answer: CodexHookAnswer | null,
+  knownHashes?: CodexHookHashes[]
+): AgentHookInstallStatus {
   const home = getRealHomeCodexHookHome()
   const problem = readRealHomeHooksFileProblem()
   if (problem) {
@@ -79,7 +104,7 @@ function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookI
       detail: problem
     }
   }
-  const status = readHomeStatus(home, answer)
+  const status = readHomeStatus(home, answer, knownHashes)
   if (status.state === 'installed' || status.state === 'error') {
     return status
   }
@@ -89,7 +114,8 @@ function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookI
 
 function readHomeStatus(
   home: CodexHookHome,
-  answer: CodexHookAnswer | null
+  answer: CodexHookAnswer | null,
+  knownHashes?: CodexHookHashes[]
 ): AgentHookInstallStatus {
   const configPath = home.hooksJsonPath
   const command = getManagedCommand(getManagedScriptPath())
@@ -108,8 +134,9 @@ function readHomeStatus(
   let spelled: (key: string) => boolean = () => false
   let trustReadError: string | null = null
   try {
-    trustStates = readHookTrustEntries(home.tomlPath)
-    spelled = readHookTrustKeySpellings(home.tomlPath)
+    const snapshot = readHookTrustSnapshot(home.tomlPath)
+    trustStates = snapshot.entries()
+    spelled = snapshot.spellings()
   } catch (error) {
     trustStates = new Map()
     trustReadError = error instanceof Error ? error.message : String(error)
@@ -129,7 +156,7 @@ function readHomeStatus(
       return status('partial', true, `Orca's hook entry is installed, but ${reason}`)
     }
     // Known or local approvals may stand until Codex answers.
-    const known = readKnownOrcaHashes(home, command)
+    const known = readKnownOrcaHashes(home, command, knownHashes)
     const approved =
       trustReadError === null &&
       [...approvals].every(([eventLabel, held]) =>

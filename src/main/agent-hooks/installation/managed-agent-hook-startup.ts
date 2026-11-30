@@ -30,13 +30,15 @@ export function reconcileStartupManagedAgentHooks(host: {
   // Resolves when the pass ends (never rejects), so callers may ignore it and tests may await it.
   return Promise.all([
     import('./managed-agent-hook-controls'),
-    import('./agent-hook-consent-adoption')
+    import('./agent-hook-consent-adoption'),
+    import('./managed-agent-hook-status-reads')
   ])
-    .then(async ([controls, adoption]) => {
+    .then(async ([controls, adoption, reads]) => {
+      const statuses = host.isQuitting() ? [] : await reads.readManagedAgentHookStatusesOffMain()
       if (host.isQuitting()) {
         return
       }
-      adoption.adoptPresentAgentHooks(host, controls.getManagedAgentHookStatuses)
+      adoption.adoptPresentAgentHooks(host, statuses)
       // Repairs only granted agents; undecided ones wait for the user's answer on the card.
       await controls.installManagedAgentHooks(host.getSettings(), {
         shouldHydrateShellPath: host.shouldHydrateShellPath,

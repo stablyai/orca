@@ -9,6 +9,9 @@ import type {
   CodexHookPassWorkerResult
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
+import { prepareCodexHookStatus } from '../../hooks/reconciliation/codex-hook-status'
+import { getRealHomeHooksJsonPath } from '../../hooks/reconciliation/codex-real-home-hooks-json'
+import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
 import type {
   CodexProjectTrustWorkerFailure,
@@ -98,6 +101,32 @@ export async function runCodexHookPassOnTrustWorker(
           config: 'error' in result.config ? { error: toError(result.config.error) } : result.config
         }
       : {})
+  }
+}
+
+/** Codex's hook status with its config parsing on the worker, queued behind any hook pass writing it. */
+export async function readCodexHookStatusOffMain(): Promise<AgentHookInstallStatus> {
+  const target = prepareCodexHookStatus()
+  if ('agent' in target) {
+    return target
+  }
+  const configPath =
+    target.home.kind === 'real' ? getRealHomeHooksJsonPath() : join(target.home.path, 'hooks.json')
+  try {
+    const response = await request((id) => ({ id, kind: 'hookStatus', target }))
+    if (response.hookStatus) {
+      return response.hookStatus
+    }
+    throw new Error('Codex project trust worker returned no hook status')
+  } catch (error) {
+    // Unknown, not absent: an error status never offers Install or Remove, and Retry asks again.
+    return {
+      agent: 'codex',
+      state: 'error',
+      configPath,
+      managedHooksPresent: false,
+      detail: error instanceof Error ? error.message : String(error)
+    }
   }
 }
 

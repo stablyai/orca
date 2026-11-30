@@ -108,10 +108,14 @@ export function approvalsAtOrcaEntries(
 }
 
 // Positional keys may hold removed user hooks' approvals; only recognize known Orca hashes.
-export function readKnownOrcaHashes(home: CodexHookHome, command: string): CodexHookHashes[] {
+export function readKnownOrcaHashes(
+  home: CodexHookHome,
+  command: string,
+  everyKnown: CodexHookHashes[] = readEveryKnownCodexHookHashes()
+): CodexHookHashes[] {
   return [
     computeOrcaCodexHookHashes(command),
-    ...readEveryKnownCodexHookHashes(),
+    ...everyKnown,
     ...readLedgerOrcaHashes(home.homePath, command, MANAGED_HOOK_TIMEOUT_SECONDS)
   ]
 }

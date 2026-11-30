@@ -28,9 +28,9 @@ export type AgentHookConsentStore = {
 /** Records present hooks as granted so they keep working and are never asked about; writes nothing else. */
 export function adoptPresentAgentHooks(
   store: AgentHookConsentStore,
-  readStatuses: () => readonly AgentHookInstallStatus[]
+  statuses: readonly AgentHookInstallStatus[]
 ): AgentHookTarget[] {
-  const adopted = findAdoptableAgentHooks(store.getSettings(), readStatuses())
+  const adopted = findAdoptableAgentHooks(store.getSettings(), statuses)
   if (adopted.length > 0) {
     store.writeConsent(
       withAgentHookConsent(store.getSettings()?.agentHookConsent, adopted, 'granted')

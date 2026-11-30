@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -19,7 +19,11 @@ import {
   readAgentHookConsent
 } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { formatAgentProductName } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { onAgentHookStatusesChanged } from '@/components/agent-hook-consent/agent-hook-status-events'
+import {
+  isAgentHookDecisionInFlight,
+  onAgentHookStatusesChanged,
+  trackAgentHookDecision
+} from '@/components/agent-hook-consent/agent-hook-status-events'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 
 /** One row per detected agent Orca has hooks for: installed or not, with Install or Remove. */
@@ -47,10 +51,8 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
   // Re-read disk whenever an answer lands here, on the card, or from another client.
   // By value: settings writes republish a fresh copy of unchanged answers (each read is sync on main).
   const consentKey = JSON.stringify(settings?.agentHookConsent ?? {})
-  // While this row's own answer runs, disk isn't final yet; `change` reads once it finishes.
-  const answering = useRef(false)
   useEffect(() => {
-    if (!answering.current) {
+    if (!isAgentHookDecisionInFlight()) {
       readStatuses(agentsKey, setStatuses)
     }
   }, [consentKey, agentsKey])
@@ -68,11 +70,8 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
     decision: 'granted' | 'declined'
   ): Promise<void> => {
     setBusy(agent)
-    answering.current = true
     const failure = await decideAgentHooks(agent, decision)
-    answering.current = false
     setBusy(null)
-    refresh()
     if (failure !== null) {
       const label = formatAgentProductName(agent)
       toast.error(
@@ -164,7 +163,9 @@ async function decideAgentHooks(
   decision: 'granted' | 'declined'
 ): Promise<string | null> {
   try {
-    const results = await window.api.agentHookConsent.decide({ agents: [agent], decision })
+    const results = await trackAgentHookDecision(() =>
+      window.api.agentHookConsent.decide({ agents: [agent], decision })
+    )
     const failed = results.find((status) =>
       decision === 'granted' ? isAgentHookInstallFailure(status) : status.state === 'error'
     )

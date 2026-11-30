@@ -21,18 +21,9 @@ import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agen
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentHookConsentOffer } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-offer'
 import { adoptPresentAgentHooks } from './agent-hook-consent-adoption'
-import { MANAGED_AGENT_HOOK_STATUS_READERS } from './managed-agent-hook-registry'
+import { readManagedAgentHookStatusesOffMain } from './managed-agent-hook-status-reads'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
-
-function readOwnStatus(agent: AgentHookTarget): AgentHookInstallStatus[] {
-  const read = MANAGED_AGENT_HOOK_STATUS_READERS.find(([target]) => target === agent)?.[1]
-  try {
-    return read ? [read()] : []
-  } catch {
-    return []
-  }
-}
 
 export type ConsentServiceStore = {
   getSettings: () => GlobalSettings
@@ -58,15 +49,15 @@ export function createAgentHookConsentService(
   }
 
   /** Whether to ask about `agent`, plus the other undecided agents; the renderer keeps those it detected. */
-  function resolveOffer(agent: string): AgentHookConsentOffer {
+  async function resolveOffer(agent: string): Promise<AgentHookConsentOffer> {
     const settings = store.getSettings()
     if (!isAgentHookTarget(agent) || !isAgentStatusHooksEnabled(settings)) {
       return NO_OFFER
     }
     // Why re-check here: a restored pane can appear before startup's adoption pass has run.
-    // Only this agent's config: startup adoption covers the rest, and each read is sync on main.
-    const own = readOwnStatus(agent)
-    adoptPresentAgentHooks({ getSettings: () => store.getSettings(), writeConsent }, () => own)
+    // Only this agent's config: startup adoption covers the rest.
+    const own = await readManagedAgentHookStatusesOffMain([agent])
+    adoptPresentAgentHooks({ getSettings: () => store.getSettings(), writeConsent }, own)
     const current = store.getSettings()
     if (readAgentHookConsent(current, agent) !== null) {
       return NO_OFFER
@@ -125,8 +116,8 @@ export function createAgentHookConsentService(
     return next
   }
 
-  // Only the agents asked about: each reader parses its config synchronously on main.
-  const statuses = (agents: readonly AgentHookTarget[]): AgentHookInstallStatus[] =>
-    agents.flatMap(readOwnStatus)
+  // Only the agents asked about.
+  const statuses = (agents: readonly AgentHookTarget[]): Promise<AgentHookInstallStatus[]> =>
+    agents.length === 0 ? Promise.resolve([]) : readManagedAgentHookStatusesOffMain(agents)
   return { resolveOffer, decide, statuses }
 }

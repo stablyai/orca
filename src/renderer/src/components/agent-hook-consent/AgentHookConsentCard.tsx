@@ -27,7 +27,7 @@ import {
   useAgentHookConsentOffer,
   type AgentHookConsentCardOffer
 } from './agent-hook-consent-queue'
-import { notifyAgentHookStatusesChanged } from './agent-hook-status-events'
+import { trackAgentHookDecision } from './agent-hook-status-events'
 
 const SLIDE_ADVANCE_MS = 5000
 const SPINNER_DELAY_MS = 200
@@ -163,8 +163,9 @@ function AgentHookConsentOfferCard({
     setView({ kind: 'installing' })
     setAnsweringOnCard(true)
     try {
-      const statuses = await window.api.agentHookConsent.decide({ agents, decision: 'granted' })
-      notifyAgentHookStatusesChanged()
+      const statuses = await trackAgentHookDecision(() =>
+        window.api.agentHookConsent.decide({ agents, decision: 'granted' })
+      )
       const failed = statuses.find(isAgentHookInstallFailure)
       // Skipped means approved but nothing written yet (CLI not found on this side, e.g. only in WSL).
       const waiting = statuses.some(
@@ -194,8 +195,9 @@ function AgentHookConsentOfferCard({
     setDeclining(true)
     setAnsweringOnCard(true)
     try {
-      await window.api.agentHookConsent.decide({ agents: [offer.agent], decision: 'declined' })
-      notifyAgentHookStatusesChanged()
+      await trackAgentHookDecision(() =>
+        window.api.agentHookConsent.decide({ agents: [offer.agent], decision: 'declined' })
+      )
     } catch (error) {
       setAnsweringOnCard(false)
       setDeclining(false)

@@ -9,6 +9,7 @@ import {
   listCodexProjectTrustOwnedConfigs,
   removeOrcaCreatedProjectTrust
 } from './codex-project-trust-transaction'
+import { readCodexHookStatusAt } from './codex-hook-status-worker-read'
 import { removeOrcaCreatedAntigravityTrust } from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
 import type {
   CodexProjectTrustWorkerRequest,
@@ -37,6 +38,8 @@ export function handleCodexProjectTrustRequest(
       case 'removeOwned':
         removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
         return { id: request.id, ok: true }
+      case 'hookStatus':
+        return { id: request.id, ok: true, hookStatus: readCodexHookStatusAt(request.target) }
       case 'removeAntigravityOwned':
         removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
         return { id: request.id, ok: true }

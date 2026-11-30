@@ -51,6 +51,7 @@ vi.mock('./managed-agent-hook-registry', async () => {
       }
     ]),
     MANAGED_AGENT_HOOK_ASYNC_REMOVERS: [],
+    MANAGED_AGENT_HOOK_ASYNC_STATUS_READERS: [],
     MANAGED_AGENT_HOOK_STATUS_READERS: agents.map((agent) => [
       agent,
       () => status(agent, calls.present.has(agent))
@@ -186,7 +187,7 @@ describe('agent hook consent', () => {
     const store = new Store()
     const service = createAgentHookConsentService(store, { shouldHydrateShellPath: false })
 
-    expect(service.resolveOffer('claude').ask).toBe(true)
+    expect((await service.resolveOffer('claude')).ask).toBe(true)
     const grant = service.decide(['claude'], 'granted')
     const decline = service.decide(['claude'], 'declined')
     await Promise.all([grant, decline])
@@ -194,6 +195,6 @@ describe('agent hook consent', () => {
     // An offer reads only its own agent's config; startup adoption owns the others (cursor).
     expect(store.getSettings().agentHookConsent).toEqual({ claude: 'declined' })
     expect(calls.removed.at(-1)).toBe('claude')
-    expect(service.resolveOffer('claude').ask).toBe(false)
+    expect((await service.resolveOffer('claude')).ask).toBe(false)
   })
 })
