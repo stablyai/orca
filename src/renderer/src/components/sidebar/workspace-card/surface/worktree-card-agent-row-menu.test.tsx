@@ -15,27 +15,33 @@ import {
   seedWorktreeAgentExpansionStateForTests
 } from '../activity/worktree-card-agents-expansion-state'
 import WorktreeCard from './WorktreeCard'
+import { toast } from 'sonner'
 import type * as NativeChatCliForkRun from '@/components/tab-bar/session-actions/native-chat-cli-fork-run'
-import { runNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-run'
 
-vi.mock(
-  '@/components/tab-bar/session-actions/native-chat-cli-fork-run',
-  async (importOriginal) => ({
+const forkRun = vi.hoisted(() => ({
+  loaded: false,
+  run: vi.fn<(args: { onComplete?: () => void }) => Promise<void>>()
+}))
+
+// Records when the run path is first imported, so a test can prove opening the menu does not load it.
+vi.mock('@/components/tab-bar/session-actions/native-chat-cli-fork-run', async (importOriginal) => {
+  forkRun.loaded = true
+  return {
     ...(await importOriginal<typeof NativeChatCliForkRun>()),
-    runNativeChatCliFork: vi.fn(async () => undefined)
-  })
-)
+    runNativeChatCliFork: forkRun.run
+  }
+})
 
 const declineConfirmation = async (): Promise<boolean> => false
 
 // The card menu popup is lazy; load its chunk up front so findByRole waits on React, not the transform.
 beforeAll(async () => {
   await import('../../workspace-actions/context-menu/WorktreeContextMenuPopup')
-  // Warm the Fork module too; its lazy component still suspends on first render.
-  await import('@/components/tab-bar/session-actions/NativeChatCliForkMenuItems')
 })
 
 afterEach(() => {
+  forkRun.run.mockReset()
+  vi.restoreAllMocks()
   cleanup()
   clearWorktreeAgentExpansionStateForTests()
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -98,22 +104,52 @@ function renderAgentCard(mode: 'compact' | 'full', options: { hostId?: 'local' }
   return { container, worktree, tab }
 }
 
-it('loads Continue in terminal for an eligible local chat and runs the fork from the row menu', async () => {
-  const { container, worktree, tab } = renderAgentCard('compact', { hostId: 'local' })
-  const row = container.querySelector<HTMLElement>('.agent-disclosure-row[data-agent-row-menu]')!
+async function openEligibleChatMenu() {
+  const rendered = renderAgentCard('compact', { hostId: 'local' })
+  const row = rendered.container.querySelector<HTMLElement>(
+    '.agent-disclosure-row[data-agent-row-menu]'
+  )!
   row.focus()
   // A keyboard open leaves no pointer-open click suppression, so Enter reaches the item.
   fireEvent.keyDown(row, { key: 'F10', shiftKey: true })
   const rowMenu = within(await screen.findByRole('menu'))
-  const fork = await rowMenu.findByRole('menuitem', { name: 'Continue in terminal' })
+  return { ...rendered, rowMenu }
+}
+
+it('renders Continue in terminal with the menu itself, before its run path loads', async () => {
+  const { rowMenu } = await openEligibleChatMenu()
+  // Same commit as the menu: no Suspense gap, nothing below it shifts later.
+  const items = rowMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim())
+  expect(items.slice(0, 3)).toEqual(['Open', 'Continue in terminal', 'Copy ID'])
+  expect(forkRun.loaded).toBe(false)
+})
+
+it('runs the fork once when Continue in terminal is selected for an eligible local chat', async () => {
+  forkRun.run.mockImplementation(async ({ onComplete }) => onComplete?.())
+  const { rowMenu, worktree, tab } = await openEligibleChatMenu()
+  const fork = rowMenu.getByRole('menuitem', { name: 'Continue in terminal' })
   fork.focus()
   fireEvent.keyDown(fork, { key: 'Enter' })
-  await waitFor(() => expect(runNativeChatCliFork).toHaveBeenCalledTimes(1))
-  expect(vi.mocked(runNativeChatCliFork).mock.calls[0]![0]).toMatchObject({
+  await waitFor(() => expect(forkRun.run).toHaveBeenCalledTimes(1))
+  expect(forkRun.loaded).toBe(true)
+  expect(forkRun.run.mock.calls[0]![0]).toMatchObject({
     subject: { kind: 'chat', sessionId: tab.entityId },
     tab: { id: tab.id, worktreeId: worktree.id },
     agent: 'codex'
   })
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+})
+
+it('closes the menu and reports the agent gone when the run path refuses', async () => {
+  const info = vi.spyOn(toast, 'info')
+  forkRun.run.mockImplementation(async () => undefined)
+  const { rowMenu } = await openEligibleChatMenu()
+  const fork = rowMenu.getByRole('menuitem', { name: 'Continue in terminal' })
+  fork.focus()
+  fireEvent.keyDown(fork, { key: 'Enter' })
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  expect(forkRun.run).toHaveBeenCalledTimes(1)
+  expect(info).toHaveBeenCalledWith('This agent is no longer open.')
 })
 
 it.each(['compact', 'full'] as const)(

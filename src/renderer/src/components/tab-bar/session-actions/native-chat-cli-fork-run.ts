@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -23,7 +22,12 @@ import {
   onRuntimeEnvironmentRevisionsChanged
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveNativeChatCliForkIdentity } from './tab-session-history-switch'
-import type { NativeChatCliForkIdentity } from './tab-session-history-switch'
+import {
+  getNativeChatCliForkPending,
+  nativeChatCliForkPendingKey,
+  releaseNativeChatCliForkPending,
+  setNativeChatCliForkPending
+} from './native-chat-cli-fork-pending'
 import { translate } from '@/i18n/i18n'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
@@ -33,15 +37,7 @@ import type { AiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-v
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
 
-const pending = new Map<string, AbortController>()
-const listeners = new Set<() => void>()
-const changed = () => listeners.forEach((listener) => listener())
-type PendingIdentity = Pick<NativeChatCliForkIdentity, 'executionHostScope' | 'sessionId'>
-const keyFor = (subject: PendingIdentity) => `${subject.executionHostScope}\0${subject.sessionId}`
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export { useNativeChatCliForkPending } from './native-chat-cli-fork-pending'
 
 /** The pane a new tab launched in; a split keeps it on the `first` side. */
 function launchedLeafId(node: TerminalPaneLayoutNode | null | undefined): string | undefined {
@@ -111,14 +107,6 @@ export async function reopenNativeChatCliForkOrigin(
   return true
 }
 
-export function useNativeChatCliForkPending(subject: PendingIdentity | null): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => !!subject && pending.has(keyFor(subject)),
-    () => false
-  )
-}
-
 export async function runNativeChatCliFork(args: {
   subject: NativeChatCliForkSubject
   tab: { id: string; worktreeId: string }
@@ -126,8 +114,11 @@ export async function runNativeChatCliFork(args: {
   onComplete?: () => void
 }): Promise<void> {
   const { subject, tab } = args
-  const key = keyFor({ ...subject, executionHostScope: subject.request.executionHostScope })
-  if (pending.has(key)) {
+  const key = nativeChatCliForkPendingKey({
+    ...subject,
+    executionHostScope: subject.request.executionHostScope
+  })
+  if (getNativeChatCliForkPending(key)) {
     return
   }
   const owner = captureAiVaultCliForkOwner(subject.request.executionHostScope)
@@ -150,18 +141,12 @@ export async function runNativeChatCliFork(args: {
   if (!isCurrent()) {
     return
   }
-  const release = () => {
-    if (pending.get(key) === controller) {
-      pending.delete(key)
-      changed()
-    }
-  }
+  const release = () => releaseNativeChatCliForkPending(key, controller)
   const abandon = () => {
     controller.abort()
     release()
   }
-  pending.set(key, controller)
-  changed()
+  setNativeChatCliForkPending(key, controller)
   const stopSource = useAppStore.subscribe(() => {
     if (!isCurrent()) {
       abandon()
@@ -226,7 +211,7 @@ export async function runNativeChatCliFork(args: {
       })
     }
   } catch (error) {
-    if (pending.get(key) === controller) {
+    if (getNativeChatCliForkPending(key) === controller) {
       notifyAiVaultSessionPreparationFailure(
         new Error(readIpcErrorMessage(error)),
         args.agent,
