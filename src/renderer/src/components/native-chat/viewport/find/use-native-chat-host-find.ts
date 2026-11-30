@@ -84,6 +84,7 @@ export function useNativeChatHostFind({
   const [unsupported, setUnsupported] = useState(false)
   const [failedQuery, setFailedQuery] = useState<string | null>(null)
   const [request, setRequest] = useState<Request | null>(null)
+  const [settled, setSettled] = useState<Request | null>(null)
   const [shown, setShown] = useState<Shown | null>(null)
   const keptMatch = useNativeChatViewRef<{
     query: string
@@ -151,14 +152,13 @@ export function useNativeChatHostFind({
         if (controller.signal.aborted) {
           return
         }
+        setSettled(request)
         if ('unsupported' in outcome) {
           setUnsupported(true)
           return
         }
         if ('error' in outcome) {
-          if (outcome.error !== 'superseded') {
-            setFailedQuery(submitted)
-          }
+          setFailedQuery(submitted)
           return
         }
         setFailedQuery(null)
@@ -176,6 +176,7 @@ export function useNativeChatHostFind({
       },
       () => {
         if (!controller.signal.aborted) {
+          setSettled(request)
           setFailedQuery(submitted)
         }
       }
@@ -187,14 +188,16 @@ export function useNativeChatHostFind({
   const revision = search?.revision
   const seenRevisionRef = useRef(revision)
   useEffect(() => {
-    if (seenRevisionRef.current === revision) {
-      return
-    }
-    seenRevisionRef.current = revision
-    if (!active || !trimmed) {
+    if (
+      seenRevisionRef.current === revision ||
+      !active ||
+      request?.query !== trimmed ||
+      request !== settled
+    ) {
       return
     }
     const timer = setTimeout(() => {
+      seenRevisionRef.current = revision
       const match = shownRef.current?.match
       setRequest((previous) =>
         previous?.query === trimmed
@@ -209,7 +212,7 @@ export function useNativeChatHostFind({
       )
     }, CONTENT_REFRESH_MS)
     return () => clearTimeout(timer)
-  }, [active, trimmed, revision])
+  }, [active, trimmed, revision, request, settled])
 
   const step = useCallback((delta: 1 | -1) => {
     const current = shownRef.current

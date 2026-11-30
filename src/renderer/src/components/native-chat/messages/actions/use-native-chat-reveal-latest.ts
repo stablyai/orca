@@ -59,7 +59,7 @@ export type NativeChatMessageListHandle = {
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
   /** Draw and scroll to a find match's message, reading older history until it is loaded. */
-  revealFindEntry: (entryId: string) => void
+  revealFindEntry: (entryId: string) => (() => void) | null
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
 }

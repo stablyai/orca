@@ -4,14 +4,13 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
+import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 
 const markdownParser = unified().use(remarkParse).use(remarkGfm)
 
 /** Find reads people's and the agent's words; tools, reasoning and notices stay out, as in the bar. */
-export function nativeChatFindSourceText(
-  message: Pick<NativeChatMessage, 'role' | 'blocks'>
-): string | null {
-  if (message.role !== 'user' && message.role !== 'assistant') {
+export function nativeChatFindSourceText(message: NativeChatMessage): string | null {
+  if ((message.role !== 'user' && message.role !== 'assistant') || isNoiseMessage(message)) {
     return null
   }
   const text = nativeChatMessageCopyText(message)
@@ -80,4 +79,15 @@ export function countNativeChatFindSegments(
     count += countNativeChatFindMatches(segment, foldedQuery)
   }
   return count
+}
+
+export function countNativeChatFindText(message: NativeChatMessage, folded: string): number | null {
+  const text = nativeChatFindSourceText(message)
+  if (text === null) {
+    return null
+  }
+  const source = message.drawnMarkdown ?? text
+  return nativeChatFindSourceMayMatch(source, folded)
+    ? countNativeChatFindSegments(nativeChatFindSegments(source), folded)
+    : 0
 }

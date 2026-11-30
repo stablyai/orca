@@ -3,12 +3,14 @@ import type { AgentSessionHistoryPage, AgentSessionTurnActivity } from '../agent
 import type { AgentSessionBackgroundTaskState } from '../background-tasks/agent-session-background-task-wire'
 import type {
   StructuredAgentHostClock,
+  StructuredAgentSessionAction,
   StructuredAgentSessionState
 } from './live-read/structured-agent-session-reducer'
 import { compareAgentJournalItems } from '../journal/agent-session-journal-position'
 import {
   MAX_RETAINED_ITEMS,
   MAX_RETAINED_OWN_ITEMS,
+  mergeSubmissions,
   ownItemCount
 } from './structured-agent-session-item-retention'
 import { foldStructuredAgentSubagentRosterPage } from './structured-agent-session-subagent-roster'
@@ -85,6 +87,28 @@ export function mergeItems(
     }
   }
   return [...byId.values()].sort(compareAgentJournalItems)
+}
+
+export function prependContiguousHistory(
+  current: AgentJournalRenderItem[],
+  older: readonly AgentJournalRenderItem[]
+): AgentJournalRenderItem[] {
+  const head = current[0]
+  const tail = older.at(-1)
+  if (head && tail && compareAgentJournalItems(tail, head) >= 0) {
+    return mergeItems(current, older, [])
+  }
+  // A live revision can already carry an older row's ID; the live copy wins.
+  const kept = new Set(current.map((item) => item.itemId))
+  const prefix: AgentJournalRenderItem[] = []
+  for (let index = older.length - 1; index >= 0; index--) {
+    const item = older[index]!
+    if (!kept.has(item.itemId)) {
+      kept.add(item.itemId)
+      prefix.push(item)
+    }
+  }
+  return [...prefix.toReversed(), ...current]
 }
 
 /** Retained rows already fit the limits, which only grow, so rows revised in place skip the rescan. */
@@ -215,4 +239,34 @@ export function hasOlderAfterMerge(
   return !trimmed && rowsBesideStreamedText(items) === rowsBesideStreamedText(previous)
     ? hadOlder
     : agentSessionHasOlderTranscript(items, trimmed || hadOlder)
+}
+
+export function applyStructuredOlderPage(
+  state: StructuredAgentSessionState,
+  action: Extract<StructuredAgentSessionAction, { type: 'older-page' }>,
+  receivedAt: number
+): StructuredAgentSessionState {
+  const requested = action.requestedCursor
+  if (state.epoch !== requested.epoch || action.page.epoch !== requested.epoch) {
+    return state
+  }
+  const head = state.items[0]
+  // Head trim overtook the requested anchor; merging would leave a hole. Caller must retry from the new head.
+  if (head && head.sequence > requested.sequence) {
+    return state
+  }
+  const items =
+    action.contiguous && action.page.removedItemIds.length === 0
+      ? prependContiguousHistory(state.items, action.page.items)
+      : mergeItems(state.items, action.page.items, action.page.removedItemIds)
+  return {
+    ...state,
+    items,
+    retainedOwnItemLimit: Math.max(state.retainedOwnItemLimit, ownItemCount(items)),
+    retainedItemCap: Math.max(state.retainedItemCap, items.length),
+    subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, action.page),
+    submissions: mergeSubmissions(state.submissions, action.page.submissions, items),
+    hasOlder: agentSessionHasOlderTranscript(items, action.page.hasOlder),
+    ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
+  }
 }

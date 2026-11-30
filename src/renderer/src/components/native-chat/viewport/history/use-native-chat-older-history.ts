@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { resolveNativeChatTranscriptAgent } from '../../../../../../shared/native-chat/native-chat-agent-support'
 import type { ReadState } from '../../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatSessionTransport } from '../../session/terminal/read/native-chat-session-transport'
 import type { useNativeChatTranscriptLifecycle } from '../../session/terminal/read/use-native-chat-transcript-lifecycle'
@@ -16,8 +17,10 @@ import {
   NATIVE_CHAT_PAGE,
   nativeChatHistoryCursor,
   nativeChatLiveTailJoinsBase,
+  type NativeChatFindHistoryRequest,
   type NativeChatOlderPageResult
 } from './native-chat-pagination'
+import { readTerminalNativeChatFindHistory } from './read-terminal-native-chat-find-history'
 
 const USER_PAGING = { wakeWslDistro: true } as const
 
@@ -72,14 +75,16 @@ export function useNativeChatOlderHistory({
     heldRef.current = read
   }, [read, olderHistoryGeneration])
   return useCallback(
-    (pageSize = NATIVE_CHAT_PAGE): Promise<NativeChatOlderPageResult> => {
+    function load(find?: NativeChatFindHistoryRequest): Promise<NativeChatOlderPageResult> {
       // A callback from before a trim, snapshot or rebind holds a base that has since moved.
       if (transcriptEpochRef.current !== olderHistoryGeneration) {
         return Promise.resolve('superseded')
       }
       const inFlight = olderPageRef.current
       if (inFlight?.epoch === transcriptEpochRef.current) {
-        return inFlight.promise
+        return find
+          ? inFlight.promise.then(() => (find.signal.aborted ? 'superseded' : load(find)))
+          : inFlight.promise
       }
       if (!hasMore) {
         return Promise.resolve('exhausted')
@@ -87,7 +92,7 @@ export function useNativeChatOlderHistory({
       if (!latestEnabled.current || !sessionId || read.phase !== 'ready') {
         return Promise.resolve('unchanged')
       }
-      const nextLimit = limitRef.current + pageSize
+      const nextLimit = limitRef.current + NATIVE_CHAT_PAGE
       const requestEpoch = transcriptEpochRef.current
       const lifecycleRevision = transcriptLifecycleControl.revision()
       const loadedCount = read.messages.length
@@ -125,7 +130,7 @@ export function useNativeChatOlderHistory({
       // Reads one page strictly before the oldest held row, so cost stays flat with depth.
       const readPageBefore = (before: number): Promise<NativeChatOlderPageResult> =>
         transport
-          .readSession(agent, sessionId, pageSize, transcriptPath ?? undefined, {
+          .readSession(agent, sessionId, NATIVE_CHAT_PAGE, transcriptPath ?? undefined, {
             ...USER_PAGING,
             beforeOffset: before
           })
@@ -153,7 +158,7 @@ export function useNativeChatOlderHistory({
             heldRef.current = { phase: 'ready', messages: [...page, ...held.messages] }
             setRead(heldRef.current)
             limitRef.current = Math.max(limitRef.current, held.messages.length + page.length)
-            const more = result.hasMore ?? page.length >= pageSize
+            const more = result.hasMore ?? page.length >= NATIVE_CHAT_PAGE
             setHasMore(more)
             return page.length > 0 ? 'applied' : more ? 'unchanged' : 'exhausted'
           })
@@ -165,9 +170,55 @@ export function useNativeChatOlderHistory({
         nativeChatLiveTailJoinsBase(agent, heldAtRequest.messages, liveTailRef.current.list)
           ? nativeChatHistoryCursor(agent, heldAtRequest.messages[0])
           : undefined
+      const readThrough = async (
+        request: NativeChatFindHistoryRequest
+      ): Promise<NativeChatOlderPageResult> => {
+        const readFindPage = transport.readFindPage
+        if (!readFindPage || heldAtRequest.phase !== 'ready') {
+          return 'failed'
+        }
+        const head = heldAtRequest.messages[0]
+        const findCursor = head?.transcriptOffset ?? nativeChatHistoryCursor(agent, head)
+        if (findCursor === undefined) {
+          return 'failed'
+        }
+        const superseded = () => !isCurrent() || heldRef.current !== heldAtRequest
+        const { pages, result } = await readTerminalNativeChatFindHistory({
+          find: request,
+          initial: findCursor,
+          opaqueCursor: resolveNativeChatTranscriptAgent(agent) === 'opencode',
+          read: (before) =>
+            readFindPage(
+              agent,
+              sessionId,
+              NATIVE_CHAT_PAGE * 2,
+              transcriptPath ?? undefined,
+              before,
+              request.signal
+            ),
+          superseded
+        })
+        if (request.signal.aborted || superseded()) {
+          return 'superseded'
+        }
+        if (pages.length) {
+          const more = pages.at(-1)?.hasMore === true
+          const messages = [
+            ...pages.toReversed().flatMap((page) => page.messages),
+            ...heldAtRequest.messages
+          ]
+          heldRef.current = { phase: 'ready', messages }
+          setRead(heldRef.current)
+          limitRef.current = Math.max(limitRef.current, messages.length)
+          setHasMore(more)
+        }
+        return result
+      }
 
       setLoadingEarlier(true)
-      const promise = (cursor === undefined ? reread() : readPageBefore(cursor))
+      const promise = (
+        find ? readThrough(find) : cursor === undefined ? reread() : readPageBefore(cursor)
+      )
         // Keep loaded history when pagination rejects.
         .catch((): NativeChatOlderPageResult => 'failed')
         .finally(() => {

@@ -9,9 +9,13 @@ import {
 import type { NativeChatLineDecoder } from '../transcript-decoding/native-chat-line-decoder'
 import { transcriptFallbackId } from '../transcript-streaming/transcript-fallback-id'
 import { MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES } from '../transcript-decoding/transcript-record-limit'
+import { ownRetainedString } from '../../../shared/text/own-retained-string'
+import { NativeChatFindDocumentBudget } from './native-chat-find-document-budget'
 
 /** A message find can match: its id and the words it draws, in chat order. */
 export type NativeChatFindSource = { entryId: string; recordOffset: number; text: string }
+const KEPT_SOURCES_MAX = 65_536
+const KEPT_TEXT_MAX = 8 * 1024 * 1024
 
 /** Decodes a transcript fed front to back, as the chat's reader decodes it, keeping only the
  *  user and assistant words find searches. */
@@ -20,13 +24,19 @@ export class NativeChatTranscriptFindScan {
   private carryBytes = 0
   private lineStart = 0
   private readonly byId = new Map<string, number>()
-  readonly sources: NativeChatFindSource[] = []
-  textBytes = 0
+  private readonly documents: NativeChatFindDocument[] = []
+  private readonly foldedQuery: string
+  private readonly budget = new NativeChatFindDocumentBudget()
+  private sources: NativeChatFindSource[] | null = []
+  private textLength = 0
 
   constructor(
     private readonly filePath: string,
-    private readonly decode: NativeChatLineDecoder
-  ) {}
+    private readonly decode: NativeChatLineDecoder,
+    query: string
+  ) {
+    this.foldedQuery = foldNativeChatFindQuery(query)
+  }
 
   push(bytes: Buffer): void {
     let from = 0
@@ -40,16 +50,35 @@ export class NativeChatTranscriptFindScan {
     this.retain(bytes.subarray(from))
   }
 
-  end(): NativeChatFindSource[] {
+  end(): { documents: NativeChatFindDocument[]; sources: NativeChatFindSource[] | null } {
     this.decodeLine()
     this.reset()
-    return this.sources
+    return { documents: this.documents, sources: this.sources }
+  }
+
+  /** A valid final record can draw before the newline that seals it arrives. */
+  snapshot(): { documents: NativeChatFindDocument[]; sources: NativeChatFindSource[] | null } {
+    if (this.carryBytes === 0) {
+      return { documents: this.documents, sources: this.sources }
+    }
+    const source = this.lineSource()
+    if (!source) {
+      return { documents: this.documents, sources: null }
+    }
+    const documents = this.documents.slice()
+    documents[this.byId.get(source.entryId) ?? documents.length] = countSource(
+      source,
+      this.foldedQuery
+    )
+    return { documents, sources: null }
   }
 
   private retain(part: Buffer): void {
     this.carryBytes += part.length
     if (this.carryBytes <= MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES && part.length > 0) {
       this.carry.push(part)
+    } else if (this.carryBytes > MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES && this.carry.length > 0) {
+      this.carry = []
     }
   }
 
@@ -58,10 +87,10 @@ export class NativeChatTranscriptFindScan {
     this.carryBytes = 0
   }
 
-  private decodeLine(): void {
+  private lineSource(): NativeChatFindSource | null {
     // The reader skips oversized records, so the chat never shows them.
     if (this.carryBytes === 0 || this.carryBytes > MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES) {
-      return
+      return null
     }
     let line = (
       this.carry.length === 1 ? this.carry[0]! : Buffer.concat(this.carry, this.carryBytes)
@@ -73,22 +102,38 @@ export class NativeChatTranscriptFindScan {
     try {
       message = this.decode(line, transcriptFallbackId(this.filePath, this.lineStart))
     } catch {
-      return
+      return null
     }
     const text = message ? nativeChatFindSourceText(message) : null
     if (!message || text === null) {
+      return null
+    }
+    return { entryId: message.id, recordOffset: this.lineStart, text }
+  }
+
+  private decodeLine(): void {
+    const source = this.lineSource()
+    if (!source) {
       return
     }
     // A record that rewrites an id replaces that row in place, as the reader's assembly does.
-    const existing = this.byId.get(message.id)
+    const existing = this.byId.get(source.entryId)
+    const index = existing ?? this.documents.length
     if (existing === undefined) {
-      this.byId.set(message.id, this.sources.length)
-      this.sources.push({ entryId: message.id, recordOffset: this.lineStart, text })
-    } else {
-      this.textBytes -= this.sources[existing]!.text.length
-      this.sources[existing] = { entryId: message.id, recordOffset: this.lineStart, text }
+      this.budget.retain(source.entryId)
     }
-    this.textBytes += text.length
+    source.entryId = ownRetainedString(source.entryId)
+    this.byId.set(source.entryId, index)
+    this.documents[index] = countSource(source, this.foldedQuery)
+    if (this.sources) {
+      this.textLength += source.text.length - (this.sources[index]?.text.length ?? 0)
+      if (index >= KEPT_SOURCES_MAX || this.textLength > KEPT_TEXT_MAX) {
+        this.sources = null
+      } else {
+        source.text = ownRetainedString(source.text)
+        this.sources[index] = source
+      }
+    }
   }
 }
 
@@ -97,11 +142,18 @@ export function countNativeChatFindSources(
   query: string
 ): NativeChatFindDocument[] {
   const folded = foldNativeChatFindQuery(query)
-  return sources.map(({ entryId, recordOffset, text }) => ({
+  return sources.map((source) => countSource(source, folded))
+}
+
+function countSource(
+  { entryId, recordOffset, text }: NativeChatFindSource,
+  folded: string
+): NativeChatFindDocument {
+  return {
     entryId,
     recordOffset,
     count: nativeChatFindSourceMayMatch(text, folded)
       ? countNativeChatFindSegments(nativeChatFindSegments(text), folded)
       : 0
-  }))
+  }
 }

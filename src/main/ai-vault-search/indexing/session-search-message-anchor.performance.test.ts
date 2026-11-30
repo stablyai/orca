@@ -24,9 +24,17 @@ async function measure(size: number) {
       ...(overdue ? { readDeadline: () => overdue } : {})
     })
   const counts = () =>
-    harness.read((db) =>
-      db.prepare('SELECT count(*) AS total, count(message_anchor) AS anchored FROM messages').get()
-    )
+    harness.read((db) => {
+      const rows = db
+        .prepare(`SELECT m.id, m.message_anchor FROM messages m
+        JOIN sessions s ON s.id=m.session_row_id ORDER BY m.id`)
+        .all()
+      return {
+        ids: rows.map((row) => row.id),
+        total: rows.length,
+        anchored: rows.filter((row) => row.message_anchor !== null).length
+      }
+    })
   try {
     await Promise.all(
       Array.from({ length: size }, (_, index) => {
@@ -43,8 +51,8 @@ async function measure(size: number) {
     resetTranscriptConsumersForTests()
     store.close()
     harness.write((db) =>
-      db.exec(`ALTER TABLE messages DROP COLUMN message_anchor;
-      DELETE FROM meta WHERE key='native_chat_find_files_version'`)
+      db.exec(`UPDATE messages SET message_anchor=NULL;
+        UPDATE files SET mtime_ms=mtime_ms`)
     )
     store = new SessionSearchStore(harness.databasePath)
     registerSessionSearchIndexConsumer(store)
@@ -52,7 +60,15 @@ async function measure(size: number) {
     await pass(() => true)
     const afterOneFile = counts()
     await pass()
-    return { indexed, beforeRefresh, afterOneFile, refreshed: counts() }
+    const refreshed = counts()
+    return {
+      initial: indexed.anchored,
+      due: beforeRefresh.anchored,
+      afterOneFile: afterOneFile.anchored,
+      final: refreshed.anchored,
+      total: refreshed.total,
+      sameRows: JSON.stringify(indexed.ids) === JSON.stringify(refreshed.ids)
+    }
   } finally {
     resetTranscriptConsumersForTests()
     store.close()
@@ -62,15 +78,19 @@ async function measure(size: number) {
 
 it('writes one anchor per message and refreshes one file per expired pass at N and 10N', async () => {
   expect(await measure(5)).toEqual({
-    indexed: { total: 10, anchored: 10 },
-    beforeRefresh: { total: 10, anchored: 0 },
-    afterOneFile: { total: 10, anchored: 2 },
-    refreshed: { total: 10, anchored: 10 }
+    initial: 10,
+    due: 0,
+    afterOneFile: 2,
+    final: 10,
+    total: 10,
+    sameRows: true
   })
   expect(await measure(50)).toEqual({
-    indexed: { total: 100, anchored: 100 },
-    beforeRefresh: { total: 100, anchored: 0 },
-    afterOneFile: { total: 100, anchored: 2 },
-    refreshed: { total: 100, anchored: 100 }
+    initial: 100,
+    due: 0,
+    afterOneFile: 2,
+    final: 100,
+    total: 100,
+    sameRows: true
   })
 })

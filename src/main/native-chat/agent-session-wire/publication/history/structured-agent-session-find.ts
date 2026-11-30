@@ -10,82 +10,201 @@ import {
   parseAgentJournalItemKey
 } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalFindPage } from '../../../agent-session-journal/journal-domain-find'
+import { parseCodexFindAnchor } from '../../../../../shared/native-chat/find/codex-find-anchor'
 
-const completed = new Map<string, JournalFindPage['documents']>()
+import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { withNativeChatFindAdmission } from '../../../transcript-find/native-chat-find-admission'
+
+type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage' | 'canonicalItemId'>
+type FindSnapshot = {
+  key: string
+  revision: AgentJournalCursor
+  floor: number
+  bytes: number
+  documents: JournalFindPage['documents']
+}
+
+let completed: FindSnapshot | undefined
 let expiration: ReturnType<typeof setTimeout> | undefined
+const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
 
-function retainScan(key: string, rows: JournalFindPage['documents']): void {
-  if (rows.length > 8192 || rows.reduce((size, row) => size + row.entryId.length, 0) > 262_144) {
-    return
-  }
-  completed.set(key, rows)
-  if (completed.size > 4) {
-    completed.delete(completed.keys().next().value!)
-  }
+function documentBytes({ entryId }: JournalFindPage['documents'][number]): number {
+  return 128 + 2 * entryId.length
+}
+
+function retainScan(snapshot: FindSnapshot): void {
+  completed = snapshot
   clearTimeout(expiration)
-  expiration = setTimeout(() => completed.clear(), 60_000)
+  expiration = setTimeout(() => {
+    completed = undefined
+  }, 60_000)
   unrefTimer(expiration)
 }
 
-export async function findInStructuredAgentSession(
-  reads: Pick<JournalSqlReads, 'cursor' | 'findPage' | 'canonicalItemId'>,
+export function findInStructuredAgentSession(
+  reads: Reads,
   sessionId: string,
   input: NativeChatFindInput,
   signal?: AbortSignal
 ): Promise<NativeChatFindOutcome> {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  return withNativeChatFindAdmission(signal, async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      signal?.throwIfAborted()
+      const revision = await reads.cursor()
+      const key = JSON.stringify([sessionId, revision.epoch, input.query])
+      const kept = completed?.key === key ? completed : undefined
+      const query = { query: input.query, revision }
+      let scan =
+        kept?.revision.sequence === revision.sequence
+          ? kept
+          : kept && (await updateSnapshot(reads, kept, query, signal))
+      if (!scan) {
+        scan = await readSnapshot(reads, key, query, signal)
+      }
+      if (scan) {
+        retainScan(scan)
+        return selectStructuredMatch(reads, scan.documents, input, signal)
+      }
+    }
+    return { error: 'superseded' }
+  })
+}
+
+type FindQuery = Pick<Parameters<Reads['findPage']>[0], 'revision' | 'query'>
+
+async function readSnapshot(
+  reads: Reads,
+  key: string,
+  query: FindQuery,
+  signal: AbortSignal | undefined
+): Promise<FindSnapshot | undefined> {
+  const documents: FindSnapshot['documents'] = []
+  let afterOrdinal = -1
+  let bytes = 0
+  for (;;) {
     signal?.throwIfAborted()
-    const revision = await reads.cursor()
-    const key = JSON.stringify([sessionId, revision.epoch, revision.sequence, input.query])
-    let documents = completed.get(key)
-    if (!documents) {
-      documents = []
-      let afterOrdinal = -1
-      for (;;) {
-        signal?.throwIfAborted()
-        const page = await reads.findPage({ query: input.query, afterOrdinal, revision })
-        if (page.changed) {
-          documents = undefined
-          break
-        }
-        documents.push(...page.documents)
-        if (page.nextOrdinal === null) {
-          break
-        }
-        afterOrdinal = page.nextOrdinal
-      }
-      if (!documents) {
-        continue
-      }
-      documents.sort((a, b) => a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex)
-      retainScan(key, documents)
+    const page = await reads.findPage({ ...query, afterOrdinal })
+    if (page.changed) {
+      return undefined
     }
-    const { messageAnchor, sourceSessionId } = input
-    if (typeof messageAnchor !== 'string' || !sourceSessionId) {
-      return selectNativeChatFindMatch(documents, input)
+    for (const row of page.documents) {
+      bytes += documentBytes(row)
+      if (bytes > MAX_DOCUMENT_BYTES) {
+        throw new Error('Chat find exceeds its read budget')
+      }
+      documents.push(row)
     }
-    const claudeKey = agentJournalItemKey({
+    if (page.nextOrdinal === null) {
+      documents.sort(compareFindDocuments)
+      return { key, revision: query.revision, floor: page.floor, documents, bytes }
+    }
+    afterOrdinal = page.nextOrdinal
+  }
+}
+
+function compareFindDocuments(
+  left: FindSnapshot['documents'][number],
+  right: FindSnapshot['documents'][number]
+): number {
+  return left.sequence - right.sequence || left.sequenceIndex - right.sequenceIndex
+}
+
+async function updateSnapshot(
+  reads: Reads,
+  snapshot: FindSnapshot,
+  query: FindQuery,
+  signal: AbortSignal | undefined
+): Promise<FindSnapshot | undefined> {
+  const changed = new Set<string>()
+  const updated = new Map<string, FindSnapshot['documents'][number]>()
+  let after = snapshot.revision.sequence
+  if (after >= query.revision.sequence) {
+    return undefined
+  }
+  while (after < query.revision.sequence) {
+    signal?.throwIfAborted()
+    const page = await reads.findPage({
+      ...query,
+      afterOrdinal: -1,
+      changes: { after, floor: snapshot.floor }
+    })
+    if (page.changed || page.rescan || !page.changedIds) {
+      return undefined
+    }
+    for (const id of page.changedIds) {
+      changed.add(id)
+    }
+    for (const row of page.documents) {
+      updated.set(row.entryId, row)
+    }
+    after = page.nextChange ?? query.revision.sequence
+  }
+  signal?.throwIfAborted()
+  if (changed.size === 0) {
+    return { ...snapshot, revision: query.revision }
+  }
+  let bytes = snapshot.bytes
+  const edits = [...updated.values()].sort(compareFindDocuments)
+  const documents: FindSnapshot['documents'] = []
+  let next = 0
+  for (const row of snapshot.documents) {
+    if (changed.has(row.entryId)) {
+      bytes -= documentBytes(row)
+      continue
+    }
+    while (next < edits.length && compareFindDocuments(edits[next]!, row) < 0) {
+      documents.push(edits[next++]!)
+    }
+    documents.push(row)
+  }
+  for (; next < edits.length; next++) {
+    documents.push(edits[next]!)
+  }
+  for (const row of edits) {
+    bytes += documentBytes(row)
+  }
+  if (bytes > MAX_DOCUMENT_BYTES) {
+    throw new Error('Chat find exceeds its read budget')
+  }
+  return { ...snapshot, documents, bytes, revision: query.revision }
+}
+
+async function selectStructuredMatch(
+  reads: Reads,
+  documents: FindSnapshot['documents'],
+  input: NativeChatFindInput,
+  signal?: AbortSignal
+): Promise<NativeChatFindOutcome> {
+  const { messageAnchor, sourceSessionId } = input
+  if (typeof messageAnchor !== 'string' || !sourceSessionId) {
+    return selectNativeChatFindMatch(documents, input)
+  }
+  const codex = parseCodexFindAnchor(messageAnchor)
+  const rawId = codex?.itemId ?? messageAnchor
+  const keyForJournal =
+    codex?.journalId ??
+    agentJournalItemKey({
       provider: 'claude',
       sessionId: sourceSessionId,
-      uuid: messageAnchor
+      uuid: rawId
     })
-    const canonical = await reads.canonicalItemId(claudeKey)
-    const match = documents.find(({ entryId }) => {
-      if (entryId === canonical) {
-        return true
-      }
-      const identity = parseAgentJournalItemKey(entryId)
-      return (
-        (identity?.provider === 'claude' && identity.uuid === messageAnchor) ||
-        (identity?.provider === 'legacy' &&
-          (identity.recordId === messageAnchor ||
-            identity.recordId === `${sourceSessionId}:${messageAnchor}`))
-      )
-    })
-    if (!match) {
-      return { totalMatches: 0, activeIndex: -1, navigation: [], match: null }
-    }
-    return selectNativeChatFindMatch(documents, { ...input, messageAnchor: match.entryId })
+  signal?.throwIfAborted()
+  const canonical = await reads.canonicalItemId(keyForJournal)
+  signal?.throwIfAborted()
+  const legacy = documents.find(({ entryId }) => entryId === canonical)
+  if (legacy) {
+    return selectNativeChatFindMatch(documents, { ...input, messageAnchor: legacy.entryId })
   }
-  return { error: 'superseded' }
+  const match = documents.find(({ entryId }) => {
+    const identity = parseAgentJournalItemKey(entryId)
+    return (
+      (identity?.provider === 'claude' && identity.uuid === rawId) ||
+      (identity?.provider === 'legacy' &&
+        (identity.recordId === rawId || identity.recordId === `${sourceSessionId}:${rawId}`))
+    )
+  })
+  if (!match) {
+    return selectNativeChatFindMatch(documents, { ...input, messageAnchor: rawId })
+  }
+  return selectNativeChatFindMatch(documents, { ...input, messageAnchor: match.entryId })
 }

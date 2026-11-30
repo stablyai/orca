@@ -55,85 +55,67 @@ export function selectNativeChatFindMatch(
   input: Pick<NativeChatFindInput, 'start' | 'offset' | 'index' | 'messageAnchor'>
 ): NativeChatFindResult {
   let totalMatches = 0
+  let matchedDocuments = 0
+  let startIndex = 0
+  let anchored: NativeChatFindDocument | undefined
   for (const document of documents) {
+    if (
+      !anchored &&
+      input.messageAnchor !== undefined &&
+      (document.entryId === input.messageAnchor || document.recordOffset === input.messageAnchor)
+    ) {
+      anchored = document
+      startIndex = totalMatches
+    } else if (input.messageAnchor === undefined && document.entryId === input.start?.entryId) {
+      startIndex = totalMatches + Math.min(input.start.occurrence, document.count)
+    }
+    matchedDocuments += Number(document.count > 0)
     totalMatches += document.count
   }
-  let requestedIndex = input.index ?? 0
-  if (input.messageAnchor !== undefined) {
-    let before = 0
-    let selected: NativeChatFindDocument | undefined
-    for (const document of documents) {
-      if (
-        document.entryId === input.messageAnchor ||
-        document.recordOffset === input.messageAnchor
-      ) {
-        selected = document
-        break
-      }
-      before += document.count
-    }
-    if (!selected?.count) {
-      const anchorEntryId =
-        selected?.entryId ??
-        (typeof input.messageAnchor === 'string' ? input.messageAnchor : undefined)
-      return {
-        totalMatches,
-        activeIndex: -1,
-        navigation: [],
-        match: null,
-        ...(anchorEntryId === undefined ? {} : { anchorEntryId })
-      }
-    }
-    requestedIndex = before
-  } else if (input.index === undefined && input.start) {
-    let before = 0
-    for (const document of documents) {
-      if (document.entryId === input.start.entryId) {
-        requestedIndex = before + Math.min(input.start.occurrence, document.count)
-        if (requestedIndex >= totalMatches) {
-          requestedIndex = 0
-        }
-        break
-      }
-      before += document.count
+  if (totalMatches === 0 || (input.messageAnchor !== undefined && !anchored?.count)) {
+    return {
+      totalMatches,
+      activeIndex: -1,
+      navigation: [],
+      match: null,
+      ...(anchored ? { anchorEntryId: anchored.entryId } : {})
     }
   }
+  const wrap = (index: number): number => ((index % totalMatches) + totalMatches) % totalMatches
   const activeIndex =
-    input.index === undefined && totalMatches > 0
-      ? (((requestedIndex + (input.offset ?? 0)) % totalMatches) + totalMatches) % totalMatches
-      : Math.min(requestedIndex, Math.max(0, totalMatches - 1))
-
-  const entries: NativeChatFindNavigationEntry[] = []
-  let selectedEntry = -1
-  let startIndex = 0
-  for (const { entryId, count } of documents) {
-    if (count > 0) {
-      if (activeIndex >= startIndex && activeIndex < startIndex + count) {
-        selectedEntry = entries.length
+    input.index === undefined
+      ? wrap(startIndex + (input.offset ?? 0))
+      : Math.min(input.index, totalMatches - 1)
+  let cursor = 0
+  let before = 0
+  while (before + documents[cursor]!.count <= activeIndex) {
+    before += documents[cursor++]!.count
+  }
+  const match = { entryId: documents[cursor]!.entryId, occurrence: activeIndex - before }
+  const navigation: NativeChatFindNavigationEntry[] = []
+  if (matchedDocuments <= NAVIGATION_ENTRIES) {
+    cursor = 0
+    before = 0
+  } else {
+    let back = NAVIGATION_ENTRIES >> 1
+    while (back > 0) {
+      cursor = cursor === 0 ? documents.length - 1 : cursor - 1
+      const count = documents[cursor]!.count
+      if (count > 0) {
+        back--
+        before = wrap(before - count)
       }
-      entries.push({ entryId, count, startIndex })
     }
-    startIndex += count
   }
-  const selected = entries[selectedEntry]
-  const navigation =
-    entries.length <= NAVIGATION_ENTRIES
-      ? entries
-      : Array.from(
-          { length: NAVIGATION_ENTRIES },
-          (_, i) =>
-            entries[
-              (selectedEntry + i - (NAVIGATION_ENTRIES >> 1) + entries.length) % entries.length
-            ]!
-        )
-  return {
-    totalMatches,
-    activeIndex,
-    navigation,
-    match: selected
-      ? { entryId: selected.entryId, occurrence: activeIndex - selected.startIndex }
-      : null
+  while (navigation.length < Math.min(matchedDocuments, NAVIGATION_ENTRIES)) {
+    const { entryId, count } = documents[cursor]!
+    if (count > 0) {
+      navigation.push({ entryId, count, startIndex: before })
+      before = wrap(before + count)
+    }
+    cursor = cursor + 1 === documents.length ? 0 : cursor + 1
   }
+  return { totalMatches, activeIndex, navigation, match }
 }
 
 /** The match `delta` steps from `activeIndex`, when the result's navigation holds it. */

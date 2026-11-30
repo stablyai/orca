@@ -8,7 +8,6 @@ import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
-import { SESSION_SEARCH_JUMP_AGENTS } from '../../../shared/ai-vault/search/ai-vault-search-jump'
 
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
@@ -166,13 +165,23 @@ function addSessionSearchMessageAnchor(db: SyncDatabase): void {
     if (!columns.some((column) => column.name === 'message_anchor')) {
       db.exec('ALTER TABLE messages ADD COLUMN message_anchor BLOB')
     }
-    // Leave existing hits searchable while the regular index pass revisits their source files.
-    db.exec(
-      sessionFilesRepairSql(
-        'native_chat_find_files_version',
-        `sessions.agent IN (${SESSION_SEARCH_JUMP_AGENTS.map((agent) => `'${agent}'`).join(', ')})`
-      )
-    )
+    if (
+      !db
+        .prepare('PRAGMA table_info(files)')
+        .all()
+        .some((column) => column.name === 'anchor_stamp')
+    ) {
+      db.exec('ALTER TABLE files ADD COLUMN anchor_stamp INTEGER NOT NULL DEFAULT 0')
+    }
+    // Older binaries keep the index usable; their writes automatically become due on re-upgrade.
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS files_anchor_old_writer
+      AFTER UPDATE OF byte_offset, session_row_id, mtime_ms ON files
+      WHEN OLD.anchor_stamp<>0 AND NEW.anchor_stamp=OLD.anchor_stamp
+      BEGIN
+        UPDATE files SET anchor_stamp=0 WHERE path=NEW.path;
+      END;
+    `)
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')

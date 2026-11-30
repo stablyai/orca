@@ -26,6 +26,7 @@ import {
 } from './session-search-retention-delete'
 import { openSessionSearchDatabase } from './session-search-schema'
 import { seedSessionSearchDeletedRows } from './session-search-index-compaction'
+import { isSessionSearchJumpAgent } from '../../../shared/ai-vault/search/ai-vault-search-jump'
 
 export class SessionSearchStore {
   private readonly db: SyncDatabase
@@ -108,6 +109,7 @@ export class SessionSearchStore {
         // With a known file identity, a missing stored identity must force a rewrite.
         `SELECT 1 FROM files WHERE path = ? AND state = 'current'
            AND mtime_ms = ? AND size_bytes = ? AND byte_offset = size_bytes
+           AND (?=0 OR anchor_stamp<>0 OR session_row_id IS NULL)
            AND (? IS NULL OR (CAST(dev AS REAL) = ? AND CAST(ino AS REAL) = ?))`
       )
       return (
@@ -115,6 +117,7 @@ export class SessionSearchStore {
           file.path,
           file.mtimeMs,
           file.sizeBytes,
+          Number(isSessionSearchJumpAgent(candidate.agent)),
           identity?.dev ?? null,
           identity?.dev ?? null,
           identity?.ino ?? null
@@ -137,13 +140,14 @@ export class SessionSearchStore {
       this.resumableCursorStmt ??= this.db.prepare(
         `SELECT byte_offset AS byteOffset, prefix_hash AS prefixHash FROM files
              WHERE path = ? AND state = 'current' AND prefix_hash IS NOT NULL
-             AND byte_offset > 0 AND byte_offset <= ?
+             AND byte_offset > 0 AND byte_offset <= ? AND (?=0 OR anchor_stamp<>0 OR session_row_id IS NULL)
              AND (? IS NULL OR (CAST(dev AS REAL) = ? AND CAST(ino AS REAL) = ?))`
       )
       const row = asRecord(
         this.resumableCursorStmt.get(
           file.path,
           file.sizeBytes,
+          Number(isSessionSearchJumpAgent(candidate.agent)),
           identity?.dev ?? null,
           identity?.dev ?? null,
           identity?.ino ?? null

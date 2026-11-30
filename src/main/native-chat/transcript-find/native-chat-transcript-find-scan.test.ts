@@ -1,17 +1,18 @@
 import { expect, it } from 'vitest'
 import { selectNativeChatFindMatch } from '../../../shared/native-chat/find/native-chat-session-find'
 import { decodeClaudeChatTranscriptLine } from '../transcript-decoding/transcript-line-decoders-claude'
-import {
-  countNativeChatFindSources,
-  NativeChatTranscriptFindScan
-} from './native-chat-transcript-find-scan'
+import { NativeChatTranscriptFindScan } from './native-chat-transcript-find-scan'
 
 function line(record: object): string {
   return JSON.stringify({ timestamp: '2026-11-20T00:00:00.000Z', ...record })
 }
 
 it('counts the words a chat draws, not tool output or link targets', () => {
-  const scan = new NativeChatTranscriptFindScan('/chats/s.jsonl', decodeClaudeChatTranscriptLine)
+  const scan = new NativeChatTranscriptFindScan(
+    '/chats/s.jsonl',
+    decodeClaudeChatTranscriptLine,
+    'deploy'
+  )
   scan.push(
     Buffer.from(
       [
@@ -43,7 +44,7 @@ it('counts the words a chat draws, not tool output or link targets', () => {
       ].join('\n')
     )
   )
-  const documents = countNativeChatFindSources(scan.end(), 'deploy')
+  const { documents } = scan.end()
   expect(documents.map(({ entryId, count }) => ({ entryId, count }))).toEqual([
     { entryId: 'u1', count: 1 },
     { entryId: 'a1', count: 1 },

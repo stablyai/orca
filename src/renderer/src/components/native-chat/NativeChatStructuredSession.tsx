@@ -195,7 +195,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     canMention
   })
   const cancelPrompt = () => cancelStructuredPrompt(controller, prompt)
-  const findSearch = useStructuredNativeChatFind(props.target, props.sessionId, controller.messages)
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -208,7 +207,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerReady: composerShown && install.slot.kind !== 'install',
     surfaceReady: !composerShown || install.slot.kind === 'install',
     conversationShown: viewState.kind === 'ready',
-    findSearch,
+    findSearch: useStructuredNativeChatFind(props.target, props.sessionId, controller.cursor),
     ...paneCommands
   })
   const forks = useNativeChatPaneFork(props, controller, ownerWorktreeId)

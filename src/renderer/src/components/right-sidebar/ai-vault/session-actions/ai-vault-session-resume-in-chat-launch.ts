@@ -26,6 +26,10 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { StructuredAgentLaunchSettlement } from '@/lib/agent-session/launch/continuation/structured-agent-launch-settlement'
 import type { NativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import {
+  openNativeChatFindAtMessage,
+  type NativeChatOpenFind
+} from '@/components/native-chat/viewport/find/native-chat-open-find'
 
 /** A chat the resumed one takes the place of: it opens right after that tab. */
 export type AiVaultChatReplacement = {
@@ -52,7 +56,8 @@ export async function resumeAiVaultSessionInNewChat(
   rowAgent: CliConversationRowAgent,
   worktreeId: string,
   requestId: string,
-  replacing?: AiVaultChatReplacement
+  replacing?: AiVaultChatReplacement,
+  find?: NativeChatOpenFind
 ): Promise<void> {
   try {
     const recordingHost = parseRoutableExecutionHostId(session.executionHostId)
@@ -120,6 +125,9 @@ export async function resumeAiVaultSessionInNewChat(
         activateAiVaultResumeWorkspace(worktreeId, executionHostId)
       }
       const handled = replacing?.onSettled(settlement) === true
+      if (settlement.kind === 'structured' && find && launch.tab) {
+        openNativeChatFindAtMessage({ tabId: launch.tab.id, worktreeId }, find)
+      }
       if (settlement.kind === 'failed' && !settlement.notified && !handled) {
         notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
       }

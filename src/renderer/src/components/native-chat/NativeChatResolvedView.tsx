@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import { useNativeChatLaunchDraftSignal } from './drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatRetainedSession } from './session/terminal/read/use-native-chat-retained-session'
-import { getNativeChatSessionTransport } from './session/terminal/read/native-chat-session-transport'
+import { runNativeChatFind } from './viewport/find/native-chat-find-transport'
 import type { NativeChatFindInput } from '../../../../shared/native-chat/find/native-chat-session-find'
 import { selectNativeChatViewState } from './session/status/native-chat-view-state'
 import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
@@ -81,15 +81,25 @@ export function NativeChatResolvedView({
     enabled: isVisible
   })
   const runFind = useMemo(() => {
-    const find = getNativeChatSessionTransport(runtimeEnvironmentId ?? null).find
-    return find && sessionId
+    return sessionId
       ? (input: NativeChatFindInput, signal?: AbortSignal) =>
-          find({ agent, sessionId, transcriptPath: transcriptPath ?? undefined, input }, signal)
+          runNativeChatFind(
+            runtimeEnvironmentId
+              ? { kind: 'environment', environmentId: runtimeEnvironmentId }
+              : { kind: 'local' },
+            {
+              method: 'nativeChat.find',
+              params: { agent, sessionId, transcriptPath: transcriptPath ?? undefined, input }
+            },
+            signal
+          )
       : undefined
   }, [agent, runtimeEnvironmentId, sessionId, transcriptPath])
+  const { transcriptIdentity, transcriptContent } = session
   const findSearch = useMemo(
-    () => (runFind ? { run: runFind, revision: session.messages } : undefined),
-    [runFind, session.messages]
+    () =>
+      runFind ? { run: runFind, revision: { transcriptIdentity, transcriptContent } } : undefined,
+    [runFind, transcriptIdentity, transcriptContent]
   )
   const launchPrompt = useAppStore((s) => s.nativeChatLaunchPromptByTabId[terminalTabId] ?? null)
   const clearNativeChatLaunchPrompt = useAppStore((s) => s.clearNativeChatLaunchPrompt)
@@ -273,6 +283,7 @@ export function NativeChatResolvedView({
   )
   const surface = useNativeChatSurface({
     tabId: terminalTabId,
+    terminalPaneKey: paneKey,
     sessionId,
     isVisible,
     isFocusedGroup,

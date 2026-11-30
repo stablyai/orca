@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
-import { NATIVE_CHAT_PAGE, type NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { LoadNativeChatOlderHistory } from '../history/native-chat-pagination'
 
 /** Bound runaway paging beyond any expected session size. */
 export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
@@ -51,13 +51,13 @@ export function useNativeChatHistoryJump({
   sessionKey: string
   /** Hiding the pane abandons the jump too: a hidden lane stops reading, so a page never lands. */
   isVisible: boolean
-  loadEarlier: (pageSize?: number) => Promise<NativeChatOlderPageResult>
+  loadEarlier: LoadNativeChatOlderHistory
 }): {
   pending: NativeChatHistoryJumpTarget | null
   start: (
     target: NativeChatHistoryJumpTarget,
     settled?: (result: HistoryJumpResult) => void
-  ) => void
+  ) => () => void
   abort: () => void
 } {
   const [pending, setPending] = useState<NativeChatHistoryJumpTarget | null>(null)
@@ -95,6 +95,24 @@ export function useNativeChatHistoryJump({
       target: NativeChatHistoryJumpTarget,
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
+      if (target.kind === 'find') {
+        const next = committedRef.current.step(target)
+        if (next !== 'page') {
+          return next === 'landed' ? 'landed' : 'missing'
+        }
+        const result = await committedRef.current.loadEarlier({ entryId: target.id, signal })
+        if (signal.aborted) {
+          return 'aborted'
+        }
+        if (result !== 'applied') {
+          return result === 'superseded' || result === 'failed' ? result : 'missing'
+        }
+        await nextCommit(signal)
+        if (signal.aborted) {
+          return 'aborted'
+        }
+        return committedRef.current.step(target) === 'landed' ? 'landed' : 'missing'
+      }
       const budget = target.kind === 'item' ? target.budget : undefined
       for (let pages = 0; ; pages += 1) {
         if (signal.aborted) {
@@ -114,9 +132,7 @@ export function useNativeChatHistoryJump({
         if (budget) {
           budget.pages -= 1
         }
-        const result = await committedRef.current.loadEarlier(
-          target.kind === 'find' ? NATIVE_CHAT_PAGE * 2 : undefined
-        )
+        const result = await committedRef.current.loadEarlier()
         if (signal.aborted) {
           return 'aborted'
         }
@@ -165,8 +181,13 @@ export function useNativeChatHistoryJump({
             setPending(null)
           }
         })
+      return () => {
+        if (controllerRef.current === controller) {
+          abort()
+        }
+      }
     },
-    [run]
+    [abort, run]
   )
 
   useEffect(() => abort, [abort, sessionKey, isVisible])

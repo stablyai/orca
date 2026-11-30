@@ -1,6 +1,13 @@
 import { parentPort } from 'node:worker_threads'
+import {
+  selectNativeChatFindMatch,
+  type NativeChatFindInput,
+  type NativeChatFindDocument
+} from '../../../shared/native-chat/find/native-chat-session-find'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { parseCodexFindAnchor } from '../../../shared/native-chat/find/codex-find-anchor'
 import { nativeChatLineDecoderForAgent } from '../transcript-decoding/native-chat-line-decoder'
+import { extendTranscriptBoundary } from '../transcript-watching/transcript-file-version'
 import {
   countNativeChatFindSources,
   NativeChatTranscriptFindScan,
@@ -13,29 +20,64 @@ import type {
 
 installWorkerSendLedger('orca-native-chat-find')
 
-/** Typing in one chat re-counts the copy kept from the last read instead of decoding it again;
- *  bounded so a long chat's words are not held. */
-const KEPT_SOURCES_MAX = 8192
-const KEPT_TEXT_MAX = 2 * 1024 * 1024
-
-let kept: { version: string; sources: readonly NativeChatFindSource[] } | null = null
-const scans = new Map<
-  number,
-  { version: string; query: string; scan: NativeChatTranscriptFindScan }
->()
+type Scan = {
+  id: number
+  version: string
+  input: NativeChatFindInput
+  scan: NativeChatTranscriptFindScan
+  boundary: Buffer
+}
+let pending: Scan | null = null
+let kept: (Scan & { sources: NativeChatFindSource[] | null }) | null = null
+let completed: { version: string; query: string; documents: NativeChatFindDocument[] } | null = null
 
 function send(response: NativeChatTranscriptFindResponse): void {
   parentPort?.postMessage(response)
 }
 
+function finish(
+  id: number,
+  version: string,
+  input: NativeChatFindInput,
+  documents: NativeChatFindDocument[],
+  boundary: Buffer
+): void {
+  completed = { version, query: input.query, documents }
+  send({
+    type: 'done',
+    id,
+    result: selectNativeChatFindMatch(
+      documents,
+      typeof input.messageAnchor === 'string'
+        ? {
+            ...input,
+            messageAnchor: parseCodexFindAnchor(input.messageAnchor)?.itemId ?? input.messageAnchor
+          }
+        : input
+    ),
+    boundary: boundary.toString('base64')
+  })
+}
+
 function handle(command: NativeChatTranscriptFindCommand): void {
   if (command.type === 'search') {
-    if (kept?.version === command.version) {
-      send({
-        type: 'done',
-        id: command.id,
-        documents: countNativeChatFindSources(kept.sources, command.query)
-      })
+    const { id, input, version } = command
+    if (
+      kept?.version === version &&
+      completed?.version === version &&
+      completed.query === input.query
+    ) {
+      finish(id, version, input, completed.documents, kept.boundary)
+      return
+    }
+    if (kept?.version === version && kept.sources) {
+      finish(
+        id,
+        version,
+        input,
+        countNativeChatFindSources(kept.sources, input.query),
+        kept.boundary
+      )
       return
     }
     const decode = nativeChatLineDecoderForAgent(command.agent)
@@ -43,45 +85,50 @@ function handle(command: NativeChatTranscriptFindCommand): void {
       send({ type: 'failed', id: command.id, error: 'Transcript unavailable' })
       return
     }
-    scans.set(command.id, {
-      version: command.version,
-      query: command.query,
-      scan: new NativeChatTranscriptFindScan(command.filePath, decode)
-    })
-    send({ type: 'need-bytes', id: command.id })
+    const append =
+      kept && kept.version === command.resume?.version && kept.input.query === input.query
+        ? kept
+        : null
+    pending = {
+      id,
+      version,
+      input,
+      scan: append?.scan ?? new NativeChatTranscriptFindScan(command.filePath, decode, input.query),
+      boundary: append?.boundary ?? Buffer.alloc(0)
+    }
+    kept = null
+    completed = null
+    send({ type: 'need-bytes', id, offset: append && command.resume ? command.resume.offset : 0 })
     return
   }
-  const pending = scans.get(command.id)
-  if (!pending) {
+  if (pending?.id !== command.id) {
     return
   }
   if (command.type === 'cancel') {
-    scans.delete(command.id)
+    pending = null
     return
   }
   if (command.type === 'chunk') {
-    pending.scan.push(Buffer.from(command.bytes))
+    const chunk = Buffer.from(command.bytes)
+    pending.scan.push(chunk)
+    pending.boundary = extendTranscriptBoundary(pending.boundary, chunk)
     send({ type: 'ack', id: command.id })
     return
   }
-  scans.delete(command.id)
-  const sources = pending.scan.end()
-  kept =
-    sources.length <= KEPT_SOURCES_MAX && pending.scan.textBytes <= KEPT_TEXT_MAX
-      ? { version: pending.version, sources }
-      : null
-  send({
-    type: 'done',
-    id: command.id,
-    documents: countNativeChatFindSources(sources, pending.query)
-  })
+  const scan = pending
+  pending = null
+  const { documents, sources } = scan.scan.snapshot()
+  kept = { ...scan, sources }
+  finish(command.id, scan.version, scan.input, documents, scan.boundary)
 }
 
 parentPort?.on('message', (command: NativeChatTranscriptFindCommand) => {
   try {
     handle(command)
   } catch (error) {
-    scans.delete(command.id)
+    if (pending?.id === command.id) {
+      pending = null
+    }
     send({
       type: 'failed',
       id: command.id,

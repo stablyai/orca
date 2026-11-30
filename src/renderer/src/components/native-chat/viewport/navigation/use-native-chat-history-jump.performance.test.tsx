@@ -1,41 +1,277 @@
 // @vitest-environment happy-dom
-import { act, renderHook, waitFor } from '@testing-library/react'
-import { expect, it } from 'vitest'
-import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
-import { useNativeChatHistoryJump } from './use-native-chat-history-jump'
+import { act, renderHook } from '@testing-library/react'
+import { useRef, useState } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionHistoryPage } from '../../../../../../shared/agent-session/agent-session-wire'
+import {
+  EMPTY_STRUCTURED_AGENT_SESSION,
+  reduceStructuredAgentSession,
+  type StructuredAgentSessionAction,
+  type StructuredAgentSessionState
+} from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatReadSessionResult } from '../../../../../../preload/api/native-chat/native-chat-api'
+import { getNativeChatSessionTransport } from '../../session/terminal/read/native-chat-session-transport'
+import type { ReadState } from '../../session/terminal/read/native-chat-live-session-contract'
+import { useNativeChatTranscriptLifecycle } from '../../session/terminal/read/use-native-chat-transcript-lifecycle'
+import { readStructuredAgentSessionOlderPage } from '../../session/structured/read/structured-agent-session-older-page-read'
+import { useNativeChatOlderHistory } from '../history/use-native-chat-older-history'
 
-// Perf contract (STA-15961): stepping to a find match in older history reads pages twice as wide
-// as scrolling does, so reaching a message N messages back takes N/400 reads, not N/200.
+const { call, callStructured } = vi.hoisted(() => ({ call: vi.fn(), callStructured: vi.fn() }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: call }))
+vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
+  callStructuredAgentSession: callStructured
+}))
 
-async function readsToReach(depth: number): Promise<number[]> {
-  const pages: number[] = []
-  let loaded = 300
-  const loadEarlier = async (pageSize = 200): Promise<NativeChatOlderPageResult> => {
-    pages.push(pageSize)
-    loaded += pageSize
-    return 'applied'
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.resetAllMocks()
+})
+
+function terminalMessage(index: number): NativeChatMessage {
+  return {
+    id: `message-${index}`,
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'A reply' }],
+    timestamp: null,
+    source: 'transcript',
+    transcriptOrder: index
   }
-  let landed = false
-  const { result } = renderHook(() =>
-    useNativeChatHistoryJump({
-      step: () => (loaded >= depth ? 'landed' : 'page'),
-      sessionKey: 'claude:session-1',
-      isVisible: true,
-      loadEarlier
-    })
-  )
-  act(() => {
-    result.current.start({ kind: 'find', id: 'message-deep' }, (outcome) => {
-      landed = outcome === 'landed'
-    })
-  })
-  await waitFor(() => expect(landed).toBe(true))
-  return pages
 }
 
-it('reaches a match N and 10N messages back in wide pages', async () => {
-  const near = await readsToReach(2_300)
-  const far = await readsToReach(20_300)
-  expect({ near: near.length, far: far.length }).toEqual({ near: 5, far: 50 })
-  expect(new Set([...near, ...far])).toEqual(new Set([400]))
+function wireTerminalReader(
+  read: (cursor: number, width: number) => Promise<NativeChatReadSessionResult>
+): void {
+  vi.stubGlobal('api', {
+    nativeChat: {
+      readSession: (
+        _agent: string,
+        _session: string,
+        limit: number,
+        _path: unknown,
+        options: { beforeOffset: number }
+      ) => read(options.beforeOffset, limit)
+    }
+  })
+  call.mockImplementation((_target, method, params) => {
+    expect(method).toBe('nativeChat.readSession')
+    return read(params.beforeOffset, params.limit)
+  })
+}
+
+function mountTerminal(initial: number, paired: boolean) {
+  const transport = getNativeChatSessionTransport(paired ? 'paired-host' : null)
+  const published = vi.fn()
+  const hook = renderHook(() => {
+    const [read, setRead] = useState<ReadState>({
+      phase: 'ready',
+      messages: Array.from({ length: 300 }, (_, index) => terminalMessage(initial + index))
+    })
+    const [hasMore, setHasMore] = useState(true)
+    const [, setLoadingEarlier] = useState(false)
+    const liveTailRef = useRef<{ list: readonly NativeChatMessage[] }>({ list: [] })
+    const [, transcriptLifecycleControl] = useNativeChatTranscriptLifecycle()
+    const load = useNativeChatOlderHistory({
+      agent: 'claude',
+      sessionId: 'session',
+      transport,
+      hasMore,
+      read,
+      liveTailRef,
+      olderHistoryGeneration: 0,
+      transcriptLifecycleControl,
+      limitRef: useRef(300),
+      latestEnabled: useRef(true),
+      latestSessionId: useRef('session'),
+      latestTransport: useRef(transport),
+      transcriptEpochRef: useRef(0),
+      setLoadingEarlier,
+      setRead: (next) => {
+        published(next)
+        setRead(next)
+      },
+      setHasMore
+    })
+    return { load, read, liveTailRef }
+  })
+  return { hook, published }
+}
+
+it.each([false, true])(
+  'terminal Find reads advancing pages and publishes one suffix (paired=%s)',
+  async (paired) => {
+    for (const [depth, pageCount] of [
+      [2400, 6],
+      [24000, 60]
+    ] as const) {
+      const { hook, published } = mountTerminal(depth, paired)
+      let expectedCursor: number = depth
+      let reads = 0
+      let returned = 0
+      wireTerminalReader(async (cursor, limit) => {
+        expect(cursor).toBe(expectedCursor)
+        expect(limit).toBe(400)
+        reads++
+        // A live append arriving mid-jump is owned by the live tail, outside the historical publication.
+        hook.result.current.liveTailRef.current.list = [terminalMessage(depth + 300)]
+        const next = Math.max(0, cursor - limit)
+        const messages = Array.from({ length: cursor - next }, (_, index) =>
+          terminalMessage(next + index)
+        )
+        expectedCursor = next
+        returned += messages.length
+        return { messages, hasMore: next > 0, beforeOffset: next }
+      })
+      await act(async () => {
+        expect(
+          await hook.result.current.load({
+            entryId: 'message-0',
+            signal: new AbortController().signal
+          })
+        ).toBe('applied')
+      })
+      expect(reads).toBe(pageCount)
+      expect(returned).toBe(depth)
+      expect(published).toHaveBeenCalledTimes(1)
+      const { read, liveTailRef } = hook.result.current
+      if (read.phase !== 'ready') {
+        throw new Error('Transcript unavailable')
+      }
+      expect(read.messages.map((row) => row.transcriptOrder)).toEqual(
+        Array.from({ length: depth + 300 }, (_, index) => index)
+      )
+      expect(liveTailRef.current.list.map((row) => row.transcriptOrder)).toEqual([depth + 300])
+      hook.unmount()
+    }
+  }
+)
+
+function structuredMessage(sequence: number): AgentJournalRenderItem {
+  return {
+    itemId: `item-${sequence}`,
+    revision: 1,
+    sequence,
+    observedAt: sequence,
+    body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'A reply' }] }
+  }
+}
+
+function structuredPage(from: number, through: number): AgentSessionHistoryPage {
+  return {
+    sessionId: 'session',
+    epoch: 'epoch',
+    direction: 'before',
+    items: Array.from({ length: through - from + 1 }, (_, index) =>
+      structuredMessage(from + index)
+    ),
+    removedItemIds: [],
+    submissions: [],
+    window: {
+      oldest: { epoch: 'epoch', sequence: from },
+      newest: { epoch: 'epoch', sequence: through },
+      nextCursor: { epoch: 'epoch', sequence: from }
+    },
+    hasOlder: from > 1,
+    hasNewer: true
+  }
+}
+
+function structuredOwner(depth: number) {
+  let state: StructuredAgentSessionState = {
+    ...EMPTY_STRUCTURED_AGENT_SESSION,
+    epoch: 'epoch',
+    cursor: { epoch: 'epoch', sequence: depth + 300 },
+    items: structuredPage(depth + 1, depth + 300).items,
+    hasOlder: true
+  }
+  const apply = vi.fn((action: StructuredAgentSessionAction) => {
+    state = reduceStructuredAgentSession(state, action)
+  })
+  return {
+    apply,
+    getState: () => state,
+    append: () => {
+      state = { ...state, items: [...state.items, structuredMessage(depth + 301)] }
+    }
+  }
+}
+
+it('structured Find pages through N and 10N rows with one publication and preserves the live suffix', async () => {
+  for (const [depth, pageCount] of [
+    [2400, 12],
+    [24000, 120]
+  ] as const) {
+    const owner = structuredOwner(depth)
+    let expectedCursor: number = depth + 1
+    let reads = 0
+    let returned = 0
+    callStructured.mockImplementation(async (_target, method, request) => {
+      expect(method).toBe('agentSession.history')
+      expect(request.direction).toBe('before')
+      expect(request.cursor).toEqual({ epoch: 'epoch', sequence: expectedCursor })
+      expect(request.limit).toBe(200)
+      if (reads++ === 1) {
+        owner.append()
+      }
+      const from = Math.max(1, expectedCursor - request.limit)
+      const page = structuredPage(from, expectedCursor - 1)
+      returned += page.items.length
+      expectedCursor = from
+      return { ok: true, page }
+    })
+    expect(
+      await readStructuredAgentSessionOlderPage({
+        ...owner,
+        target: { kind: 'local' },
+        sessionId: 'session',
+        shouldStop: () => false,
+        find: { entryId: 'item-1', signal: new AbortController().signal }
+      })
+    ).toBe('applied')
+    expect(reads).toBe(pageCount)
+    expect(returned).toBe(depth)
+    expect(owner.apply).toHaveBeenCalledTimes(1)
+    expect(owner.getState().items.map((item) => item.sequence)).toEqual(
+      Array.from({ length: depth + 301 }, (_, index) => index + 1)
+    )
+  }
+})
+
+it.each([false, true])(
+  'terminal Find discards late pages when canceled (paired=%s)',
+  async (paired) => {
+    const { hook, published } = mountTerminal(2000, paired)
+    const abort = new AbortController()
+    const late = Promise.withResolvers<NativeChatReadSessionResult>()
+    const read = vi.fn(() => late.promise)
+    wireTerminalReader(read)
+    await act(async () => {
+      const pending = hook.result.current.load({ entryId: 'message-0', signal: abort.signal })
+      abort.abort()
+      late.resolve({ messages: [terminalMessage(1999)], hasMore: true, beforeOffset: 1999 })
+      expect(await pending).toBe('superseded')
+    })
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(published).not.toHaveBeenCalled()
+  }
+)
+
+it('structured Find discards a page that finishes after cancellation', async () => {
+  const owner = structuredOwner(2000)
+  const abort = new AbortController()
+  const late = Promise.withResolvers<{ ok: true; page: AgentSessionHistoryPage }>()
+  callStructured.mockReturnValue(late.promise)
+  const pending = readStructuredAgentSessionOlderPage({
+    ...owner,
+    target: { kind: 'local' },
+    sessionId: 'session',
+    shouldStop: () => false,
+    find: { entryId: 'item-1', signal: abort.signal }
+  })
+  abort.abort()
+  late.resolve({ ok: true, page: structuredPage(1801, 2000) })
+  expect(await pending).toBe('superseded')
+  expect(callStructured).toHaveBeenCalledTimes(1)
+  expect(owner.apply).not.toHaveBeenCalled()
 })

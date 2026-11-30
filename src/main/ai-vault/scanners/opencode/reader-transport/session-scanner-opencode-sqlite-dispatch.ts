@@ -5,6 +5,7 @@ import {
   readOpenCodeTranscriptSignal
 } from '../../../../native-chat/transcript-history/opencode/transcript-opencode-sqlite-query'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { OpenCodeNativeChatReadRequest } from './session-scanner-opencode-sqlite-worker-protocol'
 import { captureOpenCodeSqliteSession } from '../sqlite/session-scanner-opencode-sqlite-capture'
 import { listOpenCodeSqliteSessions } from '../sqlite/session-scanner-opencode-sqlite-list'
 import { parseOpenCodeSqliteSession } from '../sqlite/session-scanner-opencode-sqlite'
@@ -50,7 +51,7 @@ export async function handleOpenCodeSqliteRequest(
       const value =
         request.kind === 'native-signal'
           ? readOpenCodeTranscriptSignal(request.dbPath, request.sessionId, request.agent)
-          : readOpenCodeTranscriptPage({ ...request, limit: request.limit ?? 50 })
+          : await readOpenCodeNativeChatPage(request)
       return { id: request.id, ok: true, value }
     }
     if (request.kind === 'list') {
@@ -116,4 +117,29 @@ export async function handleOpenCodeSqliteRequest(
   } catch (err) {
     return { id: request.id, ok: false, error: err instanceof Error ? err.message : String(err) }
   }
+}
+
+async function readOpenCodeNativeChatPage(request: OpenCodeNativeChatReadRequest) {
+  const page = readOpenCodeTranscriptPage({ ...request, limit: request.limit ?? 50 })
+  const find = request.find
+  if (!page || !find) {
+    return page
+  }
+  const { countNativeChatFindText, foldNativeChatFindQuery } =
+    await import('../../../../../shared/native-chat/find/native-chat-find-text')
+  const query = foldNativeChatFindQuery(find.query)
+  const documents = page.items.flatMap(({ message, rowid }) => {
+    const count = countNativeChatFindText(message, query)
+    if (count === null) {
+      return []
+    }
+    const entryId = message.id
+    return count > 0 ||
+      entryId === find.start?.entryId ||
+      entryId === find.messageAnchor ||
+      rowid === find.messageAnchor
+      ? [{ entryId, recordOffset: rowid, count }]
+      : []
+  })
+  return { documents, hasMore: page.hasMore, beforeMessageRowId: page.beforeMessageRowId }
 }

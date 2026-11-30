@@ -1,30 +1,23 @@
 import { useMemo } from 'react'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { NativeChatFindOutcome } from '../../../../../../shared/native-chat/find/native-chat-session-find'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { runNativeChatFind } from './native-chat-find-transport'
 import type { NativeChatFindSearch } from './use-native-chat-host-find'
+import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 
 export function useStructuredNativeChatFind(
   target: RuntimeClientTarget,
   sessionId: string,
-  revision: unknown
+  cursor: AgentJournalCursor | null
 ): NativeChatFindSearch {
   const environmentId = target.kind === 'environment' ? target.environmentId : undefined
   const run = useMemo<NativeChatFindSearch['run']>(
     () => (input, signal) =>
-      callRuntimeRpc<NativeChatFindOutcome>(
+      runNativeChatFind(
         environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
-        'agentSession.find',
-        { sessionId, input },
-        { signal, background: true, timeoutMs: 60_000 }
-      ).catch((error: unknown) => {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-          return { unsupported: true }
-        }
-        throw error
-      }),
+        { method: 'agentSession.find', params: { sessionId, input } },
+        signal
+      ),
     [environmentId, sessionId]
   )
-  return { run, revision }
+  return { run, revision: cursor && `${cursor.epoch}:${cursor.sequence}` }
 }

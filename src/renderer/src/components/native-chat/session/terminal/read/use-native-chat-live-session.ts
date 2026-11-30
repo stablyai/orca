@@ -34,8 +34,7 @@ const EMPTY_MESSAGES: readonly NativeChatMessage[] = []
 let subscriptionCounter = 0
 
 function nextSubscriptionId(): string {
-  subscriptionCounter += 1
-  return `native-chat-${subscriptionCounter}-${Date.now()}`
+  return `native-chat-${++subscriptionCounter}-${Date.now()}`
 }
 
 // New transcripts may take minutes to flush (#8401); explicit host-pending frames override this guessed retry window.
@@ -314,6 +313,7 @@ export function useNativeChatLiveSession(
       loadingEarlier,
       olderHistoryGeneration,
       transcriptIdentity: `${sourceKey}:${transcriptSnapshot}`,
+      transcriptContent: appended,
       loadEarlier,
       trimHistory,
       readPhase: read.phase

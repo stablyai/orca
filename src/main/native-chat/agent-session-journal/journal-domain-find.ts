@@ -1,18 +1,22 @@
 import type Database from '../../sqlite/sync-database'
+import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { NativeChatFindDocument } from '../../../shared/native-chat/find/native-chat-session-find'
 import {
-  countNativeChatFindSegments,
-  foldNativeChatFindQuery,
-  nativeChatFindSegments,
-  nativeChatFindSourceMayMatch,
-  nativeChatFindSourceText
+  countNativeChatFindText,
+  foldNativeChatFindQuery
 } from '../../../shared/native-chat/find/native-chat-find-text'
 import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import { readItemsByKindPage } from './journal-items-by-kind-page'
+import { journalContextEpoch } from './context-epochs/journal-context-epoch'
+import { readJournalEventChanges } from './journal-event-changes'
+import type { JournalSqlScope } from './journal-sql-scope'
 
 const PAGE_SIZE = 128
+const CHANGE_EVENTS_PER_PAGE = 8
+const SEARCHABLE = `hidden=0 AND kind='message' AND root=1 AND subagent_row=0
+  AND message_role IN ('user', 'assistant')`
 type Document = NativeChatFindDocument & { sequence: number; sequenceIndex: number }
 
 export type JournalFindPageRequest = {
@@ -20,6 +24,7 @@ export type JournalFindPageRequest = {
   query: string
   afterOrdinal: number
   revision: AgentJournalCursor
+  changes?: { after: number; floor: number }
 }
 
 export type JournalFindPage = {
@@ -27,6 +32,10 @@ export type JournalFindPage = {
   nextOrdinal: number | null
   documents: Document[]
   changed?: true
+  floor: number
+  changedIds?: string[]
+  nextChange?: number
+  rescan?: true
 }
 
 export function readJournalFindPage(
@@ -34,31 +43,58 @@ export function readJournalFindPage(
   sessionId: string,
   request: JournalFindPageRequest
 ): JournalFindPage {
-  return readJournalSqlProjection(db, sessionId, ({ epoch, prefix }) => {
-    const { last_sequence: sequence } = db
-      .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=?')
-      .get(sessionId)!
-    if (epoch !== request.revision.epoch || sequence !== request.revision.sequence) {
-      return { kind: 'find-page', documents: [], nextOrdinal: null, changed: true }
+  return readJournalSqlProjection(db, sessionId, (scope) => {
+    const { epoch, prefix } = scope
+    const head = db
+      .prepare(`SELECT last_sequence, context_boundary, retained_sequence
+        FROM journal_chat_state WHERE session_id=? AND epoch=?`)
+      .get(...prefix)!
+    if (
+      journalContextEpoch(epoch, Number(head.context_boundary)) !== request.revision.epoch ||
+      Number(head.last_sequence) !== request.revision.sequence
+    ) {
+      return { kind: 'find-page', documents: [], nextOrdinal: null, floor: 0, changed: true }
+    }
+    const clear = db
+      .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
+      WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1
+      ORDER BY sequence DESC LIMIT 1`)
+      .get(...prefix)
+    const floor = Number(clear?.sequence ?? 0)
+    if (request.changes) {
+      return readJournalFindChanges(
+        scope,
+        request,
+        request.changes,
+        floor,
+        Number(head.retained_sequence)
+      )
     }
     const headers = db
       .prepare(`SELECT item_id, ordinal FROM journal_items INDEXED BY journal_items_kind
-      WHERE session_id=? AND epoch=? AND hidden=0 AND kind='message' AND ordinal>?
-      AND root=1 AND subagent_row=0 AND message_role IN ('user', 'assistant')
-      ORDER BY ordinal LIMIT ?`)
-      .all(...prefix, request.afterOrdinal, PAGE_SIZE + 1)
+        WHERE session_id=? AND epoch=? AND ${SEARCHABLE} AND ordinal>? AND sequence>=?
+        ORDER BY ordinal LIMIT ?`)
+      .all(...prefix, request.afterOrdinal, floor, PAGE_SIZE + 1)
     const chosen = headers.slice(0, PAGE_SIZE)
     const next = headers.length > PAGE_SIZE ? Number(chosen.at(-1)!.ordinal) : null
-    const page = readItemsByKindPage(db, prefix, chosen, next)
-    const folded = foldNativeChatFindQuery(request.query)
-    const documents: Document[] = []
-    for (const item of page.items) {
-      const message = projectStructuredItemToNativeChat(item)
-      const source = message && (message.drawnMarkdown ?? nativeChatFindSourceText(message))
-      const count =
-        source && nativeChatFindSourceMayMatch(source, folded)
-          ? countNativeChatFindSegments(nativeChatFindSegments(source), folded)
-          : 0
+    return findPage(scope, request.query, chosen, next, floor)
+  })
+}
+
+function findPage(
+  { db, prefix }: JournalSqlScope,
+  query: string,
+  headers: SqliteRow[],
+  next: number | null,
+  floor: number
+): JournalFindPage {
+  const page = readItemsByKindPage(db, prefix, headers, next)
+  const folded = foldNativeChatFindQuery(query)
+  const documents: Document[] = []
+  for (const item of page.items) {
+    const message = projectStructuredItemToNativeChat(item)
+    const count = message ? countNativeChatFindText(message, folded) : null
+    if (count !== null) {
       documents.push({
         entryId: item.itemId,
         count,
@@ -66,6 +102,65 @@ export function readJournalFindPage(
         sequenceIndex: item.sequenceIndex ?? 0
       })
     }
-    return { kind: 'find-page', nextOrdinal: page.nextOrdinal, documents }
-  })
+  }
+  return { kind: 'find-page', nextOrdinal: page.nextOrdinal, documents, floor }
+}
+
+function readJournalFindChanges(
+  scope: JournalSqlScope,
+  request: JournalFindPageRequest,
+  previous: NonNullable<JournalFindPageRequest['changes']>,
+  floor: number,
+  retained: number
+): JournalFindPage {
+  const rescan: JournalFindPage = {
+    kind: 'find-page',
+    documents: [],
+    nextOrdinal: null,
+    floor,
+    rescan: true
+  }
+  if (floor !== previous.floor || previous.after < retained) {
+    return rescan
+  }
+  const { db, prefix } = scope
+  const events = db
+    .prepare(`SELECT sequence, changes_json FROM journal_events
+      WHERE session_id=? AND epoch=? AND sequence>? ORDER BY sequence LIMIT ?`)
+    .all(...prefix, previous.after, CHANGE_EVENTS_PER_PAGE)
+  const ids = new Set<string>()
+  let through = previous.after
+  for (const event of events) {
+    if (Number(event.sequence) !== through + 1) {
+      return rescan
+    }
+    const changes = readJournalEventChanges(String(event.changes_json))
+    if (!changes) {
+      return rescan
+    }
+    for (const item of changes.items) {
+      ids.add(item.itemId)
+    }
+    for (const id of changes.removedItemIds ?? []) {
+      ids.add(id)
+    }
+    through++
+  }
+  if (events.length < CHANGE_EVENTS_PER_PAGE && through !== request.revision.sequence) {
+    return rescan
+  }
+  const headers = db
+    .prepare(`SELECT item_id, ordinal FROM json_each(?) ids CROSS JOIN journal_items
+        WHERE session_id=? AND epoch=? AND item_id=ids.value AND ${SEARCHABLE}
+        AND sequence>=? ORDER BY ordinal`)
+    .all(JSON.stringify([...ids]), ...prefix, floor)
+  const page = findPage(scope, request.query, headers, null, floor)
+  if (page.nextOrdinal !== null) {
+    return rescan
+  }
+  return {
+    ...page,
+    changedIds: [...ids],
+    ...(through < request.revision.sequence ? { nextChange: through } : {})
+  }
 }

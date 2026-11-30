@@ -13,16 +13,19 @@ import {
   runtimeNativeChatReadError
 } from './native-chat-runtime-contract'
 import { translate } from '@/i18n/i18n'
-import type {
-  NativeChatFindArgs,
-  NativeChatFindOutcome
-} from '../../../../../../../shared/native-chat/find/native-chat-session-find'
 
 /** Match local IPC so session consumers can read local or runtime-owned transcripts. */
 export type NativeChatSessionTransport = Pick<NativeChatApi, 'readSession' | 'subscribe'> & {
-  find?: (args: NativeChatFindArgs, signal?: AbortSignal) => Promise<NativeChatFindOutcome>
   /** Older pages read by row cursor; other routes keep the full reread and its existing depth limits. */
   pagesByCursor?: true
+  readFindPage?: (
+    agent: Parameters<NativeChatApi['readSession']>[0],
+    sessionId: string,
+    limit: number,
+    transcriptPath: string | undefined,
+    beforeOffset: number,
+    signal: AbortSignal
+  ) => ReturnType<NativeChatApi['readSession']>
 }
 
 function runtimeTooOldMessage(): string {
@@ -49,20 +52,39 @@ export function toRuntimeNativeChatErrorMessage(err: unknown): string {
 const localNativeChatTransport: NativeChatSessionTransport = {
   readSession: (agent, sessionId, limit, transcriptPath, options) =>
     window.api.nativeChat.readSession(agent, sessionId, limit, transcriptPath, options),
-  subscribe: (args, onFrame) => window.api.nativeChat.subscribe(args, onFrame),
-  find: (args) =>
-    window.api.nativeChat.find?.(args) ?? Promise.resolve({ unsupported: true as const })
+  subscribe: (args, onFrame) => window.api.nativeChat.subscribe(args, onFrame)
 }
 
 const desktopNativeChatTransport: NativeChatSessionTransport = {
   ...localNativeChatTransport,
-  pagesByCursor: true
+  pagesByCursor: true,
+  readFindPage: (agent, sessionId, limit, transcriptPath, beforeOffset) =>
+    localNativeChatTransport.readSession(agent, sessionId, limit, transcriptPath, {
+      beforeOffset,
+      findPaging: true
+    })
 }
 
 function createRuntimeNativeChatTransport(environmentId: string): NativeChatSessionTransport {
   const target: RuntimeClientTarget = { kind: 'environment', environmentId }
 
   return {
+    readFindPage: async (agent, sessionId, limit, transcriptPath, beforeOffset, signal) => {
+      const result = await callRuntimeRpc<unknown>(
+        target,
+        'nativeChat.readSession',
+        {
+          agent,
+          sessionId,
+          limit,
+          transcriptPath,
+          beforeOffset,
+          capabilities: { transcriptSourceOrder: 1, findPaging: 1 }
+        },
+        { timeoutMs: 15_000, signal, background: true }
+      )
+      return parseRuntimeNativeChatReadSessionResult(result, true)
+    },
     readSession: async (agent, sessionId, limit, transcriptPath) => {
       try {
         const result = await callRuntimeRpc<unknown>(
@@ -74,22 +96,6 @@ function createRuntimeNativeChatTransport(environmentId: string): NativeChatSess
         return parseRuntimeNativeChatReadSessionResult(result)
       } catch (err) {
         return { error: toRuntimeNativeChatErrorMessage(err) }
-      }
-    },
-    find: async (args, signal) => {
-      try {
-        return (
-          (await callRuntimeRpc<NativeChatFindOutcome>(target, 'nativeChat.find', args, {
-            timeoutMs: 60_000,
-            signal
-          })) ?? { unsupported: true }
-        )
-      } catch (err) {
-        // A host from before whole-chat find: the bar searches what is drawn, as it did there.
-        return (err instanceof RuntimeRpcCallError && err.code === 'method_not_found') ||
-          isRuntimeCompatBlockError(err)
-          ? { unsupported: true }
-          : { error: toRuntimeNativeChatErrorMessage(err) }
       }
     },
     subscribe: (args, onFrame) => {

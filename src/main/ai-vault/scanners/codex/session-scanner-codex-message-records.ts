@@ -37,7 +37,8 @@ export function consumeCodexResponseMessage(
 export function consumeCodexCompletedMessage(
   accumulator: SessionAccumulator,
   payload: Record<string, unknown>,
-  timestamp: unknown
+  timestamp: unknown,
+  anchor?: string | null
 ): boolean {
   publishCodexCompletedTool(accumulator, payload, timestamp)
   const item = asRecord(payload.item)
@@ -61,7 +62,7 @@ export function consumeCodexCompletedMessage(
     }
   }
   addSessionContent(accumulator, isUser ? 'user' : 'assistant', item.content, timestamp, {
-    messageId: extractString(item.id) ?? extractString(payload.id)
+    messageId: anchor ?? extractString(item.id) ?? extractString(payload.id)
   })
   return setTitle && Boolean(accumulator.title)
 }

@@ -23,7 +23,7 @@ import { JournalSqlScope } from './journal-sql-scope'
 import { fittingJournalDomainEventCount } from './journal-domain-history-window'
 import { readJournalDomainClientItems } from './journal-domain-item-presentation'
 import { findSequenceGap, resolveJournalResume } from './replay/journal-cursor'
-import type { JournalDomainEventChanges } from './journal-domain-schema'
+import { readJournalEventChanges } from './journal-event-changes'
 import type { JournalDomainHistoryHead } from './journal-domain-history-page'
 import {
   admitJournalDomainImageEvents,
@@ -151,7 +151,7 @@ function readJournalDomainEvents(
   }
   const rows: JournalOutcomeReadRow[] = []
   for (const row of stored) {
-    const changes = eventChanges(String(row.changes_json))
+    const changes = readJournalEventChanges(String(row.changes_json))
     if (!changes) {
       return { ok: false, reset: 'schema_unreadable' }
     }
@@ -197,23 +197,6 @@ function changedQueueSourceKeys(
     links.set(id, keys)
     return keys.map(agentJournalSubmissionKey)
   })
-}
-
-function eventChanges(json: string): JournalDomainEventChanges | null {
-  let changes: JournalDomainEventChanges
-  try {
-    changes = JSON.parse(json)
-  } catch {
-    return null
-  }
-  const ids = (value: unknown) =>
-    Array.isArray(value) && value.every((id) => typeof id === 'string')
-  return Array.isArray(changes?.items) &&
-    changes.items.every((item) => typeof item?.itemId === 'string') &&
-    ids(changes.submissions) &&
-    (changes.removedItemIds === undefined || ids(changes.removedItemIds))
-    ? changes
-    : null
 }
 
 /** Current attempts only, in submission order then stable admission ordinal. */

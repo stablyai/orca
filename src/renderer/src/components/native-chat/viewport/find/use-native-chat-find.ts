@@ -17,7 +17,7 @@ import type { NativeChatMessageListHandle } from '../../messages/actions/use-nat
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { NativeChatFindSearch } from './use-native-chat-host-find'
-import type { NativeChatOpenFind } from './native-chat-open-find'
+import { useTerminalChatFindTarget, type NativeChatOpenFind } from './native-chat-open-find'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
 export type NativeChatFind = {
@@ -40,7 +40,7 @@ export type NativeChatFind = {
   /** Brings a match into the transcript's view, clear of the bar, as a reader step would. */
   revealMatch: (match: Range) => void
   /** Draws a host match's message, reading older history when it is not loaded. */
-  revealEntry: (entryId: string) => void
+  revealEntry: (entryId: string) => (() => void) | null
   /** Searches the whole chat on its host; absent where only drawn rows can be searched. */
   search: NativeChatFindSearch | undefined
 }
@@ -67,7 +67,8 @@ export function useNativeChatFind(
         Partial<Pick<NativeChatMessageListHandle, 'revealFindEntry'>>)
     | null
   >,
-  search?: NativeChatFindSearch
+  search?: NativeChatFindSearch,
+  terminal?: { paneKey: string; sessionId: string | null }
 ): NativeChatFind {
   // Kept with the chat tab: a released view returns with Find open on the same query.
   const [isOpen, setIsOpen] = useNativeChatViewState('find-open', false)
@@ -76,6 +77,25 @@ export function useNativeChatFind(
     'find-search-result',
     null
   )
+  const terminalTarget = useTerminalChatFindTarget(({ target }) =>
+    terminal &&
+    target?.paneKey === terminal.paneKey &&
+    target.sourceSessionId === terminal.sessionId
+      ? target
+      : null
+  )
+  useEffect(() => {
+    if (
+      enabled &&
+      terminalTarget &&
+      useTerminalChatFindTarget.getState().target === terminalTarget
+    ) {
+      setKeptQuery(terminalTarget.query)
+      setResult(terminalTarget)
+      setIsOpen(true)
+      useTerminalChatFindTarget.setState({ target: null })
+    }
+  }, [enabled, terminalTarget, setKeptQuery, setResult, setIsOpen])
   const setQuery = useCallback(
     (value: string) => {
       setResult(null)
@@ -195,7 +215,7 @@ export function useNativeChatFind(
   )
 
   const revealEntry = useCallback(
-    (entryId: string) => messageListRef.current?.revealFindEntry?.(entryId),
+    (entryId: string) => messageListRef.current?.revealFindEntry?.(entryId) ?? null,
     [messageListRef]
   )
 

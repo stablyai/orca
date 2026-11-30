@@ -15,7 +15,7 @@ import {
 import { clientSupportsSnapshotCatchUp } from './history/structured-agent-session-history-capability'
 import { projectBackgroundTaskHistory } from './history/structured-agent-session-background-task-capability'
 import { projectTurnItemHistory } from './history/structured-agent-session-turn-item-capability'
-import { defineMethod } from '../../core'
+import { defineMethod, defineStreamingMethod } from '../../core'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireInstalledStructuredHost as requireInstalledHost,
@@ -70,20 +70,21 @@ import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-se
 import { StructuredNativeChatFind } from '../../../../../shared/rpc-contract/native-chat/native-chat-params'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
-  defineMethod({
+  defineStreamingMethod({
     name: 'agentSession.find',
     permission: 'workspace',
     params: StructuredNativeChatFind,
-    handler: async ({ sessionId, input }, ctx) => {
+    handler: async ({ sessionId, input }, ctx, emit) => {
       const host = await requireInstalledHost(ctx, sessionId)
       const { findInStructuredAgentSession } =
         await import('../../../../native-chat/agent-session-wire/publication/history/structured-agent-session-find')
-      return findInStructuredAgentSession(
+      const result = await findInStructuredAgentSession(
         await host.journalReads(sessionId),
         sessionId,
         input,
         ctx.signal
       )
+      emit(result)
     }
   }),
   defineMethod({
