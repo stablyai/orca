@@ -1201,4 +1201,91 @@ describe('remote Bot concurrency hardening', () => {
     expect(shrinkIdx).toBeGreaterThanOrEqual(0)
     expect(sendIdx).toBeGreaterThan(shrinkIdx)
   })
+
+  it('preserves a reserved hold from an earlier unanswered attempt when a later same-key retry fails', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'same-key retry after ambiguous timeout',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({
+      id: 'bot-alpha',
+      chatSessionId: BOT_CHAT_SESSION,
+      maxConcurrentWorkers: 1
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_retry_keep_1',
+      requestKey: 'req_retry_keep_1',
+      dispatchId: 'ctx_retry_keep_1',
+      botId: 'bot-alpha',
+      settled: true
+    })
+
+    let sendCalls = 0
+    let stickyForwardedKey: string | undefined
+    const callServer = vi
+      .fn<CallServerFn>()
+      .mockImplementation(async (_envId, method, params, _timeoutMs, meta) => {
+        if (method === 'orchestration.requestShow') {
+          const request =
+            params && typeof params === 'object' ? Reflect.get(params, 'request') : undefined
+          return { state: request === stickyForwardedKey ? 'pending' : 'absent' }
+        }
+        if (method === 'orchestration.send') {
+          sendCalls += 1
+          if (sendCalls === 1) {
+            stickyForwardedKey =
+              meta &&
+              typeof meta === 'object' &&
+              typeof Reflect.get(meta, 'orchestrationRequestId') === 'string'
+                ? String(Reflect.get(meta, 'orchestrationRequestId'))
+                : undefined
+            throw new Error('connection dropped waiting for reply')
+          }
+          throw new OrchestrationError('invalid_request', 'rejected before execution', {
+            effectsApplied: false
+          })
+        }
+        return { workers: [] }
+      })
+    const runtime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+
+    // Attempt 1 times out ambiguously -> hold stays reserved.
+    await expect(
+      routeSend(
+        runtime,
+        'req-keep-1',
+        { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_retry_keep_1', message: 'follow up' },
+        'sticky-ambiguous-key'
+      )
+    ).rejects.toThrow('connection dropped')
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+
+    // Attempt 2 retries with the same key and fails with a definite-no-effect error ->
+    // the hold from the earlier unanswered attempt MUST stay reserved.
+    await expect(
+      routeSend(
+        runtime,
+        'req-keep-2',
+        { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_retry_keep_1', message: 'follow up' },
+        'sticky-ambiguous-key'
+      )
+    ).rejects.toMatchObject({ code: 'invalid_request' })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+
+    // A different follow-up must still be blocked by the preserved hold.
+    await expect(
+      routeSend(
+        runtime,
+        'req-keep-3',
+        { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_retry_keep_1', message: 'different follow up' },
+        'other-follow-up-key'
+      )
+    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+  })
 })

@@ -259,7 +259,7 @@ export async function withRemoteFollowUpSlotHold<T>(
   const holdId = reservation.hold.hold_id
   let confirmed = false
   let outcome: 'confirmed' | 'definite_no_effect' | 'ambiguous' = 'ambiguous'
-  beginRemoteFollowUpHoldAttempt(holdId)
+  beginRemoteFollowUpHoldAttempt(holdId, { isNewReservation: reservation.kind === 'reserved' })
   try {
     try {
       await ensureHoldPeerAllowanceShrunk(runtime, holdId, policy.botId, link.environment_id)

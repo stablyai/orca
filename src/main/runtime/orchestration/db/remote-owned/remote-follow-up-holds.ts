@@ -27,17 +27,26 @@ export type ReserveRemoteFollowUpHoldResult =
 type InFlightHoldTracker = {
   activeAttempts: number
   hasAmbiguousAttempt: boolean
+  /** True only when this hold was freshly created in the current in-flight wave (never persisted from an earlier unanswered attempt). */
+  freshInProcess: boolean
 }
 
 const inFlightHolds = new Map<string, InFlightHoldTracker>()
 
-export function beginRemoteFollowUpHoldAttempt(holdId: string): void {
+export function beginRemoteFollowUpHoldAttempt(
+  holdId: string,
+  options: { isNewReservation: boolean }
+): void {
   const existing = inFlightHolds.get(holdId)
   if (existing) {
     existing.activeAttempts += 1
     return
   }
-  inFlightHolds.set(holdId, { activeAttempts: 1, hasAmbiguousAttempt: false })
+  inFlightHolds.set(holdId, {
+    activeAttempts: 1,
+    hasAmbiguousAttempt: false,
+    freshInProcess: options.isNewReservation
+  })
 }
 
 export function finishRemoteFollowUpHoldAttempt(
@@ -51,9 +60,6 @@ export function finishRemoteFollowUpHoldAttempt(
   }
   const tracker = inFlightHolds.get(holdId)
   if (!tracker) {
-    if (outcome === 'definite_no_effect') {
-      deleteReservedRemoteFollowUpHold(db, holdId)
-    }
     return
   }
   if (outcome === 'ambiguous') {
@@ -61,7 +67,8 @@ export function finishRemoteFollowUpHoldAttempt(
   }
   tracker.activeAttempts = Math.max(0, tracker.activeAttempts - 1)
   if (tracker.activeAttempts === 0) {
-    const canDelete = outcome === 'definite_no_effect' && !tracker.hasAmbiguousAttempt
+    const canDelete =
+      outcome === 'definite_no_effect' && !tracker.hasAmbiguousAttempt && tracker.freshInProcess
     inFlightHolds.delete(holdId)
     if (canDelete) {
       deleteReservedRemoteFollowUpHold(db, holdId)

@@ -18,7 +18,7 @@ function resolvePeerRunForStart(
   }
 ) {
   if (args.callerSession?.kind === 'peer') {
-    return args.callerSession.peerRun
+    return db.getPeerRun(args.callerSession.peerRun.run_id) ?? args.callerSession.peerRun
   }
   if (args.runId) {
     const byRun = db.getPeerRun(args.runId)
