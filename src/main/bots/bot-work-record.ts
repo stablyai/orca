@@ -123,6 +123,8 @@ export class BotWorkRecord {
           ? null
           : this.deps.conversationTitle(row.address)
       const title = linked ? cleanBotWorkText(linked) : null
+      // The stored host still names its paired server when the worker can't be read now.
+      const server = worker?.hostName ?? (row.host === 'local' ? null : row.host)
       items.push({
         id: row.rowId,
         title: cleanBotWorkText(worker?.title ?? `dispatch:${row.dispatchId}`),
@@ -134,7 +136,7 @@ export class BotWorkRecord {
           : {}),
         dispatchId: worker?.dispatchId ?? row.dispatchId,
         workspace: workspace ? cleanBotWorkText(workspace.name) : null,
-        server: worker?.hostName ? cleanBotWorkText(worker.hostName) : null,
+        server: server ? cleanBotWorkText(server) : null,
         pr: workspace ? ownPullRequest(workspace) : null,
         startedAt: worker?.startedAt ?? null,
         source: {
