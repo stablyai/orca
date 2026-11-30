@@ -112,8 +112,18 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
+  const openIn = (cwd: string, fields: { sessionId?: string; _meta?: Record<string, unknown> }) =>
+    withAcpSessionOpen(
+      launch,
+      cwd,
+      () =>
+        connection.start(
+          { cwd, mcpServers: launch.mcpServers ?? [], ...fields, ...setup },
+          acceptSession
+        ),
+      { signal: input.signal }
+    )
   if (resume) {
-    const reopenMeta = launch.sessionMetaOnReopen ? sessionMeta : undefined
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -121,22 +131,10 @@ export async function initializeAcpStructuredSession(
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
           liveLane = attaching
-          const opened = await withAcpSessionOpen(
-            launch,
-            cwd,
-            () =>
-              connection.start(
-                {
-                  cwd,
-                  mcpServers: launch.mcpServers ?? [],
-                  sessionId: resume.sessionId,
-                  ...acpSessionStartMeta(spec, meta, reopenMeta),
-                  ...setup
-                },
-                acceptSession
-              ),
-            { signal: input.signal }
-          )
+          const opened = await openIn(cwd, {
+            sessionId: resume.sessionId,
+            ...acpSessionStartMeta(spec, meta)
+          })
           assertStarting()
           const frames = input.lanes.finishLoad()
           attaching.translator.finishLoad()
@@ -192,21 +190,7 @@ export async function initializeAcpStructuredSession(
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await withAcpSessionOpen(
-      launch,
-      launch.cwd,
-      () =>
-        connection.start(
-          {
-            cwd: launch.cwd,
-            mcpServers: launch.mcpServers ?? [],
-            ...acpSessionStartMeta(spec, meta, sessionMeta),
-            ...setup
-          },
-          acceptSession
-        ),
-      { signal: input.signal }
-    )
+    started = await openIn(launch.cwd, acpSessionStartMeta(spec, meta, sessionMeta))
     assertStarting()
   }
   if (!liveLane) {

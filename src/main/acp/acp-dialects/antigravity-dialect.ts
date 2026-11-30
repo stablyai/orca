@@ -271,6 +271,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   toolName: (update) => (update.kind === 'execute' ? 'execute' : undefined),
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
+  // agy's compaction usage_update carries the summarization call's pre-compaction total.
+  compactionUsageIsStale: true,
   familyEfforts,
   listedSelection: antigravityListedFamilySelection
 }

@@ -214,11 +214,8 @@ describe('deliverVibeInstructions', () => {
         secondOpened = true
         return undo
       })
-      // Poll instead of sleeping: give the second open a bounded window to proceed, then the
-      // assertion fails the test rather than hanging on a stalled CI worker.
-      for (let attempt = 0; attempt < 100 && !secondOpened; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      }
+      // ast-grep-ignore: test-no-real-time-wait -- proving a waiter stays blocked needs a real window
+      await new Promise((resolve) => setTimeout(resolve, 100))
       expect(secondOpened).toBe(false)
       await undoFirst()
       const undoSecond = await second
@@ -315,19 +312,10 @@ describe('withAcpSessionOpen', () => {
     const promise = withAcpSessionOpen(launch, dir, () => new Promise<void>(() => {}), {
       signal: controller.signal
     })
-    // Poll instead of sleeping: wait until the hook has placed the file (generous cap for
-    // stalled CI workers, then the assertion below fails the test rather than hanging).
-    for (let attempt = 0; attempt < 250; attempt++) {
-      const placed = await readFile(join(dir, 'AGENTS.md'), 'utf8').then(
-        (content) => content.includes('rules'),
-        () => false
-      )
-      if (placed) {
-        break
-      }
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    }
-    expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toContain('rules')
+    await vi.waitFor(
+      async () => expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toContain('rules'),
+      { timeout: 5_000 }
+    )
     controller.abort(new Error('stop'))
     await expect(promise).rejects.toThrow('stop')
     await expect(readFile(join(dir, 'AGENTS.md'), 'utf8')).rejects.toThrow()

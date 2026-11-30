@@ -60,9 +60,10 @@ export class BrowserGrabSessionController {
     return this.activeGrabOps.has(browserTabId)
   }
 
-  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason): void {
+  /** With `opId`, a newer op on the page is left alone. */
+  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason, opId?: string): void {
     const op = this.activeGrabOps.get(browserTabId)
-    if (!op) {
+    if (!op || (opId !== undefined && op.opId !== opId)) {
       return
     }
     // resolve already cleans up; repeating cleanup would inject teardown twice.
@@ -108,9 +109,8 @@ export class BrowserGrabSessionController {
         // Keep the selection highlight until the renderer dismisses or rearms the picker.
         op.cleanup(
           result.kind === 'selected' || result.kind === 'context-selected',
-          // Eviction and the timeout end the picker itself; any other end only this wait's picker.
-          result.kind === 'cancelled' &&
-            (result.reason === 'evicted' || result.reason === 'timeout')
+          // Eviction ends the picker itself; any other end (timeout included) only this wait's picker.
+          result.kind === 'cancelled' && result.reason === 'evicted'
         )
         this.activeGrabOps.delete(browserTabId)
         this.onSettled?.(browserTabId, guest)

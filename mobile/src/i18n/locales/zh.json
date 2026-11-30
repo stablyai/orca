@@ -527,6 +527,8 @@
       "canContinue": "你可以在此对话中继续",
       "crash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
       "quit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
+      "reboot": "{{machine}} 在此回复进行期间重新启动了。",
+      "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
       "remote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
       "unnamedServer": "远程服务器",
       "update": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动"
@@ -560,9 +562,6 @@
     "queuedMessages": {
       "deleteAll": "全部删除",
       "editMessage": "编辑消息",
-      "showLess": "收起",
-      "moreCount_one": "另外 {{count}} 条",
-      "moreCount_other": "另外 {{count}} 条",
       "deleteMessage": "删除消息",
       "queuedCount_one": "{{count}} 条排队消息",
       "queuedCount_other": "{{count}} 条排队消息",
@@ -570,7 +569,9 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息"
+      "resumeSending": "继续发送排队的消息",
+      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
+      "foldedNext": "{{summary}}，下一条：{{message}}"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -660,7 +661,8 @@
       "defaultMarker": "默认",
       "notReportedMarker": "未上报",
       "moreModels": "更多模型",
-      "fewerModels": "较少模型"
+      "fewerModels": "较少模型",
+      "permissionModesNeedNewerOrca": "这里的所有聊天使用相同的权限。按聊天选择模式需要更新的版本。"
     },
     "stopButton": {
       "stopAgent": "停止智能体",
@@ -820,7 +822,6 @@
       "incompleteReply": "附件已更改或响应不完整。请关闭后重试",
       "notText": "无法以文本形式预览此文件。请保存后在其他应用中打开",
       "openFailed": "无法打开附件。请重试",
-      "hostUpdate": "此主机暂不支持打开文本附件。请更新该主机上的 Orca，然后重试",
       "copyTooLarge": "文件太大，无法复制。请改为保存",
       "connectionChanged": "连接已更改。请重试以重新打开附件",
       "hostChanged": "附件所在的主机已更改。请关闭附件并重新打开",
@@ -1391,8 +1392,7 @@
     "agentLaunchNotice": {
       "copyFailed": "无法复制",
       "copyPrompt": "复制提示",
-      "statusUnreadable": "无法读取此主机的状态。正在重试…",
-      "updateRequired": "请先更新此主机上的 Orca，才能从手机启动智能体"
+      "statusUnreadable": "无法读取此主机的状态。正在重试…"
     },
     "agentSpinner": {
       "monitoring": "监控后台任务",
@@ -1528,8 +1528,7 @@
       "terminal": "终端",
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} 条未发送的备注",
-      "unsentNotes_other": "{{count}} 条未发送的备注",
-      "updateRequired": "请更新此主机上的 Orca"
+      "unsentNotes_other": "{{count}} 条未发送的备注"
     },
     "diffReviewFileSummary": {
       "changed": "已更改",
@@ -1653,7 +1652,9 @@
       "notePlaceholder": "写备注",
       "workspaceName": "工作区名称",
       "newWorkspace": "新建工作区",
-      "create": "创建"
+      "create": "创建",
+      "branchChoiceNeedsNewerOrca": "选择分支需要更新的版本。",
+      "noProjectsYet": "还没有项目"
     },
     "newWorktreeModal": {
       "remoteRepository": "远程仓库"
@@ -1661,7 +1662,8 @@
     "newWorktreeModalDrawers": {
       "agent": "智能体",
       "project": "项目",
-      "runOn": "运行于"
+      "runOn": "运行于",
+      "addProject": "添加项目…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "项目",
@@ -1677,7 +1679,6 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "返回主机列表",
-      "desktopTooOldBody": "此主机上的 Orca 版本过旧，无法与当前的 Orca Mobile 兼容。请更新此主机上的 Orca，然后重新连接",
       "getVersion": "获取 Orca {{version}}",
       "mobileTooOldAppStore": "此主机需要更新版本的 Orca Mobile。请从 App Store 更新 Orca Mobile，然后重新连接此主机",
       "mobileTooOldGooglePlay": "此主机需要更新版本的 Orca Mobile。请从 Google Play 更新 Orca Mobile，然后重新连接此主机",
@@ -1688,7 +1689,6 @@
       "refreshRecoveryNote": "如果仍显示此消息，请移除此主机并重新配对",
       "refreshWorkspaceBody": "此主机的工作区缓存版本低于主机要求。请重新连接此主机，下载当前版本",
       "refreshWorkspaceTitle": "刷新移动端工作区",
-      "updateDesktopTitle": "更新此主机上的 Orca",
       "updateMobileTitle": "更新 Orca Mobile",
       "updateRecoveryNote": "已经更新？请返回“主机”并刷新连接。如果仍显示此消息，请移除此主机并重新配对",
       "workspaceNeedsUpdateAppStore": "此主机的移动端工作区需要更新版本的 Orca Mobile。请从 App Store 更新 Orca Mobile，然后重新连接此主机",
@@ -2000,6 +2000,7 @@
       "hostOfflineDetail": "请确认电脑已唤醒、Orca 正在运行且已登录",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "配对无效，请重新与桌面配对",
+      "relayAccessRefreshDetail": "请在与 {{host}} 相同的网络上连接一次以刷新 Relay 访问权限。如果 Relay 仍然拒绝，请重新配对",
       "rePairDetail": "请重新与桌面配对",
       "reconnecting": "正在重新连接…",
       "relayAccessRefused": "Relay 拒绝了对 {{host}} 的访问",
@@ -2343,7 +2344,8 @@
     "fileMediaPreview": {
       "downloading": "正在下载：{{bytes}} / {{total}}",
       "loadFailed": "无法加载媒体",
-      "loading": "正在加载媒体…"
+      "loading": "正在加载媒体…",
+      "needsNewerOrca": "预览媒体需要更新的版本。"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "无法验证 SSH 连接。请重新连接主机后重试"
@@ -2410,7 +2412,8 @@
       "open": "打开 PDF",
       "openFailed": "无法打开此 PDF",
       "opening": "正在打开 PDF…",
-      "updateRequired": "更新 Orca Mobile 才能打开 PDF"
+      "updateRequired": "更新 Orca Mobile 才能打开 PDF",
+      "needsNewerOrca": "打开 PDF 需要更新的版本。"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的编辑后，桌面上的文件已更改",
@@ -2497,8 +2500,6 @@
     "bots": {
       "noBotsTitle": "还没有 bots",
       "seeAll": "查看全部 bots",
-      "updateManyTitle": "更新你各台电脑上的 Orca",
-      "updateManyBody": "这些电脑上的 Orca 版本还无法在手机上显示 bots",
       "offOneBody": "要开启 bots，请在 {{host}} 上打开 Orca，然后前往“设置 › Bots › 启用 bots”",
       "offServerBody": "要开启 bots，请在 {{desktop}} 上打开 Orca，然后前往“设置 › Bots › 在 {{host}} 上启用 bots”",
       "offManyTitle": "你各台电脑上的 Bots 都已关闭",
@@ -2596,11 +2597,13 @@
       "impactUnknown": "无法检查那里正在运行什么。Orca 自己运行的智能体和终端会停止",
       "willRestart": "将会重启",
       "moreRestart": "另外 {{number}} 个",
+      "sshTerminal": "SSH 终端",
       "chat": "聊天",
       "terminals_one": "{{count}} 个终端",
       "terminals_other": "{{count}} 个终端",
       "upToDate": "已是最新",
-      "alreadyCurrent": "Orca 已是最新版本"
+      "alreadyCurrent": "Orca 已是最新版本",
+      "updateComputerFirst": "请先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",
@@ -2802,7 +2805,11 @@
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
       "runFailed": "无法启动设置脚本"
-    }
+    },
+    "groupProjects_one": "分组 · {{count}} 个项目",
+    "groupProjects_other": "分组 · {{count}} 个项目",
+    "groupSetupSkipped": "该分组的设置尚未在那台电脑上批准，因此未运行设置。",
+    "groupCreateUnconfirmed": "电脑未告知创建了哪个工作区。再创建一个之前，请先查看你的工作区。"
   },
   "notifications": {
     "desktopChannel": {
@@ -3288,7 +3295,9 @@
       "liveInputLabel": "终端实时输入"
     },
     "contentRow": {
-      "dismissCreationWarning": "关闭工作区创建警告"
+      "dismissCreationWarning": "关闭工作区创建警告",
+      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "关闭更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行添加注释",
@@ -3569,8 +3578,7 @@
       "agentStartedIn": "智能体已在 {{label}} 中启动",
       "emptyPrompt": "此操作保存的提示词为空。请在电脑上更新“源代码控制 AI”设置",
       "loadFailed": "无法加载可用的智能体",
-      "promptNotSent": "智能体已启动，但提示词未发送",
-      "updateRequired": "请先更新此主机上的 Orca，才能从手机启动智能体"
+      "promptNotSent": "智能体已启动，但提示词未发送"
     },
     "prSidebarState": {
       "loadFailed": "无法加载 PR"
@@ -3584,11 +3592,9 @@
       "images_other": "{{count}} 张图片",
       "moreActions": "更多操作",
       "you": "你",
-      "send": "发送",
       "sendAgainHint": "再次发送此消息",
-      "sendHint": "发送此消息",
-      "steer": "立即发送",
-      "steerHint": "提交且不中断模型"
+      "steerHint": "提交且不中断模型",
+      "sendNow": "立即发送"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "排队消息中不能保存命令",
@@ -3606,7 +3612,6 @@
       "globalScope": "全局",
       "label": "名称",
       "labelPlaceholder": "启动开发服务器",
-      "olderHostPromptTooLong": "对此主机来说过长。请在主机上更新 Orca 以保存更长的提示词",
       "projectScope": "项目",
       "prompt": "提示词",
       "promptHint": "支持技能、文件路径和内置命令",
@@ -3614,7 +3619,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} 个字符",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "内容过长，无法保存",
-      "terminalCommand": "终端命令"
+      "terminalCommand": "终端命令",
+      "longerPromptsNeedNewerOrca": "对这台电脑来说太长。更长的提示词需要更新的版本。"
     },
     "quickCommandLaunch": {
       "defaultLabel": "快捷命令",
@@ -3857,12 +3863,12 @@
     "useTerminalCreateActions": {
       "createFailed": "创建终端失败",
       "forkBusy": "另一个终端正在打开，请稍候再尝试打开 {{agentName}} 聊天",
-      "forkUnavailable": "请在已连接且已更新的主机上打开 {{agentName}} 聊天，然后重试",
       "inputLocked": "终端输入已被另一个客户端锁定",
       "notesSent": "笔记已发送",
       "sendNotesError": "无法发送笔记",
       "sendNotesFailed": "发送笔记失败",
-      "terminalTitle": "终端"
+      "terminalTitle": "终端",
+      "forkUnavailableConnected": "请在已连接的主机上打开 {{agentName}} 聊天，然后重试。"
     },
     "useTerminalInput": {
       "clearFailed": "无法清空终端",
@@ -4245,7 +4251,8 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "无法加载通知投递设置。请重新打开此页面重试",
       "saveFailed": "无法保存通知投递设置。请重试",
-      "updateDesktopHint": "配对已更新的主机，即可在此手机上接收通知"
+      "updateDesktopHint": "配对已更新的主机，即可在此手机上接收通知",
+      "needsNewerOrca": "在此手机上接收通知需要更新的版本。"
     },
     "notificationDisplayTest": {
       "accepted": "Orca 推送服务已接受请求。请查看通知",
@@ -4269,9 +4276,9 @@
       "disabled": "Orca 中的通知已关闭。请启用通知后重试",
       "osDisabled": "系统设置中的通知已关闭。请允许通知后重试",
       "noToken": "此手机上没有可用的推送令牌。",
-      "unsupportedHost": "此桌面端不支持推送通知。请更新以接收推送。",
       "registrationPending": "此桌面端的推送注册尚未就绪。请稍后重试。",
-      "liveFallbackScheduled": "{{reason}} 已安排本地测试。请检查通知。Orca 运行且保持连接时，可接收实时提醒"
+      "liveFallbackScheduled": "{{reason}} 已安排本地测试。请检查通知。Orca 运行且保持连接时，可接收实时提醒",
+      "needsNewerOrca": "推送通知需要更新的版本。"
     },
     "notificationSettingsScreen": {
       "description": "智能体需要你提供输入或已完成任务时，在此设备上接收通知",
@@ -4470,7 +4477,8 @@
       "generateMessage": "使用 AI 生成提交信息",
       "reconnectingToComputer": "正在重新连接…",
       "noChanges": "没有更改",
-      "regenerateHint": "清除消息以重新生成"
+      "regenerateHint": "清除消息以重新生成",
+      "stageAllNeedsNewerOrca": "暂存全部更改需要更新的版本。未暂存任何内容。"
     },
     "createPrAction": {
       "checkingStatus": "正在检查评审状态…",
@@ -5272,7 +5280,10 @@
       "repositoryNotInOrca": "仓库不在 Orca 中",
       "status": "状态",
       "type": "类型",
-      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区"
+      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区",
+      "notInOrca": "不在 Orca 中",
+      "cloneTo": "克隆到 {{host}}",
+      "chooseItsFolder": "选择其文件夹…"
     },
     "projectFieldEditors": {
       "clearField": "清空字段",
@@ -5465,6 +5476,14 @@
       "createToken": "创建 API 令牌",
       "failed": "连接失败",
       "serverNeedsUpdate": "此服务器需要先更新 Orca。请改为在 Orca 桌面版中连接 Jira。"
+    },
+    "github": {
+      "needsNewerOrca": "编辑 GitHub 项目需要更新的版本。",
+      "repositoryServer": "运行此仓库的服务器"
+    },
+    "trackerAccount": {
+      "destinationChanged": "保存此账户的计算机已更改。请重新打开设置以确认新目标。",
+      "destinationUnconfirmed": "无法确认由哪台电脑保存此账户。请重新连接后再试。"
     }
   },
   "terminal": {
@@ -5541,7 +5560,6 @@
       "automaticName": "自动命名",
       "existing": "现有分支",
       "existingHint": "新提交将添加到此分支",
-      "hostUpdateRequired": "请更新工作区主机上的 Orca，以复用分支或明确选择创建独立分支",
       "newHint": "创建新的本地分支",
       "newName": "新分支名称",
       "title": "此工作树使用的分支"
@@ -5760,7 +5778,8 @@
       "reset": "重置",
       "done": "完成",
       "noMatchingRuns": "没有匹配的运行记录",
-      "needsNewerOrca": "在这里运行自动化需要此更新"
+      "needsNewerOrca": "在这里运行自动化需要此更新",
+      "agentVerificationNeedsNewerOrca": "检查此项目的智能体需要更新的版本。"
     },
     "orphanIssues": {
       "hostReselection": "运行此自动化之前，请先编辑它并重新选择主机",
@@ -6092,7 +6111,8 @@
       "offline": "{{name}} 已离线。请在它重新上线后再次打开链接",
       "chatOpenFailed": "{{name}} 无法打开此聊天。请重试此链接",
       "unreachableSingle": "无法连接到 {{name}}。请确认该电脑正在运行 Orca，然后重试",
-      "workspaceDeleted": "此聊天的工作区已在 {{name}} 上被删除"
+      "workspaceDeleted": "此聊天的工作区已在 {{name}} 上被删除",
+      "needsNewerOrca": "打开此链接需要更新的版本。"
     },
     "activity": {
       "loading": "正在加载活动…",
@@ -6237,7 +6257,6 @@
       "shuffle": "换一张头像",
       "namePlaceholder": "为你的 bot 命名",
       "purposeLabel": "身份",
-      "purposeTooLongForHost": "{{host}} 上的 Orca 最多接受 200 个字符的用途说明。请缩短内容，或更新 {{host}} 上的 Orca",
       "purposePlaceholder": "它是谁，负责做什么",
       "create": "创建",
       "fromTemplate": "使用模板",
@@ -6253,7 +6272,8 @@
       "noChatAgents": "{{host}} 上没有可用的聊天智能体",
       "botsOffOn": "{{host}} 上的 Bots 已关闭",
       "updateDesktopFirst": "请先更新 {{host}} 上的 Orca",
-      "checking": "检查中…"
+      "checking": "检查中…",
+      "longerPurposeNeedsNewerOrca": "用途超过 200 个字符。请缩短，或更新以支持更长的内容。"
     },
     "connectorOffer": {
       "connected": "已连接",
@@ -6360,7 +6380,8 @@
       "membersHere_other": "{{names}} 都在这里",
       "membersHere": "{{names}} 都在这里",
       "starting": "正在启动…",
-      "peerReadReplyFrom": "{{reader}} 已读取 {{peer}} 的回复"
+      "peerReadReplyFrom": "{{reader}} 已读取 {{peer}} 的回复",
+      "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。"
     },
     "templates": {
       "title": "Bot 模板",
@@ -6822,9 +6843,12 @@
       "cantReach": "无法连接到 {{host}}。它恢复连接后会显示其 bots",
       "noBotsYet": "还没有 bots",
       "offline": "离线",
-      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots",
       "offEnd": "{{host}} 上的 Bots 已关闭",
-      "readFailed": "无法加载 {{host}} 上的 bots"
+      "readFailed": "无法加载 {{host}} 上的 bots",
+      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots",
+      "showMore": "再显示 {{count}} 个",
+      "showMoreBots_one": "再显示 {{count}} 个 bot",
+      "showMoreBots_other": "再显示 {{count}} 个 bots"
     },
     "items": {
       "chat": {
@@ -6906,6 +6930,14 @@
         "madeNeedsYou": "添加了此事项，并标记为“需要你”",
         "made": "添加了此事项",
         "linked": "关联了 {{links}}",
+        "openChat": "打开聊天",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "waitExpired": "等待 {{name}} 未唤醒即已过期",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止时间唤醒",
+        "waitWoke": "等待 {{name}} 已唤醒",
+        "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
+        "setWait": "设置了等待 {{name}}",
+        "onPr": "PR #{{number}}",
         "workerStarted": "工作者已启动：",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -6950,7 +6982,7 @@
         "fileOutside": "{{path}} 不在此 bot 的文件夹中",
         "automation": "自动化",
         "automationOn": "会为这个事项唤醒智能体",
-        "automationEnded": "已结束"
+        "watchingPr": "正在关注 PR #{{number}}"
       },
       "open": {
         "failed": "无法打开此事项",
@@ -7329,7 +7361,6 @@
       },
       "everyCall": "每次调用",
       "hostOffline": "{{bot}} 的电脑已离线",
-      "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能执行此操作",
       "errors": {
         "notFound": "此 Webhook 已被删除",
         "unavailable": "Webhook 暂时不可用"
@@ -7370,7 +7401,8 @@
         "unverifiableDetail": "无法连接到 {{bot}} 的电脑"
       },
       "copiedKey": "已复制密钥",
-      "back": "返回 Webhook"
+      "back": "返回 Webhook",
+      "needsNewerOrca": "Webhook 需要更新的版本。"
     },
     "errors": {
       "generic": "出了点问题，请重试"
@@ -7514,7 +7546,6 @@
         "pastePlaceholder": "粘贴地址",
         "notThisSignIn": "该地址不是来自此次登录。请粘贴你最终到达的页面地址"
       },
-      "updateHost": "请更新 {{host}} 上的 Orca 以登录应用",
       "none": "无",
       "from": "来自 {{agent}} 的 {{count}} 个",
       "more": "另有 {{count}} 个来自 {{agent}}",
@@ -7571,7 +7602,8 @@
       "emptyArgument": "空",
       "valueNew": "新值",
       "valueSaved": "已保存",
-      "hostMcpServers": "你的 MCP 服务器"
+      "hostMcpServers": "你的 MCP 服务器",
+      "signInNeedsNewerOrca": "登录应用需要更新的版本。"
     },
     "handToBot": {
       "title": "将 {{name}} 交给 bot",
@@ -7593,8 +7625,6 @@
       "leftMoved": "{{reason}}。{{name}} 现在位于 {{bot}} 下，可从其菜单中移回"
     },
     "import": {
-      "onHost": "位于 {{host}}",
-      "selectFolder": "选择文件夹",
       "oldBot": "旧 bot",
       "importedAs": "之前已导入为 {{bot}}",
       "defaultProfile": "默认配置文件",
@@ -7621,16 +7651,14 @@
       "keysStay": "密钥和登录信息不会迁移过来",
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
       "nudgeMany": "在 {{app}} 中发现了 {{count}} 个 bot",
-      "chooseFolderTitle": "选择文件夹",
-      "loadingFolders": "正在加载文件夹…",
       "lookingOn": "正在 {{host}} 上查找…",
       "foundOn": "在 {{host}} 上找到 {{count}} 个",
       "copyAgain": "再次复制",
       "chooseAnother": "选择其他文件夹…",
       "chooseFolderRow": "选择文件夹…",
-      "noFolders": "没有文件夹",
       "more": "更多操作",
-      "makeNew": "改为新建 bot"
+      "makeNew": "改为新建 bot",
+      "needsNewerOrca": "导入机器人需要更新的版本。"
     },
     "host": {
       "errors": {
@@ -8747,5 +8775,41 @@
       "home": "托管智能体的主聊天无法删除",
       "workerOwed": "仍有编排在等待此聊天"
     }
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "选择文件夹",
+    "onHost": "位于 {{host}}",
+    "loadingFolders": "正在加载文件夹…",
+    "noFolders": "没有文件夹",
+    "computer": "电脑",
+    "enclosingFolder": "上级文件夹",
+    "chooseADrive": "选择驱动器",
+    "selectFolder": "选择文件夹"
+  },
+  "projectAdmission": {
+    "openFolder": "打开文件夹",
+    "cloneFromUrl": "从 URL 克隆",
+    "newRepository": "新建仓库",
+    "addRepo": "添加“{{name}}”",
+    "addAsFolder": "将“{{name}}”添加为文件夹",
+    "addProject": "添加项目",
+    "computer": "电脑",
+    "cloningName": "正在克隆 {{name}}",
+    "cloneRepository": "克隆仓库",
+    "clone": "克隆",
+    "cloningElapsed": "正在克隆… {{elapsed}}",
+    "repositoryUrl": "仓库 URL",
+    "name": "名称",
+    "into": "位置",
+    "cloneTargetTaken": "{{path}} 已存在。请更改名称。",
+    "clonesTo": "克隆到 {{path}}",
+    "create": "创建",
+    "in": "位置",
+    "createsWithGit": "使用 Git 创建 {{path}}。",
+    "cloneLost": "与 {{host}} 的连接已断开",
+    "cloneLostMessage": "那里可能仍在克隆 {{name}}。完成后会显示在你的项目中。",
+    "hostUnavailable": "无法连接到那台电脑",
+    "cloneAccessFailed": "找不到此仓库，或它是私有的。请在 {{host}} 上登录 {{service}} 后重试。",
+    "cloneFailedLine": "无法克隆 {{name}}。"
   }
 }

@@ -1,4 +1,5 @@
 import { cancelProviderRelayExitProbes } from './provider-relay-exit-probes'
+import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
 
 // Each chat's undecided-run verdict and the asks that may change it: an ask's verdict counts only
 // if no close, deletion, new run or newer answer fenced it off since it began.
@@ -75,6 +76,7 @@ export function providerRelayRunAskCurrent(chatKey: string, seq: number): boolea
 export function forgetIdleProviderRelayRunVerdict(chatKey: string): void {
   if (!asks.has(chatKey)) {
     unknownRuns.delete(chatKey)
+    noteKeptProviderRelayUnderNewerOrca(chatKey, false)
     cancelProviderRelayExitProbes(chatKey)
   }
 }
@@ -82,6 +84,7 @@ export function forgetIdleProviderRelayRunVerdict(chatKey: string): void {
 /** Its chat closed or was deleted, or a new run replaced the one asked about. */
 export function forgetProviderRelayRunVerdict(chatKey: string): void {
   unknownRuns.delete(chatKey)
+  noteKeptProviderRelayUnderNewerOrca(chatKey, false)
   cancelProviderRelayExitProbes(chatKey)
   const ask = asks.get(chatKey)
   if (ask) {

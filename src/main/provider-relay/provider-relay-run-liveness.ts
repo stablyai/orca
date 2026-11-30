@@ -17,11 +17,30 @@ import {
   providerRelayRunAskAwaitsProof,
   providerRelayRunAskCurrent,
   placeKeptProviderRelay,
-  providerRelayMayKeep
+  providerRelayMayKeep,
+  providerRelayAgentReattachable
 } from './provider-relay-launch-inventory'
+import {
+  providerRelayLaunchListing,
+  providerRelayLaunchListingSpent,
+  rememberLaunchListing
+} from './provider-relay-launch-listing'
+import {
+  providerRelayAttachedByOther,
+  sharedProviderRelayPartEnded
+} from './provider-relay-shared-agents'
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
+import {
+  noteKeptProviderRelayUnderNewerOrca,
+  providerRelayRebinding
+} from './provider-relay-kept-rebind'
+import {
+  isNewerDaemonRelayClient,
+  newerDaemonRelayClientInstance
+} from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { providerRelayRequirementsMet } from '../daemon/protocol/daemon-provider-relay-protocol'
 
 /** `kept`: its daemon start holds it. `gone`: proven ended. `unknown`: its daemon can't say yet. */
 export type ProviderRelayRunLiveness = 'kept' | 'gone' | 'unknown'
@@ -48,7 +67,8 @@ const CONNECT_WAIT_MS = 1_000
  */
 export async function providerRelayRunLiveness(
   record: ProviderRelayRunRecord,
-  options: { waitMs?: number; fresh?: boolean; observe?: boolean } = {}
+  /** `atLaunch`: the launch's own pass over held chats, which reads the launch's listing. */
+  options: { waitMs?: number; fresh?: boolean; observe?: boolean; atLaunch?: boolean } = {}
 ): Promise<ProviderRelayRunLiveness> {
   const waitMs = options.waitMs ?? DEFAULT_WAIT_MS
   const fresh = options.fresh === true
@@ -58,7 +78,7 @@ export async function providerRelayRunLiveness(
   const ask = beginProviderRelayRunAsk(record.sessionId)
   let verdict: ProviderRelayRunLiveness | null = null
   try {
-    verdict = await decide(record, waitMs, fresh, ask)
+    verdict = await decide(record, waitMs, fresh, ask, options.atLaunch === true)
     return verdict
   } finally {
     noteProviderRelayRunVerdict(record.sessionId, ask, verdict)
@@ -70,11 +90,13 @@ async function decide(
   waitMs: number,
   fresh: boolean,
   /** The ask's number; null observes only. */
-  ask: number | null
+  ask: number | null,
+  atLaunch = false
 ): Promise<ProviderRelayRunLiveness> {
   const forget = (): void => {
     if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
       forgetListedProviderRelayChat(record.sessionId)
+      noteKeptProviderRelayUnderNewerOrca(record.sessionId, false)
     }
   }
   const route = providerRelayRoute()
@@ -85,17 +107,52 @@ async function decide(
     return 'gone'
   }
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
-  const listing = client
-    ? await withTimeout(
-        listProviderRelayInstance(client, placement.daemon.instance, fresh, ask === null),
-        waitMs,
-        null
-      )
-    : null
+  // A startup reattach reads its start's launch listing; its failed attach asks fresh after.
+  const rebinding = ask !== null && providerRelayRebinding(record.sessionId)
+  // So does the launch's pass over its held chats, however many it saved: one listing per start.
+  const launched =
+    rebinding || atLaunch
+      ? providerRelayLaunchListing(placement.daemon.instance, record.sessionId)
+      : null
+  // An aged-out launch listing is renewed by a full listing, so a slow startup still lists each
+  // start about once per window rather than once per chat. Every other ask names its relay (asks
+  // that overlap share one named listing), and a filtered answer never stands in for the start's
+  // whole inventory.
+  const renew = rebinding && !launched && !providerRelayLaunchListingSpent(record.sessionId)
+  const listing =
+    launched ??
+    (client
+      ? await withTimeout(
+          listProviderRelayInstance(
+            client,
+            placement.daemon.instance,
+            fresh,
+            ask === null,
+            renew ? undefined : placement.relayId
+          ),
+          waitMs,
+          null
+        )
+      : null)
+  if (renew) {
+    rememberLaunchListing(placement.daemon.instance, listing)
+  }
   if (client && listing) {
     const info = listing.get(placement.relayId)
-    if (info && keptProviderRelayOutstanding(info)) {
-      if (!info.attached && ask !== null) {
+    if (
+      info &&
+      keptProviderRelayOutstanding(info) &&
+      !sharedProviderRelayPartEnded(record.sessionId, info)
+    ) {
+      // A relay needing what this build can't serve (or an integration it lacks) stays kept for a
+      // newer app; its refusal says so.
+      const usable =
+        providerRelayRequirementsMet(info, !isNewerDaemonRelayClient(client)) &&
+        (typeof info.agent !== 'string' || providerRelayAgentReattachable(info.agent))
+      if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
+        noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
+      }
+      if (usable && !providerRelayAttachedByOther(info) && ask !== null) {
         await placeKeptProviderRelay(
           record.sessionId,
           { channel: providerRelayChannel(client), info },
@@ -124,6 +181,13 @@ async function decide(
     forget()
     return 'gone'
   }
+  if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
+    // Its refusal says why: a newer Orca's daemon this app can't connect to needs an update.
+    noteKeptProviderRelayUnderNewerOrca(
+      record.sessionId,
+      route.heldByNewerOrca?.(placement.daemon.instance) === true
+    )
+  }
   return 'unknown'
 }
 
@@ -132,7 +196,7 @@ async function decide(
  * placement's agent means a build that records no placement started a later run: the placement is
  * stale and names nothing.
  */
-function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
+export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
   const placement = agentSessionRunPlacement(record)
   const owner = record.lease?.ownerProcess ?? record.ownerObservation?.ownerProcess ?? null
   if (
@@ -164,8 +228,13 @@ async function instanceClient(
   if (found) {
     return found
   }
-  // A client not connected yet has no hello to read; give each one short connect.
-  const waiting = clients.filter((client) => client.getDaemonIdentity() === null)
+  // A client not connected yet has no hello to read; give each one short connect. A newer daemon
+  // known to be another start stays unconnected: only one a chat here names is ever connected.
+  const waiting = clients.filter(
+    (client) =>
+      client.getDaemonIdentity() === null &&
+      (newerDaemonRelayClientInstance(client) ?? instance) === instance
+  )
   await Promise.all(
     waiting.map((client) =>
       client.ensureConnectedWithin(Math.min(waitMs, CONNECT_WAIT_MS)).catch(() => {})

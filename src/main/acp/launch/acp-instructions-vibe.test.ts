@@ -50,12 +50,8 @@ const makeWriteGate = (): WriteGate => {
   }
 }
 
-const waitForGateStarted = async (gate: WriteGate): Promise<void> => {
-  for (let attempt = 0; attempt < 100 && !gate.started; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  expect(gate.started).toBe(true)
-}
+const waitForGateStarted = (gate: WriteGate): Promise<void> =>
+  vi.waitFor(() => expect(gate.started).toBe(true))
 
 it('an abort mid-write holds the slot until the detached write settles, then cleans up', async () => {
   const gate = makeWriteGate()
@@ -77,6 +73,7 @@ it('an abort mid-write holds the slot until the detached write settles, then cle
     return undo
   })
   // The slot chain is still held while the detached write is pending: the second open waits.
+  // ast-grep-ignore: test-no-real-time-wait -- proving a waiter stays blocked needs a real window
   await new Promise((resolve) => setTimeout(resolve, 100))
   expect(secondOpened).toBe(false)
   // The detached write lands; the cleanup removes its block, releases, and the second open runs.

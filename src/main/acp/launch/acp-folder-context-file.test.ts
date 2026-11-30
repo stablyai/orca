@@ -473,6 +473,7 @@ describe('folder context slots', () => {
       return release
     })
     // Let the second call's realpath settle; it must still be waiting on the held slot.
+    // ast-grep-ignore: test-no-real-time-wait -- proving a waiter stays blocked needs a real window
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(secondAcquired).toBe(false)
     first()
@@ -500,6 +501,7 @@ it('holds the slot for the file in every ancestor folder, so a nested chat canno
       parentAcquired = true
       return r
     })
+    // ast-grep-ignore: test-no-real-time-wait -- proving a waiter stays blocked needs a real window
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(parentAcquired).toBe(false)
     release()
@@ -532,6 +534,7 @@ it('releases a contended slot when the signal aborts while the chain waits on it
     const controller = new AbortController()
     const pending = acquireChain(nested, 'AGENTS.md', controller.signal)
     // Let the chain reach the held leaf slot, then abort while it waits.
+    // ast-grep-ignore: test-no-real-time-wait -- proving a waiter stays blocked needs a real window
     await new Promise((resolve) => setTimeout(resolve, 50))
     controller.abort(new Error('stop'))
     await expect(pending).rejects.toThrow('stop')

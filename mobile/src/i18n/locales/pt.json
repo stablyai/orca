@@ -534,6 +534,8 @@
       "canContinue": "Você pode continuar nesta conversa.",
       "crash": "O Orca ({{machine}}) parou inesperadamente enquanto esta resposta estava em andamento.",
       "quit": "O Orca ({{machine}}) foi fechado enquanto esta resposta estava em andamento.",
+      "reboot": "{{machine}} reiniciou enquanto esta resposta estava em andamento.",
+      "rebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
       "remote": "O Orca ({{machine}}) parou enquanto esta resposta estava em andamento.",
       "unnamedServer": "o servidor remoto",
       "update": "O Orca ({{machine}}) reiniciou para uma atualização enquanto esta resposta estava em andamento."
@@ -567,10 +569,6 @@
     "queuedMessages": {
       "deleteAll": "Excluir tudo",
       "editMessage": "Editar mensagem",
-      "showLess": "Mostrar menos",
-      "moreCount_one": "Mais {{count}}",
-      "moreCount_other": "Mais {{count}}",
-      "moreCount_many": "Mais {{count}}",
       "deleteMessage": "Excluir mensagem",
       "queuedCount_one": "{{count}} mensagem na fila",
       "queuedCount_other": "{{count}} mensagens na fila",
@@ -579,7 +577,9 @@
       "pausedState": "Pausado",
       "queuedState": "Na fila",
       "resume": "Retomar",
-      "resumeSending": "Retomar o envio das mensagens na fila"
+      "resumeSending": "Retomar o envio das mensagens na fila",
+      "foldedNextFrom": "{{summary}}, próxima de {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, próxima: {{message}}"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -670,7 +670,8 @@
       "defaultMarker": "Padrão",
       "notReportedMarker": "Não informado",
       "moreModels": "Mais modelos",
-      "fewerModels": "Menos modelos"
+      "fewerModels": "Menos modelos",
+      "permissionModesNeedNewerOrca": "Todos os chats aqui usam as mesmas permissões. Escolher um modo por chat requer uma versão mais recente."
     },
     "stopButton": {
       "stopAgent": "Parar o agente",
@@ -865,7 +866,6 @@
       "incompleteReply": "O anexo foi alterado ou a resposta estava incompleta. Feche-o e tente novamente.",
       "notText": "Não é possível visualizar este arquivo como texto. Salve-o para abri-lo em outro aplicativo.",
       "openFailed": "Não foi possível abrir o anexo. Tente novamente.",
-      "hostUpdate": "Este host ainda não pode abrir anexos de texto. Atualize o Orca nesse host e tente novamente.",
       "copyTooLarge": "Este arquivo é grande demais para copiar. Salve-o em vez disso.",
       "connectionChanged": "A conexão mudou. Tente abrir o anexo novamente.",
       "hostChanged": "O host do anexo mudou. Feche-o e abra-o novamente.",
@@ -1439,8 +1439,7 @@
     "agentLaunchNotice": {
       "copyFailed": "Não foi possível copiar",
       "copyPrompt": "Copiar prompt",
-      "statusUnreadable": "Não foi possível ler o status deste host. Tentando novamente…",
-      "updateRequired": "Atualize o Orca neste host para iniciar um agente pelo celular."
+      "statusUnreadable": "Não foi possível ler o status deste host. Tentando novamente…"
     },
     "agentSpinner": {
       "monitoring": "Monitorando tarefas em segundo plano",
@@ -1563,7 +1562,6 @@
       "unsentNotes_many": "{{count}} notas não enviadas",
       "unsentNotes_one": "{{count}} nota não enviada",
       "unsentNotes_other": "{{count}} notas não enviadas",
-      "updateRequired": "Atualize o Orca neste host",
       "viewedFiles_one": "{{count}} arquivo visualizado",
       "viewedFiles_other": "{{count}} arquivos visualizados",
       "notes_one": "{{count}} nota",
@@ -1708,7 +1706,9 @@
       "startFrom": "Iniciar a partir de",
       "loadingProjects": "Carregando projetos…",
       "newWorkspace": "Novo espaço de trabalho",
-      "create": "Criar"
+      "create": "Criar",
+      "branchChoiceNeedsNewerOrca": "Escolher um branch requer uma versão mais recente.",
+      "noProjectsYet": "Ainda não há projetos"
     },
     "newWorktreeModal": {
       "remoteRepository": "Repositório remoto"
@@ -1716,7 +1716,8 @@
     "newWorktreeModalDrawers": {
       "agent": "Agente",
       "project": "Projeto",
-      "runOn": "Executar em"
+      "runOn": "Executar em",
+      "addProject": "Adicionar projeto…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Projeto",
@@ -1732,7 +1733,6 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "Voltar para hosts",
-      "desktopTooOldBody": "A versão do Orca neste host é antiga demais para a sua versão atual do Orca Mobile. Atualize o Orca nesse host e tente se conectar a ele novamente.",
       "getVersion": "Baixar o Orca {{version}}",
       "mobileTooOldAppStore": "Este host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pela App Store e tente se conectar a este host novamente.",
       "mobileTooOldGooglePlay": "Este host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pelo Google Play e tente se conectar a este host novamente.",
@@ -1743,7 +1743,6 @@
       "refreshRecoveryNote": "Se esta mensagem persistir, remova este host e faça o pareamento novamente.",
       "refreshWorkspaceBody": "O espaço de trabalho em cache deste host é mais antigo do que o host espera. Reconecte-se a este host para baixar a versão atual.",
       "refreshWorkspaceTitle": "Atualizar o espaço de trabalho mobile",
-      "updateDesktopTitle": "Atualizar o Orca neste host",
       "updateMobileTitle": "Atualizar o Orca Mobile",
       "updateRecoveryNote": "Já atualizou? Volte para Hosts e atualize a conexão. Se esta mensagem persistir, remova este host e faça o pareamento novamente.",
       "workspaceNeedsUpdateAppStore": "O espaço de trabalho mobile deste host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pela App Store e tente se conectar a este host novamente.",
@@ -2062,6 +2061,7 @@
       "hostOfflineDetail": "Verifique se o computador não está suspenso, se o Orca está em execução e se você entrou na sua conta",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "Pareamento inválido — pareie novamente com seu desktop",
+      "relayAccessRefreshDetail": "Conecte-se uma vez na mesma rede que {{host}} para renovar o acesso ao Relay. Se o Relay continuar recusando, pareie novamente",
       "rePairDetail": "Pareie novamente com seu desktop",
       "reconnecting": "Reconectando…",
       "relayAccessRefused": "O Relay recusou o acesso para {{host}}",
@@ -2411,7 +2411,8 @@
     "fileMediaPreview": {
       "downloading": "Baixando {{bytes}} de {{total}}",
       "loadFailed": "Não foi possível carregar a mídia",
-      "loading": "Carregando mídia…"
+      "loading": "Carregando mídia…",
+      "needsNewerOrca": "A pré-visualização de mídia requer uma versão mais recente."
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Não foi possível verificar a conexão SSH. Reconecte o host e tente novamente."
@@ -2478,7 +2479,8 @@
       "open": "Abrir PDF",
       "openFailed": "Não foi possível abrir este PDF",
       "opening": "Abrindo PDF…",
-      "updateRequired": "Atualize o Orca Mobile para abrir PDFs"
+      "updateRequired": "Atualize o Orca Mobile para abrir PDFs",
+      "needsNewerOrca": "Abrir PDFs requer uma versão mais recente."
     },
     "unsavedEditsOffer": {
       "changedSince": "Alterado no desktop desde suas edições de {{time}}",
@@ -2559,8 +2561,6 @@
     "bots": {
       "noBotsTitle": "Ainda não há bots",
       "seeAll": "Ver todos os bots",
-      "updateManyTitle": "Atualize o Orca nos seus computadores",
-      "updateManyBody": "A versão do Orca neles ainda não consegue mostrar bots no seu celular.",
       "offOneBody": "Para ativá-los, abra o Orca em {{host}} e vá em Configurações › Bots › Ativar bots.",
       "offServerBody": "Para ativá-los, abra o Orca em {{desktop}} e vá em Configurações › Bots › Ativar bots em {{host}}.",
       "offManyTitle": "Os bots estão desativados nos seus computadores",
@@ -2668,11 +2668,13 @@
       "impactUnknown": "Não foi possível verificar o que está em execução lá. Os agentes e terminais que o próprio Orca executa serão interrompidos.",
       "willRestart": "Serão reiniciados",
       "moreRestart": "Mais {{number}}",
+      "sshTerminal": "Terminal SSH",
       "chat": "Chat",
       "terminals_many": "{{count}} terminais",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
-      "upToDate": "Atualizado"
+      "upToDate": "Atualizado",
+      "updateComputerFirst": "Atualize {{computer}} primeiro"
     },
     "updateNotice": {
       "toast": "Requer um Orca mais recente em {{host}}",
@@ -2876,7 +2878,12 @@
       "hostUnsupported": "Aprovado. Atualize o Orca no host do espaço de trabalho para executar a configuração em um espaço de trabalho existente.",
       "changedAgain": "A configuração não foi executada: o orca.yaml deste espaço de trabalho mudou novamente desde a sua revisão.",
       "runFailed": "Não foi possível iniciar a configuração."
-    }
+    },
+    "groupProjects_one": "Grupo · {{count}} projeto",
+    "groupProjects_other": "Grupo · {{count}} projetos",
+    "groupSetupSkipped": "A configuração não foi executada porque a deste grupo ainda não foi aprovada nesse computador.",
+    "groupProjects_many": "Grupo · {{count}} projetos",
+    "groupCreateUnconfirmed": "O computador não informou qual espaço de trabalho criou. Verifique seus espaços de trabalho antes de criar outro."
   },
   "notifications": {
     "desktopChannel": {
@@ -3402,7 +3409,9 @@
       "liveInputLabel": "Entrada em tempo real no terminal"
     },
     "contentRow": {
-      "dismissCreationWarning": "Dispensar aviso de criação do espaço de trabalho"
+      "dismissCreationWarning": "Dispensar aviso de criação do espaço de trabalho",
+      "setupNeedsNewerOrca": "A configuração foi aprovada. Executá-la aqui requer uma versão mais recente.",
+      "dismissSetupUpdateNotice": "Dispensar aviso de atualização"
     },
     "diffLineRow": {
       "addNoteLabel": "Adicionar nota na linha {{line}}",
@@ -3686,8 +3695,7 @@
       "agentStartedIn": "Agente iniciado em {{label}}",
       "emptyPrompt": "O prompt salvo para esta ação está vazio. Atualize as configurações de IA do Controle de Versão no seu computador.",
       "loadFailed": "Não foi possível carregar os agentes disponíveis.",
-      "promptNotSent": "O agente foi iniciado, mas o prompt não foi enviado.",
-      "updateRequired": "Atualize o Orca neste host para iniciar um agente pelo celular."
+      "promptNotSent": "O agente foi iniciado, mas o prompt não foi enviado."
     },
     "prSidebarState": {
       "loadFailed": "Não foi possível carregar o pull request"
@@ -3702,11 +3710,9 @@
       "images_other": "{{count}} imagens",
       "moreActions": "Mais ações",
       "you": "Você",
-      "send": "Enviar",
       "sendAgainHint": "Enviar esta mensagem novamente",
-      "sendHint": "Enviar esta mensagem",
-      "steer": "Orientar",
-      "steerHint": "Enviar sem interromper o modelo"
+      "steerHint": "Enviar sem interromper o modelo",
+      "sendNow": "Enviar agora"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Comandos não podem ser salvos em uma mensagem na fila.",
@@ -3724,7 +3730,6 @@
       "globalScope": "Global",
       "label": "Rótulo",
       "labelPlaceholder": "Iniciar servidor de desenvolvimento",
-      "olderHostPromptTooLong": "Longo demais para este host. Atualize o Orca no host para salvar prompts mais longos.",
       "projectScope": "Projeto",
       "prompt": "Prompt",
       "promptHint": "Suporta skills, caminhos de arquivo e comandos integrados.",
@@ -3732,7 +3737,8 @@
       "promptSizeCharacters": "{{used}} / {{max}} caracteres",
       "promptSizeKilobytes": "{{used}} KB / {{max}} KB",
       "promptTooLong": "Longo demais para salvar.",
-      "terminalCommand": "Comando de Terminal"
+      "terminalCommand": "Comando de Terminal",
+      "longerPromptsNeedNewerOrca": "Longo demais para este computador. Prompts mais longos requerem uma versão mais recente."
     },
     "quickCommandLaunch": {
       "defaultLabel": "Comando rápido",
@@ -3975,12 +3981,12 @@
     "useTerminalCreateActions": {
       "createFailed": "Falha ao criar o terminal",
       "forkBusy": "Outro terminal está sendo aberto. Aguarde e tente abrir novamente o chat do {{agentName}}.",
-      "forkUnavailable": "Abra o chat do {{agentName}} em um host conectado e atualizado e tente novamente.",
       "inputLocked": "A entrada do terminal está bloqueada por outro cliente.",
       "notesSent": "Notas enviadas",
       "sendNotesError": "Não foi possível enviar as notas",
       "sendNotesFailed": "Falha ao enviar as notas",
-      "terminalTitle": "Terminal"
+      "terminalTitle": "Terminal",
+      "forkUnavailableConnected": "Abra o chat do {{agentName}} em um host conectado e tente novamente."
     },
     "useTerminalInput": {
       "clearFailed": "Não foi possível limpar o terminal",
@@ -4370,7 +4376,8 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Não foi possível carregar as configurações de entrega. Reabra esta tela para tentar novamente.",
       "saveFailed": "Não foi possível salvar as configurações de entrega. Tente novamente.",
-      "updateDesktopHint": "Pareie um host atualizado para receber notificações neste celular."
+      "updateDesktopHint": "Pareie um host atualizado para receber notificações neste celular.",
+      "needsNewerOrca": "As notificações neste celular requerem uma versão mais recente."
     },
     "notificationDisplayTest": {
       "accepted": "O serviço de notificações push do Orca aceitou o teste. Verifique se a notificação chegou.",
@@ -4394,9 +4401,9 @@
       "disabled": "As notificações estão desativadas no Orca. Ative-as e tente novamente.",
       "osDisabled": "As notificações estão desativadas nas configurações do sistema. Permita-as e tente novamente.",
       "noToken": "Nenhum token push está disponível neste telefone.",
-      "unsupportedHost": "Este computador não oferece suporte a notificações push. Atualize-o para recebê-las.",
       "registrationPending": "O registro push ainda não está pronto neste computador. Tente novamente em instantes.",
-      "liveFallbackScheduled": "{{reason}} Teste local agendado. Verifique a notificação. Os alertas ao vivo estão disponíveis enquanto o Orca estiver em execução e conectado."
+      "liveFallbackScheduled": "{{reason}} Teste local agendado. Verifique a notificação. Os alertas ao vivo estão disponíveis enquanto o Orca estiver em execução e conectado.",
+      "needsNewerOrca": "As notificações push requerem uma versão mais recente."
     },
     "notificationSettingsScreen": {
       "description": "Receba notificações neste dispositivo quando um agente precisar da sua resposta ou concluir uma tarefa.",
@@ -4598,7 +4605,8 @@
       "generateMessage": "Gerar mensagem de commit com IA",
       "reconnectingToComputer": "Reconectando…",
       "noChanges": "Nenhuma alteração",
-      "regenerateHint": "Limpe a mensagem para gerar novamente."
+      "regenerateHint": "Limpe a mensagem para gerar novamente.",
+      "stageAllNeedsNewerOrca": "Preparar todas as alterações requer uma versão mais recente. Nada foi preparado."
     },
     "createPrAction": {
       "checkingStatus": "Verificando status de review…",
@@ -5350,7 +5358,10 @@
       "repositoryNotInOrca": "Repositório não está no Orca",
       "status": "Status",
       "type": "Tipo",
-      "workspaceCreationRequirement": "Espaços de trabalho só podem ser criados a partir de issues e pull requests do GitHub."
+      "workspaceCreationRequirement": "Espaços de trabalho só podem ser criados a partir de issues e pull requests do GitHub.",
+      "notInOrca": "Não está no Orca",
+      "cloneTo": "Clonar em {{host}}",
+      "chooseItsFolder": "Escolher a pasta…"
     },
     "projectFieldEditors": {
       "clearField": "Limpar campo",
@@ -5621,6 +5632,14 @@
       "createToken": "Criar um token de API",
       "failed": "Falha na conexão",
       "serverNeedsUpdate": "Este servidor precisa de uma atualização do Orca primeiro. Conecte o Jira pelo Orca para desktop."
+    },
+    "github": {
+      "needsNewerOrca": "Editar itens do GitHub requer uma versão mais recente.",
+      "repositoryServer": "o servidor que executa este repositório"
+    },
+    "trackerAccount": {
+      "destinationChanged": "O computador que salva esta conta mudou. Reabra a configuração para confirmar o novo destino.",
+      "destinationUnconfirmed": "Não foi possível confirmar qual computador salva esta conta. Reconecte e tente novamente."
     }
   },
   "terminal": {
@@ -5697,7 +5716,6 @@
       "automaticName": "Nome automático",
       "existing": "Branch existente",
       "existingHint": "Novos commits são adicionados a esta branch.",
-      "hostUpdateRequired": "Atualize o Orca no host do espaço de trabalho para reutilizar uma branch ou criar explicitamente uma branch separada.",
       "newHint": "Criar uma nova branch local",
       "newName": "Nome da nova branch",
       "title": "Branch para esta árvore de trabalho"
@@ -5921,7 +5939,8 @@
       "done": "Concluído",
       "noMatchingRuns": "Nenhuma execução correspondente",
       "needsNewerOrca": "Necessário para executar automações aqui",
-      "chooseHost": "Automações em {{host}}, escolha outro host"
+      "chooseHost": "Automações em {{host}}, escolha outro host",
+      "agentVerificationNeedsNewerOrca": "Verificar os agentes deste projeto requer uma versão mais recente."
     },
     "orphanIssues": {
       "hostReselection": "Edite esta automação e selecione novamente seu host antes de executá-la.",
@@ -6332,7 +6351,8 @@
       "offline": "{{name}} está offline. Abra o link novamente quando ele se conectar.",
       "chatOpenFailed": "{{name}} não conseguiu abrir esta conversa. Tente o link novamente.",
       "unreachableSingle": "Não foi possível conectar a {{name}}. Verifique se o Orca está aberto nele e tente novamente.",
-      "workspaceDeleted": "O espaço de trabalho desta conversa foi excluído em {{name}}."
+      "workspaceDeleted": "O espaço de trabalho desta conversa foi excluído em {{name}}.",
+      "needsNewerOrca": "Abrir este link requer uma versão mais recente."
     },
     "activity": {
       "loading": "Carregando atividade…",
@@ -6564,7 +6584,8 @@
       "membersHere": "{{names}} estão aqui.",
       "starting": "Iniciando…",
       "peerReadReplyFrom": "{{reader}} leu a resposta de {{peer}}",
-      "stopValue": "Parar {{value0}}"
+      "stopValue": "Parar {{value0}}",
+      "peerNeedsNewerOrca": "Adicionar os bots dele a um grupo requer uma versão mais recente."
     },
     "templates": {
       "title": "Modelos de bots",
@@ -6706,6 +6727,14 @@
         "madeNeedsYou": "adicionou este item como “Precisa de você”",
         "made": "adicionou este item",
         "linked": "vinculou {{links}}",
+        "openChat": "Abrir chat",
+        "waitCancelled": "A espera {{name}} foi cancelada",
+        "waitExpired": "A espera {{name}} expirou sem ser acionada",
+        "waitWokeAtDeadline": "A espera {{name}} foi acionada no prazo",
+        "waitWoke": "A espera {{name}} foi acionada",
+        "waitWokeOn": "A espera {{name}} foi acionada: {{event}}",
+        "setWait": "definiu a espera {{name}}",
+        "onPr": "no PR #{{number}}",
         "workerStarted": "Worker iniciado:",
         "workerFailed": "Worker interrompido:",
         "workerFinished": "Worker concluído:",
@@ -6750,7 +6779,7 @@
         "fileOutside": "{{path}} não está na pasta deste bot",
         "automation": "Automação",
         "automationOn": "Vai despertar o agente para este item",
-        "automationEnded": "Encerrada"
+        "watchingPr": "Acompanhando o PR #{{number}}"
       },
       "open": {
         "failed": "Não foi possível abrir este item.",
@@ -7087,7 +7116,6 @@
       },
       "everyCall": "Toda chamada",
       "hostOffline": "O computador de {{bot}} está offline",
-      "hostNeedsUpdate": "Seu Orca precisa de uma atualização antes que {{bot}} possa fazer isso.",
       "errors": {
         "notFound": "Este webhook foi excluído.",
         "unavailable": "Os webhooks não estão disponíveis no momento."
@@ -7129,7 +7157,8 @@
       },
       "copiedKey": "Chave copiada",
       "back": "Voltar para Webhooks",
-      "hookCount_many": "{{count}} hooks"
+      "hookCount_many": "{{count}} hooks",
+      "needsNewerOrca": "Os webhooks requerem uma versão mais recente."
     },
     "errors": {
       "generic": "Algo deu errado. Tente novamente."
@@ -7273,7 +7302,6 @@
         "open": "Abrir página de login",
         "notThisSignIn": "Esse endereço não corresponde a este login. Cole o endereço da página em que você chegou."
       },
-      "updateHost": "Atualize o Orca em {{host}} para entrar em apps",
       "none": "Nenhuma",
       "from": "{{count}} do {{agent}}",
       "more": "Mais {{count}} do {{agent}}",
@@ -7330,7 +7358,8 @@
       "emptyArgument": "Vazio",
       "valueNew": "Novo valor",
       "valueSaved": "Salvo",
-      "hostMcpServers": "Seus servidores MCP"
+      "hostMcpServers": "Seus servidores MCP",
+      "signInNeedsNewerOrca": "Entrar em apps requer uma versão mais recente."
     },
     "handToBot": {
       "title": "Repassar {{name}} a um bot",
@@ -7352,8 +7381,6 @@
       "leftMoved": "{{reason}} {{name}} agora está em {{bot}}; mova de volta pelo menu dele."
     },
     "import": {
-      "onHost": "Em {{host}}",
-      "selectFolder": "Selecionar pasta",
       "oldBot": "Bot antigo",
       "importedAs": "importado antes como {{bot}}",
       "defaultProfile": "perfil padrão",
@@ -7378,8 +7405,6 @@
       "update": "Atualizar {{bot}}",
       "updateDraft": "Traga tudo o que houver de novo em {{name}} no {{app}}.",
       "keysStay": "Chaves e logins ficam para trás",
-      "chooseFolderTitle": "Escolher uma pasta",
-      "loadingFolders": "Carregando pastas…",
       "lookingOn": "Procurando em {{host}}…",
       "foundOn": "Encontramos {{count}} em {{host}}",
       "copyAgain": "Copiar novamente",
@@ -7387,10 +7412,10 @@
       "chooseFolderRow": "Escolher uma pasta…",
       "nudgeOne": "Encontramos um bot no {{app}}.",
       "nudgeMany": "Encontramos {{count}} bots no {{app}}.",
-      "noFolders": "Nenhuma pasta",
       "more": "Mais ações",
       "makeNew": "Criar um novo bot em vez disso",
-      "folderItems_many": "{{count}} itens"
+      "folderItems_many": "{{count}} itens",
+      "needsNewerOrca": "Importar bots requer uma versão mais recente."
     },
     "saveFailed": "Não foi possível salvar",
     "sheet": {
@@ -7902,7 +7927,6 @@
       "shuffle": "Outra imagem",
       "namePlaceholder": "Dê um nome ao seu bot",
       "purposeLabel": "Identidade",
-      "purposeTooLongForHost": "O Orca em {{host}} aceita até 200 caracteres para a finalidade. Encurte o texto ou atualize o Orca em {{host}}.",
       "purposePlaceholder": "Quem é e o que faz",
       "create": "Criar",
       "fromTemplate": "Usar modelo",
@@ -7918,7 +7942,8 @@
       "noChatAgents": "Nenhum agente de chat disponível em {{host}}.",
       "botsOffOn": "Os bots estão desativados em {{host}}",
       "updateDesktopFirst": "Primeiro, atualize o Orca em {{host}}",
-      "checking": "Verificando…"
+      "checking": "Verificando…",
+      "longerPurposeNeedsNewerOrca": "Para que serve passa de 200 caracteres. Encurte ou atualize para textos mais longos."
     },
     "chat": {
       "nothingToReport": "Nada a relatar",
@@ -8375,9 +8400,13 @@
       "cantReach": "Não foi possível acessar {{host}}. Os bots dele aparecem quando ele voltar.",
       "noBotsYet": "Nenhum bot ainda.",
       "offline": "Offline",
-      "updateToSee": "Atualize o Orca em {{host}} para ver os bots dele.",
       "offEnd": "Os bots estão desativados em {{host}}.",
-      "readFailed": "Não foi possível carregar os bots em {{host}}."
+      "readFailed": "Não foi possível carregar os bots em {{host}}.",
+      "updateToSee": "Atualize o Orca em {{host}} para ver os bots dele.",
+      "showMore": "Mostrar mais {{count}}",
+      "showMoreBots_one": "Mostrar mais {{count}} bot",
+      "showMoreBots_many": "Mostrar mais {{count}} bots",
+      "showMoreBots_other": "Mostrar mais {{count}} bots"
     },
     "search": {
       "pausedMatches_many": "{{count}} resultados pausados",
@@ -8508,5 +8537,41 @@
     "headerMissing": "Preencha {{header}} para adicionar este servidor.",
     "servers": "Servidores",
     "unreadable": "O login ou a chave salvos não podem ser abertos. Entre novamente."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Escolher uma pasta",
+    "onHost": "Em {{host}}",
+    "loadingFolders": "Carregando pastas…",
+    "noFolders": "Nenhuma pasta",
+    "computer": "Computador",
+    "enclosingFolder": "Pasta acima",
+    "chooseADrive": "Escolha uma unidade",
+    "selectFolder": "Selecionar pasta"
+  },
+  "projectAdmission": {
+    "openFolder": "Abrir pasta",
+    "cloneFromUrl": "Clonar de URL",
+    "newRepository": "Novo repositório",
+    "addRepo": "Adicionar “{{name}}”",
+    "addAsFolder": "Adicionar “{{name}}” como pasta",
+    "addProject": "Adicionar projeto",
+    "computer": "Computador",
+    "cloningName": "Clonando {{name}}",
+    "cloneRepository": "Clonar repositório",
+    "clone": "Clonar",
+    "cloningElapsed": "Clonando… {{elapsed}}",
+    "repositoryUrl": "URL do repositório",
+    "name": "Nome",
+    "into": "Em",
+    "cloneTargetTaken": "{{path}} já existe. Altere o nome.",
+    "clonesTo": "Clona em {{path}}",
+    "create": "Criar",
+    "in": "Em",
+    "createsWithGit": "Cria {{path}} com Git.",
+    "cloneLost": "Conexão com {{host}} perdida",
+    "cloneLostMessage": "Talvez ainda esteja clonando {{name}} lá. Ele aparece nos seus projetos quando terminar.",
+    "hostUnavailable": "Esse computador não está acessível",
+    "cloneAccessFailed": "Não foi possível encontrar este repositório, ou ele é privado. Entre no {{service}} em {{host}} e tente novamente.",
+    "cloneFailedLine": "Não foi possível clonar {{name}}."
   }
 }
