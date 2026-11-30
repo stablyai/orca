@@ -139,6 +139,7 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
     }
   })
 
+  let spawnCount = 0
   const host = new StructuredAgentSessionHost({
     agents: claudeAndCodexDeclared(),
     logger: createStructuredAgentSessionLogger(),
@@ -146,7 +147,8 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
     adapter,
     journalDatabase,
     claimKeyId: 'key-1',
-    mintSpawnToken: () => 'spawn-1',
+    mintSpawnToken: () => `spawn-${++spawnCount}`,
+    probeOwner: async () => ({ outcome: 'pid-absent' }),
     now: () => HOST_TEST_NOW
   })
 
@@ -202,6 +204,8 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
 
   const close = async () => {
     await adapter.closeAll()
+    await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
+    await store.renewLeases([])
     await host.flushAllStreamedEvents()
     await closeTestJournalHostDatabase(root)
   }
