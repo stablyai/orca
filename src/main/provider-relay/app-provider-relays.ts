@@ -24,6 +24,7 @@ import {
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
 import { providerRelayRoute } from './provider-relay-route'
+import { spendProviderRelayLaunchListing } from './provider-relay-launch-listing'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import {
   forgetProviderRelayRunPlacement,
@@ -193,6 +194,7 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     newerRefused = !endedSince && isNewerDaemonRelayClient(channel.client)
   }
   // A failed attach asks the run's daemon start again; only its word (or proof) ends the run.
+  spendProviderRelayLaunchListing(launch.chatKey)
   const verdict =
     info.exit === null && !endedSince
       ? await providerRelayRunGate(launch.chatKey, 'unknown')

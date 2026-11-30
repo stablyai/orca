@@ -4,7 +4,7 @@ import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 
 /** Inside the managed stop's budget; past it the retirement census decides as before. */
-const ENDING_BUDGET_MS = 5_000
+const ENDING_BUDGET_MS = 3_000
 const LIST_TIMEOUT_MS = 2_000
 const RELIST_MS = 250
 

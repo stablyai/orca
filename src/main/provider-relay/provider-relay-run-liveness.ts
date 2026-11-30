@@ -20,10 +20,14 @@ import {
   providerRelayMayKeep,
   providerRelayAgentReattachable
 } from './provider-relay-launch-inventory'
+import { providerRelayLaunchListing } from './provider-relay-launch-listing'
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
-import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
+import {
+  noteKeptProviderRelayUnderNewerOrca,
+  providerRelayRebinding
+} from './provider-relay-kept-rebind'
 import {
   isNewerDaemonRelayClient,
   newerDaemonRelayClientInstance
@@ -93,13 +97,20 @@ async function decide(
     return 'gone'
   }
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
-  const listing = client
-    ? await withTimeout(
-        listProviderRelayInstance(client, placement.daemon.instance, fresh, ask === null),
-        waitMs,
-        null
-      )
-    : null
+  // A startup reattach reads its start's launch listing; its failed attach asks fresh after.
+  const launched =
+    ask !== null && providerRelayRebinding(record.sessionId)
+      ? providerRelayLaunchListing(placement.daemon.instance, record.sessionId)
+      : null
+  const listing =
+    launched ??
+    (client
+      ? await withTimeout(
+          listProviderRelayInstance(client, placement.daemon.instance, fresh, ask === null),
+          waitMs,
+          null
+        )
+      : null)
   if (client && listing) {
     const info = listing.get(placement.relayId)
     if (info && keptProviderRelayOutstanding(info)) {

@@ -1,0 +1,105 @@
+// Perf contract: a launch's burst of kept-chat reattaches lists each daemon start once (from the
+// launch pass), not once per chat, so N kept chats cost O(N) relay rows rather than O(N^2).
+import { expect, it, vi } from 'vitest'
+import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
+import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+
+const INSTANCE = 'daemon-start'
+
+const relay = (index: number): ProviderRelayInfo => ({
+  relayId: `relay-${index}`,
+  chatKey: `chat-${index}`,
+  agent: 'claude',
+  pid: 1_000 + index,
+  spawnedAtMs: 1,
+  attached: true,
+  exit: null,
+  nextSeq: 1,
+  ackedSeq: 0,
+  pendingCount: 0
+})
+
+const record = (index: number) => ({
+  sessionId: `chat-${index}`,
+  provider: 'claude',
+  location: { executionHostId: 'local' },
+  lastRunPlacement: {
+    fence: 1,
+    kind: 'relayed',
+    relayId: `relay-${index}`,
+    daemon: { instance: INSTANCE, pid: 1, startedAtMs: 1 },
+    agent: {
+      hostId: 'host',
+      pid: 1_000 + index,
+      processStartTimeMs: null,
+      spawnToken: `t-${index}`
+    }
+  }
+})
+
+function daemon(relays: ProviderRelayInfo[]) {
+  let lists = 0
+  let rows = 0
+  const client = {
+    getDaemonIdentity: () => ({
+      providerRelay: true,
+      pid: 1,
+      startedAtMs: 1,
+      launchNonce: INSTANCE
+    }),
+    isConnected: () => true,
+    ensureConnectedWithin: async () => {},
+    onEvent: () => () => {},
+    onDisconnected: () => () => {},
+    request: (type: string) => {
+      if (type === 'relayList') {
+        lists += 1
+        rows += relays.length
+        return Promise.resolve({ relays, daemonInstance: INSTANCE })
+      }
+      return Promise.resolve({})
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing and liveness read only these members.
+  const daemonClient = client as unknown as DaemonClient
+  return { client: daemonClient, counts: () => ({ lists, rows }) }
+}
+
+it.skipIf(process.platform === 'win32')(
+  'reattaches N and 10N kept chats with one listing of their daemon start',
+  async () => {
+    for (const chats of [100, 1_000]) {
+      vi.resetModules()
+      const route = await import('./provider-relay-route')
+      const inventory = await import('./provider-relay-launch-inventory')
+      const liveness = await import('./provider-relay-run-liveness')
+      const rebind = await import('./provider-relay-kept-rebind')
+      const listing = await import('./provider-relay-launch-listing')
+      inventory.registerReattachableProviderRelayAgent('claude', { provider: 'claude' })
+      const relays = Array.from({ length: chats }, (_, index) => relay(index))
+      const { client, counts } = daemon(relays)
+      route.installProviderRelayRoute({
+        current: async () => client,
+        all: async () => [client],
+        appVersion: '0.0.0',
+        idleStopMs: () => null
+      })
+      await inventory.listKeptProviderRelays(async () => [client])
+      // The startup batch asks fresh, four at a time, as the launch continuation does.
+      const verdicts = await mapWithConcurrency(relays, 4, (_, index) =>
+        rebind.withProviderRelayRebind(`chat-${index}`, () =>
+          liveness.providerRelayRunLiveness(record(index), { fresh: true })
+        )
+      )
+      expect(verdicts.every((verdict) => verdict === 'kept')).toBe(true)
+      expect(counts()).toEqual({ lists: 1, rows: chats })
+      // A failed attach still asks its daemon start again.
+      listing.spendProviderRelayLaunchListing('chat-0')
+      await rebind.withProviderRelayRebind('chat-0', () =>
+        liveness.providerRelayRunLiveness(record(0), { fresh: true })
+      )
+      expect(counts().lists).toBe(2)
+    }
+  }
+)

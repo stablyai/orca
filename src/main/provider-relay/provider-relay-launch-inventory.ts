@@ -8,6 +8,8 @@ import { spawnTokenFromEnvironBlock } from '../runtime/agent-session/ownership/a
 import { serveKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
 import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
 import { scheduleProviderRelayRelist } from './provider-relay-relist'
+import { keptProviderRelayUnread, rememberLaunchListing } from './provider-relay-launch-listing'
+export { keptProviderRelayUnread }
 import {
   forgetProviderRelayRunVerdict,
   providerRelayRunAskUnfenced,
@@ -68,11 +70,6 @@ export function registerReattachableProviderRelayAgent(
   if (options.opensEnded) {
     opensEndedAgents.add(agent)
   }
-}
-
-/** Output the agent printed that no app took. */
-export function keptProviderRelayUnread(info: ProviderRelayInfo): boolean {
-  return info.nextSeq - 1 > info.ackedSeq
 }
 
 export function providerRelayAgentReattachable(agent: string): boolean {
@@ -287,7 +284,8 @@ async function listOne(client: DaemonClient): Promise<boolean> {
   if (!identity?.providerRelay) {
     return identity !== null
   }
-  const listing = await listProviderRelayInstance(client, identity.launchNonce)
+  const nonce = identity.launchNonce
+  const listing = rememberLaunchListing(nonce, await listProviderRelayInstance(client, nonce))
   // An agent this start keeps carries a tool grant: its front is served from now on.
   serveKeptToolGrants(listing?.values() ?? [])
   return listing !== null
