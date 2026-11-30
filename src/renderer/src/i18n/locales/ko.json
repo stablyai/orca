@@ -23482,7 +23482,19 @@
           "transcripts": "대화 기록",
           "diskSpace": "디스크 공간",
           "cleanup": "정리",
-          "chatHistory": "채팅 기록 삭제"
+          "chatHistory": "채팅 기록 삭제",
+          "orcaConfirmTitle": "삭제된 워크스페이스의 Orca 채팅을 삭제할까요?",
+          "orcaConfirmDescription": "더 이상 없는 워크스페이스의 Orca 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다.",
+          "cliConfirmTitle": "삭제된 워크스페이스의 Claude Code 및 Codex 기록을 삭제할까요?",
+          "cliConfirmDescription": "더 이상 없는 워크스페이스의 Claude Code 및 Codex 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다.",
+          "cliTitle": "워크스페이스를 삭제할 때 Claude Code 및 Codex 기록 삭제",
+          "cliDescription": "삭제된 워크스페이스의 Claude Code 및 Codex 대화 기록을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "orcaTitle": "워크스페이스를 삭제할 때 Orca 채팅 삭제",
+          "orcaDescription": "삭제된 워크스페이스의 Orca 채팅을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "legacyTitle": "워크스페이스를 삭제할 때 에이전트 기록 삭제",
+          "legacyDescription": "삭제된 워크스페이스의 Orca, Claude Code, Codex 채팅을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "legacyConfirmTitle": "삭제된 워크스페이스의 에이전트 기록을 삭제할까요?",
+          "legacyConfirmDescription": "더 이상 없는 워크스페이스의 Orca, Claude Code, Codex 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다."
         }
       },
       "notifications": {

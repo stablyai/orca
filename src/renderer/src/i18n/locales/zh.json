@@ -23197,7 +23197,19 @@
           "transcripts": "对话记录",
           "diskSpace": "磁盘空间",
           "cleanup": "清理",
-          "chatHistory": "删除聊天记录"
+          "chatHistory": "删除聊天记录",
+          "orcaConfirmTitle": "要删除已删除工作区的 Orca 聊天吗？",
+          "orcaConfirmDescription": "Orca 将删除已不存在的工作区中的 Orca 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复。",
+          "cliConfirmTitle": "要删除已删除工作区的 Claude Code 和 Codex 历史记录吗？",
+          "cliConfirmDescription": "Orca 将删除已不存在的工作区中的 Claude Code 和 Codex 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复。",
+          "cliTitle": "删除工作区时一并删除 Claude Code 和 Codex 历史记录",
+          "cliDescription": "已删除工作区中的 Claude Code 和 Codex 对话记录会被自动移除，以释放磁盘空间。移除后无法恢复。",
+          "orcaTitle": "删除工作区时一并删除 Orca 聊天",
+          "orcaDescription": "已删除工作区中的 Orca 聊天会被自动移除，以释放磁盘空间。移除后无法恢复。",
+          "legacyTitle": "删除工作区时一并删除智能体历史记录",
+          "legacyDescription": "已删除工作区中的 Orca、Claude Code 和 Codex 聊天会被自动移除，以释放磁盘空间。移除后无法恢复",
+          "legacyConfirmTitle": "要删除已删除工作区的智能体历史记录吗？",
+          "legacyConfirmDescription": "Orca 将删除已不存在的工作区中的 Orca、Claude Code 和 Codex 聊天，包括今天之前删除的工作区。你现有工作区中的聊天会保留。删除的聊天无法恢复"
         }
       },
       "notifications": {

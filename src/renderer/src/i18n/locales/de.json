@@ -24242,7 +24242,19 @@
           "transcripts": "Transkripte",
           "diskSpace": "Speicherplatz",
           "cleanup": "Bereinigung",
-          "chatHistory": "Chatverlauf löschen"
+          "chatHistory": "Chatverlauf löschen",
+          "orcaConfirmTitle": "Orca-Chats aus gelöschten Arbeitsbereichen löschen?",
+          "orcaConfirmDescription": "Orca löscht seine Chats aus Arbeitsbereichen, die nicht mehr existieren, auch aus solchen, die vor heute gelöscht wurden. Chats aus Arbeitsbereichen, die du noch hast, bleiben erhalten. Gelöschte Chats lassen sich nicht wiederherstellen.",
+          "cliConfirmTitle": "Claude-Code- und Codex-Verlauf aus gelöschten Arbeitsbereichen löschen?",
+          "cliConfirmDescription": "Orca löscht Claude-Code- und Codex-Chats aus Arbeitsbereichen, die nicht mehr existieren, auch aus solchen, die vor heute gelöscht wurden. Chats aus Arbeitsbereichen, die du noch hast, bleiben erhalten. Gelöschte Chats lassen sich nicht wiederherstellen.",
+          "cliTitle": "Claude-Code- und Codex-Verlauf beim Löschen eines Arbeitsbereichs löschen",
+          "cliDescription": "Claude-Code- und Codex-Transkripte aus gelöschten Arbeitsbereichen werden automatisch entfernt, um Speicherplatz freizugeben. Sie lassen sich nicht wiederherstellen.",
+          "orcaTitle": "Orca-Chats beim Löschen eines Arbeitsbereichs löschen",
+          "orcaDescription": "Orca-Chats aus gelöschten Arbeitsbereichen werden automatisch entfernt, um Speicherplatz freizugeben. Sie lassen sich nicht wiederherstellen.",
+          "legacyTitle": "Agentenverlauf beim Löschen eines Arbeitsbereichs löschen",
+          "legacyDescription": "Orca-, Claude-Code- und Codex-Chats aus gelöschten Arbeitsbereichen werden automatisch entfernt, um Speicherplatz freizugeben. Sie lassen sich nicht wiederherstellen.",
+          "legacyConfirmTitle": "Agentenverlauf aus gelöschten Arbeitsbereichen löschen?",
+          "legacyConfirmDescription": "Orca löscht Orca-, Claude-Code- und Codex-Chats aus Arbeitsbereichen, die nicht mehr existieren, auch aus solchen, die vor heute gelöscht wurden. Chats aus Arbeitsbereichen, die du noch hast, bleiben erhalten. Gelöschte Chats lassen sich nicht wiederherstellen."
         }
       },
       "notifications": {

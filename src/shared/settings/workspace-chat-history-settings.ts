@@ -11,19 +11,28 @@ export type WorkspaceChatHistorySettings = {
 /**
  * The writes one settings update implies: an older client's combined switch sets both parts, and
  * the combined switch always mirrors "both on", so an older build never deletes what one part keeps.
+ * A write naming both parts and their mirror (a whole-settings write) keeps the parts as given.
  */
 export function chatHistoryDeletionUpdates(
   current: WorkspaceChatHistorySettings,
   updates: WorkspaceChatHistorySettings
 ): WorkspaceChatHistorySettings {
-  const legacy = 'deleteChatHistoryWithWorkspace' in updates
+  const names = (key: keyof WorkspaceChatHistorySettings): boolean => key in updates
   if (
-    !legacy &&
-    !('deleteOrcaChatsWithWorkspace' in updates) &&
-    !('deleteAgentTranscriptsWithWorkspace' in updates)
+    !names('deleteChatHistoryWithWorkspace') &&
+    !names('deleteOrcaChatsWithWorkspace') &&
+    !names('deleteAgentTranscriptsWithWorkspace')
   ) {
     return {}
   }
+  const mirrored =
+    names('deleteOrcaChatsWithWorkspace') &&
+    names('deleteAgentTranscriptsWithWorkspace') &&
+    (updates.deleteChatHistoryWithWorkspace === true) ===
+      (updates.deleteOrcaChatsWithWorkspace === true &&
+        updates.deleteAgentTranscriptsWithWorkspace === true)
+  // Otherwise a combined value is an older client's toggle, even beside parts it echoed back stale.
+  const legacy = names('deleteChatHistoryWithWorkspace') && !mirrored
   const both = legacy ? updates.deleteChatHistoryWithWorkspace === true : undefined
   const orca =
     both ?? (updates.deleteOrcaChatsWithWorkspace ?? current.deleteOrcaChatsWithWorkspace) === true

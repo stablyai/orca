@@ -24242,7 +24242,19 @@
           "transcripts": "dökümler",
           "diskSpace": "disk alanı",
           "cleanup": "temizlik",
-          "chatHistory": "sohbet geçmişini sil"
+          "chatHistory": "sohbet geçmişini sil",
+          "orcaConfirmTitle": "Silinmiş çalışma alanlarına ait Orca sohbetleri silinsin mi?",
+          "orcaConfirmDescription": "Orca, bugün ve daha önce silinenler dâhil, artık var olmayan çalışma alanlarına ait kendi sohbetlerini silecek. Mevcut çalışma alanlarınızdaki sohbetler korunacak. Silinen sohbetler kurtarılamaz.",
+          "cliConfirmTitle": "Silinmiş çalışma alanlarına ait Claude Code ve Codex geçmişi silinsin mi?",
+          "cliConfirmDescription": "Orca, bugün ve daha önce silinenler dâhil, artık var olmayan çalışma alanlarına ait Claude Code ve Codex sohbetlerini silecek. Mevcut çalışma alanlarınızdaki sohbetler korunacak. Silinen sohbetler kurtarılamaz.",
+          "cliTitle": "Çalışma alanı silindiğinde Claude Code ve Codex geçmişini de sil",
+          "cliDescription": "Diskte yer açmak için silinen çalışma alanlarına ait Claude Code ve Codex dökümleri otomatik olarak silinir. Bunlar kurtarılamaz.",
+          "orcaTitle": "Çalışma alanı silindiğinde Orca sohbetlerini de sil",
+          "orcaDescription": "Diskte yer açmak için silinen çalışma alanlarına ait Orca sohbetleri otomatik olarak silinir. Bu sohbetler kurtarılamaz.",
+          "legacyTitle": "Çalışma alanı silindiğinde ajan geçmişini de sil",
+          "legacyDescription": "Diskte yer açmak için silinen çalışma alanlarına ait Orca, Claude Code ve Codex sohbetleri otomatik olarak silinir. Bu sohbetler kurtarılamaz.",
+          "legacyConfirmTitle": "Silinmiş çalışma alanlarına ait ajan geçmişi silinsin mi?",
+          "legacyConfirmDescription": "Orca, bugün ve daha önce silinenler dâhil, artık var olmayan çalışma alanlarına ait Orca, Claude Code ve Codex sohbetlerini silecek. Mevcut çalışma alanlarınızdaki sohbetler korunacak. Silinen sohbetler kurtarılamaz."
         }
       },
       "notifications": {

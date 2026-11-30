@@ -75,9 +75,10 @@ export class DeletedChatsDiscardPass {
   private bytes = 0
   private readonly startedAt = performance.now()
 
-  note(page: { bytes: number; discarded: boolean }): void {
-    this.bytes += page.bytes
-    this.chats += page.discarded ? 1 : 0
+  /** One writer page: the bytes it freed, and whether it was the chat's last. */
+  note(page: { more: unknown }): void {
+    this.bytes += 'bytes' in page && typeof page.bytes === 'number' ? page.bytes : 0
+    this.chats += !page.more && 'discarded' in page && page.discarded === true ? 1 : 0
   }
 
   report(): void {

@@ -195,7 +195,8 @@ export class JournalSqlBackgroundMaintenance {
           throw new Error('journal reader returned no forgotten chats')
         }
         for (const sessionId of page.sessionIds) {
-          pass.note(await this.pages({ kind: 'chat-discard', sessionId }))
+          // Each page counts as it lands, so a later page's failure still reports what was freed.
+          await this.pages({ kind: 'chat-discard', sessionId }, Infinity, (done) => pass.note(done))
           if (this.stopped.signal.aborted) {
             return
           }
@@ -247,32 +248,31 @@ export class JournalSqlBackgroundMaintenance {
 
   private async pages(
     operation: Extract<JournalSqlMaintenance, { kind: JournalPagedMaintenanceKind }>,
-    limit = Infinity
-  ): Promise<{ bytes: number; discarded: boolean }> {
-    let bytes = 0
+    limit = Infinity,
+    onPage?: (page: { more: unknown }) => void
+  ): Promise<void> {
     for (let unit = 0; unit < limit && !this.stopped.signal.aborted; unit++) {
       if (operation.kind !== 'page-reclaim' && this.reclaim > 0) {
         await this.pages({ kind: 'page-reclaim' }, 1)
       }
       await setImmediate()
       if (this.stopped.signal.aborted) {
-        return { bytes, discarded: false }
+        return
       }
       const started = performance.now()
       const result = await this.writer.maintain(operation)
       if (!result || typeof result !== 'object' || !('more' in result)) {
         throw new Error('journal writer returned no maintenance page')
       }
-      bytes += 'bytes' in result && typeof result.bytes === 'number' ? result.bytes : 0
+      onPage?.(result)
       if (operation.kind === 'page-reclaim') {
         this.reclaim = result.more ? Math.max(0, this.reclaim - 1) : 0
       }
       await this.rest(started)
       if (!result.more) {
-        return { bytes, discarded: 'discarded' in result && result.discarded === true }
+        return
       }
     }
-    return { bytes, discarded: false }
   }
 
   async rest(started: number): Promise<void> {
