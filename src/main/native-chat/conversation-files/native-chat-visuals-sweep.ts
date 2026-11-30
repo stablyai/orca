@@ -54,7 +54,16 @@ export async function sweepNativeChatVisualsFolders(
   }
   const result = { removed: 0, failed: 0 }
   for (const root of roots) {
-    await sweepChatFolders(root, deps, isStopped, result)
+    try {
+      await sweepChatFolders(root, deps, isStopped, result)
+    } catch (error) {
+      result.failed += 1
+      deps.logger.warn('native-chat folder sweep failed', {
+        scope: 'nativeChatVisuals.sweep',
+        root,
+        error
+      })
+    }
   }
   return result
 }
