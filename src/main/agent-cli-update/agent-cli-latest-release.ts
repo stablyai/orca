@@ -1,6 +1,7 @@
 // The newest release of each agent CLI users install themselves, looked up at most hourly.
 
 import { z } from 'zod'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
 import { CLAUDE_MANAGED_RUNTIME } from '../claude/managed-runtime/claude-managed-runtime'
@@ -131,12 +132,13 @@ async function agyLatest(platform: string): Promise<string> {
 }
 
 async function refreshClaudeLatest(): Promise<string | null> {
-  // Shares Orca's own Claude lookup, which follows the user's update channel.
-  await CLAUDE_MANAGED_RUNTIME.refreshPin?.(AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)).catch(
-    (error: unknown) => {
-      console.warn('[agent-cli-update] Claude release lookup failed:', error)
-    }
-  )
+  // Leave a slow shared lookup running so the next check can use its cached answer.
+  await waitForPromiseWithSignal(
+    Promise.resolve(CLAUDE_MANAGED_RUNTIME.refreshPin?.()),
+    AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+  ).catch((error: unknown) => {
+    console.warn('[agent-cli-update] Claude release lookup failed:', error)
+  })
   return CLAUDE_MANAGED_RUNTIME.pin()?.version ?? null
 }
 

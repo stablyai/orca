@@ -237,6 +237,42 @@ it('skips disabled Kimi usage and cancels a running read without stopping other 
   }
 })
 
+it('drops a Kimi reading if disabled while the cycle checks sibling credentials', async () => {
+  const service = new RateLimitService()
+  let enabled = true
+  service.setKimiUsageEnabledResolver(() => enabled)
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async () => reading('codex', 36))
+  const applying = Promise.withResolvers<void>()
+  const codexHome = { kind: 'ready' as const, codexHomePath: null }
+  const allowApply = Promise.withResolvers<typeof codexHome>()
+  let hold = false
+  service.setCodexHomePathResolver(() => {
+    if (hold) {
+      applying.resolve()
+      return allowApply.promise
+    }
+    return codexHome
+  })
+  vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => {
+    hold = true
+    return reading('kimi', 21)
+  })
+
+  try {
+    const pending = service.refresh()
+    await applying.promise
+    enabled = false
+    service.reconcileKimiUsage()
+    allowApply.resolve(codexHome)
+    expect(await pending).toMatchObject({
+      kimi: { status: 'unavailable', session: null },
+      codex: { session: { usedPercent: 36 } }
+    })
+  } finally {
+    service.stop()
+  }
+})
+
 function claudeFailure(error: string, retryAtMs?: number): ProviderRateLimits {
   return {
     provider: 'claude',
