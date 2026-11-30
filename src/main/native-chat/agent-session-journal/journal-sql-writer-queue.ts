@@ -1,5 +1,5 @@
 import type { JournalSqlRequest } from './journal-sql-protocol'
-import { takeJournalSqlReadyBatch } from './journal-sql-ready-batch'
+import { canCoalesceJournalSqlBatch, takeJournalSqlReadyBatch } from './journal-sql-ready-batch'
 
 /** A ready batch holds at most 64 requests, so taking one never reads further into the queue. */
 const BATCH_WINDOW = 64
@@ -76,6 +76,14 @@ export class JournalSqlWriterQueue {
   /** The next drain's head; a close is bulk, so it always runs after queued urgent work. */
   peek(): JournalSqlRequest | undefined {
     return this.urgent[0] ?? this.bulk.values().next().value
+  }
+
+  /** Whether the queue holds only an unfilled bulk streaming batch that can wait briefly for more. */
+  canCoalesce(): boolean {
+    if (this.urgent.length > 0 || this.bulk.size === 0 || this.bulk.size >= BATCH_WINDOW) {
+      return false
+    }
+    return canCoalesceJournalSqlBatch(this.bulk.values(), BATCH_WINDOW)
   }
 
   take(): JournalSqlRequest[] {

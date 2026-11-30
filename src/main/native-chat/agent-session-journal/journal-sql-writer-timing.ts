@@ -46,6 +46,10 @@ export class JournalSqlQueueClock {
     this.received.set(id, { at: performance.now(), parked: this.parked(), gateMs: 0, runMs: 0 })
   }
 
+  receivedAt(id: number): number | undefined {
+    return this.received.get(id)?.at
+  }
+
   /** A rolled-back attempt's admission and run stay the request's gate and run time, not queue wait. */
   retried(id: number, gateMs: number, runMs: number): void {
     const queued = this.received.get(id)
