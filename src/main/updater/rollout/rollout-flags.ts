@@ -194,10 +194,10 @@ export function recordRolloutPayload(payload: unknown): Promise<void> {
   }
   if (patch) {
     pending = pending ? foldRolloutPatches(pending, patch) : patch
+    saving ??= drainRolloutSaves()
     if (loaded) {
       applyReceivedRollout()
     }
-    saving ??= drainRolloutSaves()
   }
   return saving ?? Promise.resolve()
 }
@@ -213,9 +213,31 @@ function applyReceivedRollout(): void {
   // Held before notifying and whatever the save does, so a writer opened later starts from it.
   receivedConfig = config
   unsaved = config
-  for (const listener of listeners) {
-    listener(config)
+  queueRolloutDelivery()
+}
+
+let deliveryQueued = false
+
+/** One queued delivery of the newest block, so a listener recording a block can't leave another stale. */
+function queueRolloutDelivery(): void {
+  if (deliveryQueued) {
+    return
   }
+  deliveryQueued = true
+  queueMicrotask(() => {
+    deliveryQueued = false
+    const config = receivedConfig
+    if (!config) {
+      return
+    }
+    for (const listener of listeners) {
+      try {
+        listener(config)
+      } catch (error) {
+        console.warn('[rollout] a rollout flag listener failed', error)
+      }
+    }
+  })
 }
 
 async function drainRolloutSaves(): Promise<void> {
@@ -262,5 +284,6 @@ export function resetRolloutConfigForTests(): void {
   pending = null
   unsaved = null
   loaded = false
+  deliveryQueued = false
   saving = null
 }

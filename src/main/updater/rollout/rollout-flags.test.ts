@@ -184,7 +184,9 @@ it('applies a block received during a stalled save at once, without waiting for 
     const second = recordRolloutPayload(payload('off'))
     // The first save is still stalled; the kill switch is already in force.
     expect(latestRolloutConfig()).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
-    expect(received.at(-1)).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+    await vi.waitFor(() =>
+      expect(received.at(-1)).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+    )
     release()
     await Promise.all([first, second])
     expect(JSON.parse(readFileSync(join(userData.dir, 'rollout-flags.json'), 'utf8'))).toEqual({
@@ -195,6 +197,41 @@ it('applies a block received during a stalled save at once, without waiting for 
     disk.stall = null
     rmSync(userData.dir, { recursive: true, force: true })
     userData.dir = '/nonexistent'
+    resetRolloutConfigForTests()
+  }
+})
+
+it('leaves every listener on the newest block, even when one records a block or throws', async () => {
+  resetRolloutConfigForTests()
+  const payload = (state: string) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': { state } } }
+  })
+  const last: Record<string, unknown> = {}
+  const stops = [
+    onRolloutConfigReceived(() => {
+      throw new Error('listener failed')
+    }),
+    onRolloutConfigReceived((config) => {
+      last.a = config
+      if (config['journal-stored-output-writes']?.state === 'on') {
+        void recordRolloutPayload(payload('off'))
+      }
+    }),
+    onRolloutConfigReceived((config) => (last.b = config))
+  ]
+  try {
+    await recordRolloutPayload(payload('on'))
+    await vi.waitFor(() =>
+      expect(last).toEqual({
+        a: { 'journal-stored-output-writes': { state: 'off' } },
+        b: { 'journal-stored-output-writes': { state: 'off' } }
+      })
+    )
+    expect(latestRolloutConfig()).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+  } finally {
+    for (const stop of stops) {
+      stop()
+    }
     resetRolloutConfigForTests()
   }
 })
