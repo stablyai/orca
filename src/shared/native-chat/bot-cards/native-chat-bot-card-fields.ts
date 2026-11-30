@@ -16,7 +16,7 @@ export type NativeChatBotCardFieldValues = {
   botImportPlan: BotImportPlan
   /** What that import brought over; read with `botImportDoneOf`. */
   botImportDone: BotImportDone
-  /** A bot's request to another bot, in its owner's chat; read with `botRequestCardOf`. */
+  /** A request to a bot, in the chat that sent it; read with `botRequestCardOf`. */
   botRequest: BotRequestCard
   /** A Google setup card in a bot's chat; read with `googleSetupCardOf`. */
   googleSetup: GoogleSetupCardRef

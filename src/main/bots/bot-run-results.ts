@@ -19,13 +19,12 @@ import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorBotPostBody } from '../connector-cloud/connector-replies'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
-import type { AutomationLaunch } from '../automations/launch/automation-launch'
+import { missedItsThread, type AutomationLaunch } from '../automations/launch/automation-launch'
 import {
   BOT_COULD_NOT_FINISH_COPY,
   notifyBotCouldNotFinish,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
-import { missedItsThread } from '../automations/bot-automation-launch'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { SlackAnswerPresentation } from '../../shared/connectors/slack-answer-presentation'
 import { matchingSlackPresentation } from '../connector-cloud/connector-slack-text'

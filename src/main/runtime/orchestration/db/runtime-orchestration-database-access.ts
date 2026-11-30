@@ -3,10 +3,7 @@ import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/rel
 import { OrchestrationDb } from './orchestration-db'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
 import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
-import {
-  OrchestrationDbCompaction,
-  type OrchestrationDbSwap
-} from './maintenance/orchestration-db-compaction'
+import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
@@ -18,8 +15,7 @@ import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persist
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
-  private orchestrationDbCompaction: OrchestrationDbCompaction | undefined
-  private orchestrationDbCompactionAllowed = false
+  private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
 
   abstract ensureOrchestrationFederationRelay(
@@ -48,11 +44,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       const filename = this.orchestrationDbPath()
       const db = new OrchestrationDb(filename)
       this._orchestrationDb = db
-      this.orchestrationDbCompaction = new OrchestrationDbCompaction(
-        db,
-        filename,
-        () => this.orchestrationDbCompactionAllowed
-      )
       this.orchestrationDbMaintenance = new OrchestrationDbMaintenance(
         db,
         (dispatchId) => isReleasedChatReadable(db, dispatchId),
@@ -61,7 +52,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey),
           waitedMailboxes: () => this.messageWaiters.map.keys()
         },
-        this.orchestrationDbCompaction
+        filename
       )
       this.orchestrationDbMaintenance.start()
       this.bindMailHandBack(this._orchestrationDb)
@@ -88,37 +79,52 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
-  /** Desktop only: the copy is swapped in at quit, and only the desktop quit does that. */
-  allowOrchestrationDbCompaction(): void {
-    this.orchestrationDbCompactionAllowed = true
+  /** Desktop only: only the desktop quit converts the file. */
+  allowOrchestrationDbConversion(): void {
+    this.orchestrationDbConversionAllowed = true
   }
 
-  /** At the end of a clean quit: swaps in a compacted copy taken while the file sat unwritten. */
-  async swapCompactedOrchestrationDbForQuit(): Promise<OrchestrationDbSwap> {
-    const compaction = this.orchestrationDbCompaction
-    if (!compaction?.hasCopy) {
-      // A partial copy is as large as the live data; a later launch may never clean it up.
-      await compaction?.discardUnfinishedCopy()
+  /**
+   * At the end of a clean quit or host stop, when no cache can be read again: returns an incremental file's
+   * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
+   */
+  async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
+    const db = this._orchestrationDb
+    if (!db || db.db.isTransaction) {
       return { kind: 'none' }
     }
-    // Its idle connection would hold the file open and make every swap busy.
-    await closeOrchestrationReader()
-    return compaction.swapAtQuit(() => this.detachOrchestrationDbForQuit())
-  }
-
-  /** At the end of a clean quit: hands the open database to the swap, which closes it; never reopened. */
-  private detachOrchestrationDbForQuit(): Promise<void> {
-    this.orchestrationDbClosedForQuit = true
-    const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
-    this.orchestrationDbMaintenance = undefined
-    this._orchestrationDb = null
-    return stopped
+    const filename = this.orchestrationDbPath()
+    const { convertToIncrementalAtQuit, legacyLiveBytes, mayConvertAtQuit } =
+      await import('./maintenance/orchestration-db-incremental-conversion')
+    const liveBytes = legacyLiveBytes(db.db)
+    if (liveBytes === null) {
+      const reclaimed = await this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit()
+      return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
+    }
+    if (
+      !convert ||
+      !this.orchestrationDbConversionAllowed ||
+      !(await mayConvertAtQuit(filename, liveBytes))
+    ) {
+      return { kind: 'none' }
+    }
+    return convertToIncrementalAtQuit(filename, async (childHoldsFile) => {
+      // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
+      this.orchestrationDbClosedForQuit = true
+      this._orchestrationDb = null
+      const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
+      this.orchestrationDbMaintenance = undefined
+      await Promise.all([stopped, closeOrchestrationReader()])
+      // As the last connection its close would checkpoint on main; the process exits with it open instead.
+      if (childHoldsFile()) {
+        db.close()
+      }
+    })
   }
 
   setOrchestrationDb(db: OrchestrationDb): void {
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
-    this.orchestrationDbCompaction = undefined
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this._orchestrationDb = db

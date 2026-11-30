@@ -64,14 +64,20 @@ export function botAnswerOf(
     )
   }
   const answer = db.recordBotAnswer(original.id)
-  if (!answer) {
+  // A group room's request is answered once, as its room shows it.
+  if (!answer && record.group) {
     throw new OrchestrationError(
       'already_answered',
       "You already answered that request, so send new mail if there's more to say."
     )
   }
+  // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
+  // and the card shows the newest. Only the first records the outcome.
   return {
-    botAnswer: { requestId: original.id, view: botAnswerView(record, answer.posted, shownInRoom) }
+    botAnswer: {
+      requestId: original.id,
+      view: botAnswerView(record, answer?.posted ?? false, shownInRoom)
+    }
   }
 }
 

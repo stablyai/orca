@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Check, Download } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
@@ -16,6 +17,7 @@ import {
   cloudModelNeedsKey,
   dictationModelRowAction,
   downloadDictationModel,
+  DictationHostUpdateError,
   fetchDictationSetup,
   isModelInFlight,
   setDictationConfig,
@@ -33,9 +35,16 @@ type Props = {
   onReady?: () => void
 }
 
-type SetupError = { message: string } | { kind: 'load' | 'download' | 'select' | 'update' }
+type SetupError =
+  | { message: string }
+  | { kind: 'load' | 'download' | 'select' | 'update' }
+  /** The computer, or the server it reaches, needs a newer Orca for voice setup from a phone. */
+  | { kind: 'host-update' }
 
-function setupErrorMessage(error: SetupError, t: Translate): string {
+function setupErrorMessage(
+  error: Exclude<SetupError, { kind: 'host-update' }>,
+  t: Translate
+): string {
   if ('message' in error) {
     return error.message
   }
@@ -93,7 +102,13 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       setError(null)
       return next.models.some(isModelInFlight)
     } catch (err) {
-      setError(err instanceof Error ? { message: err.message } : { kind: 'load' })
+      setError(
+        err instanceof DictationHostUpdateError
+          ? { kind: 'host-update' }
+          : err instanceof Error
+            ? { message: err.message }
+            : { kind: 'load' }
+      )
       return undefined
     }
   }, [client])
@@ -285,7 +300,17 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
             })}
           </>
         )}
-        {error ? <Text style={styles.error}>{setupErrorMessage(error, t)}</Text> : null}
+        {error && 'kind' in error && error.kind === 'host-update' ? (
+          <HostUpdateNotice
+            variant="row"
+            feature={t(
+              'components.dictationSetupSheet.hostUpdateFeature',
+              'Voice dictation needs a newer version.'
+            )}
+          />
+        ) : error ? (
+          <Text style={styles.error}>{setupErrorMessage(error, t)}</Text>
+        ) : null}
       </View>
     </BottomDrawer>
   )

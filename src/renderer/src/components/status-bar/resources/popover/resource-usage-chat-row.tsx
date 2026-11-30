@@ -110,3 +110,21 @@ export function SharedAgentProcessesRow({
     </div>
   )
 }
+
+/** Embedded browser renderer processes separated from Orca's own app renderer. */
+export function BrowserProcessesRow({
+  usage
+}: {
+  usage: { cpu: number; memory: number }
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2">
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        {t('resourceManager.browserProcesses', 'Browser tabs')}
+      </span>
+      <MetricPair cpu={usage.cpu} memory={usage.memory} />
+      <span className={ROW_TRAILING_GUTTER_CLS} aria-hidden />
+    </div>
+  )
+}
