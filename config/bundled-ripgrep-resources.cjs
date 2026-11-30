@@ -27,8 +27,8 @@ const bundledRipgrepExtraResources = [
   { from: 'resources/licenses/ripgrep', to: `${RIPGREP_RESOURCE_DIR}/licenses` }
 ]
 
-// Why: afterPack signs darwin-* before orcad compaction, and linux/win32 binaries are inert data on macOS.
-const bundledRipgrepMacSignIgnore = ['/ripgrep/']
+// Why: afterPack signs Resources/ripgrep/darwin-* before orcad reseal, and linux/win32 binaries are inert data on macOS.
+const bundledRipgrepMacSignIgnore = ['/Contents/Resources/ripgrep/', '/ripgrep/(linux|win32)-']
 
 // Why: electron-builder only warns on a missing extraResources source.
 function assertBundledRipgrepInstalled(projectDir = join(__dirname, '..')) {

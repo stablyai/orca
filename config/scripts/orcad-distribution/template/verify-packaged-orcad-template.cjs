@@ -175,7 +175,9 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
     : {}
   const commonSha256 = requireRecord(manifest.commonSha256, 'commonSha256')
   const resolveCommonPath = (filename) => {
-    const sharedRel = packagedCommonPaths[filename]
+    const sharedRel = Object.hasOwn(packagedCommonPaths, filename)
+      ? packagedCommonPaths[filename]
+      : undefined
     if (sharedRel !== undefined) {
       if (!isSafeOrcadPackagedCommonPath(sharedRel)) {
         throw new Error(

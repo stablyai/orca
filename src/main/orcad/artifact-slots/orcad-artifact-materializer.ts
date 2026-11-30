@@ -179,22 +179,19 @@ function artifactSources(
     target,
     targetManifest.packagedRipgrep
   )
-  const packagedCommonPaths = manifest.packagedCommonPaths
+  const shared = manifest.packagedCommonPaths
   const targetFiles = new Set(orcadTemplateTargetFilenames(target))
   const required = orcadArtifactFilenames(target, mobileWebAssets).map((filename) => {
-    const sharedCommon = packagedCommonPaths?.[filename]
+    const rel = shared && Object.hasOwn(shared, filename) ? shared[filename] : undefined
+    const root =
+      rel || filename === packagedRipgrep
+        ? dirname(templateDir)
+        : targetFiles.has(filename)
+          ? targetDir
+          : templateDir
     return {
       filename,
-      path: sharedCommon
-        ? join(dirname(templateDir), ...sharedCommon.split('/'))
-        : join(
-            filename === packagedRipgrep
-              ? dirname(templateDir)
-              : targetFiles.has(filename)
-                ? targetDir
-                : templateDir,
-            ...filename.split('/')
-          ),
+      path: join(root, ...(rel ?? filename).split('/')),
       executable: isOrcadExecutableArtifact(filename)
     }
   })
