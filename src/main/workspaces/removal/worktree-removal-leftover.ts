@@ -228,7 +228,14 @@ export async function isLeftoverStillRemovable(
   return removable
 }
 
-/** Registered paths use normal deletion; otherwise the folder must be gone or provably this repo's leftover. */
+// The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
+function dropFailedRemoval(worktreeId: string): void {
+  if (failedWorktreeRemovals.delete(worktreeId)) {
+    void persistWorktreeRemovalRecords()
+  }
+}
+
+/** Registered paths use normal deletion unless the failed delete's folder was replaced; otherwise the folder must be gone or provably this repo's leftover. */
 export async function retryFailedRemovalUnlessRegistered(
   worktreeId: string,
   worktreePath: string,
@@ -236,10 +243,15 @@ export async function retryFailedRemovalUnlessRegistered(
   localOptions: LocalProjectWorktreeGitOptions,
   retry: () => Promise<RemoveWorktreeResult> | undefined
 ): Promise<boolean> {
+  const failed = failedWorktreeRemovals.get(worktreeId)
   if (registeredWorktrees.some((worktree) => areWorktreePathsEqual(worktree.path, worktreePath))) {
+    // Registration does not prove the failed delete's folder is still the one here.
+    if (failed && (await isRootReplaced(failed, localOptions))) {
+      dropFailedRemoval(worktreeId)
+      throw differentCheckoutAtPathError(worktreePath)
+    }
     return false
   }
-  const failed = failedWorktreeRemovals.get(worktreeId)
   if (failed) {
     const native = usesNativeWindowsRemoval(worktreePath, localOptions)
     const leftover =
@@ -254,10 +266,8 @@ export async function retryFailedRemovalUnlessRegistered(
         ? assertCheckoutNotReplaced(failed, localOptions)
         : leftover && assertLeftoverIsRecordedCheckout(failed, localOptions))
     } catch (error) {
-      // The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
-      const stale = failed.gitdir || (await isRootReplaced(failed, localOptions).catch(() => false))
-      if (stale && failedWorktreeRemovals.delete(worktreeId)) {
-        void persistWorktreeRemovalRecords()
+      if (failed.gitdir || (await isRootReplaced(failed, localOptions).catch(() => false))) {
+        dropFailedRemoval(worktreeId)
       }
       throw error
     }
