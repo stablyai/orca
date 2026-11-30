@@ -19,7 +19,6 @@ import {
   personWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { Bot } from '../../../../shared/bot-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import {
   readLocalRuntimeCapabilities,
   readLocalRuntimeCapabilitiesOrUnknown,
@@ -31,7 +30,6 @@ import {
   teammateViewOwner
 } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { ensureRuntimeEnvironmentCompatible } from '../rpc/compatibility/runtime-compatibility-probe'
-import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
 import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
 
 export type TeammateViewEntry = 'people-row' | 'row-menu'
@@ -93,13 +91,6 @@ export function viewTeammateWorkspace(
         }
       : state.teammateViewReturnTarget
   state.setTeammateViewReturnTarget(returnTarget)
-  // Their workspace exists already: looking is never its first open, so nothing seeds a terminal.
-  if (!Object.hasOwn(state.tabsByWorktree, view)) {
-    const none: TerminalTab[] = []
-    useAppStore.setState((current) => ({
-      tabsByWorktree: replaceTabBuckets(current.tabsByWorktree, [[view, none]])
-    }))
-  }
   // The status probe a paired call makes first, made now so the view's facts are known when drawn.
   void ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)).catch(() => null)
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })

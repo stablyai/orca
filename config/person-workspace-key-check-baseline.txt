@@ -21,6 +21,7 @@
 1 src/renderer/src/runtime/teammate-view/teammate-tab-changes.ts # People panel: which teammates opened a tab since last viewed
 2 src/renderer/src/runtime/teammate-view/teammate-view-lifetime.ts # view lifetime: leave when their list is refused or ends
 2 src/renderer/src/runtime/teammate-view/teammate-view-owner.ts # entering and leaving a view, with its return target
+1 src/renderer/src/runtime/web-session-tabs-sync/initial-terminal/initial-terminal-seeder.ts # viewing has no side effects: a view never seeds a first terminal
 1 src/renderer/src/store/slices/ui/workspace-navigation-history.ts # own-workspaces filter: Back and Forward never step into a view
 1 src/renderer/src/store/slices/worktrees/listing/detected-worktree-meta.ts # a view's row is its Home's, on the view's host
 2 src/renderer/src/store/slices/worktrees/session/set-active-worktree.ts # entering a view: its key form, no repo, no activation spawn, no GitHub refresh
