@@ -58,8 +58,7 @@ export function admitCrewWake(
         (id) => relevance.dispatches.has(id) || relevance.addresses.has(`dispatch:${id}`)
       )
       if (!shown) {
-        // The owner's mailbox can change even when the Dispatch aliases only its worker.
-        skips.traffic(undefined)
+        skips.traffic(facets.trafficCacheAddresses)
       }
       return shown
     }

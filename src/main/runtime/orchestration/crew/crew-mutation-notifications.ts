@@ -53,7 +53,6 @@ const mutations = [
   'createRun',
   'createQuestion',
   'answerQuestion',
-  'closeQuestionsForDispatch',
   'createGate',
   'resolveGate',
   'timeoutGate',
@@ -81,7 +80,6 @@ const trafficMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
   'convertLifecycleMessageToRejection',
   'createQuestion',
   'answerQuestion',
-  'closeQuestionsForDispatch',
   'createGate',
   'resolveGate',
   'timeoutGate'
@@ -198,6 +196,25 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
     }
     return result
   }
+  if (hasDomainMethod(prototype, 'closeQuestionsForDispatch')) {
+    const closeQuestions = prototype.closeQuestionsForDispatch
+    prototype.closeQuestionsForDispatch = function (this: OrchestrationDb, dispatchId, record) {
+      let trafficCacheAddresses: ReadonlySet<string> | undefined
+      const result = closeQuestions.call(this, dispatchId, (addresses) => {
+        trafficCacheAddresses = addresses
+        record?.(addresses)
+      })
+      this.crewChanges.notify(
+        dispatchId
+          ? scopedCrewChange(['traffic'], {
+              dispatchIds: new Set([dispatchId]),
+              trafficCacheAddresses
+            })
+          : new Set(['traffic'])
+      )
+      return result
+    }
+  }
   for (const name of mutations) {
     if (!hasCrewMutationInvocation(prototype, name)) {
       continue
@@ -278,9 +295,6 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
           }
         } else if (runParties) {
           notify(scopedCrewChange(['topology'], { parties: runParties }))
-        } else if (name === 'closeQuestionsForDispatch' && dispatchOf(args[0])) {
-          // One Dispatch's questions and helper mail: the crews showing that Dispatch read them.
-          notify(scopedCrewChange(['traffic'], { dispatchIds: new Set([dispatchOf(args[0])!]) }))
         } else {
           notify(new Set([trafficMutations.has(name) ? 'traffic' : 'topology']))
         }

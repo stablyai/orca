@@ -322,6 +322,7 @@ it.each([2, 100, 1_000])('refills only the affected mailbox beside %i Crew strea
   const { executions, restore } = meterCrewSql(crew.db.db)
   onTestFinished(restore)
   expect(crew.db.closeQuestionsForDispatch(dispatch.id)).toEqual([question.message_id])
+  expect(executions).toHaveLength(4)
   const mailboxQueries = () =>
     executions.filter(({ sql }) =>
       ['WITH traffic AS', 'WITH reports AS', 'CROSS JOIN messages m ON m.id = q.message_id'].some(
@@ -335,6 +336,28 @@ it.each([2, 100, 1_000])('refills only the affected mailbox beside %i Crew strea
   crew.model.read('term_coord')
   expect(mailboxQueries()).toBe(3)
   expect(crew.wake).not.toHaveBeenCalled()
+})
+
+it('routes question closure by the dispatch even when another party owns the affected mailbox', () => {
+  const crew = mountCoordinator(true)
+  const dispatch = crew.seededDispatch!
+  const peerWake = vi.fn()
+  onTestFinished(crew.model.subscribe(peerWake, 'term_peer'))
+  const { question } = crew.db.createQuestion({
+    runId: dispatch.run_id,
+    dispatchId: dispatch.id,
+    askerHandle: 'term_helper',
+    question: 'Use the current branch?',
+    to: 'term_coord'
+  })
+  const coordinator = crew.model.read('term_coord')
+  expect(coordinator.sections.talkingWith[0]?.pendingQuestion?.preview).toBe('Use the current branch?')
+  expect(crew.model.read('term_peer').sections.managing[0]?.sendAddress).toBe(`dispatch:${dispatch.id}`)
+  crew.wake.mockClear()
+  peerWake.mockClear()
+  expect(crew.db.closeQuestionsForDispatch(dispatch.id)).toEqual([question.message_id])
+  expect(crew.wake).not.toHaveBeenCalled()
+  expect(peerWake).toHaveBeenCalledTimes(1)
 })
 
 it('rebuilds when a joined party shows the skipped pane under another tab', () => {

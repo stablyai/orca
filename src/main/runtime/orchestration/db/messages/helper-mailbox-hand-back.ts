@@ -5,7 +5,10 @@ import type { OrchestrationDb } from '../orchestration-db'
 export type MailHandBack = { mailbox: string; messageIds: string[]; types: string[] }
 
 /** Transfer unread reports and unanswered helper questions, including read ones, to the settled creator's Run. */
-export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): void {
+export function handHelperMailToRun(
+  db: OrchestrationDb,
+  dispatchId: string
+): MailHandBack | undefined {
   // Every settlement runs this; fetch only the needed Run id.
   const runId = db.db
     .prepare('SELECT run_id FROM dispatch_contexts WHERE id = ?')
@@ -61,6 +64,7 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
       }
     })
   }
+  return handBack
 }
 
 /** The types of handed-back rows the Run still owes attention to, read after the settlement. */

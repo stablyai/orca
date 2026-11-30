@@ -200,20 +200,39 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
   return row?.pending === 1
 }
 
-export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
+export function closeQuestionsForDispatch(
+  this: OrchestrationDb,
+  dispatchId: string,
+  recordMailboxes?: (addresses: ReadonlySet<string>) => void
+): string[] {
   // Every settlement passes here, so transfer helper mail to the Run here too.
-  handHelperMailToRun(this, dispatchId)
+  const handBack = handHelperMailToRun(this, dispatchId)
   const rows = this.db
-    .prepare("SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending'")
-    .all(dispatchId) as { message_id: string }[]
-  if (rows.length === 0) {
-    return []
-  }
-  this.db
     .prepare(
-      "UPDATE question_threads SET status = 'closed', closed_at = datetime('now'), awaiting = NULL WHERE dispatch_id = ? AND status = 'pending'"
+      `SELECT q.message_id, m.to_handle
+       FROM question_threads AS q LEFT JOIN messages AS m ON m.id = q.message_id
+       WHERE q.dispatch_id = ? AND q.status = 'pending'`
     )
-    .run(dispatchId)
+    .all(dispatchId) as { message_id: string; to_handle: string | null }[]
+  if (rows.length > 0) {
+    this.db
+      .prepare(
+        "UPDATE question_threads SET status = 'closed', closed_at = datetime('now'), awaiting = NULL WHERE dispatch_id = ? AND status = 'pending'"
+      )
+      .run(dispatchId)
+  }
+  if (recordMailboxes) {
+    const addresses = new Set<string>()
+    for (const row of rows) {
+      if (row.to_handle) {
+        addresses.add(row.to_handle)
+      }
+    }
+    if (handBack) {
+      addresses.add(`dispatch:${dispatchId}`).add(handBack.mailbox)
+    }
+    recordMailboxes(addresses)
+  }
   return rows.map((row) => row.message_id)
 }
 

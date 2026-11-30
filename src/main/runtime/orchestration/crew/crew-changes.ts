@@ -15,6 +15,8 @@ export type CrewFacet =
 export type CrewInvalidation = ReadonlySet<CrewFacet> & {
   readonly recordIds?: readonly string[]
   readonly trafficAddresses?: ReadonlySet<string>
+  /** Mail entries affected by a skipped dispatch-scoped notice; wake routing uses the Dispatch. */
+  readonly trafficCacheAddresses?: ReadonlySet<string>
   /** A status or name change about these panes only; panes no crew row shows are skipped. */
   readonly paneKeys?: ReadonlySet<string>
   /** As `paneKeys`, for chats named by their Orca session. */
@@ -25,7 +27,10 @@ export type CrewInvalidation = ReadonlySet<CrewFacet> & {
   readonly parties?: ReadonlySet<string>
 }
 
-type CrewScope = Pick<CrewInvalidation, 'paneKeys' | 'sessionIds' | 'dispatchIds' | 'parties'>
+type CrewScope = Pick<
+  CrewInvalidation,
+  'paneKeys' | 'sessionIds' | 'dispatchIds' | 'parties' | 'trafficCacheAddresses'
+>
 
 /** A change about the scoped panes, chats or dispatches alone. */
 export function scopedCrewChange(facets: CrewFacet[], scope: CrewScope): CrewInvalidation {
