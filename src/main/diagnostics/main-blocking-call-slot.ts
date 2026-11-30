@@ -71,7 +71,13 @@ function readText(view: DataView, offset: number, size: number): string {
 }
 
 /** Odd sequence marks a write in progress; the reader retries rather than mix two calls. */
-export function publishMainBlockingCall(source: string, label: string, startedAt: number): void {
+/** `tail` keeps a path's end (its file name); statements keep their start. */
+export function publishMainBlockingCall(
+  source: string,
+  label: string,
+  startedAt: number,
+  tail: boolean
+): void {
   if (!slot) {
     return
   }
@@ -84,7 +90,7 @@ export function publishMainBlockingCall(source: string, label: string, startedAt
     lastSource = source
   }
   if (label !== lastLabel) {
-    writeText(bytes, LABEL, LABEL_BYTES, label, source.startsWith('fs'))
+    writeText(bytes, LABEL, LABEL_BYTES, label, tail)
     lastLabel = label
   }
   Atomics.store(sequence, SEQUENCE, ++written)

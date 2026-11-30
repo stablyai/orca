@@ -60,6 +60,11 @@ export function preservePreviousHangDetection(userDataPath: string): void {
   }
 }
 
+/** A call younger than half the silence started after main stalled, so it can't explain the stall. */
+function isStallBlockingCall(record: HangObservation): boolean {
+  return record.blockingCall !== undefined && record.blockingCall.ageMs * 2 >= record.durationMs
+}
+
 function observationDetails(record: HangObservation, omitted: number): CrashReportBreadcrumbData {
   const details: CrashReportBreadcrumbData = {
     previousPid: record.parentPid,
@@ -68,7 +73,7 @@ function observationDetails(record: HangObservation, omitted: number): CrashRepo
     omittedObservations: omitted,
     activeMainActivity: record.mainJs?.stacks.length
       ? 'sampled-js-window'
-      : record.blockingCall
+      : isStallBlockingCall(record)
         ? 'blocking-call'
         : record.native?.stacks.length
           ? 'sampled-native-window'

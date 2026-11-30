@@ -85,8 +85,19 @@ export class NodeSqliteStatement implements SqliteStatement {
     try {
       rows = this.execution(parameters).iterate(...parameters)
       parameters.length = 0
-      for (const row of rows) {
-        yield this.integers.row(row)
+      while (true) {
+        // Each step runs SQLite synchronously, so a stall report can name it like get() and all().
+        const call = enterSyncCall(this.database, this.sql)
+        let step: IteratorResult<SqliteRow>
+        try {
+          step = rows.next()
+        } finally {
+          exitSyncCall(call, this.database, this.sql)
+        }
+        if (step.done) {
+          break
+        }
+        yield this.integers.row(step.value)
       }
     } finally {
       rows = undefined

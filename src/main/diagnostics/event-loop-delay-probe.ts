@@ -255,7 +255,6 @@ function traceStallWindow(processKind: EventLoopDelayWindow['process']) {
   }
 }
 
-// File names only and no SQL literals (VACUUM INTO, ATTACH): support captures must not carry paths.
 function createDelayReport(
   processKind: EventLoopDelayWindow['process'],
   userDataPath: string,

@@ -4,7 +4,11 @@ import { clearMainBlockingCall, publishMainBlockingCall } from './main-blocking-
 
 const TIME_ORIGIN = performance.timeOrigin
 let recording = false
-/** Only the outermost call is published: it is the one the watchdog's stall started in. */
+/** Calls main is nested inside; the innermost is published, and its caller again once it returns. */
+const MAX_NESTED_CALLS = 8
+const nestedSources: string[] = Array.from({ length: MAX_NESTED_CALLS }, () => '')
+const nestedLabels: string[] = Array.from({ length: MAX_NESTED_CALLS }, () => '')
+const nestedStarts: number[] = Array.from({ length: MAX_NESTED_CALLS }, () => 0)
 let depth = 0
 let longestSource = ''
 let longestLabel = ''
@@ -30,16 +34,31 @@ export function recordSyncCallsOnThisThread(enabled: boolean): void {
 /** Returns the start time for exitSyncCall; -1 when not recording. Always pair with exitSyncCall. */
 export function enterSyncCall(source: string, label: string): number {
   const now = performance.now()
-  if (depth++ === 0) {
-    // Wall clock from one monotonic read: the watchdog thread has its own performance origin.
-    publishMainBlockingCall(source, label, TIME_ORIGIN + now)
+  // Wall clock from one monotonic read: the watchdog thread has its own performance origin.
+  const startedAt = TIME_ORIGIN + now
+  if (depth < MAX_NESTED_CALLS) {
+    nestedSources[depth] = source
+    nestedLabels[depth] = label
+    nestedStarts[depth] = startedAt
   }
+  depth += 1
+  publishMainBlockingCall(source, label, startedAt, isPathSource(source))
   return recording ? now : -1
 }
 
 export function exitSyncCall(startedAt: number, source: string, label: string): void {
-  if (--depth === 0) {
+  depth -= 1
+  if (depth === 0) {
     clearMainBlockingCall()
+  } else {
+    const caller = Math.min(depth, MAX_NESTED_CALLS) - 1
+    const callerSource = nestedSources[caller]
+    publishMainBlockingCall(
+      callerSource,
+      nestedLabels[caller],
+      nestedStarts[caller],
+      isPathSource(callerSource)
+    )
   }
   if (startedAt >= 0) {
     recordSyncCall(source, label, startedAt, performance.now())
@@ -82,12 +101,20 @@ export function resetSyncCalls(nextTickDueAtMs = 0): void {
   countFrom = nextTickDueAtMs
 }
 
-/** Paths keep their last two segments, statements lose their literals: both may leave the machine. */
+/**
+ * File names only, and no SQL literals (VACUUM INTO, ATTACH): these reach breadcrumbs and traces.
+ * A literal the slot cut short has no closing quote, so it runs to the end of the label.
+ */
 export function describeSyncCall(source: string, label: string, maxChars: number): string {
   const text = isPathSource(source)
-    ? label.split(/[\\/]/).filter(Boolean).slice(-2).join('/')
-    : label.replace(/'(?:[^']|'')*'/g, "'?'")
+    ? fileName(label)
+    : label.replace(/'(?:[^']|'')*(?:'|$)/g, "'?'")
   return `${source}: ${text.slice(0, maxChars)}`
+}
+
+function fileName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, '')
+  return trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1)
 }
 
 function isPathSource(source: string): boolean {
