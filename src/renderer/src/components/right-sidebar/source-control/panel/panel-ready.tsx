@@ -1,3 +1,4 @@
+import type React from 'react'
 import { SourceControlBranchPicker } from '../branches/SourceControlBranchPicker'
 import { BulkActionBar } from '../commit/bulk-action-bar'
 import { SourceControlHeaderToolbar } from './header-toolbar'
@@ -20,6 +21,7 @@ import { SourceControlOperationRow } from './panel-operation-row'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
+import { handleCommitStepShortcut } from './commit-step'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
@@ -125,6 +127,17 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     />
   ) : null
 
+  // The commit step chord belongs to the panel, so it works while the file list has focus.
+  const handlePanelKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    handleSourceControlKeyDown(event)
+    handleCommitStepShortcut(
+      event,
+      model.changeScope,
+      model.gitHistoryState.result?.items ?? [],
+      model.setChangeScope
+    )
+  }
+
   return (
     <>
       <div
@@ -134,7 +147,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             ? 'relative flex flex-col overflow-hidden'
             : 'relative flex h-full flex-col overflow-hidden'
         }
-        onKeyDown={handleSourceControlKeyDown}
+        onKeyDown={handlePanelKeyDown}
       >
         <SourceControlHeaderToolbar
           headControl={
