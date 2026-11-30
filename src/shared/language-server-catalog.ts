@@ -96,6 +96,8 @@ export const LANGUAGE_SERVER_CATALOG: Record<
       'language_server.diagnostics_on_update': false,
       'language_server.diagnostics_on_save': false,
       'language_server_worse_reflection.diagnostics.enable': false,
+      // Why: auto-config would write a .phpactor.json into the user's project on first start.
+      'language_server_configuration.auto_config': false,
       // Why: replaces the defaults (first four), so they are repeated; var/cache holds Symfony duplicates.
       'indexer.exclude_patterns': [
         '/vendor/**/Tests/**/*',
