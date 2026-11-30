@@ -45,7 +45,7 @@ it('never subscribes, reads or keeps a timer while disabled', async () => {
 })
 
 it('reads on focus and every 2 minutes only while active; blurred keeps only the age timer', async () => {
-  render()
+  const hook = render()
   await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_POLL_MS)
   expect(api.reads).toHaveBeenCalledTimes(0)
   act(() => api.setActive(true))
@@ -58,6 +58,9 @@ it('reads on focus and every 2 minutes only while active; blurred keeps only the
   expect(vi.getTimerCount()).toBe(1)
   await advanceFakeTime(10 * STATUS_BAR_ORCA_MEMORY_POLL_MS)
   expect(api.reads).toHaveBeenCalledTimes(4)
+  // The age timer re-arms from the newest sample, then hides it; nothing is left after that.
+  await advanceFakeTime()
+  expect(hook.result.current.label).toBeNull()
   expect(vi.getTimerCount()).toBe(0)
 })
 

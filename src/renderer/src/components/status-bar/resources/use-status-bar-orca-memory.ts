@@ -39,19 +39,19 @@ export function useStatusBarOrcaMemory({
 }): { label: string | null; onLookedAt: () => void } {
   const active = useWindowActive(enabled)
   const [label, setLabel] = useState<string | null>(null)
+  // Bumped when the age timer finds a newer sample than the one it was armed for, to re-arm it.
+  const [ageCheck, setAgeCheck] = useState(0)
   const sampling = useRef<{
     lastRequestAt: number
     // Bumped on disable and when the view opens, so an answer from before can't repaint.
     generation: number
     label: string | null
     collectedAt: number
-    expiry: ReturnType<typeof setTimeout> | null
   }>({
     lastRequestAt: -Infinity,
     generation: 0,
     label,
-    collectedAt: -Infinity,
-    expiry: null
+    collectedAt: -Infinity
   })
 
   const panelLabel =
@@ -66,34 +66,6 @@ export function useStatusBarOrcaMemory({
     setLabel(panelLabel)
   }
 
-  const clearExpiry = useCallback((): void => {
-    const current = sampling.current
-    if (current.expiry !== null) {
-      clearTimeout(current.expiry)
-      current.expiry = null
-    }
-  }, [])
-
-  // Hide a carried sample once it passes the age bound; one timer, replaced by each newer sample.
-  const scheduleExpiry = useCallback((): void => {
-    const current = sampling.current
-    clearExpiry()
-    const remaining = current.collectedAt + ORCA_APP_MEMORY_MAX_AGE_MS - Date.now()
-    if (current.label === null) {
-      return
-    }
-    if (remaining <= 0) {
-      current.label = null
-      setLabel(null)
-      return
-    }
-    current.expiry = setTimeout(() => {
-      current.expiry = null
-      current.label = null
-      setLabel(null)
-    }, remaining)
-  }, [clearExpiry])
-
   useEffect(() => {
     const current = sampling.current
     current.label = label
@@ -107,19 +79,35 @@ export function useStatusBarOrcaMemory({
     const current = sampling.current
     current.label = panelLabel
     current.collectedAt = panelCollectedAt
-    clearExpiry()
-  }, [panelLabel, panelCollectedAt, clearExpiry])
+  }, [panelLabel, panelCollectedAt])
 
   useEffect(() => {
-    const current = sampling.current
     if (panelOpen) {
-      current.generation++
+      sampling.current.generation++
+    }
+  }, [panelOpen])
+
+  // Hide the figure once its sample passes the age bound, also while the window is inactive.
+  const showsCarriedSample = enabled && !panelOpen && label !== null
+  useEffect(() => {
+    if (!showsCarriedSample) {
       return
     }
-    if (enabled) {
-      scheduleExpiry()
-    }
-  }, [panelOpen, enabled, scheduleExpiry])
+    const current = sampling.current
+    const remaining = current.collectedAt + ORCA_APP_MEMORY_MAX_AGE_MS - Date.now()
+    const timer = setTimeout(
+      () => {
+        if (current.collectedAt + ORCA_APP_MEMORY_MAX_AGE_MS > Date.now()) {
+          setAgeCheck((check) => check + 1)
+          return
+        }
+        current.label = null
+        setLabel(null)
+      },
+      Math.max(0, remaining)
+    )
+    return () => clearTimeout(timer)
+  }, [showsCarriedSample, label, ageCheck])
 
   useEffect(() => {
     if (!enabled) {
@@ -130,9 +118,8 @@ export function useStatusBarOrcaMemory({
       current.generation++
       current.lastRequestAt = -Infinity
       current.collectedAt = -Infinity
-      clearExpiry()
     }
-  }, [enabled, clearExpiry])
+  }, [enabled])
 
   const request = useCallback((): void => {
     const current = sampling.current
@@ -152,7 +139,6 @@ export function useStatusBarOrcaMemory({
           if (current.label !== null) {
             current.label = null
             current.collectedAt = -Infinity
-            clearExpiry()
             setLabel(null)
           }
           return
@@ -168,10 +154,9 @@ export function useStatusBarOrcaMemory({
           current.label = next
           setLabel(next)
         }
-        scheduleExpiry()
       })
       .catch(() => {})
-  }, [clearExpiry, scheduleExpiry])
+  }, [])
 
   const reading = active && !panelOpen
   useEffect(() => {
