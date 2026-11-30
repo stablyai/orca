@@ -15,6 +15,7 @@ import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktr
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { disposeStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
+import { releaseRecordedStructuredAgentSessionSends } from './structured/delivery/structured-agent-session-pending-sends'
 import { chatTabsShowingConversation } from './status/structured-agent-session-tabs'
 import { releaseUnusedStructuredReadOwner } from './structured/read/structured-agent-session-read-owner-registry'
 
@@ -38,6 +39,7 @@ export function retireNativeChatTab(
   const showing = [...chatTabsShowingConversation(nextTabsByWorktree, chatPaneKey(tab.entityId))]
   if (showing.length === 0) {
     retireNativeChatSubagentViews(chatPaneAddressTabId(tab.entityId))
+    releaseRecordedStructuredAgentSessionSends(tab.entityId)
   }
   // Host-keyed registrations end once no tab shows the chat on this host, a tab re-stamped to another host included.
   const target = structuredAgentSessionTargetForTab(ownerState, tab)

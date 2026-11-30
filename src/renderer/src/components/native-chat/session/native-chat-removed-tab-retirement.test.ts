@@ -6,6 +6,11 @@ import {
   rereadOrchestrationSessionWorkersOnNewRow
 } from '@/lib/orchestration-session-workers'
 import { retireRemovedNativeChatTabs } from './native-chat-removed-tab-retirement'
+import {
+  getStructuredAgentSessionPendingSends,
+  publishStructuredAgentSessionSends,
+  type StructuredAgentSessionPendingSend
+} from './structured/delivery/structured-agent-session-pending-sends'
 
 // The host read never answers: only the feed's registration matters here.
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
@@ -31,20 +36,40 @@ function chatTab(id: string, sessionId: string): Tab {
   }
 }
 
+function send(clientMessageId: string, phase: StructuredAgentSessionPendingSend['phase']) {
+  return {
+    clientMessageId,
+    sessionId: 'session-1',
+    body: {} as StructuredAgentSessionPendingSend['body'],
+    previewUris: [],
+    queuedAt: 0,
+    phase,
+    issued: true
+  }
+}
+
 describe('retireRemovedNativeChatTabs', () => {
-  it("disposes a removed chat's worker feed and selection controller, keeping them while another tab shows it", () => {
+  it("disposes a removed chat's worker feed, selection controller and recorded sends, keeping them while another tab shows it", () => {
     rereadOrchestrationSessionWorkersOnNewRow(LOCAL, 'session-1')
     const controller = structuredSessionSelectionController(LOCAL, 'session-1', 'claude')
     const feeds = orchestrationSessionWorkersFeedCountForTests()
+    publishStructuredAgentSessionSends('session-1', {
+      entries: [send('recorded-1', 'recorded'), send('sending-1', 'sending')]
+    })
 
     const first = chatTab('tab-1', 'session-1')
     const second = chatTab('tab-2', 'session-1')
     retireRemovedNativeChatTabs({ wt: [first, second] }, { wt: [second] }, 'wt', {})
     expect(orchestrationSessionWorkersFeedCountForTests()).toBe(feeds)
     expect(structuredSessionSelectionController(LOCAL, 'session-1', 'claude')).toBe(controller)
+    expect(getStructuredAgentSessionPendingSends('session-1')).toHaveLength(2)
 
     retireRemovedNativeChatTabs({ wt: [second] }, { wt: [] }, 'wt', {})
     expect(orchestrationSessionWorkersFeedCountForTests()).toBe(feeds - 1)
     expect(structuredSessionSelectionController(LOCAL, 'session-1', 'claude')).not.toBe(controller)
+    // A recorded echo is released; a send still in flight keeps its settlement.
+    expect(
+      getStructuredAgentSessionPendingSends('session-1').map((entry) => entry.clientMessageId)
+    ).toEqual(['sending-1'])
   })
 })
