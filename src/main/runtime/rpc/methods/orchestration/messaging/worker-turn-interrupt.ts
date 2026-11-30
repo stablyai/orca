@@ -58,7 +58,7 @@ type InterruptTurn = () => Promise<boolean>
 export async function sendWithWorkerInterrupt(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  dispatchId: string,
+  { dispatchId, mailbox }: { dispatchId: string; mailbox: string },
   signal: AbortSignal | undefined,
   revalidateSender: (() => string) | undefined,
   waitingForMail: () => boolean,
@@ -98,7 +98,9 @@ export async function sendWithWorkerInterrupt(
       message: `The message was saved. Orca could not confirm the interrupt. Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`
     }
     // A lost confirmation or restart must leave mail armed and a replayable receipt.
-    const mailbox = `dispatch:${dispatchId}`
+    if (db.interruptingMailboxes.has(mailbox)) {
+      throw refuseWorkerInterrupt('An interrupt for this worker mailbox is still in progress.')
+    }
     let wake: (() => void) | undefined
     db.interruptingMailboxes.add(mailbox)
     try {

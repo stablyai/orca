@@ -506,6 +506,12 @@ it('keeps a queued personal message eligible when the chat closes during interru
   const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
   onTestFinished(() => clock.mockRestore())
   const { current, dispatch, database, ctx } = await startWorker()
+  const nestedRun = database.createRun({
+    objective: 'coordinate a helper',
+    coordinatorHandle: HANDLE,
+    coordinatorPaneKey: mintStructuredWorkerPaneKey(SESSION),
+    coordinatorOrcaSessionId: SESSION
+  })
   const to = `dispatch:${dispatch.id}`
   const queued = await current.send('Update the changelog', 'queue-if-active').result
   expect(queued).toMatchObject({ ok: true, value: { queued: { messageId: expect.any(String) } } })
@@ -533,16 +539,13 @@ it('keeps a queued personal message eligible when the chat closes during interru
       throw new Error('the send settled before cancelling the working turn')
     })
   ])
-  const mail = database.getUnreadMessages(to)
+  const mail = database.getUnreadRunMailbox(nestedRun.id)
   let earlyDelivery
-  const beforeClose = database.getDispatchContextById(dispatch.id)!
   const closed = current.host.close(SESSION, 'evict')
   try {
-    earlyDelivery = database.takeMailboxDelivery({
-      runId: beforeClose.run_id,
-      mailboxHandle: to,
-      consumerGeneration: beforeClose.consumer_generation,
-      consumerSource: 'dispatch',
+    earlyDelivery = database.takeRunDelivery({
+      runId: nestedRun.id,
+      consumerGeneration: nestedRun.consumer_generation,
       taker: { kind: 'orca' }
     })
   } finally {

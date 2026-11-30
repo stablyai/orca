@@ -129,7 +129,9 @@ export async function checkRunMailbox(
   }
   const acknowledged = pending.acknowledged
   if (params.all || (params.unread === false && !params.peek)) {
-    const messages = db.getRunMailboxHistory(run.id, 100, typeFilter)
+    const messages = db.interruptingMailboxes.has(address)
+      ? []
+      : db.getRunMailboxHistory(run.id, 100, typeFilter)
     const result = {
       messages: exposeMessages(messages),
       count: messages.length,
@@ -160,7 +162,8 @@ export async function checkRunMailbox(
         }
       : {})
   })
-  const readPeek = () => db.getUnreadRunMailbox(run.id, 100, typeFilter)
+  const readPeek = () =>
+    db.interruptingMailboxes.has(address) ? [] : db.getUnreadRunMailbox(run.id, 100, typeFilter)
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,

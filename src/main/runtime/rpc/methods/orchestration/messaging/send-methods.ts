@@ -313,7 +313,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             ? await sendWithWorkerInterrupt(
                 runtime,
                 db,
-                addressedDispatchId,
+                { dispatchId: addressedDispatchId, mailbox: recipient },
                 signal,
                 revalidateLegacyCoordinator,
                 waitingForMail,
