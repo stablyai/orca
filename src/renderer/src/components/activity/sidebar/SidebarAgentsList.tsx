@@ -59,12 +59,13 @@ export default function SidebarAgentsList({
     selectedPaneKey,
     showChildAgents,
     needsYouOnly,
+    badgeCountsIgnoreNeedsYou: true,
     badgeOnly: !active
   })
-  const { visibleThreads } = threads
+  const { badgeCountThreads } = threads
 
   const counts = { attention: 0, working: 0 }
-  for (const thread of visibleThreads) {
+  for (const thread of badgeCountThreads) {
     if (!thread.currentAgentState) {
       continue
     }
