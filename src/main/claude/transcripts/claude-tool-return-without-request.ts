@@ -102,10 +102,6 @@ export type ClaudeToolReturnCheck = {
   /** False once the wait this check is for has ended: a queued check then reads nothing. */
   stillWanted: () => boolean
   now?: number
-  /** Another agent's transcript format (Codex's rollout); Claude's by default. */
-  parse?: (transcript: string) => number | null
-  /** How much of the transcript's end to read; TAIL_BYTES by default. */
-  tailBytes?: number
 }
 
 /** The tool's return time, only if it returned at least `quietMs` ago with no request since.
@@ -148,7 +144,7 @@ async function checkToolReturn(
   if (readOut || Date.now() >= giveUpAt || !input.stillWanted()) {
     return null
   }
-  const text = await readTail(input.transcriptPath, input.tailBytes ?? TAIL_BYTES)
+  const text = await readTail(input.transcriptPath)
   if (text === null) {
     return null
   }
@@ -156,13 +152,13 @@ async function checkToolReturn(
   if (Date.now() >= giveUpAt || !input.stillWanted()) {
     return null
   }
-  const at = (input.parse ?? claudeToolReturnWithoutRequest)(text)
+  const at = claudeToolReturnWithoutRequest(text)
   return at !== null && now - at >= input.quietMs ? at : null
 }
 
-function readTail(transcriptPath: string, bytes: number): Promise<string | null> {
+function readTail(transcriptPath: string): Promise<string | null> {
   readOut = true
-  return readClaudeTranscriptTailText(transcriptPath, bytes).finally(() => {
+  return readClaudeTranscriptTailText(transcriptPath, TAIL_BYTES).finally(() => {
     readOut = false
   })
 }
