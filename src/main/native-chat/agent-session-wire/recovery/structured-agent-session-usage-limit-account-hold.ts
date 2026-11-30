@@ -111,13 +111,19 @@ export class UsageLimitAccountHolds {
         }
         const home = (await launch) ?? record.accountHome
         movedTo = hit.home && !sameAccountHome(home, hit.home) ? home : null
-        // In the same home, the selected saved account may be another than the one the cut hit.
+        // In the same home, the selected account or sign-in method may differ from the cut's.
+        const auto = host.usageLimitAutoContinue
+        const hitAccount =
+          hit.accountId ??
+          (hit.relaunched
+            ? undefined
+            : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
         savedMove =
-          !movedTo && hit.home
+          !movedTo && (hit.home || hitAccount !== undefined)
             ? this.savedAccounts.move(
                 record.provider,
-                hit.accountId,
-                host.usageLimitAutoContinue?.launchAccountId?.(record),
+                hitAccount,
+                auto?.launchAccountId?.(record),
                 now
               )
             : null

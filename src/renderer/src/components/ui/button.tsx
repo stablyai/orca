@@ -83,9 +83,9 @@ const buttonVariants = cva(
         'warning-link': 'text-status-warning-foreground underline-offset-4 hover:underline',
         // An inline action in a menu row, e.g. an account's Sign in: accent text, underlined while hovered or highlighted.
         'theme-accent-link': `text-theme-accent underline-offset-4 hover:underline focus:underline ${insetFocusRingClasses}`,
-        // A chat notice's quiet icon tool: faint until hovered or open; pressed fills like a toggle.
+        // A chat notice's quiet icon tool: faint until hovered or open; pressed fills with the theme accent.
         'chat-tool':
-          'text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-foreground/10 aria-pressed:text-primary aria-pressed:hover:text-primary dark:aria-pressed:bg-accent',
+          'text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent aria-pressed:hover:bg-theme-accent/22 aria-pressed:hover:text-theme-accent',
         // A pull request's Merge: the one solid green action, in both themes.
         merge: 'bg-workspace-status-review text-white hover:bg-workspace-status-review/90',
         // A small red failure chip the user can open, e.g. a failed rebase.
@@ -115,6 +115,8 @@ const buttonVariants = cva(
         'responsive-sm':
           'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
         pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",
+        // A pill's action that sits inside a 24px pill, e.g. "Fit here".
+        'pill-inset': "h-4.5 gap-1 rounded-full px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
         // The shared "Send N notes" button; send-notes-sm is for rows shorter than 36px.
         'send-notes': 'h-7 gap-1.5 rounded-md px-2.5 text-xs font-medium has-[>svg]:px-2.5',
         'send-notes-sm': 'h-6 gap-1.5 rounded-md px-2.5 text-xs font-medium has-[>svg]:px-2.5',

@@ -73,6 +73,8 @@ export type AgentSessionAcquisition = {
   /** Which saved account this child launched on, when the home alone can't say (see
    *  `launchAccountKey`). */
   accountKey?: string
+  /** Billing/auth identity recorded on `launchedAccount.accountId` when distinct from `accountKey`. */
+  launchedAccountId?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */

@@ -11,6 +11,21 @@ export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoK
   throw new RuntimeClientError('invalid_argument', '--kind must be git or folder')
 }
 
+export function getOptionalImageFormatFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): 'png' | 'jpeg' | undefined {
+  // Why: browser screenshots used to take any value, so keep `jpg` and uppercase spellings working.
+  const format = getOptionalStringFlag(flags, name)?.toLowerCase()
+  if (format === undefined || format === 'png' || format === 'jpeg') {
+    return format
+  }
+  if (format === 'jpg') {
+    return 'jpeg'
+  }
+  throw new RuntimeClientError('invalid_argument', `--${name} must be png or jpeg`)
+}
+
 export function getRequiredStringFlag(flags: Map<string, string | boolean>, name: string): string {
   const value = flags.get(name)
   rejectValuelessFlag(value, name)

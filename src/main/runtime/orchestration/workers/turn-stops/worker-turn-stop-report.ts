@@ -14,6 +14,8 @@ import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
+import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -67,7 +69,7 @@ export type WorkerTurnStop = {
   requestError?: WorkerRequestError
   /** For `background-wait`: when the turn ended, what its background tasks run, and the pane whose
    *  row showed it (absent on a paired server's relayed copy). */
-  backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true }
+  backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true; fallbackPending?: true }
 }
 
 /** What the report of a rest, as opposed to a worker gone, carries. */
@@ -92,7 +94,7 @@ export type WorkerRequestError = {
   /** The shared failure kind, when the failure was typed. */
   kind?: string
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
-  usageLimit?: { resetsAt?: number; continuesAt?: number; continues?: boolean }
+  usageLimit?: UsageLimitFacts
   /** A terminal's failure, held back like its other rests while it waits for mail; a chat's is not. */
   heldByWaits?: true
   /** What the coordinator's mail carries about the failed request. */
@@ -116,6 +118,12 @@ export type WorkerTurnStopReportDeps = {
   chatWaitsOnBackground?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
+  /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */
+  onBackgroundStopRequested?: (listener: (sessionId: string) => void) => () => void
+  /** Binds the runtime's pending-fallback check into `chatWaitsOnBackground`. */
+  bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
+  /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
+  usageLimitStall?: UsageLimitStallTimers
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
@@ -169,13 +177,15 @@ export function sendWorkerReport(
   const dispatchId = workerTurnStopDispatchId(target)
   const subject = stop.approval
     ? 'Worker is waiting for permission'
-    : stop.requestError?.kind === 'usageLimitReached'
-      ? 'Worker hit its usage limit'
-      : stop.startEvidence?.mailNotice
-        ? "Worker's mailbox notice may not have been submitted"
-        : stop.startEvidence?.continuePrompt
-          ? "Worker's continue prompt may not have been submitted"
-          : WORKER_STOP_SUBJECTS[stop.reason]
+    : stop.requestError?.usageLimit?.stalledSince !== undefined
+      ? 'Worker is still on its usage limit'
+      : stop.requestError?.kind === 'usageLimitReached'
+        ? 'Worker hit its usage limit'
+        : stop.startEvidence?.mailNotice
+          ? "Worker's mailbox notice may not have been submitted"
+          : stop.startEvidence?.continuePrompt
+            ? "Worker's continue prompt may not have been submitted"
+            : WORKER_STOP_SUBJECTS[stop.reason]
   const payload = {
     dispatchId,
     handle: stop.from,
@@ -212,6 +222,7 @@ export function sendWorkerReport(
       console.warn('[orchestration] waking for a worker stop report failed', handle, error)
     }
   }
+  deps.usageLimitStall?.reported(dispatchId, sent ? stop.requestError?.facts : undefined)
   return sent
 }
 
@@ -306,20 +317,18 @@ export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
 }
 
+function shortHash(parts: unknown[]): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)
+}
+
 /** A stable message id: writing the same report twice is a no-op. */
 export function stopReportId(dispatchId: string, stopKey: string): string {
-  return `msg_stop_${createHash('sha256')
-    .update(JSON.stringify([dispatchId, stopKey]))
-    .digest('hex')
-    .slice(0, 24)}`
+  return `msg_stop_${shortHash([dispatchId, stopKey])}`
 }
 
 /** One stable id per rest: writing it twice, here or at a Run home, is a no-op. */
 export function presenceReportId(dispatchId: string, generation: number): string {
-  return `msg_rest_${createHash('sha256')
-    .update(JSON.stringify([dispatchId, generation]))
-    .digest('hex')
-    .slice(0, 24)}`
+  return `msg_rest_${shortHash([dispatchId, generation])}`
 }
 
 /** Approvals open and close on their own, so each keeps one report whatever the worker does meanwhile. */
