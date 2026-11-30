@@ -49,6 +49,24 @@ export function updateQueuedStructuredAgentMessage(
     run: async (ctx) => {
       const queued = ctx.journal.queuedMessages
       const existing = await Promise.resolve(queued.get(fields.messageId))
+      const baseUpdate = {
+        ...fields,
+        ...(typedBy ? { typedBy } : {}),
+        ...(itemOwner ? { itemOwner } : {})
+      }
+      let decision = queuedMessageUpdateDecision(
+        existing,
+        ctx.sessionId,
+        baseUpdate,
+        queuedImageCards !== false
+      )
+      if (decision.status === 'unchanged') {
+        return { ok: true, value: await queued.update(baseUpdate) }
+      }
+      if (decision.status !== 'ready') {
+        return { ok: true, value: decision }
+      }
+      // Recover legacy owner only after editability, change, and CAS fingerprint checks pass.
       const recoveredOwner =
         !itemOwner &&
         existing &&
@@ -58,23 +76,9 @@ export function updateQueuedStructuredAgentMessage(
         resolveLegacyItemOwner
           ? await resolveLegacyItemOwner(existing.body.from).catch(() => null)
           : null
-      const resolvedOwner = itemOwner ?? recoveredOwner ?? undefined
-      const update = {
-        ...fields,
-        ...(typedBy ? { typedBy } : {}),
-        ...(resolvedOwner ? { itemOwner: resolvedOwner } : {})
-      }
-      const decision = queuedMessageUpdateDecision(
-        existing,
-        ctx.sessionId,
-        update,
-        queuedImageCards !== false
-      )
-      if (decision.status === 'unchanged') {
-        return { ok: true, value: await queued.update(update) }
-      }
-      if (decision.status !== 'ready') {
-        return { ok: true, value: decision }
+      const update = recoveredOwner ? { ...baseUpdate, itemOwner: recoveredOwner } : baseUpdate
+      if (recoveredOwner) {
+        decision = { ...decision, body: { ...decision.body, itemOwner: recoveredOwner } }
       }
       // Personal edits may use the user’s byte reserve, even for agent-origin cards.
       const refusal = await queuedMessagesPublishedBytesRefusal(

@@ -519,6 +519,67 @@ describe('bot item owner codecs and projections', () => {
     }
     expect(counts()).toEqual(afterWarmup)
 
+    // Draining a legacy queue prunes its session memo; ordinary empty queues never touch the DB.
+    let dbLookups = 0
+    const ordinaryDeps: BotItemOwnerProjectionDeps = {
+      ...deps,
+      getOrchestrationDb: () => {
+        dbLookups++
+        return deps.getOrchestrationDb()
+      }
+    }
+    await projectBotItemOwnerQueuePublication(
+      { queuedMessages: [], queuePause: null, nextQueuedMessageId: null },
+      ordinaryDeps,
+      'sess-ordinary-never-legacy'
+    )
+    expect(dbLookups).toBe(0)
+    await projectBotItemOwnerQueuePublication(
+      { queuedMessages: [], queuePause: null, nextQueuedMessageId: null },
+      deps,
+      'sess-fleet-0'
+    )
+
+    // Transient worker errors are not negative-cached; a subsequent retry resolves cleanly.
+    let flakyAttempts = 0
+    const flakyStore = {
+      ownerBotIds: async (uids: readonly string[]) => {
+        flakyAttempts++
+        if (flakyAttempts === 1) {
+          throw new Error('transient worker timeout')
+        }
+        return Object.fromEntries(uids.map((uid) => [uid, 'bot-review']))
+      }
+    }
+    const flakyDeps: BotItemOwnerProjectionDeps = {
+      existingStore: async () => flakyStore,
+      bots: () => [{ id: 'bot-review', name: 'Review Bot' }],
+      getOrchestrationDb: () => null
+    }
+    const flakyEvent: AgentSessionSubscribeEvent = {
+      type: 'reset',
+      sessionId: 'sess-flaky',
+      page: {
+        fence: 1,
+        items: [makeItemNote('item-flaky', 'owner')],
+        submissions: [],
+        cursor: { epoch: 1, sequence: 1 },
+        hasMore: false
+      }
+    }
+    const firstTry = await projectBotItemOwnerSubscribeEvent(flakyEvent, flakyDeps)
+    expect(
+      firstTry.type === 'reset' && firstTry.page.items[0]?.body.kind === 'bot-item-note'
+        ? firstTry.page.items[0].body.owner
+        : 'unexpected'
+    ).toBeUndefined()
+    const secondTry = await projectBotItemOwnerSubscribeEvent(flakyEvent, flakyDeps)
+    expect(
+      secondTry.type === 'reset' && secondTry.page.items[0]?.body.kind === 'bot-item-note'
+        ? secondTry.page.items[0].body.owner
+        : null
+    ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+
     // Aborting while existingStore() is pending prevents ownerBotIds from being admitted.
     let resolveStore!: (value: {
       ownerBotIds: (uids: readonly string[]) => Promise<Record<string, string>>

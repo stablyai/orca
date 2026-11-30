@@ -39,7 +39,7 @@ export function botItemOwnerDepsForRuntime(
     getOrchestrationDb: () => {
       try {
         const db = runtime.getOrchestrationDb()
-        return db ? { key: db, getMessageById: (id) => db.getMessageById(id) } : null
+        return db ? { key: db, getMessageById: (id) => db.getMessageById(id) ?? null } : null
       } catch {
         return null
       }
@@ -50,6 +50,8 @@ export function botItemOwnerDepsForRuntime(
 const mailUidsCacheByDb = new WeakMap<object, Map<string, readonly string[]>>()
 /** Per-session live-queue memo keyed by messageId, pruned to live queue IDs on every publication. */
 const sessionQueueOwnersByDb = new WeakMap<object, Map<string, Map<string, string | null>>>()
+/** Tracks sessions that currently hold a legacy-queue memo so ordinary sessions skip DB access. */
+const sessionsWithLegacyMemo = new Set<string>()
 
 function mailUidsCacheFor(dbKey: object): Map<string, readonly string[]> {
   let cache = mailUidsCacheByDb.get(dbKey)
@@ -69,9 +71,32 @@ function sessionQueueCacheFor(dbKey: object, sessionId: string): Map<string, str
   let cache = lruGet(bySession, sessionId)
   if (!cache) {
     cache = new Map()
-    lruSet(bySession, sessionId, cache, MAX_CACHED_SESSIONS)
+    if (bySession.size >= MAX_CACHED_SESSIONS) {
+      const oldest = bySession.keys().next()
+      if (!oldest.done) {
+        bySession.delete(oldest.value)
+        sessionsWithLegacyMemo.delete(oldest.value)
+      }
+    }
+    bySession.set(sessionId, cache)
+    sessionsWithLegacyMemo.add(sessionId)
   }
   return cache
+}
+
+/** Drop a session's legacy-queue memo when its queue drains or holds only ordinary cards; no-op for ordinary sessions. */
+export function clearDrainedSessionLegacyMemo(
+  getDb: () => BotItemOwnerMailReader | null,
+  sessionId: string | undefined
+): void {
+  if (!sessionId || !sessionsWithLegacyMemo.has(sessionId)) {
+    return
+  }
+  sessionsWithLegacyMemo.delete(sessionId)
+  const db = getDb()
+  if (db) {
+    sessionQueueOwnersByDb.get(db.key)?.delete(sessionId)
+  }
 }
 
 export function pruneSessionQueueOwners(

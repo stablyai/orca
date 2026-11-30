@@ -14,6 +14,7 @@ import type { QueuePublication } from '../native-chat/agent-session-wire/deliver
 import type { StructuredMailItemOwner } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import {
   botItemOwnerDepsForRuntime,
+  clearDrainedSessionLegacyMemo,
   finalizeCardOwnerBotIds,
   legacyQueuedMailIds,
   prepareLegacyCards,
@@ -177,6 +178,9 @@ export async function projectBotItemOwnerHistory(
   const cards = result.page.queuedMessages ?? []
   const legacyCards = cards.some((card) => legacyQueuedMailIds(card.body.from) !== null)
   const legacyNotes = result.page.items.some(isLegacyNoteMissingOwner)
+  if (!legacyCards) {
+    clearDrainedSessionLegacyMemo(deps.getOrchestrationDb, sessionId)
+  }
   if (!legacyCards && !legacyNotes) {
     return result
   }
@@ -230,6 +234,7 @@ export async function projectBotItemOwnerQueuePublication(
     return publication
   }
   if (!publication.queuedMessages.some((card) => legacyQueuedMailIds(card.body.from) !== null)) {
+    clearDrainedSessionLegacyMemo(deps.getOrchestrationDb, sessionId)
     return publication
   }
   const prepared = await prepareLegacyCards(
