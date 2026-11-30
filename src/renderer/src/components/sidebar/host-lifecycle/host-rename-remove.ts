@@ -7,7 +7,7 @@ import {
   getHostSettingOverride,
   setHostSettingOverride
 } from '../../../../../shared/execution-host/host-setting-overrides'
-import { normalizeRepoBadgeColor } from '../../../../../shared/repository/appearance/repo-badge-color'
+import { explicitHostMarkColor } from '../../../../../shared/execution-host/appearance/host-mark-appearance'
 import { sanitizeHostMonogram } from '../../../../../shared/execution-host/appearance/host-monogram'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { HostSettingOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
@@ -32,15 +32,15 @@ export function applyHostRename(
   return setHostSettingOverride(settings, hostId, 'displayLabel', nextLabel)
 }
 
-/** An invalid or blank color clears the override and returns the host to Auto. */
+/** An invalid, neutral or blank color clears the override and returns the host to Auto. */
 export function applyHostMarkColor(
   settings: OverridesSlice | null | undefined,
   hostId: ExecutionHostId,
   nextColor: string
 ): OverridesMap {
-  const normalized = normalizeRepoBadgeColor(nextColor)
-  return normalized
-    ? setHostSettingOverride(settings, hostId, 'markColor', normalized)
+  const explicit = explicitHostMarkColor(nextColor)
+  return explicit
+    ? setHostSettingOverride(settings, hostId, 'markColor', explicit)
     : clearHostSettingOverride(settings, hostId, 'markColor')
 }
 

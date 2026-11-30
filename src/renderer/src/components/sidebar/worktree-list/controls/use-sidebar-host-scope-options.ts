@@ -12,6 +12,7 @@ import {
   type SidebarHostOption,
   type SidebarHostScopeOption
 } from './sidebar-host-options'
+import { useHostMarkAppearances } from '../../host-mark/host-mark-appearances'
 
 /** Share live host derivation between the scope strip and workspace options. */
 export function useSidebarHostScopeOptions(): {
@@ -31,6 +32,7 @@ export function useSidebarHostScopeOptions(): {
   const ephemeralVmHosts = useAppStore(selectEphemeralVmHostLifecycles)
 
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
+  const hostMarkAppearances = useHostMarkAppearances()
   const hostOptions = useMemo(() => {
     readUiLanguageMemoInput(language)
     return buildSidebarHostOptions({
@@ -41,6 +43,7 @@ export function useSidebarHostScopeOptions(): {
       runtimeEnvironments,
       runtimeStatusByEnvironmentId,
       hostLabelOverrides,
+      hostMarkAppearances,
       wslHostStatuses,
       wslHostsEnabled: selectWslHostsServing({ settings, runtimeEnvironments }),
       wslHostServerFilesMissing,
@@ -54,6 +57,7 @@ export function useSidebarHostScopeOptions(): {
     runtimeEnvironments,
     runtimeStatusByEnvironmentId,
     hostLabelOverrides,
+    hostMarkAppearances,
     wslHostStatuses,
     wslHostServerFilesMissing,
     ephemeralVmHosts,
