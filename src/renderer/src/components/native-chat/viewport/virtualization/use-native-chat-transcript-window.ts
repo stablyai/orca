@@ -1,15 +1,7 @@
 // Virtualizer owns row anchoring; scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
 
 import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { elementScroll, useVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
@@ -27,18 +19,13 @@ import {
 } from './use-native-chat-viewport-align'
 import { UNSEEN_SCROLL_PX, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
-import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
-import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
-import { KEPT_RELEASED_READ_OWNERS } from '../../session/structured/read/structured-agent-session-read-owner-registry'
+import { useNativeChatViewMemory } from '../../pane/ownership/native-chat-view-memory'
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
 
 const FALLBACK_ROW_PX = 48
-
-// Why: a reopened chat mounts its rows at their measured heights, so mounting reads no layout per row; the
-// ResizeObserver still corrects a row that changed. Kept for as many chats as keep their transcript.
-const keptRowSizes = new Map<string, VirtualItem[]>()
+const KEPT_ROW_SIZE_SETS = 2
 
 export type NativeChatTranscriptWindow = {
   virtualItems: VirtualItem[]
@@ -114,13 +101,14 @@ export function useNativeChatTranscriptWindow({
 
   const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
   const [jumpDrawnAbovePx, setJumpDrawnAbovePx] = useState(0)
-  // Sizes depend on the text scale as well as the conversation.
-  const conversation = useContext(NativeChatViewTabContext)?.conversation
-  const rowSizesKey =
-    conversation === undefined ? undefined : `${conversation}@${typography.spacingScale}`
-  const [initialMeasurementsCache] = useState(() =>
-    rowSizesKey === undefined ? [] : (keptRowSizes.get(rowSizesKey) ?? [])
+  // Why: a reopened chat mounts the rows it showed at their measured heights, so mounting reads no layout per
+  // row. Only rows on screen when it was left are kept: they mount again, so the ResizeObserver corrects any
+  // that changed, and rows never re-mounted stay estimates rather than stale "measured" sizes.
+  const keptRows = useNativeChatViewMemory<VirtualItem[]>(
+    `row-sizes:${typography.spacingScale}`,
+    KEPT_ROW_SIZE_SETS
   )
+  const [initialMeasurementsCache] = useState(() => keptRows.saved ?? [])
   // Keep offscreen sizes as estimates through reflows; ResizeObserver refreshes mounted rows.
   const virtualizer = useVirtualizer({
     count: slots.length,
@@ -154,17 +142,15 @@ export function useNativeChatTranscriptWindow({
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
+  const keepRows = keptRows.write
   useLayoutEffect(
     () => () => {
-      if (rowSizesKey === undefined) {
-        return
-      }
-      const snapshot = virtualizer.takeSnapshot()
-      if (snapshot.length > 0) {
-        setWithLRU(keptRowSizes, rowSizesKey, snapshot, KEPT_RELEASED_READ_OWNERS)
-      }
+      const shown = virtualizer
+        .getVirtualItems()
+        .filter((item) => virtualizer.itemSizeCache.has(item.key))
+      keepRows(shown.length > 0 ? shown : undefined)
     },
-    [rowSizesKey, virtualizer]
+    [keepRows, virtualizer]
   )
   const finishReaderTakeover = useCallback(() => {
     if (readerTakeoverFrameRef.current !== null) {
