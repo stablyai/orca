@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { BotGroupSchema, BotGroupMessageSchema } from '../../../src/shared/bots/bot-group-schema'
 import { markdownPreviewText } from '../../../src/shared/markdown/markdown-plain-line'
+import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -12,7 +13,10 @@ const GroupListPayloadSchema = z
       if (!group.latest || group.latest.plain) {
         return group
       }
-      const text = markdownPreviewText(group.latest.text, { maxLength: 500 })
+      const text = sliceAtCodeUnitLimit(
+        markdownPreviewText(group.latest.text, { maxLength: 500 }),
+        500
+      )
       return { ...group, latest: { ...group.latest, text, plain: true as const } }
     })
   }))

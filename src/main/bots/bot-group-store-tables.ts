@@ -2,12 +2,13 @@ import type Database from '../sqlite/sync-database'
 import type { BotGroup, BotGroupLatest } from '../../shared/bots/bot-group'
 import { BotGroupLatestSchema } from '../../shared/bots/bot-group-schema'
 import { markdownPreviewText } from '../../shared/markdown/markdown-plain-line'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 /** Where a latest post sits in the room: a post's own sequence, or a reply's place after one. */
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number }
 
 export function botGroupLatestPreviewText(text: string): string {
-  return markdownPreviewText(text, { maxLength: 500 }).slice(0, 500)
+  return sliceAtCodeUnitLimit(markdownPreviewText(text, { maxLength: 500 }), 500)
 }
 
 export function parseBotGroupLatest(raw: unknown): BotGroupLatest | undefined {
