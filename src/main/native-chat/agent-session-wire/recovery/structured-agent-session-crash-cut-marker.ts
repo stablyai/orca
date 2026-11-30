@@ -61,29 +61,33 @@ function cancelledPrompts(
 
 /** Live work the settlement marked lost in the cut turn, including a task the turn left running. */
 function lostTasks(items: readonly AgentJournalRenderItem[]): AgentSessionRestartTask[] {
-  return items
-    .flatMap(({ body }): AgentSessionRestartTask[] =>
-      body.kind !== 'message'
-        ? []
-        : body.blocks.flatMap((block): AgentSessionRestartTask[] => {
-            if (isBackgroundTaskBlock(block)) {
-              return block.state === 'unverifiable'
-                ? [{ kind: block.kind, label: label(block.label) }]
+  return (
+    items
+      .flatMap(({ body }): AgentSessionRestartTask[] =>
+        body.kind !== 'message'
+          ? []
+          : body.blocks.flatMap((block): AgentSessionRestartTask[] => {
+              if (isBackgroundTaskBlock(block)) {
+                return block.state === 'unverifiable'
+                  ? [{ kind: block.kind, label: label(block.label) }]
+                  : []
+              }
+              if (isSubagentBlock(block)) {
+                return block.state === 'unverifiable'
+                  ? [{ kind: 'agent', label: label(block.label) }]
+                  : []
+              }
+              return isSubagentGroupBlock(block)
+                ? block.agents
+                    .filter((agent) => agent.state === 'unverifiable')
+                    .map((agent) => ({ kind: 'agent' as const, label: label(agent.label) }))
                 : []
-            }
-            if (isSubagentBlock(block)) {
-              return block.state === 'unverifiable'
-                ? [{ kind: 'agent', label: label(block.label) }]
-                : []
-            }
-            return isSubagentGroupBlock(block)
-              ? block.agents
-                  .filter((agent) => agent.state === 'unverifiable')
-                  .map((agent) => ({ kind: 'agent' as const, label: label(agent.label) }))
-              : []
-          })
-    )
-    .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_TASKS)
+            })
+      )
+      // Independent work first, so the cap never drops what lets a waiting chat resume it.
+      .sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent'))
+      .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_TASKS)
+  )
 }
 
 /** The offer for a chat whose run crashed, or null when this start's settlement cut nothing to carry on. */

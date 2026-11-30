@@ -287,8 +287,8 @@ export function UpdateCard(): React.JSX.Element | null {
                       "Your terminal sessions won't be interrupted during the update."
                     )
                   : t(
-                      'auto.components.UpdateCard.84142b46b9',
-                      "Your chat and terminal sessions won't be interrupted during the update."
+                      'auto.components.UpdateCard.2d6c3703a9',
+                      "Your terminal sessions and most chats won't be interrupted during the update."
                     )}
               </p>
             </div>
