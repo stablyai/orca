@@ -3,6 +3,8 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatTabsShowingConversation } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { releaseRecordedStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
@@ -37,10 +39,18 @@ export function retirePurgedTabLaunches(
       settleAgentLaunchPaneStart(tab.id, tab.agentLaunchPane.leafId, null)
     }
   }
+  const purged = new Set(unifiedTabs.map((purgedTab) => purgedTab.id))
   for (const tab of unifiedTabs) {
     if (tab.contentType === 'agent-session') {
       forgetUnlistedCreatedChat(worktreeId, tab.entityId)
-      releaseRecordedStructuredAgentSessionSends(tab.entityId)
+      // Echoes are keyed by session alone: a tab surviving the purge, on any host, still draws them.
+      const survivors = chatTabsShowingConversation(
+        s.unifiedTabsByWorktree,
+        chatPaneKey(tab.entityId)
+      )
+      if (![...survivors].some((other) => !purged.has(other.id))) {
+        releaseRecordedStructuredAgentSessionSends(tab.entityId)
+      }
       retireStructuredAgentSessionReadOwner(
         tab.entityId,
         structuredAgentSessionTargetForHost(tab.executionHostId),
