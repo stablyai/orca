@@ -10,6 +10,14 @@ vi.mock('../../../provider-relay/provider-relay-running-chats', () => ({
 }))
 
 const { acpPrivateTempConnect } = await import('../acp-private-temp')
+const { installProviderRelayRoute } = await import('../../../provider-relay/provider-relay-route')
+// Chats here can be kept (macOS/Linux desktop), so each gets a chat folder.
+installProviderRelayRoute({
+  current: async () => null,
+  all: async () => [],
+  appVersion: 'test',
+  idleStopMs: () => null
+})
 
 const folder = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 16)
 

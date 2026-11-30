@@ -3,9 +3,9 @@
 // host; the folder is emptied only right before a fresh agent of that chat spawns, which happens
 // only once the last one is gone. Anything else runs in a folder of its own run.
 
-import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import { ensureOwnedPrivateDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { launchPreparationFailure } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -14,6 +14,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { providerRelayRunningChats } from '../../provider-relay/provider-relay-running-chats'
+import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 const wipes = new Map<string, Promise<void>>()
 const CHAT_FOLDER = /^[0-9a-f]{16}$/
@@ -214,7 +215,11 @@ async function emptyChatFolder(path: string, sessionId: string): Promise<boolean
   if (owner !== null && owner !== sessionId) {
     return false
   }
-  await rm(path, { recursive: true, force: true })
+  // Why: a tool can leave a tree its own user can't delete; set aside as a run leftover, it no
+  // longer blocks the chat, and a later run's sweep tries it again.
+  await rm(path, { recursive: true, force: true }).catch(() =>
+    rename(path, join(dirname(path), `${RUN_PREFIX}stale-${randomUUID()}`))
+  )
   await mkdir(path, { mode: 0o700 })
   await writeFile(join(path, OWNER_FILE), sessionId, { mode: 0o600 })
   return true
@@ -268,7 +273,9 @@ export async function acpPrivateTempConnect<
   const { logger } = deps
   const dataRoot = join(deps.dataDirectory, 'acp-temp', deps.spec.agent)
   const root = acpTempRoot(dataRoot, logger)
-  const chat = sessionId === undefined ? null : chatFolderName(sessionId)
+  // Only an agent this app can keep needs a folder that outlives it; elsewhere (serve mode,
+  // Windows) each process gets a run folder of its own, as before.
+  const chat = sessionId === undefined || !providerRelayRoute() ? null : chatFolderName(sessionId)
   if (chat !== null) {
     countLaunch(root, chat, 1)
   }

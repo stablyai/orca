@@ -13,6 +13,14 @@ vi.mock('../provider-relay/provider-relay-running-chats', () => ({
 
 const { AgyAccountSelection } = await import('./agy-account-selection')
 const { acpPrivateTempConnect } = await import('../acp/launch/acp-private-temp')
+const { installProviderRelayRoute } = await import('../provider-relay/provider-relay-route')
+// Chats here can be kept (macOS/Linux desktop), so each gets a chat folder.
+installProviderRelayRoute({
+  current: async () => null,
+  all: async () => [],
+  appVersion: 'test',
+  idleStopMs: () => null
+})
 
 const MINUTE = 60_000
 
