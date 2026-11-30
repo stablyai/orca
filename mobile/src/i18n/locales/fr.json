@@ -2059,6 +2059,7 @@
       "hostOfflineDetail": "Vérifiez que l'ordinateur n'est pas en veille, qu'Orca est en cours d'exécution et que vous êtes connecté",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "Appairage invalide — refaites l'appairage avec votre ordinateur",
+      "relayAccessRefreshDetail": "Connectez-vous une fois sur le même réseau que {{host}} pour renouveler l'accès Relay. Si Relay refuse encore, refaites l'appairage",
       "rePairDetail": "Refaites l'appairage avec votre ordinateur",
       "reconnecting": "Reconnexion…",
       "relayAccessRefused": "Relay a refusé l'accès pour {{host}}",
@@ -5633,6 +5634,7 @@
       "repositoryServer": "le serveur qui exécute ce dépôt"
     },
     "trackerAccount": {
+      "destinationChanged": "L'ordinateur qui enregistre ce compte a changé. Rouvrez la configuration pour confirmer la nouvelle destination.",
       "destinationUnconfirmed": "Impossible de confirmer quel ordinateur enregistre ce compte. Reconnectez-vous, puis réessayez."
     }
   },
@@ -5710,7 +5712,6 @@
       "automaticName": "Nom automatique",
       "existing": "Branche existante",
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
-      "hostUpdateRequired": "Mettez à jour Orca sur l'hôte de l'espace de travail pour réutiliser une branche ou créer explicitement une branche distincte.",
       "newHint": "Créer une nouvelle branche locale",
       "newName": "Nom de la nouvelle branche",
       "title": "Branche pour cet arbre de travail"

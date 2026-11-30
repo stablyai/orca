@@ -5824,24 +5824,17 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "Mise à jour des skills",
             "runningOne": "Mise à jour de {{value0}}…",
-            "runningAria": "Mise à jour des skills en cours. Cliquez pour ouvrir les détails.",
             "successLabel": "Skills mis à jour",
-            "successAria": "Skills mis à jour. Cliquez pour ouvrir les détails.",
-            "attentionAria": "Certaines mises à jour de skills ont été ignorées. Cliquez pour ouvrir les détails.",
-            "attentionLabel": "Skills à vérifier",
             "attentionTooltip": "Certaines mises à jour de skills ont été ignorées — cliquez pour voir les détails",
             "runningSkills_one": "Mise à jour de {{count}} skill…",
             "runningSkills_other": "Mise à jour de {{count}} skills…",
             "runningSkills_many": "Mise à jour de {{count}} skills…"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "Échec de la mise à jour. Cliquez pour déplier.",
             "2201df6987": "Échec de la mise à jour — cliquez pour voir les détails",
             "8533c12c3c": "Échec de la mise à jour",
-            "962404f68e": "Mise à jour prête à installer. Cliquez pour déplier.",
             "248ee5d8ef": "Téléchargement d'Orca v{{value0}}… {{value1}} %",
             "57a29c3b0e": "Mise à jour prête",
-            "fd1d3b3a1d": "Téléchargement de la mise à jour, {{value0}} pour cent. Cliquez pour déplier.",
             "9d13213a56": "Orca v{{value0}} prête à installer"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -6143,37 +6136,19 @@
             "server_replaced_explanation": "Orca se connecte à l’hôte avec un autre utilisateur SSH, ou son serveur a été réinstallé. Dans Paramètres › Serveurs Orca distants, ouvrez le menu ⋯ de ce serveur et choisissez Oublier…, puis connectez l’hôte SSH pour l’associer à son serveur actuel."
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "Ouvrir les agents interrompus disponibles pour reprendre",
-            "failedTooltip": "Agents qu'Orca n'a pas pu reprendre après le redémarrage. Cliquez pour plus de détails.",
-            "checkTooltip": "Agents qu'Orca n'a pas pu reprendre, ou dont il n'a pas pu confirmer la reprise, après le redémarrage. Cliquez pour plus de détails.",
-            "resumingTooltip": "Restauration des agents interrompus et demande de poursuite…",
             "resumingProgressLabel": "Reprise des agents {{value0}}/{{value1}}",
-            "resumingProgressAria": "Reprise des agents, {{value0}} sur {{value1}} terminés. Cliquez pour voir les détails.",
-            "resumedTooltip": "Agents repris par Orca après le redémarrage. Cliquez pour les voir.",
             "chatsFailedLabel_one": "Impossible de reprendre {{count}} agent",
             "chatsFailedLabel_other": "Impossible de reprendre {{count}} agents",
             "chatsFailedLabel_many": "Impossible de reprendre {{count}} agents",
-            "chatsFailedAria_one": "Impossible de reprendre {{count}} agent. Cliquez pour voir les détails.",
-            "chatsFailedAria_other": "Impossible de reprendre {{count}} agents. Cliquez pour voir les détails.",
-            "chatsFailedAria_many": "Impossible de reprendre {{count}} agents. Cliquez pour voir les détails.",
             "resumedLabelCount_one": "{{count}} agent repris",
             "resumedLabelCount_other": "{{count}} agents repris",
             "resumedLabelCount_many": "{{count}} agents repris",
-            "resumedAriaCount_one": "{{count}} agent repris. Cliquez pour l’afficher.",
-            "resumedAriaCount_other": "{{count}} agents repris. Cliquez pour les afficher.",
-            "resumedAriaCount_many": "{{count}} agents repris. Cliquez pour les afficher.",
-            "checkLabelCount_one": "{{count}} agent à vérifier",
-            "checkLabelCount_other": "{{count}} agents à vérifier",
-            "checkLabelCount_many": "{{count}} agents à vérifier",
-            "checkAriaCount_one": "{{count}} agent à vérifier après sa reprise. Cliquez pour voir les détails.",
-            "checkAriaCount_other": "{{count}} agents à vérifier après leur reprise. Cliquez pour voir les détails.",
-            "checkAriaCount_many": "{{count}} agents à vérifier après leur reprise. Cliquez pour voir les détails.",
             "labelCount_one": "{{count}} agent à reprendre",
             "labelCount_other": "{{count}} agents à reprendre",
             "labelCount_many": "{{count}} agents à reprendre",
-            "ariaLabelCount_one": "{{count}} agent peut être repris",
-            "ariaLabelCount_other": "{{count}} agents peuvent être repris",
-            "ariaLabelCount_many": "{{count}} agents peuvent être repris"
+            "checkLabelCount_one": "{{count}} agent à vérifier",
+            "checkLabelCount_other": "{{count}} agents à vérifier",
+            "checkLabelCount_many": "{{count}} agents à vérifier"
           },
           "provider": {
             "extra": {
@@ -22872,7 +22847,7 @@
         "staysDefault": "{{email}} reste le compte par défaut"
       },
       "workerDock": {
-        "commandOutputPending": "La sortie de la commande n’est pas encore disponible.",
+        "commandOutputPending": "Pas encore de sortie.",
         "notNow": "Pas maintenant",
         "retry": "Réessayer",
         "dismiss": "Ignorer",
@@ -23696,7 +23671,10 @@
           "bottom": "bas",
           "scrollback": "historique",
           "snap": "aligner",
-          "position": "position"
+          "position": "position",
+          "bold": "gras",
+          "bright": "vif",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code sur cet ordinateur utilise les couleurs de votre terminal et suit les changements de thème en direct, y compris en dehors d'Orca. Désactiver cette option restaure votre ancien thème Claude Code. Choisir un thème dans Claude Code arrête la synchronisation.",
@@ -24237,12 +24215,8 @@
           "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
           "recommended": "Recommandé",
           "unsupported": "Mettez à jour Orca sur {{host}} pour y utiliser ce paramètre.",
-          "confirmTitle": "Supprimer l'historique des agents des espaces de travail supprimés ?",
-          "confirmDescription": "Orca supprimera les chats Orca, Claude Code et Codex des espaces de travail qui n'existent plus, y compris ceux supprimés avant aujourd'hui. Les chats des espaces de travail que vous avez encore sont conservés. Les chats supprimés ne peuvent pas être récupérés.",
           "cancel": "Annuler",
           "turnOn": "Activer",
-          "title": "Supprimer l'historique des agents à la suppression d'un espace de travail",
-          "description": "Les chats Orca, Claude Code et Codex des espaces de travail supprimés sont retirés automatiquement pour libérer de l'espace disque. Ils ne peuvent pas être récupérés.",
           "codexHistoryBadge": "Historique Codex : {{size}}",
           "codexHistoryBadgeAtLeast": "Historique Codex : {{size}}+",
           "codexHistoryTooltip": "Espace qu'utilise Codex pour son propre historique de chats sur {{host}}, y compris les chats des espaces de travail que vous avez encore.",
@@ -24251,7 +24225,19 @@
           "transcripts": "transcriptions",
           "diskSpace": "espace disque",
           "cleanup": "nettoyage",
-          "chatHistory": "supprimer l'historique des chats"
+          "chatHistory": "supprimer l'historique des chats",
+          "orcaConfirmTitle": "Supprimer les chats Orca des espaces de travail supprimés ?",
+          "orcaConfirmDescription": "Orca supprimera ses chats des espaces de travail qui n'existent plus, y compris ceux supprimés avant aujourd'hui. Les chats des espaces de travail que vous avez encore sont conservés. Les chats supprimés ne peuvent pas être récupérés.",
+          "cliConfirmTitle": "Supprimer l'historique Claude Code et Codex des espaces de travail supprimés ?",
+          "cliConfirmDescription": "Orca supprimera les chats Claude Code et Codex des espaces de travail qui n'existent plus, y compris ceux supprimés avant aujourd'hui. Les chats des espaces de travail que vous avez encore sont conservés. Les chats supprimés ne peuvent pas être récupérés.",
+          "cliTitle": "Supprimer l'historique Claude Code et Codex à la suppression d'un espace de travail",
+          "cliDescription": "Les transcriptions Claude Code et Codex des espaces de travail supprimés sont retirées automatiquement pour libérer de l'espace disque. Elles ne peuvent pas être récupérées.",
+          "orcaTitle": "Supprimer les chats Orca à la suppression d'un espace de travail",
+          "orcaDescription": "Les chats Orca des espaces de travail supprimés sont retirés automatiquement pour libérer de l'espace disque. Ils ne peuvent pas être récupérés.",
+          "legacyTitle": "Supprimer l'historique des agents à la suppression d'un espace de travail",
+          "legacyDescription": "Les chats Orca, Claude Code et Codex des espaces de travail supprimés sont retirés automatiquement pour libérer de l'espace disque. Ils ne peuvent pas être récupérés.",
+          "legacyConfirmTitle": "Supprimer l'historique des agents des espaces de travail supprimés ?",
+          "legacyConfirmDescription": "Orca supprimera les chats Orca, Claude Code et Codex des espaces de travail qui n'existent plus, y compris ceux supprimés avant aujourd'hui. Les chats des espaces de travail que vous avez encore sont conservés. Les chats supprimés ne peuvent pas être récupérés."
         }
       },
       "notifications": {
@@ -24278,6 +24264,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Nom d'utilisateur Git sur {{host}}"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Texte en gras en couleurs vives",
+        "boldBrightDescription": "Affiche le texte en gras avec la variante vive des huit couleurs ANSI de base. Désactivez pour conserver leurs couleurs normales."
       }
     },
     "agentChildRow": {
@@ -25962,6 +25952,15 @@
       "currentLogin": "Connexion agy actuelle",
       "currentNotSaved": "Connexion agy actuelle · non enregistrée",
       "noEmailNotSaved": "agy n’a pas indiqué d’adresse e-mail · non enregistrée",
+      "adcAuth": "AGY_ADC_AUTH est défini : agy et les chats utilisent gcloud · supprimez-le pour utiliser un compte Google",
+      "adcAuthTerminal": "AGY_ADC_AUTH est défini : agy dans le terminal utilise gcloud · supprimez-le pour utiliser un compte Google",
+      "adcTitle": "Identifiants gcloud",
+      "environment": "Environnement",
+      "googleLogin": "Connexion Google",
+      "expired": "Expirée",
+      "expiredUnused": "Expirée le {{date}} · non enregistrée",
+      "expiredOn": "Expirée le {{date}}",
+      "signInAgain": "Se reconnecter",
       "saveShort": "Enregistrer",
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "agy dans le terminal",
@@ -26885,9 +26884,7 @@
       "serverGuidance": "Arrêtez le serveur depuis le terminal ou le service qui l'a démarré, puis réessayez. Les appareils connectés seront déconnectés.",
       "mixedGuidance": "Fermez les autres fenêtres Orca et arrêtez le serveur depuis le terminal ou le service qui l'a démarré. Les appareils connectés seront déconnectés. Réessayez ensuite.",
       "instanceGuidance": "Quittez les autres instances Orca, puis réessayez. Votre mise à jour téléchargée restera prête.",
-      "waitingAriaLabel": "Mise à jour en attente d'autres instances Orca. Cliquez pour développer.",
       "preparingLabel": "Préparation de la mise à jour",
-      "preparingAriaLabel": "Préparation de la mise à jour. Cliquez pour développer.",
       "browserSummary": "Le navigateur d'un serveur Orca en arrière-plan utilise toujours cette application.",
       "browserGuidance": "Terminez le processus ci-dessous, puis réessayez : son serveur continue de fonctionner sans navigateur. Si un autre ordinateur utilise ce Mac comme hôte SSH, la mise à jour d’Orca sur cet ordinateur permet au navigateur de se mettre automatiquement en pause lors des mises à jour."
     },
@@ -31489,19 +31486,12 @@
     "copyCommand": "Copier",
     "manualHint": "À exécuter dans un terminal :",
     "noOutput": "La commande n'a rien affiché.",
-    "heading_one": "{{count}} mise à jour de CLI disponible",
-    "heading_other": "{{count}} mises à jour de CLI disponibles",
-    "heading_many": "{{count}} mises à jour de CLI disponibles",
     "updateAll": "Tout mettre à jour",
     "thisComputer": "Cet ordinateur",
     "statusUpdating": "Mise à jour des CLI",
-    "statusUpdatingTooltip": "Les mises à jour des CLI d'agents sont en cours",
-    "statusFailed": "Échec de la mise à jour du CLI",
-    "statusFailedTooltip": "Ouvrez pour voir ce qui n'a pas fonctionné",
     "statusCount_one": "{{count}} mise à jour de CLI",
     "statusCount_other": "{{count}} mises à jour de CLI",
     "statusCount_many": "{{count}} mises à jour de CLI",
-    "statusTooltip": "De nouvelles versions de CLI d'agents sont disponibles",
     "failedButton": "Échec de la mise à jour",
     "failedChip": "échec de la mise à jour",
     "failedChipLabel": "Échec de la mise à jour : voir l'erreur",
@@ -31527,7 +31517,10 @@
     "toastFailedCount_other": "{{count}} mises à jour ont échoué",
     "toastFailedCount_many": "{{count}} mises à jour ont échoué",
     "toastClose": "Fermer",
-    "queued": "En file d'attente"
+    "queued": "En file d'attente",
+    "unreadAfterUpdate": "Orca n'a pas pu lire la version de {{location}} après la mise à jour.",
+    "readsVersion": "Orca lit {{agent}} {{version}} depuis {{location}}.",
+    "readsBehindLatest": "Orca lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Certaines tâches d'arrière-plan sont en pause après des plantages répétés",
