@@ -4,6 +4,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { registerRepoCatalogHandlers } from './repos/repo-catalog-handlers'
 import { registerProjectGroupHandlers } from './repos/project-group-handlers'
+import { registerFolderProjectSyncHandlers } from './repos/folder-project-sync-handlers'
 import { registerFolderWorkspaceHandlers } from './repos/folder-workspace-handlers'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
@@ -99,6 +100,7 @@ export function registerRepoHandlers(
       repo: Parameters<typeof runtime.repositoryForkBackfill.resolve>[0]
     ) => runtime.repositoryForkBackfill.resolve(repo)
   }
+  registerFolderProjectSyncHandlers(mainWindow, store)
   registerProjectGroupHandlers(mainWindow, store, runtime)
   registerFolderWorkspaceHandlers(mainWindow, store, runtime)
   registerLazyIpcHandleGroup(PROJECT_HOST_SETUP_CHANNELS, async (ipc) => {

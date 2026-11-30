@@ -161,13 +161,15 @@ export class RuntimeRepositoryRegistrationController {
   async create(
     parentPath: string,
     name: string,
-    kind: 'git' | 'folder' = 'git'
+    kind: 'git' | 'folder' = 'git',
+    folderReplica?: { sourceRepoId: string; displayName: string }
   ): Promise<
     { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: WslHostWindowsDriveRefusal })
   > {
     const store = this.requireStore()
     const { repoCreateFailure } =
       await import('../../../shared/repository/creation/repo-create-failure-copy')
+    const folderProjectSourceId = folderReplica?.sourceRepoId
     const trimmedName = name.trim()
     const trimmedParentPath = parentPath.trim()
     const repoKind: 'git' | 'folder' = kind === 'folder' ? 'folder' : 'git'
@@ -205,6 +207,13 @@ export class RuntimeRepositoryRegistrationController {
             targetPathKeys.includes(getClonePathComparisonKey(repo.path))
         )
     const existing = findLocalAtTarget()
+    if (
+      existing &&
+      folderProjectSourceId &&
+      existing.folderProjectSourceId !== folderProjectSourceId
+    ) {
+      return repoCreateFailure('targetNotEmpty', { name: trimmedName })
+    }
     if (existing) {
       return { repo: existing }
     }
@@ -222,7 +231,7 @@ export class RuntimeRepositoryRegistrationController {
         if (!existingStat.isDirectory()) {
           return repoCreateFailure('targetNotFolder', { name: trimmedName })
         }
-        if ((await readdir(targetPath)).length > 0) {
+        if (folderProjectSourceId || (await readdir(targetPath)).length > 0) {
           return repoCreateFailure('targetNotEmpty', { name: trimmedName })
         }
       } else {
@@ -244,7 +253,9 @@ export class RuntimeRepositoryRegistrationController {
     targetPathKeys = await getSavedProjectPathKeys(targetPath)
     const raceWinner = findLocalAtTarget()
     if (raceWinner) {
-      return { repo: raceWinner }
+      return folderProjectSourceId && raceWinner.folderProjectSourceId !== folderProjectSourceId
+        ? repoCreateFailure('targetNotEmpty', { name: trimmedName })
+        : { repo: raceWinner }
     }
     // Register Git's checkout path so the new project stays its own selected checkout.
     const repoPath =
@@ -267,11 +278,12 @@ export class RuntimeRepositoryRegistrationController {
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,
-      displayName: trimmedName,
+      displayName: folderReplica?.displayName ?? trimmedName,
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...detected,
       addedAt: Date.now(),
       kind: repoKind,
+      ...(folderProjectSourceId ? { folderProjectSourceId } : {}),
       ...(repoKind === 'git' ? { externalWorktreeVisibilityLegacy: false } : {})
     }
     store.addRepo(repo)
