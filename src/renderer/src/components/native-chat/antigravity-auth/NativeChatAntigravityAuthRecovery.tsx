@@ -72,10 +72,6 @@ export function NativeChatAntigravityAuthRecovery({
   if (!reason || antigravityAuthFailureOutlived(reason, text, auth.detection.method)) {
     return null
   }
-  // A chat with history on agy's own login stays there, so switching method can't fix it.
-  if (auth.ownLogin) {
-    return null
-  }
   const [option] = antigravityChatAuthAlternatives(auth.detection)
   if (!option && (ROW_SAYS_IT.has(reason) || !auth.keyAndAdc)) {
     return null

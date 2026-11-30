@@ -9533,7 +9533,8 @@
           "b4e9d3f2a1c5": "{{value0}} cookies importados de {{value1}} para {{value2}}.",
           "c5a273a809": "De {{value0}}",
           "80bffd32bf": "Importar Cookies",
-          "bd7d68f138": "De um Arquivo…"
+          "bd7d68f138": "De um Arquivo…",
+          "removeProfile": "Remover perfil"
         },
         "GhosttyImportModal": {
           "f96688b6bc": "Cancelar",
@@ -13098,7 +13099,8 @@
             "selectedCount_other": "{{count}} selecionados",
             "selectedCount_many": "{{count}} selecionados",
             "stageCount": "Adicionar ao stage ({{count}})",
-            "unstageCount": "Remover do stage ({{count}})"
+            "unstageCount": "Remover do stage ({{count}})",
+            "clearSelection": "Limpar seleção"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" será excluída. Depois de excluída, ela também não poderá mais ser retomada pela própria linha de comando de {{value1}}.",
@@ -14310,7 +14312,9 @@
           "inputLabel": "Filtro ou caminho",
           "fileHint": "Arquivos não podem ser abertos como projeto",
           "invalidPathRepeatedSeparators": "Caminho inválido: separadores repetidos",
-          "invalidPathControlCharacters": "Caminho inválido: caracteres de controle não são permitidos"
+          "invalidPathControlCharacters": "Caminho inválido: caracteres de controle não são permitidos",
+          "parentFolder": "Pasta pai",
+          "homeFolder": "Pasta pessoal"
         },
         "SetupScriptPromptCard": {
           "ff1e819a11": "Adicionar um script de configuração",
@@ -15109,6 +15113,11 @@
           "759463a221": "Não é possível abrir o diretório: {{value0}}",
           "docLinkAmbiguous": "O link do documento é ambíguo",
           "docLinkNotFound": "Documento não encontrado"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Carrossel de imagens",
+          "roledescription": "carrossel",
+          "unavailable": "Imagem indisponível"
         },
         "EditorPanelHeader": {
           "fb8331694e": "Abrir Pré-visualização ao Lado",
@@ -22412,6 +22421,8 @@
         "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
         "continuedOutside": "Continuou fora deste chat.",
         "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
+        "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.15. Um subagente em segundo plano pode ser interrompido quando este chat fica ocioso, e um comando em segundo plano concluído pode não aparecer até a sua próxima mensagem. Execute \"agy update\" e inicie um novo chat.",
+        "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
         "stoppedBeforeStart": "Interrompido manualmente",
         "dismiss": "Dispensar",
         "copyError": "Copiar erro",

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isSafeOrcadPackagedCommonPath } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const Sha256Schema = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{64}$/u))
@@ -23,11 +24,31 @@ const TemplateTargetSchema = lazyZodSchema(() =>
     })
 )
 export const OrcadTemplateManifestSchema = lazyZodSchema(() =>
-  z.object({
-    schemaVersion: z.union([z.literal(3), z.literal(4)]),
-    commonSha256: z.record(z.string(), Sha256Schema),
-    targets: z.record(z.string(), TemplateTargetSchema)
-  })
+  z
+    .object({
+      schemaVersion: z.union([z.literal(3), z.literal(4), z.literal(5)]),
+      commonSha256: z.record(z.string(), Sha256Schema),
+      /** Common files deduplicated to Resources/-relative paths in packaged desktop builds. */
+      packagedCommonPaths: z
+        .record(
+          z.string(),
+          z.string().refine(isSafeOrcadPackagedCommonPath, 'invalid packagedCommonPaths entry')
+        )
+        .optional(),
+      targets: z.record(z.string(), TemplateTargetSchema)
+    })
+    .refine(
+      (manifest) => manifest.packagedCommonPaths === undefined || manifest.schemaVersion === 5,
+      { message: 'packagedCommonPaths requires schemaVersion 5' }
+    )
+    .refine(
+      (manifest) =>
+        manifest.packagedCommonPaths === undefined ||
+        Object.keys(manifest.packagedCommonPaths).every((filename) =>
+          Object.hasOwn(manifest.commonSha256, filename)
+        ),
+      { message: 'packagedCommonPaths keys must exist in commonSha256' }
+    )
 )
 
 export type OrcadTemplateManifest = z.infer<typeof OrcadTemplateManifestSchema>
