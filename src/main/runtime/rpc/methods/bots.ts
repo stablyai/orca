@@ -91,14 +91,20 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
+  // The caller's bot is read from the session store, which opens lazily.
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   const { bot, caller, callerBot } = namedOrCallerBot(params, context)
-  // Another chat ending this one's Home Chat would cut off a conversation it isn't part of.
-  if (caller && callerBot && (callerBot.id !== bot.id || caller !== bot.chatSessionId)) {
+  // Another bot's chat cannot end this one's Home Chat; whether it is still Home is checked under
+  // the bot's lock, where a queued promotion is visible.
+  if (caller && callerBot && callerBot.id !== bot.id) {
     throw new InvalidArgumentError('Only the bot’s own Home Chat can start a new Home Chat.')
   }
-  // Its old Chat's queued messages move over; bot requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id)
-  return { sessionId }
+  return {
+    sessionId: await runtimeBotChats(runtime).reset(
+      bot.id,
+      callerBot?.id === bot.id ? (caller ?? null) : null
+    )
+  }
 }
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.

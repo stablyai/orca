@@ -5,12 +5,15 @@ import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
+import { BotChatPromote, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
-import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  createCanonicalOrcaSessionResolver,
+  createChatOrcaSessionIdResolver
+} from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   clearedInto,
@@ -24,8 +27,9 @@ import {
 } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
@@ -66,7 +70,39 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   }
 })
 
-export const BOT_CHATS_METHODS = [BOT_CHATS_METHOD, BOT_CHATS_UNSEEN_METHOD, BOT_CHATS_SEEN_METHOD]
+const BOT_CHAT_PROMOTE_METHOD = defineMethod({
+  name: 'bots.chat.promote',
+  permission: 'workspace',
+  params: BotChatPromote,
+  handler: async (params, context) => {
+    const { runtime } = context
+    runtime.bots.assertEnabled()
+    const { bot, caller, callerBot } = namedOrCallerBot(params, context)
+    // Another bot's chat cannot end this bot's Home Chat; whether the caller is still this bot's
+    // Home Chat is rechecked under the bot's lock, where a concurrent promotion is visible.
+    if (caller && callerBot && callerBot.id !== bot.id) {
+      throw new InvalidArgumentError(
+        'Only the bot’s own Home Chat can make another chat its Home Chat.'
+      )
+    }
+    // The id `orca bot chats` prints is a /clear root; the lock recheck resolves the live session.
+    return {
+      sessionId: await runtimeBotChats(runtime).promote(
+        bot.id,
+        params.sessionId,
+        caller ?? null,
+        (freshBot, sessionId) => botChatTakingMailNow(runtime, freshBot, sessionId)
+      )
+    }
+  }
+})
+
+export const BOT_CHATS_METHODS = [
+  BOT_CHATS_METHOD,
+  BOT_CHAT_PROMOTE_METHOD,
+  BOT_CHATS_UNSEEN_METHOD,
+  BOT_CHATS_SEEN_METHOD
+]
 
 /** A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too. */
 export async function readBotChats(
@@ -206,8 +242,8 @@ export function listBotChatsWith(
   backgroundRuns: BotBackgroundRuns
 ): BotChatRow[] {
   // A /clear keeps the conversation's address at its root, so each lineage is listed once, by that.
-  const root = createCanonicalOrcaSessionResolver(store)
-  const rootOf = (id: string | null) => (id && isOrcaSessionId(id) ? root(id) : null)
+  const resolveRoot = createChatOrcaSessionIdResolver(store)
+  const rootOf = (id: string | null) => (id ? resolveRoot(id) : null)
   const home = rootOf(bot.chatSessionId)
   const self = rootOf(callerSessionId)
   const rootOfChat = (id: string) => rootOf(id) ?? id

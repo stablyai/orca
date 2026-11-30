@@ -1,19 +1,19 @@
 // A bot's sessions are native chats in its home folder; its Chat is the one ongoing one, shared by the owner in Orca and by its direct messages.
-import { OWNER_ACTS_FOR, type AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { randomUUID } from 'node:crypto'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
+import { nameNewHome } from './bot-home-chat-name'
+import { promoteBotChat } from './bot-chat-promote'
+import { assertCallerIsHome } from './bot-home-rule'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -27,71 +27,33 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/structured-agent-session-create-background'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import {
-  closeStructuredAgentSessionChild,
-  type StructuredAgentSessionCloseOutcome
-} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
-import type { BotController } from './bot-controller'
+import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
-import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
-import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
-import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
+import { carryQueuedMessages, warnCarryIncomplete } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import {
+  lineageLiveSession,
+  type AgentSessionRecordReader
+} from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
-export type BotChatHost = StructuredAgentTurnHost & BotHomeHost & QueuedCarryHost
+import type {
+  BotChatDependencies,
+  BotChatHost,
+  BotChatSender,
+  BotRunFields
+} from './bot-chat-contract'
+import { botMessageBody } from './bot-message-body'
+export type {
+  BotChatDependencies,
+  BotChatHost,
+  BotChatSender,
+  BotRunFields
+} from './bot-chat-contract'
 
-export type BotChatDependencies = {
-  bots: Pick<BotController, 'list' | 'setChatSession'>
-  /** Installs the native-chat host on first use. */
-  host: () => Promise<BotChatHost>
-  /** Creates `sessionId` at rest, with its tab, in the bot's home; its first message starts it. */
-  createChat: (bot: Bot, sessionId: string) => Promise<void>
-  /** Shows the Chat's tab again if it was closed. */
-  showTab: (bot: Bot, sessionId: string) => Promise<void>
-  /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
-  closeChat: (
-    sessionId: string
-  ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
-  /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
-  dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
-}
-
-/** What Orca writes on an automation run's message: where what the bot learns came from, who did
- *  the event, and the run itself for the chat's row. */
-export type BotRunFields = {
-  memorySource?: string
-  triggeredBy?: AutomationTriggeredBy
-  automationRun?: AutomationRunMessage
-  images?: readonly { path: string }[]
-  /** The prompt's message id; an automation run's is derived from the run so a restart finds its turn. */
-  messageId?: string
-}
-
-/** A message to a bot's session, as native chat sends it. */
-export function botMessageBody(
-  text: string,
-  { memorySource, triggeredBy, automationRun, images = [] }: BotRunFields = {}
-): StructuredAgentSessionFirstMessage['body'] {
-  const imageBlocks = images.map(({ path }) => ({ type: 'image-ref' as const, path }))
-  return {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text }, ...imageBlocks],
-    ...(memorySource ? { memorySource } : {}),
-    ...(memorySource && triggeredBy ? { triggeredBy } : {}),
-    ...(automationRun ? { origin: 'automation-run' as const, automationRun } : {})
-  }
-}
-
-/** Who a bot chat's message is from: absent, a person; else another agent, or one of Orca's own turns. */
-export type BotChatSender =
-  | AgentMessageSource
-  | 'bot-created'
-  | 'card-answer'
-  | { kind: 'took-over'; tookOver: TookOverNotice }
+export { botMessageBody } from './bot-message-body'
 
 type Delivered = { sessionId: string; outcome: StructuredSessionTurnOutcome; fingerprint: string }
 
@@ -107,10 +69,23 @@ export function botChatSessions(deps: BotChatDependencies) {
     return bot
   }
 
+  /** The session running a chat now; an unprovable chain closes the stored id, which may miss a successor. */
+  const liveChatId = (host: BotChatHost, sessionId: string): string =>
+    lineageLiveSession(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sessionId, location and conversationCommand are read.
+      host.deps.store as unknown as AgentSessionRecordReader,
+      sessionId
+    )?.sessionId ?? sessionId
+
   /** Retired first, so a failure leaves the bot pointing at its old Chat for the retry. */
-  const replace = async (host: BotChatHost, bot: Bot): Promise<string> => {
-    if (bot.chatSessionId && host.deps.store.getConversation(bot.chatSessionId)) {
-      const closed = await deps.closeChat(bot.chatSessionId)
+  const replace = async (host: BotChatHost, bot: Bot, caller?: string | null): Promise<string> => {
+    // Recheck under the lock: a queued promotion may have moved Home since the caller was read.
+    assertCallerIsHome(host, bot, caller, 'start a new Home Chat')
+    // The old Chat may have been /clear'd: close and carry from the session running it now.
+    const replaced = bot.chatSessionId
+    const replacedLive = replaced ? liveChatId(host, replaced) : null
+    if (replacedLive && host.deps.store.getConversation(replacedLive)) {
+      const closed = await deps.closeChat(replacedLive)
       if (!closed.stopped) {
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
       }
@@ -119,15 +94,20 @@ export function botChatSessions(deps: BotChatDependencies) {
     await deps.createChat(bot, sessionId)
     // Saved before anything else can fail, so the bot never loses a Chat it made.
     await deps.bots.setChatSession(bot.id, sessionId)
-    await carryQueuedMessages(host, bot.chatSessionId, sessionId)
-    await deps.dropUnreadMail(bot, bot.chatSessionId)
-    await nameNewHome(host, { ...bot, chatSessionId: sessionId }, bot.chatSessionId)
+    warnCarryIncomplete(await carryQueuedMessages(host, replacedLive, sessionId), {
+      botId: bot.id,
+      from: replacedLive,
+      to: sessionId
+    })
+    await deps.dropUnreadMail(bot, replaced)
+    await nameNewHome(host, { ...bot, chatSessionId: sessionId }, replacedLive)
     return sessionId
   }
 
   /** The current Chat, or a new one when it is gone or runs another agent than the bot's. */
   const open = (host: BotChatHost, bot: Bot): Promise<string> | string => {
     const record = bot.chatSessionId ? host.deps.store.getConversation(bot.chatSessionId) : null
+    // The bot's own mail path, not a person: no caller to recheck before retiring a stale Chat.
     return record?.provider === bot.agent ? record.sessionId : replace(host, bot)
   }
 
@@ -151,8 +131,29 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(botId, async (host, bot) => work(await shown(bot, await open(host, bot))))
 
   /** Starts a new Chat; the old conversation stops and leaves the tab bar but stays in history. */
-  const reset = (botId: string): Promise<string> =>
-    underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
+  const reset = (botId: string, caller: string | null): Promise<string> =>
+    underLock(botId, async (host, bot) => shown(bot, await replace(host, bot, caller)))
+
+  /** Makes an existing chat the Home Chat; the one it replaces stops and stays in history. */
+  const promote = (
+    botId: string,
+    sessionId: string,
+    caller: string | null,
+    resolveTarget: (bot: Bot, sessionId: string) => { sessionId: string } | null
+  ): Promise<string> =>
+    underLock(botId, async (host, bot) =>
+      promoteBotChat({
+        deps,
+        host,
+        bot,
+        sessionId,
+        callerSessionId: caller,
+        resolveTarget,
+        resolveLive: liveChatId,
+        startFreshHome: replace,
+        show: shown
+      })
+    )
 
   const deliver = async (
     host: BotChatHost,
@@ -236,7 +237,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       deliver(host, admitting, botId, sessionId, text, from, run)
     )
 
-  return { ensure, reset, withChat, sendToChat: send, sendToSession }
+  return { ensure, reset, promote, withChat, sendToChat: send, sendToSession }
 }
 
 /** The selector native chat resolves a bot's home folder workspace by. */
@@ -359,6 +360,6 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
+    dropUnreadMail: (bot, replaced, why) => dropReplacedChatMail(runtime, bot.id, replaced, why)
   })
 }

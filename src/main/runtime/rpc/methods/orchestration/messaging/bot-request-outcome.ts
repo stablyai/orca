@@ -31,6 +31,9 @@ import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-r
 import { readChatRequestError } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
+import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
@@ -226,15 +229,23 @@ async function continuesAfterUsageLimit(sessionId: string): Promise<boolean> {
 export async function dropUnreadBotRequests(
   runtime: OrcaRuntimeService,
   botId: string,
-  why: 'paused' | 'deleted' | 'new-chat' | 'chat-deleted',
+  why: 'paused' | 'deleted' | 'new-chat' | 'moved-home' | 'chat-deleted',
   /** Only those mailed to this conversation (the Chat a new one replaced, or a deleted chat). */
   onlyTo?: string
 ): Promise<void> {
   try {
     const db = runtime.getOrchestrationDb()
-    const unread = db
-      .listUnreadBotRequests(botId)
-      .filter(({ message }) => !onlyTo || message.to_handle.endsWith(onlyTo))
+    // Mail is addressed to the conversation's /clear root; the stored id may be a successor.
+    const rootOf = createChatOrcaSessionIdResolver(readAgentSessionRecordStore())
+    const wanted = onlyTo ? rootOf(onlyTo) : null
+    const suffix = onlyTo ?? ''
+    const unread = db.listUnreadBotRequests(botId).filter(({ message }) => {
+      if (!wanted) {
+        return true
+      }
+      const addressed = parseOrcaSessionAddress(message.to_handle)
+      return addressed ? rootOf(addressed) === wanted : message.to_handle.endsWith(suffix)
+    })
     // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
     // can't verify yet. One being handed to the chat now is taken unread; a handover that still
     // reaches the chat reads it, and a later answer still lands.

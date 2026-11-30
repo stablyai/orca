@@ -71,6 +71,14 @@ export const BotChatReset = lazyZodSchema(() =>
   })
 )
 
+/** Make an existing chat the bot's Home Chat. `orca bot home --chat <id>` from a bot's own chat
+ *  names it by that chat instead. */
+export const BotChatPromote = lazyZodSchema(() =>
+  BotChatReset.extend({
+    sessionId: requiredString('Missing chat id')
+  })
+)
+
 /** A fact to take out of a bot's MEMORY.md, by its words; from a bot's own chat with no botId,
  *  that bot's. */
 export const BotMemoryForget = lazyZodSchema(() =>
@@ -150,6 +158,7 @@ export const BotRunSendAgainParams = lazyZodSchema(() =>
 
 export type BotTakeOverParams = z.infer<typeof BotTakeOverParams>
 export type BotChatResetParams = z.infer<typeof BotChatReset>
+export type BotChatPromoteParams = z.infer<typeof BotChatPromote>
 
 /** Who can ask after the people an update takes off and adds, applied to the list the host has now.
  *  Throws botMembersFullError, saving nothing, when an add would pass a limit. */
