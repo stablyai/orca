@@ -164,6 +164,7 @@ type OfferCardProps = {
   proposer: Bot
   bots: readonly Bot[]
   messageId: string
+  state: ReturnType<typeof botCreateOfferState>
 }
 
 /** An open card that asks for an agent: whether the proposer's computer can run it, from that
@@ -194,6 +195,7 @@ function OfferCard({
   proposer,
   bots,
   messageId,
+  state,
   check
 }: OfferCardProps & { check: BotOfferAgentCheck }): React.JSX.Element {
   const t = useTranslate()
@@ -210,7 +212,6 @@ function OfferCard({
     BOT_CREATE_CARD_DISCLOSURE
   )
   const toggle = useRef<HTMLButtonElement>(null)
-  const state = botCreateOfferState(offer, proposer, bots)
   const created = state.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
   const fromOffer = { botId: proposer.id, offerId: offer.offerId }
   const taken = useTakenOver(created, proposal.worktrees)
@@ -390,9 +391,9 @@ export function NativeChatBotCreateOfferCard({
   if (!proposer) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
-  const props = { offer, proposer, bots, messageId }
-  const state = botCreateOfferState(offer, proposer, bots).kind
-  return offer.proposal.agent && (state === 'open' || state === 'nameTaken') ? (
+  const state = botCreateOfferState(offer, proposer, bots)
+  const props = { offer, proposer, bots, messageId, state }
+  return offer.proposal.agent && (state.kind === 'open' || state.kind === 'nameTaken') ? (
     <RequestedAgentOfferCard {...props} agent={offer.proposal.agent} />
   ) : (
     <OfferCard {...props} check={READY} />

@@ -133,7 +133,11 @@ export function MobileBotCreateOfferCard({
     ? botCreateOfferAgent(
         proposal,
         proposer,
-        !asked || (choices && !choices.failed && choices.agents.includes(asked))
+        !asked ||
+          (choices &&
+            !choices.failed &&
+            choices.agents.includes(asked) &&
+            !choices.notRunnable?.includes(asked))
           ? { kind: 'ready' }
           : choices
             ? {
@@ -205,7 +209,12 @@ export function MobileBotCreateOfferCard({
       title={view.title}
       trailing={
         runs ? (
-          <View accessible accessibilityRole="image" accessibilityLabel={runs.label}>
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={runs.label}
+            style={styles.agentIcon}
+          >
             <MobileAgentIcon agentId={runs.agent} size={14} />
           </View>
         ) : null
@@ -316,6 +325,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   detail: { color: colors.textPrimary },
   detailLabel: { color: colors.textMuted },
   error: { color: colors.statusRed },
+  agentIcon: { marginLeft: 'auto' },
   warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
   warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusAmber },
   warningText: { flex: 1, minWidth: 0 }

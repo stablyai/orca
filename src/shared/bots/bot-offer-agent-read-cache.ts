@@ -19,6 +19,14 @@ export function sharedBotOfferRead<K, V>(
   keep: (value: V) => boolean,
   now: () => number = Date.now
 ): Promise<V> {
+  if (store instanceof Map) {
+    // A computer no card asks about any more keeps no answer past its minute.
+    for (const [other, entry] of store as Map<K, Entry<V>>) {
+      if (entry.settledAt !== null && now() - entry.settledAt >= FRESH_MS) {
+        store.delete(other)
+      }
+    }
+  }
   const kept = store.get(key)
   if (kept && (kept.settledAt === null || now() - kept.settledAt < FRESH_MS)) {
     return kept.read

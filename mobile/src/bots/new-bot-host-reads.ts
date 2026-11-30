@@ -15,15 +15,23 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'bot-agent-choices',
       z
-        .looseObject({ agents: z.array(z.string()), defaultAgent: z.unknown().optional() })
-        .transform(({ agents, defaultAgent }) => {
+        .looseObject({
+          agents: z.array(z.string()),
+          defaultAgent: z.unknown().optional(),
+          unavailable: z.record(z.string(), z.string()).optional().catch(undefined)
+        })
+        .transform(({ agents, defaultAgent, unavailable }) => {
           // A newer host's agent this build can't name or draw is left out.
           const known = BOT_AGENTS.filter((agent) => agents.includes(agent))
           // An older host sends no default: pick as the host's New bot does, not by display order.
           const picked =
             known.find((agent) => agent === defaultAgent) ??
             BOT_NEW_AGENT_PRIORITY.find((agent) => known.includes(agent))
-          return { agents: known, defaultAgent: picked }
+          return {
+            agents: known,
+            defaultAgent: picked,
+            notRunnable: BOT_AGENTS.filter((agent) => unavailable?.[agent] !== undefined)
+          }
         })
     )
   })
@@ -35,6 +43,8 @@ export type NewBotAgentChoices = {
   defaultAgent?: BotAgent
   /** The host couldn't say; `agents` is then every agent. */
   failed?: true
+  /** Agents among `agents` the host can't run as it is now (one it would install first); older hosts don't say. */
+  notRunnable?: BotAgent[]
 }
 
 /** The agents the host's own New bot offers there. A host that can't say (an older build, a failed

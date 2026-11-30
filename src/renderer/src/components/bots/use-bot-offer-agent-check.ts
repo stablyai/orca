@@ -77,10 +77,10 @@ export function useBotOfferAgentCheck(
   if (!answer.value) {
     return { kind: 'unavailable', reason: 'check-failed' }
   }
-  if (answer.value.agents.includes(agent)) {
+  const said = answer.value.unavailable[agent]
+  if (answer.value.agents.includes(agent) && said === undefined) {
     return { kind: 'ready' }
   }
-  const said = answer.value.unavailable[agent]
   return {
     kind: 'unavailable',
     reason: REASONS.find((reason) => reason === said) ?? 'not-installed'

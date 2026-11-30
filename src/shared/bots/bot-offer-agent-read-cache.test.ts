@@ -37,5 +37,18 @@ describe('one agent read per computer for its offer cards', () => {
     await stale
     void card()
     expect(reads).toBe(3)
+    answers[2](true)
+    await card()
+
+    // A computer no card asks about keeps no answer past its minute once another is read.
+    now += 61_000
+    void sharedBotOfferRead(
+      store,
+      'other',
+      read,
+      (ok) => ok,
+      () => now
+    )
+    expect([...store.keys()]).toEqual(['other'])
   })
 })

@@ -133,3 +133,19 @@ export function botAgentAvailability(
     reason: off ? 'off' : (botAgentOnHost(agent, model).unavailable ?? 'not-installed')
   }
 }
+
+/** Each bot agent that can't run here as it is now, and why: New bot's reason, or `not-installed`
+ *  for one it only offers to install first. */
+export function botAgentsNotRunnable(
+  model: Extract<BotAgentMenuModel, { state: 'settled' }>
+): Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> {
+  const runnable = botAgentChoices(model, undefined, true)
+  const unavailable: Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> = {}
+  for (const agent of BOT_AGENTS) {
+    if (!runnable.includes(agent)) {
+      const check = botAgentAvailability(agent, model, runnable)
+      unavailable[agent] = check.kind === 'unavailable' ? check.reason : 'not-installed'
+    }
+  }
+  return unavailable
+}
