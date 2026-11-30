@@ -79,8 +79,11 @@ export async function resolveLegacyItemMailOwner(
   if (!ids) {
     return null
   }
+  const db = deps.getOrchestrationDb()
+  if (!db) {
+    return null
+  }
   const deadline = Date.now() + LEGACY_EDIT_OWNER_TIMEOUT_MS
-  const db = (deps.getEditOrchestrationDb ?? deps.getOrchestrationDb)()
   const mailUids = await resolveMailUidsChunked(db, ids, undefined, LEGACY_EDIT_OWNER_TIMEOUT_MS)
   const uids: string[] = []
   for (const id of ids) {
@@ -91,15 +94,14 @@ export async function resolveLegacyItemMailOwner(
     uids.push(...found)
   }
   const remainingMs = deadline - Date.now()
-  if (remainingMs <= 0) {
-    return null
-  }
   const uniqueUids = [...new Set(uids)]
-  return resolveSingleOwner(
-    uniqueUids,
-    await readOwnerByUid(deps.existingStore, uniqueUids, undefined, remainingMs),
-    deps.bots
-  )
+  return remainingMs > 0
+    ? resolveSingleOwner(
+        uniqueUids,
+        await readOwnerByUid(deps.existingStore, uniqueUids, undefined, remainingMs),
+        deps.bots
+      )
+    : null
 }
 
 function isLegacyNoteMissingOwner(item: AgentJournalRenderItem): boolean {
@@ -311,11 +313,9 @@ export async function projectBotItemOwnerSubscribeEvent(
   if (!nextItems) {
     return event
   }
-  if (event.type === 'batch') {
-    return { ...event, batch: { ...event.batch, items: nextItems } }
-  }
-  if (event.type === 'snapshot' || event.type === 'reset') {
-    return { ...event, page: { ...event.page, items: nextItems } }
-  }
-  return event
+  return event.type === 'batch'
+    ? { ...event, batch: { ...event.batch, items: nextItems } }
+    : event.type === 'snapshot' || event.type === 'reset'
+      ? { ...event, page: { ...event.page, items: nextItems } }
+      : event
 }

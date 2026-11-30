@@ -5,7 +5,7 @@ import {
   agentSessionMessagePayload,
   agentSessionSendBodyFingerprint
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-mutation-fingerprint'
+import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   queuedMessageWithEdit,
   type QueuedMessageEdit
