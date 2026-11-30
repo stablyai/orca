@@ -2,79 +2,20 @@ import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { CliqIcon } from '@/components/icons/CliqIcon'
-import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { type BotCliqView, useBotCliq } from '@/lib/bot-cliq-state'
 import { botCliqCalls } from '@/lib/bot-connector-host-calls'
 import type { Bot, BotCliqBot } from '../../../../../shared/bot-types'
-import { BOT_CLIQ_OFF, cliqWebUrl } from '../../../../../shared/connector-bot-cliq-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { connectorAddAccessLabel } from '../bot-connectors'
 import { useConnectorSetup } from '../ConnectorSetupDialogs'
 import { BotConnectorRow } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { useBotHostLabel } from '../use-bot-host-label'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
-import { signedOutConnectorFace } from '../orca-cloud-sign-in'
 import { botCliqErrorMessage, cliqHowToAsk } from './bot-cliq-copy'
+import { type CliqCardFace, cliqCardFace } from './bot-cliq-card-face'
 import { BotCliqSetupDialog } from './BotCliqSetupDialog'
-import type { CliqSignIn } from './cliq-setup-step'
 import { useCliqWhoCanAsk } from './use-cliq-who-can-ask'
-
-type CliqCardFace = {
-  description: string
-  status: { label: string; tone: IntegrationCardStatusTone } | null
-  /** The owner's Zoho sign-in in the bot's organization, while the cloud has one. */
-  signIn: CliqSignIn | null
-}
-
-export function cliqCardFace(
-  cliq: BotCliqBot,
-  view: BotCliqView,
-  hostName: string | null
-): CliqCardFace {
-  const description = cliqWebUrl(cliq.dataCenter).replace('https://', '')
-  if (view.status === 'loading') {
-    return {
-      description,
-      status: {
-        label: translate('settings.bots.cliqStatus.checking', 'Checking'),
-        tone: 'neutral'
-      },
-      signIn: null
-    }
-  }
-  if (view.status === 'failed' && view.error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
-    return { ...signedOutConnectorFace(), signIn: null }
-  }
-  if (view.status !== 'ready') {
-    return {
-      description: botCliqErrorMessage(view.status === 'off' ? BOT_CLIQ_OFF : view.error, hostName),
-      status: {
-        label: translate('settings.bots.cliqStatus.unknown', 'Can’t check'),
-        tone: 'neutral'
-      },
-      signIn: null
-    }
-  }
-  const signIn = view.cliq.orgs.find((entry) => entry.orgId === cliq.orgId) ?? null
-  if (!signIn || signIn.expired) {
-    return {
-      description: translate(
-        'bots.cliq.connection.signedOut',
-        'Sign in to Zoho again so {{org}} can reach the bot.',
-        { org: cliq.orgName || cliq.orgId }
-      ),
-      status: {
-        label: translate('settings.bots.cliqStatus.signInNeeded', 'Sign-in needed'),
-        tone: 'attention'
-      },
-      signIn
-    }
-  }
-  return { description, status: null, signIn }
-}
 
 /** One Cliq row's state and its people, for the row and for Who can ask. */
 export function useCliqCard(
