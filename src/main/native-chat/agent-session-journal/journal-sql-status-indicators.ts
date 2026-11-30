@@ -2,7 +2,7 @@ import type { StructuredAgentSessionWorkScope } from '../../../shared/agent-sess
 import { activeStructuredAgentSessionTurnId } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import { stopIsAPersons, type JournalLatestStop } from './context-epochs/journal-stop-turn-end'
+import { stopCancelsTurn, type JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { readJournalSqlFirstInputId } from './journal-sql-status-inputs'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -41,7 +41,7 @@ function readJournalStopping(
   submissions: readonly AgentJournalSubmission[],
   scope?: StructuredAgentSessionWorkScope
 ): boolean {
-  if (stop === null || !stopIsAPersons(stop.event.reason)) {
+  if (stop === null || !stopCancelsTurn(stop.event.reason)) {
     return false
   }
   if (stop.settle?.settling === true) {

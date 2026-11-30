@@ -10,7 +10,7 @@ import { activeStructuredAgentSessionTurnId } from '../../../../shared/agent-ses
 import type { StructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { StructuredAgentSessionWorkScope } from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import { stopIsAPersons } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
+import { stopCancelsTurn } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import type { JournalStopFailedOn } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 
@@ -35,7 +35,7 @@ export function structuredAgentSessionStoppingForMark(
   submissions: readonly AgentJournalSubmission[],
   scope?: StructuredAgentSessionWorkScope
 ): boolean {
-  if (stop === null || !stopIsAPersons(stop.event.reason)) {
+  if (stop === null || !stopCancelsTurn(stop.event.reason)) {
     return false
   }
   if (stop.settle?.settling === true) {

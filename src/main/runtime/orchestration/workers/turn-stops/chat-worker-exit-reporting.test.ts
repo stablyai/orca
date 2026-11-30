@@ -502,11 +502,13 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   expect(database.getTask(task.id)?.status).toBe('completed')
 })
 
-it('resumes mail when an idle conversation close runs before interrupt confirmation', async () => {
+it('keeps a queued personal message eligible when the chat closes during interrupt confirmation', async () => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
   onTestFinished(() => clock.mockRestore())
   const { current, dispatch, database, ctx } = await startWorker()
   const to = `dispatch:${dispatch.id}`
+  const queued = await current.send('Update the changelog', 'queue-if-active').result
+  expect(queued).toMatchObject({ ok: true, value: { queued: { messageId: expect.any(String) } } })
   const entered = deferred<void>()
   const release = deferred<void>()
   current.cancelTurn.mockImplementationOnce(async () => {
@@ -538,4 +540,7 @@ it('resumes mail when an idle conversation close runs before interrupt confirmat
   await expect(sent).resolves.toMatchObject({ interrupt: { state: 'interrupted' } })
   expect(mail.map(({ subject }) => subject)).toEqual(['Continue after closing'])
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+  expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
+    { type: 'text', text: 'Update the changelog' }
+  ])
 })

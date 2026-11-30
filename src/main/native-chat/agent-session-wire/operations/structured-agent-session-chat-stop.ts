@@ -52,6 +52,7 @@ export function mutateWithChatStop<TValue>(
   params: {
     envelope: AgentSessionMutationEnvelope
     turnId?: string
+    workerInterrupt?: true
     stoppedPrePrompt?: boolean
     stoppedSend?: boolean
   },
@@ -179,7 +180,7 @@ export function mutateWithChatStop<TValue>(
   }
   const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
     // Capture once on the lane; the acceptance receipt owns the exact-cut withdrawal.
-    if (turnId === undefined) {
+    if (turnId === undefined && !params.workerInterrupt) {
       withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitCut())
     }
     const operations = context.acquireAborts.captureOperations(sessionId)
@@ -203,7 +204,8 @@ export function mutateWithChatStop<TValue>(
       ctx,
       target,
       caller.callerKey,
-      params.stoppedSend === true || withdrawnCut !== undefined
+      params.stoppedSend === true || withdrawnCut !== undefined,
+      params.workerInterrupt
     )
     if (!accepted.ok) {
       return accepted
@@ -261,7 +263,10 @@ export function mutateWithChatStop<TValue>(
     envelope,
     {
       ...plan,
-      acceptanceRecord: { kind: 'stop-continue', enabled: turnId === undefined },
+      acceptanceRecord: {
+        kind: 'stop-continue',
+        enabled: turnId === undefined && !params.workerInterrupt
+      },
       run: (ctx) =>
         run(ctx, async () => ({ outcome: await stop(ctx), endsSession: windDown !== undefined }))
     },

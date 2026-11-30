@@ -239,6 +239,7 @@ export function conversationCommandPlan(params: {
 export function cancelPlan(params: {
   envelope: AgentSessionMutationEnvelope
   turnId?: string
+  workerInterrupt?: true
   scope?: 'background-tasks'
   taskId?: string
   prompt?: { itemId: string; expectedRevision: number }
@@ -256,6 +257,7 @@ export function cancelPlan(params: {
     commandReceipt: STOP_COMMAND_RECEIPT,
     fields: {
       ...named,
+      ...(params.workerInterrupt ? { workerInterrupt: true } : {}),
       ...(params.scope ? { scope: params.scope } : {}),
       ...(params.taskId ? { taskId: params.taskId } : {}),
       ...(params.prompt ? { prompt: params.prompt } : {})

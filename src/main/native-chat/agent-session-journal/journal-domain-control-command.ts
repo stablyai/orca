@@ -157,10 +157,36 @@ function acceptStop(
   result: JournalDomainControlCommit
 ): JournalDomainControlCommit {
   const turnId = operation.event.turnId ?? operation.liveTurnId
+  const withdrawn =
+    operation.event.reason === 'worker-interrupt'
+      ? []
+      : withdrawStoppedSends(db, target, operation.fence, savedAt, result)
+  const event: JournalStopEvent = {
+    ...operation.event,
+    ...(turnId !== null ? { turnId } : {}),
+    at: savedAt
+  }
+  const mark = writeMark(db, target, operation.fence, savedAt, result, (sequence) =>
+    writeStop(db, target, sequence, operation.fence, event)
+  )
+  if (withdrawn.length > 0) {
+    withdrawStopTakenBackReplies(db, target, withdrawn, savedAt)
+  }
+  result.value = { mark, withdrawn, turnId }
+  return result
+}
+
+function withdrawStoppedSends(
+  db: Database.Database,
+  target: Target,
+  fence: number,
+  savedAt: number,
+  result: JournalDomainControlCommit
+): string[] {
   const withdrawals = applyJournalDomainInputRecovery(
     db,
     target,
-    { kind: 'queued-reject', fence: operation.fence, rejection: STOP_WITHDRAWAL },
+    { kind: 'queued-reject', fence, rejection: STOP_WITHDRAWAL },
     {},
     savedAt
   )
@@ -170,18 +196,7 @@ function acceptStop(
   }
   Object.assign(result, publication)
   result.coordinates.push(...coordinates.map((position) => physicalCoordinate(position)))
-  const event: JournalStopEvent = {
-    ...operation.event,
-    ...(turnId !== null ? { turnId } : {}),
-    at: savedAt
-  }
-  const mark = writeMark(db, target, operation.fence, savedAt, result, (sequence) =>
-    writeStop(db, target, sequence, operation.fence, event)
-  )
-  const withdrawn = Array.isArray(settled.value) ? settled.value : []
-  withdrawStopTakenBackReplies(db, target, withdrawn, savedAt)
-  result.value = { mark, withdrawn, turnId }
-  return result
+  return Array.isArray(settled.value) ? settled.value : []
 }
 
 /** One event-only head mark; the receipt binds this command's last coordinate. */

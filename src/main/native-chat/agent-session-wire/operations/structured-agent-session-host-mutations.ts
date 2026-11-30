@@ -135,6 +135,7 @@ export function cancelStructuredAgentSessionTurn(
   params: {
     envelope: AgentSessionMutationEnvelope
     turnId?: string
+    workerInterrupt?: true
     scope?: 'background-tasks'
     taskId?: string
     prompt?: { itemId: string; expectedRevision: number }

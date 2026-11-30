@@ -1,6 +1,7 @@
 import { assertBotGroupSessionAccess } from '../../../../../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { shouldIgnoreInterruptIntent } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
 import { hookRowAgentPhase } from '../../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { delayUnlessAborted } from '../../../../../../shared/concurrency/abort-aware-delay'
 import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
@@ -25,7 +26,7 @@ const activeInterrupts = new WeakMap<OrchestrationDb, Set<string>>()
 
 const IDLE: WorkerInterruptReceipt = {
   state: 'idle',
-  message: 'The worker had no active turn to interrupt. The message was sent normally.'
+  message: 'Orca found no active turn to interrupt. The message was sent normally.'
 }
 const INTERRUPTED: WorkerInterruptReceipt = {
   state: 'interrupted',
@@ -66,32 +67,31 @@ export async function sendWithWorkerInterrupt(
     deferNudge?: (nudge: () => void) => void
   ) => unknown
 ): Promise<unknown> {
-  let active = activeInterrupts.get(db)
-  if (!active) {
-    active = new Set<string>()
-    activeInterrupts.set(db, active)
-  }
+  const active = activeInterrupts.get(db) ?? new Set<string>()
   if (active.has(dispatchId)) {
     throw refuseWorkerInterrupt('An interrupt for this worker is still in progress.')
   }
+  activeInterrupts.set(db, active)
   active.add(dispatchId)
+  let stopInFlight: Promise<boolean> | undefined
   try {
     const { stop, requireCurrent } = await prepareWorkerInterrupt(
       runtime,
       db,
       dispatchId,
-      revalidateSender
+      revalidateSender,
+      waitingForMail
     )
     signal?.throwIfAborted()
     requireCurrent()
-    if (!stop) {
-      return send(IDLE)
-    }
-    if (waitingForMail()) {
+    if (stop === 'waiting' || waitingForMail()) {
       return send({
         state: 'idle',
         message: 'The worker was already waiting for mail. The message was sent normally.'
       })
+    }
+    if (!stop) {
+      return send(IDLE)
     }
     const unconfirmed: WorkerInterruptReceipt = {
       state: 'unconfirmed',
@@ -103,7 +103,8 @@ export async function sendWithWorkerInterrupt(
       wake = nudge
     })
     try {
-      const stopped = await withTimeoutResult(stop(), INTERRUPT_AND_WAKE_TIMEOUT_MS)
+      stopInFlight = stop()
+      const stopped = await withTimeoutResult(stopInFlight, INTERRUPT_AND_WAKE_TIMEOUT_MS)
       return stopped.ok && typeof sent === 'object' && sent !== null
         ? { ...sent, interrupt: stopped.value ? INTERRUPTED : IDLE }
         : sent
@@ -111,7 +112,15 @@ export async function sendWithWorkerInterrupt(
       wake?.()
     }
   } finally {
-    active.delete(dispatchId)
+    const release = (): void => {
+      active.delete(dispatchId)
+    }
+    // An unresolved provider Stop still owns its lane after the receipt’s wait ends.
+    if (stopInFlight) {
+      void stopInFlight.then(release, release)
+    } else {
+      release()
+    }
   }
 }
 
@@ -119,8 +128,9 @@ async function prepareWorkerInterrupt(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
-  revalidateSender: (() => string) | undefined
-): Promise<{ stop: InterruptTurn | null; requireCurrent: () => void }> {
+  revalidateSender: (() => string) | undefined,
+  waitingForMail: () => boolean
+): Promise<{ stop: InterruptTurn | 'waiting' | null; requireCurrent: () => void }> {
   const { dispatch, assignee } = activeDispatch(db, dispatchId)
   const mailbox = `dispatch:${dispatchId}`
   const requireCurrent = () => {
@@ -143,6 +153,9 @@ async function prepareWorkerInterrupt(
   }
   if (typeof custody === 'object') {
     assertBotGroupSessionAccess(runtime, custody.sessionId)
+  }
+  if (waitingForMail()) {
+    return { stop: 'waiting', requireCurrent }
   }
   const stop =
     custody === 'elsewhere'
@@ -196,25 +209,22 @@ async function prepareChatInterrupt(
           payloadFingerprint: structuredAgentSessionPayloadFingerprint({
             method: 'agentSession.cancel',
             sessionId,
-            fields: { turnId }
+            fields: { turnId, workerInterrupt: true }
           })
         },
-        turnId
+        turnId,
+        workerInterrupt: true
       }
     )
     if (!result.ok) {
       throw refuseWorkerInterrupt(result.refusal.message)
     }
     // Stop enqueues wind-down before it returns, so verify behind it without reopening the lane.
-    const completion = await withTimeoutResult(
-      host.serialize(sessionId, () => host.currentWork(sessionId)),
-      INTERRUPT_TIMEOUT_MS
-    )
+    const completion = await host.serialize(sessionId, () => host.currentWork(sessionId))
     if (
-      !completion.ok ||
-      (completion.value?.working() &&
-        completion.value.activeTurnId() === work.activeTurnId() &&
-        host.deps.store.getConversation(sessionId)?.currentFence === fence)
+      completion?.working() &&
+      completion.activeTurnId() === work.activeTurnId() &&
+      host.deps.store.getConversation(sessionId)?.currentFence === fence
     ) {
       throw refuseWorkerInterrupt('Orca could not confirm the chat worker’s turn ended.')
     }
@@ -273,7 +283,10 @@ function prepareTerminalInterrupt(
   if (phase === 'done' || phase === 'rest') {
     return null
   }
-  if (!isNativeChatSupportedAgent(turn.agentType)) {
+  if (
+    !isNativeChatSupportedAgent(turn.agentType) ||
+    shouldIgnoreInterruptIntent(turn.agentType, 'plain-escape')
+  ) {
     throw refuseWorkerInterrupt('Orca cannot safely interrupt this terminal agent.')
   }
   return async () => {

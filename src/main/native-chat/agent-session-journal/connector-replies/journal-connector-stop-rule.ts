@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
-import { stopIsAPersons } from '../context-epochs/journal-stop-turn-end'
+import { stopCancelsTurn } from '../context-epochs/journal-stop-turn-end'
 
 // Kinds a Stop or close rejects unsent sends with. Orca's own stops use them too, so only a
 // person's saved Stop between the send and its rejection makes one read as stopped.
@@ -31,7 +31,7 @@ export function personStopTookBack(send: RejectedSend, stop: SavedStop): boolean
     send.keptAsQueuedMessageId === undefined &&
     stopMayHaveRejected(send) &&
     stop !== null &&
-    stopIsAPersons(stop.reason) &&
+    stopCancelsTurn(stop.reason) &&
     stop.at >= send.submittedAt &&
     (send.resolvedAt === null || stop.at <= send.resolvedAt)
   )

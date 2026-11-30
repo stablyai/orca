@@ -20,10 +20,11 @@ import type {
 
 export type JournalLatestStop = NonNullable<JournalQueuePauseMarks['latestStop']>
 
-export function stopIsAPersons(reason: JournalStopEvent['reason']): boolean {
+export function stopCancelsTurn(reason: JournalStopEvent['reason']): boolean {
   switch (reason) {
     case 'user-stop':
     case 'user-close':
+    case 'worker-interrupt':
       return true
     case 'context-clear':
     case 'host-stop':
@@ -73,7 +74,7 @@ export function memoryLatestAcceptedSendUnopened(state: JournalReducerState): bo
 
 /** A session-ending Stop owns every turn ending while it settles; a targeted Stop owns its turn. */
 function stopIsTurnCancellation(stop: JournalLatestStop, turnId: string): boolean {
-  if (!stopIsAPersons(stop.event.reason)) {
+  if (!stopCancelsTurn(stop.event.reason)) {
     return false
   }
   return stop.settle?.settling || stop.settle?.turnId === turnId || stop.event.turnId === turnId
@@ -100,7 +101,7 @@ export function personStopDecidesTurn(
   endedAt?: number
 ): boolean {
   const stop = state.queuePauseMarks.latestStop
-  if (stop === null || !stopIsAPersons(stop.event.reason)) {
+  if (stop === null || !stopCancelsTurn(stop.event.reason)) {
     return false
   }
   if (turnId === null) {
@@ -116,7 +117,7 @@ export function beginJournalStopSettle(
 ): JournalStopSettle | null {
   const stop = state.queuePauseMarks.latestStop
   const targeted = !endsSession && stop?.event.turnId !== undefined
-  if (stop === null || targeted || !stopIsAPersons(stop.event.reason)) {
+  if (stop === null || targeted || !stopCancelsTurn(stop.event.reason)) {
     return null
   }
   // Repeated Stop preserves the earlier bound turn.
@@ -165,7 +166,7 @@ function restoredStoppedEnd(state: TurnEndState, previousAt: number, at: number)
   const stop = state.queuePauseMarks.latestStop
   return (
     stop !== null &&
-    stopIsAPersons(stop.event.reason) &&
+    stopCancelsTurn(stop.event.reason) &&
     at % SECOND_MS === 0 &&
     (toSecond(previousAt, Math.floor) === at || toSecond(previousAt, Math.round) === at) &&
     at >= toSecond(stop.event.at, Math.floor) &&
