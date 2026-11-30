@@ -1,26 +1,13 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  statSync
-} from 'node:fs'
-import { isSafeDescendCandidate, mirrorEntry } from '../../pty/scrollback/overlay-mirror'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { isSafeDescendCandidate } from '../../pty/scrollback/overlay-mirror'
+import { mirrorOpenCodeUserConfig } from './opencode-overlay-mirror'
 import {
   getOpenCode2PluginSource,
   getOpenCodePluginSource
 } from './plugin-source/status-plugin-module-source'
-import {
-  readOpenCodeOverlayManifest,
-  clearOpenCodeOverlayManifestEntries,
-  writeOpenCodeOverlayManifest,
-  type OpenCodeOverlayManifest
-} from './opencode-overlay-manifest'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import {
   getOpenCodeLegacySharedConfigDir,
@@ -281,62 +268,13 @@ export class OpenCodeHookService {
 
   // Link config for live user edits; keep plugins real so Orca can install a sibling.
   private mirrorUserConfig(sourceDir: string, overlayDir: string): void {
-    const previousManifest = readOpenCodeOverlayManifest(overlayDir)
-    // Remove only mirrored paths; persistent overlays may contain OpenCode runtime directories.
-    clearOpenCodeOverlayManifestEntries(overlayDir, previousManifest, this.pluginFileName)
-
-    const nextManifest: OpenCodeOverlayManifest = {
-      topLevelEntries: [],
-      pluginEntries: [],
-      sourceConfigDir: sourceDir
-    }
-
-    for (const entry of readdirSync(sourceDir, { withFileTypes: true })) {
-      const sourcePath = join(sourceDir, entry.name)
-
-      if (entry.name === 'plugins') {
-        // Windows junctions report both flags; symlink handling must win.
-        const isSymlink = entry.isSymbolicLink()
-        let isLinkPointingToDir = false
-        if (isSymlink) {
-          try {
-            isLinkPointingToDir = statSync(sourcePath).isDirectory()
-          } catch {
-            // Preserve broken/inaccessible symlinks verbatim.
-            isLinkPointingToDir = false
-          }
-        }
-
-        if ((!isSymlink && entry.isDirectory()) || isLinkPointingToDir) {
-          // Resolve user plugin links while keeping the overlay directory real to contain writes.
-          const resolvedSource = isLinkPointingToDir ? realpathSync(sourcePath) : sourcePath
-          const overlayPluginsDir = join(overlayDir, 'plugins')
-          mkdirSync(overlayPluginsDir, { recursive: true })
-          for (const pluginEntry of readdirSync(resolvedSource, { withFileTypes: true })) {
-            // Never mirror Orca’s filename: installation would overwrite the user’s target.
-            if (
-              pluginEntry.name === this.pluginFileName ||
-              pluginEntry.name === this.tuiOnlyDirectory ||
-              (this.installsTuiPlugin &&
-                pluginEntry.name === openCodeTuiPluginDirName(this.pluginFileName))
-            ) {
-              continue
-            }
-            mirrorEntry(
-              join(resolvedSource, pluginEntry.name),
-              join(overlayPluginsDir, pluginEntry.name)
-            )
-            nextManifest.pluginEntries.push(pluginEntry.name)
-          }
-          continue
-        }
-      }
-
-      mirrorEntry(sourcePath, join(overlayDir, entry.name))
-      nextManifest.topLevelEntries.push(entry.name)
-    }
-
-    writeOpenCodeOverlayManifest(overlayDir, nextManifest)
+    mirrorOpenCodeUserConfig({
+      sourceDir,
+      overlayDir,
+      pluginFileName: this.pluginFileName,
+      tuiOnlyDirectory: this.tuiOnlyDirectory,
+      installsTuiPlugin: this.installsTuiPlugin
+    })
   }
 
   private writePluginIntoOverlay(overlayDir: string): void {

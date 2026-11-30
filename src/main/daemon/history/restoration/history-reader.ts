@@ -17,7 +17,6 @@ import {
   type RestorableTerminalHistorySession
 } from './terminal-history-restorable-retention'
 import {
-  hasTerminalHistoryRecoveryProtection,
   hasTerminalHistoryRecoveryProtectionAsync,
   isTerminalHistoryQuarantineEntry
 } from '../storage/terminal-history-recovery-quarantine'
@@ -38,10 +37,12 @@ import { readTerminalHistoryCheckpoint } from './terminal-history-checkpoint-rea
 import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 import { openDirectorySync, type DirectoryHandle } from '../../../../shared/open-directory'
 
-export type RestorableHistoryProbe =
-  | { status: 'none' }
-  | { status: 'restorable'; sessionId: string }
-  | { status: 'unreadable'; sessionId: string }
+import {
+  probeRestorableTerminalHistory,
+  probeRestorableTerminalHistoryAsync,
+  type RestorableHistoryProbe
+} from './terminal-history-probe'
+export type { RestorableHistoryProbe } from './terminal-history-probe'
 
 // Serialize restore replays so parallel pane mounts cannot multiply main-process work per turn.
 const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
@@ -55,31 +56,11 @@ export class HistoryReader {
 
   // Check small metadata before paying for checkpoint parsing and log replay.
   probeRestorableHistory(sessionId: string): RestorableHistoryProbe {
-    if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
-      return { status: 'unreadable', sessionId }
-    }
-    const metaRead = this.readMetaState(sessionId)
-    if (metaRead.status === 'unreadable') {
-      return { status: 'unreadable', sessionId }
-    }
-    if (metaRead.status === 'missing' || metaRead.meta.endedAt !== null) {
-      return { status: 'none' }
-    }
-    return { status: 'restorable', sessionId }
+    return probeRestorableTerminalHistory(this.basePath, sessionId)
   }
 
-  async probeRestorableHistoryAsync(sessionId: string): Promise<RestorableHistoryProbe> {
-    if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
-      return { status: 'unreadable', sessionId }
-    }
-    const metaRead = await readTerminalHistoryMetaAsync(this.basePath, sessionId)
-    if (metaRead.status === 'unreadable') {
-      return { status: 'unreadable', sessionId }
-    }
-    if (metaRead.status === 'missing' || metaRead.meta.endedAt !== null) {
-      return { status: 'none' }
-    }
-    return { status: 'restorable', sessionId }
+  probeRestorableHistoryAsync(sessionId: string): Promise<RestorableHistoryProbe> {
+    return probeRestorableTerminalHistoryAsync(this.basePath, sessionId)
   }
 
   hasRestorableHistory(sessionId: string): boolean {

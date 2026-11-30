@@ -55,13 +55,9 @@ export class ManagedDataAccountService {
       () => {
         for (const provider of ['opencode', 'devin'] as const) {
           void this.mutate(async () => {
-            const registered = new Set(this.list(provider).accounts.map((account) => account.id))
+            const registered = new Set(this.list(provider).accounts.map((a) => a.id))
             await this.profileRemoval.retry(provider, registered)
-          }).catch(() => {
-            console.warn(
-              '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-            )
-          })
+          }).catch(() => console.warn('[managed-data-accounts] Could not read accounts for private directory cleanup.'))
         }
       },
       () => {}

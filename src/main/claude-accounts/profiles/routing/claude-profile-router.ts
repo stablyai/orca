@@ -3,7 +3,8 @@ import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
+import { writeClaudeProfilePointerAsync } from './claude-profile-pointer-async'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -18,7 +19,6 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import { resolveClaudeCommand } from '../../../codex-cli/command'
 import {
   describeClaudeProfile,
@@ -167,18 +167,12 @@ export class ClaudeProfileRouter {
     return true
   }
 
-  private async writePointerAsync(): Promise<boolean> {
-    if (this.args.getSettings().claudeManagedAccounts.length === 0) {
-      await rm(this.pointerPath, { force: true }).catch(() => {})
-      return false
-    }
-    const home = this.routedProfile()?.home ?? ''
-    const existing = await readFile(this.pointerPath, 'utf8').catch(() => null)
-    if (existing !== home) {
-      await mkdir(dirname(this.pointerPath), { recursive: true, mode: 0o700 })
-      await writeFileDurable(durableWriteTempPath(this.pointerPath), this.pointerPath, home, 0o600)
-    }
-    return true
+  private writePointerAsync(): Promise<boolean> {
+    return writeClaudeProfilePointerAsync(
+      this.pointerPath,
+      this.args.getSettings().claudeManagedAccounts.length > 0,
+      this.routedProfile()?.home ?? null
+    )
   }
 
   private setUpInBackground(profile: ClaudeProfileDescriptor): void {

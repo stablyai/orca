@@ -4,7 +4,7 @@ import {
   type ExecFileOptions
 } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
-import { app, BrowserWindow, nativeImage } from 'electron'
+import { app, nativeImage } from 'electron'
 import classicIcon from '../../../../resources/icon.png?asset'
 import classicDevIcon from '../../../../resources/icon-dev.png?asset'
 import classicDevMacIcon from '../../../../resources/icon-dev-mac.png?asset'
@@ -87,6 +87,7 @@ const defaultExecFile: ExecFile = (file, args, optionsOrCallback, callback) => {
 let macDockIconPersistenceGeneration = 0
 let macDockIconPersistenceQueue = Promise.resolve()
 
+import { applyAppIconFromPath } from './app-icon-async'
 export { applyAppIconAsync } from './app-icon-async'
 
 export function getBuiltInAppIconPath(iconId: Exclude<ReturnType<typeof normalizeAppIconId>, typeof CUSTOM_APP_ICON_ID>): string {
@@ -330,32 +331,6 @@ export function persistMacDockIcon(value: unknown, options: PersistMacDockIconOp
     // Finder metadata supplies the stopped app’s Dock icon; Electron only changes the live tile.
     await runMacCustomIconCommand(execFile, appBundlePath, MAC_DOCK_ICON_PATHS[iconId])
   })
-}
-
-export function applyAppIconFromPath(iconPath: string, value: unknown): void {
-  let image: Electron.NativeImage
-  if (iconPath !== getCustomAppIconPath()) {
-    image = nativeImage.createFromPath(iconPath)
-  } else {
-    const revision = getCustomAppIconRevision()
-    if (customAppIconImageCache?.revision !== revision) {
-      const shaped = fitAppIconToPlatformShape(nativeImage.createFromPath(iconPath))
-      customAppIconImageCache = { revision, image: shaped }
-    }
-    image = customAppIconImageCache.image
-  }
-  if (image.isEmpty()) {
-    return
-  }
-  if (process.platform === 'darwin') {
-    app.dock?.setIcon(image)
-  }
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.setIcon(image)
-    }
-  }
-  persistMacDockIcon(value)
 }
 
 export function applyAppIcon(value: unknown): void {

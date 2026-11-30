@@ -7,7 +7,6 @@ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { resolveCodexCommand } from '../../codex-cli/command'
 import { codexSpawnEnoent } from '../../codex-cli/windows-only-agent-cli'
 import { getSpawnArgsForWindows } from '../../../shared/shell/launch/windows-batch-spawn'
-import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
 import { DEVICE_AUTH_TIMEOUT_MS, parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
 import {
@@ -15,11 +14,8 @@ import {
   readLoginAuthSnapshot,
   readLoginAuthSnapshotAsync
 } from './codex-login-auth-snapshot'
-import {
-  buildWslCodexAvailabilityScript,
-  buildWslCodexLoginArgs,
-  WSL_CODEX_AVAILABILITY_TIMEOUT_MS
-} from '../../codex-cli/wsl-codex-command'
+import { buildWslCodexLoginArgs } from '../../codex-cli/wsl-codex-command'
+import { assertWslCodexCliAvailable } from './codex-login-wsl-availability'
 
 // Allow copied-link sign-ins to finish across browsers and password managers.
 const LOGIN_TIMEOUT_MS = 180_000
@@ -327,30 +323,5 @@ function createHostLoginSpawn(
     env: withCliRuntimeOnPath(codexCommand, { ...process.env, CODEX_HOME: managedHomePath }),
     codexCommand,
     interactiveLogin
-  }
-}
-
-async function assertWslCodexCliAvailable(wslInfo: {
-  distro: string
-  linuxPath: string
-}): Promise<void> {
-  // Include the login PATH so nvm-installed CLIs can be found.
-  const result = await runWslProcess({
-    distro: wslInfo.distro,
-    loginPath: 'preferred',
-    script: buildWslCodexAvailabilityScript(),
-    // POSIX command lookup; declared because the payload is opaque here.
-    shell: 'sh',
-    timeoutMs: WSL_CODEX_AVAILABILITY_TIMEOUT_MS
-  })
-  if (result.code !== 0 && !result.environmentResolved) {
-    // An unresolved login environment cannot prove the CLI is absent (#9725).
-    throw new Error('Could not check the Codex CLI in WSL. Try again.')
-  }
-  if (result.code !== 0 || result.timedOut) {
-    throw new Error(
-      `Codex CLI is not available in WSL ${wslInfo.distro}. Install Codex in that distro or switch Account location to Windows.`,
-      { cause: new Error(result.stderr.trim() || `codex lookup exited with ${result.code}`) }
-    )
   }
 }

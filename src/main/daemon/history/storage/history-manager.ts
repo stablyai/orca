@@ -2,14 +2,12 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { getHistorySessionDirName } from './history-paths'
-import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
-import { clearReplayableTerminalHistorySessionFilesAsync } from './terminal-history-session-files'
+import { prepareOpenedTerminalHistorySessionDir } from './terminal-history-session-open'
 import {
   fingerprintTerminalHistorySession,
   fingerprintTerminalHistorySessionAsync,
   hasTerminalHistoryRecoveryProtection,
   hasTerminalHistoryRecoveryProtectionAsync,
-  quarantineTerminalHistorySession,
   type ActiveHistoryRecoveryFreeze,
   type HistoryRecoveryFreeze
 } from './terminal-history-recovery-quarantine'
@@ -20,12 +18,10 @@ import {
 } from './terminal-history-session-tombstone'
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
-  newTerminalHistoryMeta,
   readTerminalHistoryMetaFromDir,
   stampTerminalHistoryResizeModelAsync,
   updateTerminalHistoryMeta,
   updateTerminalHistoryMetaAsync,
-  writeTerminalHistoryMetaAsync,
   type SessionMeta
 } from './terminal-history-metadata'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
@@ -67,29 +63,15 @@ export class HistoryManager {
       const dir = this.sessionDir(sessionId)
       recoveryFreeze ??= await this.freezeForRecovery(sessionId)
       const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
-
-      if (opts.quarantineUnreadableRecovery) {
-        quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null)
-      } else if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
-        throw new Error('terminal_history_recovery_protected')
-      } else if (
-        (await fingerprintTerminalHistorySessionAsync(this.basePath, sessionId)) !==
-        activeFreeze.fingerprint
-      ) {
-        throw new Error('terminal_history_recovery_generation_changed')
-      }
-      this.recoveryFreezes.release(sessionId)
-      await ensurePrivateDirAsync(dir)
-
-      await writeTerminalHistoryMetaAsync(
+      await prepareOpenedTerminalHistorySessionDir({
+        basePath: this.basePath,
+        sessionId,
         dir,
-        newTerminalHistoryMeta(opts, this.hostingResizeModel() ?? null)
-      )
-
-      if (!opts.quarantineUnreadableRecovery) {
-        await clearReplayableTerminalHistorySessionFilesAsync(dir)
-      }
-
+        opts,
+        activeFreeze,
+        hostingResizeModel: this.hostingResizeModel() ?? null,
+        releaseFreeze: () => this.recoveryFreezes.release(sessionId)
+      })
       this.writers.set(
         sessionId,
         new TerminalHistorySessionWriter(dir, true, this.checkpointMaxBytes)
@@ -141,31 +123,11 @@ export class HistoryManager {
     if (this.writers.has(sessionId)) {
       return
     }
-    if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
-      this.abandonRecoveryFreeze(recoveryFreeze)
-      return void this.disabledSessions.add(sessionId)
-    }
-    if (recoveryFreeze) {
-      try {
-        const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
-        if (
-          fingerprintTerminalHistorySession(this.basePath, sessionId) !== activeFreeze.fingerprint
-        ) {
-          throw new Error('terminal_history_recovery_generation_changed')
-        }
-        this.recoveryFreezes.release(sessionId)
-      } catch (err) {
-        this.abandonRecoveryFreeze(recoveryFreeze)
-        this.handleWriteError(sessionId, err)
-        return
-      }
-    } else if (this.recoveryFreezes.has(sessionId)) {
-      return
-    }
-    const dir = this.sessionDir(sessionId)
-    this.writers.set(
+    this.completeWriterRegistration(
       sessionId,
-      new TerminalHistorySessionWriter(dir, false, this.checkpointMaxBytes)
+      recoveryFreeze,
+      hasTerminalHistoryRecoveryProtection(this.basePath, sessionId),
+      () => fingerprintTerminalHistorySession(this.basePath, sessionId)
     )
   }
 
@@ -176,17 +138,28 @@ export class HistoryManager {
     if (this.writers.has(sessionId)) {
       return
     }
-    if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
+    const isProtected = await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)
+    const fp =
+      !isProtected && recoveryFreeze
+        ? await fingerprintTerminalHistorySessionAsync(this.basePath, sessionId)
+        : undefined
+    this.completeWriterRegistration(sessionId, recoveryFreeze, isProtected, () => fp)
+  }
+
+  private completeWriterRegistration(
+    sessionId: string,
+    recoveryFreeze: HistoryRecoveryFreeze | undefined,
+    isProtected: boolean,
+    readFingerprint: () => string | null | undefined
+  ): void {
+    if (isProtected) {
       this.abandonRecoveryFreeze(recoveryFreeze)
       return void this.disabledSessions.add(sessionId)
     }
     if (recoveryFreeze) {
       try {
         const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
-        if (
-          (await fingerprintTerminalHistorySessionAsync(this.basePath, sessionId)) !==
-          activeFreeze.fingerprint
-        ) {
+        if (readFingerprint() !== activeFreeze.fingerprint) {
           throw new Error('terminal_history_recovery_generation_changed')
         }
         this.recoveryFreezes.release(sessionId)
@@ -198,10 +171,9 @@ export class HistoryManager {
     } else if (this.recoveryFreezes.has(sessionId)) {
       return
     }
-    const dir = this.sessionDir(sessionId)
     this.writers.set(
       sessionId,
-      new TerminalHistorySessionWriter(dir, false, this.checkpointMaxBytes)
+      new TerminalHistorySessionWriter(this.sessionDir(sessionId), false, this.checkpointMaxBytes)
     )
   }
 
