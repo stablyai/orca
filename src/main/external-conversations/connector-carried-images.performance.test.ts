@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types'
 import { connectorAskerImages } from './connector-asker-images'
 import { carriedImageSizer, reservedCarriedImages } from './connector-carried-images'
+import { BoundedFifoSemaphore } from '../../shared/concurrency/bounded-fifo-semaphore'
 
 const asker: ConnectorAsker = {
   text: '<@UBOT>',
@@ -22,6 +23,38 @@ const asker: ConnectorAsker = {
     ]
   }
 }
+
+it.each([100, 1000])(
+  'bounds the optional staging waiters at %i owners and hands off FIFO',
+  async (owners) => {
+    const staging = new BoundedFifoSemaphore(4, 16)
+    const holders = await Promise.all(
+      Array.from({ length: 4 }, () => staging.acquire(new AbortController().signal))
+    )
+    const controllers = Array.from({ length: owners }, () => new AbortController())
+    const listeners = controllers.map(({ signal }) => vi.spyOn(signal, 'addEventListener'))
+    const admissions = controllers.map(({ signal }) => staging.acquire(signal))
+    expect(await Promise.all(admissions.slice(16))).toEqual(Array(owners - 16).fill(null))
+    expect(listeners.reduce((total, listener) => total + listener.mock.calls.length, 0)).toBe(16)
+    for (const controller of controllers.slice(0, 14)) {
+      controller.abort()
+    }
+    expect(await Promise.all(admissions.slice(0, 14))).toEqual(Array(14).fill(null))
+    const order: number[] = []
+    const survivors = [14, 15].map(async (index) => {
+      const release = await admissions[index]
+      expect(release).toBeTypeOf('function')
+      order.push(index)
+      release?.()
+    })
+    holders[0]?.()
+    await Promise.all(survivors)
+    expect(order).toEqual([14, 15])
+    for (const release of holders.slice(1)) {
+      release?.()
+    }
+  }
+)
 
 describe('carried connector image sizing', () => {
   it.each([100, 1000])(

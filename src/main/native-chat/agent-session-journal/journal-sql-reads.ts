@@ -105,7 +105,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   latestStop(): Promise<JournalLatestStop | null>
   latestAcceptedSendUnopened(): Promise<boolean>
   turnWasRemoved(turnId: string): Promise<boolean>
-  queue(operation: JournalSqlQueueRead): Promise<JournalSqlQueueReadResult>
+  queue(operation: JournalSqlQueueRead, signal?: AbortSignal): Promise<JournalSqlQueueReadResult>
 }
 
 const VISIT_PAGE = 256
@@ -125,9 +125,10 @@ export function journalSqlReads(
   sessionId: string
 ): JournalSqlReads {
   const read = async <K extends PointKind>(
-    operation: JournalSqlPointRead['operation'] & { kind: K }
+    operation: JournalSqlPointRead['operation'] & { kind: K },
+    signal?: AbortSignal
   ): Promise<Extract<JournalSqlPointReadResult, { kind: K }>> => {
-    const result = await readers.point({ sessionId, operation })
+    const result = await readers.point({ sessionId, operation }, signal)
     if (!answered(result, operation.kind)) {
       throw new Error(`journal reader answered ${result.kind} for ${operation.kind}`)
     }
@@ -223,7 +224,7 @@ export function journalSqlReads(
     latestAcceptedSendUnopened: async () =>
       (await read({ kind: 'accepted-send-unopened' })).unopened,
     turnWasRemoved: async (turnId) => (await read({ kind: 'turn-removed', turnId })).removed,
-    queue: async (operation) => (await read({ kind: 'queue', operation })).result,
+    queue: async (operation, signal) => (await read({ kind: 'queue', operation }, signal)).result,
     statusIndicators: async (input) =>
       (await read({ kind: 'status-indicators', input })).indicators,
     statusState: async (currentFence) =>

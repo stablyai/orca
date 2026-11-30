@@ -74,19 +74,20 @@ export function runConnectorRequest({
     if (signal.aborted || remaining < 1) {
       return refused(signal.aborted ? refusalOf(signal) : 'delivery_expired')
     }
-    if (!receipts.admits(key, deliveryId, method, carried.length + 1)) {
+    const target = receipts.known(key, deliveryId) ? undefined : destination()
+    if (target && !receipts.admits(key, deliveryId, method, carried.length + 1)) {
       return refused('delivery_backlog_full')
     }
-    const target = receipts.known(key, deliveryId) ? undefined : destination()
     const sessionId = target?.sessionId
     // The journal read has the delivery's lease. Only sizing and downloads share the media budget.
     const lease = AbortSignal.any([signal, AbortSignal.timeout(remaining)])
     const returned =
       target && host.chat
         ? await waitForPromiseWithSignal(
-            host.chat
-              .ensure()
-              .then((chat) => (sessionId && chat ? readReturnedCards(chat, sessionId) : null)),
+            host.chat.ensure().then((chat) => {
+              lease.throwIfAborted()
+              return sessionId && chat ? readReturnedCards(chat, sessionId, lease) : null
+            }),
             lease
           ).catch((error: unknown) => {
             if (!lease.aborted) {

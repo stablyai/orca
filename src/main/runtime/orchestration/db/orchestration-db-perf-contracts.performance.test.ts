@@ -57,6 +57,36 @@ describe('orchestration db perf contracts', () => {
     tempDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })
 
+  it('counts pending connector receipts using only their partial index after reopening a populated ledger', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-connector-receipt-index-'))
+    tempDirs.push(dir)
+    const filename = join(dir, 'orchestration.db')
+    const original = new OrchestrationDb(filename)
+    try {
+      original.db.exec(`
+        DROP INDEX idx_mutation_receipts_pending_caller;
+        WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM ids WHERE n < 9000)
+        INSERT INTO mutation_receipts (caller_fingerprint, request_id, method, payload_hash, state)
+        SELECT 'connector:slack', 'history-' || n, 'connector.send', 'fixture', 'completed' FROM ids;
+        INSERT INTO mutation_receipts (caller_fingerprint, request_id, method, payload_hash)
+        VALUES ('connector:slack', 'active', 'connector.send', 'fixture');
+      `)
+    } finally {
+      original.close()
+    }
+
+    const reopened = new OrchestrationDb(filename)
+    dbs.push(reopened)
+    const { result, queries } = captureSelectPlans(reopened, () =>
+      reopened.countPendingMutationReceipts(['connector:slack'])
+    )
+    expect(result).toBe(1)
+    expect(queries).toHaveLength(1)
+    expect(queries[0]!.plan).toContainEqual(
+      expect.stringContaining('idx_mutation_receipts_pending_caller')
+    )
+  })
+
   it('configures a 32 MiB SQLite page cache and drops the superseded handle index without recreating it', () => {
     expect(createCoreTablesSql()).not.toContain('idx_worker_terminal_resources_handle')
     const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-reopen-'))

@@ -55,6 +55,12 @@ export async function deliverToChat(
   const images = delivery.images ?? []
   const direct = images.filter((image) => !image.earlier)
   const expired = () => delivery.imagePreparation && delivery.imagePreparation.msLeft() <= 0
+  const carrySignal = delivery.imagePreparation
+    ? AbortSignal.any([
+        delivery.signal,
+        AbortSignal.timeout(Math.max(0, Math.floor(delivery.imagePreparation.msLeft())))
+      ])
+    : undefined
   let admitted = false
   // What takes back an admission the writer then refused.
   const taken: { back?: (() => void) | void } = {}
@@ -76,21 +82,11 @@ export async function deliverToChat(
           : undefined
       const carry =
         !prepared && link.bot && attempt <= CARRY_READS
-          ? readCarriedMessages(chat, link, delivery.reply?.account, direct.length)
+          ? readCarriedMessages(chat, link, delivery.reply?.account, direct.length, carrySignal)
           : undefined
       const carried =
         prepared?.messages ??
-        (carry
-          ? delivery.imagePreparation
-            ? await waitForPromiseWithSignal(
-                carry,
-                AbortSignal.any([
-                  delivery.signal,
-                  AbortSignal.timeout(Math.max(0, Math.floor(delivery.imagePreparation.msLeft())))
-                ])
-              )
-            : await carry
-          : NOTHING_CARRIED)
+        (carry ? await waitForPromiseWithSignal(carry, carrySignal) : NOTHING_CARRIED)
       const attachments = delivery.imagePreparation
         ? attachedImages(link.agent, images, direct, carried, prepared?.space)
         : { images, positions: undefined }

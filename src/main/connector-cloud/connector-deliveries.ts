@@ -14,10 +14,8 @@ import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import { recordedInTurn } from './connector-delivery-automations'
 import { deliveryNote, sentTiming } from './connector-delivery-note'
-import {
-  hasEarlierImages,
-  type ConnectorDeliveryImageReader
-} from '../external-conversations/connector-asker-images'
+import { hasEarlierImages } from '../external-conversations/connector-asker-image-requests'
+import type { ConnectorDeliveryImageReader } from '../external-conversations/connector-asker-images'
 
 export type DispatchedDelivery = {
   deliveryId: string

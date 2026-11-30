@@ -128,7 +128,15 @@ it('puts direct images first and fills four reads with distinct, newest earlier 
             at: 2,
             text: '',
             messageRef: newest,
-            files: [original, { ...original, id: 'F3', type: 'IMAGE/PNG' }]
+            files: [
+              ...Array.from({ length: 4 }, (_, index) => ({
+                ...original,
+                id: `FOVERSIZE${index}`,
+                size: 20 * 1024 * 1024
+              })),
+              original,
+              { ...original, id: 'F3', type: 'IMAGE/PNG' }
+            ]
           }
         ]
       }

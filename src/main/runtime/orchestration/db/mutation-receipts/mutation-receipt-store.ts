@@ -187,7 +187,7 @@ export function countPendingMutationReceipts(
 ): number {
   const count = this.db
     .prepare(
-      `SELECT COUNT(*) AS count FROM mutation_receipts
+      `SELECT COUNT(*) AS count FROM mutation_receipts INDEXED BY idx_mutation_receipts_pending_caller
        WHERE caller_fingerprint IN (SELECT value FROM json_each(?)) AND state = 'pending'`
     )
     .get(JSON.stringify(callerFingerprints))?.count

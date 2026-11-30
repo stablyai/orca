@@ -182,19 +182,24 @@ export async function readCarriedMessages(
   chat: ConversationChat,
   link: Pick<ExternalConversationLink, 'sessionId' | 'source' | 'externalId'>,
   account: string | undefined,
-  ownImages: number
+  ownImages: number,
+  signal?: AbortSignal
 ): Promise<CarriedMessages> {
-  const returned = await readReturnedCards(chat, link.sessionId)
+  const returned = await readReturnedCards(chat, link.sessionId, signal)
   return carriedMessages(link, returned, account, Date.now(), ownImages)
 }
 
 export async function readReturnedCards(
   chat: ConversationChat,
-  sessionId: string
+  sessionId: string,
+  signal?: AbortSignal
 ): Promise<readonly JournalReturnedCard[]> {
   try {
-    return await (await chat.conversation(sessionId)).journal.queuedMessages.returned()
+    const { journal } = await chat.conversation(sessionId)
+    signal?.throwIfAborted()
+    return await journal.queuedMessages.returned(signal)
   } catch (error) {
+    signal?.throwIfAborted()
     console.warn('[connectors] could not read the chat’s unsent messages', error)
     return []
   }
