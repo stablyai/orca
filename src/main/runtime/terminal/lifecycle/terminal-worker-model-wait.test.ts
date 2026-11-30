@@ -293,8 +293,8 @@ describe('a terminal Codex worker waiting on its model', () => {
       suspended: () => suspended,
       ...(startScreen !== undefined ? { startScreen } : {}),
       ...(outputSeenAt !== undefined ? { outputSeenAt } : {}),
-      outputSeen: (screen) => {
-        seen.push(screen)
+      outputSeen: (screen, output) => {
+        seen.push(output ? screen : `baseline:${screen}`)
       },
       suspendUntilTranscriptChanges: () => {
         suspended = true
@@ -334,7 +334,7 @@ describe('a terminal Codex worker waiting on its model', () => {
     const path = rollout(stuck())
     const watcher = observer(db, ['• Working (12m 01s • esc to interrupt)'])
     // Told: the stretch retires, so nothing keeps waking or rereading for it.
-    expect(await look(watcher, codexStretch(path, Date.now() - 12 * MINUTE))).toBe(false)
+    expect(await look(watcher, codexStretch(path, Date.now() - 12 * MINUTE, ''))).toBe(false)
     const mail = db.getUnreadRunMailbox(runId, 100, ['escalation'])
     expect(mail).toHaveLength(1)
     expect(JSON.parse(mail[0].payload ?? '{}')).toMatchObject({ dispatchId, modelWait: 'stalled' })
@@ -342,7 +342,7 @@ describe('a terminal Codex worker waiting on its model', () => {
 
     // After a restart the pane's stretch starts again, but the rollout names the same tool return.
     vi.advanceTimersByTime(30 * MINUTE)
-    await look(watcher, codexStretch(path, Date.now() - 10 * MINUTE))
+    await look(watcher, codexStretch(path, Date.now() - 10 * MINUTE, ''))
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
   })
 
@@ -363,10 +363,10 @@ describe('a terminal Codex worker waiting on its model', () => {
       item(40 * MINUTE, { type: 'custom_tool_call_output', call_id: 'call_a' }),
       item(39 * MINUTE, { type: 'custom_tool_call', call_id: 'call_b' })
     ])
-    await look(watcher, codexStretch(running, Date.now() - 39 * MINUTE))
+    await look(watcher, codexStretch(running, Date.now() - 39 * MINUTE, ''))
     // A failed call sends no PostToolUse: its output can come well after the stopwatch started.
     const recent = rollout([item(MINUTE, { type: 'custom_tool_call_output', call_id: 'call_c' })])
-    await look(watcher, codexStretch(recent, Date.now() - 10 * MINUTE))
+    await look(watcher, codexStretch(recent, Date.now() - 10 * MINUTE, ''))
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
   })
 
@@ -381,6 +381,18 @@ describe('a terminal Codex worker waiting on its model', () => {
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
     // The stopwatch starts again from the reply's screen.
     expect(wait.seen).toEqual(['• Ran make\n• Here is what I found so far'])
+    // That stretch's tool was followed by output: ten more quiet minutes are a stall mid-reply,
+    // told as no progress, not as stuck after the tool.
+    const later = codexStretch(
+      rollout(stuck()),
+      Date.now() - 11 * MINUTE,
+      '• Ran make\n• Here is what I found so far',
+      Date.now() - 11 * MINUTE
+    )
+    expect(await look(watcher, later)).toBe(false)
+    const [notice] = db.getUnreadRunMailbox(runId, 100, ['escalation'])
+    expect(notice.subject).toBe('Worker has made no progress')
+    expect(JSON.parse(notice.payload ?? '{}')).toMatchObject({ modelWait: 'waiting' })
   })
 
   it('tells nothing for a tool whose reply was seen after it, and suspends a read that found no stall', async () => {
@@ -391,7 +403,7 @@ describe('a terminal Codex worker waiting on its model', () => {
     const resumed = codexStretch(
       rollout(stuck()),
       Date.now() - 2 * MINUTE,
-      undefined,
+      '• Here is what I found so far',
       Date.now() - 2 * MINUTE
     )
     expect(await look(watcher, resumed)).toBe(true)
@@ -399,10 +411,22 @@ describe('a terminal Codex worker waiting on its model', () => {
     // An open call: nothing to tell until the rollout changes, so no timer keeps waking.
     const running = codexStretch(
       rollout([item(30 * MINUTE, { type: 'custom_tool_call', call_id: 'call_b' })]),
-      Date.now() - 30 * MINUTE
+      Date.now() - 30 * MINUTE,
+      '• Here is what I found so far'
     )
     expect(await look(watcher, running)).toBe(true)
     expect(running.suspended()).toBe(true)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
+  })
+
+  it('takes the first readable screen as the start when none was read, and tells nothing from it', async () => {
+    db = new OrchestrationDb(':memory:')
+    const { runId } = localRoute(db)
+    const watcher = observer(db, ['• Ran make'])
+    // After a restart the start-of-stretch read found the pane unreadable: no baseline yet.
+    const wait = codexStretch(rollout(stuck()), Date.now() - 12 * MINUTE)
+    expect(await look(watcher, wait)).toBe(true)
+    expect(wait.seen).toEqual(['baseline:• Ran make'])
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
   })
 })

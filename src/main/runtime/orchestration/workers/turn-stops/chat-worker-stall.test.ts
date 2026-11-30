@@ -288,3 +288,20 @@ it('keys a stall on the same tool live and after a restart when a parallel call 
   after.dispose()
   worker.db.close()
 })
+
+it('gives a worker a fresh ten minutes after the machine slept, instead of telling at once', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-1', toolCall('completed'))
+  // The laptop sleeps an hour: the clock jumps, and the timer fires late on wake.
+  vi.setSystemTime(Date.now() + 60 * MINUTE)
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(worker.mail()).toEqual([])
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+  watch.dispose()
+  worker.db.close()
+})

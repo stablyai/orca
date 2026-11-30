@@ -90,6 +90,8 @@ type Watch = {
 
 type Timer = (run: () => void, delayMs: number) => () => void
 
+const HOST_SLEPT_MS = 60_000
+
 const unrefTimer: Timer = (run, delayMs) => {
   const timer = setTimeout(run, delayMs)
   timer.unref?.()
@@ -293,11 +295,18 @@ export class ChatWorkerModelWait {
   }
 
   private arm(sessionId: string, watch: Watch, delayMs: number): void {
-    watch.cancelTimer = this.setTimer(() => this.elapsed(sessionId, watch), delayMs)
+    const dueAt = this.now() + delayMs
+    watch.cancelTimer = this.setTimer(() => this.elapsed(sessionId, watch, dueAt), delayMs)
   }
 
-  private elapsed(sessionId: string, watch: Watch): void {
+  private elapsed(sessionId: string, watch: Watch, dueAt: number): void {
     if (this.watches.get(sessionId) !== watch) {
+      return
+    }
+    // Fired long after it was due: the machine slept, and the provider gets a stretch to reconnect.
+    if (this.now() - dueAt > HOST_SLEPT_MS) {
+      watch.activityAt = this.now()
+      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       return
     }
     // A tool or person ending is itself a change, which restarts the stopwatch from there.

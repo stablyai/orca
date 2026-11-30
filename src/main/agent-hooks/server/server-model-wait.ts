@@ -23,8 +23,9 @@ export type TerminalModelWait = {
   toolSeenRunning: () => void
   /** Codex's reply area a few seconds after the stretch's hook; absent until then, or after a restart. */
   startScreen?: string
-  /** The reply area moved since `startScreen` (a reply streamed): the stopwatch starts again from now. */
-  outputSeen: (screen: string) => void
+  /** The reply area moved since `startScreen` (a reply streamed, when `output`), or this is the
+   *  first readable one: it becomes `startScreen` and the stopwatch starts again from now. */
+  outputSeen: (screen: string, output: boolean) => void
   /** When a reply was last seen on screen: a tool that returned before it is no stall. */
   outputSeenAt?: number
   /** Nothing to tell, and nothing new without a change to the transcript: no timer until one comes. */
@@ -62,6 +63,7 @@ type PaneModelWait = {
 
 // Codex draws a finished tool's output right after its hook; the reply area is read after that.
 const START_SCREEN_DELAY_MS = 5_000
+const SUSPENDED_CHECK_MS = 30 * 60_000
 
 // Interrupt: the only hook an Esc-cancelled Codex turn fires.
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd', 'Interrupt'])
@@ -255,19 +257,27 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
    *  when that change could be ten quiet minutes old. False where the watch can't bind (remote). */
   private suspendModelWait(wait: PaneModelWait): boolean {
     if (!wait.watcher && wait.transcriptPath) {
-      const watcher = watchTranscriptOnce(wait.transcriptPath, () => {
+      const watcher = watchTranscriptOnce(wait.transcriptPath, wait.transcriptRead?.read.stamp, () => {
         if (wait.watcher !== watcher) {
           return
         }
         wait.watcher = undefined
         const key = [...this.modelWaits].find(([, value]) => value === wait)?.[0]
+        // Replaces the sparse check: ten minutes from the change is when it could be quiet enough.
         if (key) {
-          this.modelWaitTimers.deferUnlessPending(key, TERMINAL_MODEL_WAIT_MS, (k) => {
+          this.modelWaitTimers.defer(key, TERMINAL_MODEL_WAIT_MS, (k) => {
             void this.modelWaitElapsed(k)
           })
         }
       })
       wait.watcher = watcher ?? undefined
+    }
+    const key = [...this.modelWaits].find(([, value]) => value === wait)?.[0]
+    // A sparse check while it sleeps: a pane that closed or crashed with no hook still ends.
+    if (wait.watcher && key) {
+      this.modelWaitTimers.deferUnlessPending(key, SUSPENDED_CHECK_MS, (k) => {
+        void this.modelWaitElapsed(k)
+      })
     }
     return wait.watcher !== undefined
   }
@@ -318,9 +328,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
             wait.since = Date.now()
           },
           ...(wait.startScreen !== undefined ? { startScreen: wait.startScreen } : {}),
-          outputSeen: (screen) => {
+          outputSeen: (screen, output) => {
             wait.since = Date.now()
-            wait.outputSeenAt = wait.since
+            wait.outputSeenAt = output ? wait.since : wait.outputSeenAt
             wait.startScreen = screen
           },
           ...(wait.outputSeenAt !== undefined ? { outputSeenAt: wait.outputSeenAt } : {}),

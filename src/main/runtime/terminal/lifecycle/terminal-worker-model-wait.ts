@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises'
 import { RuntimePtyExitWorkerObservation } from './pty-exit-worker-observation'
 import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
 import {
@@ -8,6 +7,7 @@ import {
   claudeTurnDoneOnScreen
 } from '../wait/claude-model-wait-screen'
 import { codexReplyScreen } from '../wait/codex-model-wait-screen'
+import { rolloutStamp } from '../../../agent-hooks/server/model-wait-transcript-watch'
 import { readClaudeToolReturnWithoutRequest } from '../../../claude/transcripts/claude-tool-return-without-request'
 import { codexToolReturnWithoutReply } from '../../../codex/history/rollouts/codex-tool-return-without-reply'
 import {
@@ -32,6 +32,17 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       return false
     }
     const codex = wait.agent === 'codex'
+    // A suspended stretch's safety check: the rollout unchanged since a read found nothing needs
+    // no looks, only to sleep again.
+    const kept = codex ? wait.toolReturn() : undefined
+    if (
+      kept?.at === null &&
+      kept.stamp !== undefined &&
+      kept.stamp === (await rolloutStamp(wait.transcriptPath))
+    ) {
+      wait.suspendUntilTranscriptChanges()
+      return true
+    }
     const replyScreen = codex ? codexReplyScreen : claudeReplyScreen
     const grew = (before: readonly string[], later: readonly string[]) =>
       replyScreen(before) !== replyScreen(later)
@@ -53,9 +64,10 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         return true
       }
       // A reply that streamed since the stretch began, and paused for these looks, is output.
+      // With no screen from the stretch's start (unreadable then, or a restart), this one is it.
       const screen = codexReplyScreen(after)
-      if (wait.startScreen !== undefined && screen !== wait.startScreen) {
-        wait.outputSeen(screen)
+      if (wait.startScreen === undefined || screen !== wait.startScreen) {
+        wait.outputSeen(screen, wait.startScreen !== undefined)
         return true
       }
       return this.observeCodexModelWait(handle, paneKey, wait)
@@ -104,28 +116,34 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     if (stamp !== undefined && kept?.stamp === stamp) {
       at = kept.at
     } else {
-      let parsed = false
+      let parsed: { at: number | null } | undefined
       at = await readClaudeToolReturnWithoutRequest({
         transcriptPath: wait.transcriptPath,
         quietMs: 0,
         stillWanted: wait.stillWaiting,
         parse: (text) => {
-          parsed = true
-          return codexToolReturnWithoutReply(text)
+          parsed = { at: codexToolReturnWithoutReply(text) }
+          return parsed.at
         },
         tailBytes: CODEX_TAIL_BYTES
       })
-      // A read that timed out or failed proves nothing: the next look reads again.
-      if (parsed && stamp !== undefined) {
+      // A read that timed out or failed proves nothing (its deadline can win the race with a
+      // parse that finished): the next look reads again.
+      if (parsed !== undefined && parsed.at === at && stamp !== undefined) {
         wait.setToolReturn({ at, stamp })
       }
     }
-    // A reply seen on screen after the tool returned: output resumed, so that call is no stall.
-    if (at !== null && wait.outputSeenAt !== undefined && at <= wait.outputSeenAt) {
-      at = null
-    }
     if (!wait.stillWaiting()) {
       return true
+    }
+    // Output came after the tool, then nothing for ten minutes: a stall mid-reply, told as no
+    // progress rather than as stuck after the tool.
+    const outputAt = wait.outputSeenAt
+    if (at !== null && outputAt !== undefined && at <= outputAt) {
+      return (
+        Date.now() - outputAt < WORKER_MODEL_WAIT_MS ||
+        !this.reportTerminalModelWait(handle, paneKey, wait, null, outputAt)
+      )
     }
     // Nothing to tell from a rollout read in full: nothing new until it changes or a hook comes.
     if (at === null) {
@@ -148,7 +166,8 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     handle: string,
     paneKey: string,
     wait: TerminalModelWait,
-    toolReturnedAt: number | null
+    toolReturnedAt: number | null,
+    quietSince?: number
   ): boolean {
     // Re-read: the Dispatch may have settled while the screen and transcript were read.
     const db = this._orchestrationDb
@@ -165,8 +184,12 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         from: handle,
         kind: 'waiting',
         stretchKey:
-          toolReturnedAt !== null ? `tool:${toolReturnedAt}` : `${wait.turnKey}:${wait.since}`,
-        waitedMs: Date.now() - (toolReturnedAt ?? wait.since),
+          toolReturnedAt !== null
+            ? `tool:${toolReturnedAt}`
+            : quietSince !== undefined
+              ? `output:${quietSince}`
+              : `${wait.turnKey}:${wait.since}`,
+        waitedMs: Date.now() - (toolReturnedAt ?? quietSince ?? wait.since),
         ...(toolReturnedAt !== null ? { toolReturnedAt } : {})
       },
       this.workerTurnStopReportDeps
@@ -207,17 +230,4 @@ async function toolReturnWithoutRequest(
   })
   wait.setToolReturn({ at })
   return at
-}
-
-/** The rollout's size and change time; undefined when it can't be read. */
-async function rolloutStamp(path: string | undefined): Promise<string | undefined> {
-  if (!path) {
-    return undefined
-  }
-  try {
-    const { size, mtimeMs } = await stat(path)
-    return `${size}:${mtimeMs}`
-  } catch {
-    return undefined
-  }
 }
