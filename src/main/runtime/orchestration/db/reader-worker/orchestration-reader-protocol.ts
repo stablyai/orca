@@ -1,6 +1,5 @@
 // Electron-free: shared by the orchestration reader thread and its client.
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
-import type { BotItemMailPayloadRow } from '../messages/bot-item-mail-payload-read'
 import type {
   WorkerTerminalListPageReadArgs,
   WorkerTerminalListPageReadResult
@@ -16,9 +15,9 @@ export type OrchestrationReads = {
     args: WorkerTerminalListPageReadArgs
     value: WorkerTerminalListPageReadResult
   }
-  botItemMailPayloads: {
+  botItemMailUids: {
     args: { messageIds: readonly string[] }
-    value: Record<string, BotItemMailPayloadRow>
+    value: Record<string, string[]>
   }
 }
 

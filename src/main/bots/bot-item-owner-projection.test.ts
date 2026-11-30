@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readAgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { AgentJournalRenderItemSchema } from '../../shared/agent-session/journal/agent-session-journal-schemas'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
+import { botItemMailPayloadUids } from '../../shared/bots/bot-item-owner'
 import { storedItem } from '../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import { queuedMessageUpdateDecision } from '../native-chat/agent-session-journal/queued-messages/queued-message-update'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -85,12 +86,14 @@ function makeDeps(options: {
   const dbKey = { getMessageById }
   const db = {
     key: dbKey,
-    readMessages: async (ids: readonly string[]) => {
+    readMessageUids: async (ids: readonly string[]) => {
       mailReads += ids.length
       return Object.fromEntries(
         ids.flatMap((id) => {
           const row = options.messages?.[id]
-          return row ? [[id, { from_handle: row.from_handle, payload: row.payload }]] : []
+          return row && row.from_handle === BOT_ITEM_MAIL_SENDER
+            ? [[id, botItemMailPayloadUids(row.payload)]]
+            : []
         })
       )
     }
@@ -446,12 +449,9 @@ describe('bot item owner codecs and projections', () => {
       },
       getOrchestrationDb: () => ({
         key: dbKey,
-        readMessages: async (ids) =>
+        readMessageUids: async (ids) =>
           Object.fromEntries(
-            ids.map((id) => {
-              const row = makeMessageRow({ id })
-              return [id, { from_handle: row.from_handle, payload: row.payload }]
-            })
+            ids.map((id) => [id, botItemMailPayloadUids(makeMessageRow({ id }).payload)])
           )
       })
     }

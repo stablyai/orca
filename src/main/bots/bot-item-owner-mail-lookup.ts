@@ -5,10 +5,8 @@ import {
   type AgentMessageSource
 } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
-import { botItemMailPayloadUids, isBotItemMailSource } from '../../shared/bots/bot-item-owner'
-import type { BotItemMailPayloadRow } from '../runtime/orchestration/db/messages/bot-item-mail-payload-read'
+import { isBotItemMailSource } from '../../shared/bots/bot-item-owner'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -26,16 +24,16 @@ const MAX_CACHED_SESSIONS = 2_000
 const MAIL_READ_TIMEOUT_MS = 250
 
 export type BotItemOwnerMailDbKey = {
-  getMessageById: (id: string) => BotItemMailPayloadRow | null | undefined
+  getMessageById: (id: string) => unknown
 }
 
 export type BotItemOwnerMailReader = {
   /** Stable identity of the backing DB for cache scoping. */
   key: BotItemOwnerMailDbKey
-  readMessages: (
+  readMessageUids: (
     messageIds: readonly string[],
     signal?: AbortSignal
-  ) => Promise<Record<string, BotItemMailPayloadRow>>
+  ) => Promise<Record<string, readonly string[]>>
 }
 
 export type BotItemOwnerProjectionDeps = {
@@ -57,10 +55,10 @@ export function botItemOwnerDepsForRuntime(
         return db
           ? {
               key: db,
-              readMessages: (messageIds, signal) =>
+              readMessageUids: (messageIds, signal) =>
                 orchestrationReader().read(
                   db,
-                  'botItemMailPayloads',
+                  'botItemMailUids',
                   { messageIds },
                   { signal, cancelQueuedOnly: true }
                 )
@@ -205,14 +203,10 @@ export async function resolveMailUidsChunked(
     mailLookupStateFor(db.key),
     mailIds,
     async (chunk, batchSignal) => {
-      const rows = await db.readMessages(chunk, batchSignal)
+      const uidsById = await db.readMessageUids(chunk, batchSignal)
       const mapped = new Map<string, readonly string[]>()
       for (const id of chunk) {
-        const row = rows[id]
-        mapped.set(
-          id,
-          row && row.from_handle === BOT_ITEM_MAIL_SENDER ? botItemMailPayloadUids(row.payload) : []
-        )
+        mapped.set(id, uidsById[id] ?? [])
       }
       return mapped
     },

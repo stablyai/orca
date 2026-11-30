@@ -6,7 +6,7 @@ import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
-import { readBotItemMailPayloads } from '../messages/bot-item-mail-payload-read'
+import { readBotItemMailUids } from '../messages/bot-item-mail-payload-read'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
@@ -67,8 +67,8 @@ function runRead(
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
     case 'workerTerminalListPage':
       return readWorkerTerminalListPage(connection, request.args)
-    case 'botItemMailPayloads':
-      return readBotItemMailPayloads(connection, request.args.messageIds)
+    case 'botItemMailUids':
+      return readBotItemMailUids(connection, request.args.messageIds)
   }
 }
 
