@@ -22,6 +22,10 @@ import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
+import type {
+  CodexHomeReadFacts,
+  CodexHomeReadJob
+} from '../../managed-homes/codex-home-read-worker'
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   protected initializeLastSyncedState(): void {
@@ -113,6 +117,40 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     return this.isHostSystemDefaultRealHomeSelected(launchEnv)
       ? null
       : resolveOrcaManagedCodexHomePath()
+  }
+
+  /** The same decision as resolveHostCodexHomePathForLaunchReadOnly, with its disk checks
+   *  answered by `read` (a worker running those same checks) instead of on this thread. */
+  async resolveHostCodexHomePathForLaunchReadOnlyAsync(
+    launchEnv: Record<string, string>,
+    read: (job: CodexHomeReadJob) => Promise<CodexHomeReadFacts>
+  ): Promise<string | null> {
+    const selfContainedAccount = this.getSelfContainedManagedHostAccount()
+    const facts = await read({
+      launchEnv,
+      ownership: selfContainedAccount
+        ? {
+            candidatePath: selfContainedAccount.managedHomePath,
+            managedAccountsRoot: this.getManagedAccountsRoot(),
+            systemCodexHomePath: getSystemCodexHomePath(),
+            expectedAccountId: selfContainedAccount.id
+          }
+        : null
+    })
+    if (selfContainedAccount) {
+      if (facts.verdict?.kind === 'owned') {
+        // Persisted spelling, as resolveSelfContainedManagedHome returns it.
+        return selfContainedAccount.managedHomePath
+      }
+      if (facts.verdict?.kind === 'indeterminate') {
+        throw new ManagedCodexHomeTemporarilyUnavailableError()
+      }
+      return !facts.customOverride ? null : resolveOrcaManagedCodexHomePath()
+    }
+    const systemDefault =
+      normalizeCodexRuntimeSelection(this.store.getSettings()).host === null &&
+      !facts.customOverride
+    return systemDefault ? null : resolveOrcaManagedCodexHomePath()
   }
 
   async prepareForCodexLaunchAsync(

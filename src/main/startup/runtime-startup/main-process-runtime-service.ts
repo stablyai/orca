@@ -32,7 +32,11 @@ import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-envir
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
-import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
+import {
+  codexStructuredLaunchHomeResolvers,
+  readCodexStructuredLaunchHomeForSignIn
+} from '../agent-accounts/codex-launch-preparation'
+import { setSignInCodexHomeReader } from '../../agent-sign-in/sign-in-codex-home-reader'
 import type { RuntimeDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { skillPackageDownloadOrigins } from '../../skills/runtime-transfer/skill-client-mediated-transfer'
 import { join } from 'node:path'
@@ -167,6 +171,7 @@ export function initializeMainProcessRuntime(
   runtime.rehydrateClientHostedBrowserPages()
   deps.attachBrowserHost(runtime)
   runtime.startupWorkerAuthority.begin()
+  setSignInCodexHomeReader(readCodexStructuredLaunchHomeForSignIn)
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
     const { settlePairedServerAsksOnRemoval } =
       await import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')

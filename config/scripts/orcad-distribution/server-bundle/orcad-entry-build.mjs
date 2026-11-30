@@ -40,6 +40,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/worker-thread-child-process/worker-thread-child-process-entry.ts',
   claudeProfileSetup:
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts',
+  codexHomeRead: 'src/main/codex-accounts/managed-homes/codex-home-read-worker-entry.ts',
   codexHistoryDiskUsage:
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts',
   codexRolloutHistoryReferences:

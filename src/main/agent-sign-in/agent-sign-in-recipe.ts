@@ -75,6 +75,8 @@ export type AgentSignInRecipeInput = {
   settings: AgentSignInSettings
   /** Chat's read of the agent's current account home; it starts no program. */
   resolveAccountHome: (agent: string) => Promise<AgentSessionAccountHome>
+  /** The same read for Codex, with its disk checks off the main thread. */
+  resolveCodexAccountHome: () => Promise<string>
   operation: SignInPreparation
 }
 
@@ -223,7 +225,9 @@ async function applyAccount(
     return { env: pinned, envToDelete: [], identity: home, home }
   }
   if (agent === 'codex') {
-    const home = await accountHomePath(input, agent)
+    const read = input.resolveCodexAccountHome()
+    input.operation.track(read.then(() => undefined, () => undefined))
+    const home = await waitForPromiseWithSignal(read, input.operation.signal)
     // System is the host's own Codex home; a managed selection or inherited override isn't it.
     const codexHome =
       account === 'system' && resolveStructuredCodexAccountKind(home, input.settings) !== 'system'

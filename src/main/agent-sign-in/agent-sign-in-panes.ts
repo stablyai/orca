@@ -49,6 +49,8 @@ export type AgentSignInHost = {
   programSpawnOwner(): string | null
   getSettings(): AgentSignInSettings
   resolveAccountHome(agent: string): Promise<AgentSessionAccountHome>
+  /** Codex's home as that read finds it, with its disk checks off the main thread. */
+  resolveCodexAccountHome(): Promise<string>
   mintPtyId(worktreeId: string): string
   /** Creates the pane; a program that already ended still yields its finished pane. */
   startProgramPane(input: {
@@ -197,6 +199,7 @@ export class AgentSignInPanes {
           remote: request.remote,
           settings: this.host.getSettings(),
           resolveAccountHome: (agent) => this.host.resolveAccountHome(agent),
+          resolveCodexAccountHome: () => this.host.resolveCodexAccountHome(),
           operation
         })
       )

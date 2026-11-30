@@ -1,5 +1,6 @@
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { mainProcessState as state } from '../main-process-state'
+import { readCodexHomeFactsInWorker } from '../../codex-accounts/managed-homes/codex-home-read-worker'
 
 export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPreparation({
   getRuntimeHome: () => state.core.codexRuntimeHome,
@@ -18,4 +19,20 @@ export const codexStructuredLaunchHomeResolvers = {
     }
     return runtimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
   }
+}
+
+/** Sign-in's read of the same home, with its disk checks off the main thread. */
+export async function readCodexStructuredLaunchHomeForSignIn({
+  launchEnv
+}: {
+  launchEnv: Record<string, string>
+}): Promise<string | null> {
+  const runtimeHome = state.core.codexRuntimeHome
+  if (!runtimeHome) {
+    throw new Error('Codex runtime home service is not initialized')
+  }
+  return runtimeHome.resolveHostCodexHomePathForLaunchReadOnlyAsync(
+    launchEnv,
+    readCodexHomeFactsInWorker
+  )
 }

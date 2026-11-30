@@ -9,6 +9,15 @@ import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { signInCodexHomeReader } from '../../../agent-sign-in/sign-in-codex-home-reader'
+import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { resolveStructuredCodexAccountHomePath } from '../../agent-session/environment/structured-agent-account-home'
+
+function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+}
 
 /** Sign-in panes: one host-owned login per agent and account, run as that agent's chat runs. */
 export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHostNotices {
@@ -31,6 +40,7 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
       programSpawnOwner: freshProgramSpawnOwner,
       getSettings: () => this.requireStore().getSettings(),
       resolveAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent),
+      resolveCodexAccountHome: () => this.readCodexAccountHomeForSignIn(),
       mintPtyId: (worktreeId) => mintPtySessionId(worktreeId),
       startProgramPane: async (input) => {
         const created = await this.createTerminal(`id:${input.worktreeId}`, {
@@ -111,6 +121,23 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
     ) {
       rateLimits?.requestUsageReading(agent)
     }
+  }
+
+  /** Chat's Codex read (resolveStructuredAgentAccountHome, purpose read) with its launch-home
+   *  checks answered off the main thread; the same sync read where no reader is registered. */
+  private async readCodexAccountHomeForSignIn(): Promise<string> {
+    const read = signInCodexHomeReader()
+    if (!read) {
+      return requireLegacyAgentSessionAccountHome(
+        await this.resolveStructuredAgentAccountHome('codex')
+      ).path
+    }
+    await this.accounts.prepareHostAgentLaunch(null)
+    const launchEnv = this.structuredAgentLaunchEnv('codex', this.requireStore().getSettings())
+    return resolveStructuredCodexAccountHomePath({
+      launchEnv,
+      resolveLaunchHome: ({ launchEnv: env }) => read({ launchEnv: definedEnv(env) })
+    })
   }
 
   private signInPaneOpen(pane: {

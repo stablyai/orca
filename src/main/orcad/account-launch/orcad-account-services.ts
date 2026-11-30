@@ -1,3 +1,5 @@
+import { setSignInCodexHomeReader } from '../../agent-sign-in/sign-in-codex-home-reader'
+import { readCodexHomeFactsInWorker } from '../../codex-accounts/managed-homes/codex-home-read-worker'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
@@ -80,6 +82,15 @@ export function createOrcadAccountServices(args: {
     getRuntimeHome: () => codexRuntimeHome,
     getSettings: () => store.getSettings()
   })
+  // Sign-in reads the same launch home with its disk checks off the event loop.
+  setSignInCodexHomeReader(
+    async ({ launchEnv }) =>
+      clientCodexHomes.readLaunchHome(launchEnv) ??
+      (await codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnlyAsync(
+        launchEnv,
+        readCodexHomeFactsInWorker
+      ))
+  )
   return {
     prepareCodexHome,
     prepareClaudeAuth,
