@@ -2,7 +2,6 @@ import React from 'react'
 import Markdown from 'react-markdown'
 import { unified, type Processor } from 'unified'
 import remarkParse from 'remark-parse'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import type { CommentMarkdownExtension } from './CommentMarkdown'
 import { useChatMathRendering } from './chat-markdown-math-rendering'
 import { rehypeWordFade } from './comment-markdown-word-fade'
@@ -10,6 +9,10 @@ import {
   CommentMarkdownClosingFenceContext,
   createClosingFenceCheck
 } from './comment-markdown-code-fence'
+import {
+  MAX_CACHED_HAST_SOURCE_LENGTH,
+  renderCachedCommentMarkdown
+} from './comment-markdown-hast-cache'
 import {
   splitMarkdownTopLevelBlocks,
   type HtmlRendersAsText,
@@ -34,6 +37,8 @@ type MemoizedMarkdownProps = React.ComponentProps<typeof Markdown> & {
   fadeBase?: number
   block?: MarkdownBlock
   authoredCodeFenceSource?: string
+  /** Semantic key prefix for caching settled HAST trees across chat switches. */
+  cacheKeyPrefix?: string
 }
 
 /** Equal props, except that a settled block's moving fade point doesn't count until it renders plain. */
@@ -65,30 +70,6 @@ function sameBlockRender(previous: MemoizedMarkdownProps, next: MemoizedMarkdown
   return count === 0
 }
 
-// Reuse parsed mdast trees across chat reopens so settled message rows skip micromark parsing.
-const MAX_CACHED_MDAST_ENTRIES = 512
-const MAX_CACHED_MDAST_BYTES = 4 * 1024 * 1024
-const MAX_CACHED_MDAST_SOURCE_LENGTH = 32_768
-const parsedMdastCache = new BoundedMap<string, unknown>({
-  maxEntries: MAX_CACHED_MDAST_ENTRIES,
-  maxBytes: MAX_CACHED_MDAST_BYTES,
-  sizeOf: (_tree, key) => key.length * 8 + 256
-})
-
-const remarkPluginListIds = new WeakMap<RemarkPlugins, number>()
-let nextRemarkPluginListId = 1
-function remarkPluginListId(plugins: RemarkPlugins | undefined): number {
-  if (!plugins) {
-    return 0
-  }
-  let id = remarkPluginListIds.get(plugins)
-  if (id === undefined) {
-    id = nextRemarkPluginListId++
-    remarkPluginListIds.set(plugins, id)
-  }
-  return id
-}
-
 /** One render of the pipeline; memoized so an unchanged block is not parsed again. */
 export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
   math,
@@ -99,6 +80,7 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
   fadeBase = 0,
   block,
   authoredCodeFenceSource,
+  cacheKeyPrefix,
   ...props
 }: MemoizedMarkdownProps) {
   const renderMath = useChatMathRendering(math)
@@ -124,41 +106,20 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
     [props.rehypePlugins, math, renderMath, fadeFrom, fadeHoldFrom, fadeHoldTo, fadeBase]
   )
   const parsedPlugins = React.useMemo<RemarkPlugins>(() => {
-    if (block?.tree) {
-      const tree = block.tree
-      const source = markdownBlockContent(block)
-      // Transforms mutate mdast; each render owns a fresh copy of the pristine parse.
-      function reuseParsedBlock(this: Processor): void {
-        const parse = this.parser
-        if (!parse) {
-          return
-        }
-        this.parser = (value, file) =>
-          value === source ? structuredClone(tree) : parse(value, file)
-      }
-      return [...(props.remarkPlugins ?? []), reuseParsedBlock]
+    if (!block?.tree) {
+      return props.remarkPlugins ?? []
     }
-    const pluginId = remarkPluginListId(props.remarkPlugins)
-    function reuseCachedParse(this: Processor): void {
+    const tree = block.tree
+    const source = markdownBlockContent(block)
+    // Transforms mutate mdast; each render owns a fresh copy of the pristine parse.
+    function reuseParsedBlock(this: Processor): void {
       const parse = this.parser
       if (!parse) {
         return
       }
-      this.parser = (value, file) => {
-        if (value.length > MAX_CACHED_MDAST_SOURCE_LENGTH) {
-          return parse(value, file)
-        }
-        const cacheKey = `${pluginId}\0${value}`
-        const cached = parsedMdastCache.get(cacheKey)
-        if (cached !== undefined) {
-          return structuredClone(cached)
-        }
-        const parsed = parse(value, file)
-        parsedMdastCache.set(cacheKey, structuredClone(parsed))
-        return parsed
-      }
+      this.parser = (value, file) => (value === source ? structuredClone(tree) : parse(value, file))
     }
-    return [...(props.remarkPlugins ?? []), reuseCachedParse]
+    return [...(props.remarkPlugins ?? []), reuseParsedBlock]
   }, [block, props.remarkPlugins])
   const drawn = props.children ?? ''
   const checkClosingFence = React.useMemo(
@@ -168,7 +129,24 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
         : createClosingFenceCheck(authoredCodeFenceSource, drawn),
     [authoredCodeFenceSource, drawn]
   )
-  const markdown = <Markdown {...props} remarkPlugins={parsedPlugins} rehypePlugins={plugins} />
+  const canUseHastCache =
+    cacheKeyPrefix !== undefined &&
+    !block?.tree &&
+    fadeFrom === undefined &&
+    !math &&
+    drawn.length <= MAX_CACHED_HAST_SOURCE_LENGTH
+  const markdown = canUseHastCache ? (
+    renderCachedCommentMarkdown({
+      cacheKey: `${cacheKeyPrefix}\0${drawn}`,
+      source: drawn,
+      remarkPlugins: props.remarkPlugins ?? [],
+      rehypePlugins: plugins,
+      components: props.components,
+      urlTransform: props.urlTransform
+    })
+  ) : (
+    <Markdown {...props} remarkPlugins={parsedPlugins} rehypePlugins={plugins} />
+  )
   return checkClosingFence === null ? (
     markdown
   ) : (
