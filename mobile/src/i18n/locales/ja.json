@@ -527,6 +527,8 @@
       "canContinue": "この会話で続行できます。",
       "crash": "この応答の途中で、{{machine}} の Orca が予期せず停止しました。",
       "quit": "この応答の途中で、{{machine}} の Orca が終了しました。",
+      "reboot": "この応答の処理中に {{machine}} が再起動しました。",
+      "rebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
       "remote": "この応答の途中で、{{machine}} の Orca が停止しました。",
       "unnamedServer": "リモートサーバー",
       "update": "この応答の途中で、{{machine}} の Orca がアップデートのため再起動しました。"
@@ -2593,7 +2595,8 @@
       "sshTerminal": "SSH ターミナル",
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
-      "upToDate": "最新"
+      "upToDate": "最新",
+      "updateComputerFirst": "先に {{computer}} をアップデート"
     },
     "updateNotice": {
       "toast": "{{host}} の Orca を更新する必要があります",
@@ -3284,7 +3287,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "ワークスペース作成の警告を閉じる",
-      "setupNeedsNewerOrca": "セットアップは承認されました。ここで実行するには新しいバージョンが必要です。"
+      "setupNeedsNewerOrca": "セットアップは承認されました。ここで実行するには新しいバージョンが必要です。",
+      "dismissSetupUpdateNotice": "更新のお知らせを閉じる"
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}} 行目にメモを追加",
@@ -6530,6 +6534,14 @@
         "madeNeedsYou": "がこの項目を「対応が必要」として追加しました",
         "made": "がこの項目を追加しました",
         "linked": "が {{links}} をリンクしました",
+        "openChat": "チャットを開く",
+        "waitCancelled": "待機 {{name}} はキャンセルされました",
+        "waitExpired": "待機 {{name}} は起動せずに期限切れになりました",
+        "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",
+        "waitWoke": "待機 {{name}} が起動しました",
+        "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
+        "setWait": "待機 {{name}} を設定しました",
+        "onPr": "PR #{{number}} の",
         "workerStarted": "ワーカーが起動しました:",
         "workerFailed": "ワーカーが停止しました:",
         "workerFinished": "ワーカーの作業が完了しました:",
@@ -6574,7 +6586,7 @@
         "fileOutside": "{{path}} はこのボットのフォルダーにありません",
         "automation": "オートメーション",
         "automationOn": "この項目のために Agent を起こします",
-        "automationEnded": "終了"
+        "watchingPr": "PR #{{number}} を監視中"
       },
       "open": {
         "failed": "この項目を開けませんでした。",

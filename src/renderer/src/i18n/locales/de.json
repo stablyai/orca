@@ -4691,6 +4691,7 @@
         "9abc59f814": "Aktualisierung verfügbar",
         "aad383aecc": "Versionshinweise",
         "b1d867f4fb": "Terminal-Sitzungen werden während der Aktualisierung nicht unterbrochen.",
+        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen.",
         "09a55c39b5": "Wird installiert…",
         "ea2a41adbe": "Die neueste Version ist installiert.",
         "ba5ffc949c": "Es wird nach Aktualisierungen gesucht…",
@@ -6008,7 +6009,6 @@
             "946d9f94d0": "Abbrechen",
             "67c4ecda49": "Erzwingt das Beenden dieses Terminals. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden.",
             "92924a14e3": "Arbeitsbereiche bereinigen",
-            "27a74f91f0": "Derzeit ist nichts aktiv",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Name",
             "e7cf14ec78": "Terminal-Sitzungen sind nicht verfügbar. Die Liste ist möglicherweise veraltet.",
@@ -6038,12 +6038,7 @@
             "0f9e50eb07": "Sonstige",
             "d406915b78": "Renderer",
             "81cd37af99": "Hauptprozess",
-            "fa6d36758d": "Sitzung {{value0}} zwangsweise beenden",
-            "e9a5d3c2b1f0": "{{value0}} zwangsweise beenden?",
-            "endOrphanTerminals_one": "{{count}} verwaistes Terminal beenden",
-            "endOrphanTerminals_other": "{{count}} verwaiste Terminals beenden",
-            "orphanCount_one": "{{count}} verwaistes Terminal",
-            "orphanCount_other": "{{count}} verwaiste Terminals"
+            "e9a5d3c2b1f0": "{{value0}} zwangsweise beenden?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Remote-Hosts verwalten…",
@@ -6159,7 +6154,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Speicherplatz",
             "0582df6d2e": "Scannen",
-            "f5e1a84d79": "Aktualisieren",
             "2af2174d6d": "Abbrechen",
             "5691353a21": "Wird gestoppt",
             "0583c806ac": "Die Speicherplatzbelegung der Arbeitsbereiche wurde nicht ermittelt.",
@@ -6555,6 +6549,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Verbleibende Nutzung anzeigen",
             "showUsed": "Verbrauchte Nutzung anzeigen"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Nicht angezeigt",
+            "notShown": "Nicht angezeigt, gemäß Googles Vorgaben",
+            "why": "Um Googles Vorgaben zu folgen, liest Orca das aktuelle Kontingent von Antigravity nicht aus. Wenn es aufgebraucht ist, erhältst du trotzdem einen Hinweis."
           }
         }
       },
@@ -7681,7 +7680,9 @@
           "inputLabel": "Filter oder Pfad",
           "fileHint": "Dateien können nicht als Projekt geöffnet werden",
           "invalidPathRepeatedSeparators": "Ungültiger Pfad: wiederholte Trennzeichen",
-          "invalidPathControlCharacters": "Ungültiger Pfad: Steuerzeichen sind nicht erlaubt"
+          "invalidPathControlCharacters": "Ungültiger Pfad: Steuerzeichen sind nicht erlaubt",
+          "parentFolder": "Übergeordneter Ordner",
+          "homeFolder": "Home-Ordner"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Arbeitsbereich in Ruhezustand versetzen",
@@ -9320,7 +9321,8 @@
           "b4e9d3f2a1c5": "{{value0}} Cookies aus {{value1}} in {{value2}} importiert.",
           "c5a273a809": "Aus {{value0}}",
           "80bffd32bf": "Cookies importieren",
-          "bd7d68f138": "Aus Datei…"
+          "bd7d68f138": "Aus Datei…",
+          "removeProfile": "Profil entfernen"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Falls der Cookie-Import nicht geeignet ist, kann Computer Use lokale Apps steuern und gegebenenfalls bestehende angemeldete Browser-Sitzungen nutzen. Den Orca Computer Use-Skill installieren; unter macOS sind zusätzlich Datenschutzberechtigungen erforderlich.",
@@ -15254,7 +15256,8 @@
             "selectedCount_one": "{{count}} ausgewählt",
             "selectedCount_other": "{{count}} ausgewählt",
             "stageCount": "Vormerken ({{count}})",
-            "unstageCount": "Vormerkung aufheben ({{count}})"
+            "unstageCount": "Vormerkung aufheben ({{count}})",
+            "clearSelection": "Auswahl aufheben"
           },
           "ChecksPanel": {
             "2ef90c9819": "Ein KI-Agent für die fehlgeschlagenen Checks wurde gestartet.",
@@ -21008,7 +21011,15 @@
         "ownershipUnknownShort": "Noch nicht bereit.",
         "notAttachedShort": "Keine Verbindung.",
         "dispatchRejectedShort": "Der Agent hat abgelehnt.",
-        "unsupportedShort": "Orca kann ihn nicht fortsetzen."
+        "unsupportedShort": "Orca kann ihn nicht fortsetzen.",
+        "mayStillRunShort": "Sein Agent läuft möglicherweise noch.",
+        "notSignedInShort": "Nicht angemeldet.",
+        "notInstalledShort": "Der Agent ist nicht installiert.",
+        "conversationGoneShort": "Die gespeicherte Unterhaltung ist weg.",
+        "otherAccountShort": "Die Unterhaltung liegt in einem anderen Konto.",
+        "folderGoneShort": "Der Ordner ist weg.",
+        "startFailedShort": "Der Agent ist nicht gestartet.",
+        "commandNotRunnableShort": "Sein Befehl in den Einstellungen hat den Agent nicht gestartet."
       }
     },
     "i18n": {
@@ -21563,6 +21574,8 @@
         "orcaStopUpdate": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet.",
         "orcaStopQuit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
         "orcaStopCrash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
+        "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
         "orcaStopRemote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
         "orcaStopCanContinue": "Die Unterhaltung kann fortgesetzt werden.",
         "orcaStopUnnamedServer": "dem entfernten Server",
@@ -22709,7 +22722,8 @@
       "offerCard": {
         "notNow": "Jetzt nicht",
         "dismiss": "Ausblenden",
-        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen."
+        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen.",
+        "maybeSent": "Nicht bestätigt, dass der Bot das erhalten hat, aber er hat es vielleicht schon."
       },
       "tidyUp": {
         "tidiedMemory": "Gedächtnis aufgeräumt",
@@ -26743,8 +26757,6 @@
     "countUnavailable": "Terminal-Anzahl nicht verfügbar",
     "openToObserve": "Ressourcen öffnen, um Terminal-Sitzungen zu beobachten.",
     "refresh": "Aktualisieren",
-    "restartLocal": "Lokalen Daemon neu starten",
-    "killAllLocal": "Alle lokalen Sitzungen beenden",
     "killFailed": "Das Terminal konnte nicht beendet werden. Die zuletzt beobachteten Sitzungen bleiben erhalten.",
     "owner": {
       "orca": "Orca",
@@ -27456,6 +27468,8 @@
       "subject": "bei {{subject}}",
       "contains": "mit „{{text}}“",
       "from": "von {{people}}",
+      "except": "außer von {{people}}",
+      "project": "im Projekt {{projects}}",
       "you": "dir",
       "onOwnerMessage": "bei deinen Nachrichten",
       "slackThread": "in einem Thread in {{channel}}",
@@ -27471,6 +27485,8 @@
         "githubRepo_other": "{{count}} Repositorys",
         "linearTeam_one": "einem Linear-Team",
         "linearTeam_other": "{{count}} Linear-Teams",
+        "linearProject_one": "einem Linear-Projekt",
+        "linearProject_other": "{{count}} Linear-Projekten",
         "githubSubject": "einem Issue oder Pull Request",
         "linearSubject": "einem Linear-Issue",
         "people_one": "{{count}} Person",
@@ -28689,6 +28705,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Antwort auf: {{question}}. Zur Frage gehen",
         "linked": "hat {{links}} verknüpft",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "openChat": "Chat öffnen",
+        "onPr": "auf PR #{{number}}",
         "made": "· Element hinzugefügt",
         "madeNeedsYou": "· Element mit Status „Braucht dich“ hinzugefügt",
         "moved": "· Verschoben in den Status",
@@ -28806,7 +28830,7 @@
         "serverPr": "PR für Serverarbeit noch nicht sichtbar",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für dieses Element",
-        "automationEnded": "Beendet"
+        "watchingPr": "Beobachtet PR #{{number}}"
       },
       "menu": {
         "waiting": "Wartet…"

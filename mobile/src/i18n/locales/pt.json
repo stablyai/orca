@@ -534,6 +534,8 @@
       "canContinue": "Você pode continuar nesta conversa.",
       "crash": "O Orca ({{machine}}) parou inesperadamente enquanto esta resposta estava em andamento.",
       "quit": "O Orca ({{machine}}) foi fechado enquanto esta resposta estava em andamento.",
+      "reboot": "{{machine}} reiniciou enquanto esta resposta estava em andamento.",
+      "rebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
       "remote": "O Orca ({{machine}}) parou enquanto esta resposta estava em andamento.",
       "unnamedServer": "o servidor remoto",
       "update": "O Orca ({{machine}}) reiniciou para uma atualização enquanto esta resposta estava em andamento."
@@ -2671,7 +2673,8 @@
       "terminals_many": "{{count}} terminais",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
-      "upToDate": "Atualizado"
+      "upToDate": "Atualizado",
+      "updateComputerFirst": "Atualize {{computer}} primeiro"
     },
     "updateNotice": {
       "toast": "Requer um Orca mais recente em {{host}}",
@@ -3407,7 +3410,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Dispensar aviso de criação do espaço de trabalho",
-      "setupNeedsNewerOrca": "A configuração foi aprovada. Executá-la aqui requer uma versão mais recente."
+      "setupNeedsNewerOrca": "A configuração foi aprovada. Executá-la aqui requer uma versão mais recente.",
+      "dismissSetupUpdateNotice": "Dispensar aviso de atualização"
     },
     "diffLineRow": {
       "addNoteLabel": "Adicionar nota na linha {{line}}",
@@ -6723,6 +6727,14 @@
         "madeNeedsYou": "adicionou este item como “Precisa de você”",
         "made": "adicionou este item",
         "linked": "vinculou {{links}}",
+        "openChat": "Abrir chat",
+        "waitCancelled": "A espera {{name}} foi cancelada",
+        "waitExpired": "A espera {{name}} expirou sem ser acionada",
+        "waitWokeAtDeadline": "A espera {{name}} foi acionada no prazo",
+        "waitWoke": "A espera {{name}} foi acionada",
+        "waitWokeOn": "A espera {{name}} foi acionada: {{event}}",
+        "setWait": "definiu a espera {{name}}",
+        "onPr": "no PR #{{number}}",
         "workerStarted": "Worker iniciado:",
         "workerFailed": "Worker interrompido:",
         "workerFinished": "Worker concluído:",
@@ -6767,7 +6779,7 @@
         "fileOutside": "{{path}} não está na pasta deste bot",
         "automation": "Automação",
         "automationOn": "Vai despertar o agente para este item",
-        "automationEnded": "Encerrada"
+        "watchingPr": "Acompanhando o PR #{{number}}"
       },
       "open": {
         "failed": "Não foi possível abrir este item.",

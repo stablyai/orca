@@ -63,9 +63,12 @@ export function useWorkerDockElsewhere(
 
 /** The chip with other chats' work: after this chat's own ("2 running · +25"), or on its own ("25
  *  elsewhere") when this chat lists nothing. `spoken` is the same in full words. */
-export function workerDockElsewhereChip<
-  Chip extends { label: string; spoken: string; titled: boolean }
->(t: Translate, own: Chip, ownShown: boolean, running: number): Chip & { elsewhereSpoken: string } {
+export function workerDockElsewhereChip<Chip extends { label: string; spoken: string }>(
+  t: Translate,
+  own: Chip,
+  ownShown: boolean,
+  running: number
+): Chip & { elsewhereSpoken: string } {
   if (!running) {
     return { ...own, elsewhereSpoken: '' }
   }
@@ -94,7 +97,6 @@ export function workerDockElsewhereChip<
       defaultValue_one: '{{count}} elsewhere'
     }),
     spoken: elsewhereSpoken,
-    titled: false,
     elsewhereSpoken
   }
 }

@@ -55,6 +55,14 @@ const controllers = new Map<
   }
 >()
 
+function selectionKey(target: RuntimeClientTarget, sessionId: string, agent: AgentType): string {
+  return JSON.stringify([
+    target.kind === 'local' ? 'local' : target.environmentId,
+    sessionId,
+    agent
+  ])
+}
+
 /** Launch and attached views share the same sender on the execution host's logical chat. */
 export function structuredSessionSelectionController(
   target: RuntimeClientTarget,
@@ -62,7 +70,7 @@ export function structuredSessionSelectionController(
   agent: AgentType
 ) {
   const host = target.kind === 'local' ? 'local' : target.environmentId
-  const key = JSON.stringify([host, sessionId, agent])
+  const key = selectionKey(target, sessionId, agent)
   const existing = controllers.get(key)
   if (existing) {
     return existing.controller
@@ -136,6 +144,15 @@ function endSelection(key: string): void {
     entry.release()
     entry.controller.abandon()
   }
+}
+
+/** Disposes a removed chat's controller and deletes it from the registry. */
+export function disposeStructuredSessionSelection(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  agent: AgentType
+): void {
+  endSelection(selectionKey(target, sessionId, agent))
 }
 
 /** Closing/purging a chat explicitly ends its transient operations, including ambiguous writes. */

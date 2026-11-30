@@ -534,6 +534,8 @@
       "canContinue": "Puedes continuar en esta conversación.",
       "crash": "Orca en {{machine}} se detuvo inesperadamente mientras esta respuesta estaba en curso.",
       "quit": "Orca en {{machine}} se cerró mientras esta respuesta estaba en curso.",
+      "reboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
+      "rebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso.",
       "remote": "Orca en {{machine}} se detuvo mientras esta respuesta estaba en curso.",
       "unnamedServer": "el servidor remoto",
       "update": "Orca en {{machine}} se reinició para actualizarse mientras esta respuesta estaba en curso."
@@ -2671,7 +2673,8 @@
       "terminals_many": "{{count}} terminales",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminales",
-      "upToDate": "Actualizado"
+      "upToDate": "Actualizado",
+      "updateComputerFirst": "Actualiza primero {{computer}}"
     },
     "updateNotice": {
       "toast": "Requiere una versión más reciente de Orca en {{host}}",
@@ -3407,7 +3410,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Descartar la advertencia de creación del espacio de trabajo",
-      "setupNeedsNewerOrca": "Se aprobó la configuración. Ejecutarla aquí requiere una versión más reciente."
+      "setupNeedsNewerOrca": "Se aprobó la configuración. Ejecutarla aquí requiere una versión más reciente.",
+      "dismissSetupUpdateNotice": "Descartar aviso de actualización"
     },
     "diffLineRow": {
       "addNoteLabel": "Agregar nota en la línea {{line}}",
@@ -6723,6 +6727,14 @@
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
         "made": "· Elemento agregado",
         "linked": "· Enlaces agregados: {{links}}",
+        "openChat": "Abrir chat",
+        "waitCancelled": "La espera {{name}} se canceló",
+        "waitExpired": "La espera {{name}} caducó sin activarse",
+        "waitWokeAtDeadline": "La espera {{name}} se activó en su plazo",
+        "waitWoke": "La espera {{name}} se activó",
+        "waitWokeOn": "La espera {{name}} se activó: {{event}}",
+        "setWait": "configuró la espera {{name}}",
+        "onPr": "en la PR #{{number}}",
         "workerStarted": "Worker iniciado:",
         "workerFailed": "Worker detenido:",
         "workerFinished": "Worker finalizado:",
@@ -6767,7 +6779,7 @@
         "fileOutside": "{{path}} no está en la carpeta de este bot",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "automationEnded": "Finalizada"
+        "watchingPr": "Vigilando la PR #{{number}}"
       },
       "open": {
         "failed": "No se pudo abrir este elemento.",

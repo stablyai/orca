@@ -534,6 +534,8 @@
       "canContinue": "Vous pouvez continuer dans cette conversation.",
       "crash": "Orca sur {{machine}} s'est arrêté de manière inattendue pendant que cette réponse était en cours.",
       "quit": "Orca sur {{machine}} a été fermé pendant que cette réponse était en cours.",
+      "reboot": "{{machine}} a redémarré pendant cette réponse.",
+      "rebootUnnamed": "Le serveur distant a redémarré pendant cette réponse.",
       "remote": "Orca sur {{machine}} s'est arrêté pendant que cette réponse était en cours.",
       "unnamedServer": "le serveur distant",
       "update": "Orca sur {{machine}} a redémarré pour une mise à jour pendant que cette réponse était en cours."
@@ -2671,7 +2673,8 @@
       "terminals_many": "{{count}} terminaux",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminaux",
-      "upToDate": "À jour"
+      "upToDate": "À jour",
+      "updateComputerFirst": "Mettez d’abord à jour {{computer}}"
     },
     "updateNotice": {
       "toast": "Nécessite une version plus récente d'Orca sur {{host}}",
@@ -3407,7 +3410,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Ignorer l'avertissement de création de l'espace de travail",
-      "setupNeedsNewerOrca": "La configuration a été approuvée. L’exécuter ici nécessite une version plus récente."
+      "setupNeedsNewerOrca": "La configuration a été approuvée. L’exécuter ici nécessite une version plus récente.",
+      "dismissSetupUpdateNotice": "Ignorer l’avis de mise à jour"
     },
     "diffLineRow": {
       "addNoteLabel": "Ajouter une note à la ligne {{line}}",
@@ -6723,6 +6727,14 @@
         "madeNeedsYou": "· ajout de cet élément au statut « À traiter »",
         "made": "· ajout de cet élément",
         "linked": "· ajout de liens : {{links}}",
+        "openChat": "Ouvrir le chat",
+        "waitCancelled": "L’attente {{name}} a été annulée",
+        "waitExpired": "L’attente {{name}} a expiré sans se réveiller",
+        "waitWokeAtDeadline": "L’attente {{name}} s’est réveillée à son échéance",
+        "waitWoke": "L’attente {{name}} s’est réveillée",
+        "waitWokeOn": "L’attente {{name}} s’est réveillée : {{event}}",
+        "setWait": "a défini l’attente {{name}}",
+        "onPr": "sur la PR #{{number}}",
         "workerStarted": "Worker démarré :",
         "workerFailed": "Worker arrêté :",
         "workerFinished": "Worker terminé :",
@@ -6767,7 +6779,7 @@
         "fileOutside": "{{path}} n’est pas dans le dossier de ce bot",
         "automation": "Automatisation",
         "automationOn": "Réveillera l’agent pour cet élément",
-        "automationEnded": "Terminée"
+        "watchingPr": "Surveille la PR #{{number}}"
       },
       "open": {
         "failed": "Impossible d’ouvrir cet élément.",

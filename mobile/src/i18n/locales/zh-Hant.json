@@ -527,6 +527,8 @@
       "canContinue": "你可以在此對話中繼續。",
       "crash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
       "quit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
+      "reboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+      "rebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
       "remote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
       "unnamedServer": "遠端伺服器",
       "update": "此回覆進行期間，{{machine}} 上的 Orca 為更新而重新啟動。"
@@ -2593,7 +2595,8 @@
       "sshTerminal": "SSH 終端機",
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
-      "upToDate": "已是最新"
+      "upToDate": "已是最新",
+      "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",
@@ -3284,7 +3287,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "關閉工作區建立警告",
-      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。"
+      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "關閉更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行新增備註",
@@ -6552,6 +6556,14 @@
         "madeNeedsYou": "新增了這個項目，並標記為「需要你」",
         "made": "新增了這個項目",
         "linked": "連結了 {{links}}",
+        "openChat": "打開聊天",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "waitExpired": "等待 {{name}} 未喚醒即已過期",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止時間喚醒",
+        "waitWoke": "等待 {{name}} 已喚醒",
+        "waitWokeOn": "等待 {{name}} 已喚醒：{{event}}",
+        "setWait": "設定了等待 {{name}}",
+        "onPr": "PR #{{number}}",
         "workerStarted": "工作者已開始：",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -6596,7 +6608,7 @@
         "fileOutside": "{{path}} 不在這個機器人的資料夾內",
         "automation": "自動化",
         "automationOn": "會為此項目喚醒代理程式",
-        "automationEnded": "已結束"
+        "watchingPr": "正在關注 PR #{{number}}"
       },
       "open": {
         "failed": "無法開啟這個項目。",

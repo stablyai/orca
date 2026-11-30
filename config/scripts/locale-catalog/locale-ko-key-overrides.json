@@ -5584,5 +5584,80 @@
   },
   "components.native-chat.subagents.state.idle": {
     "ko": "유휴"
+  },
+  "auto.components.settings.RuntimeAccessGrantList.revoke": {
+    "ko": "무효화"
+  },
+  "auto.components.settings.RuntimeAccessGrantList.6f6d5188ed": {
+    "ko": "{{value0}} 무효화"
+  },
+  "auto.components.settings.RuntimeAccessGrantList.sshAccessCaveat": {
+    "ko": "링크를 무효화하면 그 링크가 연 터미널에서 만든 링크도 무효화됩니다. SSH 또는 링크를 통해 이 컴퓨터의 터미널을 쓸 수 있는 사람은 여전히 다시 페어링할 수 있습니다."
+  },
+  "auto.components.settings.RuntimePairingUrlGenerator.ff80904fc4": {
+    "ko": "브라우저 또는 데스크톱 클라이언트용으로 나중에 무효화할 수 있는 액세스 권한을 만듭니다."
+  },
+  "auto.components.settings.RuntimePairingUrlGenerator.e8d83f2b0f": {
+    "ko": "공유 액세스 권한을 무효화하지 못했습니다."
+  },
+  "auto.components.settings.RuntimePairingUrlGenerator.9f8e037c4a": {
+    "ko": "공유 액세스 권한을 무효화했습니다."
+  },
+  "auto.components.settings.RuntimePairingUrlGenerator.d797f516b1": {
+    "ko": "공유 액세스 권한이 이미 무효화되었습니다."
+  },
+  "auto.components.settings.serverList.shareDialogDescriptionRuns": {
+    "ko": "링크가 있는 사람은 링크를 무효화할 때까지 이 컴퓨터에서 사용자 권한으로 명령을 실행할 수 있습니다."
+  },
+  "auto.components.status.bar.RuntimeHostStatusRow.access_revoked": {
+    "ko": "액세스 권한 해제됨"
+  },
+  "auto.components.settings.RuntimeEnvironmentsPane.serverAccessRevoked": {
+    "ko": "액세스 권한 해제됨"
+  },
+  "auto.components.status.bar.RuntimeHostStatusRow.access_revoked_summary": {
+    "ko": "이 서버가 이 컴퓨터의 액세스 권한을 해제했습니다."
+  },
+  "auto.components.settings.mobile.pane.search.905c65a308": {
+    "ko": "해제"
+  },
+  "auto.components.settings.shareSkills.manageTitle": {
+    "ko": "링크 관리 또는 무효화"
+  },
+  "auto.components.settings.shareSkills.manageDescription": {
+    "ko": "링크를 무효화하면 이후 액세스가 차단됩니다. 다른 컴퓨터에 이미 설치된 스킬은 그대로 유지됩니다."
+  },
+  "auto.components.settings.shareSkills.linkRevoked": {
+    "ko": "링크를 무효화했습니다."
+  },
+  "auto.components.settings.shareSkills.revokeFailed": {
+    "ko": "Orca가 이 링크를 무효화하지 못했습니다."
+  },
+  "auto.components.settings.shareSkills.keywordRevoke": {
+    "ko": "무효화"
+  },
+  "auto.components.skills.install.shareUnavailable": {
+    "ko": "이 공유를 사용할 수 없습니다. 링크가 유효하지 않거나 만료되었거나 무효화되었을 수 있습니다."
+  },
+  "auto.components.sidebar.AddRemoteHostDialog.identityFile": {
+    "ko": "개인 키 파일"
+  },
+  "auto.components.settings.RepositoryPane.499a437335": {
+    "ko": "표시 정보"
+  },
+  "auto.components.settings.browser.search.userAgent.identity": {
+    "ko": "ID"
+  },
+  "auto.components.PullRequestPage.03282ff3b9": {
+    "ko": "리뷰어가 요청됨"
+  },
+  "auto.components.settings.PluginContributionActionSyntax.openExtension": {
+    "ko": "{{value0}} 파일을 열면 적용됩니다"
+  },
+  "auto.components.settings.PluginContributionActionSyntax.openFilename": {
+    "ko": "{{value0}}을(를) 열면 적용됩니다"
+  },
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV2": {
+    "ko": "터미널 창과 채팅 기록에 출력된 URL을 클릭할 때의 동작을 제어합니다."
   }
 }

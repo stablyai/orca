@@ -541,6 +541,8 @@
       "canContinue": "Вы можете продолжить этот разговор.",
       "crash": "Во время ответа Orca на {{machine}} неожиданно завершилась.",
       "quit": "Во время ответа Orca на {{machine}} была закрыта.",
+      "reboot": "{{machine}} перезагрузился во время этого ответа.",
+      "rebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
       "remote": "Во время ответа Orca на {{machine}} остановилась.",
       "unnamedServer": "удалённом сервере",
       "update": "Во время ответа Orca на {{machine}} перезапустилась для обновления."
@@ -2739,7 +2741,8 @@
       "terminals_many": "{{count}} терминалов",
       "terminals_one": "{{count}} терминал",
       "terminals_other": "{{count}} терминала",
-      "upToDate": "Обновлений нет"
+      "upToDate": "Обновлений нет",
+      "updateComputerFirst": "Сначала обновите {{computer}}"
     },
     "updateNotice": {
       "toast": "Нужна более новая версия Orca на {{host}}",
@@ -3518,7 +3521,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Закрыть предупреждение о создании рабочего пространства",
-      "setupNeedsNewerOrca": "Настройка одобрена. Чтобы запустить её здесь, нужна более новая версия."
+      "setupNeedsNewerOrca": "Настройка одобрена. Чтобы запустить её здесь, нужна более новая версия.",
+      "dismissSetupUpdateNotice": "Скрыть уведомление об обновлении"
     },
     "diffLineRow": {
       "addNoteLabel": "Добавить заметку к строке {{line}}",
@@ -7119,6 +7123,14 @@
         "madeNeedsYou": "добавил(а) этот элемент как «Ждёт вас»",
         "made": "добавил(а) этот элемент",
         "linked": "привязал(а) {{links}}",
+        "openChat": "Открыть чат",
+        "waitCancelled": "Ожидание {{name}} отменено",
+        "waitExpired": "Ожидание {{name}} истекло, не сработав",
+        "waitWokeAtDeadline": "Ожидание {{name}} сработало по сроку",
+        "waitWoke": "Ожидание {{name}} сработало",
+        "waitWokeOn": "Ожидание {{name}} сработало: {{event}}",
+        "setWait": "установил ожидание {{name}}",
+        "onPr": "PR #{{number}}",
         "workerStarted": "Исполнитель запущен:",
         "workerFailed": "Исполнитель остановлен:",
         "workerFinished": "Исполнитель завершил работу:",
@@ -7251,8 +7263,8 @@
         "copyPath": "Скопировать путь",
         "fileOutside": "{{path}} не в папке этого бота",
         "automation": "Автоматизация",
-        "automationEnded": "Больше не действует",
-        "automationOn": "Разбудит агента для этого элемента"
+        "automationOn": "Разбудит агента для этого элемента",
+        "watchingPr": "Следит за PR #{{number}}"
       },
       "open": {
         "failed": "Не удалось открыть этот элемент.",
