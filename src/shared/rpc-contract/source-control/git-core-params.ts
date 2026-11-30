@@ -14,8 +14,16 @@ export const WorktreeSelector = lazyZodSchema(() =>
   })
 )
 
+/** A repository inside the worktree, as a root-relative path; absent reads the worktree itself.
+ *  Why: a workspace may hold several independent repositories (a nested checkout, a vendored
+ *  tree), and a plugin must read each of them without the worktree selector naming it. */
+export const OptionalRepoPath = lazyZodSchema(() =>
+  z.string().max(4096).optional()
+)
+
 export const GitStatusParams = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    repoPath: OptionalRepoPath,
     admissionTier: OptionalGitAdmissionTier,
     includeIgnored: z.boolean().optional(),
     includeLineStats: z.boolean().optional(),
@@ -51,6 +59,7 @@ export const GitSubmoduleStatus = lazyZodSchema(() =>
 
 export const GitFilePath = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    repoPath: OptionalRepoPath,
     filePath: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
@@ -108,6 +117,7 @@ export const FullGitObjectId = lazyZodSchema(() =>
 
 export const GitCommitCompare = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    repoPath: OptionalRepoPath,
     commitId: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
@@ -146,11 +156,12 @@ export const GitHistoryRefName = lazyZodSchema(() =>
 )
 
 export const GitRefs = lazyZodSchema(() =>
-  WorktreeSelector.extend({ query: z.string().max(1000).optional() })
+  WorktreeSelector.extend({ query: z.string().max(1000).optional(), repoPath: OptionalRepoPath })
 )
 
 export const GitHistory = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    repoPath: OptionalRepoPath,
     limit: z.number().int().min(1).max(200).optional(),
     baseRef: z.string().nullable().optional(),
     branchOnly: z.boolean().optional(),

@@ -68,8 +68,8 @@ export const GIT_STATUS_METHODS = [
               ...(signal ? { signal } : {})
             }
       const status = await (options === undefined
-        ? runtime.getRuntimeGitStatus(params.worktree, { admissionTier: 'status' })
-        : runtime.getRuntimeGitStatus(params.worktree, options))
+        ? runtime.getRuntimeGitStatus(params.worktree, { admissionTier: 'status' }, params.repoPath)
+        : runtime.getRuntimeGitStatus(params.worktree, options, params.repoPath))
       return {
         ...status,
         conflictOperation: projectConflictOperation(status.conflictOperation, clientCapabilities)
