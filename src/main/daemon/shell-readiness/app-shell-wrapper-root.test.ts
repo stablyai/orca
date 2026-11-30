@@ -1,12 +1,21 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { writeShellWrapperFiles } from '../../pty/shell-startup/shell-wrapper-file-writer'
+import { FISH_XDG_DATA_DIRS_PREFIX_ENV } from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
+import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
+import {
+  SHELL_STARTUP_FEATURE_ENV,
+  SHELL_STARTUP_FEATURES
+} from '../../pty/shell-startup/shell-startup-features'
+import { inheritedZdotdirEnv } from '../../pty/shell-startup/zsh-wrapper-dir-ownership'
 import {
   buildDaemonShellReadyWrapperFiles,
-  getShellWrapperContractPath
+  getShellWrapperContractPath,
+  SHELL_WRAPPER_CONTRACT
 } from './daemon-shell-ready-wrapper-fileset'
+import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
 import { getShellLaunchConfig, getShellReadyWrapperRoot } from './shell-ready'
 
 let userData: string
@@ -51,13 +60,17 @@ it.skipIf(process.platform === 'win32')('uses only a complete app tree inside th
   const incomplete = join(userData, 'shell-wrappers', 'missing-build', 'shell-ready')
   const otherContract = writeTree(join(userData, 'shell-wrappers', 'other-contract', 'shell-ready'))
   writeFileSync(getShellWrapperContractPath(otherContract), '0')
+  const linked = join(userData, 'shell-wrappers', 'linked')
+  mkdirSync(linked, { recursive: true })
+  symlinkSync(foreign, join(linked, 'shell-ready'))
 
-  expect(zdotdirFor(app)).toBe(join(app, 'zsh'))
+  expect(zdotdirFor(app)).toBe(join(realpathSync(app), 'zsh'))
   expect(zdotdirFor(foreign)).toBe(own)
   expect(zdotdirFor(escaping)).toBe(own)
   expect(zdotdirFor(incomplete)).toBe(own)
   expect(zdotdirFor('relative/shell-ready')).toBe(own)
   expect(zdotdirFor(otherContract)).toBe(own)
+  expect(zdotdirFor(join(linked, 'shell-ready'))).toBe(own)
 
   const fishInit = (appWrapperRoot: string) =>
     getShellLaunchConfig('/usr/bin/fish', ['ready'], {
@@ -65,6 +78,27 @@ it.skipIf(process.platform === 'win32')('uses only a complete app tree inside th
       inheritedXdgDataDirs: undefined,
       appWrapperRoot
     }).args?.[2]
-  expect(fishInit(app)).toContain(join(app, 'fish'))
+  expect(fishInit(app)).toContain(join(realpathSync(app), 'fish'))
   expect(fishInit(foreign)).not.toContain(outside)
+})
+
+// Kept daemons run newer apps' wrappers while these match; changing one needs a contract bump.
+it('pins what wrappers and the daemon agree on to the contract version', () => {
+  expect({
+    contract: SHELL_WRAPPER_CONTRACT,
+    marker: SHELL_READY_MARKER,
+    featuresEnv: SHELL_STARTUP_FEATURE_ENV,
+    features: SHELL_STARTUP_FEATURES,
+    startupCommandEnv: POSIX_SHELL_STARTUP_COMMAND_ENV,
+    fishPrefixEnv: FISH_XDG_DATA_DIRS_PREFIX_ENV,
+    zdotdirEnv: Object.keys(inheritedZdotdirEnv('/home'))
+  }).toEqual({
+    contract: '1',
+    marker: '\\033]777;orca-shell-ready\\007',
+    featuresEnv: 'ORCA_SHELL_FEATURES',
+    features: ['overlay', 'history', 'markers', 'ready', 'identity', 'startup'],
+    startupCommandEnv: 'ORCA_POSIX_SHELL_STARTUP_COMMAND',
+    fishPrefixEnv: 'ORCA_FISH_XDG_DATA_DIRS_PREFIX',
+    zdotdirEnv: ['ORCA_ORIG_ZDOTDIR']
+  })
 })

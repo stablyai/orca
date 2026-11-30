@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join, relative, win32 as pathWin32 } from 'node:path'
-import { readFileSync, statSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
   getPowerShellOsc133Bootstrap,
@@ -67,53 +67,62 @@ function wrapperTreeComplete(root: string): boolean {
   })
 }
 
+function insideDir(dir: string, path: string): boolean {
+  const inside = relative(dir, path)
+  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)
+}
+
 // Why: a daemon outlives app updates, so the app writes its own wrappers and names them per spawn.
 // Their entry paths (`getDaemonShellReadyWrapperPaths`) are a contract with older daemons: never move them.
+// Symlinks are resolved first: what the shell sources must really live in this profile's wrapper dir.
 function appWrapperRoot(root: string | undefined): string | null {
-  if (!root || !isAbsolute(root)) {
-    return null
-  }
-  const inside = relative(getShellReadyWrapperBaseDir(), root)
-  if (!inside || inside.startsWith('..') || isAbsolute(inside)) {
+  if (process.platform === 'win32' || !root || !isAbsolute(root)) {
     return null
   }
   try {
-    if (readFileSync(getShellWrapperContractPath(root), 'utf8') !== SHELL_WRAPPER_CONTRACT) {
+    const realBase = realpathSync(getShellReadyWrapperBaseDir())
+    const realRoot = realpathSync(root)
+    if (!insideDir(realBase, realRoot)) {
       return null
     }
+    const files = getRequiredShellReadyWrapperPaths(realRoot)
+    const regular = files.every((path) => {
+      const stat = lstatSync(path)
+      return stat.isFile() && stat.size > 0 && insideDir(realRoot, realpathSync(path))
+    })
+    if (!regular) {
+      return null
+    }
+    return readFileSync(getShellWrapperContractPath(realRoot), 'utf8') === SHELL_WRAPPER_CONTRACT
+      ? realRoot
+      : null
   } catch {
     return null
   }
-  return wrapperTreeComplete(root) ? root : null
 }
 
 function appFishStartupInit(appRoot: string | undefined, emitReadyMarker: boolean): string | null {
   const root = appWrapperRoot(appRoot)
-  if (!root) {
-    return null
-  }
-  const path = getFishStartupInitPath(root, emitReadyMarker)
-  try {
-    // fish `source` loses job control; eval keeps the inline `-C` behavior.
-    return statSync(path).size > 0 ? `eval (string collect < ${quotePosixShell(path)})` : null
-  } catch {
-    return null
-  }
+  // fish `source` loses job control; eval keeps the inline `-C` behavior.
+  return root
+    ? `eval (string collect < ${quotePosixShell(getFishStartupInitPath(root, emitReadyMarker))})`
+    : null
 }
 
 function resolveSpawnWrapperRoot(appRoot: string | undefined): string | null {
   return appWrapperRoot(appRoot) ?? (ensureShellReadyWrappers() ? getShellReadyWrapperRoot() : null)
 }
 
-let preparedAppWrapperRoot: string | null = null
+let preparedAppWrapperRoot: { root: string; prepared: string | null } | null = null
 
-/** App side: write this build's wrappers once (content-addressed) and return the root to send. */
+/** App side: write this build's wrappers once per root (content-addressed) and return the root to send. */
 export function prepareAppShellWrapperRoot(): string | null {
   const root = getShellReadyWrapperRoot()
-  if (preparedAppWrapperRoot !== root) {
-    preparedAppWrapperRoot = ensureShellReadyWrappers() ? root : null
+  // A failed write is not retried per spawn on Electron main; the daemon uses its own wrappers.
+  if (preparedAppWrapperRoot?.root !== root) {
+    preparedAppWrapperRoot = { root, prepared: ensureShellReadyWrappers() ? root : null }
   }
-  return preparedAppWrapperRoot
+  return preparedAppWrapperRoot.prepared
 }
 
 function ensureShellReadyWrappers(): boolean {

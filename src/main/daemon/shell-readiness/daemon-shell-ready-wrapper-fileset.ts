@@ -17,9 +17,10 @@ import { getFishClaudeShellFunction } from '../../../shared/shell/launch/agents/
 import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
 
 /**
- * What app-written wrappers and the daemon running them must agree on: the ready marker, the
- * `ORCA_SHELL_FEATURES` and startup-command env names, and the cwd/startup reports wrappers print.
- * Bump it with any change to those; a daemon then runs its own wrappers instead of a newer app's.
+ * What app-written wrappers and the daemon running them must agree on: the ready marker, the env
+ * names the daemon sets for wrappers (`ORCA_SHELL_FEATURES` and its values, the startup-command,
+ * `ORCA_ORIG_ZDOTDIR` and fish `XDG_DATA_DIRS` prefix names), and the reports wrappers print. Bump it
+ * with any change to those (the contract test pins them); a daemon then runs its own wrappers.
  */
 export const SHELL_WRAPPER_CONTRACT = '1'
 
@@ -43,7 +44,11 @@ export function getDaemonShellReadyWrapperPaths(root: string): readonly string[]
     join(zshDir, '.zshenv'),
     join(zshDir, ZSH_WRAPPER_DIR_MARKER_FILE),
     join(root, 'bash', 'rcfile'),
-    getFishVendorConfSnippetPath(root)
+    getFishVendorConfSnippetPath(root),
+    getFishStartupInitPath(root, true),
+    getFishStartupInitPath(root, false),
+    // Written last, so a tree cut short by a crash or full disk is rewritten rather than trusted.
+    getShellWrapperContractPath(root)
   ]
 }
 
