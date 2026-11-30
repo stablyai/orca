@@ -31,13 +31,13 @@ import {
   readMcpHostList,
   setMcpAgentFileAllowed,
   mcpServerDetails,
-  mcpServerIdsByName,
   removeMcpServer,
   setMcpServerAgentEnabled,
   setMcpServerSharedProcess,
   setMcpServerWorkspaces,
   updateMcpServer
 } from '../../../mcp-servers/mcp-host-list'
+import { mcpServerProblemTargets } from '../../../mcp-servers/mcp-host-list-launch'
 import { addMcpServers } from '../../../mcp-servers/mcp-host-list-add'
 import { assertMcpServersFeatureEnabled } from '../../../mcp-servers/mcp-servers-feature'
 import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
@@ -188,10 +188,7 @@ export const MCP_SERVER_METHODS = [
           problemsClient(context, params.requestId),
           context.signal,
           async (signal) => {
-            const ids = await mcpServerIdsByName(folder)
-            const names = only
-              ? new Set([...ids].flatMap(([name, id]) => (only.has(id) ? [name] : [])))
-              : undefined
+            const { ids, names } = await mcpServerProblemTargets(agent, only, folder)
             const home = await toolsHomeFor(context.runtime, agent, {
               botId: MCP_HOST_LIST_RELAY_OWNER,
               folder,

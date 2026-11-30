@@ -39,6 +39,7 @@ export const createTerminalSlice: (
   activeTabIdByWorktree: {},
   ptyIdsByTabId: {},
   runtimePaneTitlesByTabId: {},
+  runtimePaneTitleAuthoritativeRevisionByTabId: {},
   suppressedPtyExitIds: {},
   pendingPtyShutdownIds: {},
   pendingPaneAccountRestarts: {},

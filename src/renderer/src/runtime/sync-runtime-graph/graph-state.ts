@@ -13,7 +13,8 @@ import type {
   MobileSessionWorktreeInputs,
   OpenFileIndexes,
   OpenFilesProjectionCache,
-  TabsProjectionCache
+  TabsProjectionCache,
+  UnifiedTabsProjectionCache
 } from './types'
 import {
   ownWorkspaceEntries,
@@ -38,6 +39,10 @@ export const EMPTY_WORKTREE_OPEN_FILE_IDS: readonly string[] = []
 export const mobilePublicationEpoch = `renderer:${createBrowserUuid()}`
 
 function noPublishedProjectSectionCatalog(): MobileProjectSectionCatalog | null {
+  return null
+}
+
+function noUnifiedTabsProjectionCache(): UnifiedTabsProjectionCache | null {
   return null
 }
 
@@ -73,6 +78,7 @@ export const graphState = {
   mobileSessionPublicationSources: noMobileSessionPublicationSources(),
   publishedMobileSessionSnapshotByWorktree: new Map<string, RuntimeMobileSessionTabsSnapshot>(),
   cachedTabsProjection: null as TabsProjectionCache | null,
+  cachedUnifiedTabsProjection: noUnifiedTabsProjectionCache(),
   cachedOpenFilesProjection: null as OpenFilesProjectionCache | null,
   cachedBrowserWorkspacesProjection: null as BrowserWorkspacesProjectionCache | null,
   cachedBrowserPagesProjection: null as BrowserPagesProjectionCache | null,

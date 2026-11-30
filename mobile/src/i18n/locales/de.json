@@ -7811,6 +7811,7 @@
         "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
         "slackUnavailable": "Slack hat nicht geantwortet. Versuche es erneut.",
         "slackRefused": "Slack hat die Einrichtung der App abgelehnt.",
+        "slackRefusedReason": "Slack hat die Einrichtung der App abgelehnt: {{reason}}",
         "unknownBot": "Orca Cloud kennt diesen Bot noch nicht. Versuche es in einer Minute erneut.",
         "wrongWorkspace": "Die Slack-App dieses Bots ist in einem anderen Workspace. Entferne sie zuerst aus Slack.",
         "notInstalled": "Füge diesen Bot zuerst zu Slack hinzu.",
