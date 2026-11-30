@@ -2551,6 +2551,8 @@
       "keysModeLabel": "Keys mode: typing goes straight to the terminal. Switch to Message mode",
       "messageModeLabel": "Message mode: write, then send. Switch to Keys mode",
       "moreKeys": "More keys and actions",
+      "latchOnce": "For the next key",
+      "latchLocked": "Locked",
       "showKeyboard": "Show keyboard",
       "pasteFromClipboard": "Paste from clipboard"
     },
@@ -3309,6 +3311,7 @@
       "deleteWord": "Delete word",
       "deleteLine": "Delete to line start",
       "shortcuts": "Shortcuts",
+      "functionKeys": "Function keys",
       "add": "Add"
     },
     "terminalLayoutSheet": {

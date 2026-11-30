@@ -10,6 +10,7 @@ export const PHONE_BAR_KEY_SIZE = 48
 export const PHONE_BAR_KEY_PADDING = spacing.sm
 export const PHONE_BAR_PADDING = spacing.sm
 export const PHONE_BAR_GAP = KEY_GAP
+export const PHONE_DOCK_PADDING = spacing.sm
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
@@ -91,6 +92,11 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   // The menu key's faint outline, the composer's border, sets it apart from the keys it opens.
   phoneBarMore: {
     borderColor: colors.composerBorder
+  },
+  // While its keys are open: the picked-segment fill and a 3:1 edge, apart from a held modifier's.
+  phoneBarMoreOpen: {
+    backgroundColor: colors.translucentFill,
+    borderColor: colors.inputBorder
   },
   // Enter's hidden copy, laid out at full width so the bar can tell whether ⌫ fits.
   phoneBarMeasure: {
@@ -213,6 +219,50 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   },
   disabled: {
     opacity: feedback.disabledOpacity
+  },
+  // The keys More opens under the phone bar: a well on the dock's panel that scrolls inside itself.
+  phoneDock: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    backgroundColor: colors.bgPanel
+  },
+  phoneDockContent: {
+    gap: spacing.md,
+    padding: PHONE_DOCK_PADDING
+  },
+  phoneDockHeading: {
+    color: colors.textSecondary,
+    fontSize: typography.metaSize,
+    fontWeight: '600',
+    marginBottom: spacing.xs
+  },
+  phoneDockGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: KEY_GAP
+  },
+  // A full-size key that grows with its label at a large text size rather than cutting it short.
+  phoneDockKey: {
+    height: 'auto',
+    minHeight: PHONE_BAR_KEY_SIZE,
+    minWidth: PHONE_BAR_KEY_SIZE,
+    paddingVertical: spacing.xs
+  },
+  phoneDockKeyText: {
+    textAlign: 'center'
+  },
+  phoneDockKeyFocused: {
+    outlineColor: colors.accentBlue,
+    outlineStyle: 'solid',
+    outlineWidth: 2,
+    outlineOffset: -2
+  },
+  // The agent's keys keep their capsule but wrap, at full size, in the open keys.
+  phoneDockSmartGroup: {
+    height: 'auto',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+    paddingVertical: SMART_GROUP_INSET
   },
   sheetContent: {
     paddingBottom: spacing.lg

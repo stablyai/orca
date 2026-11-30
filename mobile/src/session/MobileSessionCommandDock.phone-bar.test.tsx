@@ -8,7 +8,21 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 
 // Installed phones show sessions as the page in the app's WebView, so the dock runs as the page build.
-const screen = vi.hoisted(() => ({ width: 375, height: 667, keysInRail: false }))
+const screen = vi.hoisted(() => ({ width: 375, height: 667, keysInRail: false, keyboardLift: 0 }))
+const rail = vi.hoisted(() => ({ openMoreKeys: vi.fn() }))
+// The session route's Back and blur, as the dock registers them.
+const route = vi.hoisted(() => ({
+  back: null as (() => boolean) | null,
+  focusEffects: [] as (() => void | (() => void))[]
+}))
+vi.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => void | (() => void)) => route.focusEffects.push(effect)
+}))
+vi.mock('../navigation/use-back-claim', () => ({
+  useBackClaim: (claim: (() => boolean) | null) => {
+    route.back = claim
+  }
+}))
 vi.mock('react-native', () => ({
   View: 'View',
   Platform: { OS: 'web', select: (o: Record<string, unknown>) => o.web },
@@ -41,7 +55,9 @@ vi.mock('../components/composer-input/composer-input-styles', () => ({
   composerInputStylesSheet: {}
 }))
 vi.mock('../terminal/session/accessory-keys/terminal-dock-styles', () => ({
-  terminalDockStylesSheet: {}
+  terminalDockStylesSheet: {},
+  PHONE_BAR_KEY_SIZE: 48,
+  PHONE_DOCK_PADDING: 8
 }))
 vi.mock('../components/composer-input/TextField', () => ({ TextField: 'TextField' }))
 vi.mock('../terminal/session/input-controls/MobileTerminalLiveInputStatus', () => ({
@@ -61,7 +77,7 @@ vi.mock('../terminal/session/accessory-keys/use-session-terminal-key-rail', () =
   useSessionTerminalKeyRail: () => ({
     keysInRail: screen.keysInRail,
     moreKeysVisible: false,
-    openMoreKeys: () => {},
+    openMoreKeys: rail.openMoreKeys,
     closeMoreKeys: () => {}
   })
 }))
@@ -70,7 +86,7 @@ vi.mock('../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
 vi.mock('../terminal/session/input-controls/use-mobile-session-keyboard-lift', () => ({
-  useMobileSessionKeyboardLift: () => 0
+  useMobileSessionKeyboardLift: () => screen.keyboardLift
 }))
 vi.mock('../terminal/session/input-controls/live-input-capture', () => ({
   useLiveInputCaptureText: () => ''
@@ -95,6 +111,13 @@ type DockFields = Pick<
   | 'insets'
   | 'canSend'
   | 'dictation'
+  | 'activeHandle'
+  | 'terminalFrameRef'
+  | 'terminalKeyboardMetrics'
+  | 'selectModeActive'
+  | 'showCustomKeyModal'
+  | 'deleteKeyTarget'
+  | 'dismissSoftwareKeyboard'
 >
 type Dictation = MobileSessionController['dictation']
 const fields: DockFields = {
@@ -105,6 +128,15 @@ const fields: DockFields = {
   dockBottomInset: 0,
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   canSend: true,
+  activeHandle: 'term-1',
+  terminalFrameRef: { current: { width: 375, height: 500 } },
+  terminalKeyboardMetrics: new Map([
+    ['term-1', { cursorY: 0, contentBottomRow: 0, rows: 25, altScreen: false, rowPitch: 20 }]
+  ]),
+  selectModeActive: false,
+  showCustomKeyModal: false,
+  deleteKeyTarget: null,
+  dismissSoftwareKeyboard: vi.fn<MobileSessionController['dismissSoftwareKeyboard']>(),
   dictation: {
     status: 'idle',
     isStarting: false,
@@ -121,8 +153,10 @@ const fields: DockFields = {
     meter: createMobileDictationMeter()
   }
 }
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileSessionCommandDock reads while rendering (its destructure, dockBottomInset and sessionCommandDockShown's four); every other member only reaches the mocked children, the mocked keyboard-lift and live-capture hooks, or event handlers this test never fires.
-const controller = fields as MobileSessionController
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileSessionCommandDock reads while rendering (its destructure, dockBottomInset, sessionCommandDockShown's four and the open keys' geometry and close conditions); every other member only reaches the mocked children, the mocked keyboard-lift and live-capture hooks, or event handlers this test never fires.
+const asController = (overrides: Partial<DockFields> = {}) =>
+  ({ ...fields, ...overrides }) as MobileSessionController
+const controller = asController()
 
 // The mocks render hosts by name, which the renderer's element type doesn't model.
 const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
@@ -131,7 +165,9 @@ let tree: ReactTestRenderer | null = null
 afterEach(() => {
   act(() => tree?.unmount())
   tree = null
-  Object.assign(screen, { width: 375, height: 667, keysInRail: false })
+  Object.assign(screen, { width: 375, height: 667, keysInRail: false, keyboardLift: 0 })
+  Object.assign(route, { back: null, focusEffects: [] })
+  vi.clearAllMocks()
 })
 
 function renderDock(inApp: boolean) {
@@ -170,4 +206,146 @@ it('leaves the keys to the Duo rail', () => {
 
 it('keeps the scrolling row for a page with no app bridge', () => {
   expect(renderDock(false)).toEqual({ variant: 'row', keyRows: 1, sheetPhoneBar: false })
+})
+
+// The installed app's dock on a phone, with its open keys driven through the bar's More.
+function renderPhoneDock(overrides: Partial<DockFields> = {}) {
+  const client = createBridgeRpcClient({ send: () => {}, onMessage: () => () => {} })
+  const overlaps: number[] = []
+  const element = (next: Partial<DockFields>) => (
+    <RpcClientProvider client={client}>
+      <MobileSessionCommandDock
+        controller={asController(next)}
+        onOverlapChange={(overlap) => overlaps.push(overlap)}
+      />
+    </RpcClientProvider>
+  )
+  act(() => {
+    tree = create(element(overrides))
+  })
+  const bar = () => tree!.root.find((node) => isHost(node, 'Keys'))
+  return {
+    overlaps,
+    dockHeight: (): number | null => bar().props.dockHeight,
+    marginTop: (): number => {
+      const dock = tree!.root.find((node) => isHost(node, 'AnimatedView'))
+      return Object.assign({}, ...dock.props.style.flat()).marginTop
+    },
+    more: () => act(() => bar().props.onMoreKeys()),
+    update: (next: Partial<DockFields> = {}) => act(() => tree!.update(element(next)))
+  }
+}
+
+it('opens the keys under the bar at their cap, taking no room from the terminal above', () => {
+  const dock = renderPhoneDock({ terminalFrameRef: { current: { width: 375, height: 700 } } })
+  expect(dock.dockHeight()).toBeNull()
+  dock.more()
+  // 700 pt of terminal less three 20 pt rows is past the 445 pt cap.
+  expect(dock.dockHeight()).toBe(445)
+  // The dock pulls itself up by what it adds, so the terminal's frame (and its PTY) keeps its size.
+  expect(dock.marginTop()).toBe(-445)
+  expect(dock.overlaps.at(-1)).toBe(445)
+  dock.more()
+  expect(dock.dockHeight()).toBeNull()
+  expect(dock.overlaps.at(-1)).toBe(0)
+})
+
+it('keeps three terminal rows above the keyboard and the open keys', () => {
+  screen.keyboardLift = 300
+  const dock = renderPhoneDock()
+  dock.more()
+  expect(dock.dockHeight()).toBe(500 - 300 - 3 * 20)
+  expect(fields.dismissSoftwareKeyboard).not.toHaveBeenCalled()
+})
+
+it('puts the keyboard away when not one row fits above it, then opens once it has gone', () => {
+  screen.keyboardLift = 400
+  const dock = renderPhoneDock()
+  dock.more()
+  expect(fields.dismissSoftwareKeyboard).toHaveBeenCalledTimes(1)
+  expect(dock.dockHeight()).toBeNull()
+  screen.keyboardLift = 0
+  dock.update()
+  expect(dock.dockHeight()).toBe(500 - 3 * 20)
+})
+
+it('offers the sheet where there is no room even with the keyboard down', () => {
+  const dock = renderPhoneDock({ terminalFrameRef: { current: { width: 375, height: 100 } } })
+  dock.more()
+  expect(dock.dockHeight()).toBeNull()
+  expect(rail.openMoreKeys).toHaveBeenCalledTimes(1)
+})
+
+it('closes when the keyboard later leaves less than one row, and stays closed', () => {
+  const dock = renderPhoneDock()
+  dock.more()
+  screen.keyboardLift = 420
+  dock.update()
+  expect(dock.dockHeight()).toBeNull()
+  screen.keyboardLift = 0
+  dock.update()
+  expect(dock.dockHeight()).toBeNull()
+})
+
+it.each<[string, Partial<DockFields>]>([
+  ['another terminal', { activeHandle: 'term-2' }],
+  ['a chat tab', { showNativeChat: true }],
+  ['a selection', { selectModeActive: true }],
+  ['the custom key dialog', { showCustomKeyModal: true }],
+  [
+    'the delete dialog',
+    { deleteKeyTarget: { id: 'k', label: 'K', bytes: 'k' } as DockFields['deleteKeyTarget'] }
+  ]
+])('closes for %s and stays closed after', (_name, change) => {
+  const dock = renderPhoneDock()
+  dock.more()
+  dock.update(change)
+  if (!change.showNativeChat) {
+    expect(dock.dockHeight()).toBeNull()
+  }
+  dock.update()
+  expect(dock.dockHeight()).toBeNull()
+})
+
+it('closes when the window turns into a tablet or the keys move to the rail', () => {
+  const dock = renderPhoneDock()
+  dock.more()
+  screen.keysInRail = true
+  dock.update()
+  screen.keysInRail = false
+  dock.update()
+  expect(dock.dockHeight()).toBeNull()
+})
+
+it('takes Back while open, to close them', () => {
+  const dock = renderPhoneDock()
+  expect(route.back).toBeNull()
+  dock.more()
+  let handled = false
+  act(() => {
+    handled = route.back?.() ?? false
+  })
+  expect(handled).toBe(true)
+  expect(dock.dockHeight()).toBeNull()
+  expect(route.back).toBeNull()
+})
+
+it('closes when the session screen loses focus', () => {
+  const dock = renderPhoneDock()
+  dock.more()
+  const cleanup = route.focusEffects.at(-1)?.()
+  act(() => {
+    if (typeof cleanup === 'function') {
+      cleanup()
+    }
+  })
+  expect(dock.dockHeight()).toBeNull()
+})
+
+it("leaves the tablet row's More to open the sheet", () => {
+  Object.assign(screen, { width: 1024, height: 1366 })
+  const dock = renderPhoneDock()
+  dock.more()
+  expect(rail.openMoreKeys).toHaveBeenCalledTimes(1)
+  expect(dock.dockHeight()).toBeNull()
 })

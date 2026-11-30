@@ -1,4 +1,6 @@
+import { useContext } from 'react'
 import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlusion'
+import { MobileSessionDockOverlapContext } from '../../../session/mobile-session-dock-overlap'
 import { hostOs } from '../../../platform/host-os'
 import { computeActiveTerminalKeyboardLift } from '../../keyboard/terminal-keyboard-avoidance-lift'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
@@ -15,9 +17,12 @@ export function useMobileSessionKeyboardLift(dockBottomInset: number): number {
 }
 
 // The content row also lifts the active terminal by what the keyboard hides and the toast above the dock.
+// The phone dock's open keys hide the terminal's bottom the same way, so they count with the keyboard.
 export function useMobileSessionContentKeyboardLift(controller: MobileSessionController) {
   const { activeHandle, terminalKeyboardMetrics, toastOpacityRef, toastRise } = controller
-  const keyboardLift = useMobileSessionKeyboardLift(controller.dockBottomInset)
+  const keyboardLift =
+    useMobileSessionKeyboardLift(controller.dockBottomInset) +
+    useContext(MobileSessionDockOverlapContext)
   const activeTerminalKeyboardLift = computeActiveTerminalKeyboardLift({
     keyboardLift,
     metrics: activeHandle ? terminalKeyboardMetrics.get(activeHandle) : undefined,

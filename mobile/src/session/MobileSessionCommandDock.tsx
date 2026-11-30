@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, View, useWindowDimensions, type HostInstance } from 'react-native'
 import Animated, {
   Easing,
@@ -28,12 +28,20 @@ import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persist
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
+import { usePhoneDockExpansion } from '../terminal/session/accessory-keys/use-phone-dock-expansion'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
 
 // The key row above one live field: every letter typed goes straight to the terminal, shell or agent.
-export function MobileSessionCommandDock({ controller }: { controller: MobileSessionController }) {
+export function MobileSessionCommandDock({
+  controller,
+  onOverlapChange
+}: {
+  controller: MobileSessionController
+  /** How far the open keys reach up over the terminal, which lifts its output like the keyboard. */
+  onOverlapChange?: (overlap: number) => void
+}) {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
   const dockStyles = useThemedStyles(terminalDockStylesSheet)
   const rail = useSessionTerminalKeyRail(controller)
@@ -59,6 +67,18 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
   const phoneBar =
     useTerminalInInstalledApp() &&
     !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
+  // A turn re-lays the dock out after the terminal's frame, so the open keys refit to the new room.
+  const [, setDockWidth] = useState(0)
+  const expansion = usePhoneDockExpansion({
+    controller,
+    enabled: phoneBar && !rail.keysInRail,
+    keyboardLift,
+    openSheet: rail.openMoreKeys
+  })
+  const overlap = expansion.height ?? 0
+  useLayoutEffect(() => {
+    onOverlapChange?.(overlap)
+  }, [onOverlapChange, overlap])
   const {
     insets,
     dictationMode,
@@ -77,7 +97,12 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
     return null
   }
   return (
-    <Animated.View style={[dockStyles.dock, { paddingBottom: insets.bottom }, liftStyle]}>
+    <Animated.View
+      // The open keys sit in the dock but take no room from the terminal above it, so opening them
+      // never resizes the terminal; they cover its bottom rows, which lift into view like the keyboard.
+      style={[dockStyles.dock, { paddingBottom: insets.bottom, marginTop: -overlap }, liftStyle]}
+      onLayout={(event) => setDockWidth(event.nativeEvent.layout.width)}
+    >
       <MobileTerminalMoreKeysSheet
         controller={controller}
         visible={rail.moreKeysVisible}
@@ -89,7 +114,9 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
         <MobileSessionAccessoryKeys
           controller={controller}
           variant={phoneBar ? 'phoneBar' : 'row'}
-          onMoreKeys={rail.openMoreKeys}
+          onMoreKeys={phoneBar ? expansion.toggle : rail.openMoreKeys}
+          dockHeight={expansion.height}
+          onCollapseDock={expansion.collapse}
         />
       )}
       <View ref={keepsKeyboard} style={dockStyles.inputBar}>
