@@ -74,4 +74,39 @@ describe('fleet gate store probe', () => {
       expect(report().result).toBe('INCOMPLETE')
     }
   )
+
+  it('gates idle combined main+backend CPU at base +0.5% only on the idle window', () => {
+    const baseMetrics = Object.fromEntries(METRICS.map(({ key }) => [key, 1]))
+    const makeRuns = (oldCpu, newCpu) => [
+      {
+        arm: 'old',
+        storeMeasured: true,
+        windows: {
+          idle: { metrics: { ...baseMetrics, mainBackendCpuPct: oldCpu } },
+          streaming: { metrics: { ...baseMetrics, mainBackendCpuPct: 1 } }
+        }
+      },
+      {
+        arm: 'new',
+        storeMeasured: true,
+        windows: {
+          idle: { metrics: { ...baseMetrics, mainBackendCpuPct: newCpu } },
+          streaming: { metrics: { ...baseMetrics, mainBackendCpuPct: 50 } }
+        }
+      }
+    ]
+
+    const withinBudget = formatTable({
+      rows: compareRuns(makeRuns(1, 1.5), ['idle', 'streaming']),
+      notes: []
+    })
+    expect(withinBudget.result).toBe('PASS')
+
+    const overBudget = formatTable({
+      rows: compareRuns(makeRuns(1, 1.6), ['idle', 'streaming']),
+      notes: []
+    })
+    expect(overBudget.result).toBe('FAIL')
+    expect(overBudget.text).toContain('idle main+backend CPU %')
+  })
 })

@@ -6,7 +6,25 @@ function installMainProbe({ app, ipcMain, webContents }) {
     return 'already-installed'
   }
   const crypto = process.getBuiltinModule('node:crypto')
+  const fs = process.getBuiltinModule('node:fs')
   const perfHooks = process.getBuiltinModule('node:perf_hooks')
+  const BACKEND_SERVICE_NAME = 'Orca backend'
+  const isBackendMetric = (metric) =>
+    metric.type === 'Utility' &&
+    (metric.serviceName === BACKEND_SERVICE_NAME || metric.name === BACKEND_SERVICE_NAME)
+  const readLinuxProcCpu = (pid) => {
+    if (process.platform !== 'linux') {
+      return null
+    }
+    try {
+      const stat = fs.readFileSync(`/proc/${String(pid)}/stat`, 'utf8')
+      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+      const ticks = Number(fields[11]) + Number(fields[12])
+      return Number.isFinite(ticks) ? { ticks, start: fields[19] } : null
+    } catch {
+      return null
+    }
+  }
   // Fields that advance without the payload changing anything the receiver shows.
   const VERSION_KEYS = new Set([
     'snapshotVersion',
@@ -30,8 +48,25 @@ function installMainProbe({ app, ipcMain, webContents }) {
     stalls100: 0,
     stalls500: 0,
     stallMaxMs: 0,
-    delay: perfHooks.monitorEventLoopDelay({ resolution: 10 })
+    delay: perfHooks.monitorEventLoopDelay({ resolution: 10 }),
+    mainCpu: process.cpuUsage(),
+    cpuStartedAtMs: performance.now(),
+    backendTicks: new Map()
   }
+  const captureCpuBaseline = () => {
+    state.mainCpu = process.cpuUsage()
+    state.cpuStartedAtMs = performance.now()
+    state.backendTicks.clear()
+    for (const metric of app.getAppMetrics()) {
+      if (isBackendMetric(metric)) {
+        const sample = readLinuxProcCpu(metric.pid)
+        if (sample) {
+          state.backendTicks.set(metric.pid, sample)
+        }
+      }
+    }
+  }
+  captureCpuBaseline()
   state.delay.enable()
   const bump = (map, channel, bytes, noop) => {
     const row = map.get(channel) ?? { n: 0, bytes: 0, noop: 0 }
@@ -152,11 +187,27 @@ function installMainProbe({ app, ipcMain, webContents }) {
       state.stalls500 = 0
       state.stallMaxMs = 0
       state.delay.reset()
+      captureCpuBaseline()
     },
     snapshot() {
       const rows = (map) =>
         Object.fromEntries([...map.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 25))
       const sum = (map, key) => [...map.values()].reduce((total, row) => total + row[key], 0)
+      const elapsedMs = Math.max(1, performance.now() - state.cpuStartedAtMs)
+      const mainUsage = process.cpuUsage(state.mainCpu)
+      const mainCpuPct = ((mainUsage.user + mainUsage.system) / 1_000 / elapsedMs) * 100
+      let backendCpuPct = 0
+      for (const metric of app.getAppMetrics()) {
+        if (!isBackendMetric(metric)) {
+          continue
+        }
+        const before = state.backendTicks.get(metric.pid)
+        const after = readLinuxProcCpu(metric.pid)
+        backendCpuPct +=
+          before && after && before.start === after.start
+            ? (Math.max(0, after.ticks - before.ticks) * 1_000) / elapsedMs
+            : Math.max(0, metric.cpu?.percentCPUUsage ?? 0)
+      }
       return {
         invokeCounted,
         out: {
@@ -171,7 +222,10 @@ function installMainProbe({ app, ipcMain, webContents }) {
         stalls500: state.stalls500,
         stallMaxMs: Math.round(state.stallMaxMs),
         loopDelayP99Ms: Math.round(state.delay.percentile(99) / 1e6),
-        heapUsedMb: Math.round(process.memoryUsage().heapUsed / 1048576)
+        heapUsedMb: Math.round(process.memoryUsage().heapUsed / 1048576),
+        mainCpuPct,
+        backendCpuPct,
+        mainBackendCpuPct: mainCpuPct + backendCpuPct
       }
     }
   }
