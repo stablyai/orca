@@ -1,4 +1,3 @@
-import { openPairedMarkdownFileLink } from '@/components/editor/markdown/link-routing/open-paired-markdown-file-link'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -92,6 +91,9 @@ export function createMarkdownLinkAction(
         const { line, column } = target
         if (target.relativePath === undefined) {
           if (sourceOwner.kind === 'runtime' && ctx.worktreeId) {
+            // The paired opener uses the initialized editor store to reveal the target tab.
+            const { openPairedMarkdownFileLink } =
+              await import('@/components/editor/markdown/link-routing/open-paired-markdown-file-link')
             await openPairedMarkdownFileLink({
               absolutePath: target.absolutePath,
               worktreeId: ctx.worktreeId,
