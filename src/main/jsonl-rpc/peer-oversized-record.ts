@@ -30,7 +30,7 @@ function oversizedReplyRequest(
   rejected: Extract<NdjsonRejectedRecord, { kind: 'line-too-long' }>,
   idScope: string,
   highestOptionalAssigned: number
-): string | 'foreign' | null {
+): { id: string | null; foreign: boolean } | null {
   const head = OVERSIZED_REPLY_HEAD.exec(rejected.prefix)
   if (!head || rejected.droppedCompleteRecords) {
     return null
@@ -38,10 +38,11 @@ function oversizedReplyRequest(
   // An earlier app's optional read (its scope, or none before scopes), answered after its agent was
   // kept: no request of this peer's.
   if (head[2] !== idScope) {
-    return 'foreign'
+    return { id: null, foreign: true }
   }
   const number = Number(head[3])
-  return Number.isSafeInteger(number) && number <= highestOptionalAssigned ? head[1] : null
+  const issued = Number.isSafeInteger(number) && number <= highestOptionalAssigned
+  return issued ? { id: head[1], foreign: false } : null
 }
 
 // Pi leads every event with its type; replies and dialog requests have waiters and cannot be skipped.
@@ -76,10 +77,11 @@ export function settleOversizedJsonlRecord(
   rejected: Extract<NdjsonRejectedRecord, { kind: 'line-too-long' }>,
   target: JsonlRpcOversizedRecordTarget
 ): void {
-  const id = oversizedReplyRequest(rejected, target.idScope, target.highestOptionalAssigned)
-  if (id === 'foreign') {
+  const reply = oversizedReplyRequest(rejected, target.idScope, target.highestOptionalAssigned)
+  if (reply?.foreign) {
     return
   }
+  const id = reply?.id
   if (id) {
     const command = target.pendingCommand(id)
     if (command) {
