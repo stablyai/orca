@@ -2,6 +2,7 @@
 // on a stubbed item host so Reply, the chip and a quick reply round-trip. "Burst" adds twelve updates
 // 250 ms apart; "Ask" adds a question. Names and items are made up.
 import { useEffect, useRef, useState } from 'react'
+import * as z from 'zod'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -179,24 +180,19 @@ function answer(uid: string, text: string): string {
   return id
 }
 
-function textParam(params: unknown, key: string): string | undefined {
-  if (typeof params !== 'object' || params === null) {
-    return undefined
-  }
-  const value: unknown = Reflect.get(params, key)
-  return typeof value === 'string' ? value : undefined
-}
+const ItemParams = z.object({
+  item: z.string().optional(),
+  text: z.string().optional(),
+  after: z.string().optional()
+})
 
 function setup(): void {
   publishBots([bot], { threadReplies: false, webhooks: false })
   resetItems()
   const call = window.api.runtime.call
   window.api.runtime.call = async (request) => {
-    const params = {
-      item: textParam(request.params, 'item'),
-      text: textParam(request.params, 'text'),
-      after: textParam(request.params, 'after')
-    }
+    const parsed = ItemParams.safeParse(request.params ?? {})
+    const params = parsed.success ? parsed.data : {}
     const reply = (result: unknown) => ({
       id: 'fixture',
       ok: true as const,
