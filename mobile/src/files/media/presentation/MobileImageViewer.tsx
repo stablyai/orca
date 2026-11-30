@@ -25,9 +25,6 @@ const VIEWER_OPEN_MS = 250
 const VIEWER_CLOSE_MS = 200
 // Page Pressables ignore hitSlop, so each round button is itself the 44pt target.
 const BUTTON_SIZE = 44
-const CONTROLS_GAP = spacing.sm
-const CONTROLS_SIDE_INSET = spacing.lg
-const CONTROLS_STEP = BUTTON_SIZE + CONTROLS_GAP
 
 export type ImageViewerActionsProps = {
   uri: string
@@ -63,16 +60,14 @@ export function MobileImageViewer({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
-  const controlsTop = insets.top + CONTROLS_GAP
-  const controlsLeft = insets.left + CONTROLS_SIDE_INSET
-  const controlsRight = insets.right + CONTROLS_SIDE_INSET
-  const nextControlLeft = controlsLeft + CONTROLS_STEP
-  const actionsRight = controlsRight + CONTROLS_STEP
-  // Clear the top control row so edge-clamped panning never leaves zoomed content behind the notch or buttons.
-  const stageTop = controlsTop + CONTROLS_STEP
-  const stageRight = insets.right
-  const stageBottom = insets.bottom
-  const stageLeft = insets.left
+  const controlsTop = insets.top + spacing.sm
+  // The stage stays full-bleed; these let zoomed content pan out from under the notch, cutouts and control row.
+  const contentInsets = {
+    top: controlsTop + BUTTON_SIZE + spacing.sm,
+    right: insets.right,
+    bottom: insets.bottom,
+    left: insets.left
+  }
   const { style, stageStyle, close } = useViewerPresence(onClose)
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the sheet underneath.
   useBackClaim(() => {
@@ -82,19 +77,15 @@ export function MobileImageViewer({
   return (
     <Modal visible transparent animationType="none" onRequestClose={close}>
       <Animated.View style={[styles.backdrop, style]}>
-        <Animated.View
-          style={[
-            styles.stage,
-            {
-              marginTop: stageTop,
-              marginRight: stageRight,
-              marginBottom: stageBottom,
-              marginLeft: stageLeft
-            },
-            stageStyle
-          ]}
-        >
-          <MobilePanZoomImage key={uri} uri={uri} label={label} size={size} upscale={upscale} />
+        <Animated.View style={[styles.stage, stageStyle]}>
+          <MobilePanZoomImage
+            key={uri}
+            uri={uri}
+            label={label}
+            size={size}
+            upscale={upscale}
+            insets={contentInsets}
+          />
         </Animated.View>
         {onPrevious !== undefined || onNext !== undefined ? (
           <>
@@ -102,7 +93,7 @@ export function MobileImageViewer({
               icon={ChevronLeft}
               label={t('chat.nativeChatImageViewer.previousImage', 'Previous image')}
               onPress={onPrevious ?? null}
-              style={{ top: controlsTop, left: controlsLeft }}
+              style={{ top: controlsTop, left: insets.left + spacing.lg }}
             />
             <StepButton
               icon={ChevronRight}
@@ -110,7 +101,7 @@ export function MobileImageViewer({
               onPress={onNext ?? null}
               style={{
                 top: controlsTop,
-                left: nextControlLeft
+                left: insets.left + spacing.lg + BUTTON_SIZE + spacing.sm
               }}
             />
           </>
@@ -118,7 +109,7 @@ export function MobileImageViewer({
         <Pressable
           style={({ pressed }) => [
             styles.close,
-            { top: controlsTop, right: controlsRight },
+            { top: controlsTop, right: insets.right + spacing.lg },
             pressed && { opacity: feedback.pressedOpacity }
           ]}
           onPress={close}
@@ -134,7 +125,7 @@ export function MobileImageViewer({
               styles.close,
               {
                 top: controlsTop,
-                right: actionsRight
+                right: insets.right + spacing.lg + BUTTON_SIZE + spacing.sm
               }
             ]}
             toastInset={insets.bottom}
