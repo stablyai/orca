@@ -250,13 +250,15 @@ export function mutateWithChatStop<TValue>(
       flight.abort()
     }
     const noteTurnId = accepted.value.turnId ?? target.turnId
+    const noteRequested =
+      !workerInterrupt &&
+      ((target.reach === 'interrupt' && (target.marks || target.turnId !== null)) ||
+        accepted.value.settled)
     const acceptedStop: AcceptedChatStop = {
       turnId: noteTurnId,
       turnScope: target.turnScope,
       previouslyStopped,
-      ...(!workerInterrupt &&
-      ((target.reach === 'interrupt' && (target.marks || target.turnId !== null)) ||
-        accepted.value.settled)
+      ...(noteRequested
         ? {
             requestNoteWrite: writeStructuredAgentSessionStopNote(
               ctx,

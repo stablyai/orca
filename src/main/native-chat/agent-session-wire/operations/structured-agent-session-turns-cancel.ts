@@ -198,15 +198,19 @@ async function cancelAndNote(
   let taken: boolean | undefined
   let interruptFailed = false
   let refusal: AgentSessionCancelOutcome['refusal']
-  if (input.workerInterrupt) {
-    try {
-      input.workerInterrupt.requireCurrent()
-    } catch {
-      return refuseWorkerChatInterrupt(ctx, input.turnId, 'The worker changed before the interrupt.')
-    }
-  }
   try {
     const dispatchStatus = await latestJournalDispatchObservation(ctx.journal, ctx.fence)
+    if (input.workerInterrupt) {
+      try {
+        input.workerInterrupt.requireCurrent()
+      } catch {
+        return refuseWorkerChatInterrupt(
+          ctx,
+          input.turnId,
+          'The worker changed before the interrupt.'
+        )
+      }
+    }
     const outcome: AgentSessionCancelOutcome = stoppedBefore
       ? { cancelled: false }
       : await ctx.adapter.cancelTurn({
