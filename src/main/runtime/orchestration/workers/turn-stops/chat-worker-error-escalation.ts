@@ -90,8 +90,13 @@ export type ChatWorkerRunLiveness = (
   sessionId: string
 ) => Promise<'live' | 'unverifiable' | 'exited'>
 
-/** Lets a restart that failed on a proven-ended agent settle its Dispatch instead of reporting a rest. */
-export type ChatWorkerRestartFailure = { runtimeId: string; runLiveness: ChatWorkerRunLiveness }
+/** Lets a restart that failed on a proven-ended agent settle its Dispatch instead of reporting a rest.
+ *  `leaseSettled` is read as the failure arrives: a lease adjudicated later does not explain this refusal. */
+export type ChatWorkerRestartFailure = {
+  runtimeId: string
+  leaseSettled: (sessionId: string) => boolean
+  runLiveness: ChatWorkerRunLiveness
+}
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
 export async function escalateChatWorkerError(
@@ -99,6 +104,8 @@ export async function escalateChatWorkerError(
   deps: WorkerTurnStopReportDeps,
   restart?: ChatWorkerRestartFailure
 ): Promise<void> {
+  // Before any await: a refusal while the lease was unreconciled or conflicted proves nothing.
+  const leaseSettled = restart?.leaseSettled(request.sessionId) ?? false
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
@@ -136,7 +143,7 @@ export async function escalateChatWorkerError(
       ({ dispatch }) => db.getWorkerDispatch(dispatch.id)?.runtime_epoch === restart?.runtimeId
     )
     const ended =
-      restart && kind === 'restartFailed' && !resumedHere
+      restart && kind === 'restartFailed' && !resumedHere && leaseSettled
         ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
         : false
     for (const { dispatch, from } of targets) {

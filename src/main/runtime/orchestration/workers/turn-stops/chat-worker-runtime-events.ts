@@ -18,6 +18,12 @@ import { agentSessionRunPlacement } from '../../../../../shared/agent-session/li
 const RELAY_ASK_INTERVAL_MS = 60_000
 const relayAsks = new Map<string, { at: number; verdict: 'live' | 'unverifiable' | 'exited' }>()
 
+/** Until its lease is adjudicated, or while another owner claims it, a refused restart proves nothing. */
+function chatWorkerLeaseSettled(sessionId: string): boolean {
+  const lease = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)?.lease
+  return lease !== undefined && !lease.unreconciled && lease.claimStatus !== 'conflicted'
+}
+
 /** Never starts or asks an agent. `exited` only when nothing runs it here (no attached agent, no
  *  start under way, its lease settled as this host's) and its last run either ran in the app or its
  *  relay is proven gone. The failure's own delivery just listed the relays, so this ask is usually
@@ -27,16 +33,11 @@ async function chatWorkerRunLiveness(
 ): Promise<'live' | 'unverifiable' | 'exited'> {
   const host = getStructuredAgentSessionHost()
   const record = readStructuredAgentSessionRecord(sessionId)
-  const lease = host?.deps.store.getRecord(sessionId)?.lease
-  if (!host || !record || !lease) {
+  if (!host || !record || !chatWorkerLeaseSettled(sessionId)) {
     return 'unverifiable'
   }
   if (host.agentRunning(sessionId)) {
     return 'live'
-  }
-  // Until its lease is adjudicated, or while another owner claims it, a refused restart proves nothing.
-  if (lease.unreconciled || lease.claimStatus === 'conflicted') {
-    return 'unverifiable'
   }
   // A run with no recorded placement ran in the app, as one before relays did, and ended with it.
   if (agentSessionRunPlacement(record)?.kind !== 'relayed') {
@@ -78,6 +79,7 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
   onStructuredRequestFailureForErrorMail(failure: StructuredAgentSessionRequestFailure): void {
     void escalateChatWorkerError(failure, this.workerTurnStopReportDeps, {
       runtimeId: this.getRuntimeId(),
+      leaseSettled: chatWorkerLeaseSettled,
       runLiveness: chatWorkerRunLiveness
     })
     this.botSessions.requestFailed(failure)

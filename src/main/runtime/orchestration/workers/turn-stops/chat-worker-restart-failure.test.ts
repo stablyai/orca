@@ -82,7 +82,11 @@ const deps = (database: OrchestrationDb) => ({
 
 it('fails a proven-exited worker once on repeated restart failures, so its Task can be retried at once', async () => {
   const { database, taskId, dispatchId } = readyWorker()
-  const restart = { runtimeId: THIS_ORCA, runLiveness: async () => 'exited' as const }
+  const restart = {
+    runtimeId: THIS_ORCA,
+    leaseSettled: () => true,
+    runLiveness: async () => 'exited' as const
+  }
 
   for (const id of ['req-1', 'req-2', 'req-3']) {
     await escalateChatWorkerError(restartFailed(id), deps(database), restart)
@@ -102,7 +106,11 @@ it('fails a proven-exited worker once on repeated restart failures, so its Task 
 
 it('never settles a worker whose agent may still be running', async () => {
   const { database, dispatchId } = readyWorker()
-  const restart = { runtimeId: THIS_ORCA, runLiveness: async () => 'unverifiable' as const }
+  const restart = {
+    runtimeId: THIS_ORCA,
+    leaseSettled: () => true,
+    runLiveness: async () => 'unverifiable' as const
+  }
 
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
@@ -112,7 +120,24 @@ it('never settles a worker whose agent may still be running', async () => {
 
 it('leaves a worker this Orca started to its coordinator, since its restart can be retried', async () => {
   const { database, dispatchId } = readyWorker(THIS_ORCA)
-  const restart = { runtimeId: THIS_ORCA, runLiveness: async () => 'exited' as const }
+  const restart = {
+    runtimeId: THIS_ORCA,
+    leaseSettled: () => true,
+    runLiveness: async () => 'exited' as const
+  }
+
+  await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
+
+  expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+})
+
+it('never settles on a refusal that came while the lease was unreconciled', async () => {
+  const { database, dispatchId } = readyWorker()
+  const restart = {
+    runtimeId: THIS_ORCA,
+    leaseSettled: () => false,
+    runLiveness: async () => 'exited' as const
+  }
 
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
