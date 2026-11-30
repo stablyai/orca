@@ -11,9 +11,11 @@ import { readClipboardImageSource } from './clipboard-image-source'
 import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
 import { stripPngMetadata } from '../../bots/sharing/png-metadata-strip'
 
-function decodeClipboardImageBuffer(buffer: Buffer): NativeImage {
-  assertClipboardImageByteLengthWithinLimit(buffer.length)
-  const dimensions = readRasterImageDimensions(buffer)
+// Callers bound the byte length before reading or stripping the buffer.
+function decodeClipboardImageBuffer(
+  buffer: Buffer,
+  dimensions = readRasterImageDimensions(buffer)
+): NativeImage {
   if (dimensions) {
     assertClipboardImageDimensionsWithinLimit(dimensions)
   }
@@ -36,10 +38,11 @@ export function capturedClipboardImagePng(bytes: unknown): Buffer | null {
     throw new Error('Clipboard image must be binary data')
   }
   assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
-  // Drop source apps' text and EXIF chunks as main's re-encode does, without its image-sized pass.
+  // Keep only drawing chunks; skips an image-sized re-encode.
   const png = stripPngMetadata(bytes)
   // Unreadable dimensions could not be bounded before decoding.
-  if (!png || !readRasterImageDimensions(png) || decodeClipboardImageBuffer(png).isEmpty()) {
+  const dimensions = png && readRasterImageDimensions(png)
+  if (!png || !dimensions || decodeClipboardImageBuffer(png, dimensions).isEmpty()) {
     return null
   }
   return png

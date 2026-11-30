@@ -67,7 +67,7 @@ async function clipboardEventImageArgs(eventImage: Blob | undefined) {
     return {}
   }
   const bytes = await eventImage.arrayBuffer().catch(() => null)
-  // Chromium's PNG is empty when its conversion failed; the clipboard read can shrink an oversized one.
+  // Chromium's PNG is empty when its conversion failed; empty or oversized ones read the clipboard.
   if (!bytes || bytes.byteLength === 0 || bytes.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES) {
     return {}
   }

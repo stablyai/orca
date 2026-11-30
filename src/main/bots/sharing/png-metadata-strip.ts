@@ -1,4 +1,4 @@
-// A shared avatar keeps only the chunks that draw it: text, EXIF, time and other metadata stay home.
+// Keeps only the chunks that draw a PNG; text, EXIF, time and other metadata are dropped.
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const chunkType = (type: string): number => Buffer.from(type, 'latin1').readUInt32BE(0)
 const DRAWING_CHUNKS = new Set(
@@ -12,7 +12,7 @@ export function stripPngMetadata(png: Uint8Array): Buffer | null {
   if (bytes.length < PNG_SIGNATURE.length || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
     return null
   }
-  // Copy runs of kept chunks, so a PNG of millions of tiny chunks costs no per-chunk allocation.
+  // Adjacent kept chunks are copied as one slice.
   const kept: Buffer[] = []
   let runStart = 0
   let offset = PNG_SIGNATURE.length
