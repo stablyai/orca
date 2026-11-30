@@ -43,6 +43,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { openPhoneAsk, type PhoneAsk, type PhoneAskOpeners } from './phone-needs-you-asks'
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
+import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
   bot,
@@ -291,7 +292,8 @@ export function ItemGroup({
     return null
   }
   const fresh = id === 'closed' ? items.filter(isUnseen) : []
-  const more = total - Math.min(shown, items.length)
+  const listed = Math.min(items.length, shownRowCount(total, shown))
+  const more = total - listed
   const showMore = async () => {
     if (shown + BOT_ITEM_GROUP_ROWS > items.length && onMoreClosed) {
       setReading(true)
@@ -325,7 +327,7 @@ export function ItemGroup({
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {[
-            ...items.slice(0, shown).map(renderItem),
+            ...items.slice(0, listed).map(renderItem),
             ...(more > 0
               ? [
                   <ListRow
