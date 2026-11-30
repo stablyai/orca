@@ -67,7 +67,10 @@ function reportSignInFailure(error: unknown): void {
   toast.error(
     kind
       ? signInErrorCopy(kind)
-      : translate('components.native-chat.signIn.failed', 'Orca couldn’t start sign-in. Try again.'),
+      : translate(
+          'components.native-chat.signIn.failed',
+          'Orca couldn’t start sign-in. Try again.'
+        ),
     kind ? undefined : { description: message }
   )
 }

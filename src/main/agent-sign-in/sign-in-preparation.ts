@@ -17,7 +17,8 @@ export async function whileReadingShell<T>(
   try {
     return await read()
   } catch (error) {
-    throw operation.signal.aborted && operation.signal.reason instanceof Error &&
+    throw operation.signal.aborted &&
+      operation.signal.reason instanceof Error &&
       operation.signal.reason.message === AGENT_SIGN_IN_ERRORS.expired
       ? signInEnvironmentError()
       : error

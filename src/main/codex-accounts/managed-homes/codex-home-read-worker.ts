@@ -93,10 +93,16 @@ function parseFacts(value: unknown): CodexHomeReadFacts | null {
     return null
   }
   if (verdict.kind === 'owned' && 'homePath' in verdict && typeof verdict.homePath === 'string') {
-    return { customOverride: value.customOverride, verdict: { kind: 'owned', homePath: verdict.homePath } }
+    return {
+      customOverride: value.customOverride,
+      verdict: { kind: 'owned', homePath: verdict.homePath }
+    }
   }
   if (verdict.kind === 'untrusted' && 'reason' in verdict && typeof verdict.reason === 'string') {
-    return { customOverride: value.customOverride, verdict: { kind: 'untrusted', reason: verdict.reason } }
+    return {
+      customOverride: value.customOverride,
+      verdict: { kind: 'untrusted', reason: verdict.reason }
+    }
   }
   if (verdict.kind === 'indeterminate' && 'error' in verdict && typeof verdict.error === 'string') {
     return {

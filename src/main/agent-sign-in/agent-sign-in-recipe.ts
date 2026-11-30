@@ -226,7 +226,12 @@ async function applyAccount(
   }
   if (agent === 'codex') {
     const read = input.resolveCodexAccountHome()
-    input.operation.track(read.then(() => undefined, () => undefined))
+    input.operation.track(
+      read.then(
+        () => undefined,
+        () => undefined
+      )
+    )
     const home = await waitForPromiseWithSignal(read, input.operation.signal)
     // System is the host's own Codex home; a managed selection or inherited override isn't it.
     const codexHome =

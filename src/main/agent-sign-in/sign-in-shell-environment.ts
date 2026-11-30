@@ -204,8 +204,9 @@ export async function signInHostShellEnvironment(
   } else if (click.captured && !refreshShell) {
     env = click.captured
   } else {
+    const shell = peek.shell
     env = await whileReadingShell(operation, () =>
-      captureShellEnvironmentPrivately({ ...peek, shell: peek.shell }, operation)
+      captureShellEnvironmentPrivately({ ...peek, shell }, operation)
     )
     click.captured = env
   }

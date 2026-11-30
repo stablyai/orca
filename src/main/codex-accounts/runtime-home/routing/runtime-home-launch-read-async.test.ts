@@ -52,7 +52,10 @@ async function bothReads(settings: ReturnType<typeof createSettings>, env: Recor
   })()
   const async = await service
     .resolveHostCodexHomePathForLaunchReadOnlyAsync(env, readInProcess)
-    .then((home) => ({ home }), (error: unknown) => ({ error: String(error) }))
+    .then(
+      (home) => ({ home }),
+      (error: unknown) => ({ error: String(error) })
+    )
   return { sync, async }
 }
 
