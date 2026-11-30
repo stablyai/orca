@@ -5,11 +5,9 @@
  *  open. A wait whose last change was a finished root tool call is a stall, told once per that call;
  *  a wait already told at the same head (a watch begun after an Orca restart) is not told again. */
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { modelWaitToldAtHead } from '../../db/messages/model-wait-told'
+import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { journalRowAfter, journalRowRef, type JournalRowRef } from './journal-row-ref'
 import {
@@ -18,48 +16,6 @@ import {
   type WorkerModelWaitNotice
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
-
-export type ChatModelWaitJournal = {
-  /** Calls `onItems` with the ids each commit changed, or null when the journal was replaced
-   *  (nothing seen before still holds); returns the unsubscribe. */
-  observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
-  item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-  /** Where the journal stands (any write moves it), and its latest turn. */
-  head: (sessionId: string) => Promise<ChatJournalHead | null>
-}
-
-export type ChatJournalHead = {
-  cursor: AgentJournalCursor | null
-  latestTurn: AgentSessionLatestTurn | null
-}
-
-const hostJournal: ChatModelWaitJournal = {
-  observe: (sessionId, onItems) => {
-    const host = getStructuredAgentSessionHost()
-    if (!host) {
-      return () => {}
-    }
-    return host.observeConversationPublications(sessionId, {
-      next: (publication) => {
-        if (publication.kind === 'reset') {
-          onItems(null)
-          return
-        }
-        const ids = publication.commit?.items.flatMap((item) => (item.deleted ? [] : [item.itemId]))
-        if (ids?.length) {
-          onItems(ids)
-        }
-      },
-      error: (error) =>
-        console.warn('[orchestration] chat model-wait watch failed', sessionId, error)
-    })
-  },
-  // The host's item read serves any item, not only approvals.
-  item: async (sessionId, itemId) =>
-    (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
-  head: async (sessionId) =>
-    (await getStructuredAgentSessionHost()?.reads.journalHead(sessionId)) ?? null
-}
 
 type Watch = {
   turnKey: string
@@ -252,7 +208,11 @@ export class ChatWorkerModelWait {
       const newest = !tool || journalRowAfter(item, tool.row)
       const scope = item.turnScope
       watch.tool = newest
-        ? { row: journalRowRef(item), at, ...(scope?.kind === 'turn' ? { turn: scope.turnItemId } : {}) }
+        ? {
+            row: journalRowRef(item),
+            at,
+            ...(scope?.kind === 'turn' ? { turn: scope.turnItemId } : {})
+          }
         : { ...tool, at }
     } else if (output || (body.kind === 'turn' && body.state !== 'running')) {
       // A turn's end, or a new turn, is past the last turn's tool.

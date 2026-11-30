@@ -11,7 +11,8 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
-import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+import type { ChatModelWaitJournal } from './chat-model-wait-journal'
+import { ChatWorkerModelWait } from './chat-worker-model-wait'
 
 const SESSION = testOrcaSessionId('7a1c3e55-2b8d-4f90-9c16-3d5e8f0a7b42')
 const MINUTE = 60_000

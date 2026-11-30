@@ -8,7 +8,8 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
-import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+import type { ChatModelWaitJournal } from './chat-model-wait-journal'
+import { ChatWorkerModelWait } from './chat-worker-model-wait'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
 
 const SESSION = testOrcaSessionId('5d2b8c41-7e6a-4f13-9b0d-2c4e6a8f1b37')
