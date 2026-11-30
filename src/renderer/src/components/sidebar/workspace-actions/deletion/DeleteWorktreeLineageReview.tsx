@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react'
+import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import { AlertTriangle, Folder, Workflow } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Toggle } from '@/components/ui/toggle'
@@ -63,9 +64,10 @@ export function DeleteWorktreeLineageReview({
   const [selectedIdentity, setSelectedIdentity] = useState<string | null>(null)
   const projects = useAppStore((s) => s.projects)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
+  const groupingSettings = useAppStore((s) => getProjectGroupingSettings(s.settings))
   const projectIndex = useMemo(
-    () => buildProjectGroupingIndex({ projects, projectHostSetups }),
-    [projects, projectHostSetups]
+    () => buildProjectGroupingIndex({ projects, projectHostSetups, groupingSettings }),
+    [projects, projectHostSetups, groupingSettings]
   )
   const parentGroup = getProjectGroupingForRepo(parent.repoId, repoMap, projectIndex)
   const unsavedByWorkspace = Map.groupBy(unsavedFiles, (file) => file.worktreeId)

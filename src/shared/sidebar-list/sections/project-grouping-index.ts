@@ -9,6 +9,7 @@ import {
 import { isHostLocalProjectId } from '../../project/host-setup/project-host-setup-projection'
 import {
   getProjectSetupExecutionSurface,
+  isProjectGroupingMode,
   resolveProjectGroupingMode,
   type ProjectGroupingSettings
 } from '../../project/grouping/project-grouping-settings'
@@ -111,11 +112,10 @@ export function buildProjectGroupingIndex(
   }
   const groupingSettings = model.groupingSettings
   const checkoutsByProjectSurface = new Map<string, Set<string>>()
-  for (const setup of projectHostSetups) {
-    if (
-      !isDistinctUserCheckout(setup) ||
-      resolveProjectGroupingMode(setup, groupingSettings) !== undefined
-    ) {
+  // Why: an override moves only its own checkout, so the legacy clone count still includes it.
+  const legacyCheckouts = isProjectGroupingMode(groupingSettings?.mode) ? [] : projectHostSetups
+  for (const setup of legacyCheckouts) {
+    if (!isDistinctUserCheckout(setup)) {
       continue
     }
     const key = getProjectSetupSurfaceKey(setup)

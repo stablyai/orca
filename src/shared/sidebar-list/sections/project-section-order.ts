@@ -5,7 +5,6 @@ import {
   getRepoDisplayLabelsByPath
 } from '../../repository/appearance/repo-display-labels'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
-import { getRepoExecutionHostId } from '../../execution-host/execution-host'
 import { compareCodePoints, compareSidebarText } from '../sorting/text-order'
 
 export type ActivityItem = { lastActivityAt?: number }
@@ -14,7 +13,7 @@ export type ActivityItem = { lastActivityAt?: number }
 // project headers (#16127). Path suffixes still resolve genuinely identical labels.
 export function withRepoSectionDisplayLabels<
   E extends ProjectSectionEntry<ActivityItem, ProjectSectionRepo>
->(entries: readonly [string, E][], hostLabelById?: ReadonlyMap<string, string>): [string, E][] {
+>(entries: readonly [string, E][]): [string, E][] {
   const labelItems: (ProjectSectionRepo & { displayName: string })[] = []
   for (let i = 0; i < entries.length; i += 1) {
     const group = entries[i][1]
@@ -37,46 +36,7 @@ export function withRepoSectionDisplayLabels<
     const nextLabel = labelsByPath.get(getRepoDisplayLabelKey(group.repo)) ?? group.label
     result.push([entry[0], nextLabel === group.label ? group : { ...group, label: nextLabel }])
   }
-  return hostLabelById ? withSplitCheckoutHostSuffixes(result, hostLabelById) : result
-}
-
-const SPLIT_CHECKOUT_KEY_MARKER = '::setup:'
-
-function getSplitCheckoutLabelKey(
-  entry: readonly [string, ProjectSectionEntry<ActivityItem, ProjectSectionRepo>]
-): string | null {
-  const [key, group] = entry
-  const markerIndex = key.indexOf(SPLIT_CHECKOUT_KEY_MARKER)
-  if (!key.startsWith('project:') || markerIndex === -1 || !group.repo) {
-    return null
-  }
-  return `${key.slice(0, markerIndex)}\0${group.label}`
-}
-
-// Why: path suffixes only separate same-host labels; one project's split checkouts on two hosts need the host name.
-function withSplitCheckoutHostSuffixes<
-  E extends ProjectSectionEntry<ActivityItem, ProjectSectionRepo>
->(entries: [string, E][], hostLabelById: ReadonlyMap<string, string>): [string, E][] {
-  const hostIdsByLabelKey = new Map<string, Set<string>>()
-  for (const entry of entries) {
-    const labelKey = getSplitCheckoutLabelKey(entry)
-    if (labelKey && entry[1].repo) {
-      const hostIds = hostIdsByLabelKey.get(labelKey) ?? new Set<string>()
-      hostIds.add(getRepoExecutionHostId(entry[1].repo))
-      hostIdsByLabelKey.set(labelKey, hostIds)
-    }
-  }
-  return entries.map((entry) => {
-    const labelKey = getSplitCheckoutLabelKey(entry)
-    const repo = entry[1].repo
-    if (!labelKey || !repo || (hostIdsByLabelKey.get(labelKey)?.size ?? 0) < 2) {
-      return entry
-    }
-    const hostLabel = hostLabelById.get(getRepoExecutionHostId(repo))
-    return hostLabel
-      ? [entry[0], { ...entry[1], label: `${entry[1].label} (${hostLabel})` }]
-      : entry
-  })
+  return result
 }
 
 /** Visible activity always beats placeholder addedAt; within each tier, newest timestamps rank first. */

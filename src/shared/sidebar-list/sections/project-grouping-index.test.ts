@@ -89,6 +89,13 @@ describe('project grouping resolver', () => {
       devbox: `project:${PROJECT}`,
       notes: `project:${FOLDER_PROJECT}`
     })
+    // With no mode, an override moves only its own checkout.
+    expect(groupKeys(all, { overrides: { 'local\0/Users/me/a/orca': 'repository' } })).toEqual({
+      'clone-a': `project:${PROJECT}`,
+      'clone-b': `project:${PROJECT}::setup:clone-b`,
+      devbox: `project:${PROJECT}`,
+      notes: `project:${FOLDER_PROJECT}`
+    })
     // Re-added under a new repo id at the same host and path, the override still applies.
     const readded = setup('clone-a-readded', '/Users/me/a/orca/')
     expect(groupKeys([readded, cloneB, devbox], keepCloneASeparate)['clone-a-readded']).toBe(

@@ -20,6 +20,27 @@ export type ProjectGroupingClientSettings = {
   projectGroupingOverrides?: Record<string, ProjectGroupingMode>
 }
 
+let lastGroupingSettings: ProjectGroupingSettings | undefined
+
+/** The viewer's grouping settings, identity-stable while both values are unchanged. */
+export function getProjectGroupingSettings(
+  settings: ProjectGroupingClientSettings | null | undefined
+): ProjectGroupingSettings | undefined {
+  const mode = settings?.projectGroupingMode
+  const overrides = settings?.projectGroupingOverrides
+  if (mode === undefined && overrides === undefined) {
+    return undefined
+  }
+  if (
+    !lastGroupingSettings ||
+    lastGroupingSettings.mode !== mode ||
+    lastGroupingSettings.overrides !== overrides
+  ) {
+    lastGroupingSettings = { mode, overrides }
+  }
+  return lastGroupingSettings
+}
+
 type CheckoutKeySetup = Pick<ProjectHostSetup, 'id' | 'hostId' | 'path'> &
   Partial<Pick<ProjectHostSetup, 'connectionId' | 'executionHostId'>>
 
@@ -38,7 +59,7 @@ export function getProjectCheckoutKey(setup: CheckoutKeySetup): string {
   return `${getProjectSetupExecutionSurface(setup)}\0${path || setup.id}`
 }
 
-function isProjectGroupingMode(value: unknown): value is ProjectGroupingMode {
+export function isProjectGroupingMode(value: unknown): value is ProjectGroupingMode {
   return value === 'repository' || value === 'separate'
 }
 

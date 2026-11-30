@@ -1,4 +1,5 @@
 import { shallow } from 'zustand/shallow'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
 import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supported-group-hook-settings'
@@ -197,6 +198,7 @@ export function useSettingsNavigationMetadata(
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
+  const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
@@ -264,7 +266,8 @@ export function useSettingsNavigationMetadata(
               projectGroups,
               projectGrouping: {
                 projects: projectHostSetupProjection.projects,
-                projectHostSetups: projectHostSetupProjection.setups
+                projectHostSetups: projectHostSetupProjection.setups,
+                groupingSettings
               }
             },
             t
@@ -293,6 +296,7 @@ export function useSettingsNavigationMetadata(
       bots,
       projectGroups,
       projectHostSetupProjection,
+      groupingSettings,
       languageRevision,
       t,
       enabled

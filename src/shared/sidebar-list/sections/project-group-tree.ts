@@ -36,12 +36,10 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
     folderCountByGroupId: ReadonlyMap<string, number>
     projectOrderBy: ProjectOrderBy
     repoOrder: ReadonlyMap<string, number> | undefined
-    hostLabelById?: ReadonlyMap<string, string>
   },
   visit: ProjectGroupTreeVisitor<V>
 ): void {
-  const { entries, projectGroups, folderCountByGroupId, projectOrderBy, repoOrder, hostLabelById } =
-    args
+  const { entries, projectGroups, folderCountByGroupId, projectOrderBy, repoOrder } = args
 
   const groupByProjectGroupId = new Map<string | null, [string, V][]>()
   for (const entry of entries) {
@@ -102,7 +100,7 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
   const walkProjectGroup = (projectGroup: ProjectGroup, depth: number): void => {
     const repoEntries = sortRepoEntriesWithinGroup(groupByProjectGroupId.get(projectGroup.id) ?? [])
     if (visit.group(projectGroup, depth, getProjectGroupSubtreeCount(projectGroup.id))) {
-      visit.projects(withRepoSectionDisplayLabels(repoEntries, hostLabelById), depth + 1)
+      visit.projects(withRepoSectionDisplayLabels(repoEntries), depth + 1)
       for (const childGroup of childGroupsByParentId.get(projectGroup.id) ?? []) {
         walkProjectGroup(childGroup, depth + 1)
       }
@@ -120,10 +118,9 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
   }
   const rootEntries: ({ projectGroup: ProjectGroup } | { repoEntry: [string, V] })[] = [
     ...(childGroupsByParentId.get(null) ?? []).map((projectGroup) => ({ projectGroup })),
-    ...withRepoSectionDisplayLabels(
-      sortRepoEntriesWithinGroup(remainingRepoEntries),
-      hostLabelById
-    ).map((repoEntry) => ({ repoEntry }))
+    ...withRepoSectionDisplayLabels(sortRepoEntriesWithinGroup(remainingRepoEntries)).map(
+      (repoEntry) => ({ repoEntry })
+    )
   ]
   if (projectOrderBy === 'manual') {
     rootEntries.sort((left, right) => {
