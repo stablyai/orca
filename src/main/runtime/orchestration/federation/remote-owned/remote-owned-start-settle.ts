@@ -1,23 +1,19 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
-import { recordRemoteStart, releaseRemotePlacement } from '../../db/remote-owned/remote-placements'
-import { markRemotePlacementNeverSent } from '../../db/remote-owned/remote-placement-hold'
 import { errorData, failedBeforeSending, serverNeverAnswered } from './remote-owned-answers'
 
-/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the
- *  server's queue to answer, or free it. True when it is kept only because an earlier attempt under
- *  the same key may have reached the server, which the caller then reports as an unknown outcome. */
-export function settleUnansweredStart(
-  runtime: OrcaRuntimeService,
-  conversationId: string,
-  taskId: string,
-  key: string,
+/** What a start's failure says about its reservation: adopt the Dispatch it names, free it, mark
+ *  it never sent, or keep it for the server's queue to answer. `earlierMayRun`: kept only because
+ *  an earlier attempt under the same key may have reached the server, which the caller reports as
+ *  an unknown outcome rather than as no effects. */
+export function unansweredStartSettlement(
   error: unknown,
-  createdByStart: boolean,
-  nothingSent: boolean,
-  sendAttempt: number
-): boolean {
-  const db = runtime.getOrchestrationDb()
+  nothingSent: boolean
+): {
+  named: string | undefined
+  release: boolean
+  markNeverSent: boolean
+  earlierMayRun: boolean
+} {
   const data = errorData(error)
   const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const outcomeUnknown =
@@ -25,15 +21,14 @@ export function settleUnansweredStart(
     (serverNeverAnswered(error) && data?.effectsApplied !== false)
   // This attempt never left, but an earlier one under the same key may have reached the server:
   // its reservation stays, so that attempt's answer is still recorded and no second start runs.
-  const earlierMayRun = !nothingSent && failedBeforeSending(error)
-  if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
-  } else if (!outcomeUnknown && !earlierMayRun) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart })
-  } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+  const unsentAfterSend = !nothingSent && failedBeforeSending(error)
+  const release = !named && !outcomeUnknown && !unsentAfterSend
+  return {
+    named,
+    release,
+    markNeverSent: !named && !release && nothingSent && failedBeforeSending(error),
+    earlierMayRun: !named && !outcomeUnknown && unsentAfterSend
   }
-  return !named && !outcomeUnknown && earlierMayRun
 }
 
 /** A refusal before sending that cannot say the start had no effect: an earlier attempt of it might. */

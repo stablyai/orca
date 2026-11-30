@@ -27,8 +27,15 @@ import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
-import { refuseTaskOfClosedPairing } from '../../db/remote-owned/remote-placement-hold'
+import {
+  recordRemoteStart,
+  releaseRemotePlacement,
+  reserveRemotePlacement
+} from '../../db/remote-owned/remote-placements'
+import {
+  markRemotePlacementNeverSent,
+  refuseTaskOfClosedPairing
+} from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
@@ -36,7 +43,7 @@ import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
 import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import { answeredWorktreeId, inServerTerms } from './remote-owned-answers'
-import { earlierAttemptMayRun, settleUnansweredStart } from './remote-owned-start-settle'
+import { earlierAttemptMayRun, unansweredStartSettlement } from './remote-owned-start-settle'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import { admitRetainedSessionRetryOn } from '../../../rpc/methods/orchestration/worker/start/retained-session-retry'
 
@@ -230,17 +237,21 @@ export async function startRemoteOwnedWorker(
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    const kept = settleUnansweredStart(
-      runtime,
-      link.conversation_id,
-      taskId,
-      forward.key,
-      error,
-      !existingTask,
-      nothingSent,
-      sendAttempt
-    )
-    throw kept
+    const settled = unansweredStartSettlement(error, nothingSent)
+    if (settled.named) {
+      const conversationId = link.conversation_id
+      recordRemoteStart(db, {
+        conversationId,
+        taskId,
+        dispatchId: settled.named,
+        requestKey: forward.key
+      })
+    } else if (settled.release) {
+      releaseRemotePlacement(db, taskId, forward.key, { createdByStart: !existingTask })
+    } else if (settled.markNeverSent) {
+      markRemotePlacementNeverSent(db, taskId, forward.key, sendAttempt)
+    }
+    throw settled.earlierMayRun
       ? earlierAttemptMayRun(server.name)
       : nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }

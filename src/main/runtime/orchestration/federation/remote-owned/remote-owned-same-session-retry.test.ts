@@ -11,7 +11,6 @@ import {
   type WorkerReleaseFixture
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
-import { getRemotePlacement } from '../../db/remote-owned/remote-placements'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import type {
@@ -649,7 +648,11 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       code: 'operation_unknown'
     })
     // The started attempt keeps its placement here, so no second start runs for the Task.
-    expect(getRemotePlacement(home.db, failed.taskId)).toBeDefined()
+    expect(
+      home.db.db
+        .prepare('SELECT task_id FROM remote_placements WHERE task_id = ?')
+        .get(failed.taskId)
+    ).toEqual({ task_id: failed.taskId })
     expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
     expect(latestOnServer(failed.taskId).id).toBe(started.id)
   })
