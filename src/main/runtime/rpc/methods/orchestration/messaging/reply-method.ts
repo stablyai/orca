@@ -202,8 +202,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         threadId: original.thread_id ?? original.id,
         replyTo: original.id,
         runId: recipient.runId,
-        // Refuses a group room's second answer, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null)
+        // Refuses a group room's second answer, before the original is marked read. A reply to a
+        // plain question names it, since its thread may hold several: ending a chat reads this.
+        payload:
+          botAnswerPayload(db, original, answerTurn !== null) ??
+          (original.type === 'question' ? JSON.stringify({ replyTo: original.id }) : undefined)
       })
       db.markAsRead([original.id], { kind: 'reply' })
       return stored

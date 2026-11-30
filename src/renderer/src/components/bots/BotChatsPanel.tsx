@@ -22,6 +22,7 @@ import {
 } from '../../../../shared/bots/use-bot-chat-search'
 import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
+import { BOT_CHAT_LIST_ATTRIBUTE } from './BotChatEndMenu'
 import {
   BotUsageLimitStopsContext,
   indexUsageLimitStops,
@@ -150,6 +151,7 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
       <div
         tabIndex={-1}
+        {...{ [BOT_CHAT_LIST_ATTRIBUTE]: '' }}
         className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2.5 pb-3 outline-none"
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
