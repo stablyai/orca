@@ -30,6 +30,7 @@ import { BOT_AGENT_CHOICES_METHOD } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
+import { BOT_MODEL_METHODS } from './bots-model'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { releaseDeletedBotLinks } from './bots-home-release'
@@ -186,6 +187,7 @@ export const BOT_METHODS = [
   ...BOT_CHATS_METHODS,
   ...BOT_CHAT_TREE_METHODS,
   ...BOT_MEMORY_METHODS,
+  ...BOT_MODEL_METHODS,
   defineMethod({
     name: 'bots.update',
     permission: 'workspace',

@@ -151,6 +151,7 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import { BotModelRead, BotModelRestore, BotModelSet } from './bot-model-params'
 import {
   ComposioApp,
   ComposioApps,
@@ -1399,6 +1400,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.model.read': BotModelRead,
+  'bots.model.restore': BotModelRestore,
+  'bots.model.set': BotModelSet,
   'bots.offer.answer': BotOfferAnswerParams,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.roster': BotRoster,
