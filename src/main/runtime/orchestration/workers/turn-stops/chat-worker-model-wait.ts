@@ -292,7 +292,8 @@ export class ChatWorkerModelWait {
       return
     }
     const { activityAt } = watch
-    void readJournalHead(this.journal, sessionId, watch, this.setTimer, HEAD_DEADLINE_MS).then((head) => {
+    const head = readJournalHead(this.journal, sessionId, watch, this.setTimer, HEAD_DEADLINE_MS)
+    void head.then((head) => {
       if (this.watches.get(sessionId) !== watch || watch.activityAt !== activityAt) {
         // A change meanwhile restarted the stopwatch, and the timer armed below tells of it.
         return
