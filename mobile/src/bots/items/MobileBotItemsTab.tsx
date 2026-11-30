@@ -8,6 +8,7 @@ import { Inbox } from 'lucide-react-native'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
+  botItemGroupNextStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   filterBotItems,
   groupBotItems,
@@ -295,12 +296,18 @@ export function ItemGroup({
   const listed = Math.min(items.length, shownRowCount(total, shown))
   const more = total - listed
   const showMore = async () => {
-    if (shownRowCount(total, shown + BOT_ITEM_GROUP_ROWS) > items.length && onMoreClosed) {
+    const next = botItemGroupNextStep({
+      shown,
+      step: BOT_ITEM_GROUP_ROWS,
+      loaded: items.length,
+      total
+    })
+    if (next.read && onMoreClosed) {
       setReading(true)
       await onMoreClosed().catch(() => {})
       setReading(false)
     }
-    setShown(shown + BOT_ITEM_GROUP_ROWS)
+    setShown(next.shown)
   }
   return (
     <View>

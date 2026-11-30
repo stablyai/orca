@@ -15,6 +15,7 @@ import {
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
+  botItemGroupNextStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   isBotItemUnseen,
   type BotItemGroupId,
@@ -301,12 +302,18 @@ function BotItemGroup({
     id === 'closed' ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
   const more = total - listed
   const showMore = async (): Promise<void> => {
-    if (shown + BOT_ITEM_GROUP_ROWS > items.length && onMoreClosed && id === 'closed') {
+    const next = botItemGroupNextStep({
+      shown,
+      step: Math.max(BOT_ITEM_GROUP_ROWS, items.length),
+      loaded: items.length,
+      total
+    })
+    if (next.read && onMoreClosed && id === 'closed') {
       setReading(true)
       await onMoreClosed().catch((error: unknown) => toast.error(botErrorMessage(error)))
       setReading(false)
     }
-    setShown(shown + Math.max(BOT_ITEM_GROUP_ROWS, items.length))
+    setShown(next.shown)
   }
   return (
     <section ref={section} className="flex flex-col gap-0.5">
