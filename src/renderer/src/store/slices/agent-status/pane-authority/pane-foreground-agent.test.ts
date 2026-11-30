@@ -5,8 +5,7 @@ import {
   type PaneForegroundAgentSlice
 } from './pane-foreground-agent'
 
-// SAFETY: the slice reads and writes only its own fields of AppState.
-// oxlint-disable-next-line typescript/consistent-type-assertions
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slice reads and writes only its own fields of AppState.
 const slice = createPaneForegroundAgentSlice as unknown as StateCreator<PaneForegroundAgentSlice>
 
 function foregroundStore() {
