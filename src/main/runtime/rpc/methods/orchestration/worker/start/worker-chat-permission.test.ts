@@ -19,6 +19,30 @@ import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
 import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
+import type { BotActingTurn } from '../../../../../../bots/bot-request-asker'
+import type * as BotRecipient from '../../messaging/bot-recipient'
+
+// The coordinator's running turn, as Orca's turn reader reports it; null fails the read.
+const runningTurn = vi.hoisted(() => ({ current: null as Partial<BotActingTurn> | null }))
+vi.mock('../../messaging/bot-recipient', async (importOriginal) => ({
+  ...(await importOriginal<typeof BotRecipient>()),
+  readBotTurn: async () => {
+    if (!runningTurn.current) {
+      throw new Error('unreadable turn')
+    }
+    const turn: BotActingTurn = {
+      rootItemId: 'message-1',
+      askers: [],
+      askedBy: [],
+      request: null,
+      actingOnRequestId: null,
+      requestIds: [],
+      wokenAt: null,
+      ...runningTurn.current
+    }
+    return { turn, conversation: null, actsFor: [], triggeredBy: null }
+  }
+}))
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
@@ -37,16 +61,21 @@ type Case = {
   terminalCaller?: boolean
   switchAfterStart?: boolean
   followUp?: boolean
+  /** The coordinator conversation's acts-for record. */
   actsFor?: BotRequestAsker[]
+  /** The coordinator's running turn. */
+  turn?: Partial<BotActingTurn>
 }
 
-const TEAMMATE: BotRequestAsker = {
+const person = (role: 'owner' | 'member'): BotRequestAsker => ({
   kind: 'person',
   source: 'slack',
-  userId: 'U2',
+  userId: role === 'owner' ? 'U1' : 'U2',
   workspaceId: 'T1',
-  role: 'member'
-}
+  role
+})
+const OWNER_RECORD: BotRequestAsker[] = [{ kind: 'owner' }]
+const OWNER_TURN: Partial<BotActingTurn> = { askers: [person('owner')] }
 
 it.each<Case>([
   { name: 'Full access', saved: 'full-access', global: 'ask', expected: 'full-access' },
@@ -72,41 +101,64 @@ it.each<Case>([
     expected: 'own'
   },
   {
-    name: 'agent settings for a different agent',
+    name: "agent settings for a different agent in the owner's running turn",
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
+    actsFor: OWNER_RECORD,
+    turn: OWNER_TURN,
     expected: 'full-access'
   },
   {
-    name: "agent settings for a different agent in the owner's bot conversation",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: [{ kind: 'owner' }],
-    expected: 'full-access'
-  },
-  {
-    name: "agent settings for a different agent in a teammate's bot conversation",
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: [TEAMMATE],
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for a different agent in a conversation for an unknown asker',
-    saved: 'own',
-    worker: 'codex',
-    global: 'full-access',
-    actsFor: [{ kind: 'owner' }, { kind: 'unknown' }],
-    expected: 'ask'
-  },
-  {
-    name: 'agent settings for a different agent under global Ask',
+    name: "agent settings for a different agent in the owner's running turn under global Ask",
     saved: 'own',
     worker: 'codex',
     global: 'ask',
+    actsFor: OWNER_RECORD,
+    turn: OWNER_TURN,
+    expected: 'ask'
+  },
+  {
+    name: "agent settings for a different agent in a teammate's turn of an owner conversation",
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    turn: { askers: [person('owner'), person('member')] },
+    expected: 'ask'
+  },
+  {
+    name: 'agent settings for a different agent in a turn for an unknown asker',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    turn: { askers: [{ kind: 'unknown' }] },
+    expected: 'ask'
+  },
+  {
+    name: 'agent settings for a different agent in a conversation with no acts-for record',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    turn: OWNER_TURN,
+    expected: 'ask'
+  },
+  {
+    name: 'agent settings for a different agent with no running turn',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    turn: { rootItemId: null, askers: OWNER_RECORD },
+    expected: 'ask'
+  },
+  {
+    name: 'agent settings for a different agent when the running turn cannot be read',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
     expected: 'ask'
   },
   {
@@ -125,6 +177,8 @@ it.each<Case>([
     saved: 'own',
     running: 'accept-edits',
     global: 'full-access',
+    actsFor: OWNER_RECORD,
+    turn: OWNER_TURN,
     expected: 'full-access'
   },
   {
@@ -214,6 +268,7 @@ it.each<Case>([
   if (scenario.actsFor) {
     db.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
   }
+  runningTurn.current = scenario.turn ?? null
   const agent = scenario.worker ?? 'antigravity'
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),

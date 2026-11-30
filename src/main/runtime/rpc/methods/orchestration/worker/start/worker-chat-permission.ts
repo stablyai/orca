@@ -8,24 +8,24 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
-import {
-  readBotConversationActsFor,
-  type BotConversationActsForSources
-} from '../../../../../../bots/bot-conversation-acts-for'
-import { actsForOwner } from '../../../../../../../shared/bots/bot-acts-for'
+import type { OrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { readBotConversationActsFor } from '../../../../../../bots/bot-conversation-acts-for'
+import { turnActsForOwner } from '../../../../../../bots/bot-request-asker'
 import { canonicalOrcaSessionId } from '../../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { readBotTurn } from '../../messaging/bot-recipient'
 
 export type CoordinatorChatPermission = {
   agent: string
   mode: AgentChatPermissionChoice
-  /** A bot conversation recorded as acting for someone other than the owner, or an unknown asker. */
-  actsForOthers?: true
+  /** The coordinator's running turn acts for the owner, as Orca verified it. */
+  ownerTurn?: true
 }
 
-export function snapshotCoordinatorChatPermission(
+export async function snapshotCoordinatorChatPermission(
   caller: OrchestrationEntryCaller | undefined,
-  sources: BotConversationActsForSources
-): CoordinatorChatPermission | undefined {
+  runtime: OrcaRuntimeService
+): Promise<CoordinatorChatPermission | undefined> {
   const session = sessionCallerOf(caller)
   const host = session && getStructuredAgentSessionHost()
   if (!session || !host) {
@@ -46,14 +46,31 @@ export function snapshotCoordinatorChatPermission(
   const requiresAcquisition = adapter.permissionModeRequiresAcquisition?.(sessionId, saved)
   if (saved === 'own') {
     const pending = requiresAcquisition ?? (launch !== undefined && launch !== 'own')
-    const actsFor = readBotConversationActsFor(sources, canonicalOrcaSessionId(sessionId))?.actsFor
-    return {
+    const permission: CoordinatorChatPermission = {
       agent: record.provider,
-      mode: pending ? 'ask' : saved,
-      ...(actsFor && !actsForOwner(actsFor) ? { actsForOthers: true as const } : {})
+      mode: pending ? 'ask' : saved
     }
+    return !pending && (await runningTurnActsForOwner(runtime, sessionId))
+      ? { ...permission, ownerTurn: true }
+      : permission
   }
   const running = adapter.runningPermissionMode?.(sessionId) ?? launch
   const pending = requiresAcquisition === true || (running !== undefined && running !== saved)
   return { agent: record.provider, mode: pending ? 'ask' : saved }
+}
+
+/** Only the turn running now authorizes: no record, no opening message, or any doubt reads as not the owner. */
+async function runningTurnActsForOwner(
+  runtime: OrcaRuntimeService,
+  sessionId: OrcaSessionId
+): Promise<boolean> {
+  if (!readBotConversationActsFor(runtime, canonicalOrcaSessionId(sessionId))) {
+    return false
+  }
+  try {
+    const { turn } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
+    return turn.rootItemId !== null && turnActsForOwner(turn)
+  } catch {
+    return false
+  }
 }
