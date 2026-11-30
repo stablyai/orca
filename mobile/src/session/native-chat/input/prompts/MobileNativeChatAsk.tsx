@@ -22,9 +22,9 @@ import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import {
   MobileNativeChatPromptCardNotNow,
+  MobileNativeChatPromptCardSend,
   MobileNativeChatPromptCardTitle
 } from './MobileNativeChatPromptCardTitle'
 import { ListGroup } from '../../../../components/list/ListGroup'
@@ -383,6 +383,8 @@ export function MobileNativeChatAsk({
           // Folding writes nothing; a card that can't fold declines instead.
           onFold={collapse}
           onCancel={onCancel ? () => void cancel('cancel') : undefined}
+          // An async question's cancel only skips it; any other ends the turn.
+          cancelStops={!prompt.replyAsMessage}
           pending={cancelBusy}
           disabled={sending}
         />
@@ -395,7 +397,7 @@ export function MobileNativeChatAsk({
             {index + 1}/{total}
           </Text>
         ) : null}
-        <MobilePendingButton
+        <MobileNativeChatPromptCardSend
           label={
             (confirmSkips && isLast) || confirmLabel === 'submit'
               ? t('chat.ask.send', 'Send')
@@ -406,9 +408,8 @@ export function MobileNativeChatAsk({
           pending={confirmBusy}
           disabled={submitting || confirmBlocked || (confirmSkips && isLast)}
           onPress={confirm}
-          style={[styles.next, !(onCancel || collapse) && styles.confirm, skips && styles.nextSkip]}
-          labelStyle={[styles.nextText, skips && styles.nextSkipText]}
-          spinnerColor={skips ? colors.textPrimary : colors.bgBase}
+          skips={skips}
+          alone={!(onCancel || collapse)}
         />
       </View>
       <MobileNativeChatOptionPreviewSheet

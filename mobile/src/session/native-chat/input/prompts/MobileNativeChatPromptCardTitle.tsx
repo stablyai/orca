@@ -81,15 +81,19 @@ function PromptCardAskerLine(): React.JSX.Element | null {
   )
 }
 
-/** The card's way out: folds it for later when it folds, otherwise its own cancel, spinning while it goes. */
+/** The card's way out: Not now folds it for later (or skips a question nobody waits on); a card that
+ *  can't fold offers its cancel as Stop, since that ends the agent's turn. */
 export function MobileNativeChatPromptCardNotNow({
   onFold,
   onCancel,
+  cancelStops,
   pending,
   disabled
 }: {
   onFold?: () => void
   onCancel?: () => void
+  /** The cancel ends the turn, rather than skipping a question the agent isn't waiting on. */
+  cancelStops: boolean
   pending: boolean
   disabled: boolean
 }): React.JSX.Element | null {
@@ -100,16 +104,59 @@ export function MobileNativeChatPromptCardNotNow({
   if (!press) {
     return null
   }
+  const stops = !onFold && cancelStops
   return (
     <MobilePendingButton
-      label={t('chat.ask.notNow', 'Not now')}
+      label={stops ? t('chat.promptCard.stop', 'Stop') : t('chat.ask.notNow', 'Not now')}
+      accessibilityLabel={stops ? t('chat.stopButton.stopAgent', 'Stop the agent') : undefined}
       pending={pending}
       disabled={disabled}
       onPress={press}
       style={styles.notNow}
-      labelStyle={styles.notNowText}
-      spinnerColor={colors.textSecondary}
+      labelStyle={[styles.notNowText, stops && styles.stopText]}
+      spinnerColor={stops ? colors.statusRed : colors.textSecondary}
     />
+  )
+}
+
+/** Send, Next or Skip: a 36 pt pill that answers a 44 pt touch, since the page ignores hitSlop. */
+export function MobileNativeChatPromptCardSend({
+  label,
+  pending,
+  disabled,
+  onPress,
+  skips,
+  alone
+}: {
+  label: string
+  pending: boolean
+  disabled: boolean
+  onPress: () => void
+  /** Skip moves on without an answer: an outline, not the filled pill. */
+  skips: boolean
+  /** Nothing sits before it in the bar. */
+  alone: boolean
+}): React.JSX.Element {
+  const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
+  const colors = useMobileColors()
+  return (
+    <Pressable
+      accessible={false}
+      importantForAccessibility="no"
+      disabled={disabled || pending}
+      onPress={onPress}
+      style={[styles.sendTarget, alone && styles.confirm]}
+    >
+      <MobilePendingButton
+        label={label}
+        pending={pending}
+        disabled={disabled}
+        onPress={onPress}
+        style={[styles.next, skips && styles.nextSkip]}
+        labelStyle={[styles.nextText, skips && styles.nextSkipText]}
+        spinnerColor={skips ? colors.textPrimary : colors.bgBase}
+      />
+    </Pressable>
   )
 }
 
