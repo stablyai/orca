@@ -1,5 +1,5 @@
 // Authoritative owning-bot projection for Orca-authored item mail (at admission and on legacy reads)
-// and legacy passive item notes. Bounded, deduplicated, cached on immutable IDs, never mutates storage.
+// and legacy passive item notes. Bounded, deduplicated, coalesced on cold misses, never mutates storage.
 import type { Bot } from '../../shared/bot-types'
 import type {
   AgentSessionHistoryResult,
@@ -28,8 +28,8 @@ import type { BotItemsRemote } from './bot-items-ops'
 const ITEM_OWNER_READ_TIMEOUT_MS = 2_000
 const MAX_LEGACY_MAIL_IDS = 100
 const MAX_LEGACY_ITEM_UIDS = 200
-const MAX_CACHED_MAIL_UIDS = 500
-const MAX_CACHED_ITEM_OWNERS = 1_000
+const MAX_CACHED_MAIL_UIDS = 2_000
+const MAX_CACHED_ITEM_OWNERS = 2_000
 
 export type BotItemOwnerProjectionDeps = {
   existingStore: () => Promise<Pick<BotItemsRemote, 'ownerBotIds'> | null>
@@ -37,13 +37,29 @@ export type BotItemOwnerProjectionDeps = {
   getOrchestrationDb: () => Pick<OrchestrationDb, 'getMessageById'> | null
 }
 
-/** Immutable mailId -> item UIDs cache scoped per orchestration DB instance. */
+/** Immutable mailId -> item UIDs LRU cache scoped per orchestration DB instance. */
 const mailUidsCacheByDb = new WeakMap<object, Map<string, readonly string[]>>()
-/** Immutable item UID -> ownerBotId (or null when absent) cache scoped per items store instance. */
+/** Rotating scan offset per DB so legacy queues larger than the cache/batch still advance past any prefix. */
+const mailCursorByDb = new WeakMap<object, number>()
+/** Immutable item UID -> ownerBotId (or null when absent) LRU cache scoped per items store instance. */
 const ownerBotIdCacheByStore = new WeakMap<object, Map<string, string | null>>()
+/** In-flight cold-miss promises per store + UID so concurrent readers share one worker request. */
+const inFlightOwnerByStore = new WeakMap<object, Map<string, Promise<string | null>>>()
 
-function boundedSet<K, V>(cache: Map<K, V>, key: K, value: V, max: number): void {
-  if (!cache.has(key) && cache.size >= max) {
+function lruGet<K, V>(cache: Map<K, V>, key: K): V | undefined {
+  if (!cache.has(key)) {
+    return undefined
+  }
+  const value = cache.get(key)!
+  cache.delete(key)
+  cache.set(key, value)
+  return value
+}
+
+function lruSet<K, V>(cache: Map<K, V>, key: K, value: V, max: number): void {
+  if (cache.has(key)) {
+    cache.delete(key)
+  } else if (cache.size >= max) {
     const oldest = cache.keys().next()
     if (!oldest.done) {
       cache.delete(oldest.value)
@@ -70,12 +86,40 @@ function ownerBotIdCacheFor(store: object): Map<string, string | null> {
   return cache
 }
 
-function botCatalogIndex(bots: readonly Pick<Bot, 'id' | 'name'>[]): Map<string, BotItemOwner> {
+function inFlightOwnerFor(store: object): Map<string, Promise<string | null>> {
+  let map = inFlightOwnerByStore.get(store)
+  if (!map) {
+    map = new Map()
+    inFlightOwnerByStore.set(store, map)
+  }
+  return map
+}
+
+/** Normalize only the distinct bot IDs actually resolved from item rows; skips catalog work when none resolved. */
+function resolveCatalogOwners(
+  bots: () => readonly Pick<Bot, 'id' | 'name'>[],
+  ownerByUid: ReadonlyMap<string, string | null>
+): Map<string, BotItemOwner> {
+  const needed = new Set<string>()
+  for (const botId of ownerByUid.values()) {
+    if (botId) {
+      needed.add(botId)
+    }
+  }
   const index = new Map<string, BotItemOwner>()
-  for (const bot of bots) {
+  if (needed.size === 0) {
+    return index
+  }
+  for (const bot of bots()) {
+    if (!needed.has(bot.id)) {
+      continue
+    }
     const owner = normalizeBotItemOwner(bot.id, bot.name)
     if (owner) {
       index.set(owner.botId, owner)
+    }
+    if (index.size === needed.size) {
+      break
     }
   }
   return index
@@ -87,7 +131,7 @@ function singleOwnerForUids(
   ownerByUid: ReadonlyMap<string, string | null>,
   catalog: ReadonlyMap<string, BotItemOwner>
 ): BotItemOwner | null {
-  if (uids.length === 0) {
+  if (uids.length === 0 || catalog.size === 0) {
     return null
   }
   let botId: string | null = null
@@ -105,40 +149,75 @@ function singleOwnerForUids(
   return botId ? (catalog.get(botId) ?? null) : null
 }
 
-/** Single bounded timeout covering store open and batch lookup; caches immutable uid -> ownerBotId. */
+/** Single bounded timeout covering store open and coalesced batch lookup; caches immutable uid -> ownerBotId. */
 async function readOwnerByUid(
   existingStore: BotItemOwnerProjectionDeps['existingStore'],
-  uids: readonly string[]
+  uids: readonly string[],
+  signal?: AbortSignal
 ): Promise<Map<string, string | null> | null> {
-  if (uids.length === 0) {
+  if (uids.length === 0 || signal?.aborted) {
     return null
   }
   try {
     return await withTimeout(
       (async () => {
         const store = await existingStore()
-        if (!store) {
+        if (!store || signal?.aborted) {
           return null
         }
         const cache = ownerBotIdCacheFor(store)
+        const inFlight = inFlightOwnerFor(store)
         const result = new Map<string, string | null>()
+        const joined: { uid: string; promise: Promise<string | null> }[] = []
         const uncached: string[] = []
         for (const uid of uids) {
-          if (cache.has(uid)) {
-            result.set(uid, cache.get(uid) ?? null)
+          const cached = lruGet(cache, uid)
+          if (cached !== undefined) {
+            result.set(uid, cached)
+            continue
+          }
+          const pending = inFlight.get(uid)
+          if (pending) {
+            joined.push({ uid, promise: pending })
           } else if (uncached.length < MAX_LEGACY_ITEM_UIDS) {
             uncached.push(uid)
           }
         }
-        if (uncached.length > 0) {
-          const fetched = await store.ownerBotIds(uncached)
+        if (uncached.length > 0 && !signal?.aborted) {
+          const resolvers = new Map<string, (value: string | null) => void>()
           for (const uid of uncached) {
-            const ownerBotId = fetched[uid] ?? null
-            boundedSet(cache, uid, ownerBotId, MAX_CACHED_ITEM_OWNERS)
-            result.set(uid, ownerBotId)
+            inFlight.set(
+              uid,
+              new Promise<string | null>((resolve) => {
+                resolvers.set(uid, resolve)
+              })
+            )
+          }
+          try {
+            const fetched = await store.ownerBotIds(uncached)
+            for (const uid of uncached) {
+              const ownerBotId = fetched[uid] ?? null
+              lruSet(cache, uid, ownerBotId, MAX_CACHED_ITEM_OWNERS)
+              result.set(uid, ownerBotId)
+              resolvers.get(uid)?.(ownerBotId)
+            }
+          } catch {
+            for (const uid of uncached) {
+              resolvers.get(uid)?.(null)
+            }
+          } finally {
+            for (const uid of uncached) {
+              inFlight.delete(uid)
+            }
           }
         }
-        return result
+        if (joined.length > 0 && !signal?.aborted) {
+          const settled = await Promise.all(joined.map((entry) => entry.promise))
+          joined.forEach((entry, index) => {
+            result.set(entry.uid, settled[index] ?? null)
+          })
+        }
+        return signal?.aborted ? null : result
       })(),
       ITEM_OWNER_READ_TIMEOUT_MS,
       null
@@ -167,7 +246,8 @@ export function botItemOwnerOfMail(
     if (!ownerByUid) {
       return null
     }
-    return singleOwnerForUids(uids, ownerByUid, botCatalogIndex(deps.bots()))
+    const catalog = resolveCatalogOwners(deps.bots, ownerByUid)
+    return singleOwnerForUids(uids, ownerByUid, catalog)
   }
 }
 
@@ -194,19 +274,27 @@ function isLegacyNoteMissingOwner(item: AgentJournalRenderItem): boolean {
 
 function resolveMailUids(
   db: Pick<OrchestrationDb, 'getMessageById'> | null,
-  mailIds: readonly string[]
+  mailIds: readonly string[],
+  signal?: AbortSignal
 ): Map<string, readonly string[]> {
   const result = new Map<string, readonly string[]>()
-  if (!db || mailIds.length === 0) {
+  if (!db || mailIds.length === 0 || signal?.aborted) {
     return result
   }
   const cache = mailUidsCacheFor(db)
+  const start = (mailCursorByDb.get(db) ?? 0) % mailIds.length
   let dbReads = 0
-  for (const id of mailIds) {
+  let nextCursor = start
+  for (let offset = 0; offset < mailIds.length; offset++) {
+    if (signal?.aborted) {
+      break
+    }
+    const index = (start + offset) % mailIds.length
+    const id = mailIds[index]!
     if (result.has(id)) {
       continue
     }
-    const cached = cache.get(id)
+    const cached = lruGet(cache, id)
     if (cached !== undefined) {
       result.set(id, cached)
       continue
@@ -215,22 +303,27 @@ function resolveMailUids(
       continue
     }
     dbReads++
+    nextCursor = (index + 1) % mailIds.length
     try {
       const row = db.getMessageById(id)
       const uids =
         row && row.from_handle === BOT_ITEM_MAIL_SENDER ? botItemMailPayloadUids(row.payload) : []
-      boundedSet(cache, id, uids, MAX_CACHED_MAIL_UIDS)
+      lruSet(cache, id, uids, MAX_CACHED_MAIL_UIDS)
       result.set(id, uids)
     } catch {
       result.set(id, [])
     }
+  }
+  if (dbReads > 0) {
+    mailCursorByDb.set(db, nextCursor)
   }
   return result
 }
 
 function collectQueuedMailUids(
   cards: readonly AgentSessionQueuedMessage[],
-  db: Pick<OrchestrationDb, 'getMessageById'> | null
+  db: Pick<OrchestrationDb, 'getMessageById'> | null,
+  signal?: AbortSignal
 ): { mailUids: Map<string, readonly string[]>; cardIds: Map<string, string[]> } {
   const cardIds = new Map<string, string[]>()
   const uniqueMailIds = new Set<string>()
@@ -244,7 +337,7 @@ function collectQueuedMailUids(
       uniqueMailIds.add(id)
     }
   }
-  return { mailUids: resolveMailUids(db, [...uniqueMailIds]), cardIds }
+  return { mailUids: resolveMailUids(db, [...uniqueMailIds], signal), cardIds }
 }
 
 function withQueuedItemOwners(
@@ -254,6 +347,9 @@ function withQueuedItemOwners(
   ownerByUid: ReadonlyMap<string, string | null>,
   catalog: ReadonlyMap<string, BotItemOwner>
 ): AgentSessionQueuedMessage[] | null {
+  if (catalog.size === 0) {
+    return null
+  }
   let changed = false
   const next = cards.map((card) => {
     const ids = cardIds.get(card.messageId)
@@ -296,6 +392,9 @@ function withNoteOwners(
   ownerByUid: ReadonlyMap<string, string | null>,
   catalog: ReadonlyMap<string, BotItemOwner>
 ): AgentJournalRenderItem[] | null {
+  if (catalog.size === 0) {
+    return null
+  }
   let changed = false
   const next = items.map((item) => {
     if (!isLegacyNoteMissingOwner(item) || item.body.kind !== 'bot-item-note') {
@@ -355,7 +454,10 @@ export async function projectBotItemOwnerHistory(
   if (!ownerByUid) {
     return result
   }
-  const catalog = botCatalogIndex(deps.bots())
+  const catalog = resolveCatalogOwners(deps.bots, ownerByUid)
+  if (catalog.size === 0) {
+    return result
+  }
   const nextCards = legacyCards
     ? withQueuedItemOwners(cards, cardIds, mailUids, ownerByUid, catalog)
     : null
@@ -376,14 +478,19 @@ export async function projectBotItemOwnerHistory(
 /** Enrich legacy queued item mail on a live queue publication without mutating cached rows. */
 export async function projectBotItemOwnerQueuePublication(
   publication: QueuePublication,
-  deps: BotItemOwnerProjectionDeps
+  deps: BotItemOwnerProjectionDeps,
+  signal?: AbortSignal
 ): Promise<QueuePublication> {
-  if (!publication.queuedMessages.some((card) => legacyQueuedMailIds(card.body.from) !== null)) {
+  if (
+    signal?.aborted ||
+    !publication.queuedMessages.some((card) => legacyQueuedMailIds(card.body.from) !== null)
+  ) {
     return publication
   }
   const { mailUids, cardIds } = collectQueuedMailUids(
     publication.queuedMessages,
-    deps.getOrchestrationDb()
+    deps.getOrchestrationDb(),
+    signal
   )
   const uids = new Set<string>()
   for (const list of mailUids.values()) {
@@ -391,30 +498,35 @@ export async function projectBotItemOwnerQueuePublication(
       uids.add(uid)
     }
   }
-  if (uids.size === 0) {
+  if (uids.size === 0 || signal?.aborted) {
     return publication
   }
-  const ownerByUid = await readOwnerByUid(deps.existingStore, [...uids])
-  if (!ownerByUid) {
+  const ownerByUid = await readOwnerByUid(deps.existingStore, [...uids], signal)
+  if (!ownerByUid || signal?.aborted) {
     return publication
   }
+  const catalog = resolveCatalogOwners(deps.bots, ownerByUid)
   const nextCards = withQueuedItemOwners(
     publication.queuedMessages,
     cardIds,
     mailUids,
     ownerByUid,
-    botCatalogIndex(deps.bots())
+    catalog
   )
   return nextCards ? { ...publication, queuedMessages: nextCards } : publication
 }
 
-/** Enrich legacy passive item notes on subscribe snapshots and batches without mutating cached rows. */
+/** Enrich legacy passive item notes on subscribe snapshots, resets, and batches without mutating cached rows. */
 export async function projectBotItemOwnerSubscribeEvent(
   event: AgentSessionSubscribeEvent,
-  deps: Pick<BotItemOwnerProjectionDeps, 'existingStore' | 'bots'>
+  deps: Pick<BotItemOwnerProjectionDeps, 'existingStore' | 'bots'>,
+  signal?: AbortSignal
 ): Promise<AgentSessionSubscribeEvent> {
+  if (signal?.aborted) {
+    return event
+  }
   const items =
-    event.type === 'snapshot'
+    event.type === 'snapshot' || event.type === 'reset'
       ? event.page.items
       : event.type === 'batch'
         ? event.batch.items
@@ -431,18 +543,19 @@ export async function projectBotItemOwnerSubscribeEvent(
       uids.add(entry.uid)
     }
   }
-  if (uids.size === 0) {
+  if (uids.size === 0 || signal?.aborted) {
     return event
   }
-  const ownerByUid = await readOwnerByUid(deps.existingStore, [...uids])
-  if (!ownerByUid) {
+  const ownerByUid = await readOwnerByUid(deps.existingStore, [...uids], signal)
+  if (!ownerByUid || signal?.aborted) {
     return event
   }
-  const nextItems = withNoteOwners(items, ownerByUid, botCatalogIndex(deps.bots()))
+  const catalog = resolveCatalogOwners(deps.bots, ownerByUid)
+  const nextItems = withNoteOwners(items, ownerByUid, catalog)
   if (!nextItems) {
     return event
   }
-  return event.type === 'snapshot'
+  return event.type === 'snapshot' || event.type === 'reset'
     ? { ...event, page: { ...event.page, items: nextItems } }
     : { ...event, batch: { ...event.batch, items: nextItems } }
 }

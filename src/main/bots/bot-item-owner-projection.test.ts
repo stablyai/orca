@@ -343,6 +343,76 @@ describe('bot item owner codecs and projections', () => {
     if (decision.status === 'ready') {
       expect(decision.body.from).toBeUndefined()
       expect(decision.body.itemOwner).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+      expect(decision.fingerprint).toBe(agentSessionSendBodyFingerprint('sess-1', decision.body))
     }
+  })
+
+  it('handles reset events, coalesces concurrent cold misses, skips catalog on absent owners, and honors abort', async () => {
+    let botListReads = 0
+    let ownerCalls = 0
+    const store = {
+      ownerBotIds: async (uids: readonly string[]) => {
+        ownerCalls++
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return Object.fromEntries(
+          uids.flatMap((uid) => (uid === 'item-coalesce' ? [[uid, 'bot-review']] : []))
+        )
+      }
+    }
+    const deps: BotItemOwnerProjectionDeps = {
+      existingStore: async () => store,
+      bots: () => {
+        botListReads++
+        return [{ id: 'bot-review', name: 'Review Bot' }]
+      },
+      getOrchestrationDb: () => ({
+        getMessageById: () => makeMessageRow({ id: 'msg_item_e99' })
+      })
+    }
+
+    const resetEvent: AgentSessionSubscribeEvent = {
+      type: 'reset',
+      sessionId: 'sess-1',
+      page: {
+        fence: 1,
+        items: [makeItemNote('item-coalesce', 'owner')],
+        submissions: [],
+        cursor: { epoch: 1, sequence: 3 },
+        hasMore: false
+      }
+    }
+    const [r1, r2, r3] = await Promise.all([
+      projectBotItemOwnerSubscribeEvent(resetEvent, deps),
+      projectBotItemOwnerSubscribeEvent(resetEvent, deps),
+      projectBotItemOwnerSubscribeEvent(resetEvent, deps)
+    ])
+    expect(ownerCalls).toBe(1)
+    for (const projected of [r1, r2, r3]) {
+      expect(
+        projected.type === 'reset' && projected.page.items[0]?.body.kind === 'bot-item-note'
+          ? projected.page.items[0].body.owner
+          : null
+      ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+    }
+
+    // Absent owners never trigger bot catalog reads.
+    const absentBefore = botListReads
+    const absentEvent: AgentSessionSubscribeEvent = {
+      ...resetEvent,
+      page: { ...resetEvent.page, items: [makeItemNote('item-absent', 'owner')] }
+    }
+    await projectBotItemOwnerSubscribeEvent(absentEvent, deps)
+    expect(botListReads).toBe(absentBefore)
+
+    // Aborted subscriber skips lookup completely.
+    const abort = new AbortController()
+    abort.abort()
+    const callsBeforeAbort = ownerCalls
+    await projectBotItemOwnerSubscribeEvent(
+      { ...resetEvent, page: { ...resetEvent.page, items: [makeItemNote('item-aborted', 'owner')] } },
+      deps,
+      abort.signal
+    )
+    expect(ownerCalls).toBe(callsBeforeAbort)
   })
 })

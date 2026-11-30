@@ -20,7 +20,8 @@ export type SubscriberFieldState = {
   /** Every frame to fit a phone's bridge frame; see `boundedFrames`. */
   boundedFrames: boolean
   projectQueuePublication?: (
-    publication: QueuePublication
+    publication: QueuePublication,
+    signal?: AbortSignal
   ) => QueuePublication | Promise<QueuePublication>
   projectJournalEvent?: (
     journal: AgentSessionJournal,
@@ -30,7 +31,8 @@ export type SubscriberFieldState = {
     work?: AgentSessionPublishedWork
   ) => AgentSessionSubscribeEvent | Promise<AgentSessionSubscribeEvent>
   projectSubscribeEvent?: (
-    event: AgentSessionSubscribeEvent
+    event: AgentSessionSubscribeEvent,
+    signal?: AbortSignal
   ) => AgentSessionSubscribeEvent | Promise<AgentSessionSubscribeEvent>
   commands?: AgentSessionSlashCommand[] | null
   /** Deduplicate canonical state before reader-specific projection. */
@@ -70,12 +72,13 @@ export function backgroundTaskFingerprint(state: AgentSessionBackgroundTaskState
 /** Advance dedup references only after successful emission. */
 async function buildSubscriberFrame(
   hooks: SubscriberFieldHooks,
-  subscriber: SubscriberFieldState,
+  subscriber: SubscriberFieldState & { stopped?: AbortSignal },
   event: AgentSessionSubscribeEvent,
   withholdQueued: boolean,
   work?: AgentSessionPublishedWork,
   journal?: AgentSessionJournal,
-  queuePublication?: { value: QueuePublication | undefined }
+  queuePublication?: { value: QueuePublication | undefined },
+  isActive?: () => boolean
 ): Promise<SubscriberFrame> {
   const commands =
     subscriber.boundedFrames && !subscriber.commandsOnRequest
@@ -105,13 +108,14 @@ async function buildSubscriberFrame(
         work
       )) ?? event)
     : event
-  if (subscriber.projectSubscribeEvent) {
-    event = await subscriber.projectSubscribeEvent(event)
+  if (subscriber.projectSubscribeEvent && (!isActive || isActive())) {
+    event = await subscriber.projectSubscribeEvent(event, subscriber.stopped)
   }
   const backgroundTasks = subscriberBackgroundTasks(hooks, subscriber, event)
-  const sideQueued = attachedQueued
-    ? ((await subscriber.projectQueuePublication?.(queued)) ?? queued)
-    : undefined
+  const sideQueued =
+    attachedQueued && (!isActive || isActive())
+      ? ((await subscriber.projectQueuePublication?.(queued, subscriber.stopped)) ?? queued)
+      : undefined
   return {
     frames: subscriber.boundedFrames
       ? boundedFrames(event, { queued: sideQueued, backgroundTasks }, subscriber.cursor).map(
@@ -201,7 +205,8 @@ export async function emitSubscriberFrame(
     options?.withholdQueued === true,
     options?.currentWork,
     options?.journal,
-    options?.queuePublication
+    options?.queuePublication,
+    options?.isActive
   )
   if (options?.isActive && !options.isActive()) {
     return
