@@ -21,6 +21,9 @@ export type {
 // A stalled host never holds a message back: past this, the turn goes without a note.
 export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
 
+/** Where a paired server's worker runs when its name can't be read now. */
+const PAIRED_SERVER_NAME_UNAVAILABLE = 'a paired server (name unavailable)'
+
 export class BotWorkRecord {
   // Each session's current turn, as its handover named it; cleared when the turn ends.
   private readonly turns = new Map<string, Promise<BotTurnAddress | null>>()
@@ -123,8 +126,9 @@ export class BotWorkRecord {
           ? null
           : this.deps.conversationTitle(row.address)
       const title = linked ? cleanBotWorkText(linked) : null
-      // The stored host still names its paired server when the worker can't be read now.
-      const server = worker?.hostName ?? (row.host === 'local' ? null : row.host)
+      // A paired server's name comes only from its worker's read; the stored host is its id.
+      const server =
+        worker?.hostName || (row.host === 'local' ? null : PAIRED_SERVER_NAME_UNAVAILABLE)
       items.push({
         id: row.rowId,
         title: cleanBotWorkText(worker?.title ?? `dispatch:${row.dispatchId}`),
