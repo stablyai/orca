@@ -8,13 +8,9 @@ export type ChatModelWaitJournal = {
    *  (nothing seen before still holds); returns the unsubscribe. */
   observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-  /** Where the journal stands (any write moves it), and its latest turn. */
-  head: (sessionId: string) => Promise<ChatJournalHead | null>
-}
-
-export type ChatJournalHead = {
-  cursor: AgentJournalCursor | null
-  latestTurn: AgentSessionLatestTurn | null
+  /** Where the journal stands: any write moves it. */
+  head: (sessionId: string) => Promise<AgentJournalCursor | null>
+  latestTurn: (sessionId: string) => Promise<AgentSessionLatestTurn | null>
 }
 
 export const hostJournal: ChatModelWaitJournal = {
@@ -42,5 +38,7 @@ export const hostJournal: ChatModelWaitJournal = {
   item: async (sessionId, itemId) =>
     (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
   head: async (sessionId) =>
-    (await getStructuredAgentSessionHost()?.reads.journalHead(sessionId)) ?? null
+    (await getStructuredAgentSessionHost()?.reads.journalCursor(sessionId)) ?? null,
+  latestTurn: async (sessionId) =>
+    (await getStructuredAgentSessionHost()?.reads.latestTurn(sessionId)) ?? null
 }

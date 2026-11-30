@@ -87,17 +87,20 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
-    /** Where the journal stands (any write moves it), and its latest turn. */
-    journalHead: async (sessionId: string) => {
-      const { page } = (
+    /** Where the journal stands: any write moves it. */
+    journalCursor: async (sessionId: string) => {
+      const journal = await journalOf(sessionId)
+      return journal.readInOrder(journal.reads.cursor)
+    },
+    /** The session agent's latest turn, which a long turn began before any row on a page. */
+    latestTurn: async (sessionId: string) =>
+      (
         await readAgentSessionHistoryFrame(
           await journalOf(sessionId),
           { sessionId, direction: 'tail', limit: 1 },
           { scope: 'own-agent' }
         )
-      ).result
-      return { cursor: page.liveCursor ?? null, latestTurn: page.latestTurn ?? null }
-    },
+      ).result.page.latestTurn ?? null,
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
       (await journalOf(sessionId)).reads.automationRun(messageId, inputIds),
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */

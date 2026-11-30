@@ -44,15 +44,12 @@ function chatWorker() {
       return () => {}
     },
     item: async (_sessionId, itemId) => rows.get(itemId) ?? null,
-    head: async () => {
+    head: async () => ({ epoch: 'epoch-1', sequence: head }),
+    latestTurn: async () => {
       const turn = rows.get('turn-1')
-      return {
-        cursor: { epoch: 'epoch-1', sequence: head },
-        latestTurn:
-          turn?.body.kind === 'turn'
-            ? { itemId: turn.itemId, observedAt: turn.observedAt, turn: turn.body }
-            : null
-      }
+      return turn?.body.kind === 'turn'
+        ? { itemId: turn.itemId, observedAt: turn.observedAt, turn: turn.body }
+        : null
     }
   }
   let sequence = 0

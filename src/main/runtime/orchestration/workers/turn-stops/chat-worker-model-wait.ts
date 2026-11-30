@@ -100,9 +100,8 @@ export class ChatWorkerModelWait {
     )
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
     void this.journal
-      .head(sessionId)
-      .then((head) => {
-        const turn = head?.latestTurn
+      .latestTurn(sessionId)
+      .then((turn) => {
         // Its row is written as the turn starts working; one written well before is a restart's.
         watch.blindTurn =
           turn?.turn.state === 'running' && turn.observedAt < startedAt - TURN_START_SLACK_MS
@@ -301,10 +300,9 @@ export class ChatWorkerModelWait {
           this.arm(sessionId, watch, READ_SETTLE_MS)
           return
         }
-        const cursor = head?.cursor
         this.report(sessionId, {
           ...notice,
-          ...(cursor ? { journalHead: `${cursor.epoch}:${cursor.sequence}` } : {})
+          ...(head ? { journalHead: `${head.epoch}:${head.sequence}` } : {})
         })
       })
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
