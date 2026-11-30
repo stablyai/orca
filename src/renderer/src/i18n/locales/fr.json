@@ -1933,8 +1933,7 @@
         "add": "Ajouter un serveur pour ce dépôt",
         "files": "Issus des fichiers de ce dépôt",
         "open": "Ouvrir {{file}}"
-      },
-      "unreadable": "La connexion ou la clé enregistrée ne peut pas être ouverte sur cet ordinateur"
+      }
     }
   },
   "menu": {
@@ -23035,7 +23034,6 @@
         "close": "Fermer",
         "loading": "Chargement…",
         "notRunning": "Connexion lors de votre prochain message",
-        "unsupported": "Mettez Orca à jour sur l’hôte de ce chat pour les gérer ici",
         "readFailed": "Chargement impossible",
         "retry": "Réessayer",
         "empty": "Aucun configuré pour ce chat",

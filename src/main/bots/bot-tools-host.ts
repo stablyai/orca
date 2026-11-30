@@ -55,6 +55,8 @@ export type BotToolsFolder = {
   otherBotFolders: readonly string[]
   /** The bot takes the host's MCP list too, so its token keeps reaching it; absent for the list's own. */
   hostMcpServers?: boolean
+  /** Host-MCP revocation generation captured alongside `hostMcpServers` so a disable wins over awaits. */
+  hostRevocationGeneration?: number
 }
 
 /** The agent CLI a Claude Code or Codex bot's turns run, as the host would launch it now. */
