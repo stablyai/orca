@@ -173,6 +173,11 @@ export class Store {
     }
   }
 
+  /** The profile this store holds; undefined for the legacy single-store path. */
+  getProfileId(): string | undefined {
+    return this.runtime.profileId
+  }
+
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */
   async migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): Promise<void> {
     if (await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)) {

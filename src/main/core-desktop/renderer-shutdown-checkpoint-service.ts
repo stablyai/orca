@@ -17,7 +17,6 @@ import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycl
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
 import { applyDesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-ownership'
-import { getOrcaProfileListState } from '../orca-profiles/profile-index-store'
 
 export type RendererShutdownCapture = {
   sessions: { state: WorkspaceSessionState; hostId?: ExecutionHostId }[]
@@ -159,7 +158,7 @@ export function createRendererShutdownCheckpointService(
     stage(capture) {
       if (
         capture.activeOrcaProfileId !== undefined &&
-        capture.activeOrcaProfileId !== getOrcaProfileListState().activeProfileId
+        capture.activeOrcaProfileId !== store.getProfileId()
       ) {
         // A window reloading after a profile switch it did not itself request still fires a real
         // beforeunload; its capture reflects the OUTGOING profile, but the store this service
