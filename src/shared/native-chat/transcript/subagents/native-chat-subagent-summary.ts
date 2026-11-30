@@ -131,10 +131,14 @@ function subagentClockStart(
     if (typeof agent.startedAt !== 'number') {
       continue
     }
+    // Earlier runs count as if worked just before this one, so a woken child reads its whole work.
+    const earlier = agent.earlierRunsMs
+    const start =
+      agent.startedAt - (typeof earlier === 'number' && Number.isFinite(earlier) ? earlier : 0)
     if (normalizeSubagentState(agent.state) === 'working') {
-      liveFrom = liveFrom === null ? agent.startedAt : Math.min(liveFrom, agent.startedAt)
+      liveFrom = liveFrom === null ? start : Math.min(liveFrom, start)
     } else if (typeof agent.settledAt === 'number') {
-      runs.push([agent.startedAt, Math.max(agent.startedAt, agent.settledAt)])
+      runs.push([start, Math.max(start, agent.settledAt)])
     }
   }
   const cutoff = liveFrom ?? Infinity
