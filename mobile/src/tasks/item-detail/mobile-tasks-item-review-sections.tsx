@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { TasksErrorText } from './mobile-tasks-error-text'
 import {
   SHOW_MOBILE_DETAIL_METADATA_EDITORS,
   SHOW_MOBILE_DETAIL_REVIEW_PANELS
@@ -149,7 +150,11 @@ export function renderMobileTasksItemReviewPanel(model: ConnectionPresentationMo
             </Text>
           </View>
         ) : itemAssignableUsersError ? (
-          <Text style={styles.detailError}>{itemAssignableUsersError}</Text>
+          <TasksErrorText
+            model={model}
+            style={styles.detailError}
+            message={itemAssignableUsersError}
+          />
         ) : itemReviewerCandidates.length === 0 ? (
           <Text style={styles.detailMuted}>
             {t('tasks.itemReviewSections.noReviewerSuggestions', 'No reviewer suggestions found.')}

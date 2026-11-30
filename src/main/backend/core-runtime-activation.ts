@@ -2,6 +2,7 @@ import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { prepareBackendDaemon } from './core-daemon-startup'
+import { installHostDaemonProviderRelayRoute } from '../provider-relay/host-daemon-provider-relay-route'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -87,6 +88,10 @@ export async function activateBackendRuntime(
   let uninstallObservedStatusIdentity = (): void => {}
   // Cleanups run in reverse: RPC, then recovery and watchers, then the final flush; the daemon
   // disconnect, registered above, runs last.
+  // Registered first so it runs after every consumer of the orchestration database has stopped: a reclaim
+  // commit while one still reads would rebuild its history caches on this thread.
+  let returnFreePagesAtStop: (() => Promise<void>) | undefined
+  registerCleanup(({ failed }) => (failed ? undefined : returnFreePagesAtStop?.()))
   registerCleanup(() => stopOrcadAgentListeners(agentHookServer))
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
@@ -111,6 +116,13 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath)
   )
   profileShutdown.store = profileStore
+  // Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach.
+  installHostDaemonProviderRelayRoute({
+    daemonReady: () => daemonStartup,
+    appVersion: getAppEnvironment().getVersion(),
+    settings: () => profileStore.getSettings(),
+    bots: () => profileStore.getBots()
+  })
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
   registerCleanup(() => worktreeRemovalLifetime.close())
@@ -198,6 +210,11 @@ export async function activateBackendRuntime(
       }
     }
   })
+  const { setStructuredAgentSessionHostReattached } =
+    await import('../runtime/agent-session/lifecycle/structured-agent-session-host-chat-ending')
+  setStructuredAgentSessionHostReattached(
+    async () => (await runtime.structuredAgentSessionLaunchContinuation.continued).goneCut
+  )
   profileShutdown.paneGrids = runtime
   profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
@@ -244,6 +261,11 @@ export async function activateBackendRuntime(
   void runtime.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
 
   registerOrcadRuntimeShutdownSteps(runtime, registerCleanup)
+  returnFreePagesAtStop = async () => {
+    const { maintainOrchestrationDbAtQuit } =
+      await import('../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+    await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+  }
 
   // Recovery establishes terminal/dispatch identities before fencing observations.
   observedStatusCapture.attach(runtime)

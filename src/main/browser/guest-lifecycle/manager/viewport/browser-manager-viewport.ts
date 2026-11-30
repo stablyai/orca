@@ -1,3 +1,4 @@
+import { changeOffscreenPageViewport } from '../../../backends/offscreen-page-viewport-capture-gate'
 import { webContents } from 'electron'
 import {
   BROWSER_ANNOTATION_VIEWPORT_BRIDGE_WORLD_ID,
@@ -161,7 +162,9 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
             deviceScaleFactor: override.deviceScaleFactor,
             mobile: override.mobile
           })
-        : dbg.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+        : changeOffscreenPageViewport(guest, () =>
+            dbg.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+          )
     )
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     if (metricsApplied) {

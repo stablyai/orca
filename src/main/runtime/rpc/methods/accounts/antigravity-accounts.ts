@@ -1,10 +1,12 @@
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   AntigravityAccountMutationParams,
+  AntigravityAccountSelectParams,
   AntigravityAccountTargetParams,
+  AntigravityUnheldTerminalsParams,
   AntigravityChatApiKeySaveParams,
   AntigravityChatSignInCompleteParams,
   AntigravityChatSignInFlowParams,
@@ -12,26 +14,18 @@ import {
 } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
-import { antigravityAgyOrcaAccountHome } from '../../../../antigravity/antigravity-agy-orca-home'
-import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../../../../antigravity/antigravity-chat-home'
-import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
-import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   readAgySignInInBackground,
   restartIdleAgyChats,
-  sharedAgyLaunchHome,
   withAntigravityChatBackend
 } from './antigravity-chat-backend'
 import {
   lastAntigravityAgySignedOut,
-  noteAgyLoginChanged,
   onAntigravityChatApiKeyChanged,
   savedChatAuthUsesGeminiApiKey
 } from '../../../../antigravity/antigravity-chat-route'
-import {
-  antigravityHostCatalogFingerprints,
-  readyAntigravityHostAcpVersion
-} from '../../../../antigravity/antigravity-host-acp'
+import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigravity-host-acp'
 import {
   cancelAntigravityChatSignIn,
   completeAntigravityChatSignIn,
@@ -39,6 +33,8 @@ import {
   startAntigravityChatSignIn,
   subscribeAntigravityChatSignIn
 } from '../../../../antigravity/antigravity-chat-sign-in'
+import { forgetAgyLogin } from './agy-login-change'
+import { selectAntigravityAccount } from './antigravity-account-select'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
 import {
@@ -60,6 +56,8 @@ import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import type { AntigravityChatSignInHost } from '../../../../antigravity/antigravity-chat-sign-in'
+import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
+import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
 
 const stopLiveChats = () => stopStructuredAgentChats('antigravity', 'Antigravity')
 
@@ -93,36 +91,6 @@ function detectChatAuth(runtime: OrcaRuntimeService) {
   })
 }
 
-function antigravityOrcaHomeCatalogFingerprints(): string[] {
-  const data = getProfileUserDataPath()
-  return [
-    antigravityAgyOrcaAccountHome(data),
-    { variable: 'GEMINI_HOME', path: join(data, ANTIGRAVITY_CHAT_HOME_FOLDER) }
-  ].map((accountHome) =>
-    agentModelCatalogFingerprint({ agent: 'antigravity', accountHome, wslDistro: null })
-  )
-}
-
-/** What agy's own login served: the model lists taken with it, the chats running on it, and the
- *  checks that vouched for it. The catalog of the HOME chats launch with goes once that is known. */
-function forgetAgyLogin(runtime: OrcaRuntimeService): void {
-  noteAgyLoginChanged()
-  const launchHome = sharedAgyLaunchHome(runtime)
-  // Orca's homes list with agy's Google login too (Enterprise, the retired server's chats).
-  const own = [...antigravityHostCatalogFingerprints(), ...antigravityOrcaHomeCatalogFingerprints()]
-  agentModelCatalogStore.forgetSeenRows(own)
-  // A listing started after the change, such as a Refresh, is already the new login's.
-  const before = agentModelCatalogStore.runningListings()
-  void launchHome.then((home) => {
-    const launch = home ? antigravityHostCatalogFingerprints(home) : []
-    agentModelCatalogStore.forgetSeenRows(
-      launch.filter((key) => !own.includes(key)),
-      before
-    )
-  })
-  restartIdleAgyChats({ runtime: 'host' })
-}
-
 /** Signs agy in where chats on agy's own home run it, with their environment. */
 const agySignInHost = (runtime: OrcaRuntimeService): AntigravityChatSignInHost => ({
   agy: async () => {
@@ -139,25 +107,29 @@ const agySignInHost = (runtime: OrcaRuntimeService): AntigravityChatSignInHost =
     if (!input || !isAbsolute(input.command)) {
       throw new Error('agy is not installed on this host. Install it, then sign in again.')
     }
-    const env = { ...input.env }
-    for (const key of input.envToDelete) {
-      delete env[key]
-    }
-    return { command: input.command, env }
+    return { command: input.command, env: agyGoogleSignInEnv(input.env, input.envToDelete) }
   },
   signedIn: async (intent) => {
     forgetAgyLogin(runtime)
+    // A new login with no new selection: idle chats start again on it.
+    restartIdleAgyChats({ runtime: 'host' })
     if (intent === 'changeAccount') {
       await saveCurrentAgyLogin()
     }
   }
 })
 
+// The selected account the accepted sign-in replaces in agy's login, which the new login takes over
+// so launches don't restore the one signed in over.
+let selectionSignedInOver: { flowId: string; replacing: string | null } | null = null
+
 /** Keeps agy's current login among the saved accounts, so adding another can't lose it; a host
  *  signed out has nothing to save. */
 async function saveCurrentAgyLogin(): Promise<void> {
+  const replacing = selectionSignedInOver?.replacing ?? undefined
+  selectionSignedInOver = null
   try {
-    await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount()
+    await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount({ replacing })
   } catch (error) {
     console.warn("[antigravity] agy's current login wasn't saved:", error)
   }
@@ -206,19 +178,16 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravitySelect',
     permission: 'accounts-admin',
-    params: AntigravityAccountMutationParams,
-    handler: async ({ target, accountId }, ctx) => {
-      const service = await getAntigravityAccountService(target)
-      let switched = false
-      const state = await service.selectAccount(accountId, () => (switched = true))
-      // Chats run only on the host's agy; what they listed belongs to the previous account.
-      if (target.runtime === 'host' && switched) {
-        forgetAgyLogin(ctx.runtime)
-      } else {
-        restartIdleAgyChats(target)
-      }
-      return withAntigravityChatBackend(ctx.runtime, target, state)
-    }
+    params: AntigravityAccountSelectParams,
+    handler: (params, ctx): Promise<AntigravityAccountSelectResult> =>
+      selectAntigravityAccount(params, ctx.runtime)
+  }),
+  defineMethod({
+    // The window that switched shows no pane for these: the host moves them by its rule.
+    name: 'accounts.antigravityMoveUnheldTerminals',
+    permission: 'accounts-admin',
+    params: AntigravityUnheldTerminalsParams,
+    handler: (move, ctx) => ctx.runtime.moveUnheldAntigravityTerminals(move)
   }),
   defineMethod({
     name: 'accounts.antigravityRemove',
@@ -237,13 +206,32 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     params: AntigravityChatSignInStartParams,
     handler: async ({ intent }, ctx) => {
       const owner = signInOwner(ctx)
-      // Adding an account replaces agy's login, so the one it has is saved first; a failed save
-      // refuses the sign-in rather than lose that login.
+      // Adding an account replaces agy's login, so the one it has is saved first, without an email
+      // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       if (intent === 'changeAccount') {
         const accounts = await getAntigravityAccountService({ runtime: 'host' })
-        if ((await accounts.listAccounts()).currentAccount) {
-          await accounts.addCurrentAccount()
+        let held = await accounts.listAccounts()
+        const current = held.currentAccount
+        // One Google won't name that expired with nothing to renew it can't sign in again: kept, it
+        // would only be a row that never works. Already saved, it is still the one replaced.
+        const dead =
+          current &&
+          !current.identityKnown &&
+          current.cannotRefresh &&
+          current.expiredAt !== undefined
+        if (current && !dead) {
+          held = await accounts.addCurrentAccount({ keepUnidentified: true })
         }
+        const replacing =
+          current && held.activeAccountId && held.activeAccountId === held.selectedAccountId
+            ? held.activeAccountId
+            : null
+        const started = startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
+        // A refused request throws above, and one that rejoins the running flow keeps its record.
+        if (selectionSignedInOver?.flowId !== started.flowId) {
+          selectionSignedInOver = { flowId: started.flowId, replacing }
+        }
+        return started
       }
       return startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
     }
@@ -267,6 +255,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       readAgySignInInBackground(ctx.runtime)
     }
   }),
+  ...ANTIGRAVITY_LOGIN_METHODS,
   defineMethod({
     name: 'accounts.antigravityChatSignInCancel',
     permission: 'accounts-admin',
