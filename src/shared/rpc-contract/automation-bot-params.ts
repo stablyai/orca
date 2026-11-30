@@ -48,6 +48,8 @@ const createEventTriggerFields = () => ({
   subject: FilterText.optional(),
   // People by id, or a name the host looks up; absent means anyone.
   from: z.array(FilterText).optional(),
+  // People by id, or a name the host looks up; never these people's events.
+  exceptFrom: z.array(FilterText).optional(),
   onOwnerMessage: z.literal(true).optional(),
   // The owner's own events too; the store keeps it to github.pr_opened.
   fromOwner: z.literal(true).optional()

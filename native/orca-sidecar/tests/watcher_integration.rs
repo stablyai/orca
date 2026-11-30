@@ -219,12 +219,12 @@ fn cross_platform_watcher_parity_and_handle_release() {
         has_event(m, 1, "/moved-in/nested/after.ts", None)
     });
 
-    // 4. Simultaneous shallow .git subscription (id=2)
+    // 4. Simultaneous shallow .git subscription (id=2) including nested logs/HEAD
     sidecar.send(json!({
         "op": "subscribe",
         "id": 2,
         "dir": git_dir.to_string_lossy(),
-        "opts": { "mode": "shallow", "include": ["HEAD", "index"] },
+        "opts": { "mode": "shallow", "include": ["HEAD", "index", "logs/HEAD"] },
         "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
     }));
     sidecar.wait_for("sub-2", t, |m| m["op"] == "subscribed" && m["id"] == 2);
@@ -239,8 +239,32 @@ fn cross_platform_watcher_parity_and_handle_release() {
         .unwrap()
         .iter()
         .any(|e| norm(e["path"].as_str().unwrap_or("")).contains("/objects/")));
+    // Nested shallow include parent created dynamically after subscribe
+    fs::create_dir_all(git_dir.join("logs")).unwrap();
+    thread::sleep(Duration::from_millis(120));
+    sidecar.drain();
+    fs::write(git_dir.join("logs/HEAD"), "00000000 commit: init\n").unwrap();
+    sidecar.wait_for("git-logs-head", t, |m| {
+        has_event(m, 2, "/logs/head", None)
+    });
 
-    // 5. Burst overflow (id=3) + unsubscribe + immediate rmdir (proves Windows handle release)
+    // 5. Continuous writes must not starve the 50ms flush deadline (STA-20040)
+    let stream_file = dir1.join("stream.log");
+    sidecar.drain();
+    let stream_path = stream_file.clone();
+    let writer = thread::spawn(move || {
+        for i in 0..40 {
+            let _ = fs::write(&stream_path, format!("line-{i}\n"));
+            thread::sleep(Duration::from_millis(8));
+        }
+    });
+    // Must receive an event well before the 320ms continuous write loop completes.
+    sidecar.wait_for("continuous-write-flush", Duration::from_secs(3), |m| {
+        has_event(m, 1, "/stream.log", None)
+    });
+    let _ = writer.join();
+
+    // 6. Burst overflow (id=3) + unsubscribe + immediate rmdir (proves Windows handle release)
     sidecar.send(json!({
         "op": "subscribe",
         "id": 3,

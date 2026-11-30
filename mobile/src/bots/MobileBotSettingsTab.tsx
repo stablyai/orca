@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
@@ -66,6 +67,7 @@ export function MobileBotSettingsTab(props: {
   initialPage?: BotSettingsTarget
 }) {
   const t = useMobileTranslation()
+  const hostUpdateLine = useHostUpdateToast().message
   const { bot, applyBot } = props.routeBot
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
@@ -266,7 +268,7 @@ export function MobileBotSettingsTab(props: {
         onSwitch={async (agent) => {
           // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
           if ((await save({ agent, launch: null })) && props.client) {
-            await ensureBotHomeChat(props.client, bot.id).then(
+            await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
               (refusal) => refusal && props.showToast(refusal, 3000)
             )
           }
