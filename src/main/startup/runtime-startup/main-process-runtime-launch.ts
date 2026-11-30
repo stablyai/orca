@@ -183,6 +183,8 @@ export async function initializeMainProcessRuntimeLaunch(
   if (!runtime || (process.platform === 'win32' && !shellPathHydration)) {
     throw new Error('Runtime and shell-path services must be initialized before launch')
   }
+  // First, so the open and any migration finish on a worker while the window starts.
+  runtime.beginOrchestrationDbStartupOpen()
   let serveOptions: ServeOptions | null = null
   if (state.isServeMode) {
     try {
