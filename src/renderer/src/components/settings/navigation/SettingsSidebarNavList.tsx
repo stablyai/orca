@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Server } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import type {
@@ -13,6 +14,7 @@ import { RepoForkIndicator } from '../../repo/repo-fork-indicator'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
 import { CompactNavLabelTooltip } from './CompactNavLabelTooltip'
+import { useCompactNavPillFit } from './use-compact-nav-pill-fit'
 
 export type NavSection = {
   id: string
@@ -62,6 +64,15 @@ export function SettingsSidebarNavList({
   onSelect: (sectionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const listRef = useRef<HTMLDivElement>(null)
+  // Row text and pills: a change re-measures which pills fit beside their label.
+  const rowsKey = [
+    ...generalGroups.flatMap((group) =>
+      group.sections.map((s) => `${s.id}:${s.title}:${s.badge ?? ''}:${s.installStatus ?? ''}`)
+    ),
+    ...repoSections.map((s) => `${s.id}:${s.title}:${s.isRemote ? 1 : 0}`)
+  ].join('|')
+  useCompactNavPillFit(listRef, compact, rowsKey)
   const navItemClassName = (isActive: boolean): string =>
     cn(
       'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
@@ -85,6 +96,7 @@ export function SettingsSidebarNavList({
 
   return (
     <div
+      ref={listRef}
       data-settings-drawer-list=""
       className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4"
     >

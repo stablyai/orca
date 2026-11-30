@@ -21,14 +21,22 @@ export function createSettingsVisit(): SettingsVisit {
     signal: controller.signal,
     isCurrent: () => !controller.signal.aborted,
     ask: async (prompt, callerSignal) => {
-      if (controller.signal.aborted) {
+      if (controller.signal.aborted || callerSignal?.aborted) {
         return false
       }
-      const signal = callerSignal
-        ? AbortSignal.any([callerSignal, controller.signal])
-        : controller.signal
-      const answer = await prompt(signal)
-      return answer && !controller.signal.aborted
+      // Each prompt gets its own signal, linked to the visit and the caller only while it is open: the
+      // long-lived visit signal holds no listener once a prompt is answered.
+      const promptController = new AbortController()
+      const abortPrompt = (): void => promptController.abort()
+      controller.signal.addEventListener('abort', abortPrompt, { once: true })
+      callerSignal?.addEventListener('abort', abortPrompt, { once: true })
+      try {
+        const answer = await prompt(promptController.signal)
+        return answer && !controller.signal.aborted
+      } finally {
+        controller.signal.removeEventListener('abort', abortPrompt)
+        callerSignal?.removeEventListener('abort', abortPrompt)
+      }
     },
     end: () => controller.abort()
   }

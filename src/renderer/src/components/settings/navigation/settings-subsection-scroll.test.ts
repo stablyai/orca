@@ -106,6 +106,29 @@ describe('scrollSubsectionIntoView on a compact sub-page', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
   })
 
+  it('an explicit first row that fits the pane but not below the back row is revealed whole, control included', () => {
+    // Format on save (192.5px) in a 254px pane at 600x900 @249%: from the top only its prose would show.
+    const { container, scrollTo } = subPage({
+      clientHeight: 254,
+      targetId: GENERAL_SETTING_ANCHORS.formatOnSave,
+      targetTop: 106.6,
+      targetHeight: 192.5
+    })
+    scrollSubsectionIntoView(GENERAL_SETTING_ANCHORS.formatOnSave, container)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 90.6 })
+  })
+
+  it('a row that only just fits keeps a smaller lead, so its bottom stays in view', () => {
+    const { container, scrollTo } = subPage({
+      clientHeight: 254,
+      targetId: 'snug',
+      targetTop: 300,
+      targetHeight: 245
+    })
+    scrollSubsectionIntoView('snug', container)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 291 })
+  })
+
   it('a target taller than the pane keeps the top and the back row once it fills half the pane from there', () => {
     // The Open in apps row (315px) in a 254px pane, as from the workspace Open in menu's deep link.
     const { container, scrollTo } = subPage({

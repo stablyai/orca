@@ -95,7 +95,7 @@ export function PluginCard({
               type="button"
               data-plugin-row-name=""
               aria-label={[entry.name, publisher, statusText].filter(Boolean).join(', ')}
-              className="text-left outline-none after:absolute after:inset-0 after:content-['']"
+              className="text-left outline-none after:absolute after:inset-0 after:content-[''] group-data-[compact]/settings-shell:max-w-full group-data-[compact]/settings-shell:truncate"
               onClick={onOpen}
             >
               {entry.name}
