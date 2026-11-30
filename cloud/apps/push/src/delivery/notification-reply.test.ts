@@ -26,3 +26,36 @@ it('carries the exact fenced chat target through both providers and refuses repl
   expect(PushNotificationSchema.safeParse({ ...notification, replyTarget: undefined }).success).toBe(false)
   expect(PushNotificationSchema.safeParse({ ...notification, replyTarget: { type: 'terminal', terminal: 'terminal-17' } }).success).toBe(false)
 })
+
+it('keeps a permission prompt and a text reply mutually exclusive on the provider wire', () => {
+  const prompt = {
+    promptId: 'approval-7',
+    options: [{ optionId: 'allow', label: 'Allow once', role: 'approve' }]
+  }
+  const notification = {
+    notificationSeq: 3,
+    notificationEpoch: 'epoch-1',
+    source: 'agent-task-complete',
+    agentState: 'needs-input',
+    title: 'Approval needed',
+    body: '',
+    worktreeId: 'folder:example',
+    paneKey: 'tab:leaf',
+    category: 'orca.prompt',
+    prompt
+  }
+  const delivery = buildPushDelivery({
+    expiresAt: 1_000,
+    registrationId: 'device-1',
+    hostFingerprint: 'paired-host-key1',
+    notification: PushNotificationSchema.parse(notification)
+  })
+  expect(JSON.parse(apnsBody(delivery))).toMatchObject({
+    aps: { category: 'orca.prompt' },
+    orca: { prompt }
+  })
+  expect(PushNotificationSchema.safeParse({
+    ...notification,
+    replyTarget: { type: 'chat', sessionId: 'conversation-2' }
+  }).success).toBe(false)
+})
