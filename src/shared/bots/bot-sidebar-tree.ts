@@ -1,6 +1,6 @@
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
-import { shownRowCount, visibleWithOverflow } from '../list-overflow'
+import { visibleWithOverflow } from '../list-overflow'
 import {
   CHAT_TREE_CAPS,
   chatFoldCounts,
@@ -101,10 +101,7 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
           ? null
           : {
               remaining: page.hiddenCount,
-              label:
-                shownRowCount(page.hiddenCount, CHAT_TREE_CAPS.step) < page.hiddenCount
-                  ? 'step'
-                  : 'count'
+              label: page.hiddenCount > CHAT_TREE_CAPS.step ? 'step' : 'count'
             },
       steps
     }

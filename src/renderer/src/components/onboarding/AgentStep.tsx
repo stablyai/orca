@@ -266,7 +266,7 @@ export function AgentStep({
             )}
             {fallbackRest.length > 0 && !fallbackRestFolds && (
               <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
-                {fallbackRest.map((agent) => renderTile(agent, true))}
+                {fallbackRest.map((agent) => renderTile(agent, false))}
               </div>
             )}
             {fallbackRestFolds && (

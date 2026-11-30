@@ -295,7 +295,7 @@ export function ItemGroup({
   const listed = Math.min(items.length, shownRowCount(total, shown))
   const more = total - listed
   const showMore = async () => {
-    if (shown + BOT_ITEM_GROUP_ROWS > items.length && onMoreClosed) {
+    if (shownRowCount(total, shown + BOT_ITEM_GROUP_ROWS) > items.length && onMoreClosed) {
       setReading(true)
       await onMoreClosed().catch(() => {})
       setReading(false)

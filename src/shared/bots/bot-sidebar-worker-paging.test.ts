@@ -36,9 +36,10 @@ describe("a chat's workers in the sidebar", () => {
   it('shows a worker rather than "Show 1 more worker"', () => {
     expect(workers(3)).toEqual({ lines: 3, paging: null })
     expect(workers(4)).toEqual({ lines: 2, paging: { remaining: 2, label: 'count' } })
-    // A step that would leave one behind names and shows it too.
-    expect(workers(11)).toEqual({ lines: 2, paging: { remaining: 9, label: 'count' } })
+    // The step keeps its "Show 8 more workers" label, and shows the ninth rather than leave it.
+    expect(workers(11)).toEqual({ lines: 2, paging: { remaining: 9, label: 'step' } })
     expect(workers(11, 1)).toEqual({ lines: 11, paging: null })
+    expect(workers(10)).toEqual({ lines: 2, paging: { remaining: 8, label: 'count' } })
     expect(workers(12)).toEqual({ lines: 2, paging: { remaining: 10, label: 'step' } })
   })
 })
