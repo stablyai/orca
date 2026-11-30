@@ -9,10 +9,8 @@ import { resolveUnifiedTabLabel } from '../../../../../shared/workspace-layout/t
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
-import {
-  getActiveTabNavOrder,
-  type VisibleTabRef
-} from '../../../lib/workspace/tabs/order/group-tab-order'
+import type { VisibleTabRef } from '../../../lib/workspace/tabs/order/group-tab-order'
+import { getDesktopTabNavOrder } from '@/lib/workspace/tabs/chat-tab-layout-navigation'
 import {
   getActiveEntityIdForTabType,
   type TypeCyclableTab
@@ -61,11 +59,15 @@ function getActiveVisibleTabKey(
     | 'groupsByWorktree'
   >,
   worktreeId: string,
-  entries: readonly VisibleTabRef[]
+  entries: readonly VisibleTabRef[],
+  rootByTabId: ReadonlyMap<string, string>
 ): string | null {
   const group = findActiveGroup(state, worktreeId)
-  if (group?.activeTabId && entries.some((entry) => entry.tabId === group.activeTabId)) {
-    return group.activeTabId
+  const activeTabId = group?.activeTabId
+    ? (rootByTabId.get(group.activeTabId) ?? group.activeTabId)
+    : null
+  if (activeTabId && entries.some((entry) => entry.tabId === activeTabId)) {
+    return activeTabId
   }
 
   const activeEntityId = getActiveEntityIdForTabType(
@@ -114,11 +116,11 @@ function toSwitcherItem(
 function orderByMru(
   entries: readonly VisibleTabRef[],
   tabsByKey: ReadonlyMap<string, RecentTabSwitcherItem>,
-  group: TabGroup | null,
+  recent: string[] | undefined,
   activeKey: string | null
 ): RecentTabSwitcherItem[] {
   const visibleTabIds = entries.flatMap((entry) => (entry.tabId ? [entry.tabId] : []))
-  const recentTabIds = group ? sanitizeRecentTabIds(group.recentTabIds, visibleTabIds) : []
+  const recentTabIds = sanitizeRecentTabIds(recent, visibleTabIds)
   const ordered: RecentTabSwitcherItem[] = []
   const seen = new Set<string>()
 
@@ -156,7 +158,7 @@ export function buildRecentTabSwitcherModel(
   worktreeId: string,
   mode: CtrlTabOrderMode
 ): RecentTabSwitcherModel | null {
-  const visibleEntries = getActiveTabNavOrder(state, worktreeId)
+  const { visible: visibleEntries, rootByTabId } = getDesktopTabNavOrder(state, worktreeId)
   if (visibleEntries.length <= 1) {
     return null
   }
@@ -176,11 +178,12 @@ export function buildRecentTabSwitcherModel(
       return [item.key, item] as const
     })
   )
-  const activeKey = getActiveVisibleTabKey(state, worktreeId, visibleEntries)
+  const activeKey = getActiveVisibleTabKey(state, worktreeId, visibleEntries, rootByTabId)
   const group = findActiveGroup(state, worktreeId)
+  const recentTabs = group?.recentTabIds?.map((id) => rootByTabId.get(id) ?? id)
   const orderedItems =
     mode === 'mru'
-      ? orderByMru(visibleEntries, itemByKey, group, activeKey)
+      ? orderByMru(visibleEntries, itemByKey, recentTabs, activeKey)
       : visibleEntries.map((entry) => itemByKey.get(getVisibleTabKey(entry))!).filter(Boolean)
 
   const activeIndex = activeKey ? orderedItems.findIndex((item) => item.key === activeKey) : -1

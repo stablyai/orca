@@ -3,6 +3,7 @@ import { releaseNativeChatViewTabs } from '../ownership/native-chat-view-memory'
 import { chatViewRetention } from './native-chat-view-retention'
 import { forgetNativeChatAsyncSkipsForTabs } from '../../prompts/use-native-chat-async-questions'
 import { setRemovedChatTabsReleaser } from '../../session/native-chat-removed-tab-releaser'
+import { removeClosedChatTabPanes } from '@/lib/workspace/tabs/chat-tab-layout-state'
 
 /** A closed chat tab's place, view state and kept skips end with it. */
 export function releaseClosedChatTabs(closed: ReadonlySet<string>): void {
@@ -196,6 +197,7 @@ function releaseGone(
     }
   }
   retireIfEmpty(worktreeId, tracked)
+  removeClosedChatTabPanes(worktreeId, new Set(gone.filter((id) => owners.get(id) !== worktreeId)))
   if (closed.size > 0) {
     releaseClosedChatTabs(closed)
   }

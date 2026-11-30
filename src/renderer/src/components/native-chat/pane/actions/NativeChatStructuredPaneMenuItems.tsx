@@ -3,7 +3,10 @@ import { PanelBottomClose, PanelRightClose, X } from 'lucide-react'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -11,6 +14,9 @@ import { NativeChatProviderSessionIdMenuItem } from './NativeChatProviderSession
 import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { splitChatWithinTab } from '../routing/split-chat-within-tab'
+import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { useAppStore } from '@/store'
 
 export function NativeChatStructuredPaneMenuItems({
   pane,
@@ -29,6 +35,12 @@ export function NativeChatStructuredPaneMenuItems({
   // Why: hashing the key inside the selector would rerun it on every store write.
   const paneKey = chatPaneKey(pane.sessionId)
   const providerSessionId = useAgentStatus(paneKey)?.providerSession?.id
+  const canSplitWithinTab = useAppStore((state) =>
+    isTuiAgent(
+      state.unifiedTabsByWorktree[pane.worktreeId]?.find((tab) => tab.id === pane.tabId)
+        ?.agentSessionAgent
+    )
+  )
   return (
     <>
       {leadingSeparator ? <DropdownMenuSeparator /> : null}
@@ -42,6 +54,31 @@ export function NativeChatStructuredPaneMenuItems({
         {t('components.native-chat.splitDown', 'Split Down')}
         <DropdownMenuShortcut>{splitShortcutLabels?.down}</DropdownMenuShortcut>
       </DropdownMenuItem>
+      {canSplitWithinTab ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            {t('components.native-chat.splitWithinTab', 'Split Within Tab')}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuItem
+              onSelect={() =>
+                splitChatWithinTab(pane.worktreeId, pane.groupId, pane.tabId, 'horizontal')
+              }
+            >
+              <PanelRightClose />
+              {t('components.native-chat.splitRight', 'Split Right')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() =>
+                splitChatWithinTab(pane.worktreeId, pane.groupId, pane.tabId, 'vertical')
+              }
+            >
+              <PanelBottomClose />
+              {t('components.native-chat.splitDown', 'Split Down')}
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : null}
       {providerSessionId || resolveOrcaSessionId ? (
         <>
           <DropdownMenuSeparator />

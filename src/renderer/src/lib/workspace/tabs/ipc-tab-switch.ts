@@ -1,5 +1,4 @@
 import { useAppStore } from '../../../store/index'
-import { getActiveTabNavOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import {
   getActiveEntityIdForTabType,
   getNextTerminalCycleTab,
@@ -11,6 +10,7 @@ import {
 } from '@/lib/workspace/tabs/tab-type-cycle'
 import { activateCycledTabOnOwner } from '@/lib/workspace/tabs/cycled-tab-owner-activation'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { getDesktopTabNavOrder } from './chat-tab-layout-navigation'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -19,6 +19,7 @@ type CycleContext = {
   worktreeId: string
   allTabIds: TypeCyclableTab[]
   groupTabIdInNav: string | null
+  rootByTabId: ReadonlyMap<string, string>
 }
 
 /** Resolve active workspace/nav for either cycle action; null means nothing to cycle. */
@@ -29,7 +30,7 @@ function resolveCycleContext(): CycleContext | null {
     return null
   }
   // Cycle the visible group’s order so keyboard navigation follows dragged tabs.
-  const allTabIds = getActiveTabNavOrder(store, worktreeId)
+  const { visible: allTabIds, rootByTabId } = getDesktopTabNavOrder(store, worktreeId)
   if (allTabIds.length <= 1) {
     return null
   }
@@ -38,11 +39,12 @@ function resolveCycleContext(): CycleContext | null {
     ? (store.groupsByWorktree[worktreeId] ?? []).find((candidate) => candidate.id === activeGroupId)
     : undefined
   // Prefer exact unified tab IDs for split copies; fall back to backing IDs only without a valid group selection, keeping ID domains separate.
+  const activeTabId = group?.activeTabId
+    ? (rootByTabId.get(group.activeTabId) ?? group.activeTabId)
+    : null
   const groupTabIdInNav =
-    group?.activeTabId && allTabIds.some((entry) => entry.tabId === group.activeTabId)
-      ? group.activeTabId
-      : null
-  return { store, worktreeId, allTabIds, groupTabIdInNav }
+    activeTabId && allTabIds.some((entry) => entry.tabId === activeTabId) ? activeTabId : null
+  return { store, worktreeId, allTabIds, groupTabIdInNav, rootByTabId }
 }
 
 /** Activate by unified tab ID after file/browser updates so duplicate entities focus the correct split instance. */
@@ -255,12 +257,13 @@ export function handleSwitchRecentTab(): boolean {
   if (!ctx) {
     return false
   }
-  const { store, worktreeId, allTabIds, groupTabIdInNav } = ctx
+  const { store, worktreeId, allTabIds, groupTabIdInNav, rootByTabId } = ctx
   const groupId = store.activeGroupIdByWorktree[worktreeId]
   const group = groupId
     ? (store.groupsByWorktree[worktreeId] ?? []).find((candidate) => candidate.id === groupId)
     : undefined
-  const next = getPreviousRecentTab(allTabIds, group?.recentTabIds, groupTabIdInNav)
+  const recentTabs = group?.recentTabIds?.map((id) => rootByTabId.get(id) ?? id)
+  const next = getPreviousRecentTab(allTabIds, recentTabs, groupTabIdInNav)
   if (!next) {
     return false
   }
@@ -277,7 +280,7 @@ export function handleSwitchTerminalTab(direction: number): boolean {
     return false
   }
   // Keep terminal hydration detection separate: native chats are self-backed.
-  const activeGroupNavTabs = getActiveTabNavOrder(store, worktreeId)
+  const { visible: activeGroupNavTabs, rootByTabId } = getDesktopTabNavOrder(store, worktreeId)
   const activeGroupTerminalTabs = activeGroupNavTabs.filter((entry) => entry.type === 'terminal')
   const worktreeTerminalTabs = getWorktreeTerminalTabOrder(store, worktreeId)
   const useFallback = shouldUseWorktreeTerminalFallback(
@@ -293,7 +296,9 @@ export function handleSwitchTerminalTab(direction: number): boolean {
     cycleTabs.push(...worktreeTerminalTabs.filter((tab) => !visibleTerminalIds.has(tab.id)))
   }
   // Prefiltered terminal navigation must use the active entity’s domain, never a stale background terminal ID under structured focus.
-  const activeTab = store.getActiveTab(worktreeId)
+  const activeMember = store.getActiveTab(worktreeId)
+  const activeRoot = activeMember ? rootByTabId.get(activeMember.id) : undefined
+  const activeTab = activeRoot ? store.getTab(activeRoot) : activeMember
   const currentId = getActiveEntityIdForTabType(
     store.activeTabType,
     store.activeTabId,
