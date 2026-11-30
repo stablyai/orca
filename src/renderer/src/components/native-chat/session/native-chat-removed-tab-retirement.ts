@@ -10,8 +10,9 @@ import { readNativeChatComposerDraft } from '../drafts/native-chat-composer-draf
 import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
 import { retireNativeChatSubagentViews } from '../subagents/native-chat-open-subagent'
 import { releaseRemovedChatTabsLater } from './native-chat-removed-tab-releaser'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { chatTabsShowingConversation } from './status/structured-agent-session-tabs'
-import { releaseUnusedStructuredReadOwners } from './structured/read/structured-agent-session-read-owner-registry'
+import { releaseUnusedStructuredReadOwner } from './structured/read/structured-agent-session-read-owner-registry'
 
 type TabsByWorktree = Record<string, Tab[]>
 
@@ -29,7 +30,11 @@ export function retireNativeChatTab(tab: Tab, nextTabsByWorktree: TabsByWorktree
   if (showing[Symbol.iterator]().next().done) {
     retireNativeChatSubagentViews(chatPaneAddressTabId(tab.entityId))
     // A never-shown chat's owner has no holder to release it; a held one releases itself on unmount.
-    releaseUnusedStructuredReadOwners(tab.entityId)
+    releaseUnusedStructuredReadOwner(
+      tab.entityId,
+      structuredAgentSessionTargetForHost(tab.executionHostId ?? null),
+      tab.executionHostId ?? ''
+    )
   }
 }
 

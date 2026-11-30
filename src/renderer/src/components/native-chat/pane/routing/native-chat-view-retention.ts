@@ -80,8 +80,11 @@ class ChatViewRetention {
 
   /** The retained tabs among `tabIds`, walking only the small retained set. */
   retainedAmong(tabIds: ReadonlySet<string>): string {
-    return [...this.retained]
-      .filter((id) => tabIds.has(id))
+    // Walks the smaller set: a workspace owns few chats, while every visited chat stays retained.
+    const [small, large] =
+      tabIds.size < this.retained.size ? [tabIds, this.retained] : [this.retained, tabIds]
+    return [...small]
+      .filter((id) => large.has(id))
       .sort()
       .join('\n')
   }
