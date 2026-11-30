@@ -1,5 +1,5 @@
 import { NativeChatFind } from '../../../../../shared/rpc-contract/native-chat/native-chat-params'
-import { nativeChatTranscriptPathOnExecutionHost } from '../../../../native-chat/transcript-filesystem/ssh-transcript-path'
+import { nativeChatFindTranscriptPath } from '../../../../native-chat/transcript-filesystem/ssh-transcript-path'
 import { defineStreamingMethod } from '../../core'
 
 export const NATIVE_CHAT_FIND_METHOD = defineStreamingMethod({
@@ -14,7 +14,7 @@ export const NATIVE_CHAT_FIND_METHOD = defineStreamingMethod({
       key: 'session_id',
       id: params.sessionId
     })
-    const transcriptPath = nativeChatTranscriptPathOnExecutionHost(
+    const transcriptPath = nativeChatFindTranscriptPath(
       rows,
       params.sessionId,
       params.transcriptPath

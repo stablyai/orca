@@ -14,8 +14,9 @@ import { parseCodexFindAnchor } from '../../../../../shared/native-chat/find/cod
 
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { withNativeChatFindAdmission } from '../../../transcript-find/native-chat-find-admission'
+import { resolveLegacyFindAnchor } from './structured-agent-session-find-legacy-anchor'
 
-type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage' | 'canonicalItemId'>
+type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage' | 'canonicalItemId' | 'historyOrigin'>
 type FindSnapshot = {
   key: string
   revision: AgentJournalCursor
@@ -176,6 +177,16 @@ async function selectStructuredMatch(
   signal?: AbortSignal
 ): Promise<NativeChatFindOutcome> {
   const { messageAnchor, sourceSessionId } = input
+  if (typeof messageAnchor === 'number' && sourceSessionId) {
+    let key: string | undefined
+    try {
+      key = await resolveLegacyFindAnchor(reads, messageAnchor, sourceSessionId, signal)
+    } catch {
+      signal?.throwIfAborted()
+    }
+    const canonical = key ? await reads.canonicalItemId(key) : messageAnchor
+    return selectNativeChatFindMatch(documents, { ...input, messageAnchor: canonical })
+  }
   if (typeof messageAnchor !== 'string' || !sourceSessionId) {
     return selectNativeChatFindMatch(documents, input)
   }
@@ -195,14 +206,16 @@ async function selectStructuredMatch(
   if (legacy) {
     return selectNativeChatFindMatch(documents, { ...input, messageAnchor: legacy.entryId })
   }
-  const match = documents.find(({ entryId }) => {
+  const matches = documents.filter(({ entryId }) => {
     const identity = parseAgentJournalItemKey(entryId)
     return (
       (identity?.provider === 'claude' && identity.uuid === rawId) ||
       (identity?.provider === 'legacy' &&
+        identity.sessionId === sourceSessionId &&
         (identity.recordId === rawId || identity.recordId === `${sourceSessionId}:${rawId}`))
     )
   })
+  const match = matches.length === 1 ? matches[0] : undefined
   if (!match) {
     return selectNativeChatFindMatch(documents, { ...input, messageAnchor: rawId })
   }

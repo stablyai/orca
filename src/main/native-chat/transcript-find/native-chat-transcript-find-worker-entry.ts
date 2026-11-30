@@ -26,6 +26,7 @@ type Scan = {
   input: NativeChatFindInput
   scan: NativeChatTranscriptFindScan
   boundary: Buffer
+  grok: boolean
 }
 let pending: Scan | null = null
 let kept: (Scan & { sources: NativeChatFindSource[] | null }) | null = null
@@ -40,21 +41,25 @@ function finish(
   version: string,
   input: NativeChatFindInput,
   documents: NativeChatFindDocument[],
-  boundary: Buffer
+  boundary: Buffer,
+  grok: boolean
 ): void {
   completed = { version, query: input.query, documents }
+  let messageAnchor = input.messageAnchor
+  if (typeof messageAnchor === 'string') {
+    messageAnchor = parseCodexFindAnchor(messageAnchor)?.itemId ?? messageAnchor
+    if (grok) {
+      const ending = `:${messageAnchor}`
+      const matches = documents.filter((document) => document.entryId.endsWith(ending))
+      if (matches.length === 1) {
+        messageAnchor = matches[0]!.entryId
+      }
+    }
+  }
   send({
     type: 'done',
     id,
-    result: selectNativeChatFindMatch(
-      documents,
-      typeof input.messageAnchor === 'string'
-        ? {
-            ...input,
-            messageAnchor: parseCodexFindAnchor(input.messageAnchor)?.itemId ?? input.messageAnchor
-          }
-        : input
-    ),
+    result: selectNativeChatFindMatch(documents, { ...input, messageAnchor }),
     boundary: boundary.toString('base64')
   })
 }
@@ -67,7 +72,7 @@ function handle(command: NativeChatTranscriptFindCommand): void {
       completed?.version === version &&
       completed.query === input.query
     ) {
-      finish(id, version, input, completed.documents, kept.boundary)
+      finish(id, version, input, completed.documents, kept.boundary, kept.grok)
       return
     }
     if (kept?.version === version && kept.sources) {
@@ -76,7 +81,8 @@ function handle(command: NativeChatTranscriptFindCommand): void {
         version,
         input,
         countNativeChatFindSources(kept.sources, input.query),
-        kept.boundary
+        kept.boundary,
+        kept.grok
       )
       return
     }
@@ -94,7 +100,8 @@ function handle(command: NativeChatTranscriptFindCommand): void {
       version,
       input,
       scan: append?.scan ?? new NativeChatTranscriptFindScan(command.filePath, decode, input.query),
-      boundary: append?.boundary ?? Buffer.alloc(0)
+      boundary: append?.boundary ?? Buffer.alloc(0),
+      grok: command.agent === 'grok'
     }
     kept = null
     completed = null
@@ -119,7 +126,7 @@ function handle(command: NativeChatTranscriptFindCommand): void {
   pending = null
   const { documents, sources } = scan.scan.snapshot()
   kept = { ...scan, sources }
-  finish(command.id, scan.version, scan.input, documents, scan.boundary)
+  finish(command.id, scan.version, scan.input, documents, scan.boundary, scan.grok)
 }
 
 parentPort?.on('message', (command: NativeChatTranscriptFindCommand) => {

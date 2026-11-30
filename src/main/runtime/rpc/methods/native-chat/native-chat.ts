@@ -11,7 +11,10 @@ import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
 } from '../../../../native-chat/transcript-watching/transcript-watch-contract'
-import { nativeChatTranscriptPathOnExecutionHost } from '../../../../native-chat/transcript-filesystem/ssh-transcript-path'
+import {
+  nativeChatFindTranscriptPath,
+  nativeChatTranscriptPathOnExecutionHost
+} from '../../../../native-chat/transcript-filesystem/ssh-transcript-path'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { sanitizeNativeChatRpcBlock } from './native-chat-rpc-block-sanitize'
 import {
@@ -110,7 +113,9 @@ export const NATIVE_CHAT_METHODS = [
         {
           agent: params.agent,
           sessionId: params.sessionId,
-          transcriptPath: nativeChatTranscriptPathOnExecutionHost(
+          transcriptPath: (findPaging
+            ? nativeChatFindTranscriptPath
+            : nativeChatTranscriptPathOnExecutionHost)(
             providerRows,
             params.sessionId,
             params.transcriptPath

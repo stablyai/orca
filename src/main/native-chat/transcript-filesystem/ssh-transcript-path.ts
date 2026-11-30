@@ -48,6 +48,19 @@ export function nativeChatTranscriptPathOnExecutionHost(
     : requested
 }
 
+/** Whole-history Find only accepts an explicit path reported by the owning provider. */
+export function nativeChatFindTranscriptPath(
+  rows: readonly HookRow[],
+  sessionId: string,
+  requested: string | undefined
+): string | undefined {
+  const matching = rows.filter((row) => row.providerSession?.id === sessionId)
+  const attested = matching.some((row) => row.providerSession?.transcriptPath === requested)
+    ? requested
+    : matching.find((row) => !isSshRow(row))?.providerSession?.transcriptPath
+  return nativeChatTranscriptPathOnExecutionHost(matching, sessionId, attested)
+}
+
 function isSshRow(row: HookRow): row is HookRow & { connectionId: string } {
   return row.connectionId ? !isWslHookRelayConnectionId(row.connectionId) : false
 }

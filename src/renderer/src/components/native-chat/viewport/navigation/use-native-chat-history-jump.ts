@@ -21,7 +21,7 @@ export type HistoryJumpResult = 'landed' | 'missing' | 'failed' | 'aborted' | 's
 
 export type NativeChatHistoryJumpStep = (
   target: NativeChatHistoryJumpTarget
-) => 'landed' | 'page' | 'stop'
+) => 'landed' | 'page' | 'render' | 'stop'
 
 /** A rail pick lands once its message has a slot; an omitted one stops. */
 export function nativeChatRailJumpStep(
@@ -96,22 +96,29 @@ export function useNativeChatHistoryJump({
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
       if (target.kind === 'find') {
-        const next = committedRef.current.step(target)
-        if (next !== 'page') {
-          return next === 'landed' ? 'landed' : 'missing'
+        let next = committedRef.current.step(target)
+        if (next === 'page') {
+          const result = await committedRef.current.loadEarlier({ entryId: target.id, signal })
+          if (signal.aborted) {
+            return 'aborted'
+          }
+          if (result !== 'applied') {
+            return result === 'superseded' || result === 'failed' ? result : 'missing'
+          }
+          await nextCommit(signal)
+          if (signal.aborted) {
+            return 'aborted'
+          }
+          next = committedRef.current.step(target)
         }
-        const result = await committedRef.current.loadEarlier({ entryId: target.id, signal })
-        if (signal.aborted) {
-          return 'aborted'
+        if (next === 'render') {
+          await nextCommit(signal)
+          if (signal.aborted) {
+            return 'aborted'
+          }
+          next = committedRef.current.step(target)
         }
-        if (result !== 'applied') {
-          return result === 'superseded' || result === 'failed' ? result : 'missing'
-        }
-        await nextCommit(signal)
-        if (signal.aborted) {
-          return 'aborted'
-        }
-        return committedRef.current.step(target) === 'landed' ? 'landed' : 'missing'
+        return next === 'landed' ? 'landed' : 'missing'
       }
       const budget = target.kind === 'item' ? target.budget : undefined
       for (let pages = 0; ; pages += 1) {

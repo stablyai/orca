@@ -294,6 +294,14 @@ export function NativeChatMessageList({
     rail,
     slots,
     waitingSlots,
+    expandFindTurn: (entryId) => {
+      const turnKey = turnKeys[rows.findIndex((row) => row.id === entryId)]
+      if (turnKey === undefined || expandedTurnIds.has(turnKey)) {
+        return false
+      }
+      toggleExpandedTurn(turnKey)
+      return true
+    },
     conversation,
     subagentRows,
     roster: subagentRoster,

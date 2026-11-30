@@ -5,12 +5,18 @@ import { unified } from 'unified'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
+import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
 
 const markdownParser = unified().use(remarkParse).use(remarkGfm)
 
 /** Find reads people's and the agent's words; tools, reasoning and notices stay out, as in the bar. */
 export function nativeChatFindSourceText(message: NativeChatMessage): string | null {
-  if ((message.role !== 'user' && message.role !== 'assistant') || isNoiseMessage(message)) {
+  if (
+    (message.role !== 'user' && message.role !== 'assistant') ||
+    message.orcaNotice === 'card-answer' ||
+    nativeChatBotMessageCardOf(message) ||
+    isNoiseMessage(message)
+  ) {
     return null
   }
   const text = nativeChatMessageCopyText(message)

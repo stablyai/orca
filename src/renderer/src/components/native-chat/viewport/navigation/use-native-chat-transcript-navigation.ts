@@ -49,6 +49,7 @@ export function useNativeChatNavigation({
   rail,
   slots,
   waitingSlots,
+  expandFindTurn,
   conversation,
   subagentRows,
   roster,
@@ -73,6 +74,7 @@ export function useNativeChatNavigation({
   slots: readonly NativeChatTranscriptSlot[]
   /** Rows held behind the running turn, drawn after the window. */
   waitingSlots: readonly NativeChatTranscriptSlot[]
+  expandFindTurn: (entryId: string) => boolean
   conversation: readonly NativeChatMessage[]
   subagentRows: ReadonlyMap<string, readonly NativeChatSubagentRow[]>
   roster: StructuredAgentSubagentRoster | undefined
@@ -118,13 +120,21 @@ export function useNativeChatNavigation({
         }
         const index = nativeChatSlotIndexOf(slots, target.id)
         const waiting =
-          index < 0 && offset !== undefined
+          index < 0 && (offset !== undefined || target.kind === 'find')
             ? waitingRowOf(scrollRef.current, waitingSlots, target.id)
             : null
         if (waiting) {
           readerLeavesEnd()
           scrollMessageToTop(waiting, 'start', offset)
           return 'landed'
+        }
+        const slot = slots[index]
+        if (
+          target.kind === 'find' &&
+          (index < 0 || (slot?.kind === 'message' && slot.folded)) &&
+          expandFindTurn(target.id)
+        ) {
+          return 'render'
         }
         // A returning reader's row inside a collapsed turn is loaded but drawn by nothing; don't page for it.
         if (
