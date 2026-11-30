@@ -148,10 +148,7 @@ export async function isCodexAccountHistoryCleanlyLinked(
 
   let hasCleanupManifest = false
   for (const entry of accountEntries) {
-    if (
-      entry.name.endsWith(MERGE_PENDING_SUFFIX) ||
-      entry.name === UNSHARE_PENDING
-    ) {
+    if (entry.name.endsWith(MERGE_PENDING_SUFFIX) || entry.name === UNSHARE_PENDING) {
       return false
     }
     if (entry.isFile() && entry.name === HISTORY_CLEANUP_MANIFEST) {

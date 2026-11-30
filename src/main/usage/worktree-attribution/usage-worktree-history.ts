@@ -116,7 +116,10 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
 
   private schedulePersist(): void {
     this.dirty = true
-    this.clearPersistTimer()
+    // A fixed deadline from the first unsaved change, so steady churn cannot postpone the save.
+    if (this.persistTimer !== null) {
+      return
+    }
     const timer = setTimeout(() => {
       this.persistTimer = null
       this.persist()
