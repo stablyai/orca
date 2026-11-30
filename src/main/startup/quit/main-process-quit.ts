@@ -17,6 +17,7 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
+import { releaseMainProcessInstanceLocks } from '../main-process-preflight-failure'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -198,6 +199,8 @@ function installWillQuitHandler(): void {
       } catch (error) {
         console.error('[quit] Desktop core shutdown failed:', error)
       } finally {
+        // Release only after daemon disconnect and store finalization settle.
+        releaseMainProcessInstanceLocks()
         daemonDisconnectDone = true
         app.quit()
       }

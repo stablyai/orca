@@ -1,0 +1,296 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { OrcadInstanceLockError } from '../../orcad/instance-lock/orcad-data-root-privacy'
+import {
+  readOrcadProcessIncarnation,
+  readOrcadProcessStartedAtMs
+} from '../../orcad/instance-lock/orcad-process-start-time'
+import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { acquireDesktopProfileInstanceLock } from './desktop-profile-instance-lock'
+import {
+  acquireRuntimeOwnerLock,
+  readRuntimeOwnerRecord,
+  RUNTIME_OWNER_LOCK_FILE,
+  RUNTIME_OWNER_RECORD_FILE,
+  type RuntimeOwnerRecord,
+  type RuntimeOwnerRole
+} from './runtime-owner-lock'
+
+const electronMocks = vi.hoisted(() => ({
+  exit: vi.fn(),
+  showErrorBox: vi.fn(),
+  whenReady: vi.fn(() => Promise.resolve())
+}))
+
+vi.mock('electron', () => ({
+  app: {
+    exit: electronMocks.exit,
+    whenReady: electronMocks.whenReady,
+    getPath: () => tmpdir()
+  },
+  dialog: {
+    showErrorBox: electronMocks.showErrorBox
+  }
+}))
+
+import {
+  acquireDesktopProfileLockOrExplain,
+  acquireRuntimeOwnerLockOrExplain,
+  releaseMainProcessInstanceLocks
+} from '../main-process-preflight-failure'
+import { mainProcessState as state } from '../main-process-state'
+
+const roots: string[] = []
+const children: ChildProcess[] = []
+
+function makeProfileRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), 'orca-runtime-owner-lock-'))
+  roots.push(root)
+  return root
+}
+
+async function spawnSqliteLockHolder(
+  profileDir: string,
+  options: {
+    role: RuntimeOwnerRole
+    profilePath?: string
+    startedAtMsOverride?: number | null
+    linuxStartTicksOverride?: string
+  }
+): Promise<ChildProcess> {
+  const lockPath = join(profileDir, RUNTIME_OWNER_LOCK_FILE)
+  const recordPath = join(profileDir, RUNTIME_OWNER_RECORD_FILE)
+  const script = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    'const db = new DatabaseSync(process.argv[1]);',
+    "db.exec('PRAGMA busy_timeout = 250; BEGIN EXCLUSIVE;');",
+    "process.stdout.write('ready\\n');",
+    'setInterval(() => {}, 60000);'
+  ].join(' ')
+  const child = spawn(process.execPath, ['-e', script, lockPath], {
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  children.push(child)
+  await new Promise<void>((resolveReady, rejectReady) => {
+    let stdout = ''
+    let stderr = ''
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8')
+      if (stdout.includes('ready')) {
+        resolveReady()
+      }
+    })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8')
+    })
+    child.once('exit', (code, signal) => {
+      if (!stdout.includes('ready')) {
+        rejectReady(
+          new Error(`Holder exited before ready (code=${code}, signal=${signal}): ${stderr}`)
+        )
+      }
+    })
+  })
+  const pid = child.pid!
+  const incarnation = readOrcadProcessIncarnation(pid)
+  const record: RuntimeOwnerRecord = {
+    pid,
+    startedAtMs:
+      options.startedAtMsOverride !== undefined
+        ? options.startedAtMsOverride
+        : readOrcadProcessStartedAtMs(pid),
+    ...(incarnation
+      ? {
+          linuxStartTicks: options.linuxStartTicksOverride ?? incarnation.linuxStartTicks,
+          bootId: incarnation.bootId
+        }
+      : {}),
+    identity: String(process.getuid?.() ?? 'unknown'),
+    role: options.role,
+    profilePath: options.profilePath ?? profileDir,
+    acquiredAt: new Date().toISOString(),
+    nonce: `holder-${pid}`
+  }
+  writeFileSync(recordPath, JSON.stringify(record), { mode: 0o600 })
+  return child
+}
+
+async function waitForChildExit(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return
+  }
+  await new Promise<void>((resolveExit) => {
+    child.once('exit', () => resolveExit())
+  })
+}
+
+afterEach(async () => {
+  releaseMainProcessInstanceLocks()
+  state.isServeMode = false
+  electronMocks.exit.mockReset()
+  electronMocks.showErrorBox.mockReset()
+  electronMocks.whenReady.mockClear()
+  for (const child of children.splice(0)) {
+    if (child.exitCode === null && child.signalCode === null) {
+      try {
+        child.kill('SIGKILL')
+      } catch {
+        // Already exited.
+      }
+      await waitForChildExit(child)
+    }
+  }
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+describe('runtime-owner lock invariants (§11)', () => {
+  it('never lets two owners hold the lock at once, and a SIGKILLed holder releases it immediately', async () => {
+    const profile = makeProfileRoot()
+    const holder = await spawnSqliteLockHolder(profile, { role: 'main' })
+
+    const blocked = await acquireRuntimeOwnerLock(profile, {
+      waitBudgetMs: 40,
+      pollIntervalMs: 10,
+      write: () => {}
+    })
+    expect(blocked).toMatchObject({ state: 'blocked', code: 'held' })
+    expect(isProcessAlive(holder.pid!)).toBe(true)
+
+    holder.kill('SIGKILL')
+    await waitForChildExit(holder)
+
+    const acquired = await acquireRuntimeOwnerLock(profile, {
+      waitBudgetMs: 0,
+      write: () => {}
+    })
+    expect(acquired.state).toBe('acquired')
+    if (acquired.state === 'acquired') {
+      expect(readRuntimeOwnerRecord(acquired.lock.recordPath)?.pid).toBe(process.pid)
+      acquired.lock.release()
+    }
+  })
+
+  it('reaps a wedged backend holder only when profile and process identity strictly match', async () => {
+    const mismatchedProfile = makeProfileRoot()
+    const wrongProfileHolder = await spawnSqliteLockHolder(mismatchedProfile, {
+      role: 'backend',
+      profilePath: join(mismatchedProfile, 'other-profile')
+    })
+    const refusedWrongProfile = await acquireRuntimeOwnerLock(mismatchedProfile, {
+      waitBudgetMs: 20,
+      pollIntervalMs: 10,
+      write: () => {}
+    })
+    expect(refusedWrongProfile).toMatchObject({ state: 'blocked', code: 'held' })
+    expect(isProcessAlive(wrongProfileHolder.pid!)).toBe(true)
+
+    const wedgedProfile = makeProfileRoot()
+    const wedgedBackend = await spawnSqliteLockHolder(wedgedProfile, { role: 'backend' })
+    const reaped = await acquireRuntimeOwnerLock(wedgedProfile, {
+      waitBudgetMs: 20,
+      pollIntervalMs: 10,
+      reapExitWaitMs: 3_000,
+      write: () => {}
+    })
+    expect(reaped.state).toBe('acquired')
+    await waitForChildExit(wedgedBackend)
+    expect(isProcessAlive(wedgedBackend.pid!)).toBe(false)
+    if (reaped.state === 'acquired') {
+      reaped.lock.release()
+    }
+  })
+
+  it('detects lock file replacement via watchdog and permanently fences DaemonClient on loss', async () => {
+    const profile = makeProfileRoot()
+    let lostCount = 0
+    const acquired = await acquireRuntimeOwnerLock(profile, {
+      waitBudgetMs: 0,
+      watchdogIntervalMs: 25,
+      onExclusivityLost: () => {
+        lostCount += 1
+      },
+      write: () => {}
+    })
+    expect(acquired.state).toBe('acquired')
+    if (acquired.state !== 'acquired') {
+      return
+    }
+    try {
+      unlinkSync(acquired.lock.path)
+      await vi.waitFor(() => {
+        expect(lostCount).toBe(1)
+      })
+    } finally {
+      acquired.lock.release()
+    }
+
+    const clientA = new DaemonClient({
+      socketPath: join(tmpdir(), 'nonexistent-a.sock'),
+      tokenPath: join(tmpdir(), 'nonexistent-a.token')
+    })
+    const clientB = new DaemonClient({
+      socketPath: join(tmpdir(), 'nonexistent-b.sock'),
+      tokenPath: join(tmpdir(), 'nonexistent-b.token')
+    })
+    expect(clientA.clientId).not.toBe(clientB.clientId)
+    clientA.fence()
+    await expect(clientA.ensureConnected()).rejects.toThrow('Daemon owner lock lost')
+    await expect(clientA.ensureConnectedWithin(100)).rejects.toThrow('Daemon owner lock lost')
+  })
+
+  it('fails closed on every profile-lock and runtime-owner lock error', async () => {
+    const profile = makeProfileRoot()
+    for (const [code, expectedState] of [
+      ['orcad_instance_lock_held', 'held'],
+      ['orcad_instance_lock_holder_unverifiable', 'held'],
+      ['orcad_instance_lock_unreadable', 'failed'],
+      ['orcad_instance_lock_foreign_identity', 'failed'],
+      ['orcad_data_root_unusable', 'failed']
+    ] as const) {
+      const result = acquireDesktopProfileInstanceLock(
+        profile,
+        () => {
+          throw new OrcadInstanceLockError(code, `simulated ${code}`)
+        },
+        () => {}
+      )
+      expect(result).toEqual({ state: expectedState, message: `simulated ${code}` })
+    }
+
+    // Unreadable profile lock (directory at orcad.lock) must block activation, never continue.
+    const unreadableProfile = makeProfileRoot()
+    mkdirSync(join(unreadableProfile, 'orcad.lock'), { recursive: true })
+    expect(acquireDesktopProfileLockOrExplain(unreadableProfile)).toBe(false)
+    expect(electronMocks.exit).toHaveBeenCalledWith(1)
+
+    electronMocks.exit.mockReset()
+    // Unusable runtime-owner lock (directory at runtime-owner.sqlite) must block activation.
+    const unusableOwnerProfile = makeProfileRoot()
+    mkdirSync(join(unusableOwnerProfile, RUNTIME_OWNER_LOCK_FILE), { recursive: true })
+    const admitted = await acquireRuntimeOwnerLockOrExplain(unusableOwnerProfile, () => {}, {
+      waitBudgetMs: 0,
+      write: () => {}
+    })
+    expect(admitted).toBe(false)
+    expect(electronMocks.exit).toHaveBeenCalledWith(1)
+
+    electronMocks.exit.mockReset()
+    // Held runtime-owner lock blocks with SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE.
+    const heldProfile = makeProfileRoot()
+    await spawnSqliteLockHolder(heldProfile, { role: 'main' })
+    const heldAdmitted = await acquireRuntimeOwnerLockOrExplain(heldProfile, () => {}, {
+      waitBudgetMs: 25,
+      pollIntervalMs: 10,
+      write: () => {}
+    })
+    expect(heldAdmitted).toBe(false)
+    expect(electronMocks.exit).toHaveBeenCalledWith(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
+  })
+})

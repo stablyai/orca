@@ -32,7 +32,7 @@ import {
   type DaemonLaunchPolicy
 } from '../../launch/daemon-out-of-process-launcher'
 import type { DaemonProvider } from './daemon-provider-routing'
-import { installDaemonProvider } from './daemon-provider-state'
+import { installDaemonProvider, isDaemonOwnershipLost } from './daemon-provider-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
@@ -63,6 +63,9 @@ export async function initDaemonPtyProvider(
   signal?: AbortSignal,
   options: DaemonLaunchPolicy = {}
 ): Promise<void> {
+  if (isDaemonOwnershipLost()) {
+    return
+  }
   logDaemonMilestone('daemon-init-start')
   // Exercise startup-gate timeout by making daemon init deterministically outlast it.
   const e2eInitDelayMs = Number(process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS)
@@ -88,8 +91,12 @@ export async function initDaemonPtyProvider(
   const launchMode = newSpawner.getHandle()?.mode
   const quarantine = newSpawner.getHandle()?.quarantine
   logDaemonMilestone('daemon-current-ready')
-  if (signal?.aborted) {
+  if (signal?.aborted || isDaemonOwnershipLost()) {
     // Fallback PTYs may already exist; release the late daemon lease without replacing their provider.
+    releaseDaemonAdoptionLease(newSpawner.getHandle())
+    if (isDaemonOwnershipLost()) {
+      return
+    }
     const abortedStartupAdapter = new DaemonPtyAdapter({
       socketPath: info.socketPath,
       tokenPath: info.tokenPath,
@@ -97,7 +104,6 @@ export async function initDaemonPtyProvider(
       profileScope: runtimeDir,
       runtimeDir
     })
-    releaseDaemonAdoptionLease(newSpawner.getHandle())
     await abortedStartupAdapter.disconnectOnly()
     return
   }
@@ -163,6 +169,10 @@ export async function initDaemonPtyProvider(
       await routedAdapter.discoverDaemonSessions()
     } else if (routedAdapter instanceof DaemonPtyRouter) {
       await routedAdapter.discoverLegacySessions()
+    }
+    if (isDaemonOwnershipLost()) {
+      routedAdapter.fenceOwnershipLoss()
+      return
     }
     if (signal?.aborted) {
       // Recheck after discovery; release uninstalled leases without killing live sessions.

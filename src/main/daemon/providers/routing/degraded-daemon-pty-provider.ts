@@ -298,6 +298,13 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return await this.ownerRecovery.reconcileOnStartup(validWorktreeIds)
   }
 
+  fenceOwnershipLoss(): void {
+    this.disposeProviderOnly()
+    for (const adapter of this.allDaemonAdapters()) {
+      adapter.fenceOwnershipLoss()
+    }
+  }
+
   dispose(): void {
     this.disposeProviderOnly()
     for (const adapter of this.allDaemonAdapters()) {

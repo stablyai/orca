@@ -46,6 +46,7 @@ export class DaemonClient {
   private controlSocket: Socket | null = null
   private streamSocket: Socket | null = null
   private connected = false
+  private fenced = false
   private disconnectArmed = false
   // Ignore old-socket close events after reconnect so they cannot tear down the new connection.
   private connectionGeneration = 0
@@ -107,6 +108,9 @@ export class DaemonClient {
     timeoutMs: number,
     sharedBudget: boolean
   ): Promise<void> {
+    if (this.fenced) {
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
     if (this.connected) {
       return
     }
@@ -290,6 +294,12 @@ export class DaemonClient {
 
   onDisconnected(listener: () => void): () => void {
     return this.disconnectedListeners.add(listener)
+  }
+
+  /** Permanently close this client after ownership loss so it never reconnects. */
+  fence(): void {
+    this.fenced = true
+    this.disconnect()
   }
 
   disconnect(): void {
