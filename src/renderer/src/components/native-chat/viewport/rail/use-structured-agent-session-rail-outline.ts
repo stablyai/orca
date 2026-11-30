@@ -58,16 +58,12 @@ export function useStructuredAgentSessionRailOutline({
   })
   const cachedForKey = cacheKey !== null ? readCachedRailOutline(cacheKey) : null
   const current = stored && stored.key === cacheKey ? stored.outline : cachedForKey
-  // Adopt a cached hit into component state outside render so later LRU eviction does not drop it.
+  // Refresh LRU order on cache hit outside render.
   useEffect(() => {
-    if (cacheKey === null || !cachedForKey) {
-      return
+    if (cacheKey !== null && cachedForKey) {
+      rememberRailOutline(cacheKey, cachedForKey)
     }
-    rememberRailOutline(cacheKey, cachedForKey)
-    if (stored?.key !== cacheKey || stored.outline !== cachedForKey) {
-      setStored({ key: cacheKey, outline: cachedForKey })
-    }
-  }, [cacheKey, cachedForKey, stored])
+  }, [cacheKey, cachedForKey])
   const view = selectStructuredRailOutline(current, {
     epoch: state.epoch,
     oldestLoadedSequence: state.items[0]?.sequence ?? null,
