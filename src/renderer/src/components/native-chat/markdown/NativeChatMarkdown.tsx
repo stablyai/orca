@@ -233,8 +233,10 @@ export function NativeChatMarkdown({
     [rowKey, contentGrowing]
   )
   const viewTab = useContext(NativeChatViewTabContext)
+  const hasVisualDirective =
+    visualExtension?.extraFlowSyntaxMarkers?.some((marker) => content.includes(marker)) ?? false
   const cacheScopeKey =
-    !contentGrowing && !visualExtension
+    !contentGrowing && !hasVisualDirective
       ? `${variant ?? 'compact'}:${viewTab?.worktreeId ?? ''}:${linkifyFilePaths ? 1 : 0}:${everyone ? 1 : 0}:${slackMentions ? 1 : 0}:${mentionNames ? [...mentionNames].join(',') : ''}:${slackPeople ? Object.keys(slackPeople).length : 0}`
       : undefined
   return (
