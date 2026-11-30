@@ -98,8 +98,8 @@ function Chat(props: {
   )
 }
 
-/** A recording into the chat for session-a, still listening; `stop` ends it and starts its countdown. */
-async function dictateIntoSessionA() {
+/** A recording into the chat that sends to `autoSendTo`, still listening; `stop` ends it and starts its countdown. */
+async function dictateInto(autoSendTo = 'session-a') {
   vi.useFakeTimers()
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   useAppStore.setState({
@@ -120,7 +120,7 @@ async function dictateIntoSessionA() {
   const ownerRef: { current: ReturnType<typeof useDictationQueuedSend> | null } = { current: null }
   const rootRef: RefObject<HTMLDivElement | null> = { current: null }
   const props = { onSend: vi.fn(), sessionRef, keptRef, ownerRef, rootRef }
-  const view = render(<Chat autoSendTo="session-a" {...props} />)
+  const view = render(<Chat autoSendTo={autoSendTo} {...props} />)
   const root = rootRef.current!
   keptRef.current = {
     chunks: [],
@@ -158,7 +158,7 @@ async function dictateIntoSessionA() {
 }
 
 it('never sends a recording to a chat that replaced its own before dictation stopped', async () => {
-  const chat = await dictateIntoSessionA()
+  const chat = await dictateInto()
   chat.switchTo('session-b')
   await chat.stop()
   expect(chat.owner().autoSend).toBeNull()
@@ -167,11 +167,23 @@ it('never sends a recording to a chat that replaced its own before dictation sto
 })
 
 it('never sends a recording to a chat that replaced its own during the countdown', async () => {
-  const chat = await dictateIntoSessionA()
+  const chat = await dictateInto()
   await chat.stop()
   expect(chat.owner().autoSend).not.toBeNull()
   chat.switchTo('session-b')
   await chat.waitPastDeadline()
   expect(chat.owner().autoSend).toBeNull()
+  expect(chat.onSend).not.toHaveBeenCalled()
+})
+
+it('never sends a recording to a chat that replaced its own in the commit that hands the send over', async () => {
+  const chat = await dictateInto()
+  await chat.stop()
+  await act(async () => {
+    // The deadline queues the send for the composer's next commit, which also brings session-b.
+    await vi.advanceTimersByTimeAsync(1000)
+    chat.switchTo('session-b')
+  })
+  await chat.waitPastDeadline()
   expect(chat.onSend).not.toHaveBeenCalled()
 })

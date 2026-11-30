@@ -39,7 +39,8 @@ let composerAutoSendRevoked: ((root: HTMLElement) => void) | null = null
 // Recordings whose composer's destination changed after they started; only they lose auto-send.
 const revokedRecordings = new WeakSet<DictationKeptRecording>()
 
-type PendingSend<Intent> = { intent?: Intent; handoff?: AutoSendHandoff }
+/** `destination` is the conversation an automatic send was handed over for. */
+type PendingSend<Intent> = { intent?: Intent; handoff?: AutoSendHandoff; destination?: string }
 
 /**
  * A composer's Send: while it's being dictated into, it waits for the last words to land and render,
@@ -57,11 +58,14 @@ export function useSendAfterDictation<Intent>(
   useInsertionEffect(() => {
     const pending = pendingRef.current
     pendingRef.current = null
-    if (pending && (!pending.handoff || pending.handoff.claim())) {
+    if (pending?.handoff && pending.destination !== autoSendTo) {
+      // This commit also brings a new conversation, before the registration's cleanup can revoke the send.
+      pending.handoff.dispose()
+    } else if (pending && (!pending.handoff || pending.handoff.claim())) {
       // The send updates state, which an insertion effect may not.
       queueMicrotask(() => sendMessage(pending.intent))
     }
-  }, [landedTick, sendMessage])
+  }, [landedTick, sendMessage, autoSendTo])
   const dropPendingAutoSend = useCallback(() => {
     if (pendingRef.current?.handoff) {
       pendingRef.current.handoff.dispose()
@@ -78,7 +82,8 @@ export function useSendAfterDictation<Intent>(
     if (autoSendTo === null || !element) {
       return
     }
-    const autoSend = (handoff: AutoSendHandoff): void => sendOnceRendered({ handoff })
+    const autoSend = (handoff: AutoSendHandoff): void =>
+      sendOnceRendered({ handoff, destination: autoSendTo })
     composerAutoSends.set(element, autoSend)
     composerAutoSendRevoked?.(element)
     return () => {
