@@ -5,7 +5,7 @@ import type {
   OrcaProfileAuthStatus,
   OrcaProfileListResult
 } from '../../../shared/orca-profiles/orca-profiles'
-import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
+import { getOrcaProfileListStateAsync } from '../../orca-profiles/profile-index-store'
 import { isMultiProfileUiEnabled } from '../../orca-profiles/profile-ui-scope'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { onOrcaCloudSessionInvalidated } from '../../orca-profiles/cloud-session/profile-cloud-session-invalidation'
@@ -48,8 +48,8 @@ export function registerOrcaProfileHandlers(
   orcaAccount: OrcaAccountService,
   options: RegisterOrcaProfileHandlersOptions = {}
 ): void {
-  ipcMain.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
-    ...getOrcaProfileListState(),
+  ipcMain.handle('orcaProfiles:list', async (): Promise<OrcaProfileListResult> => ({
+    ...(await getOrcaProfileListStateAsync()),
     multiProfileUi: isMultiProfileUiEnabled()
   }))
 

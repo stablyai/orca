@@ -12,7 +12,7 @@ import type {
 import { relaunchApp } from '../../startup/quit/app-relaunch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
-import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
+import { getOrcaProfileListStateAsync } from '../../orca-profiles/profile-index-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
@@ -59,7 +59,7 @@ export function registerWslDriveUncConversionHandlers(
       }
       const request = parseRequest(args)
       const userDataPath = app.getPath('userData')
-      const { activeProfileId } = getOrcaProfileListState()
+      const { activeProfileId } = await getOrcaProfileListStateAsync()
       return startWslDriveUncConversion(
         {
           userDataPath,

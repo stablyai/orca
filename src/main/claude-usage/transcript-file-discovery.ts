@@ -1,4 +1,7 @@
-import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  claudeProfileHistoryDirs,
+  claudeProfileHistoryDirsAsync
+} from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readdir } from 'node:fs/promises'
@@ -42,10 +45,17 @@ export function claudeProfileTranscriptDirs(): string[] {
   return [...claudeProfileHistoryDirs('projects'), ...claudeProfileHistoryDirs('transcripts')]
 }
 
-export async function listClaudeTranscriptFiles(
-  profileDirs = claudeProfileTranscriptDirs()
-): Promise<string[]> {
-  const roots = new Set([CLAUDE_PROJECTS_DIR, CLAUDE_TRANSCRIPTS_DIR, ...profileDirs])
+export async function claudeProfileTranscriptDirsAsync(): Promise<string[]> {
+  const [projects, transcripts] = await Promise.all([
+    claudeProfileHistoryDirsAsync('projects'),
+    claudeProfileHistoryDirsAsync('transcripts')
+  ])
+  return [...projects, ...transcripts]
+}
+
+export async function listClaudeTranscriptFiles(profileDirs?: readonly string[]): Promise<string[]> {
+  const resolvedProfileDirs = profileDirs ?? (await claudeProfileTranscriptDirsAsync())
+  const roots = new Set([CLAUDE_PROJECTS_DIR, CLAUDE_TRANSCRIPTS_DIR, ...resolvedProfileDirs])
   const files = await Promise.all([...roots].map((root) => walkJsonlFiles(root)))
   return [...new Set(files.flat())].sort()
 }
