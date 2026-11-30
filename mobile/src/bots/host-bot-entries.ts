@@ -82,7 +82,10 @@ export type DrawnBotEntry = {
 /** A host's name and down word by id, for worker lines on another computer than their bot's. */
 export type BotHostNames = ReadonlyMap<ExecutionHostId, { label: string; offline?: string }>
 
-const LIVE_STATUSES: ReadonlySet<WorktreeStatus> = new Set(['working', 'monitoring', 'permission'])
+/** Work a capped list never hides: running, or a needs-you dot (asking, failed, unconfirmed). */
+function isLiveStatus(status: WorktreeStatus): boolean {
+  return status === 'working' || status === 'monitoring' || botStatusNeedsAttention(status)
+}
 
 /** About what a row's line shows of a purpose before it cuts. */
 const PURPOSE_SHOWN = 32
@@ -315,7 +318,7 @@ export function drawHostBotEntries(
       live:
         !offline &&
         [home.row, ...allLines.map((line) => line.row)].some((row) =>
-          LIVE_STATUSES.has(getWorktreeDotStatus(row))
+          isLiveStatus(getWorktreeDotStatus(row))
         ),
       preview: {
         ...preview,

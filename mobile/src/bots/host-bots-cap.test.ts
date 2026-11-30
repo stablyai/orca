@@ -62,7 +62,11 @@ function build(opts: {
       ...(opts.working?.includes(i) ? { status: 'working' as const } : {})
     })
   )
-  const worker = opts.workingWorkerOf === undefined ? [] : [row('worker', { status: 'working' })]
+  // An idle worker whose own child lane is working: Hide bot workspaces lists both under the bot alone.
+  const worker =
+    opts.workingWorkerOf === undefined
+      ? []
+      : [row('worker'), row('lane', { parentWorktreeId: 'worker', status: 'working' })]
   const workspaceLineage: Record<string, WorkspaceLineage> =
     opts.workingWorkerOf === undefined
       ? {}
@@ -119,11 +123,17 @@ describe('the phone Bots cap', () => {
     ])
   })
 
-  it('keeps a bot whose own workspace is working, with that workspace under it', () => {
+  it('keeps a bot whose nested workspace is working, with that workspace under it', () => {
     const result = build({ count: 12, workingWorkerOf: 7 })
-    // Hide bot workspaces lists the worker under its bot only, so hiding the bot would hide it.
-    expect(result.listedIdentities.size).toBeGreaterThan(12)
-    expect(drawnNames(result)).toEqual(['Bot 0', 'Bot 1', 'Bot 2', 'Bot 7', 'worker', 'more:8'])
+    expect(drawnNames(result)).toEqual([
+      'Bot 0',
+      'Bot 1',
+      'Bot 2',
+      'Bot 7',
+      'worker',
+      'lane',
+      'more:8'
+    ])
   })
 
   it('shows every search match', () => {
