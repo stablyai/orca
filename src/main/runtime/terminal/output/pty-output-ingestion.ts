@@ -20,10 +20,7 @@ import {
   computeTerminalTailWaitState,
   tailGainedNewerBlockedReason
 } from '../wait/terminal-wait-tail-state'
-import {
-  preScanPtyChunkOscTitles,
-  type PreScannedHeadlessTerminalChunk
-} from './pty-chunk-osc-title-prescan'
+import { extractOscTitleScanTail } from '../../../../shared/agent-status/title/osc-title-scan-tail'
 import { recordPtyExplicitAgentStatus } from './pty-explicit-agent-status'
 
 export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePtyExecutionContext {
@@ -43,8 +40,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     ptyId: string,
     data: string,
     outputSequence: number,
-    forwardQueryReplies?: boolean,
-    preScanned?: PreScannedHeadlessTerminalChunk
+    forwardQueryReplies?: boolean
   ): void
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
   protected abstract scheduleWaitBlockedCheck(ptyId: string, appendedText: string, at: number): void
@@ -110,18 +106,6 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     const cwd = osc7Metadata.cwd
     const cwdChanged = osc7Metadata.cwdChanged
     const agentStatusChunk = this.processAgentStatusOscForPty(ptyId, data)
-    // Compute partial-escape tail and OSC titles once per chunk for headless emulation, Freebuff, title tracking, and renderer delivery.
-    const escapeTail = this.advancePtyEscapeTailForChunk(ptyId, data)
-    const cleanData = agentStatusChunk.cleanData
-    const previousTitleScanTail = this.oscTitleScanTailByPtyId.get(ptyId)
-    const oscScan = preScanPtyChunkOscTitles(data, cleanData, previousTitleScanTail)
-    const { titleInput, titleEntries, cleanHasOscIntroducer } = oscScan
-    if (oscScan.nextTitleScanTail.length > 0) {
-      this.oscTitleScanTailByPtyId.set(ptyId, oscScan.nextTitleScanTail)
-    } else {
-      this.oscTitleScanTailByPtyId.delete(ptyId)
-    }
-
     this.recordRecentPtyOutput(ptyId, data)
     // Use advertised dev-server URLs for workspace ports instead of kernel bind addresses.
     advertisedUrlWatcher.ingest(ptyId, data, at)
@@ -130,10 +114,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     // Hydrate before tracking live data: publish the seeded state/chain first or a late seed could overwrite live bytes.
     this.maybeHydrateHeadlessFromRenderer(ptyId)
     // The shared tracker processes every title in byte order, preserving coalesced working-to-idle transitions (#1083).
-    this.trackHeadlessTerminalData(ptyId, data, outputSequence, forwardQueryReplies, {
-      escapeTail,
-      ...(oscScan.headlessOscTitle ? { oscTitle: oscScan.headlessOscTitle } : {})
-    })
+    this.trackHeadlessTerminalData(ptyId, data, outputSequence, forwardQueryReplies)
 
     const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
     const ptyTailBefore = pty
@@ -267,6 +248,16 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
 
     // Feed cleanData titles in byte order so coalesced transitions reach waits/delivery; pure OSC 9999 status chunks must not disturb stale-title probes.
     const titleTrackerEntry = this.getOrCreatePtyTitleTrackerEntry(ptyId)
+    const previousTitleScanTail = this.oscTitleScanTailByPtyId.get(ptyId)
+    const titleInput = previousTitleScanTail
+      ? `${previousTitleScanTail}${agentStatusChunk.cleanData}`
+      : agentStatusChunk.cleanData
+    const nextTitleScanTail = extractOscTitleScanTail(titleInput)
+    if (nextTitleScanTail.length > 0) {
+      this.oscTitleScanTailByPtyId.set(ptyId, nextTitleScanTail)
+    } else {
+      this.oscTitleScanTailByPtyId.delete(ptyId)
+    }
     titleTrackerEntry.applyingChunk = true
     titleTrackerEntry.chunkTouchedSessionTabs = false
     try {
@@ -278,14 +269,12 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       }
       // Background CLI PTYs may lack pane keys; retain first-party status on the always-addressable PTY record.
       recordPtyExplicitAgentStatus(this.ptysById.get(ptyId), agentStatusChunk)
-      titleTrackerEntry.tracker.handleChunk(cleanData, {
+      titleTrackerEntry.tracker.handleChunk(agentStatusChunk.cleanData, {
         titleScanData: titleInput,
-        preScannedTitles: titleEntries,
-        containsOscIntroducer: cleanHasOscIntroducer,
         programActivity: agentStatusChunk.programActivity
       })
       // Keep Command Code facts in this chunk's batch; exclude OSC 9999 payloads from its bounded text window.
-      titleTrackerEntry.commandCodeDetector?.observe(cleanData)
+      titleTrackerEntry.commandCodeDetector?.observe(agentStatusChunk.cleanData)
     } finally {
       titleTrackerEntry.applyingChunk = false
       try {
