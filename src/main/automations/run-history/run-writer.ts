@@ -23,6 +23,7 @@ export function createAutomationRunWriter(
     Store,
     | 'createAutomationRun'
     | 'updateAutomationRun'
+    | 'getAutomationRun'
     | 'recordRepeatedAutomationSkip'
     | 'foldAutomationEvent'
     | 'advanceAutomationNextRun'
@@ -62,7 +63,12 @@ export function createAutomationRunWriter(
       return run
     },
     updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> => {
+      const before = store.getAutomationRun(result.runId)
       const run = store.updateAutomationRun(result)
+      // A result the final-status rule ignored (one arriving after a cancel) changed nothing to save.
+      if (run === before) {
+        return run
+      }
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       announce(run.automationId, result.usage ? 'usage' : 'run')
       return run

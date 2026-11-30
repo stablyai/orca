@@ -111,10 +111,10 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     }
     const provider = readAgentSessionRecordStore()?.getRecord(chat.sessionId)?.provider
     const agent = provider && isBotAgent(provider) ? provider : bot.agent
-    const focus = params.focus === true
+    // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.
+    const focus = params.focus === true && agentLaunchMovesHostWindow(context)
     await showBotSessionTab(runtime, { ...bot, agent }, chat.sessionId, { activate: focus })
-    // The window follows a listed chat only when asked (#5435); a paired device moves only its own view.
-    if (focus && agentLaunchMovesHostWindow(context)) {
+    if (focus) {
       runtime.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),
         chat.sessionId
