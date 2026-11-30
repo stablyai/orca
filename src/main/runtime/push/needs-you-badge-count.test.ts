@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentPaneChange } from '../../agent-hooks/observations/agent-transition-detector'
 import {
   countNeedsYouForBadge,
   subscribeNeedsYouBadgeChanges,
@@ -114,13 +115,16 @@ describe('countNeedsYouForBadge', () => {
       count: 1,
       nextExpiryMs: 1
     })
-    await expect(countNeedsYouForBadge(source, NOW + 1)).resolves.toEqual({ count: 0 })
+    await expect(countNeedsYouForBadge(source, NOW + 1)).resolves.toEqual({
+      count: 0,
+      expiredWaitingPanes: new Set(['tab-1:leaf-1'])
+    })
   })
 })
 
 describe('subscribeNeedsYouBadgeChanges', () => {
-  it('fires on non-observed agent transitions and botsChanged client events only', () => {
-    let transitionListener: ((change: { kind: string }) => void) | null = null
+  it('recounts a refreshed expired waiter while ignoring ordinary repeated observations', () => {
+    let transitionListener: ((change: AgentPaneChange) => void) | null = null
     let clientEventListener: ((event: { type: string }) => void) | null = null
     const unsubTransitions = vi.fn()
     const unsubClientEvents = vi.fn()
@@ -139,14 +143,16 @@ describe('subscribeNeedsYouBadgeChanges', () => {
           return unsubClientEvents
         }
       },
-      onChange
+      onChange,
+      (paneKey) => paneKey === 'expired'
     )
 
-    transitionListener!({ kind: 'observed' })
+    const observed = { kind: 'observed', phase: 'needs-you', at: NOW, workspace: null } as const
+    transitionListener!({ ...observed, paneKey: 'fresh' })
     clientEventListener!({ type: 'worktreesChanged' })
     expect(onChange).not.toHaveBeenCalled()
 
-    transitionListener!({ kind: 'entered' })
+    transitionListener!({ ...observed, paneKey: 'expired' })
     clientEventListener!({ type: 'botsChanged' })
     expect(onChange).toHaveBeenCalledTimes(2)
 

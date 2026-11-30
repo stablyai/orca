@@ -7,11 +7,12 @@ import {
 } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
+import type { AgentPaneChange } from '../../agent-hooks/observations/agent-transition-detector'
 
 export type NeedsYouBadgeSource = {
   getAgentStatusSnapshotFn?: (() => AgentStatusIpcPayload[]) | null
   agentTransitions?: {
-    subscribe: (listener: (change: { kind: string }) => void) => () => void
+    subscribe: (listener: (change: AgentPaneChange) => void) => () => void
   }
   botItems?: {
     needsYouCounts: (now: number) => Promise<BotNeedsYouCounts | null>
@@ -27,6 +28,7 @@ export type NeedsYouBadgeSource = {
 
 export type NeedsYouBadgeCount = {
   count: number
+  expiredWaitingPanes?: ReadonlySet<string>
   /** Milliseconds until a counted agent/item decays or a snoozed item returns. */
   nextExpiryMs?: number
 }
@@ -42,6 +44,14 @@ export async function countNeedsYouForBadge(
   source: NeedsYouBadgeSource,
   now = Date.now()
 ): Promise<NeedsYouBadgeCount> {
+  const [botCounts, accessResult] = await Promise.all([
+    source.botItems?.needsYouCounts(now),
+    source.botAccessWatch?.list()
+  ])
+  if (botCounts === null || accessResult?.ok === false) {
+    throw new Error('Needs You badge sources are temporarily unavailable')
+  }
+
   let nextExpiryMs: number | undefined
   const trackExpiry = (ms: number) => {
     if (Number.isFinite(ms) && ms > 0) {
@@ -62,6 +72,7 @@ export async function countNeedsYouForBadge(
   }
 
   let agentCount = 0
+  let expiredWaitingPanes: Set<string> | undefined
   for (const row of latestByPane.values()) {
     if (row.state !== 'waiting' && row.state !== 'blocked') {
       continue
@@ -74,6 +85,10 @@ export async function countNeedsYouForBadge(
       structuredHostOwned
     }
     if (!isAgentStatusFresh(freshness, now, AGENT_STATUS_STALE_AFTER_MS)) {
+      if (!row.restoredUnconfirmed) {
+        expiredWaitingPanes ??= new Set()
+        expiredWaitingPanes.add(row.paneKey)
+      }
       continue
     }
     agentCount++
@@ -82,14 +97,6 @@ export async function countNeedsYouForBadge(
         Math.max(1, agentStatusEvidenceObservedAt(freshness) + AGENT_STATUS_STALE_AFTER_MS - now)
       )
     }
-  }
-
-  const [botCounts, accessResult] = await Promise.all([
-    source.botItems?.needsYouCounts(now),
-    source.botAccessWatch?.list()
-  ])
-  if (botCounts === null || accessResult?.ok === false) {
-    throw new Error('Needs You badge sources are temporarily unavailable')
   }
 
   let botItemCount = 0
@@ -108,16 +115,21 @@ export async function countNeedsYouForBadge(
 
   return {
     count: agentCount + botItemCount + accessCount,
+    ...(expiredWaitingPanes ? { expiredWaitingPanes } : {}),
     ...(nextExpiryMs !== undefined ? { nextExpiryMs } : {})
   }
 }
 
 export function subscribeNeedsYouBadgeChanges(
   source: NeedsYouBadgeSource,
-  onChange: () => void
+  onChange: () => void,
+  isExpiredWaitingPane: (paneKey: string) => boolean
 ): () => void {
   const unsubTransitions = source.agentTransitions?.subscribe((change) => {
-    if (change.kind !== 'observed') {
+    if (
+      change.kind !== 'observed' ||
+      (change.phase === 'needs-you' && isExpiredWaitingPane(change.paneKey))
+    ) {
       onChange()
     }
   })
