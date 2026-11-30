@@ -16,84 +16,19 @@ import type {
   NormalizedWorkspacePortProbe,
   RawListeningPort
 } from './local-workspace-port-scan-state'
+import {
+  clearWorkspacePortAttributionCachesForTests,
+  getOrCreateWorkspacePortPathIndex,
+  readCachedWorkspaceRealpath,
+  writeCachedWorkspaceRealpath
+} from './workspace-port-attribution-cache'
+
+export { clearWorkspacePortAttributionCachesForTests }
 
 const REALPATH_TIMEOUT_MS = 1_000
-const REALPATH_CACHE_TTL_MS = 60_000
-const MAX_REALPATH_CACHE_ENTRIES = 4_096
 const realpathSlots = new PrioritySemaphore(2)
 let aliasStart = 0
 const pendingRealpaths = new Map<string, Promise<string | null | undefined>>()
-const resolvedRealpathCache = new Map<string, { resolved: string; expiresAt: number }>()
-let cachedPathIndex: {
-  probes: readonly NormalizedWorkspacePortProbe[]
-  index: WorkspacePortPathIndex
-} | null = null
-
-export function clearWorkspacePortAttributionCachesForTests(): void {
-  resolvedRealpathCache.clear()
-  cachedPathIndex = null
-}
-
-function readCachedRealpath(root: string, now: number): string | undefined {
-  const entry = resolvedRealpathCache.get(root)
-  if (!entry) {
-    return undefined
-  }
-  if (entry.expiresAt <= now) {
-    resolvedRealpathCache.delete(root)
-    return undefined
-  }
-  return entry.resolved
-}
-
-function writeCachedRealpath(root: string, resolved: string, now: number): void {
-  if (resolvedRealpathCache.has(root)) {
-    resolvedRealpathCache.delete(root)
-  } else if (resolvedRealpathCache.size >= MAX_REALPATH_CACHE_ENTRIES) {
-    const oldestKey = resolvedRealpathCache.keys().next().value
-    if (oldestKey !== undefined) {
-      resolvedRealpathCache.delete(oldestKey)
-    }
-  }
-  resolvedRealpathCache.set(root, { resolved, expiresAt: now + REALPATH_CACHE_TTL_MS })
-}
-
-function sameProbeList(
-  previous: readonly NormalizedWorkspacePortProbe[],
-  next: readonly NormalizedWorkspacePortProbe[]
-): boolean {
-  if (previous === next) {
-    return true
-  }
-  if (previous.length !== next.length) {
-    return false
-  }
-  for (let i = 0; i < previous.length; i++) {
-    const a = previous[i]
-    const b = next[i]
-    if (
-      a.normalizedPath !== b.normalizedPath ||
-      a.worktree.id !== b.worktree.id ||
-      a.worktree.repoId !== b.worktree.repoId ||
-      a.worktree.displayName !== b.worktree.displayName ||
-      a.worktree.path !== b.worktree.path
-    ) {
-      return false
-    }
-  }
-  return true
-}
-
-function getOrCreateWorkspacePortPathIndex(
-  worktrees: readonly NormalizedWorkspacePortProbe[]
-): WorkspacePortPathIndex {
-  if (cachedPathIndex && sameProbeList(cachedPathIndex.probes, worktrees)) {
-    return cachedPathIndex.index
-  }
-  const index = new WorkspacePortPathIndex(worktrees)
-  cachedPathIndex = { probes: worktrees, index }
-  return index
-}
 
 function observeRealpath(root: string, deadline: number): Promise<string | null | undefined> {
   const pending = pendingRealpaths.get(root)
@@ -183,7 +118,7 @@ export async function resolveWorkspacePortProbes(
   const resolvedPaths = new Map<string, string | null | undefined>()
   const pathsToResolve: string[] = []
   for (const workspacePath of uniquePaths) {
-    const cached = requireFresh ? undefined : readCachedRealpath(workspacePath, now)
+    const cached = requireFresh ? undefined : readCachedWorkspaceRealpath(workspacePath, now)
     if (cached !== undefined) {
       resolvedPaths.set(workspacePath, cached)
     } else {
@@ -208,7 +143,7 @@ export async function resolveWorkspacePortProbes(
         const resolved = await observeRealpath(workspacePath, deadline)
         resolvedPaths.set(workspacePath, resolved)
         if (typeof resolved === 'string') {
-          writeCachedRealpath(workspacePath, resolved, Date.now())
+          writeCachedWorkspaceRealpath(workspacePath, resolved, Date.now())
         }
       }),
       Math.max(0, deadline - Date.now()),

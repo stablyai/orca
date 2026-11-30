@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import type * as FsPromisesModule from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +8,7 @@ import type { WorkspacePortProbe } from '../../shared/workspace/ports/workspace-
 const realpathCounter = vi.hoisted(() => ({ calls: 0 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  const actual = await importOriginal<typeof FsPromisesModule>()
   return {
     ...actual,
     realpath: (...args: Parameters<typeof actual.realpath>) => {
