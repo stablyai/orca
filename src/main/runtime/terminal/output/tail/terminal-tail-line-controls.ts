@@ -21,43 +21,54 @@ export function splitRetainedTerminalTailSegments(value: string): {
   partialSegment: string
   completeLineCount: number
 } {
-  let completeLineCount = 0
-  for (let index = 0; index < value.length; index += 1) {
-    if (value[index] === '\n') {
-      completeLineCount += 1
-    }
-  }
-
-  const retainedCompleteCount = Math.min(completeLineCount, MAX_TAIL_LINES)
-  const omittedCompleteCount = completeLineCount - retainedCompleteCount
-  let startIndex = 0
-  if (omittedCompleteCount > 0) {
-    let seen = 0
-    for (let index = 0; index < value.length; index += 1) {
-      if (value[index] !== '\n') {
-        continue
-      }
-      seen += 1
-      if (seen === omittedCompleteCount) {
-        startIndex = index + 1
-        break
-      }
+  let newlineIndex = value.indexOf('\n')
+  if (newlineIndex === -1) {
+    return {
+      completeSegments: [],
+      partialSegment: value,
+      completeLineCount: 0
     }
   }
 
   const completeSegments: string[] = []
-  let segmentStart = startIndex
-  for (let index = startIndex; index < value.length; index += 1) {
-    if (value[index] !== '\n') {
-      continue
+  let completeLineCount = 0
+  let segmentStart = 0
+  while (newlineIndex !== -1) {
+    completeLineCount += 1
+    if (completeLineCount <= MAX_TAIL_LINES) {
+      completeSegments.push(value.slice(segmentStart, newlineIndex))
     }
-    completeSegments.push(value.slice(segmentStart, index))
-    segmentStart = index + 1
+    segmentStart = newlineIndex + 1
+    newlineIndex = value.indexOf('\n', segmentStart)
+  }
+
+  if (completeLineCount > MAX_TAIL_LINES) {
+    const omittedCompleteCount = completeLineCount - MAX_TAIL_LINES
+    let startIndex = 0
+    let seen = 0
+    let pos = value.indexOf('\n')
+    while (pos !== -1) {
+      seen += 1
+      if (seen === omittedCompleteCount) {
+        startIndex = pos + 1
+        break
+      }
+      pos = value.indexOf('\n', pos + 1)
+    }
+    completeSegments.length = 0
+    let cursor = startIndex
+    let nextNewline = value.indexOf('\n', cursor)
+    while (nextNewline !== -1) {
+      completeSegments.push(value.slice(cursor, nextNewline))
+      cursor = nextNewline + 1
+      nextNewline = value.indexOf('\n', cursor)
+    }
+    segmentStart = cursor
   }
 
   return {
     completeSegments,
-    partialSegment: value.slice(segmentStart),
+    partialSegment: segmentStart === value.length ? '' : value.slice(segmentStart),
     completeLineCount
   }
 }
@@ -77,6 +88,36 @@ export function processTerminalTailCompleteSegments(segments: string[]): string[
   return processed
 }
 
+/** Length of a leading ESC[K / ESC[0K / ESC[1K / ESC[2K sequence at index 0, or 0 if not one. */
+function leadingEraseLineSkip(value: string): number {
+  if (value.charCodeAt(1) !== 0x5b) {
+    return 0
+  }
+  const c2 = value.charCodeAt(2)
+  if (c2 === 0x4b) {
+    return 3
+  }
+  if ((c2 === 0x30 || c2 === 0x31 || c2 === 0x32) && value.charCodeAt(3) === 0x4b) {
+    return 4
+  }
+  return 0
+}
+
+/** True when value[escIndex..] is solely a trailing ESC[K or ESC[0K (cursor-to-EOL no-op at end). */
+function isTrailingEraseToLineEnd(value: string, escIndex: number): boolean {
+  if (value.charCodeAt(escIndex + 1) !== 0x5b) {
+    return false
+  }
+  const remaining = value.length - escIndex
+  if (remaining === 3) {
+    return value.charCodeAt(escIndex + 2) === 0x4b
+  }
+  if (remaining === 4) {
+    return value.charCodeAt(escIndex + 2) === 0x30 && value.charCodeAt(escIndex + 3) === 0x4b
+  }
+  return false
+}
+
 export function applyTerminalLineControls(line: string): {
   text: string
   cursorColumn: number
@@ -84,11 +125,33 @@ export function applyTerminalLineControls(line: string): {
 } {
   const carriageIndex = line.lastIndexOf('\r')
   const latestRedraw = carriageIndex !== -1 ? line.slice(carriageIndex + 1) : line
-  if (!latestRedraw.includes('\u0008') && !latestRedraw.includes('\u001b')) {
+  const firstEsc = latestRedraw.indexOf('\u001b')
+  const firstBs = latestRedraw.indexOf('\u0008')
+  if (firstEsc === -1 && firstBs === -1) {
     return {
       text: latestRedraw,
       cursorColumn: latestRedraw.length,
       hadControl: carriageIndex !== -1
+    }
+  }
+  // Fast path for spinner/status redraws (\r\x1b[2K..., optional trailing \x1b[K): avoid per-char array allocation.
+  if (firstBs === -1) {
+    if (firstEsc === 0) {
+      const skip = leadingEraseLineSkip(latestRedraw)
+      if (skip > 0) {
+        const nextEsc = latestRedraw.indexOf('\u001b', skip)
+        if (nextEsc === -1) {
+          const text = latestRedraw.slice(skip)
+          return { text, cursorColumn: text.length, hadControl: true }
+        }
+        if (isTrailingEraseToLineEnd(latestRedraw, nextEsc)) {
+          const text = latestRedraw.slice(skip, nextEsc)
+          return { text, cursorColumn: text.length, hadControl: true }
+        }
+      }
+    } else if (isTrailingEraseToLineEnd(latestRedraw, firstEsc)) {
+      const text = latestRedraw.slice(0, firstEsc)
+      return { text, cursorColumn: text.length, hadControl: true }
     }
   }
 
