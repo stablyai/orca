@@ -398,6 +398,7 @@ function assignsIntoReactParam(node) {
     !ts.isPropertyAccessExpression(node.expression) ||
     !ts.isIdentifier(node.expression.expression) ||
     node.expression.expression.text !== 'Object' ||
+    isShadowed(node.expression.expression, 'Object') ||
     node.expression.name.text !== 'assign' ||
     node.arguments.length < 2
   ) {
