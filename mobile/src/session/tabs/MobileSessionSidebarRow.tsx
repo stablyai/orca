@@ -89,20 +89,22 @@ export function SidebarRowMark({
 export function SidebarRowText({
   title,
   unread,
+  multiline = false,
   children
 }: {
   title: ReactNode
   unread: boolean
+  multiline?: boolean
   children?: ReactNode
 }) {
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const titleStyle = [sidebarRowStyles.title, unread && sidebarRowStyles.titleUnread]
   return (
     <View style={sidebarRowStyles.text}>
-      {typeof title === 'string' && isPathTitle(title) ? (
+      {!multiline && typeof title === 'string' && isPathTitle(title) ? (
         <TailClippedText style={titleStyle}>{title}</TailClippedText>
       ) : (
-        <Text style={titleStyle} numberOfLines={1}>
+        <Text style={titleStyle} numberOfLines={multiline ? undefined : 1}>
           {title}
         </Text>
       )}
