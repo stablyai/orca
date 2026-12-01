@@ -60,3 +60,17 @@ it('keeps the closing paren of a parenthesized url when non-ascii follows it', (
     'root(paragraph(link(https://example.com/a_(b))이다))'
   )
 })
+
+it('ends a parenthesized url before a single non-ascii character at the end of the text', () => {
+  // The next character is absent at the end of the text, so the check has to be on the character after `)`.
+  expect(inline('https://example.com/a_(b)한')).toBe(
+    'root(paragraph(link(https://example.com/a_(b))한))'
+  )
+})
+
+it('keeps a url title continuer glued to a parenthesized url', () => {
+  // `・` continues a title, so `Foo_(bar)・baz` is one url even though a non-ascii character follows `)`.
+  expect(inline('https://en.wikipedia.org/wiki/Foo_(bar)・baz')).toBe(
+    'root(paragraph(link(https://en.wikipedia.org/wiki/Foo_(bar)・baz)))'
+  )
+})
