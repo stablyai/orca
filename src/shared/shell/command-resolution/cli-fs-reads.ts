@@ -39,17 +39,23 @@ export function isRunnableCommand(platform: NodeJS.Platform, candidate: string):
 
 export async function isRunnableCommandAsync(
   platform: NodeJS.Platform,
-  candidate: string
+  candidate: string,
+  signal?: AbortSignal
 ): Promise<boolean> {
+  signal?.throwIfAborted()
   try {
     if (!(await stat(candidate)).isFile()) {
       return false
     }
     if (platform !== 'win32') {
+      signal?.throwIfAborted()
       await access(candidate, constants.X_OK)
     }
     return true
   } catch (error) {
+    if (signal?.aborted) {
+      throw signal.reason ?? error
+    }
     return platform === 'win32' ? isRunnableWindowsAppExecutionAlias(candidate, error) : false
   }
 }
@@ -77,13 +83,19 @@ async function isNativeExecutableAsync(path: string): Promise<boolean> {
   return hasNativeExecutableMagic(await readFileHead(path, NATIVE_EXECUTABLE_HEAD_BYTES))
 }
 
-async function readAsync(read: CliFsRead): Promise<CliFsReadResult> {
+async function readAsync(read: CliFsRead, signal?: AbortSignal): Promise<CliFsReadResult> {
+  signal?.throwIfAborted()
   try {
     switch (read.kind) {
       case 'runnable':
-        return await isRunnableCommandAsync(read.platform, read.path)
-      case 'file':
-        return (await stat(read.path)).isFile() ? await readFile(read.path, 'utf8') : null
+        return await isRunnableCommandAsync(read.platform, read.path, signal)
+      case 'file': {
+        if (!(await stat(read.path)).isFile()) {
+          return null
+        }
+        signal?.throwIfAborted()
+        return await readFile(read.path, { encoding: 'utf8', ...(signal ? { signal } : {}) })
+      }
       case 'dirs':
         return (await readdir(read.path, { withFileTypes: true }))
           .filter((entry) => entry.isDirectory())
@@ -91,7 +103,10 @@ async function readAsync(read: CliFsRead): Promise<CliFsReadResult> {
       case 'native':
         return await isNativeExecutableAsync(read.path)
     }
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) {
+      throw signal.reason ?? error
+    }
     return null
   }
 }
@@ -104,10 +119,17 @@ export function runCliFsReadsSync<T>(reads: CliFsReads<T>): T {
   return step.value
 }
 
-export async function runCliFsReadsAsync<T>(reads: CliFsReads<T>): Promise<T> {
+export async function runCliFsReadsAsync<T>(
+  reads: CliFsReads<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  signal?.throwIfAborted()
   let step = reads.next()
   while (!step.done) {
-    step = reads.next(await readAsync(step.value))
+    signal?.throwIfAborted()
+    const result = await readAsync(step.value, signal)
+    signal?.throwIfAborted()
+    step = reads.next(result)
   }
   return step.value
 }
