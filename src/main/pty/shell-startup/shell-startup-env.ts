@@ -264,18 +264,6 @@ export function readSessionShellStartupEnvVar(
   )
 }
 
-export const _shellStartupEnvInternals = {
-  BASH_LOGIN_FILES,
-  FISH_CONFIG_FILE,
-  FISH_SNIPPET_DIR,
-  FISH_SNIPPET_SUFFIX,
-  SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES,
-  ZSH_AFTER_ENV_FILES,
-  ZSH_ENV_FILE,
-  cache,
-  parseAssignedValue
-}
-
 export function __resetShellStartupEnvCache(): void {
   cache.clear()
 }

@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
-import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
+import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import {
   clearRuntimeRestartMarker,
   writeRuntimeRestartMarker
@@ -12,24 +12,17 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 export const UPDATE_INSTALL_EXIT_TIMEOUT_MS = 8_000
 
 let exitTimer: ReturnType<typeof setTimeout> | null = null
-let exitGraceTimer: ReturnType<typeof setTimeout> | null = null
-let watchdogGeneration = 0
 
 export function armUpdateInstallExitWatchdog(timeoutMs = UPDATE_INSTALL_EXIT_TIMEOUT_MS): void {
-  if (exitTimer || exitGraceTimer) {
+  if (exitTimer) {
     return
   }
-  const generation = ++watchdogGeneration
   // The install is committed, so CLI callers in surviving terminals should wait, not reopen Orca.
   const userDataPath = restartMarkerUserDataPath()
   if (userDataPath) {
     void writeRuntimeRestartMarker(userDataPath, 'update')
   }
   exitTimer = setTimeout(() => {
-    exitTimer = null
-    if (watchdogGeneration !== generation) {
-      return
-    }
     recordUpdaterLifecycle(
       'install_exit_watchdog_fired',
       { timeoutMs },
@@ -39,35 +32,17 @@ export function armUpdateInstallExitWatchdog(timeoutMs = UPDATE_INSTALL_EXIT_TIM
       }
     )
     // Exit successfully so ShipIt/launchd can follow the normal relaunch path.
-    const finishExit = (): void => {
-      if (exitGraceTimer) {
-        clearTimeout(exitGraceTimer)
-        exitGraceTimer = null
-      }
-      if (watchdogGeneration === generation) {
-        watchdogGeneration += 1
-        app.exit(0)
-      }
-    }
-    exitGraceTimer = setTimeout(finishExit, 1_000)
-    exitGraceTimer.unref?.()
-    void recordAgentSessionRuntimeEndAsync('update').finally(finishExit)
+    recordAgentSessionRuntimeEnd('update')
+    app.exit(0)
   }, timeoutMs)
   exitTimer.unref?.()
 }
 
 // Recovery resumes the app; an armed watchdog would kill the restored session.
 export function disarmUpdateInstallExitWatchdog(): void {
-  if (exitTimer || exitGraceTimer) {
-    watchdogGeneration += 1
-    if (exitTimer) {
-      clearTimeout(exitTimer)
-      exitTimer = null
-    }
-    if (exitGraceTimer) {
-      clearTimeout(exitGraceTimer)
-      exitGraceTimer = null
-    }
+  if (exitTimer) {
+    clearTimeout(exitTimer)
+    exitTimer = null
     const userDataPath = restartMarkerUserDataPath()
     if (userDataPath) {
       void clearRuntimeRestartMarker(userDataPath)
