@@ -1,9 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
-import {
-  resolveOwnerOrLocal,
-  runtimeEnvironmentIdOrLocalUnlessTwin
-} from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
@@ -43,27 +40,7 @@ function buildTarget(
   }
 }
 
-/** The Perforce target of workspace `worktreeId`, routed to the host that owns it (read now). */
-export function perforceTargetForWorktree(
-  worktreeId: string,
-  worktreePath: string,
-  connectionId: string | null | undefined
-): PerforceWorkspaceTarget {
-  const state = useAppStore.getState()
-  return buildTarget(
-    worktreeId,
-    worktreePath,
-    connectionId,
-    runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
-    {
-      perforce: state.settings?.perforce,
-      agentCmdOverrides: state.settings?.agentCmdOverrides,
-      defaultTuiAgent: state.settings?.defaultTuiAgent
-    }
-  )
-}
-
-/** Same as `perforceTargetForWorktree`, routed by the row's own host so a same-id twin elsewhere is never used. */
+/** The Perforce target of `worktree`, routed by the row's own host so a same-id twin elsewhere is never used. */
 export function perforceTargetForWorktreeRow(
   worktree: Pick<Worktree, 'id' | 'path' | 'hostId'>,
   connectionId: string | null | undefined
@@ -82,13 +59,19 @@ export function perforceTargetForWorktreeRow(
   )
 }
 
-/** Same as `perforceTargetForWorktree`, kept stable across renders while its inputs are. */
+/**
+ * Same as `perforceTargetForWorktreeRow`, kept stable across renders while its inputs are. Pass the
+ * row's `hostId` whenever there is a row: without it a same-id twin on another host routes here.
+ */
 export function usePerforceWorkspaceTarget(
   worktreeId: string | null | undefined,
   worktreePath: string | null | undefined,
-  connectionId: string | null | undefined
+  connectionId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): PerforceWorkspaceTarget | null {
-  const environmentId = useAppStore((s) => runtimeEnvironmentIdOrLocalUnlessTwin(s, worktreeId))
+  const environmentId = useAppStore((s) =>
+    worktreeId ? runtimeEnvironmentIdOfRow(s, { id: worktreeId, hostId }) : null
+  )
   const perforce = useAppStore((s) => s.settings?.perforce)
   const agentCmdOverrides = useAppStore((s) => s.settings?.agentCmdOverrides)
   const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent)

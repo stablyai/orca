@@ -16,7 +16,8 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
   const perforceTarget = usePerforceWorkspaceTarget(
     activeWorktree?.id,
     worktreePath,
-    activeConnectionId
+    activeConnectionId,
+    activeWorktree?.hostId
   )
   const { isPerforce } = usePerforceWorkspace(perforceTarget, isFolder)
 

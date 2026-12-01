@@ -10,7 +10,12 @@ export function PerforceConnectionTest(): React.JSX.Element {
     s.activeWorktreeId ? (s.getKnownWorktreeById(s.activeWorktreeId) ?? null) : null
   )
   const repo = useAppStore((s) => s.repos.find((r) => r.id === worktree?.repoId))
-  const target = usePerforceWorkspaceTarget(worktree?.id, worktree?.path, repo?.connectionId)
+  const target = usePerforceWorkspaceTarget(
+    worktree?.id,
+    worktree?.path,
+    repo?.connectionId,
+    worktree?.hostId
+  )
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)

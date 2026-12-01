@@ -70,7 +70,8 @@ export function useRightSidebarActivityItems({
   const perforceTarget = usePerforceWorkspaceTarget(
     activeWorktreeId,
     activeWorktree?.path,
-    activeRepo?.connectionId
+    activeRepo?.connectionId,
+    activeWorktree?.hostId
   )
   const { isPerforce, redetect: redetectPerforce } = usePerforceWorkspace(
     perforceTarget,
