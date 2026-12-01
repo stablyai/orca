@@ -155,30 +155,6 @@ describe.each([
     expect(wakeup(SECOND, SHELL.id)?.mainAgent).toMatchObject({ state: 'done', taskWakeup: true })
   })
 
-  it('announces a failure after a blocking Stop hook let the person’s turn go on', () => {
-    const agent = { id: AGENT, type: 'subagent', status: 'running' }
-    told({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'research' })
-    told({
-      hook_event_name: 'PostToolUse',
-      prompt_id: FIRST,
-      tool_name: 'Agent',
-      tool_response: { isAsync: true, status: 'async_launched', agentId: AGENT }
-    })
-    told({ hook_event_name: 'SubagentStart', agent_id: AGENT })
-    expect(
-      told({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [agent] })
-        ?.turnCompletedAt
-    ).toBeUndefined()
-    const failed = told({
-      hook_event_name: 'StopFailure',
-      prompt_id: FIRST,
-      error: 'rate_limit',
-      background_tasks: [agent]
-    })
-    expect(failed?.mainAgent?.outcome).toBe('failure')
-    expect(failed?.turnCompletedAt).toEqual(expect.any(Number))
-  })
-
   it.each([
     ['an end left untold at its Stop', false],
     ['a held end left untold when its prompt event wait expired', true]

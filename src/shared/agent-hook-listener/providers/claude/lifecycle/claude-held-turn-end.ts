@@ -200,10 +200,8 @@ export function claudeLeadTurnFields(
     promptId === undefined &&
     previousLead?.state === 'done' &&
     previousLead.turnOrigin === 'task-wakeup'
-  // A repeated Stop of a turn that already ended keeps that end as it stands: no second hold, stamp or release.
-  // A StopFailure is new news: a blocking Stop hook let the turn go on, and it then failed.
+  // A repeated end of a turn that already ended keeps that end as it stands: no second hold, stamp or release.
   const repeated =
-    event.eventName === 'Stop' &&
     previousLead?.state === 'done' &&
     promptId !== undefined &&
     previousLead.endedTurnId === promptId
