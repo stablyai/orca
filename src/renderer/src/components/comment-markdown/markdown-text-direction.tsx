@@ -11,6 +11,9 @@ const RTL_LETTER_PATTERN =
 const ANY_LETTER_PATTERN = /\p{L}/u
 const URL_OR_PATH_PATTERN = /^(?:https?:\/\/|file:\/\/|\/|\.\.?\/|[A-Za-z]:\\)/i
 
+// Why: every block walks its own subtree on each streamed render, so a long list or table must not rescan itself whole.
+const DIRECTION_SAMPLE_CHARS = 2000
+
 const SKIPPED_DIRECTION_TAGS = new Set(['code', 'pre', 'svg', 'style', 'script'])
 const BLOCK_SEPARATOR_TAGS = new Set([
   'br',
@@ -76,9 +79,6 @@ export function detectMarkdownTextDirection(text: string): MarkdownTextDirection
       firstStrong ??= 'ltr'
     }
   }
-  if (rtlTokens === 0 && ltrTokens === 0) {
-    return firstStrongDirection(text)
-  }
   if (rtlTokens > ltrTokens) {
     return 'rtl'
   }
@@ -105,11 +105,22 @@ function isMathElement(node: Element): boolean {
   )
 }
 
-function collectProseText(node: Element, parts: string[], skipNestedLists: boolean): void {
+/** Returns the sample budget left; 0 stops the walk. */
+function collectProseText(
+  node: Element,
+  parts: string[],
+  skipNestedLists: boolean,
+  budget: number
+): number {
   for (const child of node.children) {
     if (child.type === 'text') {
+      if (child.value.length >= budget) {
+        parts.push(child.value.slice(0, budget))
+        return 0
+      }
       if (child.value) {
         parts.push(child.value)
+        budget -= child.value.length
       }
       continue
     }
@@ -128,11 +139,15 @@ function collectProseText(node: Element, parts: string[], skipNestedLists: boole
       continue
     }
     const before = parts.length
-    collectProseText(child, parts, skipNestedLists)
+    budget = collectProseText(child, parts, skipNestedLists, budget)
+    if (budget === 0) {
+      return 0
+    }
     if (parts.length > before && BLOCK_SEPARATOR_TAGS.has(child.tagName)) {
       parts.push(' ')
     }
   }
+  return budget
 }
 
 export function markdownNodeDirection(
@@ -143,7 +158,7 @@ export function markdownNodeDirection(
     return undefined
   }
   const parts: string[] = []
-  collectProseText(node, parts, options?.skipNestedLists === true)
+  collectProseText(node, parts, options?.skipNestedLists === true, DIRECTION_SAMPLE_CHARS)
   return parts.length === 0 ? undefined : detectMarkdownTextDirection(parts.join(''))
 }
 
