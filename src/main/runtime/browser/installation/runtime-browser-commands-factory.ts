@@ -44,6 +44,8 @@ export type RuntimeBrowserCommandsFactoryOptions = {
   supportsEngineCapability?: (capability: string) => boolean
   /** An engine process with its own identity setting; null while it can't serve one. */
   identity?: () => RuntimeBrowserIdentity | null
+  /** The provider streams rendered pages itself (e.g. a sidecar runtime over a streaming transport). */
+  supportsScreencast?: () => boolean
   /** Client pages live in this runtime's own registries, so they need no healthy engine. */
   clientHostingWithoutEngine?: boolean
   /** The provider owns browser pages without a renderer window. */
@@ -94,6 +96,12 @@ export function runtimeBrowserCommandsFactorySupportsEngineCapability(capability
 /** Hosts without their own identity store (orcad) serve the browser engine's. */
 export function runtimeBrowserEngineIdentity(): RuntimeBrowserIdentity | null {
   return runtimeBrowserCommandsFactoryIsAvailable() ? (currentOptions.identity?.() ?? null) : null
+}
+
+export function runtimeBrowserCommandsFactorySupportsScreencast(): boolean {
+  return (
+    runtimeBrowserCommandsFactoryIsAvailable() && currentOptions.supportsScreencast?.() === true
+  )
 }
 
 export type RuntimeBrowserUnavailableCause = {

@@ -26,6 +26,8 @@ export type OrcadBrowserProvider = {
   /** Engine-served capabilities, such as the cookie clears, that an older browser engine lacks. */
   supportsEngineCapability?(capability: string): boolean
   identity?(): RuntimeBrowserIdentity | null
+  /** True when the provider can stream rendered pages to remote viewers. */
+  supportsScreencast?(): boolean
   stop(): Promise<void>
 }
 
@@ -187,6 +189,7 @@ async function startElectronServeProvider(
     kind: 'electron',
     supportsEngineCapability: (capability) => processHandle.sidecarWith(capability) !== null,
     identity: () => electronSidecarIdentity(processHandle),
+    supportsScreencast: () => processHandle.supportsScreencast(),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),
     stop: async () => {

@@ -9,7 +9,7 @@ import {
 } from './core'
 import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
 import { successResponse } from './responses/rpc-response'
-import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
+import { createDispatchEmulatorProbe } from './dispatch/dispatcher-emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationDispatchRouting } from './orchestration/orchestration-dispatch-routing'
@@ -65,17 +65,16 @@ export class RpcDispatcher {
       meta,
       (method: RpcMethod | RpcStreamingMethod): method is RpcMethod => !isStreamingMethod(method)
     )
+    // A synchronous admission keeps synchronous replies synchronous for callers.
     const admission =
       pendingAdmission instanceof Promise ? await pendingAdmission : pendingAdmission
     if ('rejected' in admission) {
       return admission.rejected
     }
 
-    // Only request/response dispatch probes emulator calls; streaming-unary retains its existing behavior.
-    const probeEmulator = request.method.startsWith('emulator.')
-    if (probeEmulator) {
-      emulatorProbe(`rpc ${request.method}`, request.params)
-    }
+    // Only request/response dispatch probes emulator calls.
+    const probe = createDispatchEmulatorProbe(request, options)
+    probe.start()
     try {
       const featureWait = rpcMethodFeatureWait(
         resolveOrcadFeatureRequirement(admission.method.requires, admission.params),
@@ -87,26 +86,29 @@ export class RpcDispatcher {
       options?.beforeInvoke?.()
       return successResponse(request.id, meta, await this.invokeUnary(admission, options))
     } catch (error) {
-      options?.onHandlerError?.(error)
-      if (probeEmulator) {
-        emulatorProbeError(`rpc ${request.method}`, error, {
-          params: request.params
-        })
-      }
+      probe.fail(error)
       return mapDispatcherError(request, meta, error)
     }
   }
 
+  /** Lets transports pick per-request lifecycle before admission (abort-on-close for streams only). */
+  methodIsStreaming(methodName: string): boolean {
+    const method = this.lazyLoader.registry.get(methodName)
+    return method !== undefined && isStreamingMethod(method)
+  }
+
   async dispatchStreaming(
     rawRequest: RpcRequest,
-    reply: (response: string) => void,
+    reply: (response: string, options?: { streaming?: boolean }) => void,
     options?: RpcDispatchStreamingOptions
   ): Promise<void> {
-    return this.dispatchStreamingObjects(
-      rawRequest,
-      (response) => reply(JSON.stringify(response)),
-      options
-    )
+    // Streamed replies carry the streaming flag as an option so transports skip a re-parse.
+    const adapt = (response: RpcResponse): void =>
+      reply(
+        JSON.stringify(response),
+        response.ok && response.streaming === true ? { streaming: true } : undefined
+      )
+    return this.dispatchStreamingObjects(rawRequest, adapt, options)
   }
 
   // Transport callbacks must clone or encode synchronously before runtime-owned values change.
@@ -122,6 +124,8 @@ export class RpcDispatcher {
       meta,
       (_method: RpcMethod | RpcStreamingMethod): _method is RpcMethod | RpcStreamingMethod => true
     )
+    // A synchronous admission keeps a fast handler's ready emit before the caller's
+    // subscribe call returns; an unconditional await would defer it to a microtask.
     const admission =
       pendingAdmission instanceof Promise ? await pendingAdmission : pendingAdmission
     if ('rejected' in admission) {
@@ -129,6 +133,8 @@ export class RpcDispatcher {
       return
     }
     const { method, request, params, caller } = admission
+    const probe = createDispatchEmulatorProbe(request, options)
+    probe.start()
     const featureWait = rpcMethodFeatureWait(
       resolveOrcadFeatureRequirement(method.requires, params),
       [options?.signal, options?.connectionSignal]
@@ -137,6 +143,7 @@ export class RpcDispatcher {
       try {
         await featureWait
       } catch (error) {
+        probe.fail(error)
         reply(mapDispatcherError(request, meta, error))
         return
       }
@@ -144,9 +151,11 @@ export class RpcDispatcher {
 
     if (!isStreamingMethod(method)) {
       try {
+        options?.beforeInvoke?.()
         const result = await this.invokeUnary({ method, request, params, caller }, options)
         reply(successResponse(request.id, meta, result))
       } catch (error) {
+        probe.fail(error)
         reply(mapDispatcherError(request, meta, error))
       }
       return
@@ -172,6 +181,7 @@ export class RpcDispatcher {
         request.params
       )
     } catch (error) {
+      probe.fail(error)
       reply(mapDispatcherError(request, meta, error))
     }
   }

@@ -30,6 +30,7 @@ import {
   runtimeBrowserCommandsFactorySupportsEngineCapability,
   runtimeBrowserEngineIdentity,
   runtimeBrowserCommandsFactorySupportsClientHosting,
+  runtimeBrowserCommandsFactorySupportsScreencast,
   runtimeBrowserUnavailableCause
 } from '../browser/installation/runtime-browser-commands-factory'
 import { isBrowserIdentityModeStoreInitialized } from '../../browser/identity/mode/browser-identity-mode-store'
@@ -106,6 +107,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const hasOffscreen = !hasRenderer && Boolean(this.offscreenBrowserBackend)
     const hasHeadlessCommands = runtimeBrowserCommandsFactoryIsHeadless()
     const canBrowse = hasRenderer || hasOffscreen
+    // A provider-hosted stream (sidecar runtime) serves remote viewers without a local surface.
+    const canScreencast = canBrowse || runtimeBrowserCommandsFactorySupportsScreencast()
     const canHostClientPages = runtimeBrowserCommandsFactorySupportsClientHosting()
     const supportsGoogleCookieClear = runtimeBrowserCommandsFactorySupportsEngineCapability(
       BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
@@ -166,7 +169,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
           (capability !== BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY || supportsGoogleCookieClear) &&
           (capability !== BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY || supportsProfileCookieClear) &&
-          (capability !== 'browser.screencast.v1' || canBrowse) &&
+          (capability !== 'browser.screencast.v1' || canScreencast) &&
           (capability !== BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY || canHostClientPages) &&
           (capability !== BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY ||
             canBrowse ||
@@ -247,6 +250,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     // TEMPORARY compatibility field: older clients otherwise re-probe WSL capabilities indefinitely.
     const windowsProcessStartTimeAvailable =
       process.platform === 'win32' && isWindowsProcessStartTimeAvailable()
+
     // Report the actual failure so operators are not told to fix already-correct configuration.
     const cause = canBrowse || hasHeadlessCommands ? null : runtimeBrowserUnavailableCause()
     const terminalDegradation = runtimeTerminalDegradation()

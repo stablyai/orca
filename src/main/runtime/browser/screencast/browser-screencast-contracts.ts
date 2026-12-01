@@ -57,6 +57,12 @@ export type BrowserScreencastStartResult = {
   startViewerEvents: () => void
 }
 
+export type BrowserScreencastStream = {
+  sendBinary: RpcBinarySender
+  emit?: (event: BrowserScreencastResult) => void
+  pairedDeviceId?: string
+}
+
 export type ActiveBrowserScreencastSubscriber = {
   sendBinary: RpcBinarySender
   emit?: (event: BrowserScreencastResult) => void

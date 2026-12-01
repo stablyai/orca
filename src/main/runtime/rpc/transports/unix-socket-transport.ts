@@ -16,9 +16,16 @@ export type UnixSocketTransportOptions = {
   keepaliveIntervalMs?: number
 }
 
+type ReplyOptions = {
+  dropWhenBacklogged?: boolean
+  // Streaming replies leave the dispatch open; terminal replies omit this flag.
+  streaming?: boolean
+}
+
 type MessageHandler = (
   msg: string,
-  reply: (response: string) => void,
+  // Returns 'backlogged' when a droppable reply was skipped; false only when nothing was queued.
+  reply: (response: string, options?: ReplyOptions) => boolean | 'backlogged' | void,
   context?: RpcMessageContext
 ) => void
 
@@ -162,7 +169,7 @@ export class UnixSocketTransport implements RpcTransport {
     inflight: Set<() => void>,
     rearmIdleTimer: () => void
   ): void {
-    let replied = false
+    let finished = false
     let keepaliveTimer: NodeJS.Timeout | null = null
     // Each dispatch owns abort/timer cleanup; socket close runs all without affecting already-completed siblings.
     const abortController = new AbortController()
@@ -186,23 +193,36 @@ export class UnixSocketTransport implements RpcTransport {
     inflight.add(abortDispatch)
     rearmIdleTimer()
 
-    const reply = (response: string): void => {
-      if (replied) {
+    const reply = (response: string, options?: ReplyOptions): boolean | 'backlogged' | void => {
+      if (finished) {
         return
       }
-      replied = true
-      cleanupDispatch(false)
-      if (!socket.destroyed && socket.writable) {
-        socket.write(`${response}\n`)
+      // Streaming methods reply many times before settling; callers tag streamed replies
+      // so terminal unary results and errors can still close the dispatch.
+      if (options?.streaming !== true) {
+        finished = true
+        cleanupDispatch(false)
       }
+      if (socket.destroyed || !socket.writable) {
+        return options?.dropWhenBacklogged ? 'backlogged' : undefined
+      }
+      // WritableLength>0 means earlier bytes still queue: skip droppable frames so the
+      // sender holds and retries the newest instead of double-sending a stale one.
+      if (options?.dropWhenBacklogged && socket.writableLength > 0) {
+        return 'backlogged'
+      }
+      // A false write return only means the chunk is queued behind the high-water mark;
+      // the bytes will flush. Queued is delivered, so never report it as not-sent.
+      socket.write(`${response}\n`)
+      return true
     }
 
     const startKeepalive = (): void => {
-      if (keepaliveTimer || replied) {
+      if (keepaliveTimer || finished) {
         return
       }
       keepaliveTimer = setInterval(() => {
-        if (replied || socket.destroyed || !socket.writable) {
+        if (finished || socket.destroyed || !socket.writable) {
           cleanupDispatch(socket.destroyed || !socket.writable)
           return
         }
