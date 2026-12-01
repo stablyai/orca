@@ -138,6 +138,7 @@ export async function sendItemRequest(
     messageId: string
     subject: string
     body: string
+    chatPicked?: boolean
   }
 ): Promise<{ landed: string; nudge: () => void }> {
   const { runtime } = context
@@ -155,7 +156,8 @@ export async function sendItemRequest(
       sender: caller,
       routing: { run: undefined },
       messageId: mail.messageId,
-      holdNudge: true
+      holdNudge: true,
+      chatPicked: mail.chatPicked
     }
   )
   const message = sent ? db.getMessageById(mail.messageId) : undefined

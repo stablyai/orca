@@ -75,7 +75,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'activeViewPreference'
   | 'automationListProjectionCache'
-  | 'pendingAutomationRunsAfter'
+  | 'automationRunsChanges'
   | 'dirtyProfileStateDomains'
   | 'firstPendingSaveAt'
   | 'pendingWrite'
@@ -210,12 +210,12 @@ function scheduleDomainSave(
     }
   }
   runtime.automationListProjectionCache = null
-  // A run list replaced outside the run-delta path saves as a whole row; an older pending delta is stale.
+  // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
   if (
-    dirtyDomains?.includes('automationRuns') &&
-    runtime.pendingAutomationRunsAfter !== runtime.state.automationRuns
+    (dirtyDomains === undefined || dirtyDomains.includes('automationRuns')) &&
+    !runtime.automationRunsChanges.isTracking(runtime.state.automationRuns)
   ) {
-    runtime.pendingAutomationRunsAfter = undefined
+    runtime.automationRunsChanges.markReplace()
   }
   const trackedDomains = runtime.dirtyProfileStateDomains
   if (dirtyDomains === undefined) {

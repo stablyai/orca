@@ -7,6 +7,7 @@ import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { GrokAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
@@ -62,7 +63,7 @@ export function GrokAccountsSection(): React.JSX.Element {
   // Explain unreported usage instead of hiding the row or implying healthy allowance (#15740).
   const unavailableReason =
     signedIn && !usageWindow && grokUsage?.status === 'unavailable'
-      ? (grokUsage.error ?? null)
+      ? formatRateLimitUserFacingError(grokUsage.error, t) || null
       : null
 
   return (

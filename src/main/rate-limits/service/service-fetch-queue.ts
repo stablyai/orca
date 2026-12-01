@@ -28,7 +28,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
-        this.codexOnlyFetchQueued = true
+        if (this.codexOnlyFetchQueued !== 'allow-disabled') {
+          this.codexOnlyFetchQueued = options.allowDisabled ? 'allow-disabled' : 'gated'
+        }
         return this.waitForFetchIdle()
       }
       return
@@ -44,7 +46,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
-        this.claudeOnlyFetchQueued = true
+        if (this.claudeOnlyFetchQueued !== 'allow-disabled') {
+          this.claudeOnlyFetchQueued = options.allowDisabled ? 'allow-disabled' : 'gated'
+        }
         return this.waitForFetchIdle()
       }
       return
@@ -165,6 +169,14 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         // Re-read every flag after each cycle: a request can queue while any cycle runs.
         cycle = this.takeQueuedFetchCycle()
       }
+    } catch (error) {
+      this.clearSharedQueuedFetches()
+      const waiters = this.fetchIdleWaiters
+      this.fetchIdleWaiters = []
+      for (const { reject } of waiters) {
+        reject(error)
+      }
+      throw error
     } finally {
       this.isFetching = false
       this.resolveFetchIdleWaiters()
@@ -178,12 +190,14 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       return (signal) => this.runFetchAllCycle(signal, options)
     }
     if (this.codexOnlyFetchQueued) {
+      const allowDisabled = this.codexOnlyFetchQueued === 'allow-disabled'
       this.codexOnlyFetchQueued = false
-      return (signal) => this.runFetchCodexOnlyCycle(signal)
+      return (signal) => this.runFetchCodexOnlyCycle(signal, { allowDisabled })
     }
     if (this.claudeOnlyFetchQueued) {
+      const allowDisabled = this.claudeOnlyFetchQueued === 'allow-disabled'
       this.claudeOnlyFetchQueued = false
-      return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true })
+      return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, allowDisabled })
     }
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false

@@ -25,6 +25,7 @@ import {
   normalizeScreencastFrameBudget,
   hasScreencastViewportSize
 } from './browser-screencast-budget'
+import { attachScreencastBinaryControl } from './browser-screencast-binary-control'
 import type {
   BrowserScreencastParams,
   BrowserScreencastStartResult,
@@ -75,6 +76,7 @@ export class RuntimeBrowserScreencasts {
     params: BrowserScreencastParams,
     stream: {
       sendBinary: RpcBinarySender
+      registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
     }
@@ -201,7 +203,8 @@ export class RuntimeBrowserScreencasts {
       frameCredit: null,
       pointerEvents: params.pointerEvents === 1,
       contextMenus: params.contextMenus === 1,
-      stopViewerEvents: null
+      stopViewerEvents: null,
+      stopBinaryControl: null
     }
     if (params.frameAck === 1) {
       const credit = createBrowserScreencastFrameCredit({
@@ -212,6 +215,14 @@ export class RuntimeBrowserScreencasts {
         release: registerBrowserScreencastFrameCredit(subscriptionId, stream.pairedDeviceId, credit)
       }
     }
+    const binaryControlRegistered =
+      params.binaryControl === 1 &&
+      attachScreencastBinaryControl({
+        active,
+        subscriptionId,
+        subscriber,
+        registerBinaryMessageHandler: stream.registerBinaryMessageHandler
+      })
     active.subscribers.set(subscriptionId, subscriber)
     lane.subscriptionIds.add(subscriptionId)
     // A sizeless viewport owner would clear emulation for every viewer.
@@ -285,6 +296,7 @@ export class RuntimeBrowserScreencasts {
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
         ...(subscriber.frameCredit ? { frameAck: true as const } : {}),
+        ...(binaryControlRegistered ? { binaryControl: true as const } : {}),
         ...(subscriber.pointerEvents ? { pointer: active.pointer() } : {}),
         ...(subscriber.contextMenus ? { contextMenus: true as const } : {})
       }

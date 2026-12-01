@@ -19,6 +19,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.close',
   // Delete chat in an agent's Chats; phones gate on agent-session.delete.phone.v1.
   'agentSession.delete',
+  // Rename in the session menu; phones gate on agent-session.rename.phone.v1.
+  'agentSession.rename',
   'agentSession.respondToApproval',
   'agentSession.respondToQuestion',
   'agentSession.setOption',
@@ -47,6 +49,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.item',
   // Whether the host recorded a send, for one the phone lost track of; gated on agent-session.send-recorded.v1.
   'agentSession.sendRecorded',
+  // Indexed lookup for accepted operations older than the currently loaded history window.
+  'agentSession.earlierOperations',
   // "Rewind to here"; phones offer it only where AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY says so.
   'agentSession.rewind',
   // History's interrupted-chats banner and its Resume all; phones gate on agent-session.restart-resume.phone.v1.

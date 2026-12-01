@@ -57,7 +57,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         hasChildProcesses: this.hasChildProcessesFromForeground(foregroundProcess)
       }
     }
-    return this.client.request<PtyProcessInspection>(
+    const inspection = await this.client.request<PtyProcessInspection>(
       'inspectProcess',
       {
         sessionId: id,
@@ -76,6 +76,16 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       options?.runningWorkSinceMs === undefined ? undefined : 1_500,
       options?.signal
     )
+    // Surviving pre-fix v67 Windows daemons can still report live shells as idle; fail closed client-side too.
+    if (
+      process.platform === 'win32' &&
+      options?.runningWorkSinceMs !== undefined &&
+      inspection.runningWork === 'idle' &&
+      inspection.foregroundProcessEvidence?.verdict !== 'exited'
+    ) {
+      return { ...inspection, runningWork: 'unverifiable' }
+    }
+    return inspection
   }
 
   async getForegroundProcess(id: string): Promise<string | null> {
@@ -230,7 +240,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       if (historyManager.hasWriter(session.sessionId)) {
         return
       }
-      const probe = historyReader.probeRestorableHistory(session.sessionId)
+      const probe = await historyReader.probeRestorableHistoryAsync(session.sessionId)
       if (probe.status === 'unreadable') {
         return
       }

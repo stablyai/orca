@@ -131,7 +131,8 @@ export function SshHostsListToolbar(props: SshHostsListToolbarProps): React.JSX.
         ) : (
           <span className="text-xs text-muted-foreground">
             {t('auto.components.settings.SshPaneToolbar.hostCount', '{{count}} hosts', {
-              count: props.totalCount
+              count: props.totalCount,
+              defaultValue_one: '{{count}} host'
             })}
           </span>
         )}
