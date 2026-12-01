@@ -5,7 +5,7 @@ use crate::filter::WatchFilter;
 #[cfg(target_os = "linux")]
 use crate::linux_inotify::{start_linux_inotify, LinuxInotifyState};
 use crate::protocol::{
-    HostToWatcherMessage, NdjsonEmitter, WatcherDeliveryOptions, WatcherEvent,
+    DeliveryHealthState, HostToWatcherMessage, NdjsonEmitter, WatcherDeliveryOptions, WatcherEvent,
     WatcherSubscribeOptions, WatcherToHostMessage,
 };
 #[cfg(not(target_os = "linux"))]
@@ -55,7 +55,7 @@ pub fn run_watch_loop() -> io::Result<()> {
     let canary = DeliveryCanary::start(emitter.clone()).map(Arc::new);
     if canary.is_none() {
         // Standalone CLI/test mode without ORCA_WATCHER_CANARY_DIR reports ready immediately.
-        emitter.emit(&WatcherToHostMessage::DeliveryHealth { state: "healthy" });
+        emitter.set_canary_health(DeliveryHealthState::Healthy);
     }
 
     let subscriptions: Arc<Mutex<HashMap<u64, ActiveSubscription>>> =
