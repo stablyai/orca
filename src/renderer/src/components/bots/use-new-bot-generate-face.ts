@@ -1,6 +1,6 @@
 // Generate for a bot not yet made (New bot, Import): kept by the dialog so its prompt draft survives
 // closing the popover; closing the popover or pressing Create cancels any run and discards any preview.
-import { useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useGenerateFace, type GenerateFace } from './AvatarGenerateFace'
 import { useBotAvatarIntakeState, type BotAvatarIntake } from './use-bot-avatar-intake'
 import type { NewBotPicture } from './use-new-bot-picture'
@@ -33,13 +33,16 @@ export function useNewBotDialogPicture(
     disabled: creating
   })
   const face = useNewBotGenerateFace(picture, intake)
-  // A picture taken in is the newest choice even with the picker closed: a generated one still waiting
-  // for Use is dropped, so reopening doesn't offer it over the newer picture.
-  const [seenTaken, setSeenTaken] = useState(intake.taken)
-  if (intake.taken !== seenTaken) {
-    setSeenTaken(intake.taken)
-    face.supersede()
-    face.clearError()
-  }
+  const latestFace = useRef(face)
+  useEffect(() => {
+    latestFace.current = face
+  })
+  // A picture taken in is the newest choice even with the picker closed: cancel any run and drop any preview.
+  const takenAtMount = useRef(intake.taken)
+  useEffect(() => {
+    if (intake.taken !== takenAtMount.current) {
+      latestFace.current.dismiss()
+    }
+  }, [intake.taken])
   return { intake, face }
 }

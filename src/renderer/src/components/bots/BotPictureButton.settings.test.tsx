@@ -211,6 +211,12 @@ describe('mounted Settings picture ownership and Use contract', () => {
     expect(state.errorToasts).toEqual([])
     expect(state.savedPng).toBe('PASTED_PNG')
 
+    // Reopening Generate shows an idle editable field (no obsolete running state or Stop).
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate' }))
+    const reopenedInput = await screen.findByRole('textbox', { name: 'Picture description' })
+    expect(reopenedInput.hasAttribute('readonly')).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+
     // Closing and reopening shows the pasted image, never forcing Generate open.
     await closePicker()
     await openPicker()
@@ -276,6 +282,11 @@ describe('mounted Settings picture ownership and Use contract', () => {
     // Preview waits for Use (not saved yet) and is announced in the polite completion status.
     await screen.findByRole('button', { name: 'Use' })
     expect(state.savedPng).toBeNull()
+    // Editing the description keeps the waiting preview until Enter or Try again starts a new run.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Picture description' }), {
+      target: { value: 'a fox in space' }
+    })
+    expect(screen.queryByRole('button', { name: 'Use' })).not.toBeNull()
     const liveRegions = [...document.querySelectorAll('[aria-live="polite"]')]
     expect(liveRegions.some((node) => node.textContent === 'Generated picture ready: a fox')).toBe(
       true

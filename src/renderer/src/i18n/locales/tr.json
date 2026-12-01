@@ -30453,8 +30453,6 @@
         "describe": "Resim açıklaması",
         "button": "Oluştur",
         "generating": "Oluşturuluyor…",
-        "cancel": "İptal",
-        "cancelRunning": "Oluşturmayı iptal et",
         "face": "Görsel oluştur",
         "agent": "{{agent}} ile oluştur"
       }

@@ -112,7 +112,8 @@ export function BotPicturePicker({
   intake?: BotAvatarIntake
   /** Drawn under the picker, told whether Generate is open. */
   footer?: (generating: boolean) => React.ReactNode
-  /** Generate's state, kept above this picker so a run goes on with the popover closed. */
+  /** Generate's state, kept above this picker so its prompt draft survives closing the popover;
+   *  closing cancels any active run and discards any waiting preview. */
   generate?: GenerateFace
   /** A picture starts being taken in by this picker's own intake; see useBotAvatarIntakeState's onTake. */
   onIntakeStart?: () => () => void
@@ -193,13 +194,13 @@ export function BotPicturePicker({
   const takenAtMount = useRef(intake.taken)
   useEffect(() => {
     if (intake.taken !== takenAtMount.current) {
-      latestFace.current.supersede()
-      latestFace.current.clearError()
+      latestFace.current.dismiss()
     }
   }, [intake.taken])
-  // Any replacement choice for this owner (e.g. paste in Settings) also leaves Generate mode.
+  // Any replacement choice for this owner (e.g. paste in Settings) cancels any run and leaves Generate mode.
   const onOwnerChoice = useEffectEvent(() => {
     setGenerateOpen(false)
+    latestFace.current.dismiss()
   })
   useEffect(
     () =>

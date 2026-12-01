@@ -99,7 +99,7 @@ export function useAvatarGeneration(
   }
   const [result, setResult] = useState<GeneratedAvatar | null>(null)
   const current = useRef<string | null>(null)
-  // A result can land after the face moved; the host decides then whether it applies.
+  // Callbacks and owner are read from refs so an active run always uses the latest render's handlers.
   const latest = useRef({ onResult, onStart, owner, onFailed })
   useEffect(() => {
     latest.current = { onResult, onStart, owner, onFailed }

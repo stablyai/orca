@@ -27782,8 +27782,6 @@
         "describe": "画像の説明",
         "button": "生成",
         "generating": "生成中…",
-        "cancel": "キャンセル",
-        "cancelRunning": "生成をキャンセル",
         "face": "画像を生成",
         "agent": "{{agent}} で生成"
       }

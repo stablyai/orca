@@ -28561,8 +28561,6 @@
         "describe": "Descripción de la imagen",
         "button": "Generar",
         "generating": "Generando…",
-        "cancel": "Cancelar",
-        "cancelRunning": "Cancelar la generación",
         "face": "Generar una imagen",
         "agent": "Generar con {{agent}}"
       }

@@ -28644,8 +28644,6 @@
         "button": "Generate",
         "generating": "Generating…",
         "previewReady": "Generated picture ready: {{description}}",
-        "cancel": "Cancel",
-        "cancelRunning": "Cancel generating",
         "stop": "Stop",
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",

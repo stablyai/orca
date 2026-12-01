@@ -27966,8 +27966,6 @@
         "describe": "Bildbeschreibung",
         "button": "Generieren",
         "generating": "Wird generiert…",
-        "cancel": "Abbrechen",
-        "cancelRunning": "Generieren abbrechen",
         "face": "Bild generieren",
         "agent": "Mit {{agent}} generieren"
       }

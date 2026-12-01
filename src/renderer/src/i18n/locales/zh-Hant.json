@@ -27652,8 +27652,6 @@
         "describe": "圖片描述",
         "button": "產生",
         "generating": "產生中…",
-        "cancel": "取消",
-        "cancelRunning": "取消產生",
         "face": "產生圖片",
         "agent": "使用 {{agent}} 產生"
       }

@@ -30700,8 +30700,6 @@
         "describe": "Description de l’image",
         "button": "Générer",
         "generating": "Génération…",
-        "cancel": "Annuler",
-        "cancelRunning": "Annuler la génération",
         "face": "Générer une image",
         "agent": "Générer avec {{agent}}"
       }

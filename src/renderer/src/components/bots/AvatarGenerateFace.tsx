@@ -1,7 +1,7 @@
 // Generate in the bot picture picker: the one-line description field that takes the colors' place, the
 // lines and Try again / Use under it, and the run's progress or result on the picture slot.
 import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, X } from 'lucide-react'
+import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,17 +27,18 @@ const TILE = 'size-28 rounded-xl'
 export type GenerateFaceDraft = { value: string; onChange: (value: string) => void }
 
 /**
- * Generate's state, kept by the picker's host so a run goes on with the popover closed. The picture
- * made waits on the slot until Use. `onResult` says whether it may still show: false when a picture
- * taken in since asked for it. `onStart` runs as a picture is asked for (once the description passes
- * its checks), so a picture taken earlier and still being read can't replace it.
+ * Generate's state, kept by the picker's host so its prompt draft survives closing the popover while
+ * closing cancels any run and discards any preview. The picture made waits on the slot until Use.
+ * `onResult` says whether it may still show: false when a picture was taken in since it was asked for.
+ * `onStart` runs as a picture is asked for (once the description passes its checks), so a picture
+ * taken earlier and still being read can't replace it.
  */
 export function useGenerateFace(
   onResult: (result: GeneratedAvatar) => boolean,
   onStart?: () => void,
   options: AvatarGenerationOptions & { draft?: GenerateFaceDraft } = {}
 ) {
-  // Dropped: a picture taken in since, Use, or a new description.
+  // Dropped: a picture taken in since, Use, Esc, or starting a new run.
   const [superseded, setSuperseded] = useState(false)
   const generation = useAvatarGeneration(
     (made) => {
@@ -50,6 +51,7 @@ export function useGenerateFace(
   const ownerKey =
     target?.kind === 'bot' ? botRefKey(target.bot) : (target?.key ?? generation.choiceKey)
   const onExternalChoice = useEffectEvent(() => {
+    generation.cancel()
     setSuperseded(true)
     generation.clearError()
   })
@@ -87,7 +89,6 @@ export function useGenerateFace(
     setDescription: (next: string) => {
       setDescription(next)
       generation.clearError()
-      setSuperseded(true)
     },
     nudge,
     /** Generate with no signed-in agent: points at the line that says why instead of doing nothing. */
@@ -157,41 +158,23 @@ export function useGenerateEscape(
   }, [open, rootRef])
 }
 
-/** On the picture slot while Generate runs (hover to cancel) or its picture waits for Use. */
+/** On the picture slot while Generate runs (non-interactive; Stop is below the field) or its picture waits for Use. */
 export function GenerateSlotTile({ face }: { face: GenerateFace }): React.JSX.Element | null {
   const t = useTranslate()
   if (face.run.kind === 'running') {
-    // Hover or focus swaps the spinner for an X and the word for Cancel, in the same spot.
-    const AT_REST = 'group-hover/edit:hidden group-focus-visible/edit:hidden'
-    const ON_HOVER = 'hidden group-hover/edit:inline group-focus-visible/edit:inline'
     return (
-      <button
-        type="button"
-        aria-label={t('bots.avatar.generate.cancelRunning', 'Cancel generating')}
-        onClick={() => {
-          face.cancel()
-          face.focusField()
-        }}
+      <span
+        role="status"
         className={cn(
           TILE,
-          'group/edit relative block overflow-hidden outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+          'flex flex-col items-center justify-center gap-1.5 border-[1.5px] border-dashed border-foreground/40 bg-muted text-xs text-foreground'
         )}
       >
-        <span
-          role="status"
-          className={cn(
-            TILE,
-            'flex flex-col items-center justify-center gap-1.5 border-[1.5px] border-dashed border-foreground/40 bg-muted text-xs text-foreground'
-          )}
-        >
-          <span className="flex size-6 items-center justify-center">
-            <LoadingSpinner className={cn('size-6', AT_REST)} />
-            <X className={cn('size-6', ON_HOVER)} strokeWidth={1.75} />
-          </span>
-          <span className={AT_REST}>{t('bots.avatar.generate.generating', 'Generating…')}</span>
-          <span className={ON_HOVER}>{t('bots.avatar.generate.cancel', 'Cancel')}</span>
+        <span className="flex size-6 items-center justify-center">
+          <LoadingSpinner className="size-6" />
         </span>
-      </button>
+        <span>{t('bots.avatar.generate.generating', 'Generating…')}</span>
+      </span>
     )
   }
   return face.made ? (

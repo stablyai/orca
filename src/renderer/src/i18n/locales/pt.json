@@ -28442,8 +28442,6 @@
         "describe": "Descrição da imagem",
         "button": "Gerar",
         "generating": "Gerando…",
-        "cancel": "Cancelar",
-        "cancelRunning": "Cancelar geração",
         "face": "Gerar uma imagem",
         "agent": "Gerar com {{agent}}"
       },
