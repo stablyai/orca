@@ -40,6 +40,21 @@ describe('a Codex terminal’s -c overrides for the host list', () => {
     ])
   })
 
+  it('leaves out values with embedded double quotes on Windows shells even without single quotes', () => {
+    const server = { name: 'quoted', command: 'node', args: ['say "hi"'] }
+    expect(codexTerminalMcpArgs([server], 'cmd')).toEqual({ args: [], skipped: ['quoted'] })
+    expect(codexTerminalMcpArgs([server], 'powershell')).toEqual({ args: [], skipped: ['quoted'] })
+    expect(codexTerminalMcpArgs([server], 'posix')).toEqual({
+      args: [
+        '-c',
+        "mcp_servers.quoted.command='node'",
+        '-c',
+        `mcp_servers.quoted.args=['say "hi"']`
+      ],
+      skipped: []
+    })
+  })
+
   it('refuses a server that carries any header but the relay’s', () => {
     const server = {
       name: 'leaky',
