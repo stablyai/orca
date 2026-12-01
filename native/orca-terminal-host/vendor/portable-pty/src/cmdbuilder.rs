@@ -412,7 +412,13 @@ impl CommandBuilder {
 
     /// Return the configured command and arguments as a single string,
     /// quoted per the unix shell conventions.
+    /// Returns an error if a raw Windows command tail is present.
     pub fn as_unix_command_line(&self) -> anyhow::Result<String> {
+        #[cfg(windows)]
+        anyhow::ensure!(
+            self.raw_args.is_empty(),
+            "raw Windows command tail cannot be exported as a Unix command line"
+        );
         let mut strs = vec![];
         for arg in &self.args {
             let s = arg
@@ -690,6 +696,10 @@ impl CommandBuilder {
         let mut cmdline = Vec::<u16>::new();
 
         let exe: OsString = if self.is_default_prog() {
+            anyhow::ensure!(
+                self.raw_args.is_empty(),
+                "raw Windows command tail requires an explicit executable"
+            );
             self.get_env("ComSpec")
                 .unwrap_or(OsStr::new("cmd.exe"))
                 .into()
@@ -864,6 +874,32 @@ mod tests {
 
         cmd.raw_arg("before\0after");
         assert!(cmd.cmdline().unwrap_err().to_string().contains("NUL"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn raw_tail_cannot_be_exported_as_a_unix_command_line() {
+        let mut cmd = CommandBuilder::new("cmd.exe");
+        cmd.args(["/c", "two words"]);
+        assert_eq!(cmd.as_unix_command_line().unwrap(), "cmd.exe /c 'two words'");
+
+        cmd.raw_arg(r#"echo "hi""#);
+        assert!(cmd.as_unix_command_line().is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn raw_tail_requires_an_explicit_executable_at_cmdline_construction() {
+        let mut default_cmd = CommandBuilder::new_default_prog();
+        default_cmd.env("ComSpec", "default-shell.exe");
+        let expected: Vec<u16> = "default-shell.exe\0".encode_utf16().collect();
+        assert_eq!(default_cmd.cmdline().unwrap(), (expected.clone(), expected));
+
+        let mut cmd = CommandBuilder::new("cmd.exe");
+        cmd.arg("/c");
+        cmd.raw_arg("echo hi");
+        cmd.get_argv_mut().clear();
+        assert!(cmd.cmdline().is_err());
     }
 
     #[cfg(windows)]
