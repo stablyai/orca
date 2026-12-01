@@ -55,11 +55,12 @@ function createRailStore() {
 
 type RailStore = ReturnType<typeof createRailStore>
 
-const SideRailContext = createContext<{
-  strip: SideRailStrip | null
+const SideRailStoreContext = createContext<{
   directionPadAvailable: boolean
   store: RailStore
 } | null>(null)
+
+const SideRailStripContext = createContext<SideRailStrip | null>(null)
 
 /**
  * Lets one screen draw controls in a side inset strip the screens are laid out clear of, such as
@@ -70,38 +71,58 @@ export function SideRailProvider({ children }: { children: ReactNode }) {
   const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const { occlusions, hasFoldDivision } = useReservedRegions()
-  // Landscape, the keyboard covers the strip's bottom; the rail then holds fewer keys, not hidden ones.
-  const keyboard = Math.max(0, useKeyboardOcclusion())
   const unoccludedStrip = useMemo(
     () => getSideRailStrip({ windowWidth: width, windowHeight: height, insets, occlusions }),
     [width, height, insets, occlusions]
   )
+  // Keyboard clipping changes what fits now, not this device's shortcut defaults.
+  const directionPadAvailable =
+    hasFoldDivision === true || hasTerminalDirectionPadSpace(unoccludedStrip)
+  const storeValue = useMemo(
+    () => ({ directionPadAvailable, store }),
+    [directionPadAvailable, store]
+  )
+  return (
+    <SideRailStoreContext.Provider value={storeValue}>
+      {unoccludedStrip !== null ? (
+        <SideRailKeyboardAdjustedStrip unoccludedStrip={unoccludedStrip}>
+          {children}
+        </SideRailKeyboardAdjustedStrip>
+      ) : (
+        <SideRailStripContext.Provider value={null}>{children}</SideRailStripContext.Provider>
+      )}
+    </SideRailStoreContext.Provider>
+  )
+}
+
+// Subscribe to keyboard occlusion only when a side strip exists so portrait phones never re-render the root on keyboard events.
+function SideRailKeyboardAdjustedStrip({
+  unoccludedStrip,
+  children
+}: {
+  unoccludedStrip: SideRailStrip
+  children: ReactNode
+}) {
+  const keyboard = Math.max(0, useKeyboardOcclusion())
   const strip = useMemo(
     () => sideRailStripAboveKeyboard(unoccludedStrip, keyboard),
     [unoccludedStrip, keyboard]
   )
-  // Keyboard clipping changes what fits now, not this device's shortcut defaults.
-  const directionPadAvailable =
-    hasFoldDivision === true || hasTerminalDirectionPadSpace(unoccludedStrip)
-  const value = useMemo(
-    () => ({ strip, directionPadAvailable, store }),
-    [strip, directionPadAvailable, store]
-  )
   return (
-    <SideRailContext.Provider value={value}>
+    <SideRailStripContext.Provider value={strip}>
       {children}
       <SideRailOutlet />
-    </SideRailContext.Provider>
+    </SideRailStripContext.Provider>
   )
 }
 
 function SideRailOutlet() {
-  const context = useContext(SideRailContext)
+  const store = useContext(SideRailStoreContext)?.store
+  const strip = useContext(SideRailStripContext)
   const content = useSyncExternalStore(
-    context?.store.subscribe ?? (() => () => undefined),
-    () => context?.store.read() ?? null
+    store?.subscribe ?? (() => () => undefined),
+    () => store?.read() ?? null
   )
-  const strip = context?.strip
   if (!strip || !content) {
     return null
   }
@@ -120,17 +141,17 @@ function SideRailOutlet() {
 
 /** The side strip this window has to draw in; null for a window without one. */
 export function useSideRailStrip(): SideRailStrip | null {
-  return useContext(SideRailContext)?.strip ?? null
+  return useContext(SideRailStripContext)
 }
 
 export function useSideRailDirectionPadAvailable(): boolean {
-  return useContext(SideRailContext)?.directionPadAvailable ?? false
+  return useContext(SideRailStoreContext)?.directionPadAvailable ?? false
 }
 
 /** Draws `node` in the side strip while this screen is mounted; null draws nothing. */
 export function useSideRailContent(node: ReactNode | null): void {
-  // The store outlives strip changes, which replace the context value; re-registering on them would flash the rail.
-  const store = useContext(SideRailContext)?.store
+  // The store outlives strip changes, which replace the strip context; re-registering on them would flash the rail.
+  const store = useContext(SideRailStoreContext)?.store
   const [owner] = useState(() => Symbol('side-rail-owner'))
   useEffect(() => {
     if (!store || node === null) {

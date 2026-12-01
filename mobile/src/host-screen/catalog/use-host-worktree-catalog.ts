@@ -171,10 +171,13 @@ export function useHostWorktreeCatalog(args: {
     setCatalogError(null)
     // A confirmed catalog proves a transient action failure is no longer current.
     setActionError('')
-    // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path.
-    setWorktrees((current) => (areWorktreeListsEqual(current, confirmed) ? current : confirmed))
+    // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path; compare once.
+    let nextRows = confirmed
+    setWorktrees((current) =>
+      areWorktreeListsEqual(current, confirmed) ? (nextRows = current) : confirmed
+    )
     setLastKnownWorktrees((current) =>
-      areWorktreeListsEqual(current, confirmed) ? current : confirmed
+      current === nextRows || areWorktreeListsEqual(current, nextRows) ? current : nextRows
     )
     setWorktreesLoaded(true)
     // Drop the optimistic active override once the host reports it active, so later desktop changes win.

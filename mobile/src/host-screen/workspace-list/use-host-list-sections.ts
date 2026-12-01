@@ -257,7 +257,17 @@ function useFeedHostListSections({
     )
   }, [served, state.desktopRepos, domains, iconDataUrls])
 
-  return { sections, rawSections: sections, uniqueRepos, repoById, collapsedGroups, projectOrderBy }
+  return useMemo(
+    () => ({
+      sections,
+      rawSections: sections,
+      uniqueRepos,
+      repoById,
+      collapsedGroups,
+      projectOrderBy
+    }),
+    [sections, uniqueRepos, repoById, collapsedGroups, projectOrderBy]
+  )
 }
 
 const useBaseHostListSections = ORCA_SIDEBAR_INPUTS_IS_MAIN
