@@ -229,8 +229,10 @@ export async function forceSync(
   })
   const lines = result.stderr.split(/\r?\n/).filter((line) => line.trim())
   const unexpected = tolerated ? lines.filter((line) => !tolerated.test(line)) : lines
-  if (tolerated ? unexpected.length > 0 : result.code !== 0) {
-    throw new WorkspaceCopyError('perforce', `p4 sync -f failed: ${unexpected.join(' ')}`)
+  // Why null too: a p4 stopped by a signal exits with no code and usually no stderr.
+  if (result.code === null || (tolerated ? unexpected.length > 0 : result.code !== 0)) {
+    const detail = unexpected.join(' ') || `p4 exited ${result.code ?? 'before it finished'}`
+    throw new WorkspaceCopyError('perforce', `p4 sync -f failed: ${detail}`)
   }
   return result.stdout
 }
