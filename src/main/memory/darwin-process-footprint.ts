@@ -25,7 +25,12 @@ type FootprintSource = {
 }
 
 /** Footprints with the time they were read; a cached or carried sample keeps its own time. */
-export type FootprintSample = { sampledAt: number; footprints: ReadonlyMap<number, number> }
+/** `sampledAt` is wall time, for display and age labels; freshness decisions use `sampledMono`. */
+export type FootprintSample = {
+  sampledAt: number
+  sampledMono: number
+  footprints: ReadonlyMap<number, number>
+}
 
 let cache: FootprintSample | null = null
 let inflight: Promise<FootprintSample | null> | null = null
@@ -85,13 +90,13 @@ async function currentSource(): Promise<FootprintSource> {
 
 /** Per-pid physical footprint on macOS, or null when unavailable (callers fall back to RSS). */
 export async function readDarwinProcessFootprints(
-  now = Date.now()
+  monoNow = performance.now()
 ): Promise<FootprintSample | null> {
   if (!supported) {
     return null
   }
   const source = await currentSource()
-  if (cache && now - cache.sampledAt < source.refreshMs) {
+  if (cache && monoNow - cache.sampledMono < source.refreshMs) {
     return cache
   }
   inflight ??= sampleFootprints(source).finally(() => {
@@ -103,7 +108,7 @@ export async function readDarwinProcessFootprints(
 async function sampleFootprints(source: FootprintSource): Promise<FootprintSample | null> {
   const footprints = await runSource(source)
   if (footprints) {
-    cache = { sampledAt: Date.now(), footprints }
+    cache = { sampledAt: Date.now(), sampledMono: performance.now(), footprints }
     return cache
   }
   // A transient failure keeps the last good sample, with its own time; a source that never answered is dropped.

@@ -8,7 +8,7 @@ import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id
 import { listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
-import { getLocalDaemonPid } from './local-daemon-pid'
+import { getKnownLocalDaemonPid, getLocalDaemonPid } from './local-daemon-pid'
 import { orcaMemoryProvenance } from './orca-memory-completeness'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
@@ -47,10 +47,11 @@ export { collectSubtree, parsePsOutput } from './process-index'
 
 type HistoryIntent = { record: boolean; decided: boolean }
 let inflight: { promise: Promise<MemorySnapshot>; history: HistoryIntent } | null = null
-let lastAccepted: MemorySnapshot | null = null
+/** `at` is monotonic (performance.now), for elapsed-time decisions; the snapshot keeps wall times for display. */
+let lastAccepted: { snapshot: MemorySnapshot; at: number } | null = null
 
 /** The newest snapshot a sweep produced, whoever asked for it. */
-export function lastAcceptedMemorySnapshot(): MemorySnapshot | null {
+export function lastAcceptedMemorySnapshot(): { snapshot: MemorySnapshot; at: number } | null {
   return lastAccepted
 }
 
@@ -82,7 +83,7 @@ export function collectSharedSnapshot(
   const history: HistoryIntent = { record: recordHistory, decided: false }
   const promise = runSnapshot(store, history)
     .then((snapshot) => {
-      lastAccepted = snapshot
+      lastAccepted = { snapshot, at: performance.now() }
       return snapshot
     })
     .catch((err: unknown) => {
@@ -113,6 +114,7 @@ async function runSnapshot(
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
   const daemonPid = getLocalDaemonPid()
+  const knownDaemonPidAtStart = getKnownLocalDaemonPid()
   const [processIndex, host] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
     collectHostMemory()
@@ -271,7 +273,12 @@ async function runSnapshot(
   const snapshot: MemorySnapshot = {
     app: {
       ...appBuckets,
-      ...orcaMemoryProvenance(appComplete, processIndex, daemonPid, now),
+      ...orcaMemoryProvenance(
+        appComplete,
+        processIndex,
+        { pid: daemonPid, knownAtStart: knownDaemonPidAtStart },
+        now
+      ),
       history: readAppMemoryHistory()
     },
     worktrees,

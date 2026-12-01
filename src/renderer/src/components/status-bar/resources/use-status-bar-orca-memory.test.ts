@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
 import { STATUS_BAR_MEMORY_MAX_AGE_MS } from '../../../../../shared/diagnostics/status-bar-memory-settings'
 import {
+  STATUS_BAR_MEMORY_FUTURE_SKEW_MS,
   STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS,
   useStatusBarOrcaMemory,
   type OrcaMemorySample
@@ -180,5 +181,42 @@ describe('cadence', () => {
     })
     hook.rerender({ enabled: true, sample: { bytes: 5 * GB, sampledAt: now, complete: false } })
     expect(hook.result.current.label).toBe('1.0 GB')
+  })
+
+  it('an already expired reading is never in the first rendered result', () => {
+    const old = {
+      bytes: GB,
+      sampledAt: Date.now() - STATUS_BAR_MEMORY_MAX_AGE_MS - 1,
+      complete: true
+    }
+    const { hook } = mount({ enabled: true, sample: old })
+    expect(hook.result.current.label).toBeNull()
+  })
+
+  it('keeps the freshest source reading even when an older one arrives in a newer sweep', () => {
+    const now = Date.now()
+    const { hook } = mount({
+      enabled: true,
+      sample: { bytes: GB, sampledAt: now - 1_000, complete: true }
+    })
+    // A later sweep that reused an older footprint sample.
+    hook.rerender({
+      enabled: true,
+      sample: { bytes: 3 * GB, sampledAt: now - 9_000, complete: true }
+    })
+    expect(hook.result.current.label).toBe('1.0 GB')
+  })
+
+  it('a reading stamped in the future (the clock went back) is hidden and refreshed', async () => {
+    const future = {
+      bytes: GB,
+      sampledAt: Date.now() + STATUS_BAR_MEMORY_FUTURE_SKEW_MS + 1_000,
+      complete: true
+    }
+    const { hook } = mount({ enabled: true, sample: future })
+    await focus()
+    expect(hook.result.current.label).toBeNull()
+    await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS)
+    expect(api.reads).toHaveBeenCalled()
   })
 })

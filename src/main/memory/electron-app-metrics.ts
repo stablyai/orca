@@ -69,7 +69,7 @@ export function bucketElectronMetrics(
   const daemon = daemonPid === null ? undefined : processIndex.byPid.get(daemonPid)
   if (daemonPid !== null && !electronPids.has(daemonPid)) {
     // A known daemon with no row (restarting, or gone mid-sweep) leaves Orca's total short.
-    appComplete &&= daemon !== undefined && !daemon.memoryApproximate
+    appComplete &&= daemon !== undefined && daemon.memory > 0 && !daemon.memoryApproximate
   }
   if (daemon && !electronPids.has(daemon.pid)) {
     other.cpu += daemon.cpu

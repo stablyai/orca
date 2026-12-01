@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
 import { acceptMemorySnapshot } from './accept-memory-snapshot'
 import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
-import { acquireResourceViewLease } from './resource-view-lease-acquisition'
+import { acquireResourceViewLease, callResourceViewLease } from './resource-view-lease-acquisition'
 
 // One renderer, one counter: each lease call is newer than every earlier one from this document.
 let leaseSequence = 0
@@ -84,7 +84,7 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
       current.epoch++
       cancelAcquisition()
       window.clearInterval(timer)
-      void window.api.memory.setResourceViewActive(false, ++leaseSequence).catch(() => {})
+      void callResourceViewLease(false, ++leaseSequence).catch(() => {})
     }
   }, [active, refresh])
   return refresh

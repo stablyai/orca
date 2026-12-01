@@ -22,11 +22,13 @@ const MAX_BACKOFF_FACTOR = 16
 export const STATUS_BAR_REFRESH_SKIPPED = 'status_bar_refresh_skipped'
 
 export type StatusBarRefreshDeps = {
+  /** Monotonic milliseconds (performance.now): wall clock steps never move a deadline or the cache floor. */
   now: () => number
   platform: NodeJS.Platform
   /** Unknown or unreadable counts as no pressure, as everywhere else that reads it. */
   memoryLevel: () => SystemMemoryLevel
-  lastAccepted: () => MemorySnapshot | null
+  /** The newest sweep and the monotonic time it was accepted. */
+  lastAccepted: () => { snapshot: MemorySnapshot; at: number } | null
   inFlight: () => boolean
   /** A Resources view is showing somewhere: the panel owns sampling and the status bar starts nothing. */
   panelActive: () => boolean
@@ -34,8 +36,8 @@ export type StatusBarRefreshDeps = {
   sweep: (store: MemorySnapshotStore) => Promise<MemorySnapshot>
 }
 
-const defaultDeps: StatusBarRefreshDeps = {
-  now: Date.now,
+export const statusBarRefreshDefaults: StatusBarRefreshDeps = {
+  now: () => performance.now(),
   platform: process.platform,
   memoryLevel: () => readSystemMemoryLevel(),
   lastAccepted: lastAcceptedMemorySnapshot,
@@ -61,16 +63,18 @@ function skipped(): Promise<MemorySnapshot> {
 export async function refreshMemorySnapshotForStatusBar(
   store: MemorySnapshotStore,
   senderEligible: () => boolean,
-  deps: StatusBarRefreshDeps = defaultDeps
+  deps: StatusBarRefreshDeps = statusBarRefreshDefaults
 ): Promise<MemorySnapshot> {
   if (!senderEligible()) {
     return skipped()
   }
   const floor = statusBarRefreshMinAgeMs(deps.platform)
-  const last = deps.lastAccepted()
+  const accepted = deps.lastAccepted()
+  const last = accepted?.snapshot ?? null
   const now = deps.now()
   let result: MemorySnapshot
-  if (last && now - last.collectedAt < floor) {
+  // Only a complete sweep stands in for a new one; a partial one would leave the figure blank for the floor.
+  if (accepted && last && last.app.complete === true && now - accepted.at < floor) {
     result = last
   } else if (deps.inFlight()) {
     result = await deps.sweep(store)

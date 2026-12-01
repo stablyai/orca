@@ -120,4 +120,27 @@ describe('useResourceMemorySnapshot lease confirmation', () => {
     expect(new Set(sequences).size).toBe(sequences.length)
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it.each([
+    ['missing', undefined],
+    ['not callable', 'setResourceViewActive'],
+    [
+      'throwing',
+      () => {
+        throw new Error('bridge broke')
+      }
+    ]
+  ])(
+    'a %s bridge method is unconfirmed: no throw, no sample, bounded retries',
+    async (_kind, method) => {
+      const getSnapshot = vi.fn(() => Promise.resolve(snapshotOf(1, 1_000)))
+      vi.stubGlobal('api', { memory: { getSnapshot, setResourceViewActive: method } })
+      const hook = renderHook(() => useResourceMemorySnapshot(true))
+      await advance(60_000)
+      await act(async () => hook.result.current())
+      expect(getSnapshot).not.toHaveBeenCalled()
+      expect(() => hook.unmount()).not.toThrow()
+      expect(vi.getTimerCount()).toBe(0)
+    }
+  )
 })

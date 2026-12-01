@@ -123,5 +123,17 @@ describe('appComplete', () => {
       bucketElectronMetrics(metrics, makeProcIndex([{ pid: 10, memory: 400 }]), browserPids, 50)
         .appComplete
     ).toBe(false)
+    // A daemon row reading zero bytes is not a reading.
+    expect(
+      bucketElectronMetrics(
+        metrics,
+        makeProcIndex([
+          { pid: 10, memory: 400 },
+          { pid: 50, memory: 0 }
+        ]),
+        browserPids,
+        50
+      ).appComplete
+    ).toBe(false)
   })
 })

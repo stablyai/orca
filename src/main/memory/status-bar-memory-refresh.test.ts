@@ -3,6 +3,7 @@ import type { MemorySnapshot } from '../../shared/diagnostics/process-stats-type
 import { emptyMemorySnapshot } from './memory-snapshot-values'
 import {
   refreshMemorySnapshotForStatusBar,
+  statusBarRefreshDefaults,
   resetStatusBarRefreshForTest,
   STATUS_BAR_REFRESH_SKIPPED,
   statusBarRefreshMinAgeMs,
@@ -14,6 +15,11 @@ const MIN = 60_000
 const store = { getRepo: () => undefined, getWorktreeMeta: () => undefined }
 const eligible = (): boolean => true
 const ineligible = (): boolean => false
+
+/** The last sweep, accepted at monotonic time `at`; its wall `collectedAt` is display only. */
+function accepted(snapshot: MemorySnapshot, at: number) {
+  return () => ({ snapshot, at })
+}
 
 function snapshotAt(collectedAt: number, complete = true): MemorySnapshot {
   const empty = emptyMemorySnapshot()
@@ -42,7 +48,7 @@ afterEach(() => {
 describe('answers (P2-2 eligibility)', () => {
   it('answers nothing, not even a cached snapshot, to a sender that is not eligible now', async () => {
     const recent = snapshotAt(NOW - 1)
-    const t = deps({ lastAccepted: () => recent })
+    const t = deps({ lastAccepted: accepted(recent, recent.collectedAt) })
     await expect(refreshMemorySnapshotForStatusBar(store, ineligible, t.deps)).rejects.toThrow(
       STATUS_BAR_REFRESH_SKIPPED
     )
@@ -71,7 +77,7 @@ describe('answers (P2-2 eligibility)', () => {
 
   it('answers from any snapshot under the floor without sweeping, and joins a sweep in flight', async () => {
     const recent = snapshotAt(NOW - MIN + 1)
-    const cached = deps({ lastAccepted: () => recent })
+    const cached = deps({ lastAccepted: accepted(recent, recent.collectedAt) })
     await expect(refreshMemorySnapshotForStatusBar(store, eligible, cached.deps)).resolves.toBe(
       recent
     )
@@ -125,7 +131,7 @@ describe('start slot (P2-1)', () => {
   it('uses a 5 minute floor on Windows, where a sweep starts PowerShell', async () => {
     expect(statusBarRefreshMinAgeMs('win32')).toBe(5 * MIN)
     const recent = snapshotAt(NOW - 4 * MIN)
-    const t = deps({ platform: 'win32', lastAccepted: () => recent })
+    const t = deps({ platform: 'win32', lastAccepted: accepted(recent, recent.collectedAt) })
     await expect(refreshMemorySnapshotForStatusBar(store, eligible, t.deps)).resolves.toBe(recent)
     expect(t.sweep).not.toHaveBeenCalled()
   })
@@ -148,7 +154,7 @@ describe('start slot (P2-1)', () => {
 
   it('cached and joined answers take no start', async () => {
     const recent = snapshotAt(NOW - 1)
-    const cached = deps({ lastAccepted: () => recent })
+    const cached = deps({ lastAccepted: accepted(recent, recent.collectedAt) })
     await refreshMemorySnapshotForStatusBar(store, eligible, cached.deps)
     const joined = deps({ inFlight: () => true })
     await refreshMemorySnapshotForStatusBar(store, eligible, joined.deps)
@@ -162,7 +168,7 @@ describe('start slot (P2-1)', () => {
 describe('Resources owns sampling (P2-4)', () => {
   it('starts nothing while any Resources view holds a lease, before its first sample or between retries', async () => {
     const old = snapshotAt(NOW - 10 * MIN)
-    const leased = deps({ panelActive: () => true, lastAccepted: () => old })
+    const leased = deps({ panelActive: () => true, lastAccepted: accepted(old, old.collectedAt) })
     await expect(refreshMemorySnapshotForStatusBar(store, eligible, leased.deps)).resolves.toBe(old)
     const firstOpen = deps({ panelActive: () => true })
     await expect(
@@ -170,5 +176,68 @@ describe('Resources owns sampling (P2-4)', () => {
     ).rejects.toThrow(STATUS_BAR_REFRESH_SKIPPED)
     expect(leased.sweep).not.toHaveBeenCalled()
     expect(firstOpen.sweep).not.toHaveBeenCalled()
+  })
+
+  it('a partial last sweep does not stand in for a new one', async () => {
+    const partial = snapshotAt(NOW - 1, false)
+    const t = deps({ lastAccepted: accepted(partial, NOW - 1) })
+    await refreshMemorySnapshotForStatusBar(store, eligible, t.deps)
+    expect(t.sweep).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('elapsed time, not the wall clock (C1-01)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  /** The module's own clock, with the collector and pressure stubbed: wall and monotonic time move apart. */
+  function realClock() {
+    let mono = 1_000_000
+    vi.spyOn(performance, 'now').mockImplementation(() => mono)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.UTC(2026, 10, 30, 12))
+    let last: { snapshot: MemorySnapshot; at: number } | null = null
+    const sweep = vi.fn(() => {
+      const snapshot = snapshotAt(Date.now())
+      last = { snapshot, at: performance.now() }
+      return Promise.resolve(snapshot)
+    })
+    const deps: StatusBarRefreshDeps = {
+      ...statusBarRefreshDefaults,
+      platform: 'darwin',
+      memoryLevel: () => 'none',
+      inFlight: () => false,
+      panelActive: () => false,
+      lastAccepted: () => last,
+      sweep
+    }
+    return {
+      deps,
+      sweep,
+      elapse: (ms: number) => {
+        mono += ms
+      }
+    }
+  }
+
+  it('a wall clock step forward admits no second start and keeps the cache', async () => {
+    const t = realClock()
+    const first = await refreshMemorySnapshotForStatusBar(store, eligible, t.deps)
+    // The wall clock jumps an hour ahead; one real second passed.
+    vi.setSystemTime(Date.UTC(2026, 10, 30, 13))
+    t.elapse(1_000)
+    await expect(refreshMemorySnapshotForStatusBar(store, eligible, t.deps)).resolves.toBe(first)
+    expect(t.sweep).toHaveBeenCalledTimes(1)
+  })
+
+  it('a wall clock step back does not stall the next start past the real floor', async () => {
+    const t = realClock()
+    await refreshMemorySnapshotForStatusBar(store, eligible, t.deps)
+    vi.setSystemTime(Date.UTC(2026, 10, 30, 11))
+    t.elapse(MIN)
+    await refreshMemorySnapshotForStatusBar(store, eligible, t.deps)
+    expect(t.sweep).toHaveBeenCalledTimes(2)
   })
 })

@@ -7,7 +7,8 @@ const base = {
   platform: 'darwin' as const,
   memoryMetric: 'footprint',
   daemonPid: 50,
-  knownDaemonPid: 50
+  knownDaemonPid: 50,
+  knownDaemonPidAtEnd: 50
 }
 
 describe('isOrcaMemoryComplete', () => {
@@ -21,7 +22,20 @@ describe('isOrcaMemoryComplete', () => {
   })
 
   it('tells a known absent daemon from an unresolved one', () => {
-    expect(isOrcaMemoryComplete({ ...base, daemonPid: null, knownDaemonPid: null })).toBe(true)
+    expect(
+      isOrcaMemoryComplete({
+        ...base,
+        daemonPid: null,
+        knownDaemonPid: null,
+        knownDaemonPidAtEnd: null
+      })
+    ).toBe(true)
+    // A pid file while no daemon is authenticated (starting, degraded): unresolved, not complete.
+    expect(isOrcaMemoryComplete({ ...base, knownDaemonPid: null, knownDaemonPidAtEnd: null })).toBe(
+      false
+    )
+    // The authenticated daemon changed while the sweep ran.
+    expect(isOrcaMemoryComplete({ ...base, knownDaemonPidAtEnd: 51 })).toBe(false)
     // A daemon is authenticated but the pid file is missing or unreadable.
     expect(isOrcaMemoryComplete({ ...base, daemonPid: null })).toBe(false)
     // A restart in progress: the file and the authenticated daemon disagree.
