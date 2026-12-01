@@ -15,6 +15,7 @@ import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/p
 
 export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaRuntimeWithHookSilentSendGuard {
   private readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
+  private watchingHookTurnStarts = false
 
   getTerminalPromptRequestBinding(handle: string): {
     ptyId: string
@@ -130,16 +131,33 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     generation: number,
     requestId: string,
     baselineWorkingSequence: number,
-    baselineExplicitWorkingStartedAt: number | null,
-    baselineIdle: boolean
+    baselineExplicitWorkingStartedAt: number | null
   ): void {
     this.agentPromptCorrelation.register(ptyId, {
       generation,
       requestId,
       baselineWorkingSequence,
-      baselineExplicitWorkingStartedAt,
-      baselineIdle
+      baselineExplicitWorkingStartedAt
     })
+    if (this.watchingHookTurnStarts) {
+      return
+    }
+    // A turn can begin after its own observer stopped polling; the hook rows still report it.
+    this.watchingHookTurnStarts = true
+    this.subscribeAgentStatusRowChanges((paneKey) => this.settlePaneHookTurnStart(paneKey))
+  }
+
+  /** Hook rows changed for a pane: hand over the turn start its live terminal reports, read as an observer reads it. */
+  protected settlePaneHookTurnStart(paneKey: string): void {
+    const handle = this.getTerminalHandleForPaneKey(paneKey)
+    const ptyId = handle ? this.getLivePtyForHandle(handle)?.pty.ptyId : undefined
+    if (!handle || !ptyId || !this.agentPromptCorrelation.hasUnsettledRequests(ptyId)) {
+      return
+    }
+    const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
+    if (explicit?.status === 'working' && explicit.mainAgentWorkingStartedAt !== null) {
+      this.agentPromptCorrelation.settleHookTurnStart(ptyId, explicit.mainAgentWorkingStartedAt)
+    }
   }
 
   protected forgetAgentPromptRequest(ptyId: string, generation: number, requestId: string): void {

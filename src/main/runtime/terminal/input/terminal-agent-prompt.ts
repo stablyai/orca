@@ -255,8 +255,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       generation,
       options.requestId,
       baseline.workingSequence,
-      baseline.explicitWorkingStartedAt,
-      baseline.status === 'idle'
+      baseline.explicitWorkingStartedAt
     )
     try {
       await verifyAgentPromptSubmission({

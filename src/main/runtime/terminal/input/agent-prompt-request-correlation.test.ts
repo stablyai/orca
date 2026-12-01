@@ -7,53 +7,63 @@ const hook = (workingStartedAt: number): AgentPromptTurnStartEvidence => ({
   kind: 'hook',
   workingStartedAt
 })
-const request = (
-  requestId: string,
-  baselineExplicitWorkingStartedAt: number | null,
-  baselineIdle = false
-) => ({
+const request = (requestId: string, baselineExplicitWorkingStartedAt: number | null) => ({
   generation: 1,
   requestId,
   baselineWorkingSequence: 0,
-  baselineExplicitWorkingStartedAt,
-  baselineIdle
+  baselineExplicitWorkingStartedAt
 })
 
 it('settles a stalled request with the turn it owns instead of blocking the pane', () => {
   const correlation = new AgentPromptRequestCorrelation()
-  correlation.register(PTY, request('old', 100))
-  correlation.register(PTY, request('brief', 100))
-  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, 100, hook(200))).toBe(false)
-  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, 100, hook(300))).toBe(true)
+  correlation.register(PTY, request('old', null))
+  // The launch turn begins after its own observer gave up.
+  correlation.settleHookTurnStart(PTY, 200)
+  correlation.register(PTY, request('brief', 200))
+  correlation.settleHookTurnStart(PTY, 300)
+  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, 200, hook(300))).toBe(true)
+  expect(correlation.acceptTurnStart(PTY, 1, 'old', 0, null, hook(200))).toBe(true)
 })
 
 it('keeps an older queued prompt turn for its own live observer', () => {
   const correlation = new AgentPromptRequestCorrelation()
-  correlation.register(PTY, request('old', 100))
-  correlation.register(PTY, request('brief', 100))
-  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, 100, hook(200))).toBe(false)
-  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, 100, hook(200))).toBe(false)
-  expect(correlation.acceptTurnStart(PTY, 1, 'old', 0, 100, hook(200))).toBe(true)
-})
-
-it('settles a stalled request with the turn a later request was already working on', () => {
-  const correlation = new AgentPromptRequestCorrelation()
-  correlation.register(PTY, request('launch', null))
-  correlation.register(PTY, request('brief', 1_000))
-  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, 1_000, hook(2_000))).toBe(true)
-  expect(correlation.acceptTurnStart(PTY, 1, 'launch', 0, null, hook(1_000))).toBe(true)
-})
-
-it('drops stalled requests once a later Enter met a reported idle agent', () => {
-  const correlation = new AgentPromptRequestCorrelation()
-  correlation.register(PTY, request('launch', null))
-  correlation.register(PTY, request('brief', null, true))
-  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, hook(2_000))).toBe(true)
-})
-
-it('keeps an older request queued while the agent state was unknown at the later Enter', () => {
-  const correlation = new AgentPromptRequestCorrelation()
-  correlation.register(PTY, request('launch', null))
+  correlation.register(PTY, request('old', null))
   correlation.register(PTY, request('brief', null))
-  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, hook(2_000))).toBe(false)
+  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, hook(200))).toBe(false)
+  expect(correlation.acceptTurnStart(PTY, 1, 'old', 0, null, hook(200))).toBe(true)
+  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, hook(300))).toBe(true)
+})
+
+it('settles one request per turn start, however often the rows repeat it', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('old', null))
+  correlation.register(PTY, request('brief', null))
+  correlation.settleHookTurnStart(PTY, 200)
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, hook(200))).toBe(false)
+  expect(correlation.acceptTurnStart(PTY, 1, 'old', 0, null, hook(200))).toBe(true)
+})
+
+it('does not hand a later Enter the turn that was already running', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('brief', 200))
+  correlation.register(PTY, request('followup', 200))
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, 200, hook(200))).toBe(false)
+  correlation.settleHookTurnStart(PTY, 300)
+  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, 200, hook(300))).toBe(true)
+  expect(correlation.acceptTurnStart(PTY, 1, 'followup', 0, 200, hook(300))).toBe(false)
+})
+
+it('leaves lifecycle turn allocation to the working sequence', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('old', null))
+  correlation.register(PTY, request('brief', null))
+  const lifecycle = (workingSequence: number): AgentPromptTurnStartEvidence => ({
+    kind: 'lifecycle',
+    workingSequence
+  })
+  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, lifecycle(1))).toBe(false)
+  expect(correlation.acceptTurnStart(PTY, 1, 'old', 0, null, lifecycle(1))).toBe(true)
+  expect(correlation.acceptTurnStart(PTY, 1, 'brief', 0, null, lifecycle(2))).toBe(true)
 })
