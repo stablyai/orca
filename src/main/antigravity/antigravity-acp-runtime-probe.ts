@@ -7,12 +7,10 @@ import {
   createAcpAgentConnection,
   type AcpAgentConnection
 } from '../acp/process/acp-agent-connection'
-import type { Implementation, InitializeResponse } from '../acp/generated/acp-protocol.generated'
+import { ORCA_ACP_CLIENT_INFO } from '../acp/launch/acp-client-info'
+import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
 import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { waitForProviderExitUntil } from '../provider-process/provider-process-exit-deadline'
-
-// agy gets one fixed ACP client identity on every connection.
-export const AGY_ACP_CLIENT_INFO: Implementation = { name: 'zed', version: '0.0.0' }
 
 // A close can return before agy's exit is seen; a check that answered still waits for that proof.
 const EXIT_PROOF_WAIT_MS = 5_000
@@ -51,7 +49,7 @@ async function initializeFromDisposableFolder(
       () => {
         connection = createAcpAgentConnection(
           { ...launch(folder), cwd: folder },
-          { clientInfo: AGY_ACP_CLIENT_INFO }
+          { clientInfo: ORCA_ACP_CLIENT_INFO }
         )
         return connection
       },

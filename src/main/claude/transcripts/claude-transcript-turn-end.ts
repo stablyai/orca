@@ -48,6 +48,9 @@ export function createClaudeRunningTurnTracker(initiallyInTurn: boolean) {
     setInTurn: (active: boolean) => {
       inTurn = active
       failed = false
+      if (active) {
+        end = null
+      }
     },
     onTurnDuration: (row: Record<string, unknown>, at: number | undefined) => {
       if (inTurn && !failed) {
@@ -59,12 +62,15 @@ export function createClaudeRunningTurnTracker(initiallyInTurn: boolean) {
       }
     },
     onRow: (row: Record<string, unknown>, at: number | undefined, canEnd: boolean) => {
-      if (inTurn && canEnd && isClaudeTranscriptErrorRow(row)) {
+      if (!inTurn) {
+        return
+      }
+      if (canEnd && isClaudeTranscriptErrorRow(row)) {
         failed = true
         end = null
         return
       }
-      const ended = inTurn && canEnd && isClaudeTranscriptFinalReply(row)
+      const ended = canEnd && isClaudeTranscriptFinalReply(row)
       if (ended) {
         failed = false
       }

@@ -412,14 +412,20 @@
         "edit": "Editar",
         "copy": "Copiar contraseña",
         "delete": "Eliminar…",
-        "neverHeading": "Nunca se guardan en estos sitios ({{count}})",
+        "neverHeading_one": "Nunca guardar en {{count}} sitio",
+        "neverHeading_many": "Nunca guardar en {{count}} sitios",
+        "neverHeading_other": "Nunca guardar en {{count}} sitios",
         "removeNever": "Quitar",
         "importFailed": "No se pudieron importar las contraseñas",
         "importDuplicates": "Ya guardadas: {{count}}",
         "importConflicts": "Conservadas porque hay otra contraseña guardada: {{count}}",
-        "importInvalid": "Filas ilegibles: {{count}}",
+        "importInvalid_one": "{{count}} fila ilegible",
+        "importInvalid_many": "{{count}} filas ilegibles",
+        "importInvalid_other": "{{count}} filas ilegibles",
         "importUndecryptable": "Protegidas por el navegador: {{count}}; exporta un CSV desde él",
-        "imported": "Contraseñas importadas: {{count}}",
+        "imported_one": "{{count}} contraseña importada",
+        "imported_many": "{{count}} contraseñas importadas",
+        "imported_other": "{{count}} contraseñas importadas",
         "deleteAllConfirmDescription": "Se eliminarán permanentemente todas las contraseñas guardadas, notas y sitios donde no se guardan en el perfil {{profile}}. Esta acción no se puede deshacer.",
         "deletedAll": "Datos de contraseñas eliminados",
         "form": {
@@ -1017,12 +1023,20 @@
       "connectorOnlyYou": "Solo tú",
       "memorySource": "De {{source}}",
       "tidyUp": {
-        "readChats": "chats leídos: {{count}}",
+        "readChats_one": "{{count}} chat leído",
+        "readChats_many": "{{count}} chats leídos",
+        "readChats_other": "{{count}} chats leídos",
         "took": "tardó {{value}} min",
-        "merged": "Líneas repetidas fusionadas: {{count}}",
+        "merged_one": "{{count}} línea repetida fusionada",
+        "merged_many": "{{count}} líneas repetidas fusionadas",
+        "merged_other": "{{count}} líneas repetidas fusionadas",
         "replaced": "Marcado como reemplazado: {{fact}}",
-        "filed": "Líneas archivadas en memory/{{topic}}.md: {{count}}",
-        "moved": "Líneas antiguas movidas a memory/archive.md: {{count}}",
+        "filed_one": "{{count}} línea archivada en memory/{{topic}}.md",
+        "filed_many": "{{count}} líneas archivadas en memory/{{topic}}.md",
+        "filed_other": "{{count}} líneas archivadas en memory/{{topic}}.md",
+        "moved_one": "{{count}} línea antigua movida a memory/archive.md",
+        "moved_many": "{{count}} líneas antiguas movidas a memory/archive.md",
+        "moved_other": "{{count}} líneas antiguas movidas a memory/archive.md",
         "reviewTitleNight": "La limpieza de anoche",
         "reviewTitle": "Última limpieza",
         "learned": "Aprendido de los chats",
@@ -1048,7 +1062,9 @@
         "every": "Frecuencia",
         "everyDescriptionAwake": "Si este ordenador está en reposo a esa hora, se ejecuta en cuanto esté activo. Solo después de noches con chats nuevos. Cada limpieza usa tu plan de {{agent}}, como un chat corto.",
         "lastTidied": "Última limpieza",
-        "changes": "cambios: {{count}}",
+        "changes_one": "{{count}} cambio",
+        "changes_many": "{{count}} cambios",
+        "changes_other": "{{count}} cambios",
         "review": "Revisar",
         "never": "Aún no. La primera se hace tras una noche con chats nuevos.",
         "whileRunning": "Orca debe estar en ejecución en este equipo.",
@@ -1317,7 +1333,8 @@
           "custom": "personalizado",
           "indentation": "sangría",
           "long_lines": "líneas largas",
-          "about": "acerca de"
+          "about": "acerca de",
+          "aboutTitle": "Acerca de"
         }
       },
       "cli": {
@@ -1364,7 +1381,7 @@
         "title": "Pestañas"
       },
       "about": {
-        "title": "Acerca de",
+        "title": "Actualizaciones de Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en línea",
@@ -5925,7 +5942,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Acerca del uso de Antigravity",
-            "whyOptIn": "Desactivado de forma predeterminada. Antigravity sigue funcionando con normalidad en Orca con esto desactivado."
+            "whyOptIn": "La comprobación del uso está desactivada de forma predeterminada. Antigravity sigue funcionando con normalidad en Orca con esto desactivado."
           }
         }
       },
@@ -14022,7 +14039,9 @@
           "title": "Reiniciar el servidor de Orca",
           "description": "Orca reinicia su servidor en este host desde tu conexión actual. Solo se reinicia cuando no hay terminales en ejecución en el host, porque los terminales que siguen abiertos se quedan sin acceso. Ciérralos primero.",
           "terminalsUnknown": "Orca no pudo confirmar si hay terminales en ejecución en este host, así que no reinició el servidor de Orca.",
-          "terminalsRunning": "{{count}} terminales siguen en ejecución en este host. Ciérralos y luego reinicia el servidor de Orca.",
+          "terminalsRunning_one": "{{count}} terminal sigue en ejecución en este host. Ciérralo y luego reinicia el servidor de Orca.",
+          "terminalsRunning_many": "{{count}} terminales siguen en ejecución en este host. Ciérralos y luego reinicia el servidor de Orca.",
+          "terminalsRunning_other": "{{count}} terminales siguen en ejecución en este host. Ciérralos y luego reinicia el servidor de Orca.",
           "cancel": "Cancelar",
           "confirm": "Reiniciar"
         },
@@ -14036,7 +14055,9 @@
           "clear": "Borrar selección",
           "removeSelected": "Eliminar {{count}}",
           "restoreRemovedCount": "Restaurar hosts eliminados ({{count}})…",
-          "hostCount": "{{count}} hosts",
+          "hostCount_one": "{{count}} host",
+          "hostCount_many": "{{count}} hosts",
+          "hostCount_other": "{{count}} hosts",
           "selectMatching": "Seleccionar los {{count}} que coinciden",
           "testSelected": "Probar",
           "clearFilter": "Borrar filtro",
@@ -22563,9 +22584,6 @@
         "elsewhereSpoken_one": "{{count}} trabajador en ejecución en otros chats",
         "elsewhereSpoken_other": "{{count}} trabajadores en ejecución en otros chats",
         "elsewhereSpoken_many": "{{count}} trabajadores en ejecución en otros chats",
-        "moreChats_one": "+{{count}} chat más",
-        "moreChats_other": "+{{count}} chats más",
-        "moreChats_many": "+{{count}} chats más",
         "otherChats": "Otros chats",
         "untitledChat": "Chat sin título"
       },

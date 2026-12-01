@@ -272,9 +272,11 @@ export async function activateBackendRuntime(
   await timed('rpc', () => rpc.start())
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   void import('../workspaces/removal/worktree-trash')
-    .then(({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+    .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
       sweepStaleWorktreeTrash(
-        collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings()),
+        await collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings(), {
+          signal: worktreeRemovalLifetime.signal
+        }),
         { signal: worktreeRemovalLifetime.signal }
       )
     )
