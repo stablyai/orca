@@ -39,6 +39,7 @@ type BrowserTabCreateRequest = {
 type BrowserTabCreateCaller = {
   pairedDeviceId?: string
   clientKind?: 'mobile' | 'runtime'
+  selectsHostList?: boolean
   opensPageLink?: boolean
   /** Only screens showing this terminal tab follow the new tab; the rest just list it. */
   followsFromTabId?: string
@@ -85,7 +86,8 @@ export class RuntimeBrowserTabCreation {
     const focus = resolveBrowserTabCreateFocus({
       activate: params.activate,
       navigation: params.navigation,
-      clientKind: caller?.clientKind
+      clientKind: caller?.clientKind,
+      selectsHostList: caller?.selectsHostList
     })
     // #21353: every placement must accept folder workspaces.
     const worktree = params.worktree

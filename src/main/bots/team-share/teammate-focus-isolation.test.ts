@@ -9,6 +9,7 @@ import { afterEach, expect, it } from 'vitest'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
+import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { root } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
@@ -63,15 +64,21 @@ function windowProbe(r: Rig) {
   return { moves: () => calls.filter(movesWindow), close: () => r.runtime.setNotifier(null) }
 }
 
-/** What each other person's screen shows in `workspace`: the host's selection and each device's. */
+/** What each other person's screen shows in `workspace`: the host's selection, its active page and
+ *  each device's selection. */
 async function othersSelection(r: Rig, workspace: string, devices: readonly string[]) {
   // The tab each screen shows, and the pane focused in it.
   const shownOf = (list: {
     activeTabId: string | null
     tabs: { id: string; isActive?: unknown }[]
   }) => [list.activeTabId, list.tabs.filter((tab) => tab.isActive === true).map((tab) => tab.id)]
+  const pages = getRuntimeBrowserPageRegistry(r.runtime)
+  const activeIds = (list: readonly { browserPageId: string; active: boolean }[]) =>
+    list.filter((page) => page.active).map((page) => page.browserPageId)
   const shown: Record<string, unknown> = {
-    host: shownOf(await r.runtime.listMobileSessionTabs(workspace))
+    host: shownOf(await r.runtime.listMobileSessionTabs(workspace)),
+    // The page the host's window and its pageless commands take as active, there and overall.
+    hostPages: [activeIds(pages.pagesOf(workspace)), activeIds(pages.pagesOf())]
   }
   for (const device of devices) {
     shown[device] = shownOf(await r.list(device, `id:${workspace}`))

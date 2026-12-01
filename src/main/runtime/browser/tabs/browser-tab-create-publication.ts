@@ -130,6 +130,8 @@ export function resolveBrowserTabCreateFocus(request: {
   activate?: boolean
   navigation?: RuntimeNavigationTarget
   clientKind?: 'mobile' | 'runtime'
+  /** False for a teammate in a list not theirs: the host's active page stays the host's. */
+  selectsHostList?: boolean
 }): BrowserTabCreateFocusResolution {
   const navigation = resolveRuntimeNavigationTarget({
     navigation: request.navigation,
@@ -140,7 +142,8 @@ export function resolveBrowserTabCreateFocus(request: {
     navigation,
     selects,
     focusesHost: selects && navigationTargetsHost(navigation),
-    startsActive: browserTabCreateClientPageStartsActive(request.activate)
+    startsActive:
+      request.selectsHostList !== false && browserTabCreateClientPageStartsActive(request.activate)
   }
 }
 

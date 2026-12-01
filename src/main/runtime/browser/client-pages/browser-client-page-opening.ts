@@ -54,6 +54,7 @@ export type BrowserClientPageCreateParams = {
 export type BrowserClientPageCaller = {
   pairedDeviceId?: string
   clientKind?: 'mobile' | 'runtime'
+  selectsHostList?: boolean
   signal?: AbortSignal
 }
 
@@ -90,7 +91,8 @@ export async function createBrowserClientPage(
   const focus = resolveBrowserTabCreateFocus({
     activate: params.activate,
     navigation: params.navigation,
-    clientKind: caller.clientKind
+    clientKind: caller.clientKind,
+    selectsHostList: caller.selectsHostList
   })
   const browserPageId = params.page ?? randomUUID()
   const executionHost = await host.resolveBrowserNetworkExecutionHost(worktree)
