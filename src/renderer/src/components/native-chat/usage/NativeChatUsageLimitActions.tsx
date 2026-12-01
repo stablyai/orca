@@ -142,12 +142,21 @@ export function NativeChatUsageLimitActionsProvider({
   )
   const account = useMemo<ReactNode>(() => {
     const turnItemId = view.usageLimitTurnItemId
-    if (pane.agent === 'codex' && pane.isVisible && pane.target.kind === 'local' && turnItemId) {
+    if (
+      pane.agent === 'codex' &&
+      hasUsageLimitStop &&
+      pane.isVisible &&
+      pane.target.kind === 'local'
+    ) {
+      if (!turnItemId) {
+        return <ProviderAccountChatButton provider="codex" target={pane.target} disabled />
+      }
       return (
         <CodexChatSwitcherMenu
           key={`${pane.sessionId}:${turnItemId}`}
           sessionId={pane.sessionId}
           turnItemId={turnItemId}
+          disabled={!active}
         />
       )
     }

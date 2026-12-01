@@ -9,6 +9,8 @@ import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-dela
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
+  private lastHostCodexPreviewAt = 0
+
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false): Promise<void> {
     const isEnabled = (): boolean =>
       this.isClaudeOAuthUsageEnabled() &&
@@ -94,18 +96,24 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
-  async fetchInactiveCodexAccountsOnOpen(): Promise<void> {
+  async fetchInactiveCodexAccountsOnOpen(hostOnly = false): Promise<void> {
     if (!this.isProviderUsageEnabled('codex')) {
       return
     }
-    if (Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    if (
+      Date.now() -
+        Math.max(this.lastInactiveCodexFetchAt, hostOnly ? this.lastHostCodexPreviewAt : 0) <
+      INACTIVE_FETCH_DEBOUNCE_MS
+    ) {
       return
     }
     this.pruneInactiveCodexState()
     if (this.inactiveCodexFetchInFlight) {
       return
     }
-    const accounts = this.inactiveCodexAccountsResolver?.() ?? []
+    const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
+      (account) => !hostOnly || account.readingAccount?.runtime === 'host'
+    )
     if (accounts.length === 0) {
       return
     }
@@ -142,9 +150,14 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         if (home.kind === 'skip' || !this.isCurrentInactiveCodexAccount(account.id)) {
           continue
         }
-        const read = this.readInactiveCodexAccount(account, home, fetchGeneration, signal)
+        const read = this.readInactiveCodexAccount(
+          account,
+          hostOnly ? { ...home, backendUsageOnly: true } : home,
+          fetchGeneration,
+          signal
+        )
         // HTTP-only reads start no app-server, so they run beside the probes instead of delaying them.
-        if (home.backendUsageOnly) {
+        if (home.backendUsageOnly && !hostOnly) {
           concurrentReads.push(read)
           continue
         }
@@ -157,7 +170,11 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       this.finishFetchCycle(controller)
     }
     if (!isCancelled()) {
-      this.lastInactiveCodexFetchAt = Date.now()
+      if (hostOnly) {
+        this.lastHostCodexPreviewAt = Date.now()
+      } else {
+        this.lastInactiveCodexFetchAt = Date.now()
+      }
     }
   }
 

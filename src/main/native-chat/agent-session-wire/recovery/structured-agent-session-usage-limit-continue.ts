@@ -144,7 +144,11 @@ export class StructuredAgentSessionUsageLimitContinue {
           : 'off'
     // An unknown reset has no time to promise, yet fresh room still releases it: say nothing.
     // A relaunch's stand-in reset is no reset at all, so it never reads as "can continue now".
-    if (hold.awaitingRoom || (hold.unknownReset && state === 'scheduled')) {
+    if (
+      hold.awaitingRoom ||
+      (cut.resetFromSwitch && hold.awaitingReading && hold.limitedAccount === undefined) ||
+      (hold.unknownReset && state === 'scheduled')
+    ) {
       return undefined
     }
     return publishedUsageLimitContinue(cut, hold, state)

@@ -4,12 +4,15 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const ListChatAccountsParams = lazyZodSchema(() =>
   z.object({
     sessionId: z.string().trim().min(1).max(500),
-    turnItemId: z.string().min(1).max(500).optional()
+    checkSystemHistory: z.boolean().optional()
   })
 )
 
 export const SelectChatAccountParams = lazyZodSchema(() =>
-  ListChatAccountsParams.extend({ account: z.string().trim().min(1).max(200) })
+  ListChatAccountsParams.omit({ checkSystemHistory: true }).extend({
+    account: z.string().trim().min(1).max(200),
+    turnItemId: z.string().min(1).max(500).optional()
+  })
 )
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>

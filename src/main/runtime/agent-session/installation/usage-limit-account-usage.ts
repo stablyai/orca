@@ -12,6 +12,7 @@ import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
+import { getManagedAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
 
 type AccountUsageReader = NonNullable<
   NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
@@ -198,6 +199,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           return {
             scope,
             requireFreshReading: true,
+            accountLabel: managed ? getManagedAccountInlineLabel(managed) : 'System default',
             account: {
               key,
               read: () => {

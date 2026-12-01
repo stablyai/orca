@@ -3,8 +3,11 @@ import * as Fallback from '../../../../../../src/shared/native-chat/transcript/n
 import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
   AGENT_ACCOUNT_SWITCH_COPY,
-  agentAccountSwitchText
+  CHAT_ACCOUNT_SWITCH_COPY,
+  CHAT_ACCOUNT_SWITCH_WAIT_COPY
 } from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
+import { formatUsageLimitResetClock } from '../../../../../../src/shared/agent-session/failures/agent-session-usage-limit'
+import { getUiIntlLocale } from '../../../../i18n/ui-intl-locale'
 import { useContext, useId, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
@@ -235,11 +238,19 @@ export function MobileNativeChatNoticeRow({
           onLongPress={onLongPress}
         />
       )
-    case 'account-switch':
+    case 'account-switch': {
+      const locale = getUiIntlLocale()
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
           {'scope' in look
-            ? agentAccountSwitchText(look)
+            ? look.resetsAt === undefined
+              ? t('chat.notice.chatAccountSwitch', CHAT_ACCOUNT_SWITCH_COPY, { to: look.to })
+              : t('chat.notice.chatAccountSwitchWaiting', CHAT_ACCOUNT_SWITCH_WAIT_COPY, {
+                  to: look.to,
+                  time: formatUsageLimitResetClock(look.resetsAt, undefined, locale, {
+                    hour24: locale.toLowerCase().startsWith('zh')
+                  })
+                })
             : 'reason' in look
               ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
                   to: look.to,
@@ -251,6 +262,7 @@ export function MobileNativeChatNoticeRow({
                 })}
         </Text>
       )
+    }
     case 'model-fallback':
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>

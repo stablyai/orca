@@ -13,13 +13,50 @@ import type { AgentSessionAccountOverride } from '../../../../../shared/agent-se
 import { agentSessionAccountHomePath } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountInlineLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { assertCodexThreadAccountDestination } from '../../../../codex/history/resume/codex-thread-account-move'
+import {
+  assertCodexThreadAccountDestination,
+  assertCodexThreadAlreadyInHome
+} from '../../../../codex/history/resume/codex-thread-account-move'
+import { getSystemCodexHomePath } from '../../../../codex/configuration/homes/codex-home-paths'
 import { rateLimitSpentUntil } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   clearedInto,
   resolveLineageRunningSession
 } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { AgentAccountSwitchNotice } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
+import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { agentAccountSwitchRow } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch'
+import { writeStructuredAgentSessionOrcaNote } from '../../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
+import { readSavedUsageLimitCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  isUsageLimitChatOpen,
+  usageLimitCutContinuable
+} from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
+
+async function systemHistoryBlock(record: AgentSessionRecord): Promise<string | undefined> {
+  const threadId = record.providerHandleChain.at(-1)?.handle.nativeId
+  if (!threadId) {
+    return undefined
+  }
+  // A picker preview is optional; selection performs the authoritative history check.
+  const signal = AbortSignal.timeout(500)
+  try {
+    await assertCodexThreadAlreadyInHome(threadId, getSystemCodexHomePath(), signal)
+  } catch (error) {
+    if (!signal.aborted) {
+      return error instanceof Error ? error.message : String(error)
+    }
+  }
+  return undefined
+}
+
+async function readHeldChat(host: StructuredAgentSessionHost, id: string, turnItemId: string) {
+  const { store, journalDatabase } = host.deps
+  const cut = await readSavedUsageLimitCut(journalDatabase, id)
+  return cut?.turnItemId === turnItemId && isUsageLimitChatOpen(store, id) ? cut : null
+}
 
 function accountId(
   accounts: CodexRateLimitAccountsState,
@@ -68,9 +105,10 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
     name: 'accounts.listForChat',
     permission: 'accounts-admin',
     params: ListChatAccountsParams,
-    handler: async ({ sessionId }, ctx): Promise<CodexChatAccounts> => {
+    handler: async ({ sessionId, checkSystemHistory }, ctx): Promise<CodexChatAccounts> => {
       const { record } = await requireCodexChat(ctx, sessionId)
       const accounts = await ctx.runtime.readCodexChatAccountRoster()
+      const systemHistoryBlocked = checkSystemHistory ? await systemHistoryBlock(record) : undefined
       return {
         sessionId: record.sessionId,
         accounts: {
@@ -78,7 +116,8 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
           accounts: accounts.accounts.filter((account) => account.managedHomeRuntime !== 'wsl')
         },
         chatAccountId: accountId(accounts, record.accountOverride),
-        followsHost: !record.accountOverride
+        followsHost: !record.accountOverride,
+        ...(systemHistoryBlocked ? { systemHistoryBlocked } : {})
       }
     }
   }),
@@ -87,7 +126,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
     permission: 'accounts-admin',
     params: SelectChatAccountParams,
     handler: async (
-      { sessionId: requestedSessionId, account },
+      { sessionId: requestedSessionId, account, turnItemId },
       ctx
     ): Promise<CodexChatAccountSelection> => {
       const { host, record: resolved } = await requireCodexChat(ctx, requestedSessionId)
@@ -102,61 +141,116 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
           : account === 'system'
             ? { kind: 'system' }
             : { kind: 'managed', id: account }
-      if (override?.kind === 'managed') {
-        await ctx.runtime.assertCodexChatAccountSignedIn(override.id)
-      }
-      const destination = await ctx.runtime.resolveStructuredAgentLaunchAccountHome({
-        ...record,
-        accountOverride: override
-      })
-      const destinationPath = agentSessionAccountHomePath(destination)
-      const head = record.providerHandleChain.at(-1)?.handle.nativeId
-      const sourcePath = agentSessionAccountHomePath(
-        record.launchedAccount?.accountHome ?? record.accountHome
-      )
-      if (
-        head &&
-        sourcePath &&
-        destinationPath &&
-        normalizeRuntimePathForComparison(sourcePath) !==
-          normalizeRuntimePathForComparison(destinationPath)
-      ) {
-        await assertCodexThreadAccountDestination({
-          threadId: head,
-          fromHome: sourcePath,
-          toHome: destinationPath,
-          requireSource: record.lastTurn !== undefined && record.lastTurn.state !== 'open'
+      const to = accountLabel(roster, accountId(roster, override))
+      const journal = turnItemId ? (await host.conversation(sessionId)).journal : undefined
+      const note = (notice: AgentAccountSwitchNotice) =>
+        turnItemId &&
+        journal &&
+        writeStructuredAgentSessionOrcaNote(
+          host,
+          sessionId,
+          `chat-account-switch:${'reason' in notice ? 'failed:' : ''}${turnItemId}`,
+          agentAccountSwitchRow(notice),
+          journal
+        ).catch((error: unknown) => {
+          host.deps.logger.warn('recording the chat account switch notice failed', {
+            scope: 'chat-account-switch',
+            sessionId,
+            error
+          })
         })
+      const head = record.providerHandleChain.at(-1)?.handle.nativeId
+      const stillCurrent = () => {
+        const current = store.getRecord(sessionId)
+        return (
+          current !== null &&
+          !(
+            current.conversationCommand?.command === 'clear' &&
+            current.conversationCommand.phase === 'committed'
+          ) &&
+          current.accountOverride === record.accountOverride &&
+          current.launchedAccount === record.launchedAccount &&
+          current.providerHandleChain.at(-1)?.handle.nativeId === head &&
+          ctx.runtime.requireStore().getSettings() === settings
+        )
       }
-      const usage =
-        destination &&
-        (await host.deps.usageLimitAutoContinue
-          ?.accountUsage?.('codex', destination, override ?? undefined)
-          .catch(() => undefined))
-      const reading = usage?.account?.read()
-      if (reading && isCodexUsageSignInRequired(reading)) {
-        throw new Error('This Codex account needs to sign in again.')
+      let resetsAt: number | null | undefined
+      try {
+        if (override?.kind === 'managed') {
+          await ctx.runtime.assertCodexChatAccountSignedIn(override.id)
+        }
+        const destination = await ctx.runtime.resolveStructuredAgentLaunchAccountHome({
+          ...record,
+          accountOverride: override
+        })
+        const destinationPath = agentSessionAccountHomePath(destination)
+        const sourcePath = agentSessionAccountHomePath(
+          record.launchedAccount?.accountHome ?? record.accountHome
+        )
+        if (
+          head &&
+          sourcePath &&
+          destinationPath &&
+          normalizeRuntimePathForComparison(sourcePath) !==
+            normalizeRuntimePathForComparison(destinationPath)
+        ) {
+          await assertCodexThreadAccountDestination({
+            threadId: head,
+            fromHome: sourcePath,
+            toHome: destinationPath,
+            requireSource: turnItemId !== undefined || record.lastTurn?.state === 'settled'
+          })
+        }
+        const usage =
+          destination &&
+          (await host.deps.usageLimitAutoContinue
+            ?.accountUsage?.('codex', destination, override ?? undefined)
+            .catch(() => undefined))
+        const reading = usage?.account?.read()
+        if (reading && isCodexUsageSignInRequired(reading)) {
+          throw new Error('This Codex account needs to sign in again.')
+        }
+        resetsAt = reading?.status === 'ok' ? rateLimitSpentUntil(reading) : undefined
+      } catch (error) {
+        if (turnItemId) {
+          await host.serialize(sessionId, async () => {
+            if (stillCurrent() && (await readHeldChat(host, sessionId, turnItemId))) {
+              await note({ to, reason: error instanceof Error ? error.message : String(error) })
+            }
+          })
+        }
+        throw error
       }
-      const resetsAt = reading?.status === 'ok' ? rateLimitSpentUntil(reading) : undefined
-      const result = await host.serialize(sessionId, () => {
-        return store.updateRecord(
+      const result = await host.serialize(sessionId, async () => {
+        const cut = turnItemId ? await readHeldChat(host, sessionId, turnItemId) : null
+        if (turnItemId && !cut) {
+          throw new Error('This chat is no longer waiting on that usage limit.')
+        }
+        const result = await store.updateRecord(
           sessionId,
           { kind: 'account-override', account: override, now: Date.now() },
           () => {
-            const current = store.getRecord(sessionId)
-            if (
-              !current ||
-              clearedInto(current) !== null ||
-              current.accountOverride !== record.accountOverride ||
-              current.launchedAccount !== record.launchedAccount ||
-              current.providerHandleChain.at(-1)?.handle.nativeId !== head ||
-              ctx.runtime.requireStore().getSettings() !== settings
-            ) {
+            if (!stillCurrent()) {
               throw new Error('The chat or its accounts changed. Try switching again.')
             }
           }
         )
+        if (cut && result !== record) {
+          await note({
+            to,
+            scope: 'chat',
+            ...(typeof resetsAt === 'number' &&
+            resetsAt > Date.now() &&
+            usageLimitCutContinuable(host.deps, sessionId, cut)
+              ? { resetsAt }
+              : {})
+          })
+        }
+        return result
       })
+      if (result !== record) {
+        void host.usageLimitContinue.tick()
+      }
       const currentPath = agentSessionAccountHomePath(
         result.launchedAccount?.accountHome ?? result.accountHome
       )
@@ -167,7 +261,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
       )
       return {
         sessionId,
-        accountLabel: accountLabel(roster, accountId(roster, override)),
+        accountLabel: to,
         followsHost: override === null,
         ...(typeof resetsAt === 'number' && resetsAt > Date.now() ? { resetsAt } : {}),
         ...(result.lastTurn?.state === 'open' && result.lease.claimStatus === 'live'

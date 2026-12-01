@@ -68,18 +68,21 @@ export async function assertCodexThreadAccountDestination(
 
 export async function assertCodexThreadAlreadyInHome(
   threadId: string,
-  home: string
+  home: string,
+  signal?: AbortSignal
 ): Promise<void> {
-  if (!(await readCodexThreadInHome(threadId, home))) {
+  if (!(await readCodexThreadInHome(threadId, home, signal))) {
     throw new Error('This chat’s history is unavailable in System default.')
   }
 }
 
-function readCodexThreadInHome(threadId: string, home: string) {
-  return resolveSessionFilePath('codex', threadId, {
-    codexSessionsDirs: [join(home, 'sessions')],
-    strictErrors: true
-  })
+function readCodexThreadInHome(threadId: string, home: string, signal?: AbortSignal) {
+  return resolveSessionFilePath(
+    'codex',
+    threadId,
+    { codexSessionsDirs: [join(home, 'sessions')], strictErrors: true },
+    signal
+  )
 }
 
 /** Codex resumes a thread only from a rollout in its own CODEX_HOME, and the background history

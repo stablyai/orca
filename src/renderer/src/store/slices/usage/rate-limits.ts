@@ -19,7 +19,7 @@ export type RateLimitSlice = {
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
   fetchInactiveClaudeAccountUsage: (nativeChatPreview?: boolean) => Promise<void>
-  fetchInactiveCodexAccountUsage: () => Promise<void>
+  fetchInactiveCodexAccountUsage: (hostOnly?: boolean) => Promise<void>
   setRateLimitsFromPush: (state: RateLimitState) => void
 }
 
@@ -158,9 +158,9 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     }
   },
 
-  fetchInactiveCodexAccountUsage: async () => {
+  fetchInactiveCodexAccountUsage: async (hostOnly) => {
     try {
-      await window.api.rateLimits.fetchInactiveCodexAccounts()
+      await window.api.rateLimits.fetchInactiveCodexAccounts(hostOnly)
     } catch (error) {
       console.error('Failed to fetch inactive Codex account usage:', error)
     }

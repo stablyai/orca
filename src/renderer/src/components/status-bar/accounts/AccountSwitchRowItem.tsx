@@ -33,7 +33,7 @@ export function AccountSwitchRowItem({
       className="flex items-center rounded-[8px] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14"
     >
       <DropdownMenuItem
-        title={detail ? `${label}\n${detail}` : label}
+        title={unavailableReason ?? (detail ? `${label}\n${detail}` : label)}
         {...props}
         aria-current={active ? 'true' : undefined}
         aria-description={unavailableReason}
