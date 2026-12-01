@@ -4813,7 +4813,6 @@
         "9abc59f814": "Доступно обновление",
         "aad383aecc": "Описание выпуска",
         "b1d867f4fb": "Во время обновления сессии терминала не прервутся.",
-        "2d6c3703a9": "Сеансы терминала и большинство чатов не прервутся во время обновления.",
         "09a55c39b5": "Установка…",
         "ea2a41adbe": "Установлена последняя версия.",
         "ba5ffc949c": "Проверка обновлений…",
@@ -4856,7 +4855,8 @@
           "statusDownloaded": "Обновление готово к установке",
           "statusError": "Ошибка обновления"
         },
-        "b3b02a9d84": "Повторить попытку"
+        "b3b02a9d84": "Повторить попытку",
+        "2d6c3703a9": "Сеансы терминала и большинство чатов не прервутся во время обновления."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Перемещение",
@@ -18710,11 +18710,6 @@
           "docLinkAmbiguous": "Неоднозначная ссылка на документ",
           "docLinkNotFound": "Документ не найден"
         },
-        "MarkdownImageCarousel": {
-          "label": "Карусель изображений",
-          "roledescription": "карусель",
-          "unavailable": "Изображение недоступно"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Нет заголовков",
           "bbe8369097": "Закрыть содержание",
@@ -19331,6 +19326,11 @@
           "open": "Открыть в приложении по умолчанию",
           "downloadOpen": "Скачать и открыть",
           "openFailed": "Ни одно приложение на этом компьютере не открыло этот файл."
+        },
+        "MarkdownImageCarousel": {
+          "label": "Карусель изображений",
+          "roledescription": "карусель",
+          "unavailable": "Изображение недоступно"
         }
       },
       "diff": {
@@ -22176,16 +22176,12 @@
         "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
         "continuedOutside": "Разговор продолжен вне этого чата.",
         "continuedOutsideRewound": "Разговор продолжен вне этого чата. Предыдущие ответы выше больше не входят в его историю.",
-        "antigravityOutdated": "Версия Antigravity CLI старше 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
-        "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "stoppedBeforeStart": "Остановлено вручную",
         "dismiss": "Скрыть",
         "copyError": "Копировать ошибку",
         "orcaStopUpdate": "Во время ответа Orca на {{machine}} перезапустилась для обновления.",
         "orcaStopQuit": "Во время ответа Orca на {{machine}} была закрыта.",
         "orcaStopCrash": "Во время ответа Orca на {{machine}} неожиданно завершилась.",
-        "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
-        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
         "orcaStopRemote": "Во время ответа Orca на {{machine}} остановилась.",
         "orcaStopCanContinue": "Вы можете продолжить этот разговор.",
         "orcaStopUnnamedServer": "удалённом сервере",
@@ -22208,7 +22204,11 @@
         "accountNotMoved": "Не удалось перенести этот чат на {{to}}: {{reason}}",
         "modelFallback": "Claude переключил модель: {{from}} → {{to}}.",
         "forkedFrom": "Ответвление от",
-        "forkedFromUnknown": "Ответвление от другого чата"
+        "forkedFromUnknown": "Ответвление от другого чата",
+        "antigravityOutdated": "Версия Antigravity CLI старше 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
+        "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
+        "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа."
       },
       "composer": {
         "planMode": "Планирование",
@@ -27418,23 +27418,14 @@
       "pid": "PID",
       "idCopied": "ID сессии Orca скопирован",
       "copyFailed": "Не удалось скопировать ID сессии Orca",
-      "detailsNamed": "Сведения о {{terminal}}",
       "goToTerminal": "Перейти к терминалу",
       "copyId": "Копировать ID сессии Orca",
       "refreshBeforeEnd": "Завершение недоступно до обновления списка PTY.",
       "endUnsupported": "Этот терминал нельзя завершить здесь: его компьютер не поддерживает нужные проверки безопасности. Закройте терминал из его вкладки или на его компьютере.",
       "checkingTabs": "Проверка вкладок…",
-      "lastProcess": "Последний замеченный процесс: {{process}}",
       "ending": "Завершение…",
       "unassigned": "Не назначено",
-      "thisComputer": "Этот компьютер",
-      "localOwnedCount_one": "{{count}} PTY Orca на этом компьютере",
-      "localOwnedCount_few": "PTY Orca на этом компьютере: {{count}}",
-      "localOwnedCount_many": "PTY Orca на этом компьютере: {{count}}",
-      "localOwnedCount_other": "PTY Orca на этом компьютере: {{count}}",
-      "withoutTab": "Без вкладки: {{count}}",
       "observedTime": "Последнее наблюдение: {{time}}",
-      "failed": "Невозможно проверить: не удалось обновить локальные терминалы. Показаны терминалы по последним наблюдениям.",
       "retry": "Повторить",
       "loading": "Загрузка терминалов…",
       "noLocalOrcaPtys": "Нет локальных PTY Orca",
@@ -27444,11 +27435,7 @@
       "endHint": "Завершить этот терминал и его дочерние процессы.",
       "claimed": "Этим терминалом теперь владеет агент. Обновите данные перед повторной попыткой.",
       "attached": "К этому терминалу теперь подключён клиент. Обновите данные перед повторной попыткой.",
-      "unverifiableEnd": "Невозможно проверить: компьютер не подтвердил результат. Терминал может продолжать работать.",
-      "selectAll": "Выбрать все терминалы",
-      "selectAllShort": "Выбрать все",
-      "endSelected": "Завершить выбранные ({{count}})",
-      "selectNamed": "Выбрать {{terminal}}"
+      "unverifiableEnd": "Невозможно проверить: компьютер не подтвердил результат. Терминал может продолжать работать."
     },
     "resources": "Ресурсы",
     "ptys": "PTY",
@@ -28362,8 +28349,6 @@
       "subject": "по {{subject}}",
       "contains": "с текстом «{{text}}»",
       "from": "от {{people}}",
-      "except": "кроме {{people}}",
-      "project": "в проекте {{projects}}",
       "you": "вас",
       "onOwnerMessage": "на ваши сообщения",
       "slackThread": "в обсуждении в {{channel}}",
@@ -28387,10 +28372,6 @@
         "linearTeam_few": "{{count}} командах Linear",
         "linearTeam_many": "{{count}} командах Linear",
         "linearTeam_other": "{{count}} командах Linear",
-        "linearProject_one": "{{count}} проекте Linear",
-        "linearProject_few": "{{count}} проектах Linear",
-        "linearProject_many": "{{count}} проектах Linear",
-        "linearProject_other": "{{count}} проектах Linear",
         "githubSubject": "задачам или пул-реквестам",
         "linearSubject": "задаче Linear",
         "people_one": "{{count}} человека",
@@ -28400,12 +28381,18 @@
         "slackChannel": "{{count}} каналах Slack",
         "githubRepo": "{{count}} репозиториях",
         "linearTeam": "{{count}} командах Linear",
-        "people": "{{count}} человек"
+        "people": "{{count}} человек",
+        "linearProject_one": "{{count}} проекте Linear",
+        "linearProject_few": "{{count}} проектах Linear",
+        "linearProject_many": "{{count}} проектах Linear",
+        "linearProject_other": "{{count}} проектах Linear"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
       "editDraft": "Измени автоматизацию «{{name}}»: ",
-      "nextRun": "Запускается по событиям"
+      "nextRun": "Запускается по событиям",
+      "except": "кроме {{people}}",
+      "project": "в проекте {{projects}}"
     },
     "wontFire": "Не будет запускаться: нужен коннектор {{connectors}}",
     "eventsWontFire": "Запускается только по расписанию: нужен коннектор {{connectors}}",
@@ -29244,14 +29231,6 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "В ответ на: {{question}}. Перейти к вопросу",
         "linked": "связал {{links}}",
-        "setWait": "установил ожидание {{name}}",
-        "waitWokeOn": "Ожидание {{name}} сработало: {{event}}",
-        "waitWoke": "Ожидание {{name}} сработало",
-        "waitWokeAtDeadline": "Ожидание {{name}} сработало по сроку",
-        "waitExpired": "Ожидание {{name}} истекло, не сработав",
-        "waitCancelled": "Ожидание {{name}} отменено",
-        "openChat": "Открыть чат",
-        "onPr": "PR #{{number}}",
         "made": "добавил(а) этот элемент",
         "madeNeedsYou": "добавил(а) этот элемент со статусом «Ждёт вас»",
         "moved": "переместил(а) в статус",
@@ -29269,7 +29248,15 @@
         "snoozedBare": "отложил(а)",
         "unsnoozed": "снял(а) отсрочку",
         "snoozeEnded": "Возвращено из отсрочки досрочно",
-        "waitingOn": "Ожидает"
+        "waitingOn": "Ожидает",
+        "setWait": "установил ожидание {{name}}",
+        "waitWokeOn": "Ожидание {{name}} сработало: {{event}}",
+        "waitWoke": "Ожидание {{name}} сработало",
+        "waitWokeAtDeadline": "Ожидание {{name}} сработало по сроку",
+        "waitExpired": "Ожидание {{name}} истекло, не сработав",
+        "waitCancelled": "Ожидание {{name}} отменено",
+        "openChat": "Открыть чат",
+        "onPr": "PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "Отменить: {{count}}",

@@ -4691,7 +4691,6 @@
         "9abc59f814": "Aktualisierung verfügbar",
         "aad383aecc": "Versionshinweise",
         "b1d867f4fb": "Terminal-Sitzungen werden während der Aktualisierung nicht unterbrochen.",
-        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen.",
         "09a55c39b5": "Wird installiert…",
         "ea2a41adbe": "Die neueste Version ist installiert.",
         "ba5ffc949c": "Es wird nach Aktualisierungen gesucht…",
@@ -4734,7 +4733,8 @@
           "statusDownloaded": "Aktualisierung zur Installation bereit",
           "statusError": "Aktualisierungsfehler"
         },
-        "b3b02a9d84": "Erneut versuchen"
+        "b3b02a9d84": "Erneut versuchen",
+        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Navigieren",
@@ -18206,11 +18206,6 @@
           "docLinkAmbiguous": "Dokumentlink ist mehrdeutig",
           "docLinkNotFound": "Dokument nicht gefunden"
         },
-        "MarkdownImageCarousel": {
-          "label": "Bildkarussell",
-          "roledescription": "Karussell",
-          "unavailable": "Bild nicht verfügbar"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Keine Überschriften",
           "bbe8369097": "Inhaltsverzeichnis schließen",
@@ -18819,6 +18814,11 @@
           "tooLarge": "{{value0}} ist zu groß, um in {{value1}} geöffnet zu werden ({{value2}}; das Limit ist {{value3}}).",
           "unsupported": "{{value0}} kann diese Datei an ihrem Speicherort nicht lesen. Aktualisiere den Orca-Server, auf dem sie liegt, oder wechsle zu „Quelle“.",
           "readFailed": "{{value0}} konnte für {{value1}} nicht gelesen werden. {{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Bildkarussell",
+          "roledescription": "Karussell",
+          "unavailable": "Bild nicht verfügbar"
         }
       },
       "diff": {
@@ -21562,16 +21562,12 @@
         "historyItemTooLarge": "Dieser Teil des Chats war zu groß für die Anzeige.",
         "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
         "continuedOutsideRewound": "Außerhalb dieses Chats fortgesetzt. Die obigen früheren Antworten sind nicht mehr im Verlauf dieser Unterhaltung enthalten.",
-        "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
-        "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
         "stoppedBeforeStart": "Manuell gestoppt",
         "dismiss": "Ausblenden",
         "copyError": "Fehler kopieren",
         "orcaStopUpdate": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet.",
         "orcaStopQuit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
         "orcaStopCrash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
-        "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
-        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
         "orcaStopRemote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
         "orcaStopCanContinue": "Die Unterhaltung kann fortgesetzt werden.",
         "orcaStopUnnamedServer": "dem entfernten Server",
@@ -21594,7 +21590,11 @@
         "accountNotMoved": "Dieser Chat konnte nicht zu {{to}} wechseln: {{reason}}",
         "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
         "forkedFrom": "Abgezweigt von",
-        "forkedFromUnknown": "Abgezweigt von einem anderen Chat"
+        "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
+        "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
+        "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
+        "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet."
       },
       "composer": {
         "send": "Senden",
@@ -26710,21 +26710,14 @@
       "pid": "PID",
       "idCopied": "Orca-Sitzungs-ID kopiert",
       "copyFailed": "Orca-Sitzungs-ID konnte nicht kopiert werden",
-      "detailsNamed": "Details zu {{terminal}}",
       "goToTerminal": "Zum Terminal wechseln",
       "copyId": "Orca-Sitzungs-ID kopieren",
       "refreshBeforeEnd": "Beenden ist erst nach dem Aktualisieren der PTYs verfügbar.",
       "endUnsupported": "Beenden ist für dieses Terminal nicht verfügbar. Sein Host unterstützt die erforderlichen Sicherheitsprüfungen nicht. Das Terminal über seinen Tab oder auf seinem Host schließen.",
       "checkingTabs": "Tabs werden geprüft…",
-      "lastProcess": "Zuletzt beobachteter Prozess: {{process}}",
       "ending": "Wird beendet…",
       "unassigned": "Nicht zugewiesen",
-      "thisComputer": "Dieser Computer",
-      "localOwnedCount_one": "{{count}} Orca-PTY auf diesem Computer",
-      "localOwnedCount_other": "{{count}} Orca-PTYs auf diesem Computer",
-      "withoutTab": "{{count}} ohne Tab",
       "observedTime": "Zuletzt beobachtet: {{time}}",
-      "failed": "Nicht überprüfbar: Lokale Terminals konnten nicht aktualisiert werden. Die zuletzt beobachteten Terminals werden angezeigt.",
       "retry": "Erneut versuchen",
       "loading": "Terminals werden geladen…",
       "noLocalOrcaPtys": "Keine lokalen Orca-PTYs",
@@ -26734,11 +26727,7 @@
       "endHint": "Dieses Terminal und seine untergeordneten Prozesse beenden.",
       "claimed": "Dieses Terminal ist jetzt einem Agenten zugeordnet. Vor einem erneuten Versuch aktualisieren.",
       "attached": "Ein Client ist jetzt mit diesem Terminal verbunden. Vor einem erneuten Versuch aktualisieren.",
-      "unverifiableEnd": "Nicht überprüfbar: Der Host konnte das Ergebnis nicht bestätigen. Das Terminal läuft möglicherweise noch.",
-      "selectAll": "Alle Terminals auswählen",
-      "selectAllShort": "Alle auswählen",
-      "endSelected": "Ausgewählte beenden ({{count}})",
-      "selectNamed": "{{terminal}} auswählen"
+      "unverifiableEnd": "Nicht überprüfbar: Der Host konnte das Ergebnis nicht bestätigen. Das Terminal läuft möglicherweise noch."
     },
     "resources": "Ressourcen",
     "ptys": "PTYs",
@@ -27464,8 +27453,6 @@
       "subject": "bei {{subject}}",
       "contains": "mit „{{text}}“",
       "from": "von {{people}}",
-      "except": "außer von {{people}}",
-      "project": "im Projekt {{projects}}",
       "you": "dir",
       "onOwnerMessage": "bei deinen Nachrichten",
       "slackThread": "in einem Thread in {{channel}}",
@@ -27481,8 +27468,6 @@
         "githubRepo_other": "{{count}} Repositorys",
         "linearTeam_one": "einem Linear-Team",
         "linearTeam_other": "{{count}} Linear-Teams",
-        "linearProject_one": "einem Linear-Projekt",
-        "linearProject_other": "{{count}} Linear-Projekten",
         "githubSubject": "einem Issue oder Pull Request",
         "linearSubject": "einem Linear-Issue",
         "people_one": "{{count}} Person",
@@ -27490,12 +27475,16 @@
         "slackChannel": "{{count}} Slack-Kanälen",
         "githubRepo": "{{count}} Repositorys",
         "linearTeam": "{{count}} Linear-Teams",
-        "people": "{{count}} Personen"
+        "people": "{{count}} Personen",
+        "linearProject_one": "einem Linear-Projekt",
+        "linearProject_other": "{{count}} Linear-Projekten"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
       "editDraft": "Ändere die Automatisierung „{{name}}“: ",
-      "nextRun": "Läuft bei Ereignissen"
+      "nextRun": "Läuft bei Ereignissen",
+      "except": "außer von {{people}}",
+      "project": "im Projekt {{projects}}"
     },
     "wontFire": "Wird nicht ausgeführt: benötigt den Connector {{connectors}}",
     "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Connector {{connectors}}",
@@ -28703,14 +28692,6 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Antwort auf: {{question}}. Zur Frage gehen",
         "linked": "hat {{links}} verknüpft",
-        "setWait": "hat Warten {{name}} gesetzt",
-        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
-        "waitWoke": "Warten {{name}} wurde geweckt",
-        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
-        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
-        "waitCancelled": "Warten {{name}} wurde abgebrochen",
-        "openChat": "Chat öffnen",
-        "onPr": "auf PR #{{number}}",
         "made": "· Element hinzugefügt",
         "madeNeedsYou": "· Element mit Status „Braucht dich“ hinzugefügt",
         "moved": "· Verschoben in den Status",
@@ -28728,7 +28709,15 @@
         "snoozedBare": "· Zurückgestellt",
         "unsnoozed": "· Zurückstellung aufgehoben",
         "snoozeEnded": "Zurückstellung vorzeitig beendet",
-        "waitingOn": "Wartet auf"
+        "waitingOn": "Wartet auf",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "openChat": "Chat öffnen",
+        "onPr": "auf PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "{{count}} abbrechen",

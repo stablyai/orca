@@ -3908,7 +3908,6 @@
         "9abc59f814": "可用更新",
         "aad383aecc": "发行说明",
         "b1d867f4fb": "更新期间你的终端会话不会中断",
-        "2d6c3703a9": "更新期间，你的终端会话和大多数聊天不会中断。",
         "09a55c39b5": "正在安装...",
         "ea2a41adbe": "你使用的是最新版本",
         "ba5ffc949c": "正在检查更新...",
@@ -3951,7 +3950,8 @@
           "statusDownloaded": "更新已准备就绪，可安装",
           "statusError": "更新错误"
         },
-        "b3b02a9d84": "重试"
+        "b3b02a9d84": "重试",
+        "2d6c3703a9": "更新期间，你的终端会话和大多数聊天不会中断。"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "移动",
@@ -17295,11 +17295,6 @@
           "docLinkAmbiguous": "文档链接不明确",
           "docLinkNotFound": "未找到文档"
         },
-        "MarkdownImageCarousel": {
-          "label": "图集",
-          "roledescription": "轮播",
-          "unavailable": "无法加载图片"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "无标题",
           "bbe8369097": "关闭目录",
@@ -17907,6 +17902,11 @@
           "open": "用默认应用打开",
           "downloadOpen": "下载并打开",
           "openFailed": "这台计算机上没有能打开此文件的应用"
+        },
+        "MarkdownImageCarousel": {
+          "label": "图集",
+          "roledescription": "轮播",
+          "unavailable": "无法加载图片"
         }
       },
       "diff": {
@@ -20882,16 +20882,12 @@
         "historyItemTooLarge": "聊天的这一部分过大，无法显示",
         "continuedOutside": "已在此聊天之外继续",
         "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
-        "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
-        "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "stoppedBeforeStart": "已手动停止",
         "dismiss": "关闭",
         "copyError": "复制错误",
         "orcaStopUpdate": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动",
         "orcaStopQuit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
         "orcaStopCrash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
-        "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
-        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
         "orcaStopRemote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
         "orcaStopCanContinue": "你可以在此对话中继续",
         "orcaStopUnnamedServer": "远程服务器",
@@ -20914,7 +20910,11 @@
         "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
         "forkedFrom": "分支来源",
         "forkedFromUnknown": "分支来源：另一个聊天",
-        "modelFallback": "Claude 已切换模型：{{from}} → {{to}}"
+        "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
+        "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+        "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
+        "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
+        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节"
@@ -26155,21 +26155,14 @@
       "pid": "PID",
       "idCopied": "已复制 Orca 会话 ID",
       "copyFailed": "无法复制 Orca 会话 ID",
-      "detailsNamed": "{{terminal}} 的详情",
       "goToTerminal": "转到终端",
       "copyId": "复制 Orca 会话 ID",
       "refreshBeforeEnd": "刷新 PTY 前无法结束",
       "endUnsupported": "无法结束此终端。其主机不支持所需的安全检查。请从其标签页或所在主机关闭它",
       "checkingTabs": "正在检查标签页…",
-      "lastProcess": "最后看到的进程：{{process}}",
       "ending": "正在结束…",
       "unassigned": "未分配",
-      "thisComputer": "此计算机",
-      "localOwnedCount_one": "此计算机上的 {{count}} 个 Orca PTY",
-      "localOwnedCount_other": "此计算机上的 {{count}} 个 Orca PTY",
-      "withoutTab": "{{count}} 个没有标签页",
       "observedTime": "上次观察于 {{time}}",
-      "failed": "无法验证：无法刷新本地终端。正在显示上次观察到的终端",
       "retry": "重试",
       "loading": "正在加载终端…",
       "noLocalOrcaPtys": "没有本地 Orca PTY",
@@ -26179,11 +26172,7 @@
       "endHint": "结束此终端及其子进程",
       "claimed": "智能体现在拥有此终端。请刷新后重试",
       "attached": "客户端现在已连接到此终端。请刷新后重试",
-      "unverifiableEnd": "无法验证：主机无法确认结果。终端可能仍在运行",
-      "selectAll": "全选终端",
-      "selectAllShort": "全选",
-      "endSelected": "结束所选（{{count}}）",
-      "selectNamed": "选择 {{terminal}}"
+      "unverifiableEnd": "无法验证：主机无法确认结果。终端可能仍在运行"
     },
     "resources": "资源",
     "ptys": "PTY",
@@ -27133,8 +27122,6 @@
       "subject": "针对 {{subject}}",
       "contains": "包含“{{text}}”",
       "from": "来自 {{people}}",
-      "except": "{{people}} 除外",
-      "project": "在项目 {{projects}} 中",
       "you": "你",
       "onOwnerMessage": "针对你的消息",
       "slackThread": "在 {{channel}} 的话题中",
@@ -27150,8 +27137,6 @@
         "githubRepo_other": "{{count}} 个仓库",
         "linearTeam_one": "一个 Linear 团队",
         "linearTeam_other": "{{count}} 个 Linear 团队",
-        "linearProject_one": "一个 Linear 项目",
-        "linearProject_other": "{{count}} 个 Linear 项目",
         "githubSubject": "某个议题或 PR",
         "linearSubject": "某个 Linear 议题",
         "people_one": "{{count}} 人",
@@ -27159,12 +27144,16 @@
         "slackChannel": "{{count}} 个 Slack 频道",
         "githubRepo": "{{count}} 个仓库",
         "linearTeam": "{{count}} 个 Linear 团队",
-        "people": "{{count}} 人"
+        "people": "{{count}} 人",
+        "linearProject_one": "一个 Linear 项目",
+        "linearProject_other": "{{count}} 个 Linear 项目"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
       "editDraft": "修改自动化“{{name}}”： ",
-      "nextRun": "由事件触发运行"
+      "nextRun": "由事件触发运行",
+      "except": "{{people}} 除外",
+      "project": "在项目 {{projects}} 中"
     },
     "wontFire": "无法运行：需要 {{connectors}} 连接器",
     "eventsWontFire": "仅按计划运行：需要 {{connectors}} 连接器",
@@ -28669,14 +28658,6 @@
         "commentLabel": "{{name}}，{{time}}",
         "replyingTo": "回复：{{question}}。转到该问题",
         "linked": "关联了 {{links}}",
-        "setWait": "设置了等待 {{name}}",
-        "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
-        "waitWoke": "等待 {{name}} 已唤醒",
-        "waitWokeAtDeadline": "等待 {{name}} 在截止时间唤醒",
-        "waitExpired": "等待 {{name}} 未唤醒即已过期",
-        "waitCancelled": "等待 {{name}} 已取消",
-        "openChat": "打开聊天",
-        "onPr": "PR #{{number}}",
         "made": "添加了此事项",
         "madeNeedsYou": "添加了此事项，并标记为“需要你”",
         "moved": "将此事项移至",
@@ -28694,7 +28675,15 @@
         "unsnoozed": "取消了此事项的暂缓",
         "snoozeEnded": "提前结束暂缓",
         "anotherAgent": "另一个智能体",
-        "waitingOn": "正在等待"
+        "waitingOn": "正在等待",
+        "setWait": "设置了等待 {{name}}",
+        "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
+        "waitWoke": "等待 {{name}} 已唤醒",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止时间唤醒",
+        "waitExpired": "等待 {{name}} 未唤醒即已过期",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "openChat": "打开聊天",
+        "onPr": "PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "取消 {{count}} 项",

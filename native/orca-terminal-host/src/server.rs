@@ -853,10 +853,12 @@ fn dispatch_rpc(
             let expected_inc = payload["expectedIncarnationId"].as_str();
             let require_no_agent = payload["requireNoAgentOwner"].as_bool() == Some(true);
             let require_unattached = payload["requireUnattached"].as_bool() == Some(true);
+            let require_idle = payload["requireIdle"].as_bool() == Some(true);
             let is_fenced = expected_inc.is_some()
                 || payload.get("requireNoAgentOwner").is_some()
-                || payload.get("requireUnattached").is_some();
-            if is_fenced && expected_inc.is_none() {
+                || payload.get("requireUnattached").is_some()
+                || payload.get("requireIdle").is_some();
+            if (is_fenced && expected_inc.is_none()) || require_idle {
                 return (
                     Ok(json!({ "outcome": "refused", "reason": "unsupported" })),
                     false,
@@ -1066,11 +1068,13 @@ fn dispatch_rpc(
                 Ok(json!({
                     "foregroundProcess": fg,
                     "hasChildProcesses": has_child,
-                    "idleShellProven": idle_shell_proven
+                    "idleShellProven": idle_shell_proven,
+                    "runningWork": "unverifiable"
                 })),
                 false,
             )
         }
+        "cancelProcessInspection" => (Ok(json!({})), false),
         "shutdown" => {
             let kill_sessions = payload["killSessions"].as_bool().unwrap_or(false);
             if kill_sessions {

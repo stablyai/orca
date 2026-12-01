@@ -4802,7 +4802,6 @@
         "9abc59f814": "Update Available",
         "aad383aecc": "Release notes",
         "b1d867f4fb": "Your terminal sessions won't be interrupted during the update.",
-        "2d6c3703a9": "Your terminal sessions and most chats won't be interrupted during the update.",
         "09a55c39b5": "Installing...",
         "ea2a41adbe": "You're on the latest version.",
         "ba5ffc949c": "Checking for updates...",
@@ -4845,7 +4844,8 @@
           "statusDownloaded": "Update ready to install",
           "statusError": "Update error"
         },
-        "b3b02a9d84": "Try again"
+        "b3b02a9d84": "Try again",
+        "2d6c3703a9": "Your terminal sessions and most chats won't be interrupted during the update."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Move",
@@ -13656,9 +13656,6 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
-          "offlineHelp": "Orca couldn’t reach this server.",
-          "showDetails": "Show details",
-          "hideDetails": "Hide details",
           "restartingHelp": "Waiting for the replacement server to reconnect on the new version.",
           "retry": "Retry",
           "update": "Update server",
@@ -13673,7 +13670,10 @@
           "liveTabs": "{{value0}} live tabs",
           "livePaneOne": "1 live pane",
           "livePanes": "{{value0}} live panes",
-          "dca6780b3a": "Update remote Orca servers"
+          "dca6780b3a": "Update remote Orca servers",
+          "offlineHelp": "Orca couldn’t reach this server.",
+          "showDetails": "Show details",
+          "hideDetails": "Hide details"
         },
         "RemoteServerUpdateStatus": {
           "checking": "Checking…",
@@ -18368,11 +18368,6 @@
           "docLinkAmbiguous": "Document link is ambiguous",
           "docLinkNotFound": "Document not found"
         },
-        "MarkdownImageCarousel": {
-          "label": "Image carousel",
-          "roledescription": "carousel",
-          "unavailable": "Image unavailable"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "No headings",
           "bbe8369097": "Close table of contents",
@@ -18981,6 +18976,11 @@
           "open": "Open with default app",
           "downloadOpen": "Download & open",
           "openFailed": "No app on this computer opened this file."
+        },
+        "MarkdownImageCarousel": {
+          "label": "Image carousel",
+          "roledescription": "carousel",
+          "unavailable": "Image unavailable"
         }
       },
       "diff": {
@@ -21728,16 +21728,12 @@
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
-        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
-        "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "stoppedBeforeStart": "Stopped manually",
         "dismiss": "Dismiss",
         "copyError": "Copy error",
         "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
         "orcaStopQuit": "Orca on {{machine}} was closed while this response was in progress.",
         "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
-        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
-        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopUnnamedServer": "the remote server",
@@ -21760,7 +21756,11 @@
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
         "forkedFrom": "Forked from",
-        "forkedFromUnknown": "Forked from another chat"
+        "forkedFromUnknown": "Forked from another chat",
+        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+        "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
+        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress."
       },
       "composer": {
         "send": "Send",
@@ -23924,11 +23924,6 @@
         "composerSpellcheckCopy": "Underlines misspelled words and applies system text replacements in the message box. Turn off to stop both here without changing them system-wide.",
         "composerSpellcheckSearchSpelling": "spellcheck",
         "composerSpellcheckSearchAutocorrect": "autocorrect",
-        "displayFolderAndBranchDetailsTitle": "Display folder and branch details",
-        "composerDetailsSearchComposer": "composer",
-        "composerDetailsSearchRow": "bottom row",
-        "composerDetailsSearchBranch": "branch",
-        "composerDetailsSearchFolder": "folder",
         "usageLimitContinueTitle": "Continue chats automatically when a usage limit resets",
         "usageLimitContinueCopy": "Orca sends \"Continue where you left off.\" when the limit resets. Applies to all chats with a known reset time.",
         "usageLimitContinueSearchLimit": "usage limit",
@@ -23958,7 +23953,12 @@
         "promptSuggestionsTitle": "Suggested prompts",
         "promptSuggestionsCopy": "After Claude or Codex replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward that agent's usage.",
         "promptSuggestionsSearchNext": "next prompt",
-        "promptSuggestionsSearchGhost": "ghost text"
+        "promptSuggestionsSearchGhost": "ghost text",
+        "displayFolderAndBranchDetailsTitle": "Display folder and branch details",
+        "composerDetailsSearchComposer": "composer",
+        "composerDetailsSearchRow": "bottom row",
+        "composerDetailsSearchBranch": "branch",
+        "composerDetailsSearchFolder": "folder"
       },
       "voice": {
         "dictationLanguage": {
@@ -26928,21 +26928,14 @@
       "pid": "PID",
       "idCopied": "Orca session ID copied",
       "copyFailed": "Could not copy Orca session ID",
-      "detailsNamed": "Details for {{terminal}}",
       "goToTerminal": "Go to terminal",
       "copyId": "Copy Orca session ID",
       "refreshBeforeEnd": "End is unavailable until PTYs are refreshed.",
       "endUnsupported": "End is unavailable for this terminal. Its host does not support the required safety checks. Close it from its tab or on its host.",
       "checkingTabs": "Checking tabs…",
-      "lastProcess": "Last seen process: {{process}}",
       "ending": "Ending…",
       "unassigned": "Unassigned",
-      "thisComputer": "This computer",
-      "localOwnedCount_one": "{{count}} Orca PTY on this computer",
-      "localOwnedCount_other": "{{count}} Orca PTYs on this computer",
-      "withoutTab": "{{count}} without a tab",
       "observedTime": "Last observed {{time}}",
-      "failed": "Unverifiable: local terminals could not be refreshed. Last-observed terminals are shown.",
       "retry": "Retry",
       "loading": "Loading terminals…",
       "noLocalOrcaPtys": "No local Orca PTYs",
@@ -26953,12 +26946,30 @@
       "claimed": "An agent now owns this terminal. Refresh before trying again.",
       "attached": "A client is now attached to this terminal. Refresh before trying again.",
       "unverifiableEnd": "Unverifiable: the host could not confirm the result. The terminal may still be running.",
-      "selectAll": "Select all terminals",
-      "selectAllShort": "Select all",
-      "endSelected": "End selected ({{count}})",
-      "selectNamed": "Select {{terminal}}",
-      "localOwnedCountShort_one": "{{count}} Orca PTY",
-      "localOwnedCountShort_other": "{{count}} Orca PTYs"
+      "agentRunning": "Agent running",
+      "workStarted": "Work started. Use End all again to review.",
+      "project": "Project",
+      "process": "Last seen process",
+      "notInTab": "Not in a tab",
+      "count_one": "{{count}} PTY",
+      "count_other": "{{count}} PTYs",
+      "endAllNamed": "End all PTYs in {{group}}",
+      "endAll": "End all",
+      "endAllConfirmTitle": "End all terminals?",
+      "endAllRunningCount_one": "{{count}} session is running an agent or another program.",
+      "endAllRunningCount_other": "{{count}} sessions are running agents or other programs.",
+      "endAllUnverifiableCount_one": "Couldn't check for running work in {{count}} terminal.",
+      "endAllUnverifiableCount_other": "Couldn't check for running work in {{count}} terminals.",
+      "checkingProcesses": "Checking processes…",
+      "endAllConfirmWarning": "Ending these terminals stops their processes and can lose unsaved work.",
+      "refreshFailed": "Couldn't refresh. Showing last observed PTYs.",
+      "selected": "Selected",
+      "selectedCount": "{{count}} selected",
+      "clearSelection": "Clear",
+      "endCount": "End {{count}}",
+      "notEnded": "Not ended",
+      "endRefusedCount_one": "Could not end {{count}} terminal.",
+      "endRefusedCount_other": "Could not end {{count}} terminals."
     },
     "resources": "Resources",
     "ptys": "PTYs",
@@ -26980,8 +26991,8 @@
     },
     "browserProcesses": "Browser tabs",
     "sharedAgentProcesses": "Shared agent processes",
-    "homeFolder": "Home folder",
     "moreActions": "More actions",
+    "homeFolder": "Home folder",
     "stale": "Stale",
     "restartLocalMenu": "Restart local daemon…",
     "noWorkspacesRunning": "No workspaces or agents running",
@@ -27737,8 +27748,6 @@
       "subject": "on {{subject}}",
       "contains": "containing “{{text}}”",
       "from": "from {{people}}",
-      "except": "except {{people}}",
-      "project": "in project {{projects}}",
       "you": "you",
       "onOwnerMessage": "on your messages",
       "slackThread": "in a thread in {{channel}}",
@@ -27754,8 +27763,6 @@
         "githubRepo_other": "{{count}} repositories",
         "linearTeam_one": "a Linear team",
         "linearTeam_other": "{{count}} Linear teams",
-        "linearProject_one": "a Linear project",
-        "linearProject_other": "{{count}} Linear projects",
         "githubSubject": "an issue or pull request",
         "linearSubject": "a Linear issue",
         "people_one": "{{count}} person",
@@ -27763,12 +27770,16 @@
         "slackChannel": "{{count}} Slack channels",
         "githubRepo": "{{count}} repositories",
         "linearTeam": "{{count}} Linear teams",
-        "people": "{{count}} people"
+        "people": "{{count}} people",
+        "linearProject_one": "a Linear project",
+        "linearProject_other": "{{count}} Linear projects"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
       "editDraft": "Change the automation “{{name}}”: ",
-      "nextRun": "Runs on events"
+      "nextRun": "Runs on events",
+      "except": "except {{people}}",
+      "project": "in project {{projects}}"
     },
     "wontFire": "Won’t run: needs the {{connectors}} connector",
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
@@ -30919,14 +30930,6 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Replying to: {{question}}. Go to the question",
         "linked": "linked {{links}}",
-        "setWait": "set wait {{name}}",
-        "waitWokeOn": "Wait {{name}} woke when {{event}}",
-        "waitWoke": "Wait {{name}} woke",
-        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
-        "waitExpired": "Wait {{name}} expired without waking",
-        "waitCancelled": "Wait {{name}} was cancelled",
-        "openChat": "Open chat",
-        "onPr": "on PR #{{number}}",
         "made": "added this item",
         "madeNeedsYou": "added this item as Needs you",
         "moved": "moved this to",
@@ -30944,7 +30947,15 @@
         "snoozedBare": "snoozed this",
         "unsnoozed": "unsnoozed this",
         "snoozeEnded": "Back from snooze early",
-        "waitingOn": "Waiting on"
+        "waitingOn": "Waiting on",
+        "setWait": "set wait {{name}}",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "openChat": "Open chat",
+        "onPr": "on PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",
@@ -31829,12 +31840,6 @@
     "openInBotOtherHint": "Open in bot (Ctrl-click)",
     "openInBot": "Open in bot"
   },
-  "orchestration": {
-    "progressNote": {
-      "earlierSuffix": "(earlier note)",
-      "fromSuffix": "(note from {{clock}})"
-    }
-  },
   "statusBar": {
     "attention": {
       "agents": "Agents",
@@ -31866,6 +31871,12 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    }
+  },
+  "orchestration": {
+    "progressNote": {
+      "earlierSuffix": "(earlier note)",
+      "fromSuffix": "(note from {{clock}})"
     }
   },
   "antigravity": {

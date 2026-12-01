@@ -3974,7 +3974,6 @@
         "9abc59f814": "Actualización disponible",
         "aad383aecc": "Notas de la versión",
         "b1d867f4fb": "Tus sesiones de terminal no se interrumpirán durante la actualización.",
-        "2d6c3703a9": "Tus sesiones de terminal y la mayoría de los chats no se interrumpirán durante la actualización.",
         "09a55c39b5": "Instalando...",
         "ea2a41adbe": "Estás en la última versión.",
         "ba5ffc949c": "Buscando actualizaciones...",
@@ -4017,7 +4016,8 @@
           "statusDownloaded": "Actualización lista para instalar",
           "statusError": "Error de actualización"
         },
-        "b3b02a9d84": "Intentar de nuevo"
+        "b3b02a9d84": "Intentar de nuevo",
+        "2d6c3703a9": "Tus sesiones de terminal y la mayoría de los chats no se interrumpirán durante la actualización."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Mover",
@@ -17677,11 +17677,6 @@
           "docLinkAmbiguous": "El enlace al documento es ambiguo",
           "docLinkNotFound": "Documento no encontrado"
         },
-        "MarkdownImageCarousel": {
-          "label": "Carrusel de imágenes",
-          "roledescription": "carrusel",
-          "unavailable": "Imagen no disponible"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Sin encabezados",
           "bbe8369097": "Cerrar tabla de contenido",
@@ -18297,6 +18292,11 @@
           "tooLarge": "{{value0}} es demasiado grande para abrirse en {{value1}} ({{value2}}; el límite es {{value3}}).",
           "unsupported": "{{value0}} no puede leer este archivo desde donde está almacenado. Actualiza el servidor de Orca que lo aloja o cambia a Código fuente.",
           "readFailed": "No se pudo leer {{value0}} para {{value1}}. {{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Carrusel de imágenes",
+          "roledescription": "carrusel",
+          "unavailable": "Imagen no disponible"
         }
       },
       "diff": {
@@ -21620,16 +21620,12 @@
         "historyItemTooLarge": "Esta parte del chat era demasiado grande para mostrarla.",
         "continuedOutside": "Continuado fuera de este chat.",
         "continuedOutsideRewound": "Continuado fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
-        "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.15. Un subagente en segundo plano puede detenerse cuando este chat queda inactivo, y es posible que un comando en segundo plano terminado no aparezca hasta tu siguiente mensaje. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
-        "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",
         "stoppedBeforeStart": "Detenido manualmente",
         "dismiss": "Descartar",
         "copyError": "Copiar error",
         "orcaStopUpdate": "Orca en {{machine}} se reinició para actualizarse mientras esta respuesta estaba en curso.",
         "orcaStopQuit": "Orca en {{machine}} se cerró mientras esta respuesta estaba en curso.",
         "orcaStopCrash": "Orca en {{machine}} se detuvo inesperadamente mientras esta respuesta estaba en curso.",
-        "orcaStopReboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
-        "orcaStopRebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso.",
         "orcaStopRemote": "Orca en {{machine}} se detuvo mientras esta respuesta estaba en curso.",
         "orcaStopCanContinue": "Puedes continuar en esta conversación.",
         "orcaStopUnnamedServer": "el servidor remoto",
@@ -21652,7 +21648,11 @@
         "accountNotMoved": "No se pudo mover este chat a {{to}}: {{reason}}",
         "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
         "forkedFrom": "Rama creada desde",
-        "forkedFromUnknown": "Rama creada desde otro chat"
+        "forkedFromUnknown": "Rama creada desde otro chat",
+        "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.15. Un subagente en segundo plano puede detenerse cuando este chat queda inactivo, y es posible que un comando en segundo plano terminado no aparezca hasta tu siguiente mensaje. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
+        "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",
+        "orcaStopReboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
+        "orcaStopRebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",
@@ -26315,22 +26315,14 @@
       "pid": "PID",
       "idCopied": "ID de sesión de Orca copiado",
       "copyFailed": "No se pudo copiar el ID de sesión de Orca",
-      "detailsNamed": "Detalles de {{terminal}}",
       "goToTerminal": "Ir al terminal",
       "copyId": "Copiar ID de sesión de Orca",
       "refreshBeforeEnd": "Finalizar no está disponible hasta que se actualicen los PTY.",
       "endUnsupported": "Finalizar no está disponible para este terminal. Su host no admite las comprobaciones de seguridad necesarias. Ciérralo desde su pestaña o en su host.",
       "checkingTabs": "Comprobando pestañas…",
-      "lastProcess": "Último proceso visto: {{process}}",
       "ending": "Finalizando…",
       "unassigned": "Sin asignar",
-      "thisComputer": "Este equipo",
-      "localOwnedCount_one": "{{count}} PTY de Orca en este equipo",
-      "localOwnedCount_other": "{{count}} PTY de Orca en este equipo",
-      "localOwnedCount_many": "{{count}} PTY de Orca en este equipo",
-      "withoutTab": "{{count}} sin pestaña",
       "observedTime": "Última observación: {{time}}",
-      "failed": "No verificable: no se pudieron actualizar los terminales locales. Se muestran los terminales observados por última vez.",
       "retry": "Reintentar",
       "loading": "Cargando terminales…",
       "noLocalOrcaPtys": "No hay PTY de Orca locales",
@@ -26340,11 +26332,7 @@
       "endHint": "Finaliza este terminal y sus procesos secundarios.",
       "claimed": "Un agente ahora posee este terminal. Actualiza antes de volver a intentarlo.",
       "attached": "Un cliente ahora está conectado a este terminal. Actualiza antes de volver a intentarlo.",
-      "unverifiableEnd": "No verificable: el host no pudo confirmar el resultado. Puede que el terminal siga ejecutándose.",
-      "selectAll": "Seleccionar todos los terminales",
-      "selectAllShort": "Seleccionar todo",
-      "endSelected": "Finalizar seleccionados ({{count}})",
-      "selectNamed": "Seleccionar {{terminal}}"
+      "unverifiableEnd": "No verificable: el host no pudo confirmar el resultado. Puede que el terminal siga ejecutándose."
     },
     "resources": "Recursos",
     "ptys": "PTY",
@@ -27954,8 +27942,6 @@
       "subject": "en {{subject}}",
       "contains": "el texto contiene «{{text}}»",
       "from": "de {{people}}",
-      "except": "excepto de {{people}}",
-      "project": "en el proyecto {{projects}}",
       "you": "ti",
       "onOwnerMessage": "en tus mensajes",
       "slackThread": "en un hilo de {{channel}}",
@@ -27973,9 +27959,6 @@
         "githubRepo_other": "{{count}} repositorios",
         "linearTeam_one": "un equipo de Linear",
         "linearTeam_other": "{{count}} equipos de Linear",
-        "linearProject_one": "un proyecto de Linear",
-        "linearProject_other": "{{count}} proyectos de Linear",
-        "linearProject_many": "{{count}} proyectos de Linear",
         "linearTeam_many": "{{count}} equipos de Linear",
         "githubSubject": "un issue o pull request",
         "linearSubject": "un issue de Linear",
@@ -27986,12 +27969,17 @@
         "githubRepo_many": "{{count}} repositorios",
         "githubRepo": "{{count}} repositorios",
         "linearTeam": "{{count}} equipos de Linear",
-        "people": "{{count}} personas"
+        "people": "{{count}} personas",
+        "linearProject_one": "un proyecto de Linear",
+        "linearProject_other": "{{count}} proyectos de Linear",
+        "linearProject_many": "{{count}} proyectos de Linear"
       },
       "newDraft": "Configura una automatización que se ejecute cuando ",
       "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
       "editDraft": "Cambia la automatización «{{name}}»: ",
-      "nextRun": "Se ejecuta con eventos"
+      "nextRun": "Se ejecuta con eventos",
+      "except": "excepto de {{people}}",
+      "project": "en el proyecto {{projects}}"
     },
     "wontFire": "No se ejecutará: necesita el conector {{connectors}}",
     "eventsWontFire": "Solo se ejecuta según su programación: necesita el conector {{connectors}}",
@@ -29415,14 +29403,6 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "En respuesta a: {{question}}. Ir a la pregunta",
         "linked": "enlazó {{links}}",
-        "setWait": "configuró la espera {{name}}",
-        "waitWokeOn": "La espera {{name}} se activó: {{event}}",
-        "waitWoke": "La espera {{name}} se activó",
-        "waitWokeAtDeadline": "La espera {{name}} se activó en su plazo",
-        "waitExpired": "La espera {{name}} caducó sin activarse",
-        "waitCancelled": "La espera {{name}} se canceló",
-        "openChat": "Abrir chat",
-        "onPr": "en la PR #{{number}}",
         "made": "· Elemento agregado",
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
         "moved": "· Cambio de estado a",
@@ -29440,7 +29420,15 @@
         "snoozedBare": "· Pospuesto",
         "unsnoozed": "· Aplazamiento cancelado",
         "snoozeEnded": "El aplazamiento terminó antes de tiempo",
-        "waitingOn": "En espera de"
+        "waitingOn": "En espera de",
+        "setWait": "configuró la espera {{name}}",
+        "waitWokeOn": "La espera {{name}} se activó: {{event}}",
+        "waitWoke": "La espera {{name}} se activó",
+        "waitWokeAtDeadline": "La espera {{name}} se activó en su plazo",
+        "waitExpired": "La espera {{name}} caducó sin activarse",
+        "waitCancelled": "La espera {{name}} se canceló",
+        "openChat": "Abrir chat",
+        "onPr": "en la PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "Cancelar {{count}}",

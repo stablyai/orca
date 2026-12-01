@@ -3926,7 +3926,6 @@
         "9abc59f814": "업데이트 가능",
         "aad383aecc": "릴리스 노트",
         "b1d867f4fb": "업데이트 중에 터미널 세션이 중단되지 않습니다.",
-        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다.",
         "09a55c39b5": "설치 중...",
         "ea2a41adbe": "최신 버전을 사용 중입니다.",
         "ba5ffc949c": "업데이트 확인 중...",
@@ -3969,7 +3968,8 @@
           "statusDownloaded": "업데이트 설치 준비 완료",
           "statusError": "업데이트 오류"
         },
-        "b3b02a9d84": "다시 시도"
+        "b3b02a9d84": "다시 시도",
+        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "이동",
@@ -17438,11 +17438,6 @@
           "docLinkAmbiguous": "문서 링크가 모호합니다",
           "docLinkNotFound": "문서를 찾을 수 없습니다"
         },
-        "MarkdownImageCarousel": {
-          "label": "이미지 캐러셀",
-          "roledescription": "캐러셀",
-          "unavailable": "이미지를 불러올 수 없음"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "제목 없음",
           "bbe8369097": "목차 닫기",
@@ -18054,6 +18049,11 @@
           "tooLarge": "{{value0}}은(는) 너무 커서 {{value1}}에서 열 수 없습니다({{value2}}, 한도는 {{value3}}).",
           "unsupported": "{{value0}}은(는) 이 파일이 저장된 위치에서 읽을 수 없습니다. 파일을 호스팅하는 Orca 서버를 업데이트하거나 소스로 전환하세요.",
           "readFailed": "{{value1}}에서 사용할 {{value0}}을(를) 읽을 수 없습니다. {{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "이미지 캐러셀",
+          "roledescription": "캐러셀",
+          "unavailable": "이미지를 불러올 수 없음"
         }
       },
       "diff": {
@@ -21208,16 +21208,12 @@
         "historyItemTooLarge": "채팅의 이 부분은 너무 커서 표시할 수 없습니다.",
         "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
         "continuedOutsideRewound": "이 채팅 밖에서 이어졌습니다. 위의 이전 답변은 더 이상 이 대화 기록에 없습니다.",
-        "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
-        "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "stoppedBeforeStart": "수동으로 중지됨",
         "dismiss": "닫기",
         "copyError": "오류 복사",
         "orcaStopUpdate": "이 응답이 진행되는 동안 {{machine}}의 Orca가 업데이트를 위해 다시 시작되었습니다.",
         "orcaStopQuit": "이 응답이 진행되는 동안 {{machine}}의 Orca가 종료되었습니다.",
         "orcaStopCrash": "이 응답이 진행되는 동안 {{machine}}의 Orca가 예기치 않게 중지되었습니다.",
-        "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
-        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
         "orcaStopRemote": "이 응답이 진행되는 동안 {{machine}}의 Orca가 중지되었습니다.",
         "orcaStopCanContinue": "이 대화에서 계속할 수 있습니다.",
         "orcaStopUnnamedServer": "원격 서버",
@@ -21240,7 +21236,11 @@
         "accountNotMoved": "이 채팅을 {{to}}(으)로 옮기지 못했습니다: {{reason}}",
         "modelFallback": "Claude가 모델을 전환했습니다: {{from}} → {{to}}.",
         "forkedFrom": "분기 원본",
-        "forkedFromUnknown": "다른 채팅에서 분기됨"
+        "forkedFromUnknown": "다른 채팅에서 분기됨",
+        "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
+        "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
+        "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다."
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",
@@ -26462,21 +26462,14 @@
       "pid": "PID",
       "idCopied": "Orca 세션 ID를 복사했습니다",
       "copyFailed": "Orca 세션 ID를 복사할 수 없습니다",
-      "detailsNamed": "{{terminal}} 세부 정보",
       "goToTerminal": "터미널로 이동",
       "copyId": "Orca 세션 ID 복사",
       "refreshBeforeEnd": "PTY를 새로고침할 때까지 종료할 수 없습니다.",
       "endUnsupported": "이 터미널은 종료할 수 없습니다. 호스트가 필요한 안전 검사를 지원하지 않습니다. 탭이나 호스트에서 닫으세요.",
       "checkingTabs": "탭 확인 중…",
-      "lastProcess": "마지막으로 확인된 프로세스: {{process}}",
       "ending": "종료 중…",
       "unassigned": "할당되지 않음",
-      "thisComputer": "이 컴퓨터",
-      "localOwnedCount_one": "이 컴퓨터의 Orca PTY {{count}}개",
-      "localOwnedCount_other": "이 컴퓨터의 Orca PTY {{count}}개",
-      "withoutTab": "탭 없음 {{count}}개",
       "observedTime": "마지막 관찰: {{time}}",
-      "failed": "확인할 수 없음: 로컬 터미널을 새로고침하지 못했습니다. 마지막으로 관찰된 터미널을 표시합니다.",
       "retry": "다시 시도",
       "loading": "터미널 불러오는 중…",
       "noLocalOrcaPtys": "로컬 Orca PTY 없음",
@@ -26486,11 +26479,7 @@
       "endHint": "이 터미널과 하위 프로세스를 종료합니다.",
       "claimed": "이제 에이전트가 이 터미널을 소유합니다. 다시 시도하기 전에 새로고침하세요.",
       "attached": "이제 클라이언트가 이 터미널에 연결되었습니다. 다시 시도하기 전에 새로고침하세요.",
-      "unverifiableEnd": "확인할 수 없음: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다.",
-      "selectAll": "모든 터미널 선택",
-      "selectAllShort": "모두 선택",
-      "endSelected": "선택 항목 종료 ({{count}}개)",
-      "selectNamed": "{{terminal}} 선택"
+      "unverifiableEnd": "확인할 수 없음: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다."
     },
     "resources": "리소스",
     "ptys": "PTY",
@@ -27485,8 +27474,6 @@
       "subject": "{{subject}} 관련",
       "contains": "“{{text}}” 포함",
       "from": "{{people}}에게서",
-      "except": "{{people}} 제외",
-      "project": "{{projects}} 프로젝트에서",
       "you": "나",
       "onOwnerMessage": "내 메시지에서",
       "slackThread": "{{channel}}의 스레드에서",
@@ -27498,20 +27485,22 @@
         "slackChannel_other": "Slack 채널 {{count}}개",
         "githubRepo_other": "저장소 {{count}}개",
         "linearTeam_other": "Linear 팀 {{count}}개",
-        "linearProject_one": "Linear 프로젝트",
-        "linearProject_other": "Linear 프로젝트 {{count}}개",
         "githubSubject": "이슈 또는 PR",
         "linearSubject": "Linear 이슈",
         "people_other": "{{count}}명",
         "slackChannel": "Slack 채널 {{count}}개",
         "githubRepo": "저장소 {{count}}개",
         "linearTeam": "Linear 팀 {{count}}개",
-        "people": "{{count}}명"
+        "people": "{{count}}명",
+        "linearProject_one": "Linear 프로젝트",
+        "linearProject_other": "Linear 프로젝트 {{count}}개"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
       "editDraft": "“{{name}}” 자동화를 이렇게 바꿔 주세요: ",
-      "nextRun": "이벤트 발생 시 실행"
+      "nextRun": "이벤트 발생 시 실행",
+      "except": "{{people}} 제외",
+      "project": "{{projects}} 프로젝트에서"
     },
     "wontFire": "실행되지 않음: {{connectors}} 커넥터가 필요합니다",
     "eventsWontFire": "일정에 따라서만 실행됨: {{connectors}} 커넥터가 필요합니다",
@@ -29301,14 +29290,6 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "답장 대상: {{question}}. 질문으로 이동",
         "linked": "· {{links}} 연결함",
-        "setWait": "대기 {{name}}을(를) 설정함",
-        "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
-        "waitWoke": "대기 {{name}}이(가) 깨어남",
-        "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
-        "waitExpired": "대기 {{name}}이(가) 깨어나지 않고 만료됨",
-        "waitCancelled": "대기 {{name}}이(가) 취소됨",
-        "openChat": "채팅 열기",
-        "onPr": "PR #{{number}}",
         "made": "· 이 항목을 추가함",
         "madeNeedsYou": "· 이 항목을 확인 필요로 추가함",
         "moved": "· 이 항목을 이동함 →",
@@ -29326,7 +29307,15 @@
         "snoozedBare": "· 다시 알림 설정함",
         "unsnoozed": "· 다시 알림 해제함",
         "snoozeEnded": "다시 알림이 일찍 종료됨",
-        "waitingOn": "기다리는 대상"
+        "waitingOn": "기다리는 대상",
+        "setWait": "대기 {{name}}을(를) 설정함",
+        "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
+        "waitWoke": "대기 {{name}}이(가) 깨어남",
+        "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
+        "waitExpired": "대기 {{name}}이(가) 깨어나지 않고 만료됨",
+        "waitCancelled": "대기 {{name}}이(가) 취소됨",
+        "openChat": "채팅 열기",
+        "onPr": "PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "{{count}}개 취소",
