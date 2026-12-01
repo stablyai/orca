@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { stripCredentialsFromMessage } from '../../../../shared/git/remotes/git-remote-error'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
+import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
 import { bind } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginHostRpc } from './plugin-host-runtime-call'
@@ -61,6 +62,22 @@ type RuntimeDiffAnswer = {
   modifiedContent: string
 }
 
+/**
+ * The refs a plugin sees: a `worktree` flag instead of the checkout's path, so a plugin learns
+ * that some worktree holds the ref without learning where it lives on the host.
+ */
+export function projectGitRefsAnswer(answer: RuntimeRefsAnswer) {
+  return {
+    refs: answer.map((ref) => ({
+      id: ref.id ?? ref.name,
+      name: ref.name,
+      revision: ref.revision ?? null,
+      category: ref.category ?? null,
+      worktree: (ref.worktreePath ?? null) !== null
+    }))
+  }
+}
+
 /** Maps one runtime history page to the plugin answer; statistics are null when the host read none. */
 export function projectGitHistoryAnswer(answer: RuntimeHistoryAnswer) {
   return {
@@ -69,7 +86,8 @@ export function projectGitHistoryAnswer(answer: RuntimeHistoryAnswer) {
       parents: item.parentIds,
       author: item.author ?? null,
       timestamp: item.timestamp ?? null,
-      subject: item.subject,
+      // A subject longer than the result accepts would fail the whole page's check, so it is cut here.
+      subject: item.subject.slice(0, PLUGIN_GIT_SUBJECT_MAX_LENGTH),
       refs: (item.references ?? []).flatMap((ref) => (ref.name ? [ref.name] : [])),
       statistics: item.statistics ?? null
     })),
@@ -175,15 +193,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       method: 'git.refs',
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
-    return {
-      refs: answer.map((ref) => ({
-        id: ref.id ?? ref.name,
-        name: ref.name,
-        revision: ref.revision ?? null,
-        category: ref.category ?? null,
-        worktreePath: ref.worktreePath ?? null
-      }))
-    }
+    return projectGitRefsAnswer(answer)
   }),
   'git.remotes': bind(api['git.remotes'], async (params, ctx) => {
     const answer = await callGitOnWorkspace<RuntimeRemotesAnswer>(gitHostDeps(ctx), {
