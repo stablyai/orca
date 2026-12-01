@@ -96,7 +96,7 @@ export function applyPosixShellBuiltin(
           functionsOnly = false
         }
       } else if (!functionsOnly) {
-        if (spans[i + offset]?.divergesFromShell) {
+        if (spans[i + offset]?.divergesFromShell || expandsInPosixShell(arg)) {
           return { kind: 'unknown' }
         }
         if (ENV_VAR_NAME.test(arg)) {
@@ -120,7 +120,7 @@ export function applyPosixShellBuiltin(
       } else {
         const eq = arg.indexOf('=')
         const key = eq > 0 ? arg.slice(0, eq) : arg
-        if (eq <= 0 && spans[i]?.divergesFromShell) {
+        if (eq <= 0 && (spans[i]?.divergesFromShell || expandsInPosixShell(arg))) {
           return { kind: 'unknown' }
         }
         if (unexport) {
@@ -160,7 +160,7 @@ export function applyPosixShellBuiltin(
       } else if (!endFlags && arg.startsWith('-')) {
         erase ||= arg === '--erase' || (!arg.startsWith('--') && arg.includes('e'))
       } else {
-        if (erase && spans[i]?.divergesFromShell) {
+        if (erase && (spans[i]?.divergesFromShell || expandsInPosixShell(arg))) {
           return { kind: 'unknown' }
         }
         if (ENV_VAR_NAME.test(arg)) {

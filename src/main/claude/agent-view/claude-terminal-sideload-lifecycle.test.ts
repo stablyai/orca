@@ -105,8 +105,14 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
           outputTruncated: res.outputTruncated
         }
       }
-      const createTermination = (distro: string) =>
-        createWslProcessGroupTermination(distro, localWslRunner)
+      const createTermination = (
+        distro: string,
+        options?: Parameters<typeof createWslProcessGroupTermination>[1]
+      ) =>
+        createWslProcessGroupTermination(distro, {
+          ...(typeof options === 'object' ? options : {}),
+          runTerminationCommand: localWslRunner
+        })
 
       let aliveAtSlotRelease = false
       let observedPids: number[] = []
@@ -131,7 +137,15 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
               maxOutputBytes: 8192,
               configDirToCheck: sandbox
             },
-            { runWsl: localWslRunner, createTermination }
+            {
+              runWsl: localWslRunner,
+              // On macOS without util-linux `setsid --wait`, exercise the POSIX group barrier; on Linux exercise the strict WSL barrier.
+              createTermination: (distro, options) =>
+                createTermination(
+                  distro,
+                  hasSetsidWait() ? options : { runTerminationCommand: localWslRunner }
+                )
+            }
           )
           // Both leader and grandchild must already be dead before probeSideload releases active credit.
           observedPids = readFileSync(pidFile, 'utf8')
@@ -145,6 +159,77 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
       expect(result).toBe('unknown')
       expect(observedPids.length).toBe(2)
       expect(aliveAtSlotRelease).toBe(false)
+
+      // When `setsid --wait` is unavailable (simulated with an empty PATH), optional WSL probes skip without executing the payload.
+      const markerFile = join(sandbox, 'must-not-run.txt')
+      const touchScript = join(sandbox, 'touch.sh')
+      writeFileSync(touchScript, `#!/bin/sh\necho ran > "${markerFile}"\n`, 'utf8')
+      chmodSync(touchScript, 0o755)
+      const skippedNoSetsid = await runWslSideloadProbe(
+        {
+          distro: 'work',
+          cwd: sandbox,
+          program: touchScript,
+          args: [],
+          env: { PATH: '/nonexistent' },
+          timeoutMs: 250,
+          maxOutputBytes: 8192
+        },
+        {
+          runWsl: async (spec) => {
+            const res = await runProcess({
+              program: '/bin/sh',
+              args: [...(spec.args ?? [])],
+              cwd: sandbox,
+              env: { PATH: '/nonexistent' },
+              input: '',
+              timeoutMs: 1_000,
+              maxOutputBytes: 8192
+            })
+            return {
+              environmentResolved: true,
+              code: res.code,
+              stdout: res.stdout,
+              stderr: res.stderr,
+              timedOut: res.timedOut
+            }
+          },
+          createTermination
+        }
+      )
+      expect(skippedNoSetsid.skipped).toBe(true)
+      expect(existsSync(markerFile)).toBe(false)
+
+      // Also verify `cancelSideloadProbe` awaits active probe termination before returning so folder removal cannot race.
+      const started = Promise.withResolvers<void>()
+      let exitedBeforeCancelReturned = false
+      const cancelLaunch = {
+        command: stallScript,
+        cwd: sandbox,
+        accountConfigDir: join(sandbox, 'deleting-account'),
+        env: {}
+      }
+      const probePromise = support.probeSideload!(cancelLaunch, async (start, signal) => {
+        expect(start()).toBe(true)
+        started.resolve()
+        await new Promise<void>((resolve) => {
+          signal.addEventListener(
+            'abort',
+            () => {
+              setTimeout(() => {
+                exitedBeforeCancelReturned = true
+                resolve()
+              }, 30)
+            },
+            { once: true }
+          )
+        })
+        return { code: null, stdout: '', stderr: '', skipped: true }
+      })
+      await started.promise
+      await support.cancelSideloadProbe!(cancelLaunch)
+      expect(exitedBeforeCancelReturned).toBe(true)
+      await probePromise
 
       // Also verify the pre-exec configDir guard skips launch when the folder is removed right before exec.
       const missingDir = join(sandbox, 'deleted-profile')

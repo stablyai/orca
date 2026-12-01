@@ -134,7 +134,7 @@ function nextSetupPrefix(
       command,
       pos,
       shell,
-      /^Set-Location[ \t]+-LiteralPath[ \t]+/,
+      /^(?:Set-Location|cd|sl)[ \t]+(?:(?:-LiteralPath|-Path)[ \t]+)?/i,
       /^;[ \t]+/,
       true
     )

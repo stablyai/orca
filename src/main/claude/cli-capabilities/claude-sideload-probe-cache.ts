@@ -28,6 +28,7 @@ type QueuedProbe = {
 type ActiveProbe = {
   controller: AbortController
   isCurrent?: () => boolean
+  settled: Promise<void>
 }
 
 export function createClaudeSideloadProbe(deps: {
@@ -42,7 +43,7 @@ export function createClaudeSideloadProbe(deps: {
 }): {
   probe: NonNullable<ClaudeCliFlagSupport['probeSideload']>
   isFresh: NonNullable<ClaudeCliFlagSupport['sideloadProbeFresh']>
-  cancelAccount: (launch: ClaudeAccountLaunch) => void
+  cancelAccount: (launch: ClaudeAccountLaunch) => Promise<void>
   pruneInvalidated: () => void
 } {
   const checked = new Map<string, { fact: ClaudeCliFlagFact; expiresAt: number }>()
@@ -82,7 +83,8 @@ export function createClaudeSideloadProbe(deps: {
 
   const startItem = (item: QueuedProbe): void => {
     const controller = new AbortController()
-    active.set(item.account, { controller, isCurrent: item.isCurrent })
+    const done = Promise.withResolvers<void>()
+    active.set(item.account, { controller, isCurrent: item.isCurrent, settled: done.promise })
     void (async (): Promise<void> => {
       const mine: { at: number; done: boolean }[] = []
       const start = (): boolean => {
@@ -149,6 +151,7 @@ export function createClaudeSideloadProbe(deps: {
           }
         }
         item.resolve(fact)
+        done.resolve()
         consume()
       }
     })()
@@ -187,7 +190,7 @@ export function createClaudeSideloadProbe(deps: {
     return active.has(account) || queued.has(account)
   }
 
-  const cancelAccount = (launch: ClaudeAccountLaunch): void => {
+  const cancelAccount = async (launch: ClaudeAccountLaunch): Promise<void> => {
     const account = deps.accountKey(launch)
     checked.delete(account)
     const item = queued.get(account)
@@ -196,8 +199,11 @@ export function createClaudeSideloadProbe(deps: {
       item.resolve('unknown')
     }
     const running = active.get(account)
-    if (running && !running.controller.signal.aborted) {
-      running.controller.abort()
+    if (running) {
+      if (!running.controller.signal.aborted) {
+        running.controller.abort()
+      }
+      await running.settled
     }
   }
 

@@ -198,14 +198,16 @@ export class ClaudeWslProfileRouter {
     await this.setups.get(accountId)?.catch(() => {})
     const { home } = await this.resolve(distro)
     const profileHome = wslClaudeProfile(home, distro, accountId).profile.home
-    for (const hostKey of [`wsl:${distro}`, 'wsl:default']) {
-      claudeCliFlagSupport.cancelSideloadProbe?.({
-        env: {},
-        cwd: home,
-        hostKey,
-        accountConfigDir: profileHome
-      })
-    }
+    await Promise.all(
+      [`wsl:${distro}`, 'wsl:default'].map((hostKey) =>
+        claudeCliFlagSupport.cancelSideloadProbe?.({
+          env: {},
+          cwd: home,
+          hostKey,
+          accountConfigDir: profileHome
+        })
+      )
+    )
     const folder = posix.dirname(profileHome)
     await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
   }

@@ -225,7 +225,7 @@ export async function removeClaudeAccountFolder(
     }
   }
   const folder = dirname(home)
-  claudeCliFlagSupport.cancelSideloadProbe?.({ env: {}, cwd: folder, accountConfigDir: home })
+  await claudeCliFlagSupport.cancelSideloadProbe?.({ env: {}, cwd: folder, accountConfigDir: home })
   unlinkLinks(folder)
   rmSync(folder, { recursive: true, force: true })
 }

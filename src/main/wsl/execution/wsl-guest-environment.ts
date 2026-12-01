@@ -33,8 +33,15 @@ type ProbeOutcome =
   | { kind: 'resolved'; environment: WslGuestEnvironment }
   | { kind: 'rejected' }
   | { kind: 'transient' }
+  | { kind: 'aborted' }
 
-const inFlight = new Map<string, Promise<WslGuestEnvironment | null>>()
+type InFlightLookup = {
+  promise: Promise<WslGuestEnvironment | null>
+  controller: AbortController
+  waiters: number
+}
+
+const inFlight = new Map<string, InFlightLookup>()
 const resolved = new Map<string, WslGuestEnvironment>()
 const retryAfter = new Map<string, number>()
 // A later caller with materially more budget deserves a retry after a starved probe.
@@ -60,7 +67,7 @@ function parseProbePayload(payload: string | null): WslGuestEnvironment | null {
 async function probeGuestEnvironment(
   distro: string | undefined,
   budgetMs: number,
-  options?: { signal?: AbortSignal; terminationBarrier?: WslLoginProbeTermination }
+  options: { signal: AbortSignal; terminationBarrier?: WslLoginProbeTermination }
 ): Promise<ProbeOutcome> {
   // Resolve env instead of assuming /usr/bin/env so relocated installs remain usable.
   const script = [
@@ -69,13 +76,10 @@ async function probeGuestEnvironment(
     `printf '%s\\0%s\\0%s' "$PATH" "$HOME" "$_orca_env"`
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(script)
-  const guestArgs = options?.terminationBarrier
+  const guestArgs = options.terminationBarrier
     ? options.terminationBarrier.wrapGuestArgs(['sh', '-c', captured.command])
     : ['sh', '-c', captured.command]
-  const shutdownSignal = getHostShutdownSignal()
-  const signal = options?.signal
-    ? AbortSignal.any([shutdownSignal, options.signal])
-    : shutdownSignal
+  const signal = AbortSignal.any([getHostShutdownSignal(), options.signal])
   const result = await runProcess({
     program: resolveWslExecutablePath(),
     args: buildWslExecArgs(distro, guestArgs),
@@ -85,8 +89,11 @@ async function probeGuestEnvironment(
     timeoutMs: Math.min(PROBE_TIMEOUT_MS, budgetMs),
     maxOutputBytes: PROBE_MAX_OUTPUT_BYTES,
     signal,
-    terminationBarrier: options?.terminationBarrier ?? true
+    terminationBarrier: options.terminationBarrier ?? true
   })
+  if (signal.aborted) {
+    return { kind: 'aborted' }
+  }
   if (result.timedOut) {
     return { kind: 'transient' }
   }
@@ -101,6 +108,57 @@ async function probeGuestEnvironment(
 
 function cacheKey(distro: string | undefined): string {
   return distro ?? ''
+}
+
+function awaitWithOwnership(
+  key: string,
+  entry: InFlightLookup,
+  budgetMs: number,
+  signal?: AbortSignal
+): Promise<WslGuestEnvironment | null> {
+  entry.waiters++
+  let released = false
+  const release = (aborted: boolean): void => {
+    if (released) {
+      return
+    }
+    released = true
+    entry.waiters = Math.max(0, entry.waiters - 1)
+    // Only abort the shared distro probe when every consumer waiting on it has been cancelled.
+    if (aborted && entry.waiters === 0 && !entry.controller.signal.aborted) {
+      if (inFlight.get(key) === entry) {
+        inFlight.delete(key)
+      }
+      entry.controller.abort()
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  return Promise.race([
+    entry.promise.then((value) => {
+      release(false)
+      return value
+    }),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        release(false)
+        resolve(null)
+      }, budgetMs)
+      timer.unref?.()
+      if (signal) {
+        onAbort = () => {
+          release(true)
+          resolve(null)
+        }
+        signal.addEventListener('abort', onAbort, { once: true })
+      }
+    })
+  ]).finally(() => {
+    clearTimeout(timer)
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
+  })
 }
 
 /** Null means "could not ask", never "has no PATH" -- callers fall back. */
@@ -140,39 +198,34 @@ export function getWslGuestEnvironment(
 
   const existing = inFlight.get(key)
   if (existing) {
-    // Join only within this caller's budget and abort signal, not the starter's deadline.
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let onAbort: (() => void) | undefined
-    const signal = options?.signal
-    return Promise.race([
-      existing,
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), budgetMs)
-        timer.unref?.()
-        if (signal) {
-          onAbort = () => resolve(null)
-          signal.addEventListener('abort', onAbort, { once: true })
-        }
-      })
-    ]).finally(() => {
-      clearTimeout(timer)
-      if (signal && onAbort) {
-        signal.removeEventListener('abort', onAbort)
-      }
-    })
+    return awaitWithOwnership(key, existing, budgetMs, options?.signal)
   }
+  const controller = new AbortController()
   // Publish before awaiting to collapse bursts; convert spawn rejection to transient or the cached rejection wedges WSL until restart.
-  const probe = probeGuestEnvironment(distro, budgetMs, options)
+  const entry: InFlightLookup = {
+    controller,
+    waiters: 0,
+    promise: Promise.resolve(null)
+  }
+  entry.promise = probeGuestEnvironment(distro, budgetMs, {
+    signal: controller.signal,
+    terminationBarrier: options?.terminationBarrier
+  })
     .catch((): ProbeOutcome => ({ kind: 'transient' }))
     .then((outcome) => {
-      if (inFlight.get(key) !== probe) {
+      if (inFlight.get(key) !== entry) {
         return outcome.kind === 'resolved' ? outcome.environment : null
       }
       if (outcome.kind === 'resolved') {
         resolved.set(key, outcome.environment)
         retryAfter.delete(key)
         probedWithBudget.delete(key)
+        inFlight.delete(key)
         return outcome.environment
+      }
+      if (outcome.kind === 'aborted') {
+        inFlight.delete(key)
+        return null
       }
       retryAfter.set(
         key,
@@ -180,13 +233,13 @@ export function getWslGuestEnvironment(
       )
       probedWithBudget.set(key, budgetMs)
       // Discard transient null promises so cooldown and larger-budget escape can permit a new probe.
-      if (outcome.kind === 'transient' && inFlight.get(key) === probe) {
+      if (outcome.kind === 'transient' && inFlight.get(key) === entry) {
         inFlight.delete(key)
       }
       return null
     })
-  inFlight.set(key, probe)
-  return probe
+  inFlight.set(key, entry)
+  return awaitWithOwnership(key, entry, budgetMs, options?.signal)
 }
 
 /** Needed so a tool installed inside a running distro appears without a restart. */

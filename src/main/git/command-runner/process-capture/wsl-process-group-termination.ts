@@ -19,10 +19,20 @@ export type WslProcessGroupTermination = ProcessTerminationBarrier & {
   stripControlOutput: (stderr: string) => string
 }
 
+export type WslProcessGroupTerminationOptions = {
+  runTerminationCommand?: typeof runWslProcess
+  /** Shell fallback when `setsid --wait` is unavailable; defaults to `exec "$@"` for interactive/git callers. */
+  unsupportedGroupScript?: string
+}
+
 export function createWslProcessGroupTermination(
   distro: string,
-  runTerminationCommand: typeof runWslProcess = runWslProcess
+  options?: typeof runWslProcess | WslProcessGroupTerminationOptions
 ): WslProcessGroupTermination {
+  const runTerminationCommand =
+    typeof options === 'function' ? options : (options?.runTerminationCommand ?? runWslProcess)
+  const unsupportedGroupScript =
+    typeof options === 'function' ? 'exec "$@"' : (options?.unsupportedGroupScript ?? 'exec "$@"')
   const marker = `__ORCA_WSL_PROCESS_GROUP_${randomUUID()}__=`
   let processGroupId: number | null = null
   // When the guest proved it ran; a 'stopped' read probed before then cannot prove the group ended.
@@ -91,7 +101,7 @@ export function createWslProcessGroupTermination(
         'if setsid --wait true 2>/dev/null; then',
         `  exec setsid --wait sh -c ${quotePosixShell(reportGroup)} orca-wsl-process-group "$@"`,
         'fi',
-        'exec "$@"'
+        unsupportedGroupScript
       ].join('\n')
       return ['sh', '-c', script, 'orca-wsl-process-group', ...args]
     },

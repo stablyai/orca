@@ -15,33 +15,27 @@ export type WindowsCommandAccountResult =
 const WINDOWS_IDENTITY_KEY_RE = /^(?:CLAUDE_CONFIG_DIR|HOME|USERPROFILE)$/i
 const WINDOWS_IDENTITY_MENTION_RE = /\b(?:CLAUDE_CONFIG_DIR|USERPROFILE|HOME)\b/i
 
-type WindowsSegment = { text: string; prevOp: string | null }
-
 function splitWindowsCommandSegments(
   command: string,
   shell: 'cmd' | 'powershell'
-): { ok: true; segments: WindowsSegment[] } | { ok: false } {
-  const segments: WindowsSegment[] = []
+): { ok: true; segments: string[] } | { ok: false } {
+  const segments: string[] = []
   let start = 0
   let quote: "'" | '"' | null = null
-  let prevOp: string | null = null
   const esc = shell === 'powershell' ? '`' : '^'
-
   for (let i = 0; i < command.length; i++) {
     const ch = command[i]
     if (quote) {
       if (shell === 'powershell' && quote === '"' && ch === esc && i + 1 < command.length) {
         i++
-        continue
-      }
-      if (ch === quote) {
+      } else if (ch === quote) {
         const doubled =
           (shell === 'powershell' && quote === "'") || (shell === 'cmd' && quote === '"')
         if (doubled && command[i + 1] === quote) {
           i++
-          continue
+        } else {
+          quote = null
         }
-        quote = null
       }
       continue
     }
@@ -64,20 +58,14 @@ function splitWindowsCommandSegments(
     if (!isSep) {
       continue
     }
-    let op: string = ch
-    let end = i
-    if (ch === '\r' && command[i + 1] === '\n') {
-      op = '\n'
-      i++
-    } else if (ch === '&' && command[i + 1] === '&') {
-      op = '&&'
+    const end = i
+    if ((ch === '\r' && command[i + 1] === '\n') || (ch === '&' && command[i + 1] === '&')) {
       i++
     }
     const text = command.slice(start, end)
     if (text.trim()) {
-      segments.push({ text, prevOp })
-      prevOp = op
-    } else if (op !== '\n') {
+      segments.push(text)
+    } else if (ch !== '\n' && ch !== '\r') {
       return { ok: false }
     }
     start = i + 1
@@ -87,7 +75,7 @@ function splitWindowsCommandSegments(
   }
   const tail = command.slice(start)
   if (tail.trim()) {
-    segments.push({ text: tail, prevOp })
+    segments.push(tail)
   }
   return { ok: true, segments }
 }
@@ -111,15 +99,29 @@ function parsePowerShellValue(raw: string): { ok: true; value: string | null } |
   }
   if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
     const inner = trimmed.slice(1, -1)
-    if (/[$`]/.test(inner)) {
-      return { ok: false }
+    return /[$`]/.test(inner) ? { ok: false } : { ok: true, value: inner }
+  }
+  return /[\s$`'"]/.test(trimmed) ? { ok: false } : { ok: true, value: trimmed }
+}
+
+/** Reject `-WhatIf`, `-Confirm`, or any unknown parameters on `Remove-Item Env:<KEY>`. */
+function hasOnlySafeRemoveItemFlags(tail: string): boolean {
+  const tokens = tail.trim() ? tail.trim().split(/\s+/) : []
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i].toLowerCase()
+    if (token === '-force') {
+      continue
     }
-    return { ok: true, value: inner }
+    if (token === '-erroraction' || token === '-ea') {
+      const next = tokens[i + 1]?.toLowerCase()
+      if (next === 'silentlycontinue' || next === 'ignore') {
+        i++
+        continue
+      }
+    }
+    return false
   }
-  if (/[\s$`'"]/.test(trimmed)) {
-    return { ok: false }
-  }
-  return { ok: true, value: trimmed }
+  return true
 }
 
 /** Evaluate Windows cmd (`set`/`cd`) and PowerShell (`$env:`/`Remove-Item Env:`/`Set-Location`) account & directory overrides. */
@@ -136,14 +138,29 @@ export function resolveWindowsStartupAccountEnv(
   let explicitConfigDir = initial.explicitConfigDir
   let claudeConfigDirUnset = false
   const cdDirs: string[] = []
-  let matchedCommand: string | undefined
-  let matchedSignature: string | undefined
+  let matchedClaude: {
+    env: Record<string, string>
+    claudeConfigDirUnset: boolean
+    explicitConfigDir: boolean
+    cdDirs: string[]
+    command: string
+    signature: string
+  } | null = null
 
-  for (const seg of split.segments) {
-    const trimmed = seg.text.trim()
-    if (!trimmed) {
-      continue
+  const applyConfigDir = (value: string | null): void => {
+    deleteCaseInsensitive(env, 'CLAUDE_CONFIG_DIR')
+    if (value && value.trim()) {
+      env.CLAUDE_CONFIG_DIR = value
+      claudeConfigDirUnset = false
+      explicitConfigDir = true
+    } else {
+      claudeConfigDirUnset = true
+      explicitConfigDir = false
     }
+  }
+
+  for (const raw of split.segments) {
+    const trimmed = raw.trim()
     if (shell === 'cmd') {
       const setMatch = /^set[ \t]+(.+)$/i.exec(trimmed)
       if (setMatch) {
@@ -158,15 +175,7 @@ export function resolveWindowsStartupAccountEnv(
             if (key.toUpperCase() !== 'CLAUDE_CONFIG_DIR' || /[%!]/.test(val)) {
               return { kind: 'unknown' }
             }
-            deleteCaseInsensitive(env, 'CLAUDE_CONFIG_DIR')
-            if (val.trim()) {
-              env.CLAUDE_CONFIG_DIR = val
-              claudeConfigDirUnset = false
-              explicitConfigDir = true
-            } else {
-              claudeConfigDirUnset = true
-              explicitConfigDir = false
-            }
+            applyConfigDir(val)
           }
           continue
         }
@@ -175,14 +184,15 @@ export function resolveWindowsStartupAccountEnv(
         }
         continue
       }
-      const cdMatch = /^(?:cd|chdir)(?:[ \t]+\/d)?[ \t]+(.+)$/i.exec(trimmed)
+      const cdMatch = /^(?:cd|chdir)([ \t]+\/d)?[ \t]+(.+)$/i.exec(trimmed)
       if (cdMatch) {
-        const parsed = tokenizeStartupCommand(cdMatch[1].trim(), 'cmd')
+        const parsed = tokenizeStartupCommand(cdMatch[2].trim(), 'cmd')
         if (
           !parsed.ok ||
           parsed.tokens.length !== 1 ||
           parsed.spans[0].divergesFromShell ||
-          /[%!]/.test(parsed.tokens[0])
+          /[%!]/.test(parsed.tokens[0]) ||
+          (!cdMatch[1] && /^[A-Za-z]:/.test(parsed.tokens[0]))
         ) {
           return { kind: 'unknown' }
         }
@@ -192,37 +202,28 @@ export function resolveWindowsStartupAccountEnv(
     } else {
       const psEnvMatch = /^\$env:([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(.+)$/i.exec(trimmed)
       if (psEnvMatch) {
-        const key = psEnvMatch[1]
-        if (WINDOWS_IDENTITY_KEY_RE.test(key)) {
+        if (WINDOWS_IDENTITY_KEY_RE.test(psEnvMatch[1])) {
           const parsedVal = parsePowerShellValue(psEnvMatch[2])
-          if (key.toUpperCase() !== 'CLAUDE_CONFIG_DIR' || !parsedVal.ok) {
+          if (psEnvMatch[1].toUpperCase() !== 'CLAUDE_CONFIG_DIR' || !parsedVal.ok) {
             return { kind: 'unknown' }
           }
-          deleteCaseInsensitive(env, 'CLAUDE_CONFIG_DIR')
-          if (parsedVal.value && parsedVal.value.trim()) {
-            env.CLAUDE_CONFIG_DIR = parsedVal.value
-            claudeConfigDirUnset = false
-            explicitConfigDir = true
-          } else {
-            claudeConfigDirUnset = true
-            explicitConfigDir = false
-          }
+          applyConfigDir(parsedVal.value)
         }
         continue
       }
       const rmEnvMatch =
-        /^(?:Remove-Item|rm|del|ri)[ \t]+(?:-LiteralPath[ \t]+|-Path[ \t]+)?['"]?Env:([A-Za-z_][A-Za-z0-9_]*)['"]?(?:[ \t]+.*)?$/i.exec(
+        /^(?:Remove-Item|rm|del|ri)[ \t]+(?:-LiteralPath[ \t]+|-Path[ \t]+)?['"]?Env:([A-Za-z_][A-Za-z0-9_]*)['"]?(.*)$/i.exec(
           trimmed
         )
       if (rmEnvMatch) {
-        const key = rmEnvMatch[1]
-        if (WINDOWS_IDENTITY_KEY_RE.test(key)) {
-          if (key.toUpperCase() !== 'CLAUDE_CONFIG_DIR') {
+        if (WINDOWS_IDENTITY_KEY_RE.test(rmEnvMatch[1])) {
+          if (
+            rmEnvMatch[1].toUpperCase() !== 'CLAUDE_CONFIG_DIR' ||
+            !hasOnlySafeRemoveItemFlags(rmEnvMatch[2])
+          ) {
             return { kind: 'unknown' }
           }
-          deleteCaseInsensitive(env, 'CLAUDE_CONFIG_DIR')
-          claudeConfigDirUnset = true
-          explicitConfigDir = false
+          applyConfigDir(null)
         }
         continue
       }
@@ -245,7 +246,9 @@ export function resolveWindowsStartupAccountEnv(
       }
     }
 
-    const parsed = tokenizeStartupCommand(trimmed, shell)
+    const commandText =
+      shell === 'powershell' && /^&[ \t]+/.test(trimmed) ? trimmed.replace(/^&[ \t]+/, '') : trimmed
+    const parsed = tokenizeStartupCommand(commandText, shell)
     if (!parsed.ok) {
       return { kind: 'unknown' }
     }
@@ -256,11 +259,17 @@ export function resolveWindowsStartupAccountEnv(
         claudeConfigDirUnset,
         cdDirs
       ])
-      if (matchedSignature && matchedSignature !== signature) {
+      if (matchedClaude && matchedClaude.signature !== signature) {
         return { kind: 'unknown' }
       }
-      matchedSignature = signature
-      matchedCommand = parsed.tokens[idx]
+      matchedClaude = {
+        env: { ...env },
+        claudeConfigDirUnset,
+        explicitConfigDir,
+        cdDirs: [...cdDirs],
+        command: parsed.tokens[idx],
+        signature
+      }
       continue
     }
     if (WINDOWS_IDENTITY_MENTION_RE.test(trimmed)) {
@@ -268,12 +277,14 @@ export function resolveWindowsStartupAccountEnv(
     }
   }
 
-  return {
-    kind: 'resolved',
-    env,
-    claudeConfigDirUnset,
-    explicitConfigDir,
-    cdDirs,
-    command: matchedCommand
-  }
+  return matchedClaude
+    ? {
+        kind: 'resolved',
+        env: matchedClaude.env,
+        claudeConfigDirUnset: matchedClaude.claudeConfigDirUnset,
+        explicitConfigDir: matchedClaude.explicitConfigDir,
+        cdDirs: matchedClaude.cdDirs,
+        command: matchedClaude.command
+      }
+    : { kind: 'resolved', env, claudeConfigDirUnset, explicitConfigDir, cdDirs }
 }

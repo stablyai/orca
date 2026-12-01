@@ -7,7 +7,6 @@ import {
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
   resolveSetupAgentSequenceLaunchCommand
 } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { resolveStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
@@ -16,7 +15,7 @@ import {
   CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV,
   CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV
 } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
-import { delimiter, isAbsolute, posix, resolve } from 'node:path'
+import { delimiter, posix, resolve } from 'node:path'
 import { access } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { withClaudeAgentViewPlugin } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
@@ -31,7 +30,8 @@ import { claudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-suppor
 import { normalizedClaudeAccountFolder } from '../cli-capabilities/claude-account-refusals'
 import { markClaudePluginRefusedPane } from './claude-plugin-refused-panes'
 import {
-  checkWslFolderExistsBounded,
+  resolveLocalProbeCommand,
+  runBoundedPreparationCheck,
   runWslSideloadProbe,
   wslGuestFolderExists
 } from './claude-wsl-probe-runner'
@@ -49,25 +49,11 @@ export function invalidateQueuedClaudeTerminalSideloadChecks(): void {
   claudeCliFlagSupport.pruneSideloadProbes?.()
 }
 
-async function resolveProbeCommand(
-  command: string,
-  options: { cwd: string; env: Record<string, string> }
-): Promise<string | null> {
-  const target =
-    /[\\/]/.test(command) && !isAbsolute(command) && !command.startsWith('~')
-      ? resolve(options.cwd, command)
-      : command
-  return resolveExecutableCommandAsync(target, {
-    pathEnv: options.env.PATH ?? options.env.Path,
-    homePath: options.env.HOME ?? options.env.USERPROFILE
-  })
-}
-
 type PrewarmClaudeTerminalSideloadDeps = {
   support: typeof claudeCliFlagSupport
   runProcess: typeof runProcess
   runWslProbe: typeof runWslSideloadProbe
-  resolveCommandOnLocalPath: typeof resolveProbeCommand
+  resolveCommandOnLocalPath: typeof resolveLocalProbeCommand
   folderExists?: (path: string) => Promise<boolean>
   wslFolderExists?: (distro: string | undefined, linuxPath: string) => Promise<boolean>
   blockedWslDistro?: typeof blockedWslDistroForExec
@@ -77,7 +63,7 @@ const DEFAULT_PREWARM_DEPS: PrewarmClaudeTerminalSideloadDeps = {
   support: claudeCliFlagSupport,
   runProcess,
   runWslProbe: runWslSideloadProbe,
-  resolveCommandOnLocalPath: resolveProbeCommand,
+  resolveCommandOnLocalPath: resolveLocalProbeCommand,
   folderExists: (path) =>
     access(path).then(
       () => true,
@@ -117,24 +103,32 @@ export async function prewarmClaudeTerminalSideload(
     input.wsl && launch.explicitConfigDir && launch.accountConfigDir
       ? posix.resolve(launch.cwd, launch.accountConfigDir)
       : undefined
-  const configFolderExists = async (signal?: AbortSignal): Promise<boolean> => {
+  const checkFolder = async (signal?: AbortSignal): Promise<boolean> => {
     if (!launch.explicitConfigDir || !launch.accountConfigDir) {
       return true
     }
-    if (input.wsl) {
-      const checkWsl = deps.wslFolderExists
-      return checkWsl && resolvedGuestConfigDir
-        ? checkWslFolderExistsBounded(
-            deps.support,
-            launch.hostKey ?? `wsl:${distro ?? 'default'}`,
-            () => checkWsl(distro, resolvedGuestConfigDir),
-            signal
-          )
-        : true
+    const target = input.wsl ? resolvedGuestConfigDir : resolve(launch.cwd, launch.accountConfigDir)
+    const fn = input.wsl
+      ? deps.wslFolderExists && target
+        ? () => deps.wslFolderExists!(distro, target)
+        : null
+      : deps.folderExists && target
+        ? () => deps.folderExists!(target)
+        : null
+    if (!fn) {
+      return true
     }
-    return deps.folderExists
-      ? deps.folderExists(resolve(launch.cwd, launch.accountConfigDir))
-      : true
+    const bucket = input.wsl
+      ? (launch.hostKey ?? `wsl:${distro ?? 'default'}`)
+      : `local-fs:${target}`
+    const outcome = await runBoundedPreparationCheck(
+      deps.support,
+      input.wsl ? 'wsl' : 'local',
+      bucket,
+      fn,
+      signal
+    )
+    return outcome.kind === 'ok' && outcome.value
   }
   const blockedWslDistro = deps.blockedWslDistro ?? blockedWslDistroForExec
   const skipped = { code: null, stdout: '', stderr: '', skipped: true }
@@ -145,18 +139,26 @@ export async function prewarmClaudeTerminalSideload(
       const activeCurrent = (): boolean => !signal.aborted && isCurrent()
       if (
         !activeCurrent() ||
-        (input.wsl && ((await blockedWslDistro(distro)) || !activeCurrent()))
+        (input.wsl && ((await blockedWslDistro(distro)) || !activeCurrent())) ||
+        !(await checkFolder(signal)) ||
+        !activeCurrent()
       ) {
         return skipped
       }
-      if (!(await configFolderExists(signal)) || !activeCurrent()) {
-        return skipped
-      }
-      const command = input.wsl
-        ? launch.command
-        : await deps.resolveCommandOnLocalPath(launch.command, { cwd: launch.cwd, env: launch.env })
-      if (!activeCurrent()) {
-        return skipped
+      let command: string | null = launch.command
+      if (!input.wsl) {
+        const resolved = await runBoundedPreparationCheck(
+          deps.support,
+          'local',
+          `local-path:${launch.command}`,
+          () =>
+            deps.resolveCommandOnLocalPath(launch.command, { cwd: launch.cwd, env: launch.env }),
+          signal
+        )
+        if (resolved.kind === 'aborted' || !activeCurrent()) {
+          return skipped
+        }
+        command = resolved.value
       }
       if (!command) {
         return { code: null, stdout: '', stderr: '', retryAfterMs: MISSING_CLI_RETRY_MS }
@@ -167,17 +169,16 @@ export async function prewarmClaudeTerminalSideload(
           if (
             !activeCurrent() ||
             (input.wsl && (await blockedWslDistro(distro))) ||
-            !(await configFolderExists(signal)) ||
+            !(await checkFolder(signal)) ||
             !activeCurrent() ||
             !start()
           ) {
             return skipped
           }
-          const args = ['--plugin-dir', root, '--print', ...claudeBackgroundArgs(strictMcp)]
           const shared = {
             cwd: launch.cwd,
             program: command,
-            args,
+            args: ['--plugin-dir', root, '--print', ...claudeBackgroundArgs(strictMcp)],
             env: launch.env,
             timeoutMs: TIMEOUT_MS,
             maxOutputBytes: 8192,
@@ -222,11 +223,8 @@ export function prepareClaudeTerminalSideload(
     markClaudePluginRefusedPane(input.env.ORCA_PANE_KEY, refused)
   }
   const sep = input.wsl ? ':' : delimiter
-  const hostKey =
-    launch?.hostKey ??
-    (input.wsl
-      ? `wsl:${(input.cwd ? parseWslUncPath(input.cwd)?.distro : undefined) ?? input.wsl.distro ?? 'default'}`
-      : undefined)
+  const distro = (input.cwd ? parseWslUncPath(input.cwd)?.distro : undefined) ?? input.wsl?.distro
+  const hostKey = launch?.hostKey ?? (input.wsl ? `wsl:${distro ?? 'default'}` : undefined)
   const refusedFolders = new Set(support.sideloadRefusedFolders?.(hostKey) ?? [])
   if (refused && launch) {
     refusedFolders.add(normalizedClaudeAccountFolder(launch))
@@ -237,18 +235,17 @@ export function prepareClaudeTerminalSideload(
   if (!refused) {
     return
   }
-  const paths = input.env.CLAUDE_CODE_PLUGIN_DIRS
-  if (paths !== undefined) {
-    input.env.CLAUDE_CODE_PLUGIN_DIRS = paths
-      .split(sep)
-      .filter((path) => (!root || path !== root) && (!hookPlugin || path !== hookPlugin))
+  if (input.env.CLAUDE_CODE_PLUGIN_DIRS !== undefined) {
+    input.env.CLAUDE_CODE_PLUGIN_DIRS = input.env.CLAUDE_CODE_PLUGIN_DIRS.split(sep)
+      .filter((path) => path !== root && path !== hookPlugin)
       .join(sep)
   }
-  // Preserve eligible Orca plugin paths for the shell function so switching to an allowed account restores them.
-  Object.assign(input.env, {
-    ...(root ? { [CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV]: root } : {}),
-    ...(hookPlugin ? { [CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV]: hookPlugin } : {})
-  })
+  if (root) {
+    input.env[CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV] = root
+  }
+  if (hookPlugin) {
+    input.env[CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV] = hookPlugin
+  }
   delete input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   delete input.env.ORCA_CLAUDE_CONFIG_DIR
   delete input.env[CLAUDE_HOOK_PLUGIN_DIR_ENV]

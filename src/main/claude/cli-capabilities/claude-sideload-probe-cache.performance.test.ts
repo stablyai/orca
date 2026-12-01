@@ -438,3 +438,81 @@ it.each([100, 1000])(
     expect(deps.runWslProbe).not.toHaveBeenCalled()
   }
 )
+
+it.each([100, 1000])(
+  'releases stalled local filesystem preparation on cancel so healthy local probes run across %i bursts',
+  async (count) => {
+    const flags = support()
+    const stalledLocal = Promise.withResolvers<boolean>()
+    let stalledChecks = 0
+    let healthyLocalRuns = 0
+    const deps = {
+      support: flags,
+      resolveCommandOnLocalPath: async () => '/bin/claude',
+      runProcess: vi.fn(async () => {
+        healthyLocalRuns++
+        return {
+          code: 1,
+          signal: null,
+          stdout: '',
+          stderr: 'unrelated failure',
+          timedOut: false
+        }
+      }),
+      runWslProbe: vi.fn(),
+      folderExists: async (path: string) => {
+        if (path.includes('/hung/')) {
+          stalledChecks++
+          return stalledLocal.promise
+        }
+        return true
+      },
+      wslFolderExists: async () => true,
+      blockedWslDistro: async () => null
+    }
+    const stalledLaunches = Array.from({ length: count }, (_, index) =>
+      prewarmClaudeTerminalSideload(
+        {
+          command: 'claude',
+          cwd: '/project',
+          shell: 'posix',
+          env: {
+            CLAUDE_CONFIG_DIR: `/hung/account-${index % 2}`,
+            ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
+            ORCA_CLAUDE_CONFIG_DIR: `/hung/account-${index % 2}`
+          }
+        },
+        deps
+      )
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(stalledChecks).toBe(2)
+
+    await Promise.all(
+      ['/hung/account-0', '/hung/account-1'].map((dir) =>
+        flags.cancelSideloadProbe?.({
+          env: {},
+          cwd: '/project',
+          accountConfigDir: dir
+        })
+      )
+    )
+    await Promise.all(stalledLaunches)
+    await prewarmClaudeTerminalSideload(
+      {
+        command: 'claude',
+        cwd: '/project',
+        shell: 'posix',
+        env: {
+          CLAUDE_CONFIG_DIR: '/local/healthy-after-cancel',
+          ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
+          ORCA_CLAUDE_CONFIG_DIR: '/local/healthy-after-cancel'
+        }
+      },
+      deps
+    )
+    expect(healthyLocalRuns).toBe(1)
+    expect(stalledChecks).toBe(2)
+    stalledLocal.resolve(false)
+  }
+)

@@ -1,15 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
+import { isAbsolute, resolve } from 'node:path'
+import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
-import { createWslProcessGroupTermination } from '../../git/command-runner/process-capture/wsl-process-group-termination'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import {
+  createWslProcessGroupTermination,
+  type WslProcessGroupTerminationOptions
+} from '../../git/command-runner/process-capture/wsl-process-group-termination'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
 } from '../../wsl/discovery/wsl-default-distro'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import type { ClaudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-support'
 
-const WSL_9P_CHECK_TIMEOUT_MS = 2_000
-const MAX_IN_FLIGHT_WSL_9P_TOTAL = 2
+const PREPARATION_CHECK_TIMEOUT_MS = 2_000
+const MAX_ACTIVE_PREP_CHECKS = 2
+// Hard O(1) ceiling across distinct stalled mounts/shares so adversarial bursts never accumulate native fs ops.
+const MAX_TOTAL_UNSETTLED_PREP_CHECKS = 8
 
 export type WslSideloadProbeResult = {
   code: number | null
@@ -19,18 +28,21 @@ export type WslSideloadProbeResult = {
   skipped?: boolean
 }
 
-type Wsl9pGateState = {
-  stalledByHost: Map<string, number>
-  totalInFlight: number
+export type BoundedPreparationOutcome<T> = { kind: 'ok'; value: T } | { kind: 'aborted' }
+
+type PrepGateState = {
+  stalledByBucket: Map<string, number>
+  activeInFlight: number
+  totalUnsettled: number
 }
 
-const wsl9pGates = new WeakMap<object, Wsl9pGateState>()
+const prepGates = new WeakMap<ClaudeCliFlagSupport, PrepGateState>()
 
-function gateFor(key: object): Wsl9pGateState {
-  let state = wsl9pGates.get(key)
+function gateFor(key: ClaudeCliFlagSupport): PrepGateState {
+  let state = prepGates.get(key)
   if (!state) {
-    state = { stalledByHost: new Map(), totalInFlight: 0 }
-    wsl9pGates.set(key, state)
+    state = { stalledByBucket: new Map(), activeInFlight: 0, totalUnsettled: 0 }
+    prepGates.set(key, state)
   }
   return state
 }
@@ -45,27 +57,30 @@ const PRE_EXEC_CONFIG_DIR_GUARD_SCRIPT = [
 ].join('\n')
 
 /**
- * Bound in-flight WSL 9P folder checks so a stalled share neither leaks unbounded native fs ops nor
- * starves healthy local probes when its slot is cancelled or times out.
+ * Bound in-flight filesystem/PATH preparation checks so stalled local/network mounts or WSL 9P
+ * shares neither accumulate unbounded native I/O nor starve healthy probe slots on cancel/timeout.
  */
-export async function checkWslFolderExistsBounded(
-  gateKey: object,
-  hostKey: string,
-  check: () => Promise<boolean>,
+export async function runBoundedPreparationCheck<T>(
+  gateKey: ClaudeCliFlagSupport,
+  _scope: 'local' | 'wsl',
+  bucketKey: string,
+  check: () => Promise<T>,
   signal?: AbortSignal,
-  timeoutMs = WSL_9P_CHECK_TIMEOUT_MS
-): Promise<boolean> {
+  timeoutMs = PREPARATION_CHECK_TIMEOUT_MS
+): Promise<BoundedPreparationOutcome<T>> {
   if (signal?.aborted) {
-    return false
+    return { kind: 'aborted' }
   }
   const state = gateFor(gateKey)
   if (
-    (state.stalledByHost.get(hostKey) ?? 0) > 0 ||
-    state.totalInFlight >= MAX_IN_FLIGHT_WSL_9P_TOTAL
+    (state.stalledByBucket.get(bucketKey) ?? 0) > 0 ||
+    state.activeInFlight >= MAX_ACTIVE_PREP_CHECKS ||
+    state.totalUnsettled >= MAX_TOTAL_UNSETTLED_PREP_CHECKS
   ) {
-    return false
+    return { kind: 'aborted' }
   }
-  state.totalInFlight++
+  state.activeInFlight++
+  state.totalUnsettled++
   let settled = false
   let markedStalled = false
   const release = (): void => {
@@ -73,31 +88,34 @@ export async function checkWslFolderExistsBounded(
       return
     }
     settled = true
-    state.totalInFlight = Math.max(0, state.totalInFlight - 1)
+    state.totalUnsettled = Math.max(0, state.totalUnsettled - 1)
     if (markedStalled) {
-      const next = (state.stalledByHost.get(hostKey) ?? 1) - 1
-      if (next <= 0) {
-        state.stalledByHost.delete(hostKey)
+      const nextBucket = (state.stalledByBucket.get(bucketKey) ?? 1) - 1
+      if (nextBucket <= 0) {
+        state.stalledByBucket.delete(bucketKey)
       } else {
-        state.stalledByHost.set(hostKey, next)
+        state.stalledByBucket.set(bucketKey, nextBucket)
       }
+    } else {
+      state.activeInFlight = Math.max(0, state.activeInFlight - 1)
     }
   }
   const markStalled = (): void => {
     if (!settled && !markedStalled) {
       markedStalled = true
-      state.stalledByHost.set(hostKey, (state.stalledByHost.get(hostKey) ?? 0) + 1)
+      state.activeInFlight = Math.max(0, state.activeInFlight - 1)
+      state.stalledByBucket.set(bucketKey, (state.stalledByBucket.get(bucketKey) ?? 0) + 1)
     }
   }
-  // Release BEFORE the raced promise settles so a back-to-back healthy check never collides with itself.
-  const raw = check().then(
-    (present) => {
+  // Release BEFORE the raced promise settles so back-to-back healthy checks never collide.
+  const raw: Promise<BoundedPreparationOutcome<T>> = check().then(
+    (value) => {
       release()
-      return present
+      return { kind: 'ok', value }
     },
     () => {
       release()
-      return false
+      return { kind: 'aborted' }
     }
   )
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -105,16 +123,16 @@ export async function checkWslFolderExistsBounded(
   try {
     return await Promise.race([
       raw,
-      new Promise<boolean>((resolve) => {
+      new Promise<BoundedPreparationOutcome<T>>((resolve) => {
         timer = setTimeout(() => {
           markStalled()
-          resolve(false)
+          resolve({ kind: 'aborted' })
         }, timeoutMs)
         timer.unref?.()
         if (signal) {
           onAbort = () => {
             markStalled()
-            resolve(false)
+            resolve({ kind: 'aborted' })
           }
           signal.addEventListener('abort', onAbort, { once: true })
         }
@@ -126,6 +144,21 @@ export async function checkWslFolderExistsBounded(
       signal.removeEventListener('abort', onAbort)
     }
   }
+}
+
+/** Resolve a local probe command on PATH or relative to cwd without blocking main. */
+export async function resolveLocalProbeCommand(
+  command: string,
+  options: { cwd: string; env: Record<string, string> }
+): Promise<string | null> {
+  const target =
+    /[\\/]/.test(command) && !isAbsolute(command) && !command.startsWith('~')
+      ? resolve(options.cwd, command)
+      : command
+  return resolveExecutableCommandAsync(target, {
+    pathEnv: options.env.PATH ?? options.env.Path,
+    homePath: options.env.HOME ?? options.env.USERPROFILE
+  })
 }
 
 /** Check guest config folder presence over the 9P share without spawning wsl.exe; caller must verify the distro is running first. */
@@ -149,10 +182,17 @@ export async function wslGuestFolderExists(
 export type WslSideloadProbeDeps = {
   runWsl?: typeof runWslProcess
   resolveDefaultDistro?: typeof resolveWslDefaultDistro
-  createTermination?: typeof createWslProcessGroupTermination
+  createTermination?: (
+    distro: string,
+    options?: WslProcessGroupTerminationOptions
+  ) => ReturnType<typeof createWslProcessGroupTermination>
 }
 
-/** Run a WSL sideload probe under Orca's WSL process-group termination barrier so timeouts and aborts confirm guest group death before settling. */
+/**
+ * Run a WSL sideload probe under Orca's WSL process-group termination barrier so timeouts and
+ * aborts confirm guest group death before settling. Optional probes skip cleanly rather than
+ * launching unowned guest processes when `setsid --wait` is unavailable in the distro.
+ */
 export async function runWslSideloadProbe(
   options: {
     distro?: string
@@ -176,9 +216,13 @@ export async function runWslSideloadProbe(
     return { code: null, stdout: '', stderr: '', timedOut: false, skipped: true }
   }
   const createTermination = deps.createTermination ?? createWslProcessGroupTermination
-  const termination = createTermination(resolvedDistro)
-  const loginTerminationBarrier = createTermination(resolvedDistro)
   const skipMarker = `__ORCA_WSL_PROBE_SKIPPED_${randomUUID().replaceAll('-', '')}__`
+  const termination = createTermination(resolvedDistro, {
+    unsupportedGroupScript: `printf '%s\\n' ${quotePosixShell(skipMarker)}; exit 0`
+  })
+  const loginTerminationBarrier = createTermination(resolvedDistro, {
+    unsupportedGroupScript: 'exit 125'
+  })
   const guestCommand = options.configDirToCheck
     ? [
         'sh',

@@ -279,14 +279,12 @@ describe('terminal Claude under managed sideload policy', () => {
     }
 
     // Re-assigning after env -u, unsetting a function only (`unset -f`), or unsetting inside a
-    // pipeline/background subshell (including an async AND-list) still resolves to the locked
-    // account; `>|` is a redirect, not a pipe.
+    // pipeline/background subshell still resolves to the locked account; `>|` is a redirect, not a pipe.
     for (const command of [
       'env -u CLAUDE_CONFIG_DIR CLAUDE_CONFIG_DIR=/account/locked claude',
       'unset -f CLAUDE_CONFIG_DIR; claude',
       'unset CLAUDE_CONFIG_DIR | cat; claude',
       'unset CLAUDE_CONFIG_DIR & claude',
-      'unset CLAUDE_CONFIG_DIR && true & claude',
       'echo hi >| /tmp/out; claude'
     ]) {
       const env: Record<string, string> = {
@@ -312,22 +310,26 @@ describe('terminal Claude under managed sideload policy', () => {
       expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
     }
 
-    // Conditional mutations, final pipeline stages (zsh parent-shell semantics), double-quoted
-    // backticks, and dynamically expanded builtin arguments resolve to unknown.
+    // Conditional mutations, earlier async-list stages (zsh vs bash), final pipeline stages (zsh),
+    // double-quoted backticks, and dynamically expanded builtin arguments resolve to unknown.
     for (const command of [
       'false && unset CLAUDE_CONFIG_DIR; claude',
       'false && export CLAUDE_CONFIG_DIR=/account/locked; claude',
       'true || unset CLAUDE_CONFIG_DIR; claude',
+      'export CLAUDE_CONFIG_DIR=/account/locked && true & claude',
       'printf x | export CLAUDE_CONFIG_DIR=/account/locked; claude',
       'export "`printf CLAUDE_CONFIG_DIR=/account/locked`"; claude',
       'export "$DYNAMIC_VAR"; claude'
     ]) {
       expect(
-        claudeTerminalAccountContext({
-          ...input('/account/open'),
-          command,
-          env: { ...input('/account/open').env, HOME: '/home/test-user' }
-        })
+        claudeTerminalAccountContext(
+          {
+            ...input('/account/open'),
+            command,
+            env: { ...input('/account/open').env, HOME: '/home/test-user' }
+          },
+          false
+        )
       ).toBeNull()
     }
 
@@ -718,8 +720,19 @@ describe('terminal Claude under managed sideload policy', () => {
   })
 
   it('forwards the host shutdown AbortSignal to both local and WSL sideload probes and handles Windows/cd overrides', async () => {
-    const { deps, run } = fixture()
+    const { deps } = fixture()
+    const seenLocalSignals: (AbortSignal | undefined)[] = []
     const seenWslSignals: (AbortSignal | undefined)[] = []
+    const runProcess = vi.fn(async (spec: { signal?: AbortSignal }) => {
+      seenLocalSignals.push(spec.signal)
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr: noInput,
+        timedOut: false
+      }
+    })
     const runWslProbe = vi.fn(async (options: { signal?: AbortSignal }) => {
       seenWslSignals.push(options.signal)
       return {
@@ -729,9 +742,8 @@ describe('terminal Claude under managed sideload policy', () => {
         timedOut: false
       }
     })
-    await prewarmClaudeTerminalSideload(input('/account/local-signal'), deps)
-    const firstLocalSpec = run.mock.calls[0]?.[0]
-    expect(firstLocalSpec?.signal).toBeInstanceOf(AbortSignal)
+    await prewarmClaudeTerminalSideload(input('/account/local-signal'), { ...deps, runProcess })
+    expect(seenLocalSignals[0]).toBeInstanceOf(AbortSignal)
     await prewarmClaudeTerminalSideload(
       { ...input('/home/qa/wsl-signal'), wsl: { distro: 'work' } },
       { ...deps, runWslProbe }
@@ -747,7 +759,8 @@ describe('terminal Claude under managed sideload policy', () => {
     expect(cdCtx?.cwd).toBe('/other')
     expect(cdCtx?.command).toBe('./claude')
 
-    // Windows cmd and PowerShell explicit account overrides replace an inherited refused account.
+    // Windows cmd and PowerShell explicit account overrides replace an inherited refused account,
+    // snapshot state at Claude invocation (ignoring post-exit cleanup), and reject ambiguous flags/cd.
     const { support } = fixture()
     support.observeExit(
       { command: 'C:\\bin\\claude.exe', cwd: 'C:\\proj', env: { CLAUDE_CONFIG_DIR: 'C:\\locked' } },
@@ -757,7 +770,7 @@ describe('terminal Claude under managed sideload policy', () => {
       ...input('C:\\locked'),
       cwd: 'C:\\proj',
       shell: 'cmd' as const,
-      command: 'set "CLAUDE_CONFIG_DIR=C:\\open" && C:\\bin\\claude.exe'
+      command: 'set "CLAUDE_CONFIG_DIR=C:\\open" && C:\\bin\\claude.exe & set "CLAUDE_CONFIG_DIR="'
     }
     prepareClaudeTerminalSideload(cmdLaunch, support)
     expect(cmdLaunch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
@@ -766,9 +779,33 @@ describe('terminal Claude under managed sideload policy', () => {
       ...input('C:\\locked'),
       cwd: 'C:\\proj',
       shell: 'powershell' as const,
-      command: "$env:CLAUDE_CONFIG_DIR='C:\\open'; C:\\bin\\claude.exe"
+      command:
+        "$env:CLAUDE_CONFIG_DIR='C:\\open'; & 'C:\\bin\\claude.exe'; Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue"
     }
     prepareClaudeTerminalSideload(psLaunch, support)
     expect(psLaunch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
+
+    expect(
+      claudeTerminalAccountContext(
+        {
+          ...input('C:\\open'),
+          cwd: 'C:\\proj',
+          shell: 'cmd' as const,
+          command: 'cd D:\\sub & .\\claude.exe'
+        },
+        false
+      )
+    ).toBeNull()
+    expect(
+      claudeTerminalAccountContext(
+        {
+          ...input('C:\\open'),
+          cwd: 'C:\\proj',
+          shell: 'powershell' as const,
+          command: 'Remove-Item Env:CLAUDE_CONFIG_DIR -WhatIf; claude'
+        },
+        false
+      )
+    ).toBeNull()
   })
 })

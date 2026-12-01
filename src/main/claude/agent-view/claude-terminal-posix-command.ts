@@ -127,14 +127,16 @@ export function resolvePosixStartupAccountEnv(
       continue
     }
     const rawSegment = split.segments[i]
-    // Async lists and non-final pipeline stages run in a subshell across both bash and zsh.
-    const inIsolatedSubshell = inAsyncList[i] || rawSegment.nextOp === '|'
+    // Segments immediately followed by `&` or `|` run in a subshell across both bash and zsh.
+    const inIsolatedSubshell = rawSegment.nextOp === '&' || rawSegment.nextOp === '|'
+    // Earlier async-list stages (`a && b &`) run in a subshell in bash but in the parent shell in zsh.
+    const isEarlierAsyncListStage = inAsyncList[i] && !inIsolatedSubshell
     // Final pipeline stages run in a subshell in bash/dash, but in the parent shell in zsh.
     const isFinalPipelineStage =
       !inAsyncList[i] && rawSegment.prevOp === '|' && rawSegment.nextOp !== '|'
     const isConditional =
       !inAsyncList[i] && (rawSegment.prevOp === '&&' || rawSegment.prevOp === '||')
-    const uncertainParentEffect = isConditional || isFinalPipelineStage
+    const uncertainParentEffect = isConditional || isFinalPipelineStage || isEarlierAsyncListStage
     const segment = rawSegment.text.replace(/\\\r?\n/g, '')
     const parsed = tokenizeStartupCommand(segment, 'posix')
     if (!parsed.ok) {
