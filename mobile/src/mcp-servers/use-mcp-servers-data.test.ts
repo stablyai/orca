@@ -59,42 +59,50 @@ async function mountAndSettle(outcomes: {
   })
 
   let handled = 0
-  for (let round = 0; round < 5; round += 1) {
-    await act(async () => {
-      while (handled < client.requests.length) {
-        const req = client.requests[handled]!
-        handled += 1
-        if (req.method === 'repo.list') {
-          if (outcomes.repos.ok) {
-            req.resolve({ id: String(handled), ok: true, result: outcomes.repos.result })
+  const settle = async () => {
+    for (let round = 0; round < 5; round += 1) {
+      await act(async () => {
+        while (handled < client.requests.length) {
+          const req = client.requests[handled]!
+          handled += 1
+          if (req.method === 'repo.list') {
+            if (outcomes.repos.ok) {
+              req.resolve({ id: String(handled), ok: true, result: outcomes.repos.result })
+            } else {
+              req.reject(outcomes.repos.error)
+            }
+          } else if (req.method === 'folderWorkspace.list') {
+            if (outcomes.folders.ok) {
+              req.resolve({ id: String(handled), ok: true, result: outcomes.folders.result })
+            } else {
+              req.reject(outcomes.folders.error)
+            }
+          } else if (req.method === 'mcpServers.list') {
+            req.resolve({
+              id: String(handled),
+              ok: true,
+              result: { servers: [], agentFiles: { grok: false, cursor: false, droid: false } }
+            })
+          } else if (req.method === 'mcpServers.discover') {
+            req.resolve({ id: String(handled), ok: true, result: { servers: [] } })
+          } else if (req.method === 'preflight.detectAgents') {
+            req.resolve({ id: String(handled), ok: true, result: [] })
           } else {
-            req.reject(outcomes.repos.error)
+            req.resolve({ id: String(handled), ok: true, result: {} })
           }
-        } else if (req.method === 'folderWorkspace.list') {
-          if (outcomes.folders.ok) {
-            req.resolve({ id: String(handled), ok: true, result: outcomes.folders.result })
-          } else {
-            req.reject(outcomes.folders.error)
-          }
-        } else if (req.method === 'mcpServers.list') {
-          req.resolve({
-            id: String(handled),
-            ok: true,
-            result: { servers: [], agentFiles: { grok: false, cursor: false, droid: false } }
-          })
-        } else if (req.method === 'mcpServers.discover') {
-          req.resolve({ id: String(handled), ok: true, result: { servers: [] } })
-        } else if (req.method === 'preflight.detectAgents') {
-          req.resolve({ id: String(handled), ok: true, result: [] })
-        } else {
-          req.resolve({ id: String(handled), ok: true, result: {} })
         }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+    }
   }
+  await settle()
 
-  return { state: latest!, methods: client.requests.map((req) => req.method) }
+  return {
+    state: latest!,
+    current: () => latest!,
+    settle,
+    methods: () => client.requests.map((req) => req.method)
+  }
 }
 
 describe('useMcpServersData workspacesLoaded', () => {
@@ -124,5 +132,24 @@ describe('useMcpServersData workspacesLoaded', () => {
     })
     expect(state.workspacesLoaded).toBe(true)
     expect(state.workspaces.map((w) => w.key)).toEqual(['r1', 'folder:f1'])
+  })
+
+  it('retries an errored catalog read on reread and recovers workspacesLoaded', async () => {
+    type Outcome = { ok: true; result: unknown } | { ok: false; error: Error }
+    const outcomes: { repos: Outcome; folders: Outcome } = {
+      repos: { ok: true, result: { repos: [sampleRepo] } },
+      folders: { ok: false, error: new Error('folder catalog failed') }
+    }
+    const { current, settle } = await mountAndSettle(outcomes)
+    expect(current().workspacesLoaded).toBe(false)
+
+    outcomes.folders = { ok: true, result: { folderWorkspaces: [sampleFolder] } }
+    await act(async () => {
+      void current().reread()
+    })
+    await settle()
+
+    expect(current().workspacesLoaded).toBe(true)
+    expect(current().workspaces.map((w) => w.key)).toEqual(['r1', 'folder:f1'])
   })
 })
