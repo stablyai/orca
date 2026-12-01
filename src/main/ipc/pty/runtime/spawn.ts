@@ -3,6 +3,8 @@ import { requireAcceptedSpawn } from '../spawn/spawn-outcome'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { prepareRuntimePtySpawn } from './spawn-preflight'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
+import { resolveLaunchHookShell } from '../spawn/agent-launch-hook-shell'
+import { resolvePlainTerminalProjectRuntime } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { buildRuntimePtySpawnOptions } from './spawn-options'
 import { commitRuntimePtySpawn } from './spawn-commit'
 import { createRuntimePtySpawnState, type RuntimePtySpawnArgs } from './spawn-state'
@@ -36,7 +38,21 @@ export async function spawnPtyFromRuntimeController(
       if (!pluginHookApplied) {
         pluginHookApplied = true
         const planned = ctx.args.command
-        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime, () =>
+          resolveLaunchHookShell({
+            connectionId: ctx.args.connectionId,
+            plannedPty: ctx.args.launchRuntime?.pty,
+            shellOverride: ctx.args.shellOverride,
+            projectRuntime: resolvePlainTerminalProjectRuntime(
+              deps.store,
+              ctx.args.worktreeId,
+              ctx.args.resolvedWorkspace,
+              ctx.args.tabId,
+              ctx.args.connectionId
+            ),
+            getSettings: deps.getSettings
+          })
+        )
         if (!ctx.args.connectionId && ctx.args.launchAgent === 'codex') {
           codexAccountRestart = takeRuntimeCodexAccountRestart(
             ptySpawnPaneFromIds(ctx.args)?.paneKey
