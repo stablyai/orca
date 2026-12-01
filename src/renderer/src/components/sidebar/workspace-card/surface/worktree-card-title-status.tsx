@@ -70,6 +70,7 @@ const NO_EXCEPTIONS: readonly SlotException[] = []
 const EMPTY_WORKTREE_IDS: readonly string[] = []
 
 type TitleStatus = {
+  showStatus: boolean
   offline: boolean
   sleeping: boolean
   vmState: ExecutionHostVmState | null
@@ -86,7 +87,7 @@ type TitleStatus = {
   at: number | null
   resolveTargets: (kind: SlotException['kind']) => SlotTarget[]
   agentRows: readonly DashboardAgentRow[]
-  rootAgentRows: readonly DashboardAgentRow[]
+  slotAgentSignals: SlotAgentSignals
 }
 
 const TitleStatusContext = createContext<TitleStatus | null>(null)
@@ -111,7 +112,13 @@ export function WorktreeCardTitleStatusProvider({
   sleeping: boolean
   children: React.ReactNode
 }): React.JSX.Element {
-  const { worktree, showInlineAgentList, lineageCollapsed, lineageDescendantIdentities } = card
+  const {
+    worktree,
+    showStatus,
+    showInlineAgentList,
+    lineageCollapsed,
+    lineageDescendantIdentities
+  } = card
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
   const sleepingMail = useHasSleepingMail(worktree.id)
@@ -210,10 +217,11 @@ export function WorktreeCardTitleStatusProvider({
     sleepingMail || titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
   const ownWorktreeStatus = useWorktreeActivityStatus(worktree.id)
   const collapsedChildStatuses = useWorktreeActivityStatuses(
-    lineageCollapsed ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS) : EMPTY_WORKTREE_IDS
+    showStatus && lineageCollapsed
+      ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS)
+      : EMPTY_WORKTREE_IDS
   )
   const lineageStatus = lineageLaneStatus(collapsedLineage)
-  const activitySignals = [...signals.allSignals, ...collapsedLineage]
   let childWorking = false
   let childMonitoring = false
   for (const childStatus of collapsedChildStatuses.values()) {
@@ -225,18 +233,29 @@ export function WorktreeCardTitleStatusProvider({
       childMonitoring = true
     }
   }
+  // When agent statuses are shown, working/monitoring is attributed directly to each agent mark
+  // (or expanded row) and collapsed children roll up on their toggle chip; only roll up to the
+  // title row when no agent/child status surface is visible.
+  const rollUpOwnLiveWork = showStatus && (!showInlineAgentList || signals.rootCount === 0)
+  const rollUpChildLiveWork =
+    showStatus && (!showInlineAgentList || card.settings?.worktreeCardDetailsRow === false)
   const liveWork: TitleStatus['liveWork'] =
-    ownWorktreeStatus === 'working' ||
-    childWorking ||
-    activitySignals.some((s) => s.kind === 'working' && !s.monitoring)
+    (rollUpOwnLiveWork &&
+      (ownWorktreeStatus === 'working' ||
+        signals.allSignals.some((s) => s.kind === 'working' && !s.monitoring))) ||
+    (rollUpChildLiveWork &&
+      (childWorking || collapsedLineage.some((s) => s.kind === 'working' && !s.monitoring)))
       ? 'working'
-      : ownWorktreeStatus === 'monitoring' ||
-          childMonitoring ||
-          activitySignals.some((s) => s.kind === 'working')
+      : (rollUpOwnLiveWork &&
+            (ownWorktreeStatus === 'monitoring' ||
+              signals.allSignals.some((s) => s.kind === 'working'))) ||
+          (rollUpChildLiveWork &&
+            (childMonitoring || collapsedLineage.some((s) => s.kind === 'working')))
         ? 'monitoring'
         : null
   const value = useMemo<TitleStatus>(
     () => ({
+      showStatus,
       offline,
       sleeping,
       vmState,
@@ -249,7 +268,7 @@ export function WorktreeCardTitleStatusProvider({
       at,
       resolveTargets,
       agentRows: agents,
-      rootAgentRows: signals.rootRows
+      slotAgentSignals: signals
     }),
     [
       agents,
@@ -260,7 +279,8 @@ export function WorktreeCardTitleStatusProvider({
       offline,
       pendingBrowserPrompt,
       resolveTargets,
-      signals.rootRows,
+      showStatus,
+      signals,
       sleeping,
       unread,
       vmFailure,
@@ -285,12 +305,12 @@ export function useWorktreeCardSleeping(): boolean | undefined {
   return useContext(TitleStatusContext)?.sleeping
 }
 
-/** Reuses the card surface's lineage root rows when the caller reads the same agent row list. */
-export function useWorktreeCardRootAgentRows(
+/** Reuses the card surface's agent signals (including lineage root rows) when the caller reads the same agent list. */
+export function useWorktreeCardAgentSignals(
   agents: readonly DashboardAgentRow[]
-): readonly DashboardAgentRow[] | undefined {
+): SlotAgentSignals | undefined {
   const status = useContext(TitleStatusContext)
-  return status && status.agentRows === agents ? status.rootAgentRows : undefined
+  return status && status.agentRows === agents ? status.slotAgentSignals : undefined
 }
 
 /** Subscribes to the 30s clock only when a card actually mounts its time slot. */
@@ -320,49 +340,53 @@ export function WorktreeCardTitleStatus({
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
   return (
     <>
-      {status.pendingBrowserPrompt ? (
-        <span role="img" aria-label={pendingPromptLabel} title={pendingPromptLabel}>
-          <AgentQuestionIcon className="size-3.5 shrink-0" />
-        </span>
-      ) : null}
-      {status.vmState ? (
-        <WorktreeCardVmStateBadge state={status.vmState} failure={status.vmFailure} />
-      ) : status.offline ? (
-        <WorktreeCardSlot signal={{ kind: 'offline' }} now={0} />
-      ) : (
+      {status.showStatus ? (
         <>
-          <WorktreeCardTitlePills
-            exceptions={status.exceptions}
-            resolveTargets={status.resolveTargets}
-          />
-          {!hasLoudPill && status.liveWork === 'working' ? (
-            <span
-              title={t('sidebar.cardSlot.working', 'Working')}
-              aria-hidden="true"
-              className="inline-flex size-3.5 shrink-0 items-center justify-center"
-            >
-              <AgentWorkingSpinner className="size-2.5 border-[1.5px]" />
-            </span>
-          ) : !hasLoudPill && status.liveWork === 'monitoring' ? (
-            <span
-              title={t('sidebar.cardSlot.monitoring', 'Monitoring')}
-              aria-hidden="true"
-              className="inline-flex size-3.5 shrink-0 items-center justify-center"
-            >
-              <Activity className="size-3 text-agent-working" aria-hidden="true" />
-            </span>
-          ) : !hasLoudPill && status.sleeping ? (
-            <span
-              title={t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')}
-              aria-hidden="true"
-              className="inline-flex size-3.5 shrink-0 items-center justify-center"
-            >
-              <Moon className="size-3 text-muted-foreground" aria-hidden="true" />
+          {status.pendingBrowserPrompt ? (
+            <span role="img" aria-label={pendingPromptLabel} title={pendingPromptLabel}>
+              <AgentQuestionIcon className="size-3.5 shrink-0" />
             </span>
           ) : null}
+          {status.vmState ? (
+            <WorktreeCardVmStateBadge state={status.vmState} failure={status.vmFailure} />
+          ) : status.offline ? (
+            <WorktreeCardSlot signal={{ kind: 'offline' }} now={0} />
+          ) : (
+            <>
+              <WorktreeCardTitlePills
+                exceptions={status.exceptions}
+                resolveTargets={status.resolveTargets}
+              />
+              {!hasLoudPill && status.liveWork === 'working' ? (
+                <span
+                  title={t('sidebar.cardSlot.working', 'Working')}
+                  aria-hidden="true"
+                  className="inline-flex size-3.5 shrink-0 items-center justify-center"
+                >
+                  <AgentWorkingSpinner className="size-2.5 border-[1.5px]" />
+                </span>
+              ) : !hasLoudPill && status.liveWork === 'monitoring' ? (
+                <span
+                  title={t('sidebar.cardSlot.monitoring', 'Monitoring')}
+                  aria-hidden="true"
+                  className="inline-flex size-3.5 shrink-0 items-center justify-center"
+                >
+                  <Activity className="size-3 text-agent-working" aria-hidden="true" />
+                </span>
+              ) : !hasLoudPill && status.sleeping ? (
+                <span
+                  title={t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')}
+                  aria-hidden="true"
+                  className="inline-flex size-3.5 shrink-0 items-center justify-center"
+                >
+                  <Moon className="size-3 text-muted-foreground" aria-hidden="true" />
+                </span>
+              ) : null}
+            </>
+          )}
         </>
-      )}
-      {showTime && (!status.offline || status.vmState) ? (
+      ) : null}
+      {showTime && (!status.showStatus || !status.offline || status.vmState) ? (
         <LiveTitleTime exceptions={status.exceptions} at={status.at} />
       ) : null}
     </>
