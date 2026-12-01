@@ -1,3 +1,4 @@
+import { Writable } from 'node:stream'
 import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { RelayedProviderOutput } from './relayed-provider-output'
 
@@ -21,7 +22,7 @@ class RelayInputBackoff {
 }
 
 /** What a relayed child's input needs of it: its state, its attach in flight, and the daemon write. */
-export type RelayedInputTarget = {
+type RelayedInputTarget = {
   state: () => RelayState
   ready: () => Promise<unknown>
   reattached: () => Promise<void>
@@ -29,7 +30,7 @@ export type RelayedInputTarget = {
 }
 
 /** Writes once attached; a full queue backs off, an attach in flight is waited on, never spun on. */
-export async function sendRelayedInput(target: RelayedInputTarget, data: string): Promise<void> {
+async function sendRelayedInput(target: RelayedInputTarget, data: string): Promise<void> {
   const backoff = new RelayInputBackoff()
   for (;;) {
     const state = target.state()
@@ -62,7 +63,7 @@ export async function sendRelayedInput(target: RelayedInputTarget, data: string)
 
 /** A write's stdin chunks, read now and sent after `after` in the daemon's slices (it joins a
  *  surrogate pair split between them). */
-export function sendRelayedChunks(
+function sendRelayedChunks(
   chunks: unknown[],
   after: Promise<void>,
   send: (slice: string) => Promise<void>
@@ -75,6 +76,35 @@ export function sendRelayedChunks(
       await send(data.slice(at, at + RELAY_WRITE_CHUNK_CHARS))
     }
   })
+}
+
+export class RelayedProviderInput extends Writable {
+  settled: Promise<void> = Promise.resolve()
+
+  constructor(target: RelayedInputTarget, close: () => Promise<void>) {
+    const input = (chunks: unknown[], callback: (error?: Error | null) => void): void => {
+      const sent = sendRelayedChunks(chunks, this.settled, (slice) =>
+        sendRelayedInput(target, slice)
+      )
+      this.settled = sent.catch(() => {})
+      sent.then(
+        () => callback(),
+        (error: unknown) => callback(error instanceof Error ? error : new Error(String(error)))
+      )
+    }
+    super({
+      decodeStrings: false,
+      write: (chunk: unknown, _encoding, callback) => input([chunk], callback),
+      writev: (chunks, callback) =>
+        input(
+          chunks.map((entry) => entry.chunk),
+          callback
+        ),
+      final: (callback) => {
+        void close().finally(() => callback())
+      }
+    })
+  }
 }
 
 /** After an agent's exit: the final output is acked so the daemon can drop the ended relay, and

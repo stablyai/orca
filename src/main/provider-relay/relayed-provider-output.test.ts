@@ -4,6 +4,7 @@ import { RelayedProviderOutput } from './relayed-provider-output'
 import { cutHeldOutput } from './relayed-provider-held-output'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import { createProviderRecordReader } from '../provider-process/provider-record-reader'
+import { DaemonProtocolError } from '../daemon/protocol/daemon-errors'
 
 function rig(passWhileHeld?: (line: string) => boolean) {
   const stdout = new Readable({ read() {} })
@@ -43,6 +44,135 @@ function rig(passWhileHeld?: (line: string) => boolean) {
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('relayed provider output', () => {
+  it.each(['release', 'drain'])(
+    'uses the saved forced ack to release kept output on %s after six asks',
+    async (wake) => {
+      let scheduled: (() => void) | undefined
+      let maySave = false
+      const sent: [number, number | undefined][] = []
+      const output = new RelayedProviderOutput({
+        stdout: new Readable({ read() {} }),
+        passWhileHeld: () => false,
+        durable: async (force) => force && maySave,
+        ack: async (seq, keepFrom) => {
+          sent.push([seq, keepFrom])
+          return { ackedThrough: keepFrom === undefined ? seq : keepFrom - 1 }
+        },
+        scheduleAck: (run) => {
+          scheduled = run
+          return () => {
+            scheduled = undefined
+          }
+        }
+      })
+      if (wake === 'drain') {
+        output.recordTaking.claim()
+      }
+      output.line('relayData', 1, 'line')
+      for (let ask = 0; ask < 6; ask++) {
+        await output.settle(true, 1)
+      }
+      expect(sent).toEqual([[1, 1]])
+      maySave = true
+      await output.release()
+      scheduled?.()
+      await settle()
+      await settle()
+      if (wake === 'drain') {
+        expect(sent).toEqual([[1, 1]])
+        output.recordTaking.taken()
+        scheduled?.()
+        await settle()
+        await settle()
+      }
+      expect(sent).toEqual([
+        [1, 1],
+        [1, undefined]
+      ])
+      expect(output.ackedThrough(1)).toBe(true)
+      output.stop()
+    }
+  )
+
+  it.each(['restart', 'stop'])('ignores a late ack reply and cut after %s', async (end) => {
+    const sent = Promise.withResolvers<void>()
+    const reply = Promise.withResolvers<unknown>()
+    const released = vi.fn()
+    const scheduleAck = vi.fn(() => () => {})
+    const output = new RelayedProviderOutput({
+      stdout: new Readable({ read() {} }),
+      ackFloor: { observe: () => {}, floor: () => 1, released },
+      ack: () => {
+        sent.resolve()
+        return reply.promise
+      },
+      scheduleAck
+    })
+    output.line('relayData', 1, 'one')
+    const pending = output.settle(true, 1)
+    await sent.promise
+    if (end === 'restart') {
+      output.restartAt(0)
+    } else {
+      output.stop()
+    }
+    reply.resolve({ ackedThrough: 1, truncatedThrough: 1 })
+    await pending
+    expect(output.ackedThrough(1)).toBe(false)
+    expect(released).not.toHaveBeenCalled()
+    expect(scheduleAck).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['journal failed', 'relay refused'])('stops ack work after %s', async (failure) => {
+    const durable = vi.fn(async () => {
+      if (failure === 'journal failed') {
+        throw new Error('journal failed')
+      }
+      return true
+    })
+    const ack = vi.fn(async () => {
+      throw new DaemonProtocolError('Relay not attached to this client')
+    })
+    const output = new RelayedProviderOutput({ stdout: new Readable({ read() {} }), durable, ack })
+    output.line('relayData', 1, 'one')
+    await output.settle(true, 1)
+    for (let seq = 2; seq < 7; seq++) {
+      output.line('relayData', seq, 'more')
+      await output.settle(true, seq)
+    }
+    expect(durable).toHaveBeenCalledTimes(1)
+    expect(ack).toHaveBeenCalledTimes(failure === 'relay refused' ? 1 : 0)
+  })
+
+  it.each(['restart', 'stop'])(
+    'drops a stalled durability result and its waiting ack after %s',
+    async (end) => {
+      const { output, acks, durable, releaseDurable } = rig()
+      const entered = Promise.withResolvers<void>()
+      const save = Promise.withResolvers<boolean>()
+      durable.mockImplementationOnce(() => {
+        entered.resolve()
+        return save.promise
+      })
+      output.line('relayData', 1, 'one')
+      const first = output.settle(true, 1)
+      await entered.promise
+      const waiting = output.settle(true, 2)
+      if (end === 'restart') {
+        output.restartAt(0)
+        output.line('relayData', 1, 'replayed')
+      } else {
+        output.stop()
+      }
+      save.resolve(true)
+      await releaseDurable()
+      await Promise.all([first, waiting])
+      expect(acks).toEqual([])
+      expect(durable).toHaveBeenCalledTimes(1)
+      output.stop()
+    }
+  )
+
   it('an app killed mid-replay resumes from its last ack with no gap and no repeat of held requests', async () => {
     const first = rig()
     first.output.restartAt(0)
@@ -403,8 +533,8 @@ describe('relayed provider output', () => {
       stdout: new Readable({ read() {} }),
       durable: async () => false,
       ackFloor: { observe: () => {}, floor: () => 2 },
-      ack: async (...args) => {
-        acks.push(args)
+      ack: async (seq, keepFrom, flags) => {
+        acks.push([seq, keepFrom, flags])
       }
     })
     output.restartAt(0)
