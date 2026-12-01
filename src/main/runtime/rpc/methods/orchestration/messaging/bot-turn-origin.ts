@@ -5,7 +5,7 @@
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
-import type { BotWakingPlace } from '../../../../../bots/bot-request-asker'
+import type { BotActingTurn, BotWakingPlace } from '../../../../../bots/bot-request-asker'
 import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
 import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
@@ -32,7 +32,14 @@ export async function readBotTurnStart(
   sessionId: string,
   /** The chat's /clear root, whose record the turn reads by id. */
   chatId: string | null
-): Promise<{ place: BotWakingPlace | null; actsFor: BotRequestAsker[] | null }> {
+): Promise<{
+  place: BotWakingPlace | null
+  actsFor: BotRequestAsker[] | null
+  /** The turn when this read alone settles the request it acts on, as the send path's wider read
+   *  would (a message or request opened the newest turn, not Orca's own continue); null when only
+   *  that read can tell. */
+  chainTurn: BotActingTurn | null
+}> {
   const key = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))?.key
   const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
   const host = await requireStructuredHost(runtime)
@@ -53,5 +60,10 @@ export async function readBotTurnStart(
     turn.rootItemId !== null &&
     turn.readBack !== true &&
     (recorded !== undefined || turn.automationRun === true)
-  return { place: turn.originPlace ?? null, actsFor: firm ? requestAskersOf(turn) : null }
+  return {
+    place: turn.originPlace ?? null,
+    actsFor: firm ? requestAskersOf(turn) : null,
+    chainTurn:
+      turn.rootItemId !== null && turn.readBack !== true && turn.openedByOrca !== true ? turn : null
+  }
 }

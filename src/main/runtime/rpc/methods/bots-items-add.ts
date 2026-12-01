@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BotItemsAddParams } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
-import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
+import { BOT_ITEM_LIMITS, type BotItemOrigin } from '../../../../shared/bots/bot-items'
 import { botItemRequestMail } from '../../../bots/bot-items-mail-text'
 import {
   assertBotItemAddable,
@@ -15,14 +15,26 @@ import {
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import type { RpcContext } from '../core'
+import type { BotActingTurn } from '../../../bots/bot-request-asker'
 import type { BotItemWriter } from './bots-items-caller'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
 import { keptAskers } from './bots-items-close-acts-for'
+import { readBotTurn } from './orchestration/messaging/bot-recipient'
+import {
+  continuedRequestStores,
+  readTurnRequest
+} from './orchestration/messaging/bot-continued-request'
+import {
+  botRequestOrigin,
+  UNKNOWN_REQUEST_START
+} from './orchestration/messaging/bot-request-chain'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
+import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import {
   botNamed,
   parseItemLink,
+  resolveItem,
   writeResult,
   writerOf,
   type BotItemWriteResult
@@ -36,7 +48,8 @@ export async function addItem(
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map(parseItemLink)
-  const { startedIn, actsFor } = await turnStart(context, writer)
+  const from = params.fromItem ? await fromItemOf(store, params.fromItem, writer.bot.id) : null
+  const { startedIn, actsFor, chainTurn } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
@@ -48,31 +61,44 @@ export async function addItem(
     status: params.status ?? 'planned',
     links,
     ...(startedIn ? { startedIn } : {}),
-    ...(actsFor ? { actsFor } : {})
+    ...(actsFor ? { actsFor } : {}),
+    ...(from ? { fromItem: { uid: from.uid } } : {})
   }
   if (target.id === writer.bot.id && params.chat === undefined) {
+    const origin = await turnRequestOrigin(context, writer.sessionId, chainTurn, from?.rootKey)
     const outcome = await store.add(
-      { ...fields, ownerBotId: writer.bot.id, chatId: writer.actor.chatId, source: writer.source },
+      {
+        ...fields,
+        ...(origin ? { origin } : {}),
+        ownerBotId: writer.bot.id,
+        chatId: writer.actor.chatId,
+        source: writer.source
+      },
       writer.actor
     )
     return writeResult(context, outcome, writer)
   }
   assertBotItemAddable(fields)
   const uid = randomUUID()
+  const messageId = `msg_item_${uid.replaceAll('-', '')}`
   const sent = await sendItemRequest(context, {
     type: 'handoff',
     to: params.chat
       ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
       : `bot:${target.name}`,
-    messageId: `msg_item_${uid.replaceAll('-', '')}`,
-    ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
+    messageId,
+    ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null }),
+    ...(from?.rootKey ? { fromItemKey: from.rootKey } : {})
   })
   try {
     const chatId = runtime.botItems.chatRootOf(sent.landed)
     const title = runtime.botItems.chatTitleOf(chatId)
+    // The request its mail recorded, which the receiving bot's own items and requests carry on.
+    const origin = botRequestOrigin(runtime.getOrchestrationDb(), messageId)
     const outcome = await store.add(
       {
         ...fields,
+        ...(origin ? { origin } : {}),
         uid,
         ownerBotId: target.id,
         chatId,
@@ -94,26 +120,68 @@ export async function addItem(
 
 /** The thread, issue or pull request the calling turn's work started in, so its result goes back
  *  there, and whom the turn acts for when that is firm, so a close keeps whom the item was added
- *  for; neither when the turn can't be read, which never stops the add. */
+ *  for; neither when the turn can't be read, which never stops the add. With the turn when that one
+ *  read also settles the request it acts on (`turnRequestOrigin`). */
 async function turnStart(
   context: RpcContext,
   writer: Pick<BotItemWriter, 'sessionId' | 'actor'>
-): Promise<{ startedIn: string | null; actsFor: BotRequestAsker[] | null }> {
+): Promise<{
+  startedIn: string | null
+  actsFor: BotRequestAsker[] | null
+  chainTurn: BotActingTurn | null
+}> {
   try {
-    const { place, actsFor } = await readBotTurnStart(
+    const { place, actsFor, chainTurn } = await readBotTurnStart(
       context.runtime,
       context.runtime.getOrchestrationDb(),
       writer.sessionId,
       writer.actor.chatId
     )
-    return { startedIn: place?.url ?? null, actsFor: actsFor && keptAskers(actsFor) }
+    return { startedIn: place?.url ?? null, actsFor: actsFor && keptAskers(actsFor), chainTurn }
   } catch (error) {
     // A newest turn only the whole conversation's sends could place: neither, as designed.
     if (!(error instanceof Error && error.name === 'JournalWindowNotIndexed')) {
       console.warn('[bots] could not read where an item started', error)
     }
-    return { startedIn: null, actsFor: null }
+    return { startedIn: null, actsFor: null, chainTurn: null }
   }
+}
+
+/** The request the calling turn acts on, as a send from it reads it, so the item shares that send's
+ *  chain: from the add's own read when it settles it, else read again as the send reads it (a turn
+ *  only a worker's report woke, or one that read couldn't place). A turn that can't be read never
+ *  stops the add: the item keeps `--from-item`'s key with an unknown start, or records none. */
+async function turnRequestOrigin(
+  context: RpcContext,
+  sessionId: string,
+  chainTurn: BotActingTurn | null,
+  fromItemKey: string | undefined
+): Promise<BotItemOrigin | null> {
+  try {
+    const db = context.runtime.getOrchestrationDb()
+    const turn = chainTurn ?? (await readBotTurn(context.runtime, db, sessionId)).turn
+    const stores = continuedRequestStores(context.runtime, sessionId)
+    return (await readTurnRequest(db, stores, sessionId, turn, { fromItemKey })).origin
+  } catch (error) {
+    console.warn('[bots] could not read the request an item came from', error)
+    return fromItemKey ? { rootKey: fromItemKey, ...UNKNOWN_REQUEST_START } : null
+  }
+}
+
+/** `--from-item`: one of the calling bot's own items, and the request it was made for (none for one
+ *  made before Orca recorded it). Another bot's item is refused, so no bot files its work under a
+ *  request it never served. */
+export async function fromItemOf(
+  store: Pick<BotItemsRemote, 'byNumber' | 'get' | 'originsOf'>,
+  ref: string,
+  botId: string
+): Promise<{ uid: string; rootKey?: string }> {
+  const item = await resolveItem(store, ref)
+  if (item.ownerBotId !== botId) {
+    throw new BotItemError('invalid_argument', '--from-item names one of your own items.')
+  }
+  const rootKey = (await store.originsOf([item.uid]))[item.uid]?.rootKey
+  return rootKey ? { uid: item.uid, rootKey } : { uid: item.uid }
 }
 
 /** The typed links plus the origin's, unless one names the same page (a Slack link may add
@@ -138,6 +206,8 @@ export async function sendItemRequest(
     messageId: string
     subject: string
     body: string
+    /** `--from-item`: the request the mail joins in place of its turn's. */
+    fromItemKey?: string
   }
 ): Promise<{ landed: string; nudge: () => void }> {
   const { runtime } = context
@@ -155,7 +225,8 @@ export async function sendItemRequest(
       sender: caller,
       routing: { run: undefined },
       messageId: mail.messageId,
-      holdNudge: true
+      holdNudge: true,
+      ...(mail.fromItemKey ? { fromItemKey: mail.fromItemKey } : {})
     }
   )
   const message = sent ? db.getMessageById(mail.messageId) : undefined

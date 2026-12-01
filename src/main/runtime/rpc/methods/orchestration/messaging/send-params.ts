@@ -80,3 +80,9 @@ export const SendParams = lazyZodSchema(() =>
       ...(params.body === '' ? { body: undefined } : {})
     }))
 )
+
+/** The fields of a send a bot request is made from. */
+export type SendParamsInput = Pick<
+  z.infer<typeof SendParams>,
+  'subject' | 'body' | 'type' | 'priority' | 'threadId' | 'item'
+>
