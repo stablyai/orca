@@ -11,6 +11,9 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
+import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
+import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
+import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -38,6 +41,16 @@ type InProcessOrchestrationReads = {
     connection: OrchestrationDbConnection,
     args: OrchestrationReads[K]['args']
   ) => OrchestrationReads[K]['value']
+}
+
+const IN_PLACE: Pick<
+  InProcessOrchestrationReads,
+  'connectorWorkerCandidates' | 'workerTerminalListPage' | 'workerReportWaitRows'
+> = {
+  connectorWorkerCandidates: (connection, args) =>
+    readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
+  workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
+  workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId)
 }
 
 /** The file a connection reads; empty for an in-memory database. */
@@ -93,7 +106,8 @@ export class OrchestrationReaderClient {
       this.files.set(connection, path)
     }
     if (!path) {
-      const inPlace = this.inPlace[read]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the three default in-process reads are present in IN_PLACE.
+      const inPlace = this.inPlace[read] ?? IN_PLACE[read as keyof typeof IN_PLACE]
       if (!inPlace) {
         throw new Error(`orchestration read ${read} needs a test in-process reader`)
       }

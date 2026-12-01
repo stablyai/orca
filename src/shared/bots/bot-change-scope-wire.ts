@@ -1,4 +1,9 @@
-import type { BotChangeKind, BotChangeScope, BotNeedsYouCounts } from './bot-change-scope'
+import {
+  readNumbers,
+  type BotChangeKind,
+  type BotChangeScope,
+  type BotNeedsYouCounts
+} from './bot-change-scope'
 
 /** The scope a runtime event carries, read loosely (a peer of another version may send anything). */
 export function readBotChangeScope(event: unknown): BotChangeScope | undefined {
@@ -88,13 +93,14 @@ function readBotNeedsYouCounts(value: unknown): BotNeedsYouCounts | undefined {
   ) {
     return undefined
   }
-  const counts: Record<string, number> = {}
-  for (const [botId, count] of Object.entries(value.counts)) {
-    if (typeof count === 'number') {
-      counts[botId] = count
-    }
-  }
+  const counts = readNumbers(value.counts) ?? {}
   const staleInMs =
     'staleInMs' in value && typeof value.staleInMs === 'number' ? value.staleInMs : undefined
-  return { counts, at: value.at, ...(staleInMs !== undefined ? { staleInMs } : {}) }
+  const othersLast = 'othersLast' in value ? readNumbers(value.othersLast) : undefined
+  return {
+    counts,
+    at: value.at,
+    ...(staleInMs !== undefined ? { staleInMs } : {}),
+    ...(othersLast ? { othersLast } : {})
+  }
 }
