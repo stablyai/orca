@@ -11,9 +11,18 @@ import { positiveInteger, positiveNumber } from './browser-screencast-viewport-f
 export type BrowserScreencastDeviceMetrics = {
   apply: () => Promise<void>
   clear: () => Promise<void>
+  invalidate: () => void
+  dispose: () => void
   isOverridden: () => boolean
   /** Chromium's mobile emulation cancels page zoom, so frames must not report it. */
   emulatesMobile: () => boolean
+}
+
+type AppliedDeviceMetrics = {
+  width: number
+  height: number
+  deviceScaleFactor: number
+  mobile: boolean
 }
 
 export function createBrowserScreencastDeviceMetrics(
@@ -23,10 +32,43 @@ export function createBrowserScreencastDeviceMetrics(
 ): BrowserScreencastDeviceMetrics {
   let deviceMetricsOverridden = false
   let mobileEmulated = false
+  let appliedMetrics: AppliedDeviceMetrics | null = null
   const sendViewportCommand = (method: string, params: Record<string, unknown>): Promise<unknown> =>
     runDebuggerCommandWithTimeout(method, () => sendGuestCdpCommand(webContents, method, params))
 
+  const invalidate = (): void => {
+    appliedMetrics = null
+  }
+  const onStartNavigation = (
+    _event: unknown,
+    _url: string,
+    isInPlace: boolean,
+    isMainFrame: boolean
+  ): void => {
+    if (isMainFrame && !isInPlace) {
+      appliedMetrics = null
+    }
+  }
+  const onRenderProcessGone = (): void => {
+    appliedMetrics = null
+  }
+  const canListen =
+    typeof webContents.on === 'function' && typeof webContents.removeListener === 'function'
+  if (canListen) {
+    webContents.on('did-start-navigation', onStartNavigation)
+    webContents.on('render-process-gone', onRenderProcessGone)
+  }
+
+  const dispose = (): void => {
+    appliedMetrics = null
+    if (canListen && !webContents.isDestroyed()) {
+      webContents.removeListener('did-start-navigation', onStartNavigation)
+      webContents.removeListener('render-process-gone', onRenderProcessGone)
+    }
+  }
+
   const clearDeviceMetricsOverride = async (): Promise<void> => {
+    appliedMetrics = null
     if (webContents.isDestroyed() || !dbg.isAttached()) {
       deviceMetricsOverridden = false
       mobileEmulated = false
@@ -50,24 +92,44 @@ export function createBrowserScreencastDeviceMetrics(
     }
     const deviceScaleFactor = positiveNumber(options.deviceScaleFactor) ?? 1
     const mobile = options.mobile === true
+    if (
+      deviceMetricsOverridden &&
+      appliedMetrics &&
+      appliedMetrics.width === viewportWidth &&
+      appliedMetrics.height === viewportHeight &&
+      appliedMetrics.deviceScaleFactor === deviceScaleFactor &&
+      appliedMetrics.mobile === mobile
+    ) {
+      return
+    }
     // Navigation can drop emulation; restore client viewport metrics before fallback captures.
-    await sendViewportCommand('Emulation.setDeviceMetricsOverride', {
+    // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
+    const setMetrics = sendViewportCommand('Emulation.setDeviceMetricsOverride', {
       width: viewportWidth,
       height: viewportHeight,
       deviceScaleFactor,
       mobile
     })
-    mobileEmulated = mobile
-    await sendViewportCommand('Emulation.setVisibleSize', {
+    const setVisibleSize = sendViewportCommand('Emulation.setVisibleSize', {
       width: viewportWidth,
       height: viewportHeight
     }).catch(() => {})
+    await Promise.all([setMetrics, setVisibleSize])
+    mobileEmulated = mobile
     deviceMetricsOverridden = true
+    appliedMetrics = {
+      width: viewportWidth,
+      height: viewportHeight,
+      deviceScaleFactor,
+      mobile
+    }
   }
 
   return {
     apply: applyDeviceMetricsOverride,
     clear: clearDeviceMetricsOverride,
+    invalidate,
+    dispose,
     isOverridden: () => deviceMetricsOverridden,
     emulatesMobile: () => mobileEmulated
   }

@@ -113,6 +113,7 @@ export async function startBrowserScreencast(
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      invalidateDeviceMetrics: deviceMetrics.invalidate,
       runExclusiveCapture,
       observeGuestViewSize: viewport.observeGuestViewSize,
       sendPageCommand,
@@ -199,6 +200,7 @@ export async function startBrowserScreencast(
     isClosed,
     isStopping,
     scheduleNavigationFrameCapture: () => {
+      deviceMetrics.invalidate()
       for (const lane of lanes) {
         lane.scheduleNavigationFrameCapture()
       }
@@ -237,6 +239,7 @@ export async function startBrowserScreencast(
     }
     dbg.removeListener('message', handleMessage as never)
     dbg.removeListener('detach', handleDetach as never)
+    deviceMetrics.dispose()
     stopWatchingDialogs()
     debuggerLease?.release()
     debuggerLease = null
@@ -259,8 +262,7 @@ export async function startBrowserScreencast(
   dbg.on('detach', handleDetach as never)
 
   try {
-    await sendDebuggerCommand(dbg, 'Page.enable')
-    await deviceMetrics.apply()
+    await Promise.all([sendDebuggerCommand(dbg, 'Page.enable'), deviceMetrics.apply()])
     await firstLane.start()
     // Hidden embedders may stop compositing without producing a frame.
     const noFrameTimer = setTimeout(() => {

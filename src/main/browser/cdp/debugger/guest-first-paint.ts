@@ -16,6 +16,25 @@ const AWAIT_FIRST_PAINT_EXPRESSION = `new Promise((resolve) => {
 
 // A document that paints only its background never records a paint entry, so gate it once.
 const gatedDocumentByGuest = new WeakMap<WebContents, number>()
+// Once a guest's current main document has painted, skip Runtime.evaluate until a new main-frame navigation.
+const paintedDocumentByGuest = new WeakSet<WebContents>()
+const watchedPaintResetGuests = new WeakSet<WebContents>()
+
+function watchGuestPaintInvalidation(guest: WebContents): void {
+  if (watchedPaintResetGuests.has(guest) || typeof guest.on !== 'function') {
+    return
+  }
+  watchedPaintResetGuests.add(guest)
+  const reset = (): void => {
+    paintedDocumentByGuest.delete(guest)
+  }
+  guest.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) {
+      reset()
+    }
+  })
+  guest.on('render-process-gone', reset)
+}
 
 // Answers the document to gate, or null. A failed or timed-out probe means a busy page.
 async function unpaintedDocument(send: GuestSessionCdpSender): Promise<number | null> {
@@ -45,8 +64,17 @@ export async function waitForGuestFirstPaint(
   if (!isEmbeddedGuest(guest)) {
     return
   }
+  if (paintedDocumentByGuest.has(guest)) {
+    return
+  }
+  watchGuestPaintInvalidation(guest)
   const documentTimeOrigin = await unpaintedDocument(send)
-  if (documentTimeOrigin === null || gatedDocumentByGuest.get(guest) === documentTimeOrigin) {
+  if (documentTimeOrigin === null) {
+    paintedDocumentByGuest.add(guest)
+    return
+  }
+  if (gatedDocumentByGuest.get(guest) === documentTimeOrigin) {
+    paintedDocumentByGuest.add(guest)
     return
   }
   gatedDocumentByGuest.set(guest, documentTimeOrigin)
@@ -57,6 +85,7 @@ export async function waitForGuestFirstPaint(
       send('Runtime.evaluate', { expression: AWAIT_FIRST_PAINT_EXPRESSION, awaitPromise: true }),
       null
     )
+    paintedDocumentByGuest.add(guest)
   } finally {
     release()
   }
