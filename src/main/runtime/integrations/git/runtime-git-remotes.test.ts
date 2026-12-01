@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,6 +32,7 @@ beforeAll(async () => {
   worktreePath = await mkdtemp(join(tmpdir(), 'orca-runtime-git-remotes-ws-'))
   // The named directory must be a repository root, not a plain subdirectory of the worktree.
   await mkdir(join(worktreePath, 'pkg', 'sub', '.git'), { recursive: true })
+  await writeFile(join(worktreePath, 'pkg', 'sub', '.git', 'HEAD'), 'ref: refs/heads/main\n')
   nestedRepoPath = await realpath(join(worktreePath, 'pkg', 'sub'))
 })
 
