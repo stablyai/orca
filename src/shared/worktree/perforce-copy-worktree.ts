@@ -5,6 +5,7 @@ import {
   normalizeRuntimePathForComparison
 } from '../file-access/cross-platform-path'
 import { WORKTREE_ID_SEPARATOR } from '../terminal/pty/lifecycle/pty-session-id-format'
+import { getRepoExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 
 // A Perforce workspace copy lives in its own folder, `<workspace>.wt\<name>` beside the source, and is
 // listed as a worktree of the source's folder project with a git-style `${repoId}::${path}` id.
@@ -41,6 +42,18 @@ export function isPerforceCopyWorktreeIdForRepo(
   const project = repo.path.toLowerCase()
   return getPerforceCopySourcePaths(path).some((source) =>
     isPathInsideOrEqual(source.toLowerCase(), project)
+  )
+}
+
+/** A copy row of `repo` stored for its host; another host's row under the same id is that host's. */
+export function isPerforceCopyRowForRepo(
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+  worktreeId: string,
+  meta: { hostId?: ExecutionHostId } | undefined
+): boolean {
+  return (
+    isPerforceCopyWorktreeIdForRepo(repo, worktreeId) &&
+    (!meta?.hostId || meta.hostId === getRepoExecutionHostId(repo))
   )
 }
 

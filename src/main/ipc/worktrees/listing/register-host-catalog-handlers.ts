@@ -26,7 +26,7 @@ import {
   buildFolderDetectedWorktrees
 } from './folder-workspace-catalog'
 import { getFolderWorkspaceRootId } from '../folder-workspace-model'
-import { isPerforceCopyWorktreeIdForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
+import { isPerforceCopyRowForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
 import {
   createSshWorktreeMetaIndexForRepo,
   listDisconnectedSshWorktrees
@@ -82,7 +82,7 @@ export function registerHostCatalogHandlers(
           if (
             (worktreeId === rootId ||
               worktreeId.startsWith(instancePrefix) ||
-              isPerforceCopyWorktreeIdForRepo(repo, worktreeId)) &&
+              isPerforceCopyRowForRepo(repo, worktreeId, allWorktreeMeta[worktreeId])) &&
             Object.hasOwn(allWorktreeMeta, worktreeId)
           ) {
             folderWorkspaceIds.push(worktreeId)

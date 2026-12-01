@@ -4,6 +4,7 @@ import {
   getPerforceCopySourcePaths,
   getPerforceCopyWorktreeId,
   isPerforceCopyPath,
+  isPerforceCopyRowForRepo,
   isPerforceCopyWorktreeIdForRepo
 } from './perforce-copy-worktree'
 
@@ -38,6 +39,15 @@ describe('Perforce copy worktree ids', () => {
     expect(isPerforceCopyWorktreeIdForRepo(game, 'repo-1::D:\\ws.wt\\copy-1')).toBe(true)
     expect(isPerforceCopyWorktreeIdForRepo(game, 'repo-1::D:\\elsewhere\\x.wt\\abc')).toBe(false)
     expect(isPerforceCopyWorktreeIdForRepo(game, 'repo-1::D:\\ws.wt\\copy-1\\Other')).toBe(false)
+  })
+
+  it("leaves another host's copy row under the same id to that host", () => {
+    const id = getPerforceCopyWorktreeId(REPO, 'D:\\ws.wt\\copy-1')
+    expect(isPerforceCopyRowForRepo(REPO, id, undefined)).toBe(true)
+    expect(isPerforceCopyRowForRepo(REPO, id, { hostId: 'local' })).toBe(true)
+    expect(isPerforceCopyRowForRepo(REPO, id, { hostId: 'ssh:build-box' })).toBe(false)
+    const remote = { ...REPO, connectionId: 'build-box' }
+    expect(isPerforceCopyRowForRepo(remote, id, { hostId: 'ssh:build-box' })).toBe(true)
   })
 
   it('reads the copy name from the copy path', () => {
