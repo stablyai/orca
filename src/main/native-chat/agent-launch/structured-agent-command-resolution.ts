@@ -30,7 +30,7 @@ import {
   readGuestWindowsDriveMountsAsync,
   resolveGuestNativeProgram,
   resolveGuestNativeProgramAsync,
-  stripWindowsDriveMountPath
+  withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
 
@@ -105,9 +105,14 @@ async function resolveOverrideAsync(
   }
   const overlay = settings?.agentDefaultEnv?.[agent]
   const mounts = await readGuestWindowsDriveMountsAsync()
+  const rawPath = options.pathEnv ?? overlay?.PATH ?? overlay?.Path
+  const effectivePath = mounts.length === 0 ? rawPath : (rawPath ?? process.env.PATH ?? null)
   const command = await resolveExecutableCommandAsync(plan.program, {
     ...options,
-    pathEnv: stripWindowsDriveMountPath(options.pathEnv ?? overlay?.PATH ?? overlay?.Path, mounts)
+    pathEnv:
+      mounts.length === 0 || effectivePath === null || effectivePath === undefined
+        ? effectivePath
+        : withoutWindowsDriveMountDirs(effectivePath, mounts)
   })
   return command
     ? {
@@ -187,16 +192,11 @@ export async function resolveStructuredAgentCommandAsync(
   agent: TuiAgent,
   settings: CommandSettings,
   options: CommandOptions = {},
-  stock: { command?: string; resolve?: typeof resolveCliCommandAsync } = {}
+  stock: { command?: string } = {}
 ): Promise<StructuredAgentCommand> {
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
-    const resolved = await resolveGuestNativeProgramAsync(
-      command,
-      options,
-      undefined,
-      stock.resolve
-    )
+    const resolved = await resolveGuestNativeProgramAsync(command, options)
     return finalizeStockCommand(agent, command, resolved)
   }
   return finalizeOverride(
