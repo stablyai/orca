@@ -496,7 +496,7 @@ describe('Claude prompt event arriving after its turn', () => {
     expect(repeated?.turnCompletedAt).toBeUndefined()
   })
 
-  it('announces a finished wakeup the person joins during a child’s permission prompt', () => {
+  it('holds completion while a child subagent stays running after the person joins during its permission prompt', () => {
     const done = `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<event>tick</event>`
     claude({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'watch' })
     claude({
@@ -514,7 +514,8 @@ describe('Claude prompt event arriving after its turn', () => {
     claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: 'also this' })
 
     const answered = claude({ hook_event_name: 'PostToolUse', ...ask })
-    expect(typeof answered?.turnCompletedAt).toBe('number')
+    expect(answered?.state).toBe('working')
+    expect(answered?.turnCompletedAt).toBeUndefined()
   })
 
   it.each([

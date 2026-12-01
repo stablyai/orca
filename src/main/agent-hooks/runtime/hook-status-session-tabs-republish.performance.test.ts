@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { MobileSessionTabSubscription } from '../../runtime/construction/mobile-session-tab-subscription'
+import { SidebarClock } from '../../runtime/sidebar-inputs/sidebar-clock'
 import { WorkspaceActivityFactsProducer } from '../../runtime/sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -145,9 +146,9 @@ describe('session tabs work for a stamp-only release', () => {
     let mutate: StatusRowMutationListener = () => {}
     const getStatusSnapshotForPane = vi.fn(() => [])
     const producer = new WorkspaceActivityFactsProducer({
-      readSurfaces: () => ({ terminal: false, browser: false, structuredChat: false }),
+      readSurfaces: () => ({ terminal: null, browser: false, structuredChat: false }),
       resolveTabWorktreeId: () => RELEASED,
-      clock: { schedule: vi.fn(), clear: vi.fn() }
+      clock: new SidebarClock()
     })
     producer.attachAgentStatusStore({
       getStatusSnapshot: () => [],
