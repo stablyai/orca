@@ -1,6 +1,8 @@
 import { AI_VAULT_SCOPE_STEP_EVENT } from '@/components/right-sidebar/ai-vault/scope/ai-vault-scope-state'
 import { focusActiveTabSurface } from '@/lib/focus-active-tab-surface'
 import { macOptionChordBelongsToField } from '@/lib/keyboard/text-field-shortcut-policy'
+import { globalShortcutTargetYields } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../shared/keybindings/types'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
 
@@ -16,7 +18,7 @@ function agentsPanelHasFocus(): boolean {
 }
 
 // Why: a chord bound to an Agents action runs from the focused Agents search field, except keys that type or compose a character.
-export function agentsPanelClaimsChord(
+function agentsPanelClaimsChord(
   matchShortcut: (actionId: KeybindingActionId) => boolean,
   input: Parameters<typeof textInputOwnsComposition>[0]
 ): boolean {
@@ -26,6 +28,21 @@ export function agentsPanelClaimsChord(
     !textInputOwnsComposition(input) &&
     !macOptionChordBelongsToField(input)
   )
+}
+
+export function agentsAwareTargetYields(
+  ...args: Parameters<typeof globalShortcutTargetYields>
+): boolean {
+  const [input, platform, keybindings, matchOptions, actionId] = args
+  const matchShortcut = (id: KeybindingActionId): boolean =>
+    keybindingMatchesAction(id, input, platform, keybindings, matchOptions)
+  if (
+    AGENTS_SHORTCUT_ACTION_IDS.some((id) => id === actionId) &&
+    agentsPanelClaimsChord(matchShortcut, input)
+  ) {
+    return false
+  }
+  return globalShortcutTargetYields(...args)
 }
 
 export function agentsScopeShortcutOwnsChord(

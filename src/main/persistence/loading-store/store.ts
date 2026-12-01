@@ -1,12 +1,10 @@
+import type { OnboardingAgentSurfaceCohort } from '../../../shared/telemetry/telemetry-settings-types'
 import { dirname } from 'node:path'
-import {
-  setMigrationUnsupportedPty,
-  setMigrationUnsupportedPtyPersistenceListener
-} from '../../agent-hooks/observations/migration-unsupported-pty-state'
+import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
-import { registerPersistedPaneKeyAlias } from '../restoring-sessions/pane-alias-normalization'
 import { normalizePersistedPaneIdentityState } from '../restoring-sessions/workspace-pane-normalization'
+import { moveChatReadMarksAtLoad } from '../restoring-sessions/chat-read-mark-move-at-load'
 import { nameEmptyPersistedTerminalLayoutRoots } from '../restoring-sessions/empty-terminal-layout-root-repair'
 import { StoreRuntimeState, type StoreRuntimeOptions } from './store-runtime-state'
 import {
@@ -17,6 +15,9 @@ import {
   type StoreDomainOperations
 } from './store-domain-composition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import {
@@ -35,6 +36,7 @@ import {
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
 import { writeVersionedProfileStateExport } from '../profile-state/legacy-json/profile-state-versioned-export'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
+import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
   freezeProfileStateWrites,
@@ -51,6 +53,7 @@ import type {
 
 export type StoreOptions = StoreRuntimeOptions & {
   initializeHomeWorkspace?: boolean
+  assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
   /** Consume the validated startup read without caching a second copy. */
@@ -102,14 +105,15 @@ export class Store {
     let profileDocumentExisted = true
     if (options.profileStateAuthority !== undefined) {
       if (initial !== undefined) {
+        const { assignOnboardingAgentSurfaceCohort: assignCohort } = options
         profileDocumentExisted =
           initial.takeParsedState !== undefined
             ? parsedState !== undefined
             : initial.serializedState !== undefined
         loaded =
           initial.takeParsedState !== undefined
-            ? this.domains.loader.loadParsedFromAuthority(parsedState)
-            : this.domains.loader.loadFromAuthority(initial.serializedState)
+            ? this.domains.loader.loadParsedFromAuthority(parsedState, assignCohort)
+            : this.domains.loader.loadFromAuthority(initial.serializedState, assignCohort)
       } else {
         const serializedState = options.profileStateAuthority.readSerializedState()
         profileDocumentExisted = serializedState !== undefined
@@ -127,7 +131,8 @@ export class Store {
         collectUnboundPaneAlias: options.collectUnboundPaneAlias
       }
     )
-    let initialState = normalized.state
+    const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
+    let initialState = movedReadMarks
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
     if (options.initializeHomeWorkspace && !profileDocumentExisted) {
       initialState = createInitialHomeWorkspaceState(initialState)
@@ -152,20 +157,7 @@ export class Store {
     if (!imported) {
       // Finish interrupted blob installs; shell history waits for post-attach live-process evidence.
       this.domains.orcadMigrationBlobInstalls.installPendingOrcadMigrationReceivedBlobs()
-      for (const entry of initial?.unboundPaneAliases ?? []) {
-        agentHookServer.registerPaneKeyAlias(
-          entry.legacyPaneKey,
-          entry.stablePaneKey,
-          undefined,
-          entry.updatedAt
-        )
-      }
-      for (const entry of normalized.migrationUnsupportedEntries) {
-        setMigrationUnsupportedPty(entry)
-      }
-      for (const entry of normalized.legacyPaneKeyAliasEntries) {
-        registerPersistedPaneKeyAlias(entry)
-      }
+      registerLoadedPaneIdentity(normalized, initial?.unboundPaneAliases ?? [])
       setMigrationUnsupportedPtyPersistenceListener((entries) => {
         this.state.migrationUnsupportedPtyEntries = entries
         scheduleSave(this.domains.scheduling, ['migrationUnsupportedPtyEntries'])
@@ -181,6 +173,8 @@ export class Store {
         sweptRepoIds.length > 0
       ) {
         scheduleFullProfileSave(this.domains.scheduling)
+      } else if (movedReadMarks !== normalized.state) {
+        scheduleSave(this.domains.scheduling, ['ui'])
       }
     }
   }
@@ -224,6 +218,13 @@ export class Store {
     }
 
     throw new Error('Profile state exports require a SQLite profile-state authority')
+  }
+
+  peekWorktreeMetaForHost(
+    worktreeId: string,
+    executionHostId: ExecutionHostId
+  ): WorktreeMeta | undefined {
+    return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
   }
 
   writeLatestProfileStateJsonExport(): number | undefined {

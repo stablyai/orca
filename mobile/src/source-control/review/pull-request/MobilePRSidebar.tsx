@@ -8,11 +8,11 @@ import {
   type HostInstance
 } from 'react-native'
 import {
-  ArrowRight,
   CircleCheck,
   CircleDashed,
   CircleMinus,
   CircleX,
+  FileDiff,
   LoaderCircle,
   MessageCircle,
   MoreHorizontal,
@@ -21,19 +21,19 @@ import {
 } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
-import { colors } from '../../../theme/mobile-theme'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { PrSidebarData } from './mobile-pr-sidebar-state'
 import { isPrSidebarDetailsPlaceholder } from './mobile-pr-sidebar-state'
 import { prSidebarRenderBranch } from './mobile-pr-sidebar-presentation'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../../components/list/ListGroup'
+import { MiddleEllipsisText } from '../../../components/text/MiddleEllipsisText'
 import { useNow } from '../../../hooks/use-now'
 import { commentRelativeTime } from './comments/pr-comment-relative-time'
 import { prStateBadge } from './checks/pr-checks-presentation'
 import { statusColor } from '../status/pr-sidebar-status-color'
 import { PrStateIcon } from '../status/PrStateIcon'
 import { PrTabEmptyState } from './overview/PrTabEmptyState'
-import { PrChangesCard, PrDescription } from './overview/PrTabOverviewCards'
+import { PrChangesValue, PrDescription, prChangesSummary } from './overview/PrTabOverviewCards'
 import { PrTabBottomAction } from './actions/PrTabBottomAction'
 import { MobilePrTabSheets } from './MobilePrTabSheets'
 import { PrTabScreenView } from './PrTabScreenView'
@@ -49,8 +49,9 @@ import { openExternalLink as openMobilePrUrl } from '../../../platform/external-
 import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../../components/nav-bar/PullDownMenu'
 import { useBackClaim } from '../../../navigation/use-back-claim'
-import { prTabStyles as styles } from './pr-tab-styles'
-import { mobilePrSidebarStyles as sidebarStyles } from './mobile-pr-sidebar-styles'
+import { prTabStylesSheet } from './pr-tab-styles'
+import { mobilePrSidebarStylesSheet } from './mobile-pr-sidebar-styles'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 type BranchCompare = { commitsAhead?: number; baseRef: string } | null
 
@@ -63,6 +64,8 @@ type BodyProps = {
   branchCompare?: BranchCompare
   /** The dock's bottom action. The hub passes none: its next-step bar is the one bottom action there. */
   footer?: ReactNode
+  /** The hub's grey grouped page; the dock beside a diff keeps the screen's own ground. */
+  grouped?: boolean
 }
 
 // The PR tab answers "can I merge, and what's blocking it": identity, gates, changes, description.
@@ -72,9 +75,12 @@ export function MobilePrTabBody({
   bottomInset = 0,
   onOpenChanges,
   branchCompare = null,
-  footer = null
+  footer = null,
+  grouped = false
 }: BodyProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(prTabStylesSheet)
+  const sidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { state, actions } = tab
   const branch = prSidebarRenderBranch(state)
@@ -126,10 +132,19 @@ export function MobilePrTabBody({
         </Pressable>
       </View>
     ) : null
+  const container = [styles.container, grouped && styles.containerGrouped]
   if (branch === 'none') {
     return (
-      <View style={styles.container}>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <View style={container}>
+        <ScrollView
+          style={styles.scroll}
+          // The empty state centres in the room left above the Link row.
+          contentContainerStyle={[
+            styles.content,
+            styles.contentFill,
+            !footer && { paddingBottom: bottomInset }
+          ]}
+        >
           {refreshFailed}
           <PrTabEmptyState tab={tab} branchCompare={branchCompare} />
         </ScrollView>
@@ -141,7 +156,7 @@ export function MobilePrTabBody({
     return null
   }
   return (
-    <View style={styles.container}>
+    <View style={container}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, !footer && { paddingBottom: bottomInset }]}
@@ -164,18 +179,23 @@ function PrTabSections({
   data: PrSidebarData
   onOpenChanges?: () => void
 }) {
-  useMobileColorScheme()
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
   const pr = data.pr
+  const changes = prChangesSummary(data, t)
   const gates = useMemo(
     () =>
-      buildPrGateRows({
-        pr,
-        details: data.details,
-        checks: data.checks,
-        checksError: data.checksError,
-        botAuthorOverrides: tab.botAuthorOverrides
-      }),
-    [data.checks, data.checksError, data.details, pr, tab.botAuthorOverrides]
+      buildPrGateRows(
+        {
+          pr,
+          details: data.details,
+          checks: data.checks,
+          checksError: data.checksError,
+          botAuthorOverrides: tab.botAuthorOverrides
+        },
+        t
+      ),
+    [data.checks, data.checksError, data.details, pr, tab.botAuthorOverrides, t]
   )
   const openGate = (row: PrGateRow): (() => void) | undefined => {
     switch (row.target) {
@@ -206,21 +226,33 @@ function PrTabSections({
             />
           )
         })}
+        {changes ? (
+          <ListRow
+            key="changes"
+            title={changes.title}
+            subtitle={changes.meta}
+            leading={<FileDiff size={20} color={colors.textSecondary} strokeWidth={2} />}
+            accessory={<PrChangesValue summary={changes} />}
+            navigates={onOpenChanges !== undefined}
+            onPress={onOpenChanges}
+            accessibilityLabel={`${changes.title}, +${changes.additions} −${changes.deletions}, ${changes.meta}`}
+          />
+        ) : null}
       </ListGroup>
-      <PrChangesCard data={data} onPress={onOpenChanges} />
       <PrDescription tab={tab} data={data} />
     </>
   )
 }
 
 function PrTabHeader({ data }: { data: PrSidebarData }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(prTabStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(60_000)
   const { pr, details } = data
   const item = details && !isPrSidebarDetailsPlaceholder(details) ? details.item : null
-  const badge = prStateBadge(pr.state)
-  const badgeColor = statusColor(badge.token)
+  const badge = prStateBadge(pr.state, t)
+  const badgeColor = statusColor(badge.token, colors)
   const author = item?.author ?? null
   const updatedAt = item?.updatedAt || pr.updatedAt
   const meta = [
@@ -253,15 +285,8 @@ function PrTabHeader({ data }: { data: PrSidebarData }) {
         {item?.title ?? pr.title}
       </Text>
       {headRef && baseRef ? (
-        <View style={styles.refsRow}>
-          <Text style={styles.ref} numberOfLines={1}>
-            {headRef}
-          </Text>
-          <ArrowRight size={12} color={colors.textMuted} strokeWidth={2.2} />
-          <Text style={styles.ref} numberOfLines={1}>
-            {baseRef}
-          </Text>
-        </View>
+        // A long branch loses its middle, so where it goes stays in view (the page measures to cut it).
+        <MiddleEllipsisText style={styles.refs} text={`${headRef} → ${baseRef}`} />
       ) : null}
     </View>
   )
@@ -275,7 +300,7 @@ const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
 }
 
 function GateIcon({ row }: { row: PrGateRow }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   if (row.tone === 'loading') {
     return <ActivityIndicator size="small" color={colors.textSecondary} />
   }
@@ -303,7 +328,7 @@ type SidebarProps = Omit<Parameters<typeof useMobilePrTab>[0], 'onOpenScreen'> &
 
 /** The PR tab outside the Source Control hub (the diff review dock), with its own screens, menu and sheets. */
 export function MobilePRSidebar({ onRetry, bottomInset = 0, ...input }: SidebarProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(prTabStylesSheet)
   const t = useMobileTranslation()
   const [screen, setScreen] = useState<PrTabScreen | null>(null)
   const { refetch } = input

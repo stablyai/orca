@@ -12,6 +12,7 @@ type EmulatorPaneToolbarProps = {
   loading: boolean
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
+  serverLabel: string | null
   onSelectDevice: (udid: string) => void
   onAttach: () => void
   onShutdown: () => void
@@ -25,6 +26,7 @@ export function EmulatorPaneToolbar({
   loading,
   devices,
   selectedUdid,
+  serverLabel,
   onSelectDevice,
   onAttach,
   onShutdown,
@@ -40,12 +42,12 @@ export function EmulatorPaneToolbar({
     : 'border-border bg-muted text-muted-foreground'
 
   return (
-    <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+    <div className="@container flex items-center gap-2 border-b border-border px-3 py-2">
       <Smartphone className="size-4 shrink-0 text-primary" />
       <span className="truncate font-medium">{displayName}</span>
       <span
         className={cn(
-          'shrink-0 text-[11px]',
+          'shrink-0 text-[11px] @max-xs:hidden',
           !subtleStatus && 'rounded border px-1.5 py-0.5 text-[10px]',
           statusClassName
         )}
@@ -56,6 +58,7 @@ export function EmulatorPaneToolbar({
       <EmulatorDevicePicker
         devices={devices}
         selectedUdid={selectedUdid}
+        serverLabel={serverLabel}
         onSelectDevice={onSelectDevice}
         disabled={loading}
       />
@@ -74,7 +77,7 @@ export function EmulatorPaneToolbar({
             )}
           >
             <RotateCw className="size-3.5" />
-            <span className="hidden sm:inline">
+            <span className="hidden @xl:inline">
               {t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
             </span>
           </Button>

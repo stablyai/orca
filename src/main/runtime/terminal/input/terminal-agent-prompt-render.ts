@@ -7,6 +7,7 @@ import type { RuntimeTerminalPromptSubmit } from '../../../../shared/terminal/ru
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isCompleteAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { readTerminalComposerTypedText } from '../../../../shared/terminal/input/terminal-composer-draft'
+import { hasCachedUnexpectedLaunchComposerText } from '../wait/launch-unexpected-composer-text'
 const CLAUDE_AGENT_PROMPT_RENDER_TIMEOUT_MS = 8000
 
 const CLAUDE_AGENT_PROMPT_RENDER_QUIET_MS = 1500
@@ -20,6 +21,16 @@ const CLAUDE_AGENT_PROMPT_RENDER_MARKER = '\x1b[?25h'
 type AgentPromptRenderWaitEnd = NonNullable<RuntimeTerminalPromptSubmit['renderWait']>
 
 export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRuntimeWithSubmitTerminalAgentPrompt {
+  /** A wait on an Agent-slept pane, answered as for an idle agent; null when the handle isn't slept. */
+  protected abstract waitForSleptAgent(
+    handle: string,
+    options?: {
+      condition?: RuntimeTerminalWaitCondition
+      timeoutMs?: number
+      signal?: AbortSignal
+    }
+  ): Promise<RuntimeTerminalWait> | null
+
   protected createAgentPromptRenderGate(
     ptyId: string,
     pasteIngestMs: number,
@@ -181,11 +192,27 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
   }
 
   /** The user's text in a composer the screen model has fully caught up on; null when unknown. */
-  private readCaughtUpComposerTypedText(ptyId: string): string | null {
+  protected readCaughtUpComposerTypedText(ptyId: string): string | null {
     const state = this.readWholeScreenModel(ptyId)
     return state && state.outputSequence === this.getPtyOutputSequence(ptyId)
       ? readTerminalComposerTypedText(state.emulator.getCursorLineContext())
       : null
+  }
+
+  protected hasUnexpectedLaunchComposerText(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean {
+    const state = this.readWholeScreenModel(ptyId)
+    return hasCachedUnexpectedLaunchComposerText({
+      state,
+      appliedSize: state?.emulator.getAppliedSize() ?? null,
+      ptyOutputSequence: this.getPtyOutputSequence(ptyId),
+      awaitingUserInput: this.isPtyAwaitingUserInput(ptyId),
+      agent: this.getPaneAgentForTuiIdle(ptyId),
+      readScreenLines: () => readScreen?.() ?? this.readRuledScreen(ptyId)?.lines ?? null,
+      readTypedText: () => this.readCaughtUpComposerTypedText(ptyId)
+    })
   }
 
   waitForTerminal(
@@ -196,8 +223,14 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       signal?: AbortSignal
       launchReadiness?: boolean
       acceptsMidTurnInput?: boolean
+      outlivesRenderer?: true
     }
   ): Promise<RuntimeTerminalWait> {
+    // A slept agent waits as an idle one rather than waking for a read.
+    const slept = this.waitForSleptAgent(handle, options)
+    if (slept) {
+      return slept
+    }
     // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
     const starting = ORCA_LAYOUT_OWNER_IS_MAIN
       ? this.startRestoredHandlePane(handle, options ?? {})
@@ -217,6 +250,22 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
         }
       })
     }
-    return this.terminalWait.wait(handle, options)
+    const condition = options?.condition ?? 'exit'
+    const timeoutMs = options?.timeoutMs
+    const deadline = timeoutMs && timeoutMs > 0 ? Date.now() + timeoutMs : null
+    const settled = this.terminalWait.wait(handle, options)
+    // Why: Agent Sleep's stop ends the process, not the agent; the handle waits on as a slept agent.
+    return condition !== 'exit'
+      ? settled
+      : settled.then(
+          (result) =>
+            (result.status === 'exited' &&
+              this.waitForSleptAgent(handle, {
+                condition,
+                signal: options?.signal,
+                ...(deadline === null ? {} : { timeoutMs: Math.max(1, deadline - Date.now()) })
+              })) ||
+            result
+        )
   }
 }

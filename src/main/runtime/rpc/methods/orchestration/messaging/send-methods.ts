@@ -21,13 +21,19 @@ import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-
 import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
-import { withDispatchPrefixHint } from './dispatch-prefix-hint'
+import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
-import { planWorkerFollowUp, startWorkerFollowUp } from './worker-follow-up'
+import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
+import {
+  assertFollowUpForItem,
+  planWorkerFollowUp,
+  splitForItem,
+  startWorkerFollowUp
+} from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { relayedDeliveryUnknownWarning, withDeliveryHoldWarning } from './send-delivery-hold'
 import {
@@ -35,6 +41,7 @@ import {
   passHeldWorkerMail,
   settledDispatchId
 } from './settled-worker-follow-through'
+import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -53,27 +60,24 @@ export const ORCHESTRATION_SEND_METHODS = [
     handler: withPeerMailSend(async (params, context) => {
       const {
         runtime,
-        legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         orchestrationCompatibilityCallerAuthority,
         recordMutationReceipt,
-        markWorkerDoneMutationEffectFree,
         orchestrationCaller,
-        orchestrationCompatibilityEvidence,
-        orchestrationMutation,
-        signal
+        orchestrationCompatibilityEvidence
       } = context
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
-      const attestedCaller =
-        orchestrationCompatibilityCallerAuthority?.terminalHandle === from
-          ? orchestrationCompatibilityCallerAuthority
-          : undefined
-      // Why: attested hook identity survives graph remount; caller params never supply lifecycle authority.
+      const reporter = resolveWorkerReporterIdentity(runtime, db, {
+        from,
+        authority: orchestrationCompatibilityCallerAuthority,
+        hasSessionCaller: Boolean(orchestrationCaller),
+        evidence: orchestrationCompatibilityEvidence
+      })
       const sender = orchestrationCallerIdentity(runtime, {
         handle: from,
         session: orchestrationCaller,
-        paneKey: attestedCaller?.paneKey ?? runtime.getTerminalPaneKey(from)
+        paneKey: reporter.paneKey
       })
       const senderPaneKey = sender.paneKey ?? undefined
       // Why: a session caller was already bound to its own identity at the dispatch entry.
@@ -84,10 +88,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           evidence: orchestrationCompatibilityEvidence
         })
       }
-      const processIncarnation = () =>
-        attestedCaller?.processIncarnation ??
-        runtime.getTerminalProcessIncarnation(from) ??
-        undefined
+      const processIncarnation = () => reporter.processIncarnation() ?? undefined
       const remoteAttachment = senderPaneKey
         ? db.findActiveRemoteAttachmentForPane(senderPaneKey)
         : undefined
@@ -100,11 +101,11 @@ export const ORCHESTRATION_SEND_METHODS = [
           senderPaneKey,
           remoteAttachment,
           processIncarnation: processIncarnation(),
-          signal
+          signal: context.signal
         })
       }
 
-      refuseFinishedRemoteWorker(db, senderPaneKey, params.to)
+      refuseFinishedRemoteWorker(db, { address: from, paneKey: senderPaneKey }, params.to)
       const runGroup =
         params.to && isGroupAddress(params.to) && !params.to.toLowerCase().startsWith('@worktree:')
       // Run groups validate their own audience; message scope cannot select a parent Dispatch.
@@ -141,6 +142,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         )
       }
 
+      // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
+      const { forItem, params: forParams } = splitForItem(to, params)
+      params = forParams
       const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
       if ('receipt' in botRoute) {
         return botRoute.receipt
@@ -153,17 +157,17 @@ export const ORCHESTRATION_SEND_METHODS = [
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
-        const terminal = await prepareSessionRecipient(runtime, to, revalidateLegacyCoordinator)
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
           db,
           handle: to,
           senderRunId: routing.run?.id,
+          senderCoordinates: (runId) => db.getCoordinatedRun(sender, runId) !== undefined,
           explicitRunId: params.run,
-          terminalRecipient: terminal
+          terminalRecipient: await prepareSessionRecipient(runtime, to, revalidateLegacyCoordinator)
         })
         if (!recipient.ok) {
-          throw new OrchestrationError(recipient.code, withDispatchPrefixHint(db, to, recipient))
+          throw sendRecipientRefusal(db, to, recipient)
         }
         // A paired Orca's former worker may since have taken up local work; it is no longer its to reach.
         if (
@@ -188,6 +192,13 @@ export const ORCHESTRATION_SEND_METHODS = [
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
 
       if (!isGroupAddress(to)) {
+        const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
+          { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
+          { to, params, recordMutationReceipt, withSendWarnings }
+        )
+        if (passiveNote) {
+          return passiveNote
+        }
         let addressedDispatchId = to.startsWith('dispatch:')
           ? to.slice('dispatch:'.length)
           : undefined
@@ -195,25 +206,24 @@ export const ORCHESTRATION_SEND_METHODS = [
           addressedDispatchId && to === `dispatch:${addressedDispatchId}`
             ? db.getFederatedDispatch(addressedDispatchId)
             : undefined
+        assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
           const plan = planWorkerFollowUp(db, addressedDispatchId, params.type ?? 'status')
+          assertFollowUpForItem(forItem, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =
             plan?.kind === 'start'
               ? await startWorkerFollowUp({
-                  ctx: {
-                    runtime,
-                    orchestrationCompatibilityEvidence,
-                    orchestrationCaller,
-                    orchestrationMutation
-                  },
+                  ctx: context,
                   db,
                   plan,
                   from,
-                  message: params
+                  message: params,
+                  forItem
                 })
               : plan
+          assertFollowUpForItem(forItem, followUp?.kind === 'started')
           // The mail started the worker's next turn itself, so nothing holds it; `next` stays last.
           if (followUp?.kind === 'started') {
             if (typeof followUp.receipt.dispatchId === 'string') {
@@ -266,11 +276,11 @@ export const ORCHESTRATION_SEND_METHODS = [
           dispatchId: routing.dispatchId,
           messageRunId,
           senderPaneKey,
-          legacyCoordinatorRunId,
+          legacyCoordinatorRunId: context.legacyCoordinatorRunId,
           resolveProcessIncarnation: processIncarnation,
           revalidateLegacyCoordinator,
           recordMutationReceipt,
-          markWorkerDoneMutationEffectFree,
+          markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })
@@ -294,7 +304,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         senderPaneKey,
         senderRunId: routing.run?.id,
         explicitRunId: params.run,
-        legacyCoordinatorRunId,
+        legacyCoordinatorRunId: context.legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         recordMutationReceipt,
         withSendWarnings

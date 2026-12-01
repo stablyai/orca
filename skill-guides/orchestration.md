@@ -60,9 +60,19 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   report then.
 - If a receipt has `next`, follow it. When Orca has nothing for you, end your
   turn.
-- `--worktree current` uses your workspace. Use a new one only when the user
-  asks or sharing would conflict: `--worktree new-child --name <short-name>`
-  nests it under yours. For one with no parent, use
+- `--worktree current` uses your workspace (folder projects stay in `current` or
+  an existing workspace selector; `new-child` and `new-top-level` create Git
+  worktrees only). For another existing workspace—when the user names or passes
+  one, when work is expected to continue on an existing workspace already in
+  progress (such as a branch, PR or lane from `ORCA worktree ps` with no live
+  worker to message), or when `SOUL.md` says to—pass `--worktree <selector>`
+  and omit `--repo` (add `--on <server>` on a paired server); message a live
+  worker already running there rather than starting a second one, and never
+  touch unrelated active workspaces. Use a new Git worktree only when the user
+  asks or sharing would conflict (or by default for fresh, unrelated Git code
+  work from a bot): `--worktree new-child --name <short-name>` nests it under
+  yours (bots and multi-repo folder workspaces add `--repo <git-repo>`). For
+  one with no parent, use
   `--worktree new-top-level --repo id:<repoId> --name <short-name>`
   (`ORCA repo list --json` gives the id). If nothing needs to come back to you
   (the user will work in those chats), don't start workers; per workspace run
@@ -81,9 +91,16 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   in any state: a working worker gets it when its current turn ends; a finished
   or closed one gets it as a follow-up Task and reports with `worker_done` (do
   not pass `--on` for a Dispatch follow-up). The receipt says which.
-  If a legacy paired-server attachment refuses `send` with `dispatch_inactive`,
-  start new work there with `worker-start --on <server>` (load
-  `references/placement-and-remote.md` first).
+  If a legacy paired-server attachment refuses `send --to dispatch:<id>` with
+  `dispatch_inactive`, start new work there with `worker-start --on <server>`
+  (load `references/placement-and-remote.md` first).
+- Bots: status never wakes. A bot's `--type status` to another bot or to its
+  own other chat goes on an item, and the other bot reads it there. To answer a
+  bot waiting on you, use `ORCA orchestration reply --id <message_id>`; to make
+  one act, send `--type question` or `--type handoff`. While that bot waits on
+  your answer to its question or handoff (24 hours, or until its item closes),
+  a status to it is refused: reply to it instead. A reply can follow an earlier
+  acceptance, and each reply wakes the asker.
 
 Never:
 
@@ -128,9 +145,13 @@ started, run
 ## Task spec
 
 Make each spec self-contained: the target, the change, constraints, what the
-worker may edit, and the evidence that proves it is done. Say whether a
-non-zero exit means the Task failed or capturing it is the deliverable. Send
-fixes to a worker unless the user gave them to you.
+worker may edit, and the evidence that proves it is done. Say what the
+deliverable is. A failing command or check the worker runs is a result to
+report (succeeded), not a failed Task, unless it keeps the worker from
+finishing. A Task that succeeds unblocks its dependents even when its report
+lists problems; if a later Task should start only on good results, start it
+yourself after reading the report instead of making it depend on this one.
+Send fixes to a worker unless the user gave them to you.
 
 If the user said which machine to use, this one ("here") included, or "Which
 machine" picked it, a new Task's spec ends with a second line, either a line

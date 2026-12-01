@@ -16,9 +16,8 @@ import {
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { colors } from '../theme/mobile-theme'
-import { groupStyles as styles } from './mobile-bot-group-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { groupStylesSheet } from './mobile-bot-group-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { useMobileStructuredAgentSession } from '../session/native-chat/agent-session/use-mobile-structured-agent-session'
 import type { StructuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
@@ -28,14 +27,18 @@ import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobil
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
-import { styles as messageStyles } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 import {
   nativeChatTurnFold,
   nativeChatTurnFoldRow
 } from '../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { createStructuredQuestionProjection } from '../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
+import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
+import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
+import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
@@ -123,7 +126,9 @@ export function MobileBotGroupTurn({
   onStop: () => void
   onReply: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(groupStylesSheet)
+  const messageStyles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const items = useMemo(
@@ -174,6 +179,14 @@ export function MobileBotGroupTurn({
     [turn.botId, turn.botName, turn.avatar, turn.avatarColor, turn.avatarOutfit]
   )
   const settled = clock !== null && !working
+  const undrawn = useMemo(() => {
+    const turnKeys = messages.map(() => turn.operationId)
+    return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
+      automationTurns: nativeChatAutomationTurnKeys(messages, turnKeys),
+      actingTurns: nativeChatActingTurnKeys(messages, turnKeys),
+      working: () => working
+    })
+  }, [messages, turn.operationId, working])
   const fold = useMemo(
     () =>
       nativeChatTurnFold({
@@ -190,10 +203,10 @@ export function MobileBotGroupTurn({
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
-        messages.filter((_, index) => !fold.foldedRows.has(index)),
+        messages.filter((_, index) => !fold.foldedRows.has(index) && !undrawn.has(index)),
         { operationId: turn.operationId, answer: turn.answer }
       ),
-    [messages, fold, turn.operationId, turn.answer]
+    [messages, fold, undrawn, turn.operationId, turn.answer]
   )
   return (
     // Group turns keep the action sheet for every link; the phone's link setting isn't read here.

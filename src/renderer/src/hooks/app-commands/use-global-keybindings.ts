@@ -1,4 +1,4 @@
-import { AGENTS_SHORTCUT_ACTION_IDS, agentsPanelClaimsChord } from './agents-shortcut-handlers'
+import { AGENTS_SHORTCUT_ACTION_IDS, agentsAwareTargetYields } from './agents-shortcut-handlers'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -7,10 +7,7 @@ import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
-import {
-  findPluginCommandForKeybinding,
-  globalShortcutTargetYields
-} from '@/lib/plugins/commands/plugin-command-keybindings'
+import { findPluginCommandForKeybinding } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import {
@@ -41,6 +38,7 @@ import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layo
 import type { FloatingWorkspacePanelState } from '../../components/floating-terminal/workspace/use-floating-workspace-panel'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
+import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '../../components/dashboard/terminal-preview/agent-terminal-preview-target'
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
@@ -51,6 +49,7 @@ export function useGlobalKeybindings(args: {
   const { layout, floatingWorkspace } = args
   const actions = useAppShortcutActions()
   const keybindings = useAppStore((s) => s.keybindings)
+  const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const terminalShortcutPolicy = useAppStore((s) => s.settings?.terminalShortcutPolicy)
   const pluginCommands = usePluginCommands()
 
@@ -58,7 +57,7 @@ export function useGlobalKeybindings(args: {
     activeView: layout.activeView,
     actions,
     creationLayoutActive: layout.creationLayoutActive,
-    floatingTerminalEnabled: floatingWorkspace.enabled,
+    floatingWorkspaceShortcutsActive,
     floatingTerminalOpen: floatingWorkspace.open,
     floatingVisibleTabCount: floatingWorkspace.visibleTabCount,
     keybindings,
@@ -100,7 +99,7 @@ export function useGlobalKeybindings(args: {
         activeWorktreeId,
         actions,
         creationLayoutActive,
-        floatingTerminalEnabled,
+        floatingWorkspaceShortcutsActive,
         floatingTerminalOpen,
         floatingVisibleTabCount,
         keybindings,
@@ -191,7 +190,7 @@ export function useGlobalKeybindings(args: {
       if (
         !floatingTerminalOpen &&
         matchShortcut('floatingWorkspace.maximize') &&
-        floatingTerminalEnabled
+        floatingWorkspaceShortcutsActive
       ) {
         input.preventDefault()
         runBuiltInOrReplacement('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
@@ -200,7 +199,14 @@ export function useGlobalKeybindings(args: {
 
       const matchOptions = { context, terminalShortcutPolicy }
       const targetYields = (actionId?: KeybindingActionId): boolean =>
-        globalShortcutTargetYields(input, shortcutPlatform, keybindings, matchOptions, actionId)
+        agentsAwareTargetYields(
+          input,
+          shortcutPlatform,
+          keybindings,
+          matchOptions,
+          actionId,
+          floatingWorkspaceShortcutsActive
+        )
       const matchAppShortcut = (actionId: KeybindingActionId): boolean =>
         matchShortcut(actionId) && !targetYields(actionId)
 
@@ -212,7 +218,8 @@ export function useGlobalKeybindings(args: {
           shortcutPlatform,
           keybindings,
           Boolean(activeWorktreeId),
-          matchOptions
+          matchOptions,
+          floatingWorkspaceShortcutsActive
         )
         if (pluginCommand) {
           input.preventDefault()
@@ -239,16 +246,8 @@ export function useGlobalKeybindings(args: {
       ) {
         return
       }
-      for (const actionId of AGENTS_SHORTCUT_ACTION_IDS) {
-        if (
-          matchShortcut(actionId) &&
-          (agentsPanelClaimsChord(matchShortcut, input) || !targetYields(actionId)) &&
-          handlers.get(actionId)?.()
-        ) {
-          return
-        }
-      }
-      for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
+      // Why: Agents actions run first; the focused Agents panel claims their chords in agentsAwareTargetYields.
+      for (const actionId of [...AGENTS_SHORTCUT_ACTION_IDS, ...PLUGIN_COMMAND_ALIAS_ACTION_IDS]) {
         if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
           return
         }

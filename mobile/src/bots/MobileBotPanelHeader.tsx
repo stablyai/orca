@@ -1,15 +1,14 @@
 // The bot panel's head: the Needs you only toggle (on Items), the bot's name and "agent · computer",
 // the gear for settings, then the tabs with Items' Needs you count.
-import { Text, View } from 'react-native'
 import { ListFilter, Settings } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { MobileBotItemStatusIcon } from './items/MobileBotItemStatusIcon'
+import { triggerSelection } from '../platform/haptics/haptics'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 
 export type PanelTab = 'items' | 'chats' | 'files'
 
@@ -24,7 +23,7 @@ export function MobileBotPanelHeader(props: {
   onNeedsYouOnly: () => void
   onSettings: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { needsYou } = props
   const segments = [
@@ -36,12 +35,7 @@ export function MobileBotPanelHeader(props: {
             accessibilityLabel: t('bots.panel.itemsNeedYou', 'Items, {{count}} need you', {
               count: needsYou
             }),
-            trailing: (
-              <View style={styles.count}>
-                <MobileBotItemStatusIcon status="needs_you" size={6} />
-                <Text style={styles.countText}>{needsYou}</Text>
-              </View>
-            )
+            trailing: <MobileBotNeedsYouCount count={needsYou} />
           }
         : {})
     },
@@ -59,7 +53,10 @@ export function MobileBotPanelHeader(props: {
               icon={ListFilter}
               accessibilityLabel={t('bots.items.filter.needsYou', 'Needs you only')}
               active={props.needsYouOnly}
-              onPress={props.onNeedsYouOnly}
+              onPress={() => {
+                triggerSelection()
+                props.onNeedsYouOnly()
+              }}
             />
           ) : undefined
         }
@@ -85,12 +82,6 @@ export function MobileBotPanelHeader(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  segmented: { marginBottom: spacing.sm },
-  count: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  countText: {
-    fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    fontVariant: ['tabular-nums']
-  }
+const stylesSheet = themedStyleSheet(() => ({
+  segmented: { marginBottom: spacing.sm }
 }))
