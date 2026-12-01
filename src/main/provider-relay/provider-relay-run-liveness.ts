@@ -248,20 +248,24 @@ const DAEMON_PROOF_FRESH_MS = 2_000
 const daemonProofs = new Map<string, { at: number; gone: Promise<boolean> }>()
 
 function daemonProvenGone(daemon: AgentSessionRunDaemon, hostId: string): Promise<boolean> {
+  const now = performance.now()
   const cached = daemonProofs.get(daemon.instance)
-  if (cached && Date.now() - cached.at < DAEMON_PROOF_FRESH_MS) {
+  if (cached && now - cached.at < DAEMON_PROOF_FRESH_MS) {
     return cached.gone
+  }
+  // Monotonic timestamps keep expiry in insertion order even if the wall clock changes.
+  for (const [key, old] of daemonProofs) {
+    if (now - old.at < DAEMON_PROOF_FRESH_MS) {
+      break
+    }
+    daemonProofs.delete(key)
   }
   const gone = provenGone(
     { hostId, pid: daemon.pid, processStartTimeMs: Math.round(daemon.startedAtMs), spawnToken: '' },
     false
   )
-  for (const [key, old] of daemonProofs) {
-    if (Date.now() - old.at >= DAEMON_PROOF_FRESH_MS) {
-      daemonProofs.delete(key)
-    }
-  }
-  daemonProofs.set(daemon.instance, { at: Date.now(), gone })
+  daemonProofs.delete(daemon.instance)
+  daemonProofs.set(daemon.instance, { at: now, gone })
   return gone
 }
 
