@@ -1,7 +1,10 @@
 // An offer card's answer, kept on its bot as on the desktop: Not now (which tells the bot Dismiss) or
 // the card's own action, claimed on the host first so a second device or press sends nothing.
-import { useContext, useState } from 'react'
-import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
+import { useContext, useRef, useState } from 'react'
+import {
+  BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY,
+  BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY
+} from '../../../../../../src/shared/bot-runtime-capabilities'
 import {
   answerBotOffer,
   BOT_OFFER_DISMISS_ANSWER,
@@ -26,6 +29,8 @@ export type MobileBotOfferAnswer = {
   dismissed: boolean
   /** What the card's action was taken on, once it was: workspace ids, or import item indices. */
   sent: readonly string[] | null
+  /** An answer press on this card is still in flight. */
+  pending: boolean
   error: string | null
   clearError: () => void
   dismiss: () => void
@@ -38,8 +43,11 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
   const host = useMobileBotCardHost()
   const card = useContext(MobileBotCardSendContext)
   const takesCardAnswers = useRouteCapability(BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
+  const takesAtomicCardAnswers = useRouteCapability(BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY)
   const bot = useHostBotById(botId)
   const [error, setError] = useState<string | null>(null)
+  const pendingFieldsRef = useRef<Set<'dismissed' | 'sent'>>(new Set())
+  const [pendingCount, setPendingCount] = useState(0)
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
   const answerOffer = (
     update: BotOfferAnswer & ({ dismissed: true } | { sent: { chosen: string[] } }),
@@ -49,34 +57,64 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
     if (!client || !host || !bot) {
       return
     }
+    const field: 'dismissed' | 'sent' = update.sent ? 'sent' : 'dismissed'
+    if (pendingFieldsRef.current.has(field)) {
+      return
+    }
+    pendingFieldsRef.current.add(field)
+    setPendingCount((count) => count + 1)
     setError(null)
-    const cardAnswer = takesCardAnswers
-      ? async (line: string, sessionId: string) =>
-          botOfferAnswerSend.interpret(
-            await botOfferAnswerSend.request(client, { botId, sessionId, text: line })
-          ).sent
-      : null
-    void answerBotOffer(update, {
-      update: async (offerAnswer) =>
-        publishHostBot(
-          host.hostKey,
-          botUpdate.interpret(await botUpdate.request(client, { botId, updates: { offerAnswer } }))
-            .bot
-        ),
-      send: async () => (await mobileBotOfferTell(card, cardAnswer, text)) === true,
-      deliveryUnknown: isRpcDeliveryUnknown
-    })
-      .then((outcome) => {
-        if (outcome === 'refused') {
+    const run = async (): Promise<void> => {
+      if (takesCardAnswers && takesAtomicCardAnswers && card?.sessionId) {
+        const result = botOfferAnswerSend.interpret(
+          await botOfferAnswerSend.request(client, {
+            botId,
+            sessionId: card.sessionId,
+            text,
+            offerAnswer: { ...update, claim: true }
+          })
+        )
+        if (result.bot) {
+          publishHostBot(host.hostKey, result.bot)
+        }
+        if (!result.alreadyAnswered && !result.sent) {
           setError(t('chat.botCards.offer.notSent', "Couldn't send that to the bot. Try again."))
         }
+        return
+      }
+      const cardAnswer = takesCardAnswers
+        ? async (line: string, sessionId: string) =>
+            botOfferAnswerSend.interpret(
+              await botOfferAnswerSend.request(client, { botId, sessionId, text: line })
+            ).sent
+        : null
+      const outcome = await answerBotOffer(update, {
+        update: async (offerAnswer) =>
+          publishHostBot(
+            host.hostKey,
+            botUpdate.interpret(
+              await botUpdate.request(client, { botId, updates: { offerAnswer } })
+            ).bot
+          ),
+        send: async () => (await mobileBotOfferTell(card, cardAnswer, text)) === true,
+        deliveryUnknown: isRpcDeliveryUnknown
       })
+      if (outcome === 'refused') {
+        setError(t('chat.botCards.offer.notSent', "Couldn't send that to the bot. Try again."))
+      }
+    }
+    void run()
       .catch((caught: unknown) => setError(errorMessage(caught)))
+      .finally(() => {
+        pendingFieldsRef.current.delete(field)
+        setPendingCount((count) => count - 1)
+      })
   }
   return {
     ready: bot !== null && host?.client != null,
     dismissed: answer?.dismissed === true,
     sent: answer?.sent?.chosen ?? null,
+    pending: pendingCount > 0,
     error,
     clearError: () => setError(null),
     dismiss: () =>

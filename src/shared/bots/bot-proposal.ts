@@ -6,6 +6,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalPlainStatusItem
 } from '../agent-session/journal/agent-session-journal-types'
+import { parseAgentJournalItemKey } from '../agent-session/journal/agent-session-journal-item-key'
 import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
 import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types'
@@ -194,6 +195,76 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
 // ---- The card a bot shows with `orca bot create --offer` ----
 
 export const BOT_CREATE_OFFER_PRESENTATION = 'bot-create-offer'
+const BOT_CREATE_OFFER_CARD_PREFIX = 'bot-create-offer:'
+
+export function botCreateOfferCardId(offerId: string): string {
+  return `${BOT_CREATE_OFFER_CARD_PREFIX}${offerId}`
+}
+
+export function botCreateOfferIdOfCard(cardId: string): string | null {
+  const raw = cardId.startsWith(BOT_CREATE_OFFER_CARD_PREFIX)
+    ? cardId
+    : (() => {
+        const parsed = parseAgentJournalItemKey(cardId)
+        return parsed?.provider === 'orca' ? parsed.clientMessageId : null
+      })()
+  if (!raw || !raw.startsWith(BOT_CREATE_OFFER_CARD_PREFIX)) {
+    return null
+  }
+  const offerId = raw.slice(BOT_CREATE_OFFER_CARD_PREFIX.length)
+  return offerId.length > 0 ? offerId : null
+}
+
+type DismissedCreateOffersIndex = {
+  offerIds: ReadonlySet<string>
+  cardIds: ReadonlySet<string>
+}
+
+const EMPTY_DISMISSED_CREATE_OFFERS_INDEX: DismissedCreateOffersIndex = {
+  offerIds: new Set(),
+  cardIds: new Set()
+}
+
+// WeakMap keyed by immutable offerAnswers array identity: O(1) per card render and automatic GC on updates.
+const dismissedCreateOffersByAnswers = new WeakMap<
+  NonNullable<Bot['offerAnswers']>,
+  DismissedCreateOffersIndex
+>()
+
+function dismissedCreateOffersIndex(offerAnswers: Bot['offerAnswers']): DismissedCreateOffersIndex {
+  if (!offerAnswers || offerAnswers.length === 0) {
+    return EMPTY_DISMISSED_CREATE_OFFERS_INDEX
+  }
+  const cached = dismissedCreateOffersByAnswers.get(offerAnswers)
+  if (cached) {
+    return cached
+  }
+  const offerIds = new Set<string>()
+  const cardIds = new Set<string>()
+  for (const entry of offerAnswers) {
+    if (entry.dismissed !== true) {
+      continue
+    }
+    const entryCardId = entry.cardId
+    cardIds.add(entryCardId)
+    const entryOfferId = botCreateOfferIdOfCard(entryCardId)
+    if (entryOfferId !== null) {
+      offerIds.add(entryOfferId)
+    }
+  }
+  const index: DismissedCreateOffersIndex = { offerIds, cardIds }
+  dismissedCreateOffersByAnswers.set(offerAnswers, index)
+  return index
+}
+
+export function isBotCreateOfferDismissed(
+  offerId: string,
+  offerAnswers: Bot['offerAnswers'],
+  cardId?: string
+): boolean {
+  const index = dismissedCreateOffersIndex(offerAnswers)
+  return index.offerIds.has(offerId) || (cardId !== undefined && index.cardIds.has(cardId))
+}
 
 export const BotCreateOfferSchema = lazyZodSchema(() =>
   z.object({
@@ -245,21 +316,26 @@ export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | n
 }
 
 /** Where the card stands: accepted (by its id, on the proposing bot's record, so a rename or an edited
- *  name never loses it), its name taken by a bot that is there now, or open. */
+ *  name never loses it), dismissed, its name taken by a bot that is there now, or open. */
 export function botCreateOfferState(
   offer: Pick<BotCreateOffer, 'offerId' | 'proposal'>,
-  proposer: Pick<Bot, 'acceptedOffers'>,
-  bots: readonly Pick<Bot, 'id' | 'name'>[]
+  proposer: Pick<Bot, 'acceptedOffers' | 'offerAnswers'>,
+  bots: readonly Pick<Bot, 'id' | 'name'>[],
+  cardId?: string
 ):
   | { kind: 'open' }
   | { kind: 'created'; botId: string }
   | { kind: 'deleted' }
+  | { kind: 'dismissed' }
   | { kind: 'nameTaken' } {
   const accepted = proposer.acceptedOffers?.find((entry) => entry.offerId === offer.offerId)
   if (accepted) {
     return bots.some((bot) => bot.id === accepted.botId)
       ? { kind: 'created', botId: accepted.botId }
       : { kind: 'deleted' }
+  }
+  if (isBotCreateOfferDismissed(offer.offerId, proposer.offerAnswers, cardId)) {
+    return { kind: 'dismissed' }
   }
   const wanted = offer.proposal.name.trim().toLowerCase()
   return bots.some((bot) => bot.name.trim().toLowerCase() === wanted)

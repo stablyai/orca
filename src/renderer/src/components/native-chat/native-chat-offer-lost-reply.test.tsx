@@ -3,8 +3,13 @@ import { renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY,
+  BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
+import {
   withBotOfferAnswer,
   type BotOfferAnswer,
+  type BotOfferAnswerClaim,
   type BotOfferAnswerUpdate
 } from '../../../../shared/bots/bot-offer-answers'
 import { runtimeHostStatusFailure } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -31,6 +36,11 @@ const host = vi.hoisted(
     /** Why the call failed before it left this window, such as the server's compatibility check. */
     preflight: Error | null
     refusedClaims: number
+    updateCalls: number
+    atomic: boolean
+    publishedBots: { id: string; offerAnswers?: BotOfferAnswer[] }[]
+    holdSend: (() => void) | null
+    holdNextSend: boolean
     toasts: number
     toast: string
   } => ({
@@ -41,6 +51,11 @@ const host = vi.hoisted(
     refusal: null,
     preflight: null,
     refusedClaims: 0,
+    updateCalls: 0,
+    atomic: false,
+    publishedBots: [],
+    holdSend: null,
+    holdNextSend: false,
     toasts: 0,
     toast: ''
   })
@@ -50,7 +65,12 @@ vi.mock('@/lib/bot-catalog', () => ({
     bot: { id: 'bot', offerAnswers: host.answers },
     ref: { hostId: 'server', id: 'bot' }
   }),
+  publishBot: (_hostId: string, bot: { id: string; offerAnswers?: BotOfferAnswer[] }) => {
+    host.publishedBots.push(bot)
+    host.answers = bot.offerAnswers ?? []
+  },
   updateBot: async (_ref: unknown, updates: { offerAnswer: BotOfferAnswerUpdate }) => {
+    host.updateCalls++
     try {
       host.answers = withBotOfferAnswer(host.answers, updates.offerAnswer)
     } catch (error) {
@@ -63,7 +83,7 @@ vi.mock('@/lib/bot-hosts', () => ({
   callBotRpc: async (
     _ref: unknown,
     _method: string,
-    params: { text: string },
+    params: { text: string; offerAnswer?: BotOfferAnswerClaim },
     options?: { beforeSend?: () => void }
   ) => {
     if (host.preflight) {
@@ -72,6 +92,24 @@ vi.mock('@/lib/bot-hosts', () => ({
     options?.beforeSend?.()
     if (host.refusal) {
       throw host.refusal
+    }
+    if (host.holdNextSend) {
+      host.holdNextSend = false
+      await new Promise<void>((resolve) => {
+        host.holdSend = resolve
+      })
+    }
+    if (params.offerAnswer) {
+      try {
+        host.answers = withBotOfferAnswer(host.answers, params.offerAnswer)
+      } catch {
+        host.refusedClaims++
+        return {
+          sent: false,
+          alreadyAnswered: true,
+          bot: { id: 'bot', offerAnswers: host.answers }
+        }
+      }
     }
     host.told.push(params.text)
     if (host.failure) {
@@ -86,10 +124,16 @@ vi.mock('@/lib/bot-hosts', () => ({
         )
       )
     }
-    return { sent: true }
+    return params.offerAnswer
+      ? { sent: true, bot: { id: 'bot', offerAnswers: host.answers } }
+      : { sent: true }
   }
 }))
-vi.mock('../bots/bot-host-capability', () => ({ botHostTakes: () => true }))
+vi.mock('../bots/bot-host-capability', () => ({
+  botHostTakes: (_bot: unknown, capability: string) =>
+    capability === BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY ||
+    (host.atomic && capability === BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY)
+}))
 vi.mock('sonner', () => ({
   toast: {
     error: (message: string) => {
@@ -119,6 +163,11 @@ afterEach(() => {
   host.refusal = null
   host.preflight = null
   host.refusedClaims = 0
+  host.updateCalls = 0
+  host.atomic = false
+  host.publishedBots = []
+  host.holdSend = null
+  host.holdNextSend = false
   host.toasts = 0
   host.toast = ''
 })
@@ -201,4 +250,56 @@ it('keeps a further answer when its reply is lost, so the same sign-in tells the
   await vi.waitFor(() => expect(host.toasts).toBe(1))
   // The Google card reads this as the account it added, so signing in to it again sends nothing.
   expect(host.answers).toEqual([{ cardId: 'card', sent: { chosen: ['side@x.com'] } }])
+})
+
+it('uses one atomic bots.offer.answer RPC without bots.update on capable hosts and suppresses duplicate in-flight dismiss clicks', async () => {
+  host.atomic = true
+  host.holdNextSend = true
+  const { result } = renderHook(() => useNativeChatOffer('bot', 'card'), { wrapper })
+
+  result.current.dismiss()
+  result.current.dismiss()
+
+  await vi.waitFor(() => expect(host.holdSend).not.toBeNull())
+  expect(host.updateCalls).toBe(0)
+  host.holdSend?.()
+
+  await vi.waitFor(() => expect(host.publishedBots).toHaveLength(1))
+  expect(host.updateCalls).toBe(0)
+  expect(host.told).toEqual(['Dismiss'])
+  expect(host.answers).toEqual([{ cardId: 'card', dismissed: true }])
+})
+
+it('does not drop a distinct again=true follow-up answer while an earlier sent RPC is still in flight', async () => {
+  const { result } = renderHook(() => useNativeChatOffer('bot', 'card'), { wrapper })
+  const first = Promise.withResolvers<void>()
+  let started = false
+  const delivered: string[] = []
+
+  result.current.answer(
+    async () => {
+      started = true
+      await first.promise
+      delivered.push('a@x.com')
+      return true
+    },
+    ['a@x.com'],
+    false
+  )
+  await vi.waitFor(() => expect(started).toBe(true))
+
+  // Distinct Google follow-up arrives before the first sent RPC settles.
+  result.current.answer(
+    async () => {
+      delivered.push('b@x.com')
+      return true
+    },
+    ['b@x.com'],
+    true
+  )
+  await vi.waitFor(() => expect(delivered).toContain('b@x.com'))
+
+  first.resolve()
+  await vi.waitFor(() => expect(delivered).toEqual(['b@x.com', 'a@x.com']))
+  expect(host.answers).toEqual([{ cardId: 'card', sent: { chosen: ['b@x.com'] } }])
 })

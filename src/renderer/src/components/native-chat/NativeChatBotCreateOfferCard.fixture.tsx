@@ -187,3 +187,9 @@ export const notNow = defineFixture({
   setup: stub([{ ...atlas, offerAnswers: [{ cardId: 'offer-0', dismissed: true }] }]),
   render: () => <Cards offers={[cutter]} />
 })
+
+export const notNowPhone = defineFixture({
+  width: 380,
+  setup: stub([{ ...atlas, offerAnswers: [{ cardId: 'offer-0', dismissed: true }] }]),
+  render: () => <Cards offers={[cutter]} />
+})

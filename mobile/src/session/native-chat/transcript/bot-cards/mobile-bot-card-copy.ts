@@ -51,6 +51,7 @@ const OFFER_PIECES: Pieces<keyof typeof OFFER> = {
   tookOverOne: (t) => t('chat.botCards.offer.tookOverOne', OFFER.tookOverOne),
   tookOverMany: (t, values) => t('chat.botCards.offer.tookOverMany', OFFER.tookOverMany, values),
   deleted: (t) => t('chat.botCards.offer.deleted', OFFER.deleted),
+  dismissed: (t) => t('chat.botCards.offer.dismissed', OFFER.dismissed),
   nameTaken: (t, values) => t('chat.botCards.offer.nameTaken', OFFER.nameTaken, values),
   rename: (t) => t('chat.botCards.offer.rename', OFFER.rename),
   edit: (t) => t('chat.botCards.offer.edit', OFFER.edit),

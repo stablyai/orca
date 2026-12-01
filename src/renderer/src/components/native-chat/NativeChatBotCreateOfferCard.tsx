@@ -87,6 +87,7 @@ const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValue
   tookOverMany: (t, values) =>
     t('components.native-chat.botCreateOffer.tookOverMany', COPY.tookOverMany, values),
   deleted: (t) => t('components.native-chat.botCreateOffer.deleted', COPY.deleted),
+  dismissed: (t) => t('components.native-chat.botCreateOffer.dismissed', COPY.dismissed),
   nameTaken: (t, values) =>
     t('components.native-chat.botCreateOffer.nameTaken', COPY.nameTaken, values),
   rename: (t) => t('components.native-chat.botCreateOffer.rename', COPY.rename),
@@ -297,9 +298,16 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
           view.open === null ? undefined : (
             <NativeChatOfferActions
               offer={answering}
+              disabled={creating}
               start={
                 view.open.actions === 'rename' ? undefined : (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={creating || answering.pending}
+                    onClick={() => setEditing(true)}
+                  >
                     <Pencil aria-hidden />
                     {say('edit')}
                   </Button>
@@ -307,14 +315,21 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
               }
             >
               {view.open.actions === 'rename' ? (
-                <Button type="button" size="sm" onClick={() => setEditing(true)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={creating || answering.pending}
+                  onClick={() => setEditing(true)}
+                >
                   {say('rename')}
                 </Button>
               ) : (
                 <Button
                   type="button"
                   size="sm"
-                  disabled={creating || (agent !== null && agent.create !== 'ready')}
+                  disabled={
+                    creating || answering.pending || (agent !== null && agent.create !== 'ready')
+                  }
                   onClick={create}
                 >
                   {say('create')}
@@ -348,7 +363,8 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
           {open ? <ProposalDetails proposal={proposal} /> : null}
         </NativeChatExpandable>
       </NativeChatCardFrame>
-      {editing ? (
+      {/* Keep mounted during template-install creation so a rollback preserves user edits; close on dismissal. */}
+      {editing && state.kind !== 'dismissed' ? (
         <Suspense fallback={null}>
           <LazyNewBotDialog
             open
@@ -383,7 +399,7 @@ export function NativeChatBotCreateOfferCard({
   if (!proposer) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
-  const state = botCreateOfferState(offer, proposer, bots)
+  const state = botCreateOfferState(offer, proposer, bots, messageId)
   return (
     <OfferCard offer={offer} proposer={proposer} bots={bots} messageId={messageId} state={state} />
   )

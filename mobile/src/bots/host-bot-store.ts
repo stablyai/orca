@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
+import { reuseEqualJson } from '../../../src/shared/reuse-equal-json'
 import type { PhoneBot } from './host-bots-operations'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
@@ -29,19 +30,54 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+function reuseHostBots(
+  previous: readonly PhoneBot[] | undefined,
+  next: readonly PhoneBot[]
+): readonly PhoneBot[] {
+  if (!previous) {
+    return next
+  }
+  const previousById = new Map(previous.map((bot) => [bot.id, bot]))
+  let same = previous.length === next.length
+  const merged = next.map((bot, index) => {
+    const prior = previousById.get(bot.id)
+    const kept = prior ? reuseEqualJson(prior, bot) : bot
+    same &&= kept === previous[index]
+    return kept
+  })
+  return same ? previous : merged
+}
+
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
     Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
 ): void {
-  const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
+  const previous = entries.get(key)
+  const { hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
+  // Structural sharing keeps unchanged bots and nested arrays (such as offerAnswers) identical across refreshes.
+  const bots = reuseHostBots(previous?.bots, read.bots)
+  const reusedNeedsYou = previous ? reuseEqualJson(previous.needsYou, needsYou) : needsYou
+  const reusedConnectorStatus = previous
+    ? reuseEqualJson(previous.connectorStatus, connectorStatus)
+    : connectorStatus
+  if (
+    previous &&
+    previous.bots === bots &&
+    previous.hideBotCreated === hideBotCreated &&
+    previous.needsYou === reusedNeedsYou &&
+    previous.connectorStatus === reusedConnectorStatus &&
+    previous.threadReplies === threadReplies
+  ) {
+    return
+  }
   entries.set(key, {
     bots,
     hideBotCreated,
-    needsYou,
-    connectorStatus,
+    needsYou: reusedNeedsYou,
+    connectorStatus: reusedConnectorStatus,
     threadReplies,
-    statusByBotId: entries.get(key)?.statusByBotId ?? new Map()
+    statusByBotId: previous?.statusByBotId ?? new Map()
   })
   notify()
 }
@@ -52,9 +88,21 @@ export function publishHostBot(key: string, bot: PhoneBot): void {
   if (!entry) {
     return
   }
+  let changed = false
+  const bots = entry.bots.map((current) => {
+    if (current.id !== bot.id) {
+      return current
+    }
+    const kept = reuseEqualJson(current, bot)
+    changed ||= kept !== current
+    return kept
+  })
+  if (!changed) {
+    return
+  }
   entries.set(key, {
     ...entry,
-    bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
+    bots
   })
   notify()
 }
@@ -74,6 +122,10 @@ export function publishHostBotStatuses(
   }
   entries.set(key, { ...entry, statusByBotId })
   notify()
+}
+
+export function readHostBotsEntry(key: string): HostBotsEntry | null {
+  return entries.get(key) ?? null
 }
 
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {

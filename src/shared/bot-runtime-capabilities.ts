@@ -113,6 +113,10 @@ export const CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY =
 // steering its running turn. An older host only takes them typed.
 export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as const
 
+// Host takes `offerAnswer` on bots.offer.answer to claim and send in one RPC, releasing the claim
+// in-process when the send is refused before reaching the chat. An older host claims via bots.update first.
+export const BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY = 'bots.offer-answer-claim.v1' as const
+
 // Host takes `agent` on bots.createOffer and puts it on the card; an older host drops it, and the card
 // would make the bot on its proposer's agent, so the CLI sends it only where this is advertised.
 export const BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY = 'bots.create-offer-agent.v1' as const
@@ -146,6 +150,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
+  BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY
 ] as const

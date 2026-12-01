@@ -1,11 +1,15 @@
 // Each card keeps its own answer; Not now still tells the agent Dismiss. Answers go as card answers where the host takes them.
-import { useContext, type ReactNode } from 'react'
+import { useContext, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot, useCardBot } from '@/lib/bot-catalog'
+import { publishBot, updateBot, useCardBot } from '@/lib/bot-catalog'
 import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
-import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import type { Bot } from '../../../../shared/bot-types'
+import {
+  BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY,
+  BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
@@ -13,6 +17,7 @@ import {
   answerBotOffer,
   answerBotOfferAgain,
   BOT_OFFER_DISMISS_ANSWER,
+  type BotOfferAnswerClaim,
   type BotOfferAnswerUpdate
 } from '../../../../shared/bots/bot-offer-answers'
 import {
@@ -53,21 +58,20 @@ function mayHaveReachedHost(error: unknown): boolean {
   return !('code' in error && typeof error.code === 'string' && NEVER_DISPATCHED.has(error.code))
 }
 
-/** Tells the bot's host a card answer by `method`; resolves its `sent`. A failure before the call left this
- *  window never reached the host, so it gives the card back. */
-export async function callOfferAnswer(
-  bot: BotOnHost,
-  method: string,
-  params: unknown
-): Promise<boolean> {
+type AtomicOfferAnswerResult = {
+  sent: boolean
+  alreadyAnswered?: boolean
+  bot?: Bot
+}
+
+async function callOfferAnswerRpc<T>(bot: BotOnHost, method: string, params: unknown): Promise<T> {
   let sending = false
   try {
-    const answered = await callBotRpc<{ sent: boolean }>(bot, method, params, {
+    return await callBotRpc<T>(bot, method, params, {
       beforeSend: () => {
         sending = true
       }
     })
-    return answered.sent
   } catch (error) {
     if (!sending && typeof error === 'object' && error !== null) {
       failedBeforeSend.add(error)
@@ -76,10 +80,23 @@ export async function callOfferAnswer(
   }
 }
 
+/** Tells the bot's host a card answer by `method`; resolves its `sent`. A failure before the call left this
+ *  window never reached the host, so it gives the card back. */
+export async function callOfferAnswer(
+  bot: BotOnHost,
+  method: string,
+  params: unknown
+): Promise<boolean> {
+  const answered = await callOfferAnswerRpc<{ sent: boolean }>(bot, method, params)
+  return answered.sent
+}
+
 export type NativeChatOffer = {
   dismissed: boolean
   /** What the card's action was taken on, once it was: workspace ids, or import item indices. */
   sent: readonly string[] | null
+  /** An answer press on this card is still in flight. */
+  pending: boolean
   dismiss: () => void
   /** Tells the bot `text` as a card answer (typed on an older host), and keeps `chosen` as this card's answer. */
   send: (text: string, chosen: readonly string[]) => void
@@ -94,65 +111,125 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
   const t = useTranslate()
   const view = useContext(NativeChatBotKickoffContext)
   const { bot, ref } = useCardBot(botId)
+  const pendingFieldsRef = useRef<Set<'dismissed' | 'sent'>>(new Set())
+  const [pendingCount, setPendingCount] = useState(0)
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
+  const sessionId = view?.sessionId
+  const asCardAnswer = !!sessionId && botHostTakes(ref, BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
+  const asAtomicCardAnswer =
+    asCardAnswer && botHostTakes(ref, BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY)
   // Claimed on the host before the send, so a second window, device or press sends nothing; only a send the host
   // refused gives the claim back and leaves the card to press again.
   const answerOffer = async (
     update: Parameters<typeof answerBotOffer>[0],
     tell: () => Promise<boolean>,
-    again = false
+    again = false,
+    atomicText?: string
   ): Promise<void> => {
-    // The card stays answered after a send that may have reached the bot, so it can't say try again.
-    let kept = false
-    const ops = {
-      update: (offerAnswer: BotOfferAnswerUpdate) => updateBot(ref, { offerAnswer }),
-      send: tell,
-      // Asked only when the send threw.
-      deliveryUnknown: (error: unknown) => {
-        kept = mayHaveReachedHost(error)
-        return kept
+    const field: 'dismissed' | 'sent' = update.sent ? 'sent' : 'dismissed'
+    // Suppress duplicate clicks on the same first-answer field; distinct `again=true` follow-ups stay allowed.
+    if (!again) {
+      if (pendingFieldsRef.current.has(field)) {
+        return
       }
+      pendingFieldsRef.current.add(field)
     }
-    const outcome = await (
-      again && update.sent
-        ? answerBotOfferAgain({ cardId, sent: update.sent }, answer?.sent, ops)
-        : answerBotOffer(update, ops)
-    ).catch((error: unknown) => {
-      toast.error(
-        kept
-          ? t(
-              'components.native-chat.offerCard.maybeSent',
-              "Couldn't confirm the bot got this, but it may already have it."
+    setPendingCount((count) => count + 1)
+    try {
+      if (asAtomicCardAnswer && atomicText !== undefined) {
+        const offerAnswer: BotOfferAnswerClaim =
+          again && update.sent ? { cardId, sent: update.sent } : { ...update, claim: true }
+        try {
+          const result = await callOfferAnswerRpc<AtomicOfferAnswerResult>(
+            ref,
+            'bots.offer.answer',
+            { botId, sessionId, text: atomicText, offerAnswer }
+          )
+          if (result.bot) {
+            publishBot(ref.hostId, result.bot)
+          }
+          if (!result.alreadyAnswered && !result.sent) {
+            toast.error(
+              view?.sendBlockedReason() ??
+                t(
+                  'components.native-chat.offerCard.notSent',
+                  "Couldn't send that to the bot. Try again."
+                )
             )
-          : botErrorMessage(error)
-      )
-      return null
-    })
-    if (outcome === 'refused') {
-      toast.error(
-        view?.sendBlockedReason() ??
-          t('components.native-chat.offerCard.notSent', "Couldn't send that to the bot. Try again.")
-      )
+          }
+        } catch (error: unknown) {
+          toast.error(
+            mayHaveReachedHost(error)
+              ? t(
+                  'components.native-chat.offerCard.maybeSent',
+                  "Couldn't confirm the bot got this, but it may already have it."
+                )
+              : botErrorMessage(error)
+          )
+        }
+        return
+      }
+      // The card stays answered after a send that may have reached the bot, so it can't say try again.
+      let kept = false
+      const ops = {
+        update: (offerAnswer: BotOfferAnswerUpdate) => updateBot(ref, { offerAnswer }),
+        send: tell,
+        // Asked only when the send threw.
+        deliveryUnknown: (error: unknown) => {
+          kept = mayHaveReachedHost(error)
+          return kept
+        }
+      }
+      const outcome = await (
+        again && update.sent
+          ? answerBotOfferAgain({ cardId, sent: update.sent }, answer?.sent, ops)
+          : answerBotOffer(update, ops)
+      ).catch((error: unknown) => {
+        toast.error(
+          kept
+            ? t(
+                'components.native-chat.offerCard.maybeSent',
+                "Couldn't confirm the bot got this, but it may already have it."
+              )
+            : botErrorMessage(error)
+        )
+        return null
+      })
+      if (outcome === 'refused') {
+        toast.error(
+          view?.sendBlockedReason() ??
+            t(
+              'components.native-chat.offerCard.notSent',
+              "Couldn't send that to the bot. Try again."
+            )
+        )
+      }
+    } finally {
+      if (!again) {
+        pendingFieldsRef.current.delete(field)
+      }
+      setPendingCount((count) => count - 1)
     }
   }
   const typed = (text: string) => async (): Promise<boolean> => (await view?.send(text)) === true
   // Typed follows the follow-up setting and can steer a running turn; a card answer always waits for it.
-  const sessionId = view?.sessionId
-  const asCardAnswer = !!sessionId && botHostTakes(ref, BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
   const told = (text: string) =>
     asCardAnswer
       ? () => callOfferAnswer(ref, 'bots.offer.answer', { botId, sessionId, text })
       : typed(text)
-  const dismissed = asCardAnswer
-    ? told(BOT_OFFER_DISMISS_ANSWER)
-    : typed(t('components.native-chat.offerCard.dismiss', 'Dismiss'))
+  const dismissedText = asCardAnswer
+    ? BOT_OFFER_DISMISS_ANSWER
+    : t('components.native-chat.offerCard.dismiss', 'Dismiss')
+  const dismissed = asCardAnswer ? told(BOT_OFFER_DISMISS_ANSWER) : typed(dismissedText)
   return {
     dismissed: answer?.dismissed === true,
     sent: answer?.sent?.chosen ?? null,
-    dismiss: () => void answerOffer({ cardId, dismissed: true }, dismissed),
-    send: (text, chosen) => void answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text)),
+    pending: pendingCount > 0,
+    dismiss: () => void answerOffer({ cardId, dismissed: true }, dismissed, false, dismissedText),
+    send: (text, chosen) =>
+      void answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text), false, text),
     sendAgain: (text, chosen) =>
-      void answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text), true),
+      void answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text), true, text),
     answer: (tell, chosen, again) =>
       void answerOffer({ cardId, sent: { chosen: [...chosen] } }, tell, again)
   }
@@ -162,10 +239,12 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
  *  no bar; it says so in its state. */
 export function NativeChatOfferActions({
   offer,
+  disabled,
   start,
   children
 }: {
-  offer: Pick<NativeChatOffer, 'dismissed' | 'dismiss'>
+  offer: Pick<NativeChatOffer, 'dismissed' | 'dismiss'> & { pending?: boolean }
+  disabled?: boolean
   /** Quiet controls on the left, such as Edit. */
   start?: ReactNode
   children: ReactNode
@@ -174,7 +253,13 @@ export function NativeChatOfferActions({
   return (
     <NativeChatCardActions start={start}>
       {offer.dismissed ? null : (
-        <Button type="button" variant="outline" size="sm" onClick={offer.dismiss}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={offer.pending === true || disabled === true}
+          onClick={offer.dismiss}
+        >
           {t('components.native-chat.offerCard.notNow', 'Not now')}
         </Button>
       )}

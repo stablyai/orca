@@ -22920,6 +22920,7 @@
         "createdAskedMany": "Created · asked to take over {{count}} workspaces",
         "createdTookOverSome": "Created · took over {{taken}} of {{count}} workspaces",
         "deleted": "Created, then deleted",
+        "dismissed": "Dismissed",
         "does": "Does",
         "willPropose": "Will propose",
         "details": "Details of {{name}}",

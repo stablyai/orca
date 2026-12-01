@@ -2,12 +2,12 @@
 // card's bot and the proposer's record of it are saved together; an install that follows (a template's
 // package) is part of the same step, so other callers wait for it, and a failed one reopens the card.
 import type { Bot } from '../../shared/bot-types'
-import { withAcceptedOffer } from '../../shared/bots/bot-proposal'
+import { isBotCreateOfferDismissed, withAcceptedOffer } from '../../shared/bots/bot-proposal'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 
 type FromOffer = NonNullable<BotCreateParams['fromOffer']>
 export type BotOfferCreateInput = BotCreateParams & { fromOffer: FromOffer }
-export type BotOfferCreated = { bot: Bot | null; existing: boolean }
+export type BotOfferCreated = { bot: Bot | null; existing: boolean; dismissed?: boolean }
 type OfferStore = { getBots: () => Bot[]; saveBot: (bot: Bot) => void }
 
 export type BotOfferCreationDeps<Store extends OfferStore, Origin> = {
@@ -39,6 +39,9 @@ export function botOfferCreation<Store extends OfferStore, Origin>(
           bot: store.getBots().find((bot) => bot.id === accepted.botId) ?? null,
           existing: true
         }
+      }
+      if (isBotCreateOfferDismissed(input.fromOffer.offerId, proposer.offerAnswers)) {
+        return { bot: null, existing: false, dismissed: true }
       }
       const bot = await deps.makeBot(store, input, origin)
       store.saveBot(bot)
@@ -75,7 +78,7 @@ export function botOfferCreation<Store extends OfferStore, Origin>(
     const key = `${input.fromOffer.botId}\n${input.fromOffer.offerId}`
     const pending = creating.get(key)
     if (pending) {
-      return pending.then((made) => ({ ...made, existing: true }))
+      return pending.then((made) => (made.dismissed ? made : { ...made, existing: true }))
     }
     const creation = (async () => {
       const made = await accept(input, origin)

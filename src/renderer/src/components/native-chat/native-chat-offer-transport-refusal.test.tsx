@@ -14,6 +14,7 @@ import {
   RUNTIME_IDLE_STOPPED_MESSAGE
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { RuntimeRpcCallQueueOverloadError } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useNativeChatOffer } from './NativeChatOfferActions'
@@ -36,6 +37,7 @@ vi.mock('@/lib/bot-catalog', () => ({
     bot: { id: 'bot', offerAnswers: card.answers },
     ref: { hostId: 'runtime:build-box', id: 'bot' }
   }),
+  publishBot: () => {},
   updateBot: async (_ref: unknown, updates: { offerAnswer: BotOfferAnswerUpdate }) => {
     try {
       card.answers = withBotOfferAnswer(card.answers, updates.offerAnswer)
@@ -45,7 +47,11 @@ vi.mock('@/lib/bot-catalog', () => ({
     }
   }
 }))
-vi.mock('../bots/bot-host-capability', () => ({ botHostTakes: () => true }))
+// Exercise the legacy v1 claim-then-send fallback path against older hosts.
+vi.mock('../bots/bot-host-capability', () => ({
+  botHostTakes: (_bot: unknown, capability: string) =>
+    capability === BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY
+}))
 vi.mock('sonner', () => ({ toast: { error: (message: string) => card.toasts.push(message) } }))
 
 let savedApi: unknown

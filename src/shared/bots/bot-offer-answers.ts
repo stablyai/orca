@@ -16,13 +16,29 @@ export const BotOfferAnswerSchema = lazyZodSchema(() =>
 
 export type BotOfferAnswer = z.infer<typeof BotOfferAnswerSchema>
 
+/** An offer answer claimed (first press) or replaced (`sendAgain`) atomically inside `bots.offer.answer`. */
+export const BotOfferAnswerClaimSchema = lazyZodSchema(() =>
+  BotOfferAnswerSchema.extend({
+    claim: z.literal(true).optional()
+  }).refine(
+    (value) =>
+      (value.dismissed === true) !== (value.sent !== undefined) &&
+      (value.claim === true || value.sent !== undefined),
+    { message: 'Offer answer must claim a dismiss or send, or replace an existing send.' }
+  )
+)
+
+export type BotOfferAnswerClaim = z.infer<typeof BotOfferAnswerClaimSchema>
+
 /** `bots.offer.answer`: a press on an offer card, which the bot hears as a card answer queued behind its running turn. */
 export const BotOfferAnswerParams = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1, 'Missing bot id'),
     /** The chat the card sits in; the bot's Chat when absent. */
     sessionId: z.string().min(1).optional(),
-    text: z.string().trim().min(1).max(100_000)
+    text: z.string().trim().min(1).max(100_000),
+    /** When set, the host claims this answer and sends in one RPC, releasing it in-process on pre-send refusal. */
+    offerAnswer: BotOfferAnswerClaimSchema.optional()
   })
 )
 
@@ -45,6 +61,16 @@ export type BotOfferAnswerUpdate = z.infer<typeof BotOfferAnswerUpdateSchema>
 
 /** A claim lost to another window, device or press: that one sends, this one doesn't. */
 export const BOT_OFFER_ALREADY_ANSWERED = 'bot_offer_already_answered'
+
+export function isBotOfferAlreadyAnsweredError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined
+  const message =
+    'message' in error && typeof error.message === 'string' ? error.message : undefined
+  return code === BOT_OFFER_ALREADY_ANSWERED || message === BOT_OFFER_ALREADY_ANSWERED
+}
 
 /** `update` merged into the card's own entry. Never trimmed: a card whose answer went would open again.
  *  Throws BOT_OFFER_ALREADY_ANSWERED, saving nothing, when a claim comes after the card was answered. */
@@ -86,7 +112,7 @@ export async function answerBotOffer(
   try {
     await ops.update({ ...answer, claim: true })
   } catch (error) {
-    if (error instanceof Error && error.message === BOT_OFFER_ALREADY_ANSWERED) {
+    if (isBotOfferAlreadyAnsweredError(error)) {
       return 'already_answered'
     }
     throw error
