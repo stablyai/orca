@@ -16,8 +16,8 @@ export function assertAdoptedSourceWitness(witness: AdoptedSourceWitness): void 
   if (
     !current?.isFile() ||
     !sameAdoptedInode(current, witness) ||
-    current.size < witness.cutoff ||
-    (current.size === witness.cutoff && !sameAdoptedTimes(current, witness))
+    current.size < witness.provedSize ||
+    (current.size === witness.provedSize && !sameAdoptedTimes(current, witness))
   ) {
     throw adoptedSourceChanged()
   }

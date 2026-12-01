@@ -5,7 +5,7 @@ export type AdoptedSourceIdentity = Pick<BigIntStats, 'dev' | 'ino' | 'mtimeNs' 
 
 export type AdoptedSourceWitness = AdoptedSourceIdentity & {
   path: string
-  cutoff: bigint
+  provedSize: bigint
 }
 
 export type AdoptedHistoryInstall = {

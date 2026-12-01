@@ -1,6 +1,17 @@
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdir, mkdtemp, open, readdir, rm, rmdir, stat, type FileHandle } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  opendir,
+  readdir,
+  rm,
+  rmdir,
+  stat,
+  type FileHandle
+} from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import {
@@ -17,24 +28,55 @@ export function claudeImportSnapshotDirectory(stateDirectory: string): string {
   return join(stateDirectory, 'claude-import-snapshots')
 }
 
-export async function removeEmptyClaudeImportRoots(directory: string): Promise<void> {
-  const jobs = await readdir(directory, { withFileTypes: true }).catch(() => [])
-  await Promise.all(
-    jobs
-      .filter((job) => job.isDirectory() && /^import-[A-Za-z0-9]{6}$/.test(job.name))
-      .map((job) => removeEmptySnapshotTree(join(directory, job.name)))
-  )
+export async function removeEmptyClaudeImportRoots(
+  directory: string,
+  startupTime: number,
+  signal: AbortSignal
+): Promise<void> {
+  if (signal.aborted) {
+    return
+  }
+  const jobs = await opendir(directory).catch(() => undefined)
+  if (!jobs) {
+    return
+  }
+  try {
+    while (!signal.aborted) {
+      const job = await jobs.read()
+      if (!job || signal.aborted) {
+        return
+      }
+      if (job.isDirectory() && /^import-[A-Za-z0-9]{6}$/.test(job.name)) {
+        const path = join(directory, job.name)
+        const info = await lstat(path).catch(() => undefined)
+        // A live capture can create its root after the writer is ready.
+        if (info?.isDirectory() && info.birthtimeMs > 0 && info.birthtimeMs < startupTime) {
+          await removeEmptySnapshotTree(path, signal)
+        }
+      }
+    }
+  } finally {
+    await jobs.close()
+  }
 }
 
-async function removeEmptySnapshotTree(directory: string): Promise<void> {
+async function removeEmptySnapshotTree(directory: string, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return
+  }
   const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
   if (entries.some((entry) => !entry.isDirectory())) {
     return
   }
   for (const entry of entries) {
-    await removeEmptySnapshotTree(join(directory, entry.name))
+    if (signal?.aborted) {
+      return
+    }
+    await removeEmptySnapshotTree(join(directory, entry.name), signal)
   }
-  await rmdir(directory).catch(() => {})
+  if (!signal?.aborted) {
+    await rmdir(directory).catch(() => {})
+  }
 }
 
 export async function openClaudeImportSnapshot(path: string, directory: string, sessionId: string) {
@@ -57,7 +99,6 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
     const snapshotPath = join(project, `${sessionId}.jsonl`)
     let digest: string | undefined
     let proof: AdoptedSourceWitness | undefined
-    let proofSize: bigint | undefined
     return { root, path: snapshotPath, copy, prove, close }
 
     async function copy(observe: (chunk: Buffer) => void, signal?: AbortSignal) {
@@ -101,31 +142,29 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
       }
       proof = {
         path,
-        cutoff,
+        provedSize: currentPath.size,
         dev: currentPath.dev,
         ino: currentPath.ino,
         mtimeNs: currentPath.mtimeNs,
         ctimeNs: currentPath.ctimeNs
       }
-      proofSize = currentPath.size
       return proof
     }
 
-    async function close() {
+    async function close(signal: AbortSignal) {
       try {
+        if (signal.aborted || !proof) {
+          return
+        }
         const current = await stat(path, { bigint: true }).catch(() => undefined)
         if (
-          digest !== undefined &&
+          !signal.aborted &&
           current?.isFile() &&
-          sameAdoptedInode(initial, current) &&
-          current.size >= cutoff
+          sameAdoptedInode(proof, current) &&
+          current.size === proof.provedSize &&
+          sameAdoptedTimes(current, proof)
         ) {
-          if (!proof || current.size !== proofSize || !sameAdoptedTimes(current, proof)) {
-            await prove()
-          }
-          if (proof) {
-            await rm(snapshotPath)
-          }
+          await rm(snapshotPath)
         }
       } catch {
         // Retain the private copy when source coverage cannot be proved.

@@ -7,6 +7,11 @@ import {
 } from './structured-agent-session-acquisition-errors'
 import { rethrowAfterAgentSessionAcquisitionCleanup } from '../termination/structured-agent-session-provider-exit-proof'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type {
+  AgentSessionAttachResult,
+  AgentSessionMutationResult
+} from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionStopVerdict } from '../host/structured-agent-session-host-types'
 import { endProviderChild } from '../host/structured-agent-session-provider-child'
@@ -15,7 +20,7 @@ export async function settlePostAcquisitionAttachFailure(
   input: AttachFlowInput,
   record: AgentSessionRecord,
   cause: unknown
-): Promise<never> {
+): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   let cleanupError: unknown = cause
   let exitProof: 'exit-proven' | 'root-exit-observed' | 'kill-delivered' | 'unproven' = 'unproven'
   try {
@@ -35,6 +40,13 @@ export async function settlePostAcquisitionAttachFailure(
     rootGone: exitProof !== 'unproven',
     ...(exitProof === 'kill-delivered' ? { deathEvidenceKind: exitProof } : {})
   })
+  const refusal =
+    cleanupError === cause &&
+    isAgentSessionRefusalError(cause) &&
+    cause.refusal.code === 'agent_session_identity_required' &&
+    cause.refusal.details?.reason === 'transcriptUnreadable'
+      ? cause.refusal
+      : undefined
   try {
     await input.store.settleFailedPostAcquisitionAttachment({
       sessionId: record.sessionId,
@@ -42,12 +54,14 @@ export async function settlePostAcquisitionAttachFailure(
       spawnToken: record.lease.reservedSpawnToken ?? '',
       callerKey: input.callerKey,
       operationId: input.params.envelope.clientOperationId,
-      outcome: {
-        status: 'failed',
-        code: 'agent_session_operation_invalid',
-        details: { reason: 'attachFailed' },
-        message: cause instanceof Error ? cause.message : String(cause)
-      },
+      outcome: refusal
+        ? { status: 'failed', ...refusal }
+        : {
+            status: 'failed',
+            code: 'agent_session_operation_invalid',
+            details: { reason: 'attachFailed' },
+            message: cause instanceof Error ? cause.message : String(cause)
+          },
       exitProof,
       now: input.now()
     })
@@ -56,6 +70,9 @@ export async function settlePostAcquisitionAttachFailure(
       [cleanupError, settlementError],
       'agent session post-acquisition attachment failure settlement failed'
     )
+  }
+  if (refusal) {
+    return { ok: false, refusal }
   }
   throw cleanupError
 }
