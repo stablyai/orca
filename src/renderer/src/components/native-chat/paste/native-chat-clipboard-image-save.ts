@@ -68,8 +68,8 @@ export async function saveNativeChatClipboardImage(
     ) => void
     /** The image has somewhere to go, now that any server it goes to has said it takes one. */
     ready?: () => void
-    /** The paste event's picture; saved instead of re-reading the clipboard. */
     eventImage?: Blob
+    discardPreview?: () => void
   }
 ): Promise<{ status: 'saved'; tempPath: string } | { status: 'empty' | 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
@@ -87,15 +87,28 @@ export async function saveNativeChatClipboardImage(
     if (eventImage) {
       assertClipboardImageByteLengthWithinLimit(eventImage.size)
     }
-    const eventImageArgs = eventImage
-      ? isWebClientLocation()
-        ? { eventImage }
-        : { eventImageBytes: new Uint8Array(await eventImage.arrayBuffer()) }
-      : {}
-    const tempPath = await window.api.ui.saveClipboardImageAsTempFile({
-      ...target.args,
-      ...eventImageArgs
-    })
+    const save = window.api.ui.saveClipboardImageAsTempFile
+    let tempPath: string | null
+    if (eventImage && isWebClientLocation()) {
+      tempPath = await save({ ...target.args, eventImage })
+    } else {
+      if (eventImage?.type === 'image/png') {
+        const eventImageBytes = new Uint8Array(await eventImage.arrayBuffer())
+        const captured = await save({ ...target.args, eventImageBytes })
+        if (captured !== null) {
+          return { status: 'saved', tempPath: captured }
+        }
+      }
+      // A native rendition need not match the event preview (e.g. an EXIF-oriented JPEG).
+      if (eventImage) {
+        report.discardPreview?.()
+      }
+      tempPath = await save(target.args)
+      if (!tempPath && eventImage) {
+        report.setNotice(nativeChatImagePasteFailedNotice(), 'failed')
+        return { status: 'failed' }
+      }
+    }
     return tempPath ? { status: 'saved', tempPath } : { status: 'empty' }
   } catch (error) {
     // Report failed saves; silent SSH disconnects would look like a broken paste.
@@ -121,11 +134,13 @@ export function saveNativeChatPastedClipboardImage(
     setNotice: (notice: string, errorText?: string) => void
     ready?: () => void
     eventImage?: Blob
+    discardPreview?: () => void
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
+    discardPreview: paste.discardPreview,
     setNotice: (notice, cause, errorText) => {
       if ((cause === 'serverTooOld' && paste.besideText) || !paste.canNotify()) {
         return

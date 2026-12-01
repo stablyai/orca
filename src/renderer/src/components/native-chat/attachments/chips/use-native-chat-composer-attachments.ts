@@ -259,10 +259,14 @@ export function useNativeChatComposerAttachments({
   const revealPendingImageAttachment = useCallback(
     (id: string, previewUrl?: string) => {
       if (nativeChatPendingAttachmentSnapshot(destinationScope()).some((chip) => chip.id === id)) {
-        setPreview(id, previewUrl)
+        if (previewUrl) {
+          setPreview(id, previewUrl)
+        } else {
+          releasePreview(id)
+        }
       }
     },
-    [destinationScope, setPreview]
+    [destinationScope, releasePreview, setPreview]
   )
 
   // Unsaved pending-chip removal must not modify the draft, even from a replaced composer.

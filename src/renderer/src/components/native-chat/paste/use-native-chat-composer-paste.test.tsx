@@ -255,6 +255,36 @@ it('keeps the pasted image when the clipboard changes during the attachment hand
   expect(savedImageBytes).toEqual(Array.from(originalBytes))
 })
 
+it('discards the undecodable capture preview before attaching the native replacement', async () => {
+  const composer = mountComposer('agent-session:unusable-capture', { kind: 'local' })
+  const capturedSave = Promise.withResolvers<null>()
+  const nativeSave = Promise.withResolvers<string>()
+  vi.stubGlobal('api', {
+    ui: {
+      saveClipboardImageAsTempFile: (args: { eventImageBytes?: Uint8Array }) =>
+        args.eventImageBytes ? capturedSave.promise : nativeSave.promise
+    }
+  })
+  const withoutIend = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWP4z8DwHwAFAAH/e+m+7w==',
+    'base64'
+  )
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File([withoutIend], 'red.png', { type: 'image/png' }))
+  await act(async () => {
+    composer.result.current.handlePaste(
+      new ClipboardEvent('paste', { clipboardData, cancelable: true })
+    )
+  })
+  const { id, previewUrl } = composer.result.current.imageAttachments[0]
+  expect(resolveObjectURL(previewUrl!)).toBeDefined()
+  await act(async () => capturedSave.resolve(null))
+  expect(resolveObjectURL(previewUrl!)).toBeUndefined()
+  expect(composer.result.current.imageAttachments).toEqual([{ id, path: '', pending: true }])
+  await act(async () => nativeSave.resolve('/tmp/native-blue.png'))
+  expect(composer.result.current.imageAttachments).toEqual([{ id, path: '/tmp/native-blue.png' }])
+})
+
 it('keeps a saved paste through a disabled composer and its first session handoff', async () => {
   const source = 'pending-worktree-creation:paste-test'
   const destination = 'agent-session:paste-test'

@@ -28,7 +28,7 @@ export type UseNativeChatComposerPasteArgs = {
     serverOwned?: boolean
   ) => string | null
   resolvePendingImageAttachment: NativeChatPendingAttachmentChips['resolve']
-  /** Supplies a pending chip's thumbnail. */
+  /** Supplies a pending chip's thumbnail; omit the URL to discard a superseded preview. */
   revealPendingImageAttachment?: (id: string, previewUrl?: string) => void
   dropPendingImageAttachment: (id: string) => void
   insertTypedText: (text: string) => boolean

@@ -69,6 +69,7 @@ export function useNativeChatComposerPaste({
     disabled,
     resolveAttachmentOwner,
     resolvePendingImageAttachment,
+    revealPendingImageAttachment,
     setNotice,
     canComplete,
     canPaste,
@@ -119,13 +120,7 @@ export function useNativeChatComposerPaste({
               insertTypedText(read.text)
             }
             chips.reveal()
-            void saveClipboardImage(
-              macOwner,
-              primary.chipId,
-              read.text !== '',
-              undefined,
-              macImage ?? undefined
-            )
+            void saveClipboardImage(macOwner, primary.chipId, read.text !== '', undefined, macImage)
           },
           (error) => {
             chips.reserved.forEach(({ chipId }) => dropImagePaste(chipId))

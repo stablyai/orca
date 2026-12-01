@@ -72,7 +72,8 @@ function positiveDimensions(width: number, height: number): RasterImageDimension
     : null
 }
 
-export function readPngDimensions(bytes: Uint8Array): RasterImageDimensions | null {
+/** Raw IHDR dimensions; callers validating capture limits must also reject a zero edge. */
+export function readPngHeaderDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   if (
     !matchesBytes(bytes, 0, PNG_SIGNATURE) ||
     !hasBytes(bytes, 8, 16) ||
@@ -81,7 +82,12 @@ export function readPngDimensions(bytes: Uint8Array): RasterImageDimensions | nu
   ) {
     return null
   }
-  return positiveDimensions(readUint32Be(bytes, 16), readUint32Be(bytes, 20))
+  return { width: readUint32Be(bytes, 16), height: readUint32Be(bytes, 20) }
+}
+
+export function readPngDimensions(bytes: Uint8Array): RasterImageDimensions | null {
+  const size = readPngHeaderDimensions(bytes)
+  return size && positiveDimensions(size.width, size.height)
 }
 
 function readGifDimensions(bytes: Uint8Array): RasterImageDimensions | null {
