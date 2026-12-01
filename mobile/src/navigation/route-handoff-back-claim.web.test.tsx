@@ -5,6 +5,7 @@ import { BRIDGE_PROTOCOL_VERSION } from '../mobile-web-shell/bridge/protocol/bri
 import { createBridgeInitFrame } from '../mobile-web-shell/bridge/protocol/bridge-init-frame'
 import { RpcClientProvider } from '../transport/connection/client-context.web'
 import { BackClaimScopeContext } from './back-claim-scope'
+import { RouteShownContext } from './route-shown'
 import { useRouteHandoff } from './route-handoff.web'
 import { useBackClaim } from './use-back-claim.web'
 
@@ -126,4 +127,44 @@ it('pops a screen pushed over one that holds a leave guard', () => {
 
   expect(routerBack).toHaveBeenCalledTimes(1)
   expect(onGuard).not.toHaveBeenCalled()
+})
+
+it('prevents a hidden underlying screen from claiming Back over the pushed screen on top', () => {
+  const { client, pressBack } = connectedPage()
+  const onHiddenGuard = vi.fn()
+  const render = (pushed: boolean, hiddenLateClaim: boolean) => (
+    <RpcClientProvider client={client}>
+      <BackClaimScopeContext value="under">
+        <RouteShownContext value={!pushed}>
+          <Screen dirty={hiddenLateClaim} onGuard={onHiddenGuard} late={false} />
+        </RouteShownContext>
+      </BackClaimScopeContext>
+      {pushed ? (
+        <BackClaimScopeContext value="pushed">
+          <RouteShownContext value={true}>
+            <LateRouteHandoffChild />
+          </RouteShownContext>
+        </BackClaimScopeContext>
+      ) : null}
+    </RpcClientProvider>
+  )
+
+  act(() => {
+    tree = create(render(false, false))
+  })
+  act(() => tree?.update(render(true, false)))
+  // Simulate a hidden screen gaining a new top Back claim while covered (e.g. layout/state update).
+  act(() => tree?.update(render(true, true)))
+  pressBack()
+
+  expect(routerBack).toHaveBeenCalledTimes(1)
+  expect(onHiddenGuard).not.toHaveBeenCalled()
+
+  // Once the pushed screen pops and the underlying screen is shown again, its guard is active.
+  routerBack.mockClear()
+  act(() => tree?.update(render(false, true)))
+  pressBack()
+
+  expect(onHiddenGuard).toHaveBeenCalledTimes(1)
+  expect(routerBack).not.toHaveBeenCalled()
 })
