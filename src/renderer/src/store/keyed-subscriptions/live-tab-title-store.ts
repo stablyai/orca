@@ -32,7 +32,6 @@ export class LiveTabTitleStore {
   readonly paneTitles = new KeyedEntityStore<Readonly<Record<number, string>>>()
   readonly terminalTitles = new KeyedEntityStore<string>()
   readonly tabLabels = new KeyedEntityStore<string>()
-  readonly worktreeVersions = new KeyedEntityStore<number>()
   private readonly anyListeners = new Set<(changedTabIds: ReadonlySet<string> | null) => void>()
   private version = 0
   private cachedPaneTitlesBase: AppState['runtimePaneTitlesByTabId'] | null = null
@@ -58,7 +57,6 @@ export class LiveTabTitleStore {
     paneTitles?: Iterable<readonly [string, Readonly<Record<number, string>> | undefined]>
     terminalTitles?: Iterable<readonly [string, string | undefined]>
     tabLabels?: Iterable<readonly [string, string | undefined]>
-    worktreeIds?: Iterable<string>
   }): Set<string> {
     const changedTabs = new Set<string>()
     if (args.paneTitles) {
@@ -78,15 +76,6 @@ export class LiveTabTitleStore {
     }
     if (changedTabs.size > 0) {
       this.version += 1
-      if (args.worktreeIds) {
-        const worktreeBumps: [string, number][] = []
-        for (const worktreeId of args.worktreeIds) {
-          worktreeBumps.push([worktreeId, (this.worktreeVersions.get(worktreeId) ?? 0) + 1])
-        }
-        if (worktreeBumps.length > 0) {
-          this.worktreeVersions.applyBatch(worktreeBumps)
-        }
-      }
       this.emitAny(changedTabs)
     }
     return changedTabs
@@ -129,51 +118,40 @@ export class LiveTabTitleStore {
   finishStateTransitionSync(args: {
     paneDeletes: [string, undefined][]
     paneNotifyOnly: ReadonlySet<string>
-    paneWholesale: boolean
     terminalDeletes: [string, undefined][]
     terminalNotifyOnly: ReadonlySet<string>
-    terminalWholesale: boolean
     labelDeletes: [string, undefined][]
     labelNotifyOnly: ReadonlySet<string>
-    labelWholesale: boolean
-    affectedWorktrees: ReadonlySet<string>
   }): void {
     const changedTabs = new Set<string>()
-    if (
-      args.paneDeletes.length > 0 ||
-      args.terminalDeletes.length > 0 ||
-      args.labelDeletes.length > 0
-    ) {
-      for (const id of this.applyUpdates({
-        paneTitles: args.paneDeletes.length > 0 ? args.paneDeletes : undefined,
-        terminalTitles: args.terminalDeletes.length > 0 ? args.terminalDeletes : undefined,
-        tabLabels: args.labelDeletes.length > 0 ? args.labelDeletes : undefined,
-        worktreeIds: args.affectedWorktrees.size > 0 ? args.affectedWorktrees : undefined
-      })) {
+    if (args.paneDeletes.length > 0) {
+      for (const id of this.paneTitles.applyBatch(args.paneDeletes, samePaneTitleRecord)) {
         changedTabs.add(id)
       }
     }
-    if (args.paneWholesale || args.paneNotifyOnly.size > 0) {
-      this.paneTitles.notifyKeys(args.paneNotifyOnly, args.paneWholesale)
+    if (args.terminalDeletes.length > 0) {
+      for (const id of this.terminalTitles.applyBatch(args.terminalDeletes)) {
+        changedTabs.add(id)
+      }
+    }
+    if (args.labelDeletes.length > 0) {
+      for (const id of this.tabLabels.applyBatch(args.labelDeletes)) {
+        changedTabs.add(id)
+      }
+    }
+    if (args.paneNotifyOnly.size > 0) {
+      this.paneTitles.notifyKeys(args.paneNotifyOnly)
       args.paneNotifyOnly.forEach((id) => changedTabs.add(id))
     }
-    if (args.terminalWholesale || args.terminalNotifyOnly.size > 0) {
-      this.terminalTitles.notifyKeys(args.terminalNotifyOnly, args.terminalWholesale)
+    if (args.terminalNotifyOnly.size > 0) {
+      this.terminalTitles.notifyKeys(args.terminalNotifyOnly)
       args.terminalNotifyOnly.forEach((id) => changedTabs.add(id))
     }
-    if (args.labelWholesale || args.labelNotifyOnly.size > 0) {
-      this.tabLabels.notifyKeys(args.labelNotifyOnly, args.labelWholesale)
+    if (args.labelNotifyOnly.size > 0) {
+      this.tabLabels.notifyKeys(args.labelNotifyOnly)
       args.labelNotifyOnly.forEach((id) => changedTabs.add(id))
     }
-    if (args.paneWholesale || args.terminalWholesale || args.labelWholesale) {
-      this.version += 1
-      this.emitAny(null)
-    } else if (
-      changedTabs.size > 0 &&
-      args.paneDeletes.length === 0 &&
-      args.terminalDeletes.length === 0 &&
-      args.labelDeletes.length === 0
-    ) {
+    if (changedTabs.size > 0) {
       this.version += 1
       this.emitAny(changedTabs)
     }

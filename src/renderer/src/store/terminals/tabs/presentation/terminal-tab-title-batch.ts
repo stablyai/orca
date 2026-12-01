@@ -70,11 +70,11 @@ export function applyTerminalTabTitleUpdates(
   }
   const stages = new Map<string, OwnerStage>()
   let stagedPaneTitlesByTabId: Map<string, Record<number, string>> | null = null
+  let stagedTerminalTabIds: Set<string> | null = null
   let paneTitleAuthoritativeWritesByTabId: Map<string, Map<number, boolean>> | null = null
-  let liveOnlyPaneTitlesByTabId: Map<string, Record<number, string>> | null = null
-  let liveOnlyTerminalTitlesByTabId: Map<string, string> | null = null
-  let liveOnlyTabLabelsByTabId: Map<string, string> | null = null
-  let liveWorktreeIds: Set<string> | null = null
+  let liveOnlyPaneTitlesByTabId: Map<string, Record<number, string> | undefined> | null = null
+  let liveOnlyTerminalTitlesByTabId: Map<string, string | undefined> | null = null
+  let liveOnlyTabLabelsByTabId: Map<string, string | undefined> | null = null
   let sortEpochBumped = false
   let runtimeGraphChanged = false
 
@@ -127,7 +127,12 @@ export function applyTerminalTabTitleUpdates(
         if (needsZustandPaneCommit) {
           stagedPaneTitlesByTabId ??= new Map()
           stagedPaneTitlesByTabId.set(tabId, nextByPane)
-          liveOnlyPaneTitlesByTabId?.delete(tabId)
+          if (liveTitleStore?.paneTitles.has(tabId)) {
+            liveOnlyPaneTitlesByTabId ??= new Map()
+            liveOnlyPaneTitlesByTabId.set(tabId, undefined)
+          } else {
+            liveOnlyPaneTitlesByTabId?.delete(tabId)
+          }
           paneTitleAuthoritativeWritesByTabId ??= new Map()
           let tabWrites = paneTitleAuthoritativeWritesByTabId.get(tabId)
           if (!tabWrites) {
@@ -138,11 +143,6 @@ export function applyTerminalTabTitleUpdates(
         } else {
           liveOnlyPaneTitlesByTabId ??= new Map()
           liveOnlyPaneTitlesByTabId.set(tabId, nextByPane)
-          const ownerWorktreeId = getOwnerWorktreeId(tabId)
-          if (ownerWorktreeId) {
-            liveWorktreeIds ??= new Set()
-            liveWorktreeIds.add(ownerWorktreeId)
-          }
         }
       }
     }
@@ -155,10 +155,13 @@ export function applyTerminalTabTitleUpdates(
         const tabIndexes = stage.tabIndexesById.get(tabId)
         const currentTab = tabIndexes ? stage.tabs[tabIndexes[0]] : undefined
         if (currentTab && tabIndexes) {
+          const livePendingTitle = liveOnlyTerminalTitlesByTabId?.get(tabId)
           const currentEffectiveTitle =
-            liveOnlyTerminalTitlesByTabId?.get(tabId) ??
-            liveTitleStore?.terminalTitles.get(tabId) ??
-            currentTab.title
+            livePendingTitle !== undefined
+              ? livePendingTitle
+              : stagedTerminalTabIds?.has(tabId)
+                ? currentTab.title
+                : (liveTitleStore?.terminalTitles.get(tabId) ?? currentTab.title)
           const nextTitle = title.trim() || getFallbackTabTitle(currentTab)
           const sameDecorativeKey =
             currentEffectiveTitle === nextTitle ||
@@ -191,12 +194,24 @@ export function applyTerminalTabTitleUpdates(
               tabSemanticChanged
 
             if (needsZustandTabCommit) {
-              liveOnlyTerminalTitlesByTabId?.delete(tabId)
+              stagedTerminalTabIds ??= new Set()
+              stagedTerminalTabIds.add(tabId)
+              if (liveTitleStore?.terminalTitles.has(tabId)) {
+                liveOnlyTerminalTitlesByTabId ??= new Map()
+                liveOnlyTerminalTitlesByTabId.set(tabId, undefined)
+              } else {
+                liveOnlyTerminalTitlesByTabId?.delete(tabId)
+              }
               const unifiedIndex = stage.unifiedIndexByTabId.get(tabId)
               const unifiedTabId =
                 unifiedIndex !== undefined ? stage.unifiedTabs[unifiedIndex]?.id : undefined
               if (unifiedTabId) {
-                liveOnlyTabLabelsByTabId?.delete(unifiedTabId)
+                if (liveTitleStore?.tabLabels.has(unifiedTabId)) {
+                  liveOnlyTabLabelsByTabId ??= new Map()
+                  liveOnlyTabLabelsByTabId.set(unifiedTabId, undefined)
+                } else {
+                  liveOnlyTabLabelsByTabId?.delete(unifiedTabId)
+                }
               }
               updateStageUnifiedLabel(stage, tabId, 'label', nextTitle)
               updateStageTabs(stage, tabIndexes, (tab) => ({
@@ -220,8 +235,6 @@ export function applyTerminalTabTitleUpdates(
                 liveOnlyTabLabelsByTabId ??= new Map()
                 liveOnlyTabLabelsByTabId.set(unifiedTabId, nextTitle)
               }
-              liveWorktreeIds ??= new Set()
-              liveWorktreeIds.add(ownerWorktreeId)
             }
           }
         }
@@ -256,8 +269,7 @@ export function applyTerminalTabTitleUpdates(
           ...(liveOnlyTerminalTitlesByTabId?.size
             ? { terminalTitles: liveOnlyTerminalTitlesByTabId }
             : {}),
-          ...(liveOnlyTabLabelsByTabId?.size ? { tabLabels: liveOnlyTabLabelsByTabId } : {}),
-          ...(liveWorktreeIds?.size ? { worktreeIds: liveWorktreeIds } : {})
+          ...(liveOnlyTabLabelsByTabId?.size ? { tabLabels: liveOnlyTabLabelsByTabId } : {})
         }
       : null
   })

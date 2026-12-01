@@ -61,7 +61,6 @@ export function applyKeyedTabLabel(
     return
   }
   liveTabTitleStoreFor(store).applyUpdates({
-    tabLabels: [[tabId, label]],
-    worktreeIds: [found.worktreeId]
+    tabLabels: [[tabId, label === found.tab.label ? undefined : label]]
   })
 }

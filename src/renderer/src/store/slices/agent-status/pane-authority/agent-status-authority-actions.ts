@@ -37,7 +37,7 @@ export function createAgentStatusAuthorityActions(
   | 'restoreAgentPaneAuthority'
   | 'transferAgentPaneAuthority'
 > {
-  const { get, set, freshness } = runtime
+  const { get, set, freshness, storeOwner } = runtime
   return {
     scheduleAgentStatusFreshness: () => freshness.schedule(),
 
@@ -128,8 +128,8 @@ export function createAgentStatusAuthorityActions(
           }
         })
       )
-      terminalInputActivityStoreFor({ getState: get }).deleteKeys(retiredPaneKeys)
-      paneForegroundAgentStoreFor({ getState: get }).clearEntries(
+      terminalInputActivityStoreFor(storeOwner).deleteKeys(retiredPaneKeys)
+      paneForegroundAgentStoreFor(storeOwner).clearEntries(
         retiredPaneKeys,
         get().paneForegroundAgentByPaneKey
       )
@@ -188,6 +188,14 @@ export function createAgentStatusAuthorityActions(
       rendererAgentStatusObservations.rebind(to)
       const targetTabId = getTabIdFromPaneKey(to) ?? undefined
       const targetLeafId = getLeafIdFromPaneKey(to) ?? undefined
+      // Capture live keyed entries before set() because baseline transition sync clears the moved source key.
+      const inputStore = terminalInputActivityStoreFor(storeOwner)
+      const foregroundStore = paneForegroundAgentStoreFor(storeOwner)
+      const liveFromInput = inputStore.get(from)
+      const hasLiveFromForeground = foregroundStore.entries.has(from)
+      const liveFromForeground = hasLiveFromForeground
+        ? foregroundStore.entries.get(from)
+        : undefined
       set((s, changedPaneKeys) => {
         changedPaneKeys.add(from)
         changedPaneKeys.add(to)
@@ -254,11 +262,19 @@ export function createAgentStatusAuthorityActions(
           cacheTimerByKey: movePaneKeyedRecord(s.cacheTimerByKey, from, to)
         }
       })
-      terminalInputActivityStoreFor({ getState: get }).moveKey(from, to)
-      paneForegroundAgentStoreFor({ getState: get }).moveKeys(
-        new Map([[from, to]]),
-        get().paneForegroundAgentByPaneKey
-      )
+      if (liveFromInput !== undefined) {
+        inputStore.delete(from)
+        inputStore.set(to, liveFromInput)
+      }
+      if (hasLiveFromForeground) {
+        const nextBaseline = get().paneForegroundAgentByPaneKey
+        foregroundStore.clearEntries([from], nextBaseline)
+        if (liveFromForeground === null) {
+          foregroundStore.clearEntries([to], nextBaseline)
+        } else if (liveFromForeground !== undefined) {
+          foregroundStore.setEntry(to, liveFromForeground, nextBaseline)
+        }
+      }
       if (typeof window !== 'undefined') {
         window.api?.agentStatus?.transferPaneAuthority?.({
           fromPaneKey: from,

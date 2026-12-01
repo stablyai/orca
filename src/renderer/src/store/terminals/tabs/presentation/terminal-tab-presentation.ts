@@ -51,17 +51,21 @@ export function createTerminalTabPresentationActions(
       return
     }
     if (liveTitles) {
-      // Display-only title writes update the keyed title store directly without waking global store subscribers.
-      const preview = applyTerminalTabTitleUpdates(get(), updates, liveTitles)
-      if (!preview.patch) {
-        if (preview.liveUpdates) {
-          liveTitles.applyUpdates(preview.liveUpdates)
+      // Compute once against current state so owner-index metadata adoption runs only on the committed map.
+      const currentState = get()
+      const initial = applyTerminalTabTitleUpdates(currentState, updates, liveTitles)
+      if (!initial.patch) {
+        if (initial.liveUpdates) {
+          liveTitles.applyUpdates(initial.liveUpdates)
         }
         return
       }
-      let committedLiveUpdates = preview.liveUpdates ?? null
+      let committedLiveUpdates = initial.liveUpdates ?? null
       set((state) => {
-        const result = applyTerminalTabTitleUpdates(state, updates, liveTitles)
+        const result =
+          state === currentState
+            ? initial
+            : applyTerminalTabTitleUpdates(state, updates, liveTitles)
         committedLiveUpdates = result.liveUpdates ?? null
         if (result.runtimeGraphChanged) {
           scheduleRuntimeGraphSync()

@@ -396,6 +396,69 @@ describe('keyed store subscriptions N/10N scaling', () => {
     expect(titles.terminalTitles.totalKeyListenerCount()).toBe(0)
     expect(inputStore.size).toBe(0)
     expect(foregroundStore.entries.size).toBe(0)
+    expect(foregroundStore.tabVersions.size).toBe(0)
+  })
+
+  it('preserves untouched live titles, labels, and input stamps across unannotated updates and clears stale overrides on matching commits', () => {
+    const store = createKeyedTestStore()
+    seedFleet(store, 3)
+
+    // Display-only live overrides in workspace 0.
+    store
+      .getState()
+      .setRuntimePaneTitle('tab-0', 1, '⠙ Claude Code — editing foo.ts', { alsoTabTitle: true })
+    store.getState().setTabLabel('chat-0', 'Live Chat 0')
+    store.getState().recordTerminalInput('tab-0:leaf-1', 9001)
+
+    // Unannotated layout-frame clone changing only workspace 1 must keep workspace 0 live titles/labels.
+    store.setState((s) => ({
+      tabsByWorktree: {
+        ...s.tabsByWorktree,
+        'wt-1': [...(s.tabsByWorktree['wt-1'] ?? [])]
+      },
+      unifiedTabsByWorktree: {
+        ...s.unifiedTabsByWorktree,
+        'wt-1': [...(s.unifiedTabsByWorktree['wt-1'] ?? [])]
+      }
+    }))
+    expect(readLiveTerminalTabTitle('tab-0', 'fallback', store)).toBe(
+      '⠙ Claude Code — editing foo.ts'
+    )
+    expect(readLiveTabLabel('chat-0', 'fallback', store)).toBe('Live Chat 0')
+
+    // Unannotated lastTerminalInputAtByPaneKey spread removing pane B must keep pane A input protection.
+    store.setState((s) => {
+      const next = { ...s.lastTerminalInputAtByPaneKey }
+      delete next['tab-1:leaf-1']
+      return { lastTerminalInputAtByPaneKey: next }
+    })
+    expect(
+      readKeyedTerminalInputAt(store.getState().lastTerminalInputAtByPaneKey, 'tab-0:leaf-1', store)
+    ).toBe(9001)
+
+    // A Zustand-committed title matching baseline clears the stale live display-only override.
+    store.getState().setRuntimePaneTitle('tab-0', 1, '⠋ Claude Code — step 1', {
+      alsoTabTitle: true,
+      syncRuntimeGraph: true
+    })
+    expect(
+      readLiveTerminalTabTitle('tab-0', store.getState().tabsByWorktree['wt-0']![0]!.title, store)
+    ).toBe('⠋ Claude Code — step 1')
+    expect(
+      readLiveTabLabel('ut-tab-0', store.getState().unifiedTabsByWorktree['wt-0']![0]!.label, store)
+    ).toBe('⠋ Claude Code — step 1')
+
+    // Repeated-tab batch [semantic C, pre-batch live B] commits final title B.
+    store
+      .getState()
+      .setRuntimePaneTitle('tab-0', 1, '⠙ Claude Code — live B', { alsoTabTitle: true })
+    store.getState().updateTabTitles([
+      { tabId: 'tab-0', title: '✳ Claude Code' },
+      { tabId: 'tab-0', title: '⠙ Claude Code — live B' }
+    ])
+    expect(
+      readLiveTerminalTabTitle('tab-0', store.getState().tabsByWorktree['wt-0']![0]!.title, store)
+    ).toBe('⠙ Claude Code — live B')
   })
 
   it('reuses structured-chat-tab-index across non-chat bucket replacements without scanning all workspaces', () => {

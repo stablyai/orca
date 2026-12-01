@@ -250,8 +250,10 @@ export function createTerminalPaneHibernationActions(
                 numericPaneId
               ) ?? s.runtimePaneTitleAuthoritativeRevisionByTabId
           }
-          const nextLastTerminalInputAtByPaneKey = { ...s.lastTerminalInputAtByPaneKey }
-          delete nextLastTerminalInputAtByPaneKey[opts.paneKey]
+          const nextLastTerminalInputAtByPaneKey =
+            opts.paneKey in s.lastTerminalInputAtByPaneKey
+              ? replaceRecordEntries<number>(s.lastTerminalInputAtByPaneKey, [[opts.paneKey, null]])
+              : s.lastTerminalInputAtByPaneKey
           return {
             tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, replacements),
             ptyIdsByTabId: replaceRecordEntries(s.ptyIdsByTabId, [[opts.tabId, remainingPtyIds]]),

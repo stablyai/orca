@@ -1,8 +1,9 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useAppViewExternalStore } from '../retained-views/app-state-view'
 import type { PaneForegroundAgentEntry } from '../slices/agent-status/pane-authority/pane-foreground-agent'
-import { getAppLiveTabTitleStore } from './live-tab-title-store'
+import { getAppLiveTabTitleStore, readLiveRuntimePaneTitlesRecord } from './live-tab-title-store'
 import { getAppPaneForegroundAgentStore } from './pane-foreground-agent-store'
+import type { AppState } from '../types'
 
 const subscribeNothing = (): (() => void) => () => {}
 const EMPTY_PANE_TITLES: Readonly<Record<number, string>> = Object.freeze({})
@@ -70,6 +71,18 @@ export function useLiveTabTitlesVersion(enabled = true): number {
   )
 }
 
+export function useLiveRuntimePaneTitlesRecord(
+  baseline: AppState['runtimePaneTitlesByTabId'],
+  enabled = true
+): AppState['runtimePaneTitlesByTabId'] {
+  const version = useLiveTabTitlesVersion(enabled)
+  return useMemo(
+    () => (enabled ? readLiveRuntimePaneTitlesRecord(baseline) : baseline),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- version invalidates merged pane titles while enabled.
+    [baseline, enabled, version]
+  )
+}
+
 export function useLivePaneForegroundAgent(
   paneKey: string | null | undefined,
   baselineEntry?: PaneForegroundAgentEntry
@@ -99,12 +112,12 @@ export function useLivePaneForegroundAgentTabVersion(tabId: string | null | unde
   const store = getAppPaneForegroundAgentStore()
   const subscribe = useCallback(
     (listener: () => void) =>
-      store && tabId ? store.tabVersions.subscribeKey(tabId, listener) : subscribeNothing(),
+      store && tabId ? store.subscribeTabVersion(tabId, listener) : subscribeNothing(),
     [store, tabId]
   )
   return useAppViewExternalStore(
     subscribe,
-    () => (store && tabId ? (store.tabVersions.get(tabId) ?? 0) : 0),
+    () => (store && tabId ? store.getTabVersion(tabId) : 0),
     () => 0
   )
 }

@@ -1,4 +1,39 @@
+import { readRecordChanges } from '../record-transitions/keyed-record-change-reads'
+
 export type KeyedEntityChangeListener = (changedKeys: ReadonlySet<string> | null) => void
+
+/**
+ * Returns keys whose value reference changed between two record snapshots, using addressed
+ * transition metadata when available and falling back to shallow key diffing so untouched keys
+ * survive unannotated top-level clones.
+ */
+export function changedRecordKeys<T>(
+  previous: Readonly<Record<string, T>>,
+  next: Readonly<Record<string, T>>
+): string[] {
+  const changes = readRecordChanges(next, previous)
+  if (changes?.kind === 'addressed') {
+    return Array.from(changes.keys)
+  }
+  if (changes === null) {
+    return []
+  }
+  const keys: string[] = []
+  for (const key in previous) {
+    if (
+      Object.hasOwn(previous, key) &&
+      (!Object.hasOwn(next, key) || next[key] !== previous[key])
+    ) {
+      keys.push(key)
+    }
+  }
+  for (const key in next) {
+    if (Object.hasOwn(next, key) && !Object.hasOwn(previous, key)) {
+      keys.push(key)
+    }
+  }
+  return keys
+}
 
 /**
  * Per-key external store: writing one key wakes only subscribers for that key (plus any

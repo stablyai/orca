@@ -1,6 +1,7 @@
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PaneForegroundAgentEntry } from '../../../store/slices/agent-status/pane-authority/pane-foreground-agent'
+import { readLivePaneForegroundAgent } from '../../../store/keyed-subscriptions/pane-foreground-agent-store'
 
 export type PaneAgentSessionIdState = {
   agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry | undefined>
@@ -14,7 +15,12 @@ export function resolvePaneAgentSessionId(
   paneKey: string
 ): string | null {
   // Gate durable resume records on shell return too; they intentionally outlive the agent for cold restore.
-  if (state.paneForegroundAgentByPaneKey[paneKey]?.shellForeground === true) {
+  if (
+    readLivePaneForegroundAgent(
+      state.paneForegroundAgentByPaneKey as Record<string, PaneForegroundAgentEntry>,
+      paneKey
+    )?.shellForeground === true
+  ) {
     return null
   }
   const live = state.agentStatusByPaneKey.get(paneKey)
@@ -33,7 +39,12 @@ export function canPaneOfferAgentId(
   /** Read only for a sleeping record, so live rows never consult the owner. */
   ownerResolvesSleeping: () => boolean
 ): boolean {
-  if (state.paneForegroundAgentByPaneKey[paneKey]?.shellForeground === true) {
+  if (
+    readLivePaneForegroundAgent(
+      state.paneForegroundAgentByPaneKey as Record<string, PaneForegroundAgentEntry>,
+      paneKey
+    )?.shellForeground === true
+  ) {
     return false
   }
   const live = state.agentStatusByPaneKey.get(paneKey)

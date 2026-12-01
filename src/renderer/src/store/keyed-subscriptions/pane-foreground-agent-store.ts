@@ -1,5 +1,4 @@
-import { readRecordChanges } from '../record-transitions/keyed-record-change-reads'
-import { KeyedEntityStore } from './keyed-entity-store'
+import { changedRecordKeys, KeyedEntityStore } from './keyed-entity-store'
 import {
   paneKeyTabId,
   samePaneForegroundAgentEntry,
@@ -23,12 +22,42 @@ export class PaneForegroundAgentStore {
     string,
     Map<string, PaneForegroundAgentEntry | null>
   >()
+  private tabVersionSeq = 0
+  private tabVersionWholesale = 0
   private cachedBase: Record<string, PaneForegroundAgentEntry> | null = null
   private cachedVersion = -1
   private cachedRecord: Record<string, PaneForegroundAgentEntry> | null = null
 
   getVersion(): number {
     return this.entries.getVersion()
+  }
+
+  getTabVersion(tabId: string): number {
+    return this.tabVersions.get(tabId) ?? this.tabVersionWholesale
+  }
+
+  subscribeTabVersion(tabId: string, listener: () => void): () => void {
+    const unsubscribe = this.tabVersions.subscribeKey(tabId, listener)
+    return () => {
+      unsubscribe()
+      if (this.tabVersions.keyListenerCount(tabId) === 0 && !this.overridesByTabId.has(tabId)) {
+        this.tabVersions.delete(tabId)
+      }
+    }
+  }
+
+  private updateTabVersions(tabIds: Iterable<string>): void {
+    const updates: [string, number | undefined][] = []
+    for (const tabId of tabIds) {
+      if (this.overridesByTabId.has(tabId) || this.tabVersions.keyListenerCount(tabId) > 0) {
+        updates.push([tabId, ++this.tabVersionSeq])
+      } else if (this.tabVersions.has(tabId)) {
+        updates.push([tabId, undefined])
+      }
+    }
+    if (updates.length > 0) {
+      this.tabVersions.applyBatch(updates)
+    }
   }
 
   read(
@@ -107,7 +136,7 @@ export class PaneForegroundAgentStore {
     }
     this.entries.set(paneKey, entry, samePaneForegroundAgentEntry)
     if (tabId) {
-      this.tabVersions.set(tabId, (this.tabVersions.get(tabId) ?? 0) + 1)
+      this.updateTabVersions([tabId])
     }
     return true
   }
@@ -138,9 +167,7 @@ export class PaneForegroundAgentStore {
     }
     const changed = this.entries.applyBatch(batch, samePaneForegroundAgentEntry)
     if (changed.size > 0 && touchedTabs.size > 0) {
-      this.tabVersions.applyBatch(
-        Array.from(touchedTabs, (tabId) => [tabId, (this.tabVersions.get(tabId) ?? 0) + 1] as const)
-      )
+      this.updateTabVersions(touchedTabs)
     }
     return changed
   }
@@ -205,9 +232,7 @@ export class PaneForegroundAgentStore {
     }
     const changed = this.entries.applyBatch(batch, samePaneForegroundAgentEntry)
     if (changed.size > 0 && touchedTabs.size > 0) {
-      this.tabVersions.applyBatch(
-        Array.from(touchedTabs, (tabId) => [tabId, (this.tabVersions.get(tabId) ?? 0) + 1] as const)
-      )
+      this.updateTabVersions(touchedTabs)
     }
   }
 
@@ -218,52 +243,35 @@ export class PaneForegroundAgentStore {
     if (next === previous) {
       return
     }
-    const changes = readRecordChanges(next, previous)
     const deletes: [string, undefined][] = []
     const notifyOnly = new Set<string>()
     const touchedTabs = new Set<string>()
-    let wholesale = false
-    if (changes?.kind === 'addressed') {
-      for (const paneKey of changes.keys) {
-        if (this.entries.has(paneKey)) {
-          deletes.push([paneKey, undefined])
-        } else if (next[paneKey] !== previous[paneKey]) {
-          notifyOnly.add(paneKey)
-          const tabId = paneKeyTabId(paneKey)
-          if (tabId) {
-            touchedTabs.add(tabId)
-          }
+    for (const paneKey of changedRecordKeys(previous, next)) {
+      if (this.entries.has(paneKey)) {
+        deletes.push([paneKey, undefined])
+      } else if (next[paneKey] !== previous[paneKey]) {
+        notifyOnly.add(paneKey)
+        const tabId = paneKeyTabId(paneKey)
+        if (tabId) {
+          touchedTabs.add(tabId)
         }
       }
-    } else if (changes !== null) {
-      for (const paneKey of this.entries.keys()) {
-        deletes.push([paneKey, undefined])
-      }
-      wholesale = true
     }
     for (const [paneKey] of deletes) {
       const tabId = paneKeyTabId(paneKey)
       if (tabId) {
         touchedTabs.add(tabId)
-        const bucket = this.overridesByTabId.get(tabId)
-        bucket?.delete(paneKey)
-        if (bucket?.size === 0) {
-          this.overridesByTabId.delete(tabId)
-        }
+        this.setTabOverride(tabId, paneKey, undefined)
       }
     }
     if (deletes.length > 0) {
       this.entries.applyBatch(deletes)
     }
-    if (wholesale || notifyOnly.size > 0) {
-      this.entries.notifyKeys(notifyOnly, wholesale)
+    if (notifyOnly.size > 0) {
+      this.entries.notifyKeys(notifyOnly)
     }
-    if (wholesale) {
-      this.tabVersions.notifyKeys([], true)
-    } else if (touchedTabs.size > 0) {
-      this.tabVersions.applyBatch(
-        Array.from(touchedTabs, (tabId) => [tabId, (this.tabVersions.get(tabId) ?? 0) + 1] as const)
-      )
+    if (touchedTabs.size > 0) {
+      this.updateTabVersions(touchedTabs)
     }
   }
 }

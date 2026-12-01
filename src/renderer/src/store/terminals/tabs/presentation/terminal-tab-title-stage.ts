@@ -31,10 +31,9 @@ export type TitlePatch = Partial<
 >
 
 export type LiveTitleUpdates = {
-  paneTitles?: Map<string, Record<number, string>>
-  terminalTitles?: Map<string, string>
-  tabLabels?: Map<string, string>
-  worktreeIds?: Set<string>
+  paneTitles?: Map<string, Record<number, string> | undefined>
+  terminalTitles?: Map<string, string | undefined>
+  tabLabels?: Map<string, string | undefined>
 }
 
 export type TitleUpdateResult = {

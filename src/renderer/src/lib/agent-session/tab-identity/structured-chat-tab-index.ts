@@ -99,7 +99,7 @@ function collectWorkspaceChatSignature(tabs: readonly WorkspaceTab[] | undefined
     if (contentType && contentType !== 'agent-session') {
       continue
     }
-    sig += `${id}\0${entityId ?? ''}\n`
+    sig += `${id}\0${entityId === undefined ? '\x01' : entityId}\n`
   }
   return sig
 }

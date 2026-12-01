@@ -1,6 +1,7 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { useAppStore } from '@/store/index'
+import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
   resolveRuntimeHostReportedPlatform,
@@ -146,7 +147,7 @@ function paneStillRunsAgent(agent: AccountRestartAgent, args: AccountRestartPane
   const state = useAppStore.getState()
   const paneKey = makePaneKey(args.tabId, args.leafId)
   const entry = state.agentStatusByPaneKey.get(paneKey)
-  const foreground = state.paneForegroundAgentByPaneKey[paneKey]
+  const foreground = readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey)
   if (foreground?.shellForeground || (foreground?.agent && foreground.agent !== agent)) {
     return false
   }

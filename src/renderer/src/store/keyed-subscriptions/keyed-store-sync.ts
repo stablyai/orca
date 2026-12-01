@@ -1,5 +1,6 @@
 import type { AppState } from '../types'
 import { readRecordChanges } from '../record-transitions/keyed-record-change-reads'
+import { changedRecordKeys } from './keyed-entity-store'
 import { bindAppLiveTabTitleStore, liveTabTitleStoreFor } from './live-tab-title-store'
 import {
   bindAppPaneForegroundAgentStore,
@@ -105,22 +106,17 @@ export function ensureKeyedStoreSync(store: SubscribableStore): void {
       next.lastTerminalInputAtByPaneKey &&
       next.lastTerminalInputAtByPaneKey !== previous.lastTerminalInputAtByPaneKey
     ) {
-      const changes = readRecordChanges(
-        next.lastTerminalInputAtByPaneKey,
-        previous.lastTerminalInputAtByPaneKey
+      const toDelete = changedRecordKeys(
+        previous.lastTerminalInputAtByPaneKey,
+        next.lastTerminalInputAtByPaneKey
+      ).filter(
+        (paneKey) =>
+          !Object.hasOwn(next.lastTerminalInputAtByPaneKey!, paneKey) ||
+          next.lastTerminalInputAtByPaneKey![paneKey] !==
+            previous.lastTerminalInputAtByPaneKey![paneKey]
       )
-      if (changes?.kind === 'addressed') {
-        const toDelete: string[] = []
-        for (const paneKey of changes.keys) {
-          if (!Object.hasOwn(next.lastTerminalInputAtByPaneKey, paneKey)) {
-            toDelete.push(paneKey)
-          }
-        }
-        if (toDelete.length > 0) {
-          inputActivity.deleteKeys(toDelete)
-        }
-      } else if (changes !== null) {
-        inputActivity.reset()
+      if (toDelete.length > 0) {
+        inputActivity.deleteKeys(toDelete)
       }
     }
   })
