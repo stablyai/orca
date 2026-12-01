@@ -224,17 +224,40 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - lead), maxScrollTop) })
 }
 
+function nearestVerticalScroller(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node)
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      return node
+    }
+  }
+  return null
+}
+
+/**
+ * Centers the active nav item in the scroller that holds it when it is out of view: the nav list in wide
+ * Settings, the drawer in compact Settings (its sticky head excluded). Only that scroller moves.
+ */
 export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {
   const active = container?.querySelector<HTMLElement>('[data-current="true"]')
-  if (!container || !active) {
+  const scroller = active ? nearestVerticalScroller(active) : null
+  if (!active || !scroller) {
     return
   }
-  const containerRect = container.getBoundingClientRect()
+  const scrollerRect = scroller.getBoundingClientRect()
+  const head = scroller.querySelector<HTMLElement>('[data-settings-drawer-head]')
+  const top =
+    head && getComputedStyle(head).position === 'sticky'
+      ? Math.max(scrollerRect.top, head.getBoundingClientRect().bottom)
+      : scrollerRect.top
   const activeRect = active.getBoundingClientRect()
-  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+  if (activeRect.top >= top && activeRect.bottom <= scrollerRect.bottom) {
     return
   }
-  active.scrollIntoView({ block: 'center' })
+  // Why not scrollIntoView: it also scrolls clipped ancestors, which shifted the whole Settings page up
+  // (header off-screen) when the active item sat near the end of a short window.
+  const visibleHeight = scrollerRect.bottom - top
+  scroller.scrollTop += activeRect.top - top - (visibleHeight - activeRect.height) / 2
 }
 
 export function readSourceControlAiSettings(settings: GlobalSettings): SourceControlAiSettings {
