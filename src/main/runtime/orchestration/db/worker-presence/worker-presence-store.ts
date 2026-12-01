@@ -28,6 +28,7 @@ export type WorkerPresenceRow = {
   report: string | null
   reportedGeneration: number | null
   reportedMailCount: number | null
+  updatedAt?: string | null
 }
 
 export function readWorkerPresence(
@@ -36,7 +37,7 @@ export function readWorkerPresence(
 ): WorkerPresenceRow | null {
   const row = db.db
     .prepare(
-      `SELECT presence, generation, fence, report, reported_generation, reported_mail_count
+      `SELECT presence, generation, fence, report, reported_generation, reported_mail_count, updated_at
          FROM worker_presence WHERE dispatch_id = ?`
     )
     .get(dispatchId)
@@ -52,7 +53,8 @@ export function readWorkerPresence(
     fence: typeof row.fence === 'string' ? row.fence : null,
     report: typeof row.report === 'string' ? row.report : null,
     reportedGeneration: int(row.reported_generation),
-    reportedMailCount: int(row.reported_mail_count)
+    reportedMailCount: int(row.reported_mail_count),
+    updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null
   }
 }
 

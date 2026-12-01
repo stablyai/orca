@@ -14,7 +14,7 @@ import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
-import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import { isPassiveUsageLimit, type UsageLimitFacts } from './chat-worker-usage-limit-read'
 import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
 
 export type WorkerTurnStopReason =
@@ -124,14 +124,15 @@ export type WorkerTurnStopReportDeps = {
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
+  now?: () => number
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
   return target.kind === 'local' ? target.dispatch.id : target.attachment.dispatch_id
 }
 
-/** Waiting on mail or a live background task, or a clean finish that already reported or rests on its
- *  own question, rejected report or helpers, is deliberate. A failed request a chat showed never is. */
+/** Waiting on mail, a live background task, a scheduled auto-continue, or a clean finish that already
+ *  reported or rests on its own question, rejected report or helpers, is deliberate. */
 export function isDeliberateRest(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
@@ -148,8 +149,9 @@ export function isDeliberateRest(
   deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail'>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  if (stop.requestError && !stop.requestError.heldByWaits) {
-    return false
+  const { requestError: err } = stop
+  if (err && !err.heldByWaits) {
+    return err.kind === 'usageLimitReached' && isPassiveUsageLimit(err.usageLimit)
   }
   if (stop.reason === 'background-wait') {
     return true

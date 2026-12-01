@@ -179,6 +179,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       onSessionStatusChanged: (summary, options) => {
         context.notifyCrewChanges(crewChatStatusChange(summary.sessionId))
         context.onStructuredSessionStatusForMail(summary)
+        if (summary.status !== 'working' && summary.usageLimitContinue?.state !== 'scheduled') {
+          context.workerTurnStopReportDeps.usageLimitStall?.recheck?.(summary.sessionId)
+        }
         context.observeWorkerAutoReleaseChat(summary)
         nameChat(summary, options)
         void maybeAutoRenameWorkspaceOnFirstStructuredTurn(

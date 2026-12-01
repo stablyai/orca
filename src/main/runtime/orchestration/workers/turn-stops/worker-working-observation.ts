@@ -8,6 +8,8 @@ import {
   writeWorkerPresence
 } from '../../db/worker-presence/worker-presence-store'
 import { workerTurnStopDispatchId, type WorkerTurnStopDispatch } from './worker-turn-stop-report'
+import { PASSIVE_USAGE_LIMIT_NOTE_PREFIX } from './chat-worker-error-escalation'
+import { extractPassiveUsageLimitOrigin } from './chat-worker-usage-limit-stall-read'
 
 /** A turn began: its worker's rest, if any, is over, and a start left unknown is proven to have run. */
 export function observeWorkerWorking(
@@ -27,9 +29,28 @@ export function observeWorkerWorking(
             ? readMaxMessageSequence(db)
             : readMaxRelaySequence(db, dispatchId)
         )
-  const next = nextWorkerPresence(current, { presence: 'working', fence, report: null })
+  // Carry the original passive usage-limit promise across Orca's auto-continue turn so a repeat
+  // limit without new coordinator mail preserves the original stall deadline.
+  const carriedOrigin =
+    target.kind === 'local' &&
+    current?.presence === 'resting' &&
+    current.fence?.startsWith('request:')
+      ? extractPassiveUsageLimitOrigin(dispatchId, current)
+      : null
+  const next = nextWorkerPresence(current, {
+    presence: 'working',
+    fence,
+    report: carriedOrigin ? JSON.stringify({ usageLimitHoldOrigin: carriedOrigin }) : null
+  })
   if (next.changed) {
     writeWorkerPresence(db, dispatchId, next)
+    if (
+      target.kind === 'local' &&
+      current?.presence === 'resting' &&
+      current.fence?.startsWith('request:')
+    ) {
+      db.clearWorkerProgressIfPrefix({ dispatchId, prefix: PASSIVE_USAGE_LIMIT_NOTE_PREFIX })
+    }
   }
   if (target.kind === 'local') {
     confirmUnknownWorkerStart(db, dispatchId)

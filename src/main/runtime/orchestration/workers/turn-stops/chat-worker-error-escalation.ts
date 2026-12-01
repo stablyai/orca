@@ -12,13 +12,23 @@ import { readChatRequestError, unrecordedChatRequestError } from './chat-request
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  readMaxMessageSequence,
+  readWorkerPresence
+} from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
 import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
-import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import {
+  isPassiveUsageLimit,
+  readChatWorkerUsageLimit,
+  type PassiveUsageLimitOrigin
+} from './chat-worker-usage-limit-read'
+import { extractPassiveUsageLimitOrigin } from './chat-worker-usage-limit-stall-read'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+
+export const PASSIVE_USAGE_LIMIT_NOTE_PREFIX = 'Usage limit reached'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -105,6 +115,28 @@ function escalationSequence(
     : db.getMessageById(presenceReportId(dispatchId, generation))?.sequence
 }
 
+function carriedUsageLimitOrigin(
+  db: OrchestrationDb,
+  dispatchId: string
+): PassiveUsageLimitOrigin | null {
+  const current = readWorkerPresence(db, dispatchId)
+  const origin = current ? extractPassiveUsageLimitOrigin(dispatchId, current) : null
+  if (!origin) {
+    return null
+  }
+  const sentSince = db.db
+    .prepare(
+      'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
+    )
+    // A background task's wake is no new work.
+    .get(`dispatch:${dispatchId}`, origin.afterSeq, BACKGROUND_WAKE_SENDER)
+  return sentSince === undefined ? origin : null
+}
+
+function formatUsageLimitProgressNote(continuesAt: number): string {
+  return `${PASSIVE_USAGE_LIMIT_NOTE_PREFIX}; Orca continues at ${new Date(continuesAt).toISOString()}`
+}
+
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
 export async function escalateChatWorkerError(
   request: StructuredAgentSessionRequestFailure,
@@ -140,6 +172,8 @@ export async function escalateChatWorkerError(
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
         : null
+    const passiveLimit = isPassiveUsageLimit(limit) ? limit : null
+    const now = deps.now?.() ?? Date.now()
     for (const { dispatch, from } of targets) {
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       const current = db.getDispatchContextById(dispatch.id)
@@ -150,17 +184,30 @@ export async function escalateChatWorkerError(
       ) {
         continue
       }
+      const fence = `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`
+      const presenceNow = readWorkerPresence(db, dispatch.id)
+      const nextGeneration =
+        presenceNow && presenceNow.presence === 'resting' && presenceNow.fence === fence
+          ? presenceNow.generation
+          : (presenceNow?.generation ?? 0) + 1
+      const origin = passiveLimit
+        ? (carriedUsageLimitOrigin(db, dispatch.id) ?? {
+            promise: presenceReportId(dispatch.id, nextGeneration),
+            since: now,
+            promised: passiveLimit.continuesAt,
+            afterSeq: readMaxMessageSequence(db)
+          })
+        : undefined
       observeWorker(
         db,
         { kind: 'local', dispatch },
         {
           presence: 'at-rest',
-          fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+          fence,
           legacyStopKey: `request:${request.kind}:${request.id}`,
           legacyReportId: escalationId(dispatch.id, request),
-          // The limit was the worker's last news and Orca still continues it: no news. Safe for any
-          // turn because coordinator mail waits behind a usage-limited turn (readFailedTurnHold).
-          ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
+          // For an unscheduled auto-continue (no continuesAt), keep the existing dedupe on repeat limits.
+          ...(!passiveLimit && limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
             ? { unreported: true as const }
             : {}),
           rest: {
@@ -171,7 +218,11 @@ export async function escalateChatWorkerError(
               text,
               ...(detail ? { detail } : {}),
               ...(kind ? { kind } : {}),
-              ...(limit ? { usageLimit: limit } : {}),
+              ...(limit
+                ? {
+                    usageLimit: passiveLimit ? { ...limit, heldSince: now, origin } : limit
+                  }
+                : {}),
               facts: {
                 sessionId: request.sessionId,
                 agent: request.agent,
@@ -193,6 +244,22 @@ export async function escalateChatWorkerError(
         },
         deps
       )
+      // Record after observeWorker so a start_unknown dispatch promoted to dispatched gets the note.
+      if (passiveLimit && db.getDispatchContextById(dispatch.id)?.status === 'dispatched') {
+        try {
+          db.recordWorkerProgress({
+            dispatchId: dispatch.id,
+            note: formatUsageLimitProgressNote(passiveLimit.continuesAt),
+            at: new Date(now).toISOString()
+          })
+        } catch (progressError) {
+          console.warn(
+            '[orchestration] recording passive usage-limit note failed',
+            dispatch.id,
+            progressError
+          )
+        }
+      }
       if (limit?.continues) {
         deps.usageLimitStall?.arm(dispatch.id)
       }

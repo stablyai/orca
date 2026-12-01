@@ -11,8 +11,31 @@ export type ChatWorkerUsageLimit = {
   cancelled?: true
 }
 
+/** Original passive hold promise carried across repeat limits when no new coordinator work arrived. */
+export type PassiveUsageLimitOrigin = {
+  promise: string
+  since: number
+  promised: number
+  afterSeq: number
+}
+
+/** A usage-limit hold stays passive only while Orca has an automatic continue scheduled at a known time. */
+export function isPassiveUsageLimit<T extends { continues?: unknown; continuesAt?: unknown }>(
+  usageLimit: T | null | undefined
+): usageLimit is T & { continues: true; continuesAt: number } {
+  return (
+    usageLimit?.continues === true &&
+    typeof usageLimit.continuesAt === 'number' &&
+    Number.isFinite(usageLimit.continuesAt)
+  )
+}
+
 /** What a report carries of a limit. `stalledSince`: Orca's promised continue never came; when it stopped. */
 export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
+  /** When the passive usage-limit hold was first recorded (epoch ms). */
+  heldSince?: number
+  /** Original promise preserved across repeat auto-continued limits with no new coordinator mail. */
+  origin?: PassiveUsageLimitOrigin
   stalledSince?: number
   /** When the first escalation said Orca would continue it. */
   promisedAt?: number

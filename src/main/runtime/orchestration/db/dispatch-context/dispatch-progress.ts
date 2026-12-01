@@ -31,10 +31,30 @@ export function recordWorkerProgress(
   return reloaded
 }
 
+export function clearWorkerProgressIfPrefix(
+  this: OrchestrationDb,
+  params: { dispatchId: string; prefix: string }
+): boolean {
+  const escaped = params.prefix.replace(/[\\%_]/g, '\\$&')
+  const updated = this.db
+    .prepare(
+      `UPDATE dispatch_contexts
+          SET progress_note = NULL, progress_updated_at = NULL
+        WHERE id = ? AND progress_note LIKE ? ESCAPE '\\'`
+    )
+    .run(params.dispatchId, `${escaped}%`)
+  if (updated.changes > 0) {
+    this.workerDockSources?.changedDispatchProgress(params.dispatchId)
+    return true
+  }
+  return false
+}
+
 export type DispatchProgressMethods = {
   recordWorkerProgress: typeof recordWorkerProgress
+  clearWorkerProgressIfPrefix: typeof clearWorkerProgressIfPrefix
 }
 
 export function attachDispatchProgress(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { recordWorkerProgress })
+  Object.assign(ctor.prototype, { recordWorkerProgress, clearWorkerProgressIfPrefix })
 }

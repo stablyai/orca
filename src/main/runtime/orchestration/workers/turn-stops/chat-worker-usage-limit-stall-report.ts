@@ -19,6 +19,8 @@ export type UsageLimitStall = {
   error: string
   /** Reminders already sent for this hold. */
   links: number
+  /** True while the hold is still passive (coordinator has not been woken for it yet). */
+  passive?: boolean
   /** The turn the worker is held on now, which a quiet repeat limit may have replaced. */
   turn?: { sessionId: string; turnItemId: string }
 }
