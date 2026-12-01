@@ -282,6 +282,7 @@ export function MobileHomeScreen() {
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
+                    active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
@@ -292,6 +293,7 @@ export function MobileHomeScreen() {
                   />
                 ) : (
                   <MobileHomeAutomationsTab
+                    active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}

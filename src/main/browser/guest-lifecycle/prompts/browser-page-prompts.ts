@@ -21,7 +21,7 @@ export const BROWSER_PAGE_PROMPT_TIMEOUT_MS = 120_000
 
 // New tabs may prompt before registration; a null target means no local window.
 export type BrowserPagePromptTarget =
-  | { browserPageId: string; renderer: Electron.WebContents }
+  | { browserPageId: string; renderer: Electron.WebContents; standaloneWindow?: boolean }
   | 'awaiting-registration'
   /** A server page with no window: the devices streaming it ask on their own screens. */
   | 'stream-viewers'
@@ -34,6 +34,8 @@ type PendingPrompt = {
   requester: Electron.WebContents
   /** Null until the tab registers its window. */
   browserPageId: string | null
+  /** True for standalone popup windows whose visibility is independent of the opener tab. */
+  standaloneWindow: boolean
   renderer: Electron.WebContents | null
   /** Asked on the devices streaming the requester instead of a window. */
   streamed: boolean
@@ -146,15 +148,16 @@ function closeWhenGone(
 function showPrompt(
   requestId: string,
   pending: PendingPrompt,
-  context: { browserPageId: string; renderer: Electron.WebContents }
+  context: { browserPageId: string; renderer: Electron.WebContents; standaloneWindow?: boolean }
 ): boolean {
   pending.browserPageId = context.browserPageId
+  pending.standaloneWindow = context.standaloneWindow === true
   pending.renderer = context.renderer
   pending.unwatch.push(closeWhenGone(requestId, context.renderer, { orNavigates: false }))
   try {
     context.renderer.send('browser:page-prompt-requested', {
       requestId,
-      browserPageId: context.browserPageId,
+      ...(pending.standaloneWindow ? {} : { browserPageId: context.browserPageId }),
       kind: pending.kind,
       details: pending.details()
     })
@@ -193,7 +196,10 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     for (const pending of pendingPrompts.values()) {
       const samePage =
         pending.requester.id === requester.id ||
-        (context !== null && pending.browserPageId === context.browserPageId)
+        (!pending.standaloneWindow &&
+          context !== null &&
+          !context.standaloneWindow &&
+          pending.browserPageId === context.browserPageId)
       if (!samePage) {
         continue
       }
@@ -215,6 +221,7 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     coalesceKey: args.coalesceKey,
     requester,
     browserPageId: null,
+    standaloneWindow: false,
     renderer: null,
     streamed,
     details: args.details,

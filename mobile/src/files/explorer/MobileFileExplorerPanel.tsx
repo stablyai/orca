@@ -390,6 +390,9 @@ export function MobileFileExplorerPanel(props: {
         data={rows}
         renderItem={renderItem}
         keyExtractor={(item) => item.id}
+        windowSize={7}
+        initialNumToRender={20}
+        maxToRenderPerBatch={16}
         contentContainerStyle={[
           styles.listContent,
           treeReady && { paddingBottom: spacing.sm + filterBarHeight }
