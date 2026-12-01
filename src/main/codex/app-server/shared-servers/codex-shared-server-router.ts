@@ -120,6 +120,12 @@ export class CodexSharedServerRouter {
         this.discover(frame.method, frame.params)
       }
       lease.deliver(frame)
+      if (frame.kind === 'notification' && frame.method === 'serverRequest/resolved') {
+        const id = field(frame.params, 'requestId')
+        if (typeof id === 'number' || typeof id === 'string') {
+          this.onRequestResolved?.(id)
+        }
+      }
     }
     // Its early frames were dropped to bound memory: the chat reopens it from Codex's history
     // rather than run on with events missing.
