@@ -26732,7 +26732,10 @@
     "chatRow": {
       "tooltip": "{{agent}}-Chat einschließlich der darunter laufenden Prozesse"
     },
-    "sharedAgentProcesses": "Gemeinsame Agentenprozesse"
+    "sharedAgentProcesses": "Gemeinsame Agentenprozesse",
+    "memoryUnavailable": "Arbeitsspeicher nicht verfügbar",
+    "terminalsNotMeasured_one": "{{count}} Terminal nicht gemessen",
+    "terminalsNotMeasured_other": "{{count}} Terminals nicht gemessen"
   },
   "browserExtensions": {
     "permission": {

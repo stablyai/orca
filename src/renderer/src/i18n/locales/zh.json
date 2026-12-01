@@ -26177,7 +26177,9 @@
     "chatRow": {
       "tooltip": "{{agent}} 聊天（包括其下运行的进程）"
     },
-    "sharedAgentProcesses": "共享智能体进程"
+    "sharedAgentProcesses": "共享智能体进程",
+    "memoryUnavailable": "内存不可用",
+    "terminalsNotMeasured_other": "{{count}} 个终端未测量"
   },
   "browserExtensions": {
     "permission": {

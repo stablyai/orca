@@ -27440,7 +27440,12 @@
     "chatRow": {
       "tooltip": "Чат {{agent}}, включая запущенные в нём процессы"
     },
-    "sharedAgentProcesses": "Общие процессы агентов"
+    "sharedAgentProcesses": "Общие процессы агентов",
+    "memoryUnavailable": "Данные о памяти недоступны",
+    "terminalsNotMeasured_one": "{{count}} терминал не измерен",
+    "terminalsNotMeasured_few": "{{count}} терминала не измерены",
+    "terminalsNotMeasured_many": "{{count}} терминалов не измерены",
+    "terminalsNotMeasured_other": "{{count}} терминалов не измерены"
   },
   "browserExtensions": {
     "install": {

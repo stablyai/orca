@@ -865,7 +865,6 @@
             "be7ea3553b": "tab",
             "c1317fe641": "restore",
             "c64059f50d": "prompt",
-            "d8f3a8b8a0": "default",
             "dbc8aca6b0": "sleep",
             "e2b7c0dcd7": "github",
             "ea71995548": "remove",
@@ -3616,6 +3615,8 @@
       "endRefusedCount_one": "Could not end {{count}} terminal.",
       "endRefusedCount_other": "Could not end {{count}} terminals."
     },
+    "terminalsNotMeasured_one": "{{count}} terminal not measured",
+    "terminalsNotMeasured_other": "{{count}} terminals not measured",
     "terminalsWithNoTab_one": "{{count}} terminal with no tab",
     "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },

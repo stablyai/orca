@@ -27019,7 +27019,10 @@
     "terminalsWithNoTab_other": "{{count}} terminals with no tab",
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
-    "killAllSessionsMenu": "Kill all sessions…"
+    "killAllSessionsMenu": "Kill all sessions…",
+    "memoryUnavailable": "Memory unavailable",
+    "terminalsNotMeasured_one": "{{count}} terminal not measured",
+    "terminalsNotMeasured_other": "{{count}} terminals not measured"
   },
   "browserExtensions": {
     "permission": {

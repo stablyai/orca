@@ -27002,7 +27002,11 @@
     "openToObserve": "Abra Recursos para observar as sessões de terminal.",
     "ptys": "PTYs",
     "memory": "Memória",
-    "trackedMemoryOfCapacity": "{{tracked}} contabilizados de um total de {{capacity}} de RAM física"
+    "trackedMemoryOfCapacity": "{{tracked}} contabilizados de um total de {{capacity}} de RAM física",
+    "memoryUnavailable": "Memória indisponível",
+    "terminalsNotMeasured_one": "{{count}} terminal não medido",
+    "terminalsNotMeasured_many": "{{count}} terminais não medidos",
+    "terminalsNotMeasured_other": "{{count}} terminais não medidos"
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",

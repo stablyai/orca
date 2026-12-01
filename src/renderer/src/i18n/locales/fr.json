@@ -26327,7 +26327,11 @@
     "chatRow": {
       "tooltip": "Chat {{agent}}, y compris les processus qui s’exécutent en dessous"
     },
-    "sharedAgentProcesses": "Processus d’agent partagés"
+    "sharedAgentProcesses": "Processus d’agent partagés",
+    "memoryUnavailable": "Mémoire indisponible",
+    "terminalsNotMeasured_one": "{{count}} terminal non mesuré",
+    "terminalsNotMeasured_many": "{{count}} terminaux non mesurés",
+    "terminalsNotMeasured_other": "{{count}} terminaux non mesurés"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",

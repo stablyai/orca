@@ -26484,7 +26484,10 @@
     "chatRow": {
       "tooltip": "{{agent}} 채팅(하위 프로세스 포함)"
     },
-    "sharedAgentProcesses": "공유 에이전트 프로세스"
+    "sharedAgentProcesses": "공유 에이전트 프로세스",
+    "memoryUnavailable": "메모리를 사용할 수 없음",
+    "terminalsNotMeasured_one": "터미널 {{count}}개 측정되지 않음",
+    "terminalsNotMeasured_other": "터미널 {{count}}개 측정되지 않음"
   },
   "workspaceSpace": {
     "table": {

@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { MemorySnapshotLoadState } from '../resource-memory-snapshot-state'
 import type {
   UnifiedProjectGroup,
   UnifiedSessionRow
@@ -30,6 +31,8 @@ export function renderResourceUsagePopoverBody(
     setPopoverBodyNode,
     unifiedRepos,
     resourceSnapshot,
+    memorySnapshotLoadState,
+    onRetryMemorySnapshot,
     sortOption,
     setSortOption,
     memoryMetricCopy,
@@ -52,6 +55,8 @@ export function renderResourceUsagePopoverBody(
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
     unifiedRepos: UnifiedProjectGroup[]
     resourceSnapshot: MemorySnapshot | null
+    memorySnapshotLoadState: MemorySnapshotLoadState
+    onRetryMemorySnapshot: () => void
     sortOption: SortOption
     setSortOption: Dispatch<SetStateAction<SortOption>>
     memoryMetricCopy: ReturnType<typeof getResourceMemoryMetricCopy>
@@ -83,6 +88,7 @@ export function renderResourceUsagePopoverBody(
     sharedAgentUsage === null &&
     browserProcesses === null &&
     runtimeHostNotices.length === 0
+  const unattributedTerminalCount = resourceSnapshot?.unattributedTerminalCount ?? 0
   return (
     <div
       ref={setPopoverBodyNode}
@@ -154,13 +160,46 @@ export function renderResourceUsagePopoverBody(
           </p>
         )}
 
-        {!resourceSnapshot && !daemonUnreachable && (
-          <div className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}>
-            <ResourceRowLead level={0}>
-              {t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
-            </ResourceRowLead>
-          </div>
+        {unattributedTerminalCount > 0 && (
+          <p className="px-2 py-1.5 text-2xs text-muted-foreground tabular-nums">
+            {t('resourceManager.terminalsNotMeasured', '{{count}} terminals not measured', {
+              count: unattributedTerminalCount,
+              defaultValue_one: '{{count}} terminal not measured'
+            })}
+          </p>
         )}
+
+        {!resourceSnapshot &&
+          !daemonUnreachable &&
+          (memorySnapshotLoadState === 'unavailable' ? (
+            <div
+              role="status"
+              className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}
+            >
+              <ResourceRowLead level={0}>
+                <span className="min-w-0 flex-1 truncate">
+                  {t('resourceManager.memoryUnavailable', 'Memory unavailable')}
+                </span>
+              </ResourceRowLead>
+              <Button
+                variant="outline"
+                size="xs"
+                className="shrink-0"
+                onClick={onRetryMemorySnapshot}
+              >
+                {t('resourceManager.pty.retry', 'Retry')}
+              </Button>
+            </div>
+          ) : (
+            <div
+              role="status"
+              className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}
+            >
+              <ResourceRowLead level={0}>
+                {t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
+              </ResourceRowLead>
+            </div>
+          ))}
       </div>
     </div>
   )

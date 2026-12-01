@@ -1,69 +1,43 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { useAppStore } from '../../../store/index'
-import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
+import {
+  createMemorySnapshotController,
+  type MemorySnapshotLoadState
+} from './resource-memory-snapshot-state'
 
-export function useResourceMemorySnapshot(active: boolean): () => Promise<void> {
-  const lifetime = useRef<{
-    active: boolean
-    epoch: number
-    inFlight: { epoch: number; promise: Promise<void> } | null
-  }>({
-    active: false,
-    epoch: 0,
-    inFlight: null
-  })
-  const refresh = useCallback(async (): Promise<void> => {
-    const current = lifetime.current
-    if (!current.active) {
-      return
-    }
-    const epoch = current.epoch
-    if (current.inFlight) {
-      const dispatched = current.inFlight
-      await dispatched.promise
-      if (
-        !current.active ||
-        current.epoch !== epoch ||
-        dispatched.epoch === epoch ||
-        current.inFlight?.epoch === epoch
-      ) {
-        return
+export function useResourceMemorySnapshot(active: boolean): {
+  refresh: () => Promise<void>
+  retry: () => Promise<void>
+  loadState: MemorySnapshotLoadState
+} {
+  const [loadState, setLoadState] = useState<MemorySnapshotLoadState>('loading')
+  const [controller] = useState(() =>
+    createMemorySnapshotController({
+      fetchSnapshot: () => window.api.memory.getSnapshot({ resourceManagerView: true }),
+      onUpdate: ({ snapshot, error, loadState: nextLoadState }) => {
+        useAppStore.setState({ memorySnapshot: snapshot, memorySnapshotError: error })
+        setLoadState(nextLoadState)
       }
-    }
-    const request = window.api.memory
-      .getSnapshot({ resourceManagerView: true })
-      .then((snapshot) => {
-        if (current.active && current.epoch === epoch) {
-          useAppStore.setState({ memorySnapshot: snapshot, memorySnapshotError: null })
-        }
-      })
-      .catch((error: unknown) => {
-        if (current.active && current.epoch === epoch && !isResourceViewInactive(error)) {
-          useAppStore.setState({ memorySnapshotError: String(error) })
-        }
-      })
-    current.inFlight = { epoch, promise: request }
-    await request
-    if (current.inFlight?.promise === request) {
-      current.inFlight = null
-    }
-  }, [])
+    })
+  )
   useEffect(() => {
-    const current = lifetime.current
-    current.active = active
-    current.epoch++
     if (!active) {
+      controller.deactivate()
       return
     }
-    void refresh()
+    controller.activate()
+    void controller.refresh()
     const timer = window.setInterval(() => {
-      void refresh()
+      void controller.refresh()
     }, 2_000)
     return () => {
-      current.active = false
-      current.epoch++
+      controller.deactivate()
       window.clearInterval(timer)
     }
-  }, [active, refresh])
-  return refresh
+  }, [active, controller])
+  return {
+    refresh: controller.refresh,
+    retry: controller.retry,
+    loadState
+  }
 }

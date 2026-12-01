@@ -26140,7 +26140,9 @@
     "chatRow": {
       "tooltip": "{{agent}} チャット（配下で実行中のプロセスを含む）"
     },
-    "sharedAgentProcesses": "共有 Agent プロセス"
+    "sharedAgentProcesses": "共有 Agent プロセス",
+    "memoryUnavailable": "メモリを取得できません",
+    "terminalsNotMeasured_other": "{{count}} 個のターミナルが未計測"
   },
   "workspaceSpace": {
     "table": {

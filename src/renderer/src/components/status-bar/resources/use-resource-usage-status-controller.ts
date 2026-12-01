@@ -61,7 +61,7 @@ export function useResourceUsageStatusController() {
   const resourceViewActive = windowVisible && open && selectedTab === 'resources'
   const ptyViewActive = windowVisible && open && selectedTab === 'ptys'
   const viewActive = resourceViewActive || ptyViewActive
-  const fetchSnapshot = useResourceMemorySnapshot(resourceViewActive)
+  const memorySnapshot = useResourceMemorySnapshot(resourceViewActive)
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
   const ptyActions = useResourcePtyActions(localPtyInventory)
   const [sortOption, setSortOption] = useState<SortOption>('memory')
@@ -208,7 +208,7 @@ export function useResourceUsageStatusController() {
   const daemonActions = useDaemonActions({
     onRestartSettled: () => {
       clearSessionsError()
-      void fetchSnapshot()
+      void memorySnapshot.refresh()
       void refreshSessions()
     }
   })
@@ -290,9 +290,11 @@ export function useResourceUsageStatusController() {
     projectGroups,
     allWorktrees,
     refreshResources: () => {
-      void fetchSnapshot()
+      void memorySnapshot.refresh()
       void refreshSessions()
     },
+    retryMemorySnapshot: () => void memorySnapshot.retry(),
+    memorySnapshotLoadState: memorySnapshot.loadState,
     sortOption,
     setSortOption,
     collapsedRepos,
