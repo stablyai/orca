@@ -1,5 +1,6 @@
 // A run, live: re-read every few seconds until it settles, with its Needs-you items, read-only
 // files and changes, and takeover.
+import { splitRunBlockers } from './cloud-bot-run-copy'
 import React, { useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { InlineError } from '@/components/ui/inline-error'
@@ -121,7 +122,8 @@ export function CloudBotRunContainer({
       />
     )
   }
-  const mine = needsYou.filter((item) => item.runId === runId)
+  // A blocked run's blockers show under "Blocked"; the rest stay in the list below.
+  const { blockers, rest: mine } = splitRunBlockers(run.value, needsYou)
   const holder =
     run.value.payer?.kind === 'agent_login' && run.value.payer.holderUserId !== meUserId
       ? run.value.payer.holderName
@@ -134,7 +136,13 @@ export function CloudBotRunContainer({
   }
   return (
     <>
-      <CloudBotRunView run={run.value} meUserId={meUserId} actions={viewActions} onBack={onBack}>
+      <CloudBotRunView
+        run={run.value}
+        meUserId={meUserId}
+        actions={viewActions}
+        onBack={onBack}
+        blockers={blockers}
+      >
         {mine.length ? (
           <section className="rounded-lg border border-border px-3 py-1">
             <CloudBotNeedsYouList

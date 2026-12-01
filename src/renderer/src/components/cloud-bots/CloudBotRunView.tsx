@@ -9,7 +9,8 @@ import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wir
 import { CloudBotPhaseBadge } from './CloudBotPhaseBadge'
 import { CloudBotRunTasks } from './CloudBotRunTasks'
 import { CloudBotWorkspaceBanner } from './CloudBotWorkspaceBanner'
-import { cloudBotWaitCopy } from './cloud-bot-run-copy'
+import { blockerText, cloudBotWaitCopy } from './cloud-bot-run-copy'
+import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { isTerminalPhase, runCapabilities, type CloudBotRunActions } from './cloud-bot-run-actions'
 
 function sourceLabel(source: RunDetail['source'], t: Translate): string {
@@ -50,6 +51,7 @@ export function CloudBotRunView({
   actions,
   onBack,
   children,
+  blockers,
   now
 }: {
   run: RunDetail
@@ -57,6 +59,11 @@ export function CloudBotRunView({
   actions: CloudBotRunActions
   onBack?: () => void
   children?: React.ReactNode
+  /**
+   * This run's blocker Needs-you items (splitRunBlockers), shown under "Blocked" with their server
+   * text. Absent or empty for a reader the server sends none: just "Blocked".
+   */
+  blockers?: readonly NeedsYouItem[]
   /** Fixtures pin the clock. */
   now?: number
 }): React.JSX.Element {
@@ -110,6 +117,15 @@ export function CloudBotRunView({
           ) : null}
         </p>
         {wait && !terminal ? <p className="text-sm">{wait}</p> : null}
+        {blockers?.length && !terminal ? (
+          <ul className="space-y-1 text-sm text-muted-foreground">
+            {blockers.map((item) => (
+              <li key={item.approval?.approvalId ?? item.title} className="break-words">
+                {blockerText(item)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {run.outcomeSummary ? <p className="text-sm">{run.outcomeSummary}</p> : null}
       </div>
       {run.phase === 'delivery_failed' ? (

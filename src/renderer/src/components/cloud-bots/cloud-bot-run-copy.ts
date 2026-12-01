@@ -3,11 +3,13 @@
 import type { Translate } from '@/i18n/use-translate'
 import type {
   PublicationView,
+  RunDetail,
   RunSummary,
   TaskView
 } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import type { MergeIntentView } from '../../../../shared/cloud-bots/cloud-bots-merge-wire'
+import { isTerminalPhase } from './cloud-bot-run-actions'
 
 export type CloudBotTone = 'neutral' | 'working' | 'attention' | 'done' | 'failed'
 
@@ -234,4 +236,29 @@ export type CloudBotNeedsYouGroup = 'questions' | 'reviews' | 'fixes'
 export function cloudBotNeedsYouGroup(kind: NeedsYouItem['kind']): CloudBotNeedsYouGroup {
   // Every other kind (logins, merges, uncertain or closed PRs, new ones) needs a fix.
   return kind === 'question' ? 'questions' : kind === 'review' ? 'reviews' : 'fixes'
+}
+
+/**
+ * A blocked run's blockers, shown under "Blocked" in the run view, and the rest of its Needs-you
+ * items for the list below, so none shows twice. The blockers are this run's `blocker` Needs-you
+ * items, which the server sends only to readers who may see them (RunDetail carries no prompts,
+ * DESIGN 6.4); a reader with none, or a run not waiting on a blocker, keeps every item in the list.
+ */
+export function splitRunBlockers(
+  run: Pick<RunDetail, 'runId' | 'phase' | 'waitReason'>,
+  items: readonly NeedsYouItem[]
+): { blockers: NeedsYouItem[]; rest: NeedsYouItem[] } {
+  const mine = items.filter((item) => item.runId === run.runId)
+  if (run.waitReason !== 'blocker' || isTerminalPhase(run.phase)) {
+    return { blockers: [], rest: mine }
+  }
+  return {
+    blockers: mine.filter((item) => item.kind === 'blocker'),
+    rest: mine.filter((item) => item.kind !== 'blocker')
+  }
+}
+
+/** A blocker's server text, as is, whatever its code: the approval's prompt, else the item's title. */
+export function blockerText(item: NeedsYouItem): string {
+  return item.approval?.prompt || item.title
 }
