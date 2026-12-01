@@ -1,18 +1,39 @@
 import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 const FULL_COMMIT_PATTERN = /^[0-9a-f]{40}$/
+const SOURCE_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
+
+// HEAD of the checkout whose top level is this source tree; null for an archive, even one unpacked inside another repo.
+function readOwnCheckoutCommit() {
+  try {
+    const [prefix, head] = execFileSync('git', ['rev-parse', '--show-prefix', 'HEAD'], {
+      cwd: SOURCE_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).split('\n')
+    return prefix === '' ? head : null
+  } catch {
+    return null
+  }
+}
 
 // Pin official skill installs to the full build commit so installed and bundled skills agree on every channel.
 export function resolveBuildSourceCommit() {
-  // Why: a release source archive has no git checkout (or sits inside an unrelated one), so a
-  // packager building from it passes the commit it was made from; `git get-tar-commit-id` reads it
-  // from a GitHub archive. ORCA_BUILD_COMMIT is not reused: packaging steps set it to short hashes.
-  const archiveCommit = process.env.ORCA_BUILD_SOURCE_COMMIT?.trim()
-  if (archiveCommit) {
-    if (!FULL_COMMIT_PATTERN.test(archiveCommit)) {
+  // Why: release source archives have no checkout; ORCA_BUILD_COMMIT is not reused, packaging sets it to short hashes.
+  const archiveCommit = process.env.ORCA_BUILD_SOURCE_COMMIT
+  if (archiveCommit !== undefined) {
+    const commit = archiveCommit.trim()
+    if (!FULL_COMMIT_PATTERN.test(commit)) {
       throw new Error(`ORCA_BUILD_SOURCE_COMMIT is "${archiveCommit}", not a full commit hash.`)
     }
-    return archiveCommit
+    const checkoutCommit = readOwnCheckoutCommit()
+    if (checkoutCommit && checkoutCommit !== commit) {
+      throw new Error(
+        `ORCA_BUILD_SOURCE_COMMIT is ${commit}, but this checkout is at ${checkoutCommit}. Unset it to build from the checkout.`
+      )
+    }
+    return commit
   }
   let commit = ''
   try {
