@@ -42,9 +42,15 @@ function Composer({ interrupt }: { interrupt?: () => void }): React.JSX.Element 
   return <textarea aria-label="Message" onKeyDown={onKeyDown} />
 }
 
-it('releases composer focus on Escape when no turn interrupt is available', () => {
-  render(<Composer />)
+it('moves focus to the conversation on Escape when no turn interrupt is available', () => {
+  render(
+    <div data-native-chat-root>
+      <div data-native-chat-scroll tabIndex={0} />
+      <Composer />
+    </div>
+  )
   const composer = screen.getByRole('textbox', { name: 'Message' })
+  const transcript = document.querySelector<HTMLElement>('[data-native-chat-scroll]')!
   composer.focus()
   expect(document.activeElement).toBe(composer)
 
@@ -54,7 +60,7 @@ it('releases composer focus on Escape when no turn interrupt is available', () =
     )
   })
 
-  expect(document.activeElement).not.toBe(composer)
+  expect(document.activeElement).toBe(transcript)
 })
 
 it('stops a running turn on Escape while the "board moved" hint shows', () => {
