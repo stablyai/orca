@@ -27,7 +27,7 @@ export function heldChatSentNext(
   }
   const bot = record.toBotName
   const chat = held.home ? 'Home chat' : `chat ${held.chat}`
-  const waits = `${bot}'s ${chat} is paused because the last turn failed, so this is queued there and has not started. It runs when ${bot}'s owner continues the chat.`
+  const waits = `${bot}'s ${chat} is paused because the last turn failed, so this is queued there and has not started. It runs when the chat continues.`
   return record.purpose === 'status'
     ? `${waits} Nothing comes back.`
     : `${waits} Its answer comes back as usual once it runs. Tell the asker in one line that it is waiting on that.`

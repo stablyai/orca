@@ -16,7 +16,10 @@ import {
   type JournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
-import { queuePauseHoldingInContext } from './queued-messages/queued-message-pause'
+import {
+  failureHoldsMail,
+  queuePauseHoldingInContext
+} from './queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail-eligibility'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
@@ -92,6 +95,9 @@ export function nextJournalDomainQueueCard(
           }
         : undefined
     )
+    if (context.pauses.some(failureHoldsMail)) {
+      return { kind: 'selected', card: null }
+    }
     for (const row of rows) {
       if (automatic && row.edit_held) {
         return { kind: 'selected', card: null }
