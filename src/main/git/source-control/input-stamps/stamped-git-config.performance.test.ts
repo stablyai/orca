@@ -177,7 +177,6 @@ describe('readStampedGitConfig fleet sharing and system-config stamping', () => 
     await writeFile(join(linked, 'rel.gitconfig'), '[status]\n\tshowUntrackedFiles = no\n')
     settleWrites()
     vi.stubEnv('GIT_CONFIG_GLOBAL', 'rel.gitconfig')
-    setEnv('GIT_CONFIG_NOSYSTEM', '1')
 
     const mainCfg = await readStampedGitConfig(repoPath, {})
     const linkedCfg = await readStampedGitConfig(linked, {})
