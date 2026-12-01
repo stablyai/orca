@@ -24,13 +24,16 @@ import {
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
-import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
+import {
+  awaitsAPerson,
+  isWorkerGone,
+  isWorkerStartRest,
+  storedReport
+} from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
+import { reconsiderFailedWorkerTurn } from './failed-worker-turn-observation'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
-
-// Kept with an undecided rest; the report shows only the end of it.
-const STORED_OUTPUT_MAX_CHARS = 2_000
 
 export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
   reason: Exclude<WorkerTurnStop['reason'], WorkerGone['reason']>
@@ -155,7 +158,10 @@ export function reconsiderWorkerRest(
   const row = readWorkerPresence(db, dispatchId)
   // A gone report names how its Dispatch settled, so it is still owed once the Dispatch closed.
   const target = row?.report ? currentWorkerTarget(db, dispatchId, row.presence === 'gone') : null
-  return row && target ? reconcileWorkerReport(db, target, { ...row, changed: false }, deps) : false
+  return row && target
+    ? (reconsiderFailedWorkerTurn(db, target, row, deps) ??
+        reconcileWorkerReport(db, target, { ...row, changed: false }, deps))
+    : false
 }
 
 /** A worker's wait for mail that ended empty no longer holds back its rest. */
@@ -218,20 +224,6 @@ function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): bo
   }
   const status = db.getDispatchContextById(target.dispatch.id)?.status
   return status === 'pending' || status === 'dispatched'
-}
-
-function storedReport(
-  report: Omit<StoredRest, 'legacyStopKey' | 'legacyReportId'>,
-  legacy: { legacyStopKey: string; legacyReportId?: string }
-): string {
-  // Trailing blank lines must not take the place of the words before them.
-  const lastOutput = report.lastOutput?.trimEnd()
-  return JSON.stringify({
-    ...report,
-    ...(lastOutput !== undefined ? { lastOutput: lastOutput.slice(-STORED_OUTPUT_MAX_CHARS) } : {}),
-    legacyStopKey: legacy.legacyStopKey,
-    ...(legacy.legacyReportId ? { legacyReportId: legacy.legacyReportId } : {})
-  })
 }
 
 /** Decides, words and sends the report of the worker's current rest, once. Writes the row once: with the

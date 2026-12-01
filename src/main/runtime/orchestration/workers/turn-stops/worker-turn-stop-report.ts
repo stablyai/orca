@@ -15,7 +15,9 @@ import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
-import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
+import type { WorkerTurnStopReportDeps } from './worker-turn-stop-host-deps'
+
+export type { WorkerTurnStopReportDeps } from './worker-turn-stop-host-deps'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -103,28 +105,13 @@ export type WorkerRequestError = {
 
 export type WorkerTurnStopDispatch =
   | { kind: 'local'; dispatch: DispatchContextRow }
-  | { kind: 'remote'; attachment: Pick<RemoteDispatchAttachmentRow, 'dispatch_id' | 'task_id'> }
-
-export type WorkerTurnStopReportDeps = {
-  getDb: () => OrchestrationDb | null
-  /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
-  isWaitingForMail: (mailbox: string) => boolean
-  notify: (handle: string, messageType: string) => void
-  /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
-  isChatMailbox?: (mailbox: string) => boolean
-  /** Whether the user lets coordinator agents allow this machine's workers' prompts; unknown reads as no. */
-  coordinatorApprovals?: () => boolean
-  /** A chat whose turn ended while its own background tasks run: its background waits own that rest. */
-  chatWaitsOnBackground?: (sessionId: string) => boolean
-  /** A person stopped this chat's background work at or after `since`. */
-  backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
-  /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */
-  onBackgroundStopRequested?: (listener: (sessionId: string) => void) => () => void
-  /** Binds the runtime's pending-fallback check into `chatWaitsOnBackground`. */
-  bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
-  /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
-  usageLimitStall?: UsageLimitStallTimers
-}
+  | {
+      kind: 'remote'
+      attachment: Pick<
+        RemoteDispatchAttachmentRow,
+        'dispatch_id' | 'task_id' | 'process_incarnation'
+      >
+    }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
   return target.kind === 'local' ? target.dispatch.id : target.attachment.dispatch_id

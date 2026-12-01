@@ -8,6 +8,20 @@ import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
 
+export function storedReport(
+  report: Pick<WorkerTurnStop, 'from' | 'lastOutput' | 'reason'>,
+  legacy: { legacyStopKey: string; legacyReportId?: string }
+): string {
+  // Trailing blank lines must not take the place of the words before them.
+  const lastOutput = report.lastOutput?.trimEnd()
+  return JSON.stringify({
+    ...report,
+    ...(lastOutput !== undefined ? { lastOutput: lastOutput.slice(-LAST_OUTPUT_MAX_CHARS) } : {}),
+    legacyStopKey: legacy.legacyStopKey,
+    ...(legacy.legacyReportId ? { legacyReportId: legacy.legacyReportId } : {})
+  })
+}
+
 export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   finished: 'Worker stopped without reporting',
   errored: 'Worker stopped on an error without reporting',

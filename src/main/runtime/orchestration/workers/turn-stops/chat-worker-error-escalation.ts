@@ -12,6 +12,7 @@ import { readChatRequestError, unrecordedChatRequestError } from './chat-request
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
+import { observeFailedWorkerTurn } from './failed-worker-turn-observation'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
 import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
@@ -20,7 +21,6 @@ import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
-import { reportWorkerTurnFailure } from '../reports/worker-turn-failure-report'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -218,9 +218,18 @@ export async function escalateChatWorkerError(
         request.kind === 'turn' &&
         request.outcome === 'failure' &&
         kind !== 'usageLimitReached' &&
+        kind !== 'compactionFailed' &&
+        kind !== 'compactionUnconfirmed' &&
         db.getWorkerDispatch(dispatch.id)
       ) {
-        reportWorkerTurnFailure(db, { kind: 'local', dispatch }, { from, text, detail, kind }, deps)
+        deps.usageLimitStall?.release(dispatch.id)
+        observeFailedWorkerTurn(
+          db,
+          { kind: 'local', dispatch },
+          `${REQUEST_FENCE}failure:${request.sessionId}:${request.kind}:${request.id}`,
+          { from, text, detail, kind },
+          deps
+        )
         continue
       }
       observeWorker(

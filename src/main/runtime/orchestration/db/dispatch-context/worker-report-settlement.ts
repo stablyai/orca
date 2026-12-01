@@ -29,6 +29,8 @@ type WorkerReportSettlementParams = {
   outcome: WorkerReportOutcome
   result: string
   observation?: WorkerReportObservation
+  /** An observed failure queues only its final state to a paired coordinator. */
+  coalescePeerState?: true
 }
 
 const WORKER_REPORT_TRANSACTION_SAVEPOINT = 'worker_report_transaction'
@@ -160,11 +162,15 @@ export function settleWorkerReportInTransaction(
     .all(params.taskId, params.dispatchId) as { id: string }[]
 
   this.db.exec('SAVEPOINT settle_worker_report')
-  if (settledByUnobservedPrompt) {
-    // A paired coordinator gets the correction once, after all its writes; see peer_run_corrections.
+  const holdPeerState =
+    settledByUnobservedPrompt ||
+    (params.coalescePeerState && this.getPeerRun(dispatch.run_id) !== undefined)
+  if (holdPeerState) {
     this.db
-      .prepare('INSERT INTO peer_run_corrections (dispatch_id) VALUES (?)')
-      .run(params.dispatchId)
+      .prepare(
+        'INSERT INTO peer_run_state_holds (dispatch_id, corrected_unobserved_prompt) VALUES (?, ?)'
+      )
+      .run(params.dispatchId, Number(settledByUnobservedPrompt))
   }
   const now = new Date().toISOString()
   const dispatchTransition = transitionLifecycleWithDb(this.db, {
@@ -212,7 +218,6 @@ export function settleWorkerReportInTransaction(
       projection: { stage: 'settled', updated_at: new Date().toISOString() },
       correction: 'unobserved_prompt_report'
     })
-    this.db.prepare('DELETE FROM peer_run_corrections WHERE dispatch_id = ?').run(params.dispatchId)
   } else if ((unprovenWorker || reportingStart) && params.outcome === 'succeeded') {
     transitionLifecycleWithDb(this.db, {
       entity: 'worker',
@@ -250,6 +255,9 @@ export function settleWorkerReportInTransaction(
   }
   if (reportingWorker && this.workerAutoReleaseEnabled?.() !== false) {
     this.armWorkerTerminalAutoReleaseStatement(params.dispatchId)
+  }
+  if (holdPeerState) {
+    this.db.prepare('DELETE FROM peer_run_state_holds WHERE dispatch_id = ?').run(params.dispatchId)
   }
   recordAcceptedReportFact(this, params)
   markUnreadFollowUpMail(this, params.dispatchId)

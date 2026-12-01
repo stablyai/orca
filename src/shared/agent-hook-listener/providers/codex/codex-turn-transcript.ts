@@ -1,6 +1,11 @@
 import { codexSubagentPathLabel } from './codex-agent-path'
 import { type JsonRecord, record } from './codex-rollout-jsonl-format'
 import { SAFE_THREAD_ID } from './codex-rollout-paths'
+import {
+  normalizeOptionalField,
+  AGENT_STATUS_MAX_FIELD_LENGTH
+} from '../../../agent-status/contracts/agent-status-field-normalization'
+import type { AgentTurnFailure } from '../../../agent-status/lifecycle/main-agent-status'
 
 export type CodexTranscriptTurn = {
   turnId?: string
@@ -50,9 +55,13 @@ export function readChildModel(records: JsonRecord[]): string | undefined {
   return model
 }
 
+export type CodexTranscriptTurnEnd =
+  | { end: 'completed' }
+  | { end: 'failed'; failure?: AgentTurnFailure }
+
 export function readTurnEnd(
   recordValue: JsonRecord
-): { turnId: string; end: 'completed' | 'failed' } | undefined {
+): (CodexTranscriptTurnEnd & { turnId: string }) | undefined {
   if (recordValue.type !== 'event_msg') {
     return undefined
   }
@@ -61,7 +70,21 @@ export function readTurnEnd(
   if ((payload?.type !== 'task_complete' && payload?.type !== 'turn_complete') || !turnId) {
     return undefined
   }
-  return { turnId, end: payload.error == null ? 'completed' : 'failed' }
+  if (payload.error == null) {
+    return { turnId, end: 'completed' }
+  }
+  const error = record(payload.error)
+  const info = error?.codex_error_info ?? error?.codexErrorInfo
+  const kind = normalizeOptionalField(
+    typeof info === 'string' ? info : Object.keys(record(info) ?? {})[0],
+    128
+  )
+  const message = normalizeOptionalField(error?.message, AGENT_STATUS_MAX_FIELD_LENGTH)
+  return {
+    turnId,
+    end: 'failed',
+    ...(kind ? { failure: { error: kind, ...(message ? { message } : {}) } } : {})
+  }
 }
 
 /** The child's turn after these records; undefined when they hold no turn boundary. */

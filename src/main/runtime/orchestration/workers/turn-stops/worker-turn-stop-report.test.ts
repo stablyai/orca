@@ -415,7 +415,7 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
   it('does not treat an earlier remote reply on the same thread as answering a newer coordinator message', () => {
     const remoteTarget = {
       kind: 'remote' as const,
-      attachment: { dispatch_id: 'dsp_remote', task_id: 'task_remote' }
+      attachment: { dispatch_id: 'dsp_remote', task_id: 'task_remote', process_incarnation: null }
     }
     const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
 

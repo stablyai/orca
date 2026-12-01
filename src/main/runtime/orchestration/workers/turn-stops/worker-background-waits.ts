@@ -17,7 +17,7 @@ import {
 } from './chat-worker-background-fallback'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { observeWorker } from './worker-presence-report'
-import { terminalRequestError } from './terminal-request-error'
+import { reportTerminalWorkerFailure, terminalRequestError } from './terminal-request-error'
 import {
   failedLeadTurnFence,
   type WorkerTurnStopDispatch,
@@ -132,6 +132,19 @@ export class WorkerBackgroundWaits {
     const fence = failedLeadTurnFence(failed.since)
     const requestError = terminalRequestError(row)
     for (const worker of workers) {
+      if (
+        reportTerminalWorkerFailure(
+          worker.db,
+          worker.target,
+          worker.from,
+          row,
+          requestError,
+          row.lastAssistantMessage,
+          this.deps
+        )
+      ) {
+        continue
+      }
       observeWorker(
         worker.db,
         worker.target,

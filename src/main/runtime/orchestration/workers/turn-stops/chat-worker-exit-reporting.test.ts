@@ -33,6 +33,7 @@ import {
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
+import { reconsiderWorkerRest } from './worker-presence-report'
 import {
   ChatWorkerUsageLimitStalls,
   USAGE_LIMIT_STALL_MARGIN_MS,
@@ -358,6 +359,21 @@ it('settles a worker and wakes its Run only after the provider exhausts its retr
     failureKind: 'providerResponseFailed'
   })
   expect(wakeStates).toEqual(['failed'])
+})
+
+it('keeps a failed turn owed when storing its mail fails', async () => {
+  const worker = await startWorker()
+  const db = worker.database
+  db.db.exec(`CREATE TEMP TRIGGER reject_completion BEFORE INSERT ON messages
+    WHEN NEW.type = 'worker_done' BEGIN SELECT RAISE(ABORT, 'fixture mail write failed'); END`)
+  await worker.providerError('providerResponseFailed')
+  expect(db.getWorkerDispatch(worker.dispatch.id)?.state).toBe('ready')
+  expect(db.getUnreadRunMailbox(worker.task.run_id, 20, ['worker_done'])).toEqual([])
+
+  db.db.exec('DROP TRIGGER reject_completion')
+  reconsiderWorkerRest(db, worker.dispatch.id, worker.deps)
+  expect(db.getWorkerDispatch(worker.dispatch.id)?.state).toBe('failed')
+  expect(db.getUnreadRunMailbox(worker.task.run_id, 20, ['worker_done'])).toHaveLength(1)
 })
 
 it('reports the same interrupted request once and offers in-place resume after the adapter settles it first', async () => {

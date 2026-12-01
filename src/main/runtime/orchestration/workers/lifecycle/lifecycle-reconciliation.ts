@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-records'
-import { workerReportObservation } from '../reports/worker-report-observation'
+import { workerReportObservation, workerReportResult } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 
@@ -281,17 +281,14 @@ function reconcileWorkerDoneMessage(
       ? payload.filesModified
       : []
 
-  const result = JSON.stringify({
-    provenance: 'worker_report',
+  const result = workerReportResult({
     outcome,
-    messageId: msg.id,
-    reportedBy: msg.from_handle,
+    id: msg.id,
+    from: msg.from_handle,
     subject: msg.subject,
     body: msg.body,
-    completedBy: msg.from_handle,
     filesModified,
-    reportPath: typeof payload.reportPath === 'string' ? payload.reportPath : null,
-    completedAt: new Date().toISOString()
+    reportPath: typeof payload.reportPath === 'string' ? payload.reportPath : null
   })
   const settlement = db.settleWorkerReport({
     taskId,

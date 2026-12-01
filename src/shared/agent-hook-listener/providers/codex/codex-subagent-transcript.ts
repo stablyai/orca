@@ -11,6 +11,7 @@ import {
   readChildModel,
   readCodexSubagentActivity,
   readTurnEnd,
+  type CodexTranscriptTurnEnd,
   reconcileCodexTranscriptTurn,
   type CodexTranscriptTurn
 } from './codex-turn-transcript'
@@ -54,7 +55,7 @@ export type TrackedTranscriptSubagent = JsonlCursor & {
 export type CodexSubagentTranscriptState = {
   parent: JsonlCursor
   rootTurn: CodexTranscriptTurn
-  turnEnds: Map<string, 'completed' | 'failed'>
+  turnEnds: Map<string, CodexTranscriptTurnEnd>
   subagents: Map<string, TrackedTranscriptSubagent>
   /** Children retired by an interrupt, kept so a later message can show them working again. */
   interruptedSubagents: Map<string, InterruptedCodexSubagent>
@@ -81,7 +82,7 @@ export function createCodexSubagentTranscriptState(): CodexSubagentTranscriptSta
 export function codexTranscriptTurnEnd(
   state: CodexSubagentTranscriptState | undefined,
   turnId: string
-): 'completed' | 'failed' | undefined {
+): CodexTranscriptTurnEnd | undefined {
   return state?.turnEnds.get(turnId)
 }
 
@@ -149,7 +150,7 @@ export function applyCodexParentTranscript(
     const turnEnd = readTurnEnd(recordValue)
     if (turnEnd) {
       state.turnEnds.delete(turnEnd.turnId)
-      state.turnEnds.set(turnEnd.turnId, turnEnd.end)
+      state.turnEnds.set(turnEnd.turnId, turnEnd)
       const oldest = state.turnEnds.keys().next()
       if (state.turnEnds.size > MAX_TRACKED_TURN_ENDS && !oldest.done) {
         state.turnEnds.delete(oldest.value)

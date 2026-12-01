@@ -108,7 +108,7 @@ describe('a mailbox notice still in a terminal worker prompt after its Enters', 
     db = new OrchestrationDb(':memory:')
     const target = {
       kind: 'remote' as const,
-      attachment: { dispatch_id: 'dsp_remote', task_id: 'task_remote' }
+      attachment: { dispatch_id: 'dsp_remote', task_id: 'task_remote', process_incarnation: null }
     }
 
     observeHeldMailNotice(db, target, notice('msg_1'), deps())

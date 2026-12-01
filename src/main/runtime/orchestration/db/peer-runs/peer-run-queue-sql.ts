@@ -25,10 +25,10 @@ CREATE TABLE IF NOT EXISTS federation_relay_sequences (
   PRIMARY KEY (dispatch_id, direction)
 );
 
--- A Dispatch whose report owner's correction is being written: its edges queue nothing until the
--- row is removed, which queues the corrected state once, flagged.
-CREATE TABLE IF NOT EXISTS peer_run_corrections (
-  dispatch_id TEXT PRIMARY KEY
+-- A settlement holds its intermediate edges until removing the row queues one final state.
+CREATE TABLE IF NOT EXISTS peer_run_state_holds (
+  dispatch_id TEXT PRIMARY KEY,
+  corrected_unobserved_prompt INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS message_dispatch_provenance (
@@ -89,7 +89,7 @@ function queueItemStatements(rows: string, kind: string, replace = false): [stri
 /** One `worker_state` item for a peer-Run Dispatch; its ID is the sequence it is queued under. */
 export function peerRunDispatchStateStatements(
   dispatchId: string,
-  corrected: boolean,
+  corrected: boolean | string,
   removed: string,
   progress = false
 ): [string, string] {
@@ -101,7 +101,7 @@ export function peerRunDispatchStateStatements(
          'v', ${REMOTE_OWNED_WIRE_VERSION}, 'id', ${id},
          'homeRunId', home_run_id, 'peerRunId', peer_run_id,
          'dispatch', json(dispatch_json), 'task', json(task_json),
-         'correctedUnobservedPrompt', json('${corrected}'),
+         'correctedUnobservedPrompt', json(${typeof corrected === 'boolean' ? `'${corrected}'` : corrected}),
          'removed', ${removed}${
            progress
              ? ", 'progress', json_object('note', NEW.progress_note, 'updatedAt', NEW.progress_updated_at)"
@@ -144,8 +144,8 @@ function peerRunMailStatements(row: string): [string, string] {
 const LATEST_TASK_DISPATCH = (taskId: string) =>
   `(SELECT id FROM dispatch_contexts WHERE task_id = ${taskId} ORDER BY rowid DESC LIMIT 1)`
 
-const NOT_CORRECTING = (dispatchId: string) =>
-  `NOT EXISTS (SELECT 1 FROM peer_run_corrections WHERE dispatch_id = ${dispatchId})`
+const STATE_NOT_HELD = (dispatchId: string) =>
+  `NOT EXISTS (SELECT 1 FROM peer_run_state_holds WHERE dispatch_id = ${dispatchId})`
 
 const trigger = (statements: [string, string]) => `BEGIN ${statements.join(';\n')}; END;`
 
@@ -167,6 +167,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       DROP TRIGGER IF EXISTS trg_peer_run_worker_state;
       DROP TRIGGER IF EXISTS trg_peer_run_task_status;
       DROP TRIGGER IF EXISTS trg_peer_run_correction;
+      DROP TRIGGER IF EXISTS trg_peer_run_state_hold;
       CREATE TRIGGER trg_peer_run_mail_insert AFTER INSERT ON messages
       WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat'
       ${trigger(peerRunMailStatements('NEW'))}
@@ -176,7 +177,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       CREATE TRIGGER trg_peer_run_dispatch_insert AFTER INSERT ON dispatch_contexts
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_dispatch_status AFTER UPDATE OF status ON dispatch_contexts
-      WHEN NEW.status <> OLD.status AND ${NOT_CORRECTING('NEW.id')}
+      WHEN NEW.status <> OLD.status AND ${STATE_NOT_HELD('NEW.id')}
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_dispatch_progress
       AFTER UPDATE OF progress_note, progress_updated_at ON dispatch_contexts
@@ -186,16 +187,16 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
         AND EXISTS (SELECT 1 FROM peer_runs WHERE run_id = NEW.run_id AND state = 'open')
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL', true))}
       CREATE TRIGGER trg_peer_run_worker_state AFTER UPDATE OF state ON worker_dispatches
-      WHEN NEW.state <> OLD.state AND ${NOT_CORRECTING('NEW.dispatch_id')}
+      WHEN NEW.state <> OLD.state AND ${STATE_NOT_HELD('NEW.dispatch_id')}
       ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_task_status AFTER UPDATE OF status ON tasks
       WHEN NEW.status <> OLD.status AND NOT EXISTS (
-        SELECT 1 FROM peer_run_corrections c JOIN dispatch_contexts d ON d.id = c.dispatch_id
+        SELECT 1 FROM peer_run_state_holds c JOIN dispatch_contexts d ON d.id = c.dispatch_id
         WHERE d.task_id = NEW.id
       )
       ${trigger(peerRunDispatchStateStatements(LATEST_TASK_DISPATCH('NEW.id'), false, 'NULL'))}
-      CREATE TRIGGER trg_peer_run_correction AFTER DELETE ON peer_run_corrections
-      ${trigger(peerRunDispatchStateStatements('OLD.dispatch_id', true, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_state_hold AFTER DELETE ON peer_run_state_holds
+      ${trigger(peerRunDispatchStateStatements('OLD.dispatch_id', "CASE OLD.corrected_unobserved_prompt WHEN 1 THEN 'true' ELSE 'false' END", 'NULL'))}
     `)
     db.exec('COMMIT')
   } catch (error) {

@@ -42,6 +42,7 @@ export type CodexLeadTurnState = {
   state: 'working' | 'waiting' | 'done'
   /** Inferred/persisted verdict; Codex Stop carries none. */
   outcome?: AgentTurnOutcome
+  failure?: AgentTurnFailure
   /** When `state` first appeared; the root's own clock, published as `mainAgent.stateStartedAt`. */
   stateStartedAt: number
   model?: string
