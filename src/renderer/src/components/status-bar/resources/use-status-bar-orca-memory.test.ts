@@ -128,17 +128,63 @@ describe('cadence', () => {
     expect(api.reads).toHaveBeenCalledTimes(2)
   })
 
-  it('at age-out an active window asks once more and keeps showing the newer sample', async () => {
+  it('an active window reaches the 10-minute hide, then shows the newer sample its refresh brought', async () => {
     const first = snapshotOf(GB)
+    // Every refresh until the hide answers with the same cached sweep, so nothing newer arrives.
+    answer = () => Promise.resolve(first)
     const { hook, onSnapshot } = mount({ enabled: true, sample: sampleOf(first) })
     await focus()
+    await advanceByMinutes(9)
+    expect(hook.result.current.label).toBe('1.0 GB')
     const newer = snapshotOf(1.3 * GB, first.collectedAt + STATUS_BAR_MEMORY_MAX_AGE_MS)
     answer = () => Promise.resolve(newer)
-    await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS)
-    expect(api.reads).toHaveBeenCalledTimes(2)
+    await advanceByMinutes(1)
+    // The 10-minute transition itself: the figure is hidden, and the refresh it sent got the newer one.
+    expect(hook.result.current.label).toBeNull()
     expect(onSnapshot).toHaveBeenLastCalledWith(newer)
     hook.rerender({ enabled: true, sample: sampleOf(newer) })
     expect(hook.result.current.label).toBe('1.3 GB')
+  })
+
+  it('refocusing with a due reading sends exactly one request', async () => {
+    const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
+    await focus()
+    expect(api.reads).toHaveBeenCalledTimes(1)
+    act(() => api.setActive(false))
+    await advanceByMinutes(3)
+    expect(api.reads).toHaveBeenCalledTimes(1)
+    // Back with a reading 3 minutes old: the focus request is the one request.
+    act(() => api.setActive(true))
+    await advanceFakeTime()
+    expect(api.reads).toHaveBeenCalledTimes(2)
+    await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS)
+    expect(api.reads).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.label).toBe('1.0 GB')
+  })
+
+  it('an overdue due timer after a sleep sends one request, then hides without a second', async () => {
+    const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
+    await focus()
+    expect(api.reads).toHaveBeenCalledTimes(1)
+    // The machine sleeps with the window focused: the wall clock moves 12 minutes, timers don't run.
+    vi.setSystemTime(Date.now() + 12 * 60_000)
+    // On wake the 2-minute due timer fires late, past the 10-minute hide.
+    await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_REFRESH_DUE_MS)
+    await advanceFakeTime()
+    expect(api.reads).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.label).toBeNull()
+  })
+
+  it('waking after the hide sends exactly one request, and the figure stays hidden', async () => {
+    const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
+    await focus()
+    act(() => api.setActive(false))
+    await advanceByMinutes(12)
+    expect(hook.result.current.label).toBeNull()
+    act(() => api.setActive(true))
+    await advanceFakeTime()
+    expect(api.reads).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.label).toBeNull()
   })
 
   it('at age-out an inactive window asks nothing and hides the figure', async () => {

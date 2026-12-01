@@ -38,9 +38,10 @@ function isValidSample(sample: OrcaMemorySample | null): sample is OrcaMemorySam
 
 /**
  * The status bar's Orca figure is a view of the snapshot the Resources panel shows; it has no
- * collector. It asks for the panel's sweep when this window gains focus, when its tooltip opens, and
- * when the shown sample ages out while the window is active; main answers from a recent snapshot or
- * runs one sweep. A sample that is incomplete, not above 0, or older than the age bound shows nothing.
+ * collector. While this window is active it asks for the panel's sweep on focus, when its tooltip
+ * opens, and once the shown reading is 2 minutes old; main answers from a recent snapshot or runs one
+ * sweep. Every request passes one gate, so at most one goes out per occasion. A sample that is
+ * incomplete, not above 0, or older than 10 minutes shows nothing, in any window.
  */
 export function useStatusBarOrcaMemory({
   enabled,
@@ -58,10 +59,10 @@ export function useStatusBarOrcaMemory({
   const [agedOut, setAgedOut] = useState<number | null>(null)
   // The newest complete sample seen, so a later partial sweep doesn't blank a valid figure.
   const [lastComplete, setLastComplete] = useState<OrcaMemorySample | null>(null)
+  // Monotonic time of the last request of any kind (focus, hover or due).
   const lastRequestAt = useRef(-Infinity)
-  // Monotonic time of the last due refresh, and a counter that re-arms the timer right after it is sent
-  // (not when it settles, so a refresh that never answers can't hold off the 10-minute hide).
-  const lastDueAt = useRef(-Infinity)
+  // Re-arms the timer right after a due refresh fires (not when it settles, so a refresh that never
+  // answers can't hold off the 10-minute hide).
   const [dueTick, setDueTick] = useState(0)
   // Answers that arrive after the figure is turned off are dropped.
   const enabledRef = useRef(enabled)
@@ -102,47 +103,47 @@ export function useStatusBarOrcaMemory({
     enabledRef.current = enabled
   }, [enabled])
 
-  const refresh = useCallback(
-    (force: boolean): Promise<void> => {
-      // Monotonic: a wall clock that went back must not hold retries off.
-      const now = performance.now()
-      if (!force && now - lastRequestAt.current < STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS) {
-        return Promise.resolve()
-      }
-      lastRequestAt.current = now
-      return window.api.memory.getSnapshot({ statusBarRefresh: true }).then(
-        (snapshot) => {
-          if (enabledRef.current) {
-            onSnapshot(snapshot)
-          }
-        },
-        // Skips and failures are the status bar's alone; the panel's error state is untouched.
-        () => {}
-      )
-    },
-    [onSnapshot]
-  )
+  // The one gate every request passes. Monotonic: a wall clock that went back must not hold retries off.
+  const refresh = useCallback((): Promise<void> => {
+    const now = performance.now()
+    if (now - lastRequestAt.current < STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS) {
+      return Promise.resolve()
+    }
+    lastRequestAt.current = now
+    return window.api.memory.getSnapshot({ statusBarRefresh: true }).then(
+      (snapshot) => {
+        if (enabledRef.current) {
+          onSnapshot(snapshot)
+        }
+      },
+      // Skips and failures are the status bar's alone; the panel's error state is untouched.
+      () => {}
+    )
+  }, [onSnapshot])
 
+  // Declared before the timer effect, so on focus its request is recorded before the timer arms.
   useEffect(() => {
     if (active) {
-      void refresh(false)
+      void refresh()
     }
   }, [active, refresh])
 
-  // One timer for the earlier of two deadlines. Hide at 10 minutes, in any window. In an active window
-  // only, refresh once the reading is 2 minutes old; if that brings nothing newer, the next due refresh
-  // waits STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS after the last, so at most one per minute per window.
+  // One timer for the earlier of two deadlines. Hide at 10 minutes, in any window, whether or not any
+  // reply came. In an active window only, refresh once the reading is 2 minutes old and no request of
+  // any kind went out in the last STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS, so a refocus or overdue wake
+  // sends one request, and nothing newer means at most one per minute per window.
   useEffect(() => {
     if (sampledAt === null) {
       return
     }
     const now = Date.now()
     if (!isUnexpired(sampledAt, now)) {
-      // Expired, or stamped in the future (the clock went back): hide now and, if active, refresh.
+      // Expired, or stamped in the future (the clock went back): hide now and, if active, refresh
+      // (through the gate, so a focus request made just now isn't repeated).
       const timer = setTimeout(() => {
         setAgedOut(sampledAt)
         if (active) {
-          void refresh(true)
+          void refresh()
         }
       }, 0)
       return () => clearTimeout(timer)
@@ -155,7 +156,7 @@ export function useStatusBarOrcaMemory({
     const dueIn = active
       ? Math.max(
           sampledAt + STATUS_BAR_ORCA_MEMORY_REFRESH_DUE_MS - now,
-          lastDueAt.current + STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS - performance.now(),
+          lastRequestAt.current + STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS - performance.now(),
           0
         )
       : Number.POSITIVE_INFINITY
@@ -164,7 +165,7 @@ export function useStatusBarOrcaMemory({
         () => {
           setAgedOut(sampledAt)
           if (active) {
-            void refresh(true)
+            void refresh()
           }
         },
         Math.max(0, hideIn)
@@ -172,8 +173,7 @@ export function useStatusBarOrcaMemory({
       return () => clearTimeout(timer)
     }
     const timer = setTimeout(() => {
-      lastDueAt.current = performance.now()
-      void refresh(true)
+      void refresh()
       setDueTick((tick) => tick + 1)
     }, dueIn)
     return () => clearTimeout(timer)
@@ -182,7 +182,7 @@ export function useStatusBarOrcaMemory({
   // Why gated here: a hover on an inactive window must start nothing, not even IPC.
   const onLookedAt = useCallback((): void => {
     if (active) {
-      void refresh(false)
+      void refresh()
     }
   }, [active, refresh])
 
