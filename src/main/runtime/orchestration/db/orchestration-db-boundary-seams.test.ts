@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from './orchestration-db'
 import { BotGroupStore } from '../../../bots/bot-group-store'
 import { botGroupRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
@@ -105,11 +106,10 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       db.db
         .prepare(
           `INSERT INTO worker_dispatches (
-            dispatch_id, task_id, run_id, agent, state, agent_terminal_handle,
-            pane_key, worktree_id, created_at, updated_at
-          ) VALUES (?, ?, ?, 'codex', 'done', ?, ?, 'wt-1', datetime('now'), datetime('now'))`
+            dispatch_id, state, agent_terminal_handle, worktree_id, created_at, updated_at
+          ) VALUES (?, 'succeeded', ?, 'wt-1', datetime('now'), datetime('now'))`
         )
-        .run(dispatch.id, task.id, run.id, `worker-${suffix}`, `tab:leaf-${suffix}`)
+        .run(dispatch.id, `worker-${suffix}`)
       db.completeDispatch(dispatch.id)
       db.armWorkerTerminalAutoReleaseStatement(dispatch.id, 1_000)
       return { dispatch, resource }
@@ -156,11 +156,12 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     const task = db.createTask({ runId: run.id, spec: 'worker' })
 
     // Events inside an open transaction must not fire until after COMMIT.
+    const creatorSessionId = createOrcaSessionId()
     db.db.exec('BEGIN IMMEDIATE')
     const dispatch = db.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'worker-1',
-      creator: { kind: 'session', orcaSessionId: 'orca_session_id:sess-creator' },
+      creator: { kind: 'session', orcaSessionId: creatorSessionId },
       maxDepth: 2
     })
     db.flushChangeEvents()
@@ -173,9 +174,7 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       true
     )
     expect(
-      batches[0]?.some(
-        (e) => e.kind === 'sessionWorkers' && e.sessionIds.includes('orca_session_id:sess-creator')
-      )
+      batches[0]?.some((e) => e.kind === 'sessionWorkers' && e.sessionIds.includes(creatorSessionId))
     ).toBe(true)
 
     // mailReadWanted=false suppresses mailRead events; true emits them post-commit.

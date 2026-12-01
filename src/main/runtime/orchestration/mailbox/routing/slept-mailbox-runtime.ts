@@ -245,9 +245,8 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     panes: new Set<string>()
   }
 
-  private sleepingMailPanes(): Set<string> {
-    return new Set([...this.sleepingRecords.keys(), ...this.mailWakeAttempts.panes()])
-  }
+  private sleepingMailPanes = () =>
+    new Set([...this.sleepingRecords.keys(), ...this.mailWakeAttempts.panes()])
 
   protected owesAnySleepingMail(): boolean {
     return (

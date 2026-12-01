@@ -62,17 +62,16 @@ function indexRemoteAsks(conn: OrchestrationDbConnection): boolean {
     const scanned = conn.db
       .prepare('SELECT sequence FROM bot_group_remote_asks_scanned WHERE id = 1')
       .get()
-    conn.db
-      .prepare(
-        `WITH m AS (
+    const indexStmt = conn.db.prepare(
+      `WITH m AS (
           SELECT id, CASE WHEN json_valid(record) THEN record ELSE '{}' END AS record
           FROM bot_group_messages WHERE sequence > ?)
         INSERT OR IGNORE INTO bot_group_remote_asks(request_id, message_id)
         SELECT json_extract(m.record, ask.fullkey || '.requestId'), m.id
         FROM m, json_each(m.record, '$.remoteAsks') ask
         WHERE json_type(m.record, ask.fullkey || '.requestId') = 'text'`
-      )
-      .run(Number(scanned?.sequence ?? 0))
+    )
+    indexStmt.run(Number(scanned?.sequence ?? 0))
     conn.db.exec(`INSERT OR REPLACE INTO bot_group_remote_asks_scanned(id, sequence)
         SELECT 1, coalesce(max(sequence), 0) FROM bot_group_messages;
       RELEASE bot_group_remote_asks;`)
