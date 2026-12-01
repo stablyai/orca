@@ -26,6 +26,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
  *  text the message keeps for copy. */
@@ -66,6 +67,7 @@ export function Prose({
   /** Android only: routes a long press on a link span to the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
+  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale, userMessage === true)
@@ -83,7 +85,11 @@ export function Prose({
       return (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.hostNotice, scaledType(TEXT_SIZE, fontScale)]}
+          style={[
+            styles.hostNotice,
+            scaledType(TEXT_SIZE, fontScale),
+            block.tone === 'warning' && { color: colors.statusAmber }
+          ]}
         >
           {nativeChatHostStatusCopy(t)[block.presentation]}
         </Text>

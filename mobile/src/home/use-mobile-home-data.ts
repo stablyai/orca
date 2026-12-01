@@ -238,6 +238,13 @@ export function useMobileHomeData() {
     [queryClient]
   )
   const refreshAgents = useCallback(async (): Promise<void> => {
+    // Pull-to-refresh redials hosts that are down (restarting backoff), never one mid-dial.
+    for (const entry of allClientsRef.current) {
+      const state = entry.client.getState()
+      if (state === 'disconnected' || state === 'reconnecting') {
+        entry.client.notifyForeground('app-resume')
+      }
+    }
     await Promise.all(allClientsRef.current.map((entry) => refetchHostAgents(entry.hostId, false)))
   }, [refetchHostAgents])
   const agentActivity = useAgentActivityWrites(allClients, refetchHostAgents)

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Terminal } from 'lucide-react'
+import { SquareTerminal } from 'lucide-react'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -16,12 +16,12 @@ import {
   agentMessageCanCopy,
   agentMessageWaitingQueuedId,
   agentMessageHeadingNamesRecipient,
+  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import {
   foldedMailCard,
-  foldedMailSenderLabel,
-  isSelfNamedScriptSender
+  foldedMailSenderLabel
 } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
@@ -330,8 +330,8 @@ function AgentMessageAvatar({
       avatar={sender.botAvatar ?? null}
       className={BOT_TILE}
     />
-  ) : !agentType && isSelfNamedScriptSender(sender) ? (
-    <Terminal className="size-3.5 text-chat-foreground-faint" aria-hidden />
+  ) : !agentType && agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal className="size-3.5 text-muted-foreground" aria-hidden />
   ) : (
     <AgentTypeIcon agentType={agentType} size={14} />
   )

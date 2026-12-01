@@ -1,7 +1,7 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ArrowUpRight, Bot, Terminal } from 'lucide-react-native'
+import { ArrowUpRight, Bot, SquareTerminal } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   agentMessageSendersShown,
@@ -13,12 +13,12 @@ import {
   agentMessageCanCopy,
   agentMessageSenderCanOpen,
   agentMessageHeadingNamesRecipient,
+  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import {
   foldedMailCard,
-  foldedMailSenderLabel,
-  isSelfNamedScriptSender
+  foldedMailSenderLabel
 } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
 import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
@@ -197,7 +197,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
       // The first line wraps once beside the open button, chevron and time.
       wordsLines={2}
-      icon={<SenderMark sender={sender} agentType={view.agentType} />}
+      icon={<SenderMark agentType={view.agentType} sender={sender} />}
       // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
       badge={!waiting && view.dot === 'working' ? 'running' : null}
       label={`${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${
@@ -366,22 +366,22 @@ function OpenSender({
   )
 }
 
-/** The sender's own agent mark. */
+/** The sender's own agent mark; a script that named itself gets a command mark. */
 function SenderMark({
-  sender,
-  agentType
+  agentType,
+  sender
 }: {
-  sender?: Sender
   agentType: ReturnType<typeof useMobileAgentMessageView>['agentType']
+  sender: Sender | undefined
 }) {
   const colors = useMobileColors()
-  if (agentType) {
-    return <MobileAgentIcon agentId={agentType} size={14} />
-  }
-  if (isSelfNamedScriptSender(sender)) {
-    return <Terminal size={14} color={colors.textMuted} strokeWidth={2} />
-  }
-  return <Bot size={14} color={colors.textMuted} strokeWidth={2} />
+  return agentType ? (
+    <MobileAgentIcon agentId={agentType} size={14} />
+  ) : agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal size={14} color={colors.textMuted} strokeWidth={2} />
+  ) : (
+    <Bot size={14} color={colors.textMuted} strokeWidth={2} />
+  )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
