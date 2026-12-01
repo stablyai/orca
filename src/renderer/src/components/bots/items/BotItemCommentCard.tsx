@@ -286,7 +286,11 @@ export function BotItemCommentCard({
           ) : null}
           {notice?.kind === 'failure' ? (
             <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
+              <span>
+                {notice.canRetry
+                  ? t('bots.items.activity.notSent', 'Not sent.')
+                  : t('bots.items.activity.mayHaveArrived', 'May have arrived.')}
+              </span>
               {notice.canRetry ? (
                 <button
                   type="button"
