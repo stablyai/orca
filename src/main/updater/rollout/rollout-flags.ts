@@ -14,12 +14,16 @@ import { compareVersions, isPrereleaseVersion, isValidVersion } from '../release
 export const ROLLOUT_FLAG_NAMES = [
   'mac-menu-bar-helper',
   'journal-stored-output-writes',
+  'journal-text-tail-writes',
   'legacy-journal-delete'
 ] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
 // A flag on everywhere has only its kill switch: `on` at any percent changes nothing.
-const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set(['journal-stored-output-writes'])
+const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set([
+  'journal-stored-output-writes',
+  'journal-text-tail-writes'
+])
 
 // Irreversible work: off on every build, prerelease included, until the block admits a share.
 const BAKED_OFF: ReadonlySet<RolloutFlagName> = new Set(['legacy-journal-delete'])

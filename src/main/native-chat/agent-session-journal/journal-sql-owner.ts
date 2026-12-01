@@ -22,6 +22,11 @@ import {
   loadJournalStoredOutputRollout,
   watchJournalStoredOutputRollout
 } from './journal-stored-output-rollout'
+import {
+  journalTextTailWritesForLaunch,
+  loadJournalTextTailRollout,
+  watchJournalTextTailRollout
+} from './journal-text-tail-rollout'
 
 export class JournalIndeterminateWriteError extends Error {
   override readonly name = 'JournalIndeterminateWriteError'
@@ -49,6 +54,7 @@ export class JournalSqlOwner {
   private recordInstallation: Promise<JournalSqlStoredRecords> | undefined
   private closed: Promise<void> | undefined
   private readonly stopRolloutWatch: () => void
+  private readonly stopTextTailRolloutWatch: () => void
   onFault: (error: Error) => void = () => {}
   /** Each mid-run change of compressed tool-output writes, after the writer has it. */
   onStoredOutputWrites: (enabled: boolean) => void = () => {}
@@ -66,7 +72,7 @@ export class JournalSqlOwner {
     stateDirectory: string,
     workerPath?: string
   ): Promise<JournalSqlOwner> {
-    await loadJournalStoredOutputRollout()
+    await Promise.all([loadJournalStoredOutputRollout(), loadJournalTextTailRollout()])
     return new JournalSqlOwner(filename, stateDirectory, workerPath)
   }
 
@@ -79,9 +85,10 @@ export class JournalSqlOwner {
     )
   ) {
     const storedOutputWrites = journalStoredOutputWritesForLaunch()
+    const textTailWrites = journalTextTailWritesForLaunch()
     this.worker = spawnWorkerThread(workerPath, {
       name: 'orca-journal-sql-writer',
-      workerData: { filename, stateDirectory, storedOutputWrites },
+      workerData: { filename, stateDirectory, storedOutputWrites, textTailWrites },
       execArgv: []
     })
     // A kill switch received mid-run stops compressed writes from the writer's next row.
@@ -91,10 +98,16 @@ export class JournalSqlOwner {
       }
       this.onStoredOutputWrites(enabled)
     })
+    this.stopTextTailRolloutWatch = watchJournalTextTailRollout(textTailWrites, (enabled) => {
+      if (!this.failure && !this.didExit && !this.closing) {
+        this.worker.postMessage({ id: 0, command: { type: 'text-tail-writes', enabled } })
+      }
+    })
     this.worker.on('message', (response: JournalSqlResponse) => this.receive(response))
     this.worker.on('error', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
       this.stopRolloutWatch()
+      this.stopTextTailRolloutWatch()
       this.didExit = true
       this.exited.resolve()
       if (!this.closing || this.pending.size > 0) {

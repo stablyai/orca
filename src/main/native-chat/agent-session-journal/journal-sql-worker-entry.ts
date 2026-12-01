@@ -28,6 +28,7 @@ import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
+import { setJournalTextTailWrites } from './journal-text-tail-writes'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -50,7 +51,8 @@ if (
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
 setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
-const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes'])
+setJournalTextTailWrites(workerData.textTailWrites !== false)
+const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes', 'text-tail-writes'])
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
@@ -122,6 +124,10 @@ port.on('message', (request: JournalSqlRequest) => {
   }
   if (request.command.type === 'stored-output-writes') {
     setJournalStoredOutputWrites(request.command.enabled)
+    return
+  }
+  if (request.command.type === 'text-tail-writes') {
+    setJournalTextTailWrites(request.command.enabled)
     return
   }
   if (closing || !db) {

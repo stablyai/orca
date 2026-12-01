@@ -10,7 +10,10 @@ export type JournalSqlWriteRequest = {
   urgent?: true
   command: Exclude<
     JournalSqlRequest['command'],
-    { type: 'close' } | { type: 'promote' } | { type: 'stored-output-writes' }
+    | { type: 'close' }
+    | { type: 'promote' }
+    | { type: 'stored-output-writes' }
+    | { type: 'text-tail-writes' }
   >
 }
 export type JournalSqlCommitResponse = Extract<

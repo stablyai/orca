@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,18 +11,12 @@ import {
 import { openJournalDomainDatabase } from './database/journal-domain-database'
 import { runJournalTransaction } from './database/journal-database'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
-
-const switches = vi.hoisted(() => ({ writes: true }))
-vi.mock('./journal-text-tail-writes', () => ({
-  get JOURNAL_TEXT_TAIL_WRITES() {
-    return switches.writes
-  }
-}))
+import { setJournalTextTailWrites } from './journal-text-tail-writes'
 
 const ITEM = 'orca:assistant'
 const dirs: string[] = []
 afterEach(() => {
-  switches.writes = true
+  setJournalTextTailWrites(true)
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -160,7 +154,7 @@ it('a crash keeps every save; the next open folds it, even with writes off, and 
   expect(tailRows(db)).toBe(5)
   db.close()
 
-  switches.writes = false
+  setJournalTextTailWrites(false)
   const opened = openJournalDomainDatabase(path)
   expect(tailRows(opened.db)).toBe(0)
   expect(folded(opened.db)).toBe(text)
@@ -185,6 +179,48 @@ it('a crash keeps every save; the next open folds it, even with writes off, and 
   opened.db.prepare(`DELETE FROM journal_items WHERE item_id=?`).run(ITEM)
   expect(tailRows(opened.db)).toBe(0)
   opened.db.close()
+})
+
+it('returns to complete payload writes when text-tail writes turn off mid-stream', async () => {
+  const db = new Database(store())
+  const { commit } = messageFixture(db)
+  const first = 'before '.repeat(100)
+  const streamed = `${first}tail `
+  await commit(message(first))
+  await commit(message(streamed))
+  expect(tailRows(db)).toBe(1)
+
+  setJournalTextTailWrites(false)
+  const complete = `${streamed}after`
+  await commit(message(complete))
+
+  expect(tailRows(db)).toBe(0)
+  expect(folded(db)).toBe(complete)
+  expect(readText(db).detail).toEqual([{ type: 'text', text: complete }])
+  db.close()
+})
+
+it('reads the same streamed text whether it was appended or written in the payload', async () => {
+  const streamed = 'same text '.repeat(100)
+  const finished = `${streamed}after`
+
+  const appended = new Database(store())
+  const appendedCommit = messageFixture(appended).commit
+  await appendedCommit(message(streamed))
+  await appendedCommit(message(finished))
+  expect(tailRows(appended)).toBe(1)
+  const appendedText = readText(appended)
+
+  setJournalTextTailWrites(false)
+  const rewritten = new Database(store())
+  const rewrittenCommit = messageFixture(rewritten).commit
+  await rewrittenCommit(message(streamed))
+  await rewrittenCommit(message(finished))
+  expect(tailRows(rewritten)).toBe(0)
+
+  expect(readText(rewritten)).toEqual(appendedText)
+  appended.close()
+  rewritten.close()
 })
 
 it('a save that ends inside a character is never the base of an append', async () => {

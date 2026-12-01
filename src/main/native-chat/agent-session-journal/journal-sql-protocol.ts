@@ -18,6 +18,8 @@ export type JournalSqlRequest = {
     | { type: 'promote'; sessionId: string }
     /** Compressed tool-output writes, applied on receipt so no later write runs before it; no reply. */
     | { type: 'stored-output-writes'; enabled: boolean }
+    /** Appended streamed-text writes, applied on receipt so no later write runs before it; no reply. */
+    | { type: 'text-tail-writes'; enabled: boolean }
 }
 
 /** Where one request's time went inside the writer; `op` is a closed operation-kind word. */
