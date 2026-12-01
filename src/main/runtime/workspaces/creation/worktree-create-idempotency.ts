@@ -4,12 +4,14 @@ import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orch
 
 // Exceed the 10-minute client create timeout with a 10-minute retry margin even after an early lost reply.
 export const WORKTREE_CREATE_RESULT_TTL_MS = 20 * 60_000
+// Non-evictable floor matching shipped mobile's 60s unguarded replay ceiling.
+export const WORKTREE_CREATE_MIN_RETENTION_MS = 60_000
 export const MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES = 256
 
 type LedgerEntry = {
   fingerprint: string
   promise: Promise<unknown>
-  settled: boolean
+  settledAt: number | null
   timer: ReturnType<typeof setTimeout> | null
 }
 
@@ -144,11 +146,15 @@ export function legacyAgentLaunchCreateDedupeOptions(
 
 export class WorktreeCreateIdempotencyLedger {
   private readonly entries = new Map<string, LedgerEntry>()
+  private readonly minRetentionMs: number
 
   constructor(
     private readonly ttlMs = WORKTREE_CREATE_RESULT_TTL_MS,
-    private readonly maxEntries = MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES
-  ) {}
+    private readonly maxEntries = MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES,
+    minRetentionMs = WORKTREE_CREATE_MIN_RETENTION_MS
+  ) {
+    this.minRetentionMs = Math.max(0, Math.min(minRetentionMs, ttlMs))
+  }
 
   get size(): number {
     return this.entries.size
@@ -188,7 +194,7 @@ export class WorktreeCreateIdempotencyLedger {
       return Promise.reject(
         createCodedError(
           'mutation_ledger_full',
-          'Too many worktree creations are still in progress; retry after they settle.',
+          'Too many worktree creations are still in progress or within their retry retention window; retry shortly.',
           { effectsApplied: false }
         )
       )
@@ -199,7 +205,7 @@ export class WorktreeCreateIdempotencyLedger {
     } catch (error) {
       return Promise.reject(error)
     }
-    const entry: LedgerEntry = { fingerprint, promise, settled: false, timer: null }
+    const entry: LedgerEntry = { fingerprint, promise, settledAt: null, timer: null }
     this.entries.set(key, entry)
     const drop = (): void => {
       clearEntryTimer(entry)
@@ -211,7 +217,10 @@ export class WorktreeCreateIdempotencyLedger {
       if (this.entries.get(key) !== entry) {
         return
       }
-      entry.settled = true
+      entry.settledAt = performance.now()
+      // Move to the back so eviction removes oldest-settled entries first.
+      this.entries.delete(key)
+      this.entries.set(key, entry)
       entry.timer = setTimeout(drop, this.ttlMs)
       entry.timer.unref?.()
     }, drop)
@@ -229,9 +238,10 @@ export class WorktreeCreateIdempotencyLedger {
     if (this.entries.size < this.maxEntries) {
       return true
     }
-    // Evict oldest settled entries first; never evict an in-flight create.
+    const now = performance.now()
+    // Evict oldest settled entries past their minimum retention floor; never evict in-flight or protected entries.
     for (const [key, entry] of this.entries) {
-      if (!entry.settled) {
+      if (entry.settledAt === null || now - entry.settledAt < this.minRetentionMs) {
         continue
       }
       clearEntryTimer(entry)

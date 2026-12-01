@@ -3,6 +3,7 @@ import {
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
@@ -111,9 +112,11 @@ export function commitFreedLivePage(input: {
 }): boolean {
   const { browserPageId, page, guest } = input
   const currentUrl = guest.getURL()
+  const normalizedUrl = currentUrl ? normalizeBrowserNavigationUrl(currentUrl) : null
   if (
     browserGuestShowsFormPost(guest) ||
-    !currentUrl ||
+    !normalizedUrl ||
+    normalizedUrl.startsWith('file:') ||
     currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
   ) {
     return false

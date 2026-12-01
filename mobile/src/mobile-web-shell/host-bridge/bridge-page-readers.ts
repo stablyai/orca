@@ -1,13 +1,9 @@
 import type { BridgeSessionBack } from './bridge-host-back'
 import { parseMobileSessionAccessTarget } from '../../session/mobile-session-item-target'
-import type { BridgeClientMessage, BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
+import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../bridge/page-lifecycle/bridge-app-inactive'
-import {
-  BRIDGE_APP_RESUMED_FRAME,
-  type BridgeAppFrame
-} from '../bridge/page-lifecycle/bridge-app-resumed'
-import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
+import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
 
 /** Document capabilities survive connection rebuilds, but never a different document's ready. */
 export class BridgePageReaders {
@@ -39,23 +35,6 @@ export class BridgePageReaders {
 
   reads(frame: BridgeAppFrame['type']): boolean {
     return frame === BRIDGE_APP_INACTIVE_FRAME ? this.appInactiveFrames : this.appResumedFrames
-  }
-
-  deliverAppFrame(
-    frame: BridgeAppFrame,
-    deliverable: boolean,
-    send: (message: BridgeHostMessage) => void,
-    onLegacySwapSafe: (round: number) => void
-  ): void {
-    if (!deliverable) {
-      return
-    }
-    if (this.reads(frame.type)) {
-      send({ v: BRIDGE_PROTOCOL_VERSION, ...frame })
-    } else if (frame.type === BRIDGE_APP_RESUMED_FRAME) {
-      // Older cached pages never answer appResumed; let the host answer from its own pending-request state.
-      onLegacySwapSafe(frame.round)
-    }
   }
 
   accepts(route: BridgeInitRoute): boolean {
