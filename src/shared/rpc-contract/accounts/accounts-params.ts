@@ -12,6 +12,9 @@ export const AddDataAccountParams = lazyZodSchema(() =>
     label: z.string().trim().min(1).max(120)
   })
 )
+export const ImportWindowsDevinAccountParams = lazyZodSchema(() =>
+  AddDataAccountParams.pick({ label: true })
+)
 export const SelectDataAccountParams = lazyZodSchema(() =>
   ManagedDataAccountProviderParams.extend({
     accountId: z.uuid().nullable()

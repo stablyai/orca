@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
@@ -10,6 +9,7 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
+import { managedDataAccountRegistry } from './registry-state'
 import {
   captureManagedDataAccountOriginalEnvironment,
   restoreManagedDataAccountEnvironment
@@ -20,19 +20,12 @@ const MAX_INLINE_AUTH_BYTES = 64 * 1024
 
 type InlineAuthBaseline = { value: string; selections: Set<string> }
 
-const stateSchema = z.object({
-  accounts: z
-    .array(
-      z.object({
-        id: z.uuid(),
-        label: z.string().min(1).max(120),
-        integrations: z.array(z.string()).max(64),
-        createdAt: z.number()
-      })
-    )
-    .max(64),
-  activeAccountId: z.uuid().nullable()
-})
+export const WINDOWS_DEVIN_ACCOUNT_ERROR =
+  'Devin cannot isolate managed credentials on Windows yet. Select System to launch Devin.'
+
+export function supportsManagedDataAccountLaunch(provider: ManagedDataAccountProvider): boolean {
+  return provider !== 'devin' || process.platform !== 'win32'
+}
 
 export class ManagedDataAccountService {
   private pending: Promise<unknown> = Promise.resolve()
@@ -47,7 +40,7 @@ export class ManagedDataAccountService {
     this.profileRemoval = new ManagedDataAccountProfileRemoval(
       root,
       (path) => this.assertOwned(path),
-      (contents) => stateSchema.parse(JSON.parse(contents)),
+      (contents) => managedDataAccountRegistry.parse(JSON.parse(contents)),
       removeDirectory
     )
     if (existsSync(root)) {
@@ -94,7 +87,7 @@ export class ManagedDataAccountService {
         )
         return this.persist(provider, {
           accounts: [...state.accounts, { id, label, integrations, createdAt: Date.now() }],
-          activeAccountId: id
+          activeAccountId: supportsManagedDataAccountLaunch(provider) ? id : state.activeAccountId
         })
       } catch (error) {
         let registered = true
@@ -125,6 +118,9 @@ export class ManagedDataAccountService {
     accountId: string | null
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
+      if (accountId !== null && !supportsManagedDataAccountLaunch(provider)) {
+        throw new Error(WINDOWS_DEVIN_ACCOUNT_ERROR)
+      }
       const state = this.list(provider)
       const activeAccountId =
         accountId === null ? null : this.requireAccount(provider, accountId).id
@@ -262,14 +258,14 @@ export class ManagedDataAccountService {
 
   private readState(path: string): ManagedDataAccountsState {
     this.assertOwned(path)
-    return stateSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+    return managedDataAccountRegistry.parse(JSON.parse(readFileSync(path, 'utf8')))
   }
 
   private writeState(
     provider: ManagedDataAccountProvider,
     state: ManagedDataAccountsState
   ): ManagedDataAccountsState {
-    const checked = stateSchema.parse(state)
+    const checked = managedDataAccountRegistry.parse(state)
     const path = join(this.root, provider, 'accounts.json')
     if (existsSync(path)) {
       this.assertOwned(path)

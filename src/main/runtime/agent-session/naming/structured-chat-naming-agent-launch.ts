@@ -21,7 +21,7 @@ export async function chatNamingAgentTarget(
   let env = await resolveEnvironment(record.provider)
   const spec = acpLaunchSpecFor(record.provider)
   if (spec) {
-    env = spec.account.environment(record.accountHome, env)
+    env = await spec.account.environment(record.accountHome, env)
     const deleted = spec.scrubEnvironment?.(env, process.env) ?? []
     const targetEnv: NodeJS.ProcessEnv = { ...env }
     for (const key of deleted) {

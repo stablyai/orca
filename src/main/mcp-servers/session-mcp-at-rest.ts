@@ -75,10 +75,10 @@ export async function withKnownSessionMcpServers(
   return answer
 }
 
-function accountHomeEnv(
+async function accountHomeEnv(
   agent: string,
   accountHome: AgentSessionAccountHome | null
-): NodeJS.ProcessEnv {
+): Promise<NodeJS.ProcessEnv> {
   if (!accountHome) {
     return process.env
   }
@@ -98,7 +98,7 @@ function accountHomeEnv(
         base[key] = value
       }
     }
-    const env = spec.account.environment(accountHome, base)
+    const env = await spec.account.environment(accountHome, base)
     for (const key of spec.scrubEnvironment?.(env, process.env) ?? []) {
       delete env[key]
     }
@@ -128,7 +128,7 @@ async function knownRows(
   launch: KnownMcpLaunch,
   status: RowStatus
 ): Promise<AgentSessionMcpServer[]> {
-  const env = accountHomeEnv(launch.agent, launch.accountHome)
+  const env = await accountHomeEnv(launch.agent, launch.accountHome)
   const cwd = await launch.cwd()
   const config = await agentOwnMcpConfig(launch.agent, env, cwd)
   const ompNames = launch.agent === 'omp' ? await readOmpOwnMcpNames(env, cwd) : []

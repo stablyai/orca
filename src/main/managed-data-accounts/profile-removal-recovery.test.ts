@@ -73,7 +73,7 @@ describe('interrupted managed account removal recovery', () => {
     writeFileSync(join(unmarked, 'private-data'), 'unregistered-is-not-removal-evidence')
     const marker = readFileSync(fixture.rollbackPath)
     const restarted = new ManagedDataAccountService(storage)
-    await restarted.select('devin', fixture.id)
+    await restarted.select('opencode', null)
     expect(readFileSync(fixture.credentialsPath, 'utf8')).toBe('private-test-only-credential')
     expect(readFileSync(fixture.rollbackPath)).toEqual(marker)
     expect(existsSync(pendingDirectory)).toBe(true)
