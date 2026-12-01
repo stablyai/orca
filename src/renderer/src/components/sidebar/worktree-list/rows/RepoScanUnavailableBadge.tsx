@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Copy, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -29,6 +30,7 @@ export function RepoScanUnavailableBadge({
   const cardRef = React.useRef<HTMLDivElement>(null)
   // Set while focus returns to the icon, so that focus does not reopen the card it just left.
   const returningFocusRef = React.useRef(false)
+  const escapingRef = React.useRef(false)
   const detailsId = React.useId()
   const title = t(
     'auto.components.sidebar.RepoScanUnavailableIndicator.title',
@@ -81,8 +83,14 @@ export function RepoScanUnavailableBadge({
   const focusIsInCard = (): boolean => !!cardRef.current?.contains(document.activeElement)
 
   const handleOpenChange = (next: boolean): void => {
-    // A card closing under keyboard focus would drop focus to the page; keep it on the icon.
+    const escaping = escapingRef.current
+    escapingRef.current = false
     if (!next && focusIsInCard()) {
+      // Why: a pointer drifting off the card must not pull it from under keyboard focus; Escape still closes.
+      if (isKeyboardOrVirtualFocus() && !escaping) {
+        return
+      }
+      // A card closing under focus would drop focus to the page; keep it on the icon.
       returnFocusToTrigger()
     }
     setOpen(next)
@@ -121,7 +129,8 @@ export function RepoScanUnavailableBadge({
             )}
             aria-label={`${title}. ${retryLabel}`}
             aria-busy={pending}
-            disabled={pending}
+            // Why not disabled: focus returns here from the card, and a disabled button cannot take it.
+            aria-disabled={pending}
             onKeyDown={(event) => {
               stopRepoHeaderKeyboardToggle(event)
               if (open && event.key === 'Tab' && !event.shiftKey) {
@@ -166,6 +175,9 @@ export function RepoScanUnavailableBadge({
           aria-label={cause ? `${cardTitle}. ${cause}` : cardTitle}
           data-repo-scan-failure-card=""
           onKeyDown={handleCardKeyDown}
+          onEscapeKeyDown={() => {
+            escapingRef.current = true
+          }}
           onBlur={(event) => {
             const next = event.relatedTarget
             if (
