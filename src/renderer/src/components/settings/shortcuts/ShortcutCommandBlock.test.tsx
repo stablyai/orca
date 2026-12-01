@@ -66,17 +66,20 @@ function renderDashboardBlock(
 }
 
 describe('ShortcutCommandBlock clearOnly accessibility and metadata', () => {
-  it('keeps Dashboard is off in Reset accessible description when tooltip is closed and when open', async () => {
+  it('switches Reset aria-describedby from Dashboard is off to the open tooltip with both labels', async () => {
     renderDashboardBlock()
 
     const resetButton = screen.getByRole('button', {
       name: /Reset Toggle agent dashboard to default/i
     })
+    const statusElement = screen.getByText('Dashboard is off')
 
     // Tooltip closed: aria-describedby resolves directly to the visible dashboardOff status element.
+    const closedDescribedBy = resetButton.getAttribute('aria-describedby')
+    expect(closedDescribedBy).toBe(statusElement.id)
     expect(getAccessibleDescriptionText(resetButton)).toContain('Dashboard is off')
 
-    // Open the Radix tooltip via pointer hover; Radix replaces aria-describedby with TooltipContent's id.
+    // Open the Radix tooltip via pointer hover; Radix binds aria-describedby to the role=tooltip element.
     fireEvent.pointerMove(resetButton)
     fireEvent.mouseEnter(resetButton)
 
@@ -84,7 +87,36 @@ describe('ShortcutCommandBlock clearOnly accessibility and metadata', () => {
       expect(resetButton.getAttribute('data-state')).toMatch(/open/)
     })
 
+    const tooltip = screen.getByRole('tooltip')
+    const openDescribedBy = resetButton.getAttribute('aria-describedby')
+    expect(openDescribedBy).not.toBe(closedDescribedBy)
+    expect(openDescribedBy).toBe(tooltip.id)
+    expect(tooltip.textContent).toContain('Reset to default')
+    expect(tooltip.textContent).toContain('Dashboard is off')
+    expect(getAccessibleDescriptionText(resetButton)).toContain('Reset to default')
     expect(getAccessibleDescriptionText(resetButton)).toContain('Dashboard is off')
+  })
+
+  it('omits aria-describedby when closed on editable modified rows and binds to the tooltip when open', async () => {
+    renderDashboardBlock({ clearOnly: false, modified: true })
+
+    const resetButton = screen.getByRole('button', {
+      name: /Reset Toggle agent dashboard to default/i
+    })
+
+    expect(resetButton.getAttribute('aria-describedby')).toBeNull()
+
+    fireEvent.pointerMove(resetButton)
+    fireEvent.mouseEnter(resetButton)
+
+    await waitFor(() => {
+      expect(resetButton.getAttribute('data-state')).toMatch(/open/)
+    })
+
+    const tooltip = screen.getByRole('tooltip')
+    expect(resetButton.getAttribute('aria-describedby')).toBe(tooltip.id)
+    expect(tooltip.textContent).toContain('Reset to default')
+    expect(tooltip.textContent).not.toContain('Dashboard is off')
   })
 
   it('hides the Modified badge on clearOnly rows while showing it on editable modified rows', () => {

@@ -1,5 +1,5 @@
 import React, { useId } from 'react'
-import { Ban, Plus, RotateCcw, Terminal } from 'lucide-react'
+import { Ban, Plus, Terminal } from 'lucide-react'
 import { isDigitIndexActionId } from '../../../../../shared/keybindings/definitions'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
 import { isDoubleTapBinding } from '../../../../../shared/keybindings/normalization'
@@ -18,6 +18,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ShortcutBindingSubRow } from './ShortcutBindingSubRow'
 import { ShortcutRecorderButton } from './ShortcutRecorderButton'
 import { ShortcutRemoveButton } from './ShortcutRemoveButton'
+import { ShortcutResetButton } from './ShortcutResetButton'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -147,10 +148,7 @@ export function ShortcutCommandBlock({
               </Badge>
             ) : null}
             {clearOnly ? (
-              <span
-                id={dashboardOffStatusId}
-                className="text-2xs leading-4 text-muted-foreground @[416px]/shortcut-row:basis-full"
-              >
+              <span id={dashboardOffStatusId} className="text-2xs leading-4 text-muted-foreground">
                 {dashboardOffLabel}
               </span>
             ) : null}
@@ -177,7 +175,7 @@ export function ShortcutCommandBlock({
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:flex-nowrap @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end">
+          <div className="flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:flex-wrap @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end">
             {/* Show Reset for every modified action, including disabled actions; reveal controls on hover/focus. */}
             <div
               className={cn(
@@ -213,32 +211,14 @@ export function ShortcutCommandBlock({
                 </Tooltip>
               ) : null}
               {modified ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-muted-foreground hover:text-foreground"
-                      aria-label={t(
-                        'auto.components.settings.ShortcutCommandBlock.07939d084e',
-                        'Reset {{value0}} to default',
-                        { value0: item.title }
-                      )}
-                      aria-describedby={clearOnly ? dashboardOffStatusId : undefined}
-                      onClick={(event) => onResetAction(item.id, event.currentTarget)}
-                    >
-                      <RotateCcw className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={4}>
-                    {t(
-                      'auto.components.settings.ShortcutCommandBlock.9b02917027',
-                      'Reset to default'
-                    )}
-                    {clearOnly ? <span className="sr-only"> — {dashboardOffLabel}</span> : null}
-                  </TooltipContent>
-                </Tooltip>
+                <ShortcutResetButton
+                  actionId={item.id}
+                  title={item.title}
+                  clearOnly={clearOnly}
+                  dashboardOffStatusId={dashboardOffStatusId}
+                  dashboardOffLabel={dashboardOffLabel}
+                  onResetAction={onResetAction}
+                />
               ) : null}
               {!clearOnly && hasBinding ? (
                 <Tooltip>

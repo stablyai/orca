@@ -1,5 +1,8 @@
+import type React from 'react'
+import { useEffect, useMemo } from 'react'
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
-import { i18n } from '@/i18n/i18n'
+import { i18n, setRendererUiLanguage } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
@@ -20,38 +23,53 @@ const ROW_WIDTH_760_WIN = 320
 const ROW_WIDTH_860_WIN = 420
 const ROW_WIDTH_1000_WIN = 560
 
-const LOCALE_DASHBOARD_COPY = {
-  fr: {
-    settings: {
-      shortcuts: {
-        dashboardOff: 'Tableau de bord désactivé'
-      }
-    },
-    keybindings: {
-      title: {
-        '82c1bf448c': 'Afficher/masquer le tableau de bord des agents'
-      }
-    }
-  },
-  ja: {
-    settings: {
-      shortcuts: {
-        dashboardOff: 'ダッシュボードはオフ'
-      }
-    },
-    keybindings: {
-      title: {
-        '82c1bf448c': 'Agent ダッシュボードの切り替え'
-      }
-    }
-  }
-} as const
+// ShortcutKeyCombo chooses adjacent glyphs vs '+' separators from navigator.userAgent.
+const PLATFORM_USER_AGENTS: Record<'darwin' | 'win32', string> = {
+  darwin: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+  win32: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+}
+
+// Only the new dashboardOff key is absent from the bundled fr/ja catalogs until catalog sync runs.
+const LOCALE_DASHBOARD_OFF: Record<'fr' | 'ja', string> = {
+  fr: 'Tableau de bord désactivé',
+  ja: 'ダッシュボードはオフ'
+}
 
 const NOOP = (): void => {}
+const EMPTY_ERRORS: Partial<Record<KeybindingActionId, string>> = {}
+const EMPTY_DISABLE_MEMORY: Partial<Record<KeybindingActionId, string[]>> = {}
+
+function applyFixtureUserAgent(platform: NodeJS.Platform): void {
+  const userAgent = platform === 'darwin' ? PLATFORM_USER_AGENTS.darwin : PLATFORM_USER_AGENTS.win32
+  Object.defineProperty(navigator, 'userAgent', {
+    value: userAgent,
+    configurable: true
+  })
+}
+
+function restoreFixtureUserAgent(): void {
+  Reflect.deleteProperty(navigator, 'userAgent')
+}
+
+function ensureDashboardOffTranslation(locale: 'en' | 'fr' | 'ja'): void {
+  if (
+    locale !== 'en' &&
+    !i18n.getResource(locale, 'translation', 'settings.shortcuts.dashboardOff')
+  ) {
+    i18n.addResourceBundle(
+      locale,
+      'translation',
+      { settings: { shortcuts: { dashboardOff: LOCALE_DASHBOARD_OFF[locale] } } },
+      true,
+      false
+    )
+  }
+}
 
 function buildGroups(options: {
   platform: NodeJS.Platform
   rowCount: 'compact' | 'twenty'
+  groupTitle: string
 }): ShortcutRowsByGroup[] {
   const dashboard = KEYBINDING_DEFINITIONS.find((def) => def.id === 'dashboard.toggle')
   if (!dashboard) {
@@ -65,11 +83,11 @@ function buildGroups(options: {
 
   return [
     {
-      title: 'Global',
+      title: options.groupTitle,
       rows: [
         {
           item: localizeKeybindingDefinition(dashboard),
-          groupTitle: 'Global',
+          groupTitle: options.groupTitle,
           effective: ['Mod+Alt+Shift+J'],
           modified: true,
           clearOnly: true,
@@ -77,7 +95,7 @@ function buildGroups(options: {
         },
         ...extraDefs.map((item, index) => ({
           item: localizeKeybindingDefinition(item),
-          groupTitle: 'Global',
+          groupTitle: options.groupTitle,
           effective:
             index === 1
               ? ['Mod+Alt+Shift+C']
@@ -93,6 +111,68 @@ function buildGroups(options: {
   ]
 }
 
+function ShortcutRowsFixtureView({
+  platform,
+  locale,
+  rowCount,
+  errors
+}: {
+  platform: NodeJS.Platform
+  locale: 'en' | 'fr' | 'ja'
+  rowCount: 'compact' | 'twenty'
+  errors: Partial<Record<KeybindingActionId, string>>
+}): React.JSX.Element {
+  const t = useTranslate()
+
+  useEffect(() => {
+    return () => {
+      restoreFixtureUserAgent()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (locale !== 'en' && i18n.language === locale) {
+      ensureDashboardOffTranslation(locale)
+    }
+  }, [locale, t])
+
+  // Recompute inside React render so titles localize reactively once I18nProvider loads the catalog.
+  const groups = useMemo(
+    () =>
+      buildGroups({
+        platform,
+        rowCount,
+        groupTitle: t('keybindings.group.global', 'Global')
+      }),
+    [platform, rowCount, t]
+  )
+
+  return (
+    <div className="settings-view-shell bg-background text-foreground">
+      <div className={rowCount === 'twenty' ? 'flex h-[320px] flex-col' : undefined}>
+        <ShortcutRowsList
+          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
+          groups={groups}
+          platform={platform}
+          errors={errors}
+          disableMemory={EMPTY_DISABLE_MEMORY}
+          recordingActionId={null}
+          recordingBindingIndex={null}
+          onStartRecordingAt={NOOP}
+          onAppendBinding={NOOP}
+          onCancelRecording={NOOP}
+          onCapture={NOOP}
+          onClearError={NOOP}
+          onRemoveBindingAt={NOOP}
+          onResetAction={NOOP}
+          onDisableAction={NOOP}
+          onEnableAction={NOOP}
+        />
+      </div>
+    </div>
+  )
+}
+
 function shortcutListFixture(options: {
   rowWidth: number
   locale: 'en' | 'fr' | 'ja'
@@ -105,53 +185,24 @@ function shortcutListFixture(options: {
     width: options.rowWidth + CARD_AND_LIST_CHROME_PX + FRAME_PADDING_PX,
     store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: options.locale } },
     setup: () => {
-      if (options.locale !== 'en') {
-        i18n.addResourceBundle(
-          options.locale,
-          'translation',
-          LOCALE_DASHBOARD_COPY[options.locale],
-          true,
-          true
-        )
+      applyFixtureUserAgent(options.platform)
+    },
+    interact: async (frame) => {
+      await setRendererUiLanguage(options.locale)
+      ensureDashboardOffTranslation(options.locale)
+      if (options.focusReset) {
+        const resetBtn = frame.querySelector<HTMLButtonElement>('button[aria-describedby]')
+        resetBtn?.focus()
       }
     },
-    interact: options.focusReset
-      ? (frame) => {
-          const resetBtn = frame.querySelector<HTMLButtonElement>('button[aria-describedby]')
-          resetBtn?.focus()
-        }
-      : undefined,
-    render: () => {
-      // Build inside render so localizeKeybindingDefinition reads the locale seeded by setup().
-      const groups = buildGroups({
-        platform: options.platform,
-        rowCount: options.rowCount ?? 'compact'
-      })
-      return (
-        <div className="settings-view-shell bg-background text-foreground">
-          <div className={options.rowCount === 'twenty' ? 'flex h-[320px] flex-col' : undefined}>
-            <ShortcutRowsList
-              className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
-              groups={groups}
-              platform={options.platform}
-              errors={options.errors ?? {}}
-              disableMemory={{}}
-              recordingActionId={null}
-              recordingBindingIndex={null}
-              onStartRecordingAt={NOOP}
-              onAppendBinding={NOOP}
-              onCancelRecording={NOOP}
-              onCapture={NOOP}
-              onClearError={NOOP}
-              onRemoveBindingAt={NOOP}
-              onResetAction={NOOP}
-              onDisableAction={NOOP}
-              onEnableAction={NOOP}
-            />
-          </div>
-        </div>
-      )
-    }
+    render: () => (
+      <ShortcutRowsFixtureView
+        platform={options.platform}
+        locale={options.locale}
+        rowCount={options.rowCount ?? 'compact'}
+        errors={options.errors ?? EMPTY_ERRORS}
+      />
+    )
   })
 }
 
