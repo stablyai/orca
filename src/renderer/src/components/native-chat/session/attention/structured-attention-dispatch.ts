@@ -56,6 +56,7 @@ import { createStructuredAttentionSurface } from './structured-attention-surface
 import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
 import { isBotBackgroundChatNews } from '../../../bots/bot-background-chat-news'
 import { readBotOwnChats } from '@/lib/bot-own-chats'
+import { ownBotHost } from '@/lib/bot-hosts'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -239,8 +240,13 @@ function isTablessBotChatNews(
   tab: StructuredTab,
   edge: AgentSessionAttentionEdge
 ): boolean {
+  // Stand-ins are this app's own host's sessions, so only its bot owns one; a paired server's bot
+  // can share the folder id.
+  const { hostId } = ownBotHost()
   const bot = bots.find(
-    (candidate) => folderWorkspaceKey(candidate.folderWorkspaceId) === tab.worktreeId
+    (candidate) =>
+      candidate.hostId === hostId &&
+      folderWorkspaceKey(candidate.folderWorkspaceId) === tab.worktreeId
   )
   return (
     bot !== undefined &&

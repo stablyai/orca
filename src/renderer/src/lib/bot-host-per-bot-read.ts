@@ -149,6 +149,8 @@ export function createBotHostPerBotRead<T, Answer>(args: {
       if (listeners.size === 0) {
         stopListening?.()
         stopListening = null
+        // Changes from now go unheard: every host's next read is every bot's.
+        byHost.forEach((_values, hostId) => owesAll.add(hostId))
       }
     }
   }

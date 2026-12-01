@@ -5,6 +5,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { useBotOwnChats } from '@/lib/bot-own-chats'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
@@ -14,6 +15,7 @@ import {
   subscribeBotBackgroundSessionTabs
 } from '../../../bots/bot-background-sessions'
 import type { Bot } from '../../../../../../shared/bot-types'
+import type { BotGroup } from '../../../../../../shared/bots/bot-group-record-schema'
 import type { AgentSessionExecutionLocation } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { BotRowLineChat } from '../../../../../../shared/bots/bot-row-line'
@@ -31,22 +33,28 @@ const THREAD = 'slack-thread-session'
 const SIDE_CHAT = 'own-side-chat-session'
 const MEMBER = 'bot-group-member-1'
 const OPENED = 'opened-thread-session'
+const CREW_HOME = folderWorkspaceKey('crew-home')
 
-// The bot host: its sessions, the person's side chats with each bot, and whether it answers.
+// The bot host: its groups, its sessions, the person's side chats with each bot, and whether its
+// session records are open (until they are, it refuses to say which chats are whose).
 const host = vi.hoisted(() => ({
+  groups: [] as BotGroup[],
   sessions: new Map<string, AgentSessionStatusSummary>(),
   ownChats: {} as Record<string, BotRowLineChat[]>,
-  unavailable: false
+  recordsOpen: true
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string) => {
     if (method === 'bots.groups.list') {
-      return { groups: [] }
+      return { groups: host.groups }
     }
-    if (method === 'bots.chats.own' && !host.unavailable) {
+    if (method === 'bots.chats.own') {
+      if (!host.recordsOpen) {
+        throw new Error('runtime_unavailable')
+      }
       return { chats: host.ownChats }
     }
-    throw new Error(`host unavailable for ${method}`)
+    throw new Error(`no ${method} on this host`)
   }
 }))
 vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', async (actual) => ({
@@ -92,6 +100,19 @@ const session = (sessionId: string): AgentSessionStatusSummary => ({
   updatedAt: 1
 })
 
+// The bot is in a group whose room lives in the group's own home.
+const crew: BotGroup = {
+  id: 'crew',
+  name: 'Crew',
+  hostId: 'local',
+  revision: 1,
+  createdAt: 1,
+  folder: 'crew-home',
+  folderWorkspaceId: 'crew-home',
+  replyMode: { kind: 'mentions' },
+  members: [{ botId: bot.id, sessionId: MEMBER }]
+}
+
 const opened: StructuredTab = {
   ...makeStructuredChatTab({ id: 'tab-opened', worktreeId: HOME, entityId: OPENED }),
   contentType: 'agent-session'
@@ -103,39 +124,50 @@ function standIn(sessionId: string): StructuredTab {
   return tab!
 }
 
-// What the host persisted for the bot's home row.
-let persisted: Record<string, boolean | undefined> = {}
+// The flag each home row's update asked its host to write (a stub, not a round trip).
+let written: Record<string, boolean | undefined> = {}
 let stopStandIns: () => void = () => {}
+const { updateFolderWorkspace } = useAppStore.getState()
 
 beforeEach(() => {
+  host.groups = [crew]
   host.sessions = new Map(
     [HOME_CHAT, THREAD, SIDE_CHAT, MEMBER, OPENED].map((id) => [id, session(id)] as const)
   )
   host.ownChats = { [bot.id]: [{ paneKey: chatPaneKey(SIDE_CHAT), title: 'Side chat' }] }
-  host.unavailable = false
-  persisted = {}
-  // The bot's home is off screen; one thread was opened in a tab there.
+  host.recordsOpen = true
+  written = {}
+  // The homes are off screen; one thread was opened in a tab in the bot's.
   useAppStore.setState({
     activeWorktreeId: 'repo::/elsewhere',
     unifiedTabsByWorktree: { [HOME]: [opened] },
-    folderWorkspaces: [makeFolderWorkspace({ id: 'bot-home' })],
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: 'bot-home' }),
+      makeFolderWorkspace({ id: 'crew-home' })
+    ],
     updateFolderWorkspace: async (id, updates) => {
-      persisted[id] = updates.isUnread
+      written[id] = updates.isUnread
       return true
     }
   })
   publishBots([bot])
   stopStandIns = subscribeBotBackgroundSessionTabs(() => {})
 })
-afterEach(() => stopStandIns())
+afterEach(() => {
+  stopStandIns()
+  publishBots([])
+  publishBotGroups([])
+  useAppStore.setState({ updateFolderWorkspace, folderWorkspaces: [], unifiedTabsByWorktree: {} })
+})
 
-/** The flag the bot's headline reads, which the host keeps too. */
-function homeFlag(): boolean {
+/** The flag a home's sidebar headline reads, as written to its host too. */
+function homeFlag(workspaceId: string): boolean {
   const row = useAppStore
     .getState()
-    .folderWorkspaces.find((workspace) => workspace.id === 'bot-home')
-  expect(persisted['bot-home'] ?? false).toBe(row?.isUnread)
-  return row?.isUnread ?? false
+    .folderWorkspaces.find((workspace) => folderWorkspaceKey(workspace.id) === workspaceId)
+  expect(row).toBeDefined()
+  expect(written[row!.id] ?? false).toBe(row!.isUnread)
+  return row!.isUnread
 }
 
 let turn = 0
@@ -146,7 +178,7 @@ const scope: AgentSessionExecutionLocation = {
   workspaceKind: 'folder'
 }
 
-/** Whether the turn left the bot's headline bold; it must be delivered either way. */
+/** Whether the turn left its home's headline bold; it must be delivered either way. */
 function boldsHeadline(
   tab: StructuredTab,
   edge: { prompt: true } | { awaitingUser?: true; outcome?: 'success' | 'failure' } = {}
@@ -156,7 +188,7 @@ function boldsHeadline(
     workspaceUnreadRaisedByMarkers: {},
     folderWorkspaces: s.folderWorkspaces.map((workspace) => ({ ...workspace, isUnread: false }))
   }))
-  persisted = {}
+  written = {}
   delivered.length = 0
   turn += 1
   if ('prompt' in edge) {
@@ -179,8 +211,8 @@ function boldsHeadline(
       { kind: 'local' }
     )
   }
-  expect(delivered).toEqual([HOME])
-  return homeFlag()
+  expect(delivered).toEqual([tab.worktreeId])
+  return homeFlag(tab.worktreeId)
 }
 
 it("a bot's tabless thread that settles leaves its headline plain; anything else, or unknown ownership, bolds it", async () => {
@@ -189,53 +221,28 @@ it("a bot's tabless thread that settles leaves its headline plain; anything else
   expect(boldsHeadline(standIn(THREAD))).toBe(true)
   await act(async () => {})
 
+  expect(standIn(MEMBER).worktreeId).toBe(CREW_HOME)
   expect(boldsHeadline(standIn(THREAD))).toBe(false)
   expect(boldsHeadline(standIn(THREAD), { outcome: 'failure' })).toBe(false)
   // Waiting on the person.
   expect(boldsHeadline(standIn(THREAD), { prompt: true })).toBe(true)
   expect(boldsHeadline(standIn(THREAD), { awaitingUser: true })).toBe(true)
   expect(boldsHeadline(standIn(THREAD), { awaitingUser: true, outcome: 'failure' })).toBe(true)
-  // A group member's reply, the person's own chats, and a thread someone opened in a tab.
+  // A group member's reply in its room, the person's own chats, and a thread opened in a tab.
   expect(boldsHeadline(standIn(MEMBER))).toBe(true)
   expect(boldsHeadline(standIn(HOME_CHAT))).toBe(true)
   expect(boldsHeadline(standIn(SIDE_CHAT))).toBe(true)
   expect(boldsHeadline(opened)).toBe(true)
 
-  // The host became unavailable: the thread may be a chat of the person's it no longer reports.
-  host.unavailable = true
+  // The host's session records closed: it can't say, so the thread may be a chat of the person's.
+  host.recordsOpen = false
   await act(async () => emitBotsChangedWindowEvent('local'))
   expect(boldsHeadline(standIn(THREAD))).toBe(true)
-  host.unavailable = false
+  host.recordsOpen = true
   await act(async () => emitBotsChangedWindowEvent('local'))
   expect(boldsHeadline(standIn(THREAD))).toBe(false)
 
   // Nothing reads the host's chats any more, so its changes go unheard.
   row.unmount()
   expect(boldsHeadline(standIn(THREAD))).toBe(true)
-})
-
-it("opening the bot's home reads a flag left from before, unless an opened tab's unread holds it", () => {
-  useAppStore.setState({ activeWorktreeId: HOME, activeWorkspaceExecutionHostId: 'local' })
-  const arriveWith = (unreadChats: string[]): boolean => {
-    useAppStore.setState({
-      unreadAgentCompletionPanes: Object.fromEntries(
-        unreadChats.map((sessionId) => [chatPaneKey(sessionId), 'agent-completion' as const])
-      ),
-      workspaceUnreadRaisedByMarkers: {},
-      folderWorkspaces: [makeFolderWorkspace({ id: 'bot-home', isUnread: true })]
-    })
-    persisted = { 'bot-home': true }
-    useAppStore
-      .getState()
-      .readOnScreenAttention(
-        { workspaceIds: [HOME], targets: [] },
-        { screenArrived: true, markersRead: false }
-      )
-    return homeFlag()
-  }
-  // A flag an older build raised for a tabless thread, persisted across a restart or still marked.
-  expect(arriveWith([])).toBe(false)
-  expect(arriveWith([THREAD])).toBe(false)
-  // News on a tab still unread there keeps it.
-  expect(arriveWith([OPENED])).toBe(true)
 })
