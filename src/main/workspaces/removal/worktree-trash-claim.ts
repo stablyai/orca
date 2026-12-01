@@ -163,11 +163,17 @@ export async function protectWorktreeTrashPath(
   if (!hasWorktreeRemovalRecordsDirectory() || alreadyProtected) {
     return
   }
+  // Always persist `failure` alongside `trashProtected` so older versions load it as failed and never auto-delete.
+  const protectedFailure = target.failure ?? {
+    message: `Protected worktree trash at ${trashPath} requires manual inspection.`,
+    failedAt: Date.now()
+  }
   try {
     await writeDurableWorktreeRemovalCandidate(() => ({
       ...target,
       trashPath,
-      trashProtected: true
+      trashProtected: true,
+      failure: protectedFailure
     }))
   } catch (error) {
     console.warn('[worktrees] failed to persist protected worktree trash record', error)

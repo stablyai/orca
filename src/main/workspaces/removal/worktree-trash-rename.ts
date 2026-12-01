@@ -55,7 +55,10 @@ export function createWorktreeTrashSiblingPath(worktreePath: string): string {
 export async function verifyCheckoutIdentity(
   targetPath: string,
   originalPath: string,
-  verify: Pick<WorktreeTrashRenameVerification, 'expectedRoot' | 'expectedMarker'>
+  verify: Pick<WorktreeTrashRenameVerification, 'expectedRoot' | 'expectedMarker'> & {
+    /** During recovery, a prior partial deletion may have already removed `.git` while the root inode still matches. */
+    allowDeletedMarkerWhenRootMatches?: boolean
+  }
 ): Promise<boolean> {
   let stats
   try {
@@ -81,7 +84,14 @@ export async function verifyCheckoutIdentity(
   }
   if (verify.expectedMarker !== undefined) {
     const marker = await readCheckoutMarkerState(targetPath)
-    if (marker.kind !== 'file' || marker.identity !== verify.expectedMarker) {
+    const rootMatchedAndMarkerDeleted =
+      verify.allowDeletedMarkerWhenRootMatches === true &&
+      verify.expectedRoot !== undefined &&
+      marker.kind === 'absent'
+    if (
+      !rootMatchedAndMarkerDeleted &&
+      (marker.kind !== 'file' || marker.identity !== verify.expectedMarker)
+    ) {
       throw differentCheckoutAtPathError(originalPath)
     }
   }

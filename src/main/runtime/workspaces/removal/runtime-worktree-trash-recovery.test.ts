@@ -1,7 +1,7 @@
 // Real filesystem and Git tests for write-ahead trash claims, sweep exclusion, and recovery verification.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, realpath, rename, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -339,6 +339,7 @@ it('refuses deletion and durably protects the record when restart finds a replac
   expect(isProtectedWorktreeTrashPath(trashPath)).toBe(true)
   const persisted = await readWorktreeRemovalRecords(recordsDir)
   expect(persisted[0]?.trashProtected).toBe(true)
+  expect(persisted[0]?.failure).toBeDefined()
 })
 
 it('aborts before rename when the durable claim write hits ENOSPC', async () => {
@@ -498,4 +499,184 @@ it('ensures recovery and the startup sweep never both delete the same recorded t
   expect(sweep.removed).toBe(0)
   expect(hostTreeRemovalPaths.filter((p) => p === trashPath)).toHaveLength(1)
   expect(existsSync(trashPath)).toBe(false)
+})
+
+it('coalesces concurrent durable trash claims into a single journal write', async () => {
+  const recordsDir = join(scratchDir, 'records')
+  await mkdir(recordsDir, { recursive: true })
+  setWorktreeRemovalRecordsDirectory(recordsDir)
+
+  const count = 12
+  const claims: Promise<void>[] = []
+  sidecarWriteCount = 0
+  for (let i = 0; i < count; i += 1) {
+    const worktreeId = `repo::wt-${i}`
+    const record: WorktreeRemovalRecord = {
+      worktreeId,
+      repoId: 'repo',
+      repoPath: join(scratchDir, 'repo'),
+      worktreePath: join(scratchDir, 'workspaces', `wt-${i}`),
+      branch: `branch-${i}`,
+      head: '',
+      deleteBranch: false,
+      force: true,
+      requestedAt: FIXED_TIMESTAMP + i
+    }
+    pendingWorktreeRemovals.set(worktreeId, record)
+    recordedWorktreeRemovals.add(record)
+    const trashPath = join(
+      scratchDir,
+      'workspaces',
+      `.orca-trash-00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+    )
+    claims.push(claimWorktreeTrashPath(worktreeId, trashPath, { expectedMarker: `marker#${i}` }))
+  }
+
+  await Promise.all(claims)
+  expect(sidecarWriteCount).toBe(1)
+  const persisted = await readWorktreeRemovalRecords(recordsDir)
+  expect(persisted).toHaveLength(count)
+})
+
+it('refuses deletion when a replacement is swapped into trash during watcher teardown', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const recordsDir = join(scratchDir, 'records')
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(workspaceRoot, 'checkout')
+  await initRepo(repoPath)
+  await mkdir(recordsDir, { recursive: true })
+  await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
+  const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+  const rootState = await readCheckoutRootState(worktreePath)
+  const expectedRoot = rootState.kind === 'directory' ? rootState.identity : undefined
+
+  const trashPath = join(workspaceRoot, '.orca-trash-22222222-2222-4222-8222-222222222222')
+  await rename(worktreePath, trashPath)
+
+  const record: WorktreeRemovalRecord = {
+    worktreeId: 'repo::swap-during-teardown',
+    repoId: 'repo',
+    repoPath,
+    worktreePath,
+    trashPath,
+    trashIdentity: { expectedRoot, expectedMarker: gitdir },
+    branch: 'feature',
+    head: '',
+    gitdir,
+    deleteBranch: false,
+    force: true,
+    requestedAt: FIXED_TIMESTAMP
+  }
+  await writeWorktreeRemovalRecords(recordsDir, () => [record])
+  await loadWorktreeRemovalRecords(recordsDir)
+
+  const loaded = pendingWorktreeRemovals.get(record.worktreeId)!
+  const job = interruptedLocalWorktreeRemovalJob(loaded, {
+    store: testRuntimeStore(repoPath),
+    acquireWatcherRemoval: async () => {
+      await rm(trashPath, { recursive: true, force: true })
+      await mkdir(trashPath, { recursive: true })
+      await writeFile(join(trashPath, 'replacement.txt'), 'keep me\n')
+      return { finish: async () => {} }
+    },
+    closeWatchers: async () => {},
+    preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
+    purge: () => {},
+    onRemoved: () => {},
+    publish: () => {}
+  })
+
+  await expect(job.run(new AbortController().signal)).rejects.toThrow(
+    'A different checkout is now at'
+  )
+  expect(existsSync(join(trashPath, 'replacement.txt'))).toBe(true)
+  expect(isProtectedWorktreeTrashPath(trashPath)).toBe(true)
+})
+
+it('finishes deleting legitimate trash whose .git was already removed by an interrupted partial delete', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const recordsDir = join(scratchDir, 'records')
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(workspaceRoot, 'checkout')
+  await initRepo(repoPath)
+  await mkdir(recordsDir, { recursive: true })
+  await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
+  const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+  const rootState = await readCheckoutRootState(worktreePath)
+  const expectedRoot = rootState.kind === 'directory' ? rootState.identity : undefined
+
+  const trashPath = join(workspaceRoot, '.orca-trash-33333333-3333-4333-8333-333333333333')
+  await rename(worktreePath, trashPath)
+  await rm(join(trashPath, '.git'), { force: true })
+  await writeFile(join(trashPath, 'leftover.txt'), 'remaining file\n')
+
+  const record: WorktreeRemovalRecord = {
+    worktreeId: 'repo::partial-delete',
+    repoId: 'repo',
+    repoPath,
+    worktreePath,
+    trashPath,
+    trashIdentity: { expectedRoot, expectedMarker: gitdir },
+    branch: 'feature',
+    head: '',
+    gitdir,
+    deleteBranch: false,
+    force: true,
+    requestedAt: FIXED_TIMESTAMP
+  }
+  await writeWorktreeRemovalRecords(recordsDir, () => [record])
+  await loadWorktreeRemovalRecords(recordsDir)
+
+  const loaded = pendingWorktreeRemovals.get(record.worktreeId)!
+  const job = interruptedLocalWorktreeRemovalJob(loaded, {
+    store: testRuntimeStore(repoPath),
+    acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+    closeWatchers: async () => {},
+    preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
+    purge: () => {},
+    onRemoved: () => {},
+    publish: () => {}
+  })
+
+  await job.run(new AbortController().signal)
+  expect(existsSync(trashPath)).toBe(false)
+})
+
+it('allows cleanup to finish when a protected trash folder has been manually removed', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(workspaceRoot, 'checkout')
+  await initRepo(repoPath)
+  const missingTrashPath = join(workspaceRoot, '.orca-trash-44444444-4444-4444-8444-444444444444')
+
+  let purged = false
+  const job = interruptedLocalWorktreeRemovalJob(
+    {
+      worktreeId: 'repo::manually-removed-protected',
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      trashPath: missingTrashPath,
+      trashProtected: true,
+      branch: 'feature',
+      head: '',
+      deleteBranch: false,
+      force: true,
+      requestedAt: FIXED_TIMESTAMP
+    },
+    {
+      store: testRuntimeStore(repoPath),
+      acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+      closeWatchers: async () => {},
+      preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
+      purge: () => {
+        purged = true
+      },
+      onRemoved: () => {},
+      publish: () => {}
+    }
+  )
+
+  await job.run(new AbortController().signal)
+  expect(purged).toBe(true)
 })

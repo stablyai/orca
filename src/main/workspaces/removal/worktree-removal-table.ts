@@ -30,18 +30,31 @@ let recordsDirectory: string | null = null
 let journalGeneration = 0
 let flushedGeneration = 0
 let pendingPersist: { started: boolean; promise: Promise<void> } | null = null
+type DurableCandidateEntry = {
+  buildCandidate: () => WorktreeRemovalRecord
+  onCommitted?: () => void
+  resolve: () => void
+  reject: (error: unknown) => void
+}
+let pendingDurableBatch: {
+  directory: string
+  started: boolean
+  entries: DurableCandidateEntry[]
+} | null = null
 
 export function setWorktreeRemovalRecordsDirectory(directory: string | null): void {
   recordsDirectory = directory
   journalGeneration = 0
   flushedGeneration = 0
   pendingPersist = null
+  pendingDurableBatch = null
 }
 
 export function closeWorktreeRemovalRecords(): Promise<void> {
   const directory = recordsDirectory
   recordsDirectory = null
   pendingPersist = null
+  pendingDurableBatch = null
   return directory
     ? withSidecarSnapshotQueue(worktreeRemovalRecordsFile(directory), async () => {})
     : Promise.resolve()
@@ -91,15 +104,20 @@ function flushWorktreeRemovalJournal(directory: string, targetGeneration: number
   return promise
 }
 
-function journalRecords(candidate?: WorktreeRemovalRecord): WorktreeRemovalRecord[] {
+function journalRecords(
+  candidates?: WorktreeRemovalRecord | readonly WorktreeRemovalRecord[]
+): WorktreeRemovalRecord[] {
   const records = new Map(failedWorktreeRemovals)
   for (const record of pendingWorktreeRemovals.values()) {
     if (recordedWorktreeRemovals.has(record)) {
       records.set(record.worktreeId, record)
     }
   }
-  if (candidate) {
-    records.set(candidate.worktreeId, candidate)
+  if (candidates) {
+    const list = Array.isArray(candidates) ? candidates : [candidates]
+    for (const candidate of list) {
+      records.set(candidate.worktreeId, candidate)
+    }
   }
   return [...records.values()]
 }
@@ -142,7 +160,7 @@ export function hasPendingWorktreeRemovals(): boolean {
   return pendingWorktreeRemovals.size > 0
 }
 
-/** Durably write a journal snapshot overlaying `buildCandidate()` and run `onCommitted` only after persistence succeeds. */
+/** Coalesce concurrent durable candidate writes into one journal snapshot, propagating persistence failures to all waiters. */
 export function writeDurableWorktreeRemovalCandidate(
   buildCandidate: () => WorktreeRemovalRecord,
   onCommitted?: () => void
@@ -154,19 +172,62 @@ export function writeDurableWorktreeRemovalCandidate(
   }
   const directory = recordsDirectory
   journalGeneration += 1
-  let capturedGeneration = 0
-  return writeWorktreeRemovalRecords(
-    directory,
-    () => {
-      const candidate = buildCandidate()
-      capturedGeneration = journalGeneration
-      return journalRecords(candidate)
-    },
-    () => {
-      onCommitted?.()
-      flushedGeneration = Math.max(flushedGeneration, capturedGeneration)
+  return new Promise<void>((resolve, reject) => {
+    const entry: DurableCandidateEntry = { buildCandidate, onCommitted, resolve, reject }
+    if (
+      pendingDurableBatch &&
+      !pendingDurableBatch.started &&
+      pendingDurableBatch.directory === directory
+    ) {
+      pendingDurableBatch.entries.push(entry)
+      return
     }
-  )
+    const batch = { directory, started: false, entries: [entry] }
+    pendingDurableBatch = batch
+    let capturedGeneration = 0
+    let activeEntries: DurableCandidateEntry[] = []
+    void writeWorktreeRemovalRecords(
+      directory,
+      () => {
+        batch.started = true
+        if (pendingDurableBatch === batch) {
+          pendingDurableBatch = null
+        }
+        const candidates: WorktreeRemovalRecord[] = []
+        activeEntries = []
+        for (const item of batch.entries) {
+          try {
+            candidates.push(item.buildCandidate())
+            activeEntries.push(item)
+          } catch (error) {
+            item.reject(error)
+          }
+        }
+        if (candidates.length === 0) {
+          return null
+        }
+        capturedGeneration = journalGeneration
+        return journalRecords(candidates)
+      },
+      () => {
+        for (const item of activeEntries) {
+          item.onCommitted?.()
+        }
+        flushedGeneration = Math.max(flushedGeneration, capturedGeneration)
+      }
+    ).then(
+      () => {
+        for (const item of activeEntries) {
+          item.resolve()
+        }
+      },
+      (error: unknown) => {
+        for (const item of activeEntries) {
+          item.reject(error)
+        }
+      }
+    )
+  })
 }
 
 export function hasWorktreeRemovalRecordsDirectory(): boolean {

@@ -4,16 +4,29 @@ import { differentCheckoutAtPathError } from '../../../workspaces/removal/worktr
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import {
   isProtectedWorktreeTrashPath,
+  pendingWorktreeRemovals,
   worktreeCheckoutExists
 } from '../../../workspaces/removal/worktree-removal-table'
-import {
-  clearWorktreeTrashPath,
-  protectWorktreeTrashPath
-} from '../../../workspaces/removal/worktree-trash-claim'
+import { protectWorktreeTrashPath } from '../../../workspaces/removal/worktree-trash-claim'
+import { adjustOwnedTrashPath } from '../../../workspaces/removal/worktree-trash-ownership-index'
 import {
   removeWorktreeTrashPath,
   verifyCheckoutIdentity
 } from '../../../workspaces/removal/worktree-trash'
+
+function abortPreRenameCrash(record: WorktreeRemovalRecord, trashPath: string): never {
+  // Keep the journal intact until settlement records failure/drops pending so a mid-flight crash still aborts.
+  if (record.trashPath === trashPath) {
+    if (pendingWorktreeRemovals.get(record.worktreeId) === record) {
+      adjustOwnedTrashPath(trashPath, -1)
+    }
+    delete record.trashPath
+    delete record.trashIdentity
+  }
+  throw new Error(
+    `Removal of ${record.worktreePath} was interrupted before moving the workspace to trash. The workspace is still on disk; retry deletion if you still want to remove it.`
+  )
+}
 
 /** Verify and delete a durably claimed trash path during interrupted removal recovery. */
 export async function finishRecordedTrashRemoval(args: {
@@ -24,23 +37,17 @@ export async function finishRecordedTrashRemoval(args: {
 }): Promise<void> {
   const { record, trashPath, acquireWatcherRemoval, stopSignal } = args
   throwIfSignalAborted(stopSignal)
-  if (record.trashProtected || isProtectedWorktreeTrashPath(trashPath)) {
-    await protectWorktreeTrashPath(record.worktreeId, trashPath, record)
-    throw differentCheckoutAtPathError(record.worktreePath)
-  }
   const trashExists = await worktreeCheckoutExists(trashPath)
   throwIfSignalAborted(stopSignal)
   if (!trashExists) {
-    if (await worktreeCheckoutExists(record.worktreePath)) {
-      // Crash after pre-rename claim but before rename: keep the workspace and its metadata.
-      await clearWorktreeTrashPath(record.worktreeId, trashPath)
-      delete record.trashPath
-      delete record.trashIdentity
-      throw new Error(
-        `Removal of ${record.worktreePath} was interrupted before moving the workspace to trash. The workspace is still on disk; retry deletion if you still want to remove it.`
-      )
+    if (!record.trashProtected && (await worktreeCheckoutExists(record.worktreePath))) {
+      abortPreRenameCrash(record, trashPath)
     }
     return
+  }
+  if (record.trashProtected || isProtectedWorktreeTrashPath(trashPath)) {
+    await protectWorktreeTrashPath(record.worktreeId, trashPath, record)
+    throw differentCheckoutAtPathError(record.worktreePath)
   }
   const expectedRoot = record.trashIdentity?.expectedRoot
   const expectedMarker = record.trashIdentity?.expectedMarker ?? record.gitdir
@@ -48,32 +55,30 @@ export async function finishRecordedTrashRemoval(args: {
     await protectWorktreeTrashPath(record.worktreeId, trashPath, record)
     throw unconfirmedCheckoutAtPathError(record.worktreePath)
   }
-  let verifiedPresent = false
-  try {
-    verifiedPresent = await verifyCheckoutIdentity(trashPath, record.worktreePath, {
-      expectedRoot,
-      expectedMarker
-    })
-  } catch (error) {
-    throwIfSignalAborted(stopSignal)
-    await protectWorktreeTrashPath(record.worktreeId, trashPath, record)
-    throw error
-  }
-  if (!verifiedPresent) {
-    if (await worktreeCheckoutExists(record.worktreePath)) {
-      await clearWorktreeTrashPath(record.worktreeId, trashPath)
-      delete record.trashPath
-      delete record.trashIdentity
-      throw new Error(
-        `Removal of ${record.worktreePath} was interrupted before moving the workspace to trash. The workspace is still on disk; retry deletion if you still want to remove it.`
-      )
-    }
-    return
-  }
-  throwIfSignalAborted(stopSignal)
+  // Acquire watcher teardown BEFORE identity verification so a replacement swapped in during teardown is caught.
   const gate = await acquireWatcherRemoval(trashPath)
   let removed = false
   try {
+    throwIfSignalAborted(stopSignal)
+    let verifiedPresent = false
+    try {
+      verifiedPresent = await verifyCheckoutIdentity(trashPath, record.worktreePath, {
+        expectedRoot,
+        expectedMarker,
+        allowDeletedMarkerWhenRootMatches: true
+      })
+    } catch (error) {
+      throwIfSignalAborted(stopSignal)
+      await protectWorktreeTrashPath(record.worktreeId, trashPath, record)
+      throw error
+    }
+    if (!verifiedPresent) {
+      if (await worktreeCheckoutExists(record.worktreePath)) {
+        abortPreRenameCrash(record, trashPath)
+      }
+      return
+    }
+    throwIfSignalAborted(stopSignal)
     await removeWorktreeTrashPath(trashPath, stopSignal)
     removed = true
   } finally {
