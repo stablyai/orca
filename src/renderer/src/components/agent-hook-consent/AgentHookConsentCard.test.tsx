@@ -80,28 +80,23 @@ describe('AgentHookConsentOfferCard', () => {
     const descriptionEl = descriptionId ? document.getElementById(descriptionId) : null
     expect(descriptionEl?.textContent).toBe(expectedLabels.join(', '))
 
-    const toggle = screen.getByRole('button', { name: `Show ${coveredAgents.length} agents` })
+    const toggle = screen.getByRole('button', { name: 'Show which agents' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent).toContain(`${coveredAgents.length} agents`)
-    expect(screen.queryAllByRole('img')).toHaveLength(0)
+    expect(toggle.textContent?.trim()).toBe('')
+    expect(screen.queryByRole('list', { name: 'Show which agents' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(checkbox.getAttribute('aria-checked')).toBe('true')
 
-    const renderedIconLabels = screen
-      .getAllByRole('img')
-      .map((el) => el.getAttribute('aria-label'))
-      .filter((label): label is string => label !== null)
-    expect(renderedIconLabels).toEqual(expectedLabels)
+    const list = screen.getByRole('list', { name: 'Show which agents' })
+    const renderedLabels = Array.from(list.querySelectorAll('[role="listitem"]')).map(
+      (el) => el.textContent?.trim() ?? ''
+    )
+    expect(renderedLabels).toEqual(expectedLabels)
 
-    for (const label of expectedLabels) {
-      const icon = screen.getByRole('img', { name: label })
-      expect(icon.getAttribute('title')).toBe(label)
-      expect(icon.getAttribute('tabindex')).toBe('0')
-    }
-
-    const subagentsHeading = screen.getByText('Subagents show up under their parent')
+    const subagentsHeading = screen.getByText('Richer subagent information')
     const slideInner = subagentsHeading.parentElement
     const slideWrapper = slideInner?.parentElement
     expect(slideInner?.className).toContain('justify-start')
@@ -115,7 +110,7 @@ describe('AgentHookConsentOfferCard', () => {
     })
     expect(installedBatches[0]).toEqual(coveredAgents)
     expect(installedBatches[0]?.map((agent) => formatAgentProductName(agent))).toEqual(
-      renderedIconLabels
+      renderedLabels
     )
   })
 })
