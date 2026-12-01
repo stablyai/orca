@@ -47,6 +47,7 @@ async function invoke(channel: string, args: Record<string, unknown>): Promise<u
   const ipc: IpcHandleRegistrar = {
     handle: (registered, listener) => listeners.set(registered, listener)
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers under test read only these two context fields.
   const context = {
     store: {},
     gitStatusCancellations: {}
