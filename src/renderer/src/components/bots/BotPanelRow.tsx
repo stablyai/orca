@@ -2,7 +2,7 @@
 // a hover card beside the panel, which keyboard focus opens too, and in the row's accessible description.
 // Its actions stay in the Tab order after the name and say whose they are; a focused row that leaves hands
 // focus to its place.
-import { Fragment, useId, useRef } from 'react'
+import { Fragment, useContext, useId, useRef } from 'react'
 import { CircleAlert, CircleX, MoreHorizontal, Pause } from 'lucide-react'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { Button } from '@/components/ui/button'
@@ -27,7 +27,7 @@ import { upcomingAt, upcomingShort } from './bot-upcoming-copy'
 import { BotRowNameId, useRowActionName } from './bot-row-action-name'
 import { isRowMenuKey, openRowMenuFromKeyboard } from './bot-row-keyboard-menu'
 import { BOT_ITEM_ROW_TABBABLE_ACTIONS } from './items/bot-item-row-hover-actions'
-import { useBotPanelRowLeaveFocus } from './use-bot-panel-row-leave-focus'
+import { BotPanelRowMenuFocus, useBotPanelRowLeaveFocus } from './use-bot-panel-row-leave-focus'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
 
 type BotRowHoverCardProps = {
@@ -150,11 +150,7 @@ export function BotPanelRow({
   ]
     .filter(Boolean)
     .join(', ')
-  const {
-    ref: rowFocusRef,
-    onFocus: onRowFocus,
-    onBlur: onRowBlur
-  } = useBotPanelRowLeaveFocus(rowKey)
+  const { ref: rowRef, onFocus, onBlur, menu } = useBotPanelRowLeaveFocus(rowKey)
   const keyboardTitle = useRef<HTMLButtonElement | null>(null)
   const restoreOnEscape = useRef(false)
   const hasContextMenu = Boolean(contextMenu?.length)
@@ -183,12 +179,13 @@ export function BotPanelRow({
         titleButton.focus()
       }
     }
+    menu.content.onCloseAutoFocus(event)
   }
   const row = (
     <div
-      ref={rowFocusRef}
-      onFocus={onRowFocus}
-      onBlur={onRowBlur}
+      ref={rowRef}
+      onFocus={onFocus}
+      onBlur={onBlur}
       data-bot-panel-row={rowKey}
       className={cn(
         'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-bot-row-actions]:focus-within]:bg-accent has-[[data-state=open]]:bg-accent',
@@ -254,7 +251,9 @@ export function BotPanelRow({
               actionsShown && 'pointer-events-auto opacity-100'
             )}
           >
-            <BotRowNameId value={nameId}>{actions}</BotRowNameId>
+            <BotRowNameId value={nameId}>
+              <BotPanelRowMenuFocus value={menu}>{actions}</BotPanelRowMenuFocus>
+            </BotRowNameId>
           </span>
         </>
       ) : null}
@@ -264,7 +263,7 @@ export function BotPanelRow({
     return row
   }
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={menu.onOpenChange}>
       <ContextMenuTrigger
         asChild
         onContextMenu={(event) => {
@@ -282,6 +281,7 @@ export function BotPanelRow({
         onEscapeKeyDown={() => {
           restoreOnEscape.current = keyboardTitle.current !== null
         }}
+        onInteractOutside={menu.content.onInteractOutside}
         onCloseAutoFocus={closeContextMenu}
       >
         {contextMenu.map((item) => (
@@ -397,8 +397,9 @@ export function BotRowMoreMenu({
   const t = useTranslate()
   const label = t('bots.items.row.more', 'More')
   const name = useRowActionName(label)
+  const menu = useContext(BotPanelRowMenuFocus)
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={menu?.onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -411,7 +412,7 @@ export function BotRowMoreMenu({
           {name.labelNode}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" {...menu?.content}>
         {groups
           .filter((group) => group.length > 0)
           .map((group, index) => (

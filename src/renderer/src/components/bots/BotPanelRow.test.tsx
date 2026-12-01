@@ -457,6 +457,22 @@ for (const [menu, open] of [
   })
 }
 
+// Radix returns focus to a menu's trigger a tick after the menu unmounts; focus is on the page meanwhile.
+it('moves focus on when a row leaves after its menu closed but before the menu returned focus', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  const more = rowOf('B').querySelector<HTMLElement>('button[data-bot-row-more]')!
+  act(() => more.focus())
+  fireEvent.keyDown(more, { key: 'Enter' })
+  const item = await screen.findByRole('menuitem', { name: 'Run B now' })
+  act(() => item.focus())
+  fireEvent.keyDown(item, { key: 'Enter' })
+  expect(screen.queryByRole('menuitem', { name: 'Run B now' })).toBeNull()
+  expect(document.activeElement).toBe(document.body)
+  view.rerender(<List rows={rowsOf('A', 'C')} />)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  expect(document.activeElement).toBe(title('C'))
+})
+
 it('falls back to the panel gear when the whole section goes', async () => {
   const view = render(<List rows={rowsOf('A')} />)
   act(() => title('A').focus())
