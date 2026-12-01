@@ -25,10 +25,42 @@ import {
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
-import { resolveSupervisedOrcadRuntimeSelection } from '../updates/serve-orcad-slot-selection'
+import { ORCAD_SUPERVISOR_READY_MESSAGE_TYPE } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import type { SupervisedOrcadUpdate } from '../updates/serve-orcad-update-controller'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
 const SELECTION_TIMEOUT_MS = 10 * 60_000
+
+export async function loadLinuxSupervisedOrcadUpdate(options: {
+  appRoot: string
+  userDataPath: string
+  args: ServeOrcaAppArgs
+}): Promise<SupervisedOrcadUpdate | null> {
+  if (process.platform !== 'linux') {
+    return null
+  }
+  const { createSupervisedOrcadUpdate } =
+    await import('../updates/serve-orcad-update-controller.js')
+  return createSupervisedOrcadUpdate(options)
+}
+
+export async function loadSupervisedOrcadServiceHooks(
+  orcadUpdate: SupervisedOrcadUpdate | null | undefined,
+  hooks: {
+    isStopped: () => boolean
+    sleep: (ms: number) => Promise<void>
+    log: (line: string) => void
+    random: () => number
+    onActivated: () => void
+  }
+) {
+  if (!orcadUpdate) {
+    return null
+  }
+  const { createSupervisedOrcadServiceHooks } =
+    await import('../updates/serve-orcad-update-controller.js')
+  return createSupervisedOrcadServiceHooks(orcadUpdate, hooks)
+}
 
 export async function resolveLocalServeRuntime(
   options: {
@@ -41,13 +73,17 @@ export async function resolveLocalServeRuntime(
   },
   run: typeof runProcess = runProcess
 ): Promise<ServeRuntimeSelection> {
-  const activeSlot = await resolveSupervisedOrcadRuntimeSelection(
-    options.appRoot,
-    options.userDataPath,
-    options.supervise === true
-  )
-  if (activeSlot) {
-    return activeSlot
+  if (process.platform === 'linux' && options.supervise === true) {
+    const { resolveSupervisedOrcadRuntimeSelection } =
+      await import('../updates/serve-orcad-slot-selection.js')
+    const activeSlot = await resolveSupervisedOrcadRuntimeSelection(
+      options.appRoot,
+      options.userDataPath,
+      true
+    )
+    if (activeSlot) {
+      return activeSlot
+    }
   }
   // orcad has no updater; keep Electron for packaged macOS update handoffs unless orcad is asked for,
   // e.g. over SSH with no desktop login, where Electron cannot start.
@@ -153,7 +189,8 @@ export function serveWithOrcad(
   webClientRoot?: string,
   /** orcad's slot has no speech recognizer; use the app's copy. */
   speechRecognizerDir?: string,
-  appImagePath?: string
+  appImagePath?: string,
+  onReady?: () => void
 ): Promise<number> {
   const spec = buildOrcadServeProcessSpec(
     selection,
@@ -171,6 +208,27 @@ export function serveWithOrcad(
     return Promise.resolve(0)
   }
   const child = spawnChild(spec)
+  if (onReady && args.supervise === true && !args.recipeJson) {
+    const onMessage = (message: unknown): void => {
+      if (
+        typeof message === 'object' &&
+        message !== null &&
+        'type' in message &&
+        message.type === ORCAD_SUPERVISOR_READY_MESSAGE_TYPE
+      ) {
+        cleanup()
+        onReady()
+      }
+    }
+    const cleanup = (): void => {
+      child.off('message', onMessage)
+      child.off('exit', cleanup)
+      child.off('close', cleanup)
+    }
+    child.on('message', onMessage)
+    child.once('exit', cleanup)
+    child.once('close', cleanup)
+  }
   if (args.recipeJson) {
     return waitForRecipeJson(child)
   }

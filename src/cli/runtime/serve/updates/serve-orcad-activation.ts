@@ -100,7 +100,7 @@ export async function executeSupervisedOrcadCutover(options: {
       handoff: CandidateSupervisionHandoff
     } | null
   } = { current: null }
-  const postCommitGc: { run: (() => Promise<void>) | null } = { run: null }
+  const postCommitGc: { run: ((signal?: AbortSignal) => Promise<void>) | null } = { run: null }
   let result: SupervisedOrcadCutoverResult
   try {
     result = await withOrcadActivationLock<SupervisedOrcadCutoverResult>(
@@ -244,6 +244,12 @@ export async function executeSupervisedOrcadCutover(options: {
       promoted.current = null
     }
     throw error
+  }
+  if (result.kind === 'rolled-back') {
+    // Defer rollback GC until the restored incumbent is serving so recovery never waits on broad maintenance.
+    return postCommitGc.run
+      ? { kind: 'rolled-back', runPostRollbackGc: postCommitGc.run }
+      : { kind: 'rolled-back' }
   }
   if (postCommitGc.run) {
     await postCommitGc.run()

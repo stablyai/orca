@@ -26,10 +26,8 @@ import {
 import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
-import {
-  createSupervisedOrcadServiceHooks,
-  type SupervisedOrcadUpdate
-} from '../updates/serve-orcad-update-controller'
+import { loadSupervisedOrcadServiceHooks } from '../startup/serve-orcad-launch'
+import type { SupervisedOrcadUpdate } from '../updates/serve-orcad-update-controller'
 
 export const SERVE_INSTALL_HOLD_POLL_MS = 2_000
 /** A hold this long is reported as stuck; it still never times out into a spawn. */
@@ -46,7 +44,7 @@ export type SupervisedServeOptions = {
   appRoot?: string
   force: boolean
   /** One full serve attempt: preflight, spawn, and the existing update-aware wait. */
-  runOnce: () => Promise<number>
+  runOnce: (hooks?: { onStarted?: () => void }) => Promise<number>
   readInstallEvidence?: (executable: string) => Promise<ServeInstallEvidence>
   buildIdentity?: (executable: string) => string
   readBrake?: (userDataPath: string) => ServeSupervisorBrake | null
@@ -203,15 +201,13 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
 
   let appImageUpdate = options.appImageUpdate ?? null
   let nextRunOnce: (() => Promise<number>) | null = null
-  const orcadHooks = options.orcadUpdate
-    ? createSupervisedOrcadServiceHooks(options.orcadUpdate, {
-        isStopped: () => stopped,
-        sleep,
-        log,
-        random,
-        onActivated: resetBrake
-      })
-    : null
+  const orcadHooks = await loadSupervisedOrcadServiceHooks(options.orcadUpdate, {
+    isStopped: () => stopped,
+    sleep,
+    log,
+    random,
+    onActivated: resetBrake
+  })
   try {
     if ((orcadHooks && !(await orcadHooks.waitBootReady())) || stopped) {
       return 0
@@ -271,7 +267,9 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         return refuseGaveUp(record.gaveUp)
       }
 
-      const runCurrent = nextRunOnce ?? options.runOnce
+      const runCurrent =
+        nextRunOnce ??
+        (() => options.runOnce({ onStarted: () => orcadHooks?.onIncumbentStarted() }))
       nextRunOnce = null
       const attempt = parkWatch
         ? await parkWatch.during(runCurrent)
@@ -283,28 +281,26 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      if (attempt.settled.status === 'fulfilled' && orcadHooks) {
-        const outcome = await orcadHooks.handleExit(attempt.settled.value)
-        if (outcome === 'stop') {
-          return 0
+      if (attempt.settled.status === 'fulfilled') {
+        if (orcadHooks) {
+          const outcome = await orcadHooks.handleExit(attempt.settled.value)
+          if (outcome === 'stop') {
+            return 0
+          }
+          if (outcome !== 'none') {
+            standbyAttempt = 0
+            nextRunOnce = outcome === 'retry' ? null : outcome
+            continue
+          }
         }
-        if (outcome !== 'none') {
-          standbyAttempt = 0
-          nextRunOnce = outcome === 'retry' ? null : outcome
+        if (attempt.settled.value === SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE) {
+          const delayMs = standbyDelayMs(standbyAttempt++, random)
+          log(
+            `[serve] Another Orca serves this profile, or holds it and cannot be shown to have stopped; checking again in ${Math.round(delayMs / 1000)}s.${process.platform === 'linux' ? ` If its message says it may have stopped, \`${orcadStaleLockReclaimCommand(options.userDataPath, null)}\` checks it.` : ''}`
+          )
+          await sleep(delayMs)
           continue
         }
-      }
-      if (
-        attempt.settled.status === 'fulfilled' &&
-        attempt.settled.value === SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE
-      ) {
-        // An occupied profile warrants standby, not a crash-brake failure.
-        const delayMs = standbyDelayMs(standbyAttempt++, random)
-        log(
-          `[serve] Another Orca serves this profile, or holds it and cannot be shown to have stopped; checking again in ${Math.round(delayMs / 1000)}s.${process.platform === 'linux' ? ` If its message says it may have stopped, \`${orcadStaleLockReclaimCommand(options.userDataPath, null)}\` checks it.` : ''}`
-        )
-        await sleep(delayMs)
-        continue
       }
       const failure = describeSupervisedFailure(attempt.settled, ORCAD_EXIT_TERMINALS_NOT_DURABLE)
       standbyAttempt = 0
@@ -322,6 +318,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     }
     return 0
   } finally {
+    orcadHooks?.cancelMaintenance()
     removeStopListener()
     resetSupervisedServeStop()
     parkWatch?.close()

@@ -21,7 +21,7 @@ import {
 export type SupervisedOrcadCutoverResult =
   | { kind: 'none' }
   | { kind: 'activated'; runChild: () => Promise<number> }
-  | { kind: 'rolled-back' }
+  | { kind: 'rolled-back'; runPostRollbackGc?: (signal?: AbortSignal) => Promise<void> }
   | { kind: 'interrupted' }
   | { kind: 'fenced'; reason: string }
 
@@ -69,6 +69,7 @@ export async function resolveSupervisedOrcadCutoverOutcome(
   isStopped: () => boolean,
   log: (line: string) => void,
   onActivated?: () => void,
+  onRolledBack?: (runPostRollbackGc?: (signal?: AbortSignal) => Promise<void>) => void,
   childPid: number | null = lastServeChildPid()
 ): Promise<'none' | 'stop' | 'retry' | (() => Promise<number>)> {
   const cutover = await orcadUpdate.handlePendingActivation(exitCode, isStopped, childPid)
@@ -80,6 +81,7 @@ export async function resolveSupervisedOrcadCutoverOutcome(
     return 'stop'
   }
   if (cutover.kind === 'rolled-back') {
+    onRolledBack?.(cutover.runPostRollbackGc)
     return 'retry'
   }
   if (cutover.kind === 'activated') {
@@ -101,7 +103,31 @@ export function createSupervisedOrcadServiceHooks(
 ): {
   waitBootReady: () => Promise<boolean>
   handleExit: (exitCode: number) => Promise<'none' | 'stop' | 'retry' | (() => Promise<number>)>
+  onIncumbentStarted: () => void
+  cancelMaintenance: () => void
 } {
+  let pendingPostRollbackGc: ((signal?: AbortSignal) => Promise<void>) | null = null
+  let activePostRollbackGc: Promise<void> | null = null
+  let maintenanceAbort = new AbortController()
+
+  const schedulePendingPostRollbackGc = (): void => {
+    if (hooks.isStopped() || !pendingPostRollbackGc || activePostRollbackGc) {
+      return
+    }
+    const run = pendingPostRollbackGc
+    pendingPostRollbackGc = null
+    const signal = maintenanceAbort.signal
+    activePostRollbackGc = Promise.resolve()
+      .then(() => run(signal))
+      .catch(() => undefined)
+      .finally(() => {
+        activePostRollbackGc = null
+        if (pendingPostRollbackGc && !hooks.isStopped()) {
+          schedulePendingPostRollbackGc()
+        }
+      })
+  }
+
   return {
     waitBootReady: async () =>
       (await waitForOrcadUpdateReady(
@@ -117,8 +143,17 @@ export function createSupervisedOrcadServiceHooks(
         exitCode,
         hooks.isStopped,
         hooks.log,
-        hooks.onActivated
-      )
+        hooks.onActivated,
+        (runPostRollbackGc) => {
+          pendingPostRollbackGc = runPostRollbackGc ?? null
+        }
+      ),
+    onIncumbentStarted: schedulePendingPostRollbackGc,
+    cancelMaintenance: () => {
+      pendingPostRollbackGc = null
+      maintenanceAbort.abort(new Error('Supervisor stopped.'))
+      maintenanceAbort = new AbortController()
+    }
   }
 }
 

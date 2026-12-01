@@ -34,7 +34,11 @@ import {
   SERVE_RUNTIME_ENV
 } from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import { findBundledWebClientRoot } from '../../shared/web-client/bundled-web-client-root'
-import { resolveLocalServeRuntime, serveWithOrcad } from './serve/startup/serve-orcad-launch'
+import {
+  loadLinuxSupervisedOrcadUpdate,
+  resolveLocalServeRuntime,
+  serveWithOrcad
+} from './serve/startup/serve-orcad-launch'
 import { findAppSpeechRecognizerDir } from './app-launch/serve-speech-recognizer'
 import {
   serveOptionArgs,
@@ -53,7 +57,6 @@ import {
   servedAppImageForBrowser,
   supervisedAppImageUpdate
 } from './serve/updates/serve-appimage-update'
-import { createSupervisedOrcadUpdate } from './serve/updates/serve-orcad-update-controller'
 import { relocateThisServeSupervisor } from './serve/supervision/serve-supervisor-relocation'
 import {
   noteServeSupervisorStart,
@@ -154,8 +157,7 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
   const userDataPath = resolveLaunchUserDataPath()
   if (args.supervise) {
     const appRoot = resolveAppRoot()
-    // Successful relocation replaces this process and never resolves.
-    return relocateThisServeSupervisor(appRoot, userDataPath).then(() => {
+    return relocateThisServeSupervisor(appRoot, userDataPath).then(async () => {
       let attempt = 0
       return superviseServeService({
         userDataPath,
@@ -164,13 +166,13 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         force: args.force === true,
         park: openServeBundlePark({ executable }),
         appImageUpdate: supervisedAppImageUpdate(executable, userDataPath, args.force === true),
-        orcadUpdate: createSupervisedOrcadUpdate({ appRoot, userDataPath, args }),
-        // --force overrides the brake once; later attempts use its updated state.
-        runOnce: () =>
+        orcadUpdate: await loadLinuxSupervisedOrcadUpdate({ appRoot, userDataPath, args }),
+        runOnce: (hooks) =>
           serveOnce(
             executable,
             { ...args, force: args.force === true && attempt++ === 0 },
-            userDataPath
+            userDataPath,
+            hooks?.onStarted
           )
       })
     })
@@ -178,49 +180,43 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
   return serveOnce(executable, args, userDataPath)
 }
 
-function serveOnce(
+async function serveOnce(
   executable: string,
   args: ServeOrcaAppArgs,
-  userDataPath: string
+  userDataPath: string,
+  onStarted?: () => void
 ): Promise<number> {
-  return process.env[SERVE_RUNTIME_ENV] === SERVE_RUNTIME_ELECTRON
-    ? serveWithElectron(executable, args, userDataPath)
-    : serveWithSelectedRuntime(executable, args, userDataPath)
-}
-
-async function serveWithSelectedRuntime(
-  executable: string,
-  args: ServeOrcaAppArgs,
-  userDataPath: string
-): Promise<number> {
-  const appRoot = resolveAppRoot()
-  const selection = await resolveLocalServeRuntime({
-    executable,
-    appRoot,
-    userDataPath,
-    supervise: args.supervise === true,
-    usesMacUpdateHandoff: args.recipeJson !== true && getMacAppBundlePath(executable) !== null
-  })
-  if (selection.kind === 'orcad') {
-    // Exit 3 waits for the profile owner; orcad's exit 78 would count against the crash brake.
-    const refusal = args.supervise ? await refuseIfProfileServed(args, userDataPath) : null
-    if (refusal !== null) {
-      return refusal
-    }
-    process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
-    return serveWithOrcad(
-      selection,
-      args,
+  if (process.env[SERVE_RUNTIME_ENV] !== SERVE_RUNTIME_ELECTRON) {
+    const appRoot = resolveAppRoot()
+    const selection = await resolveLocalServeRuntime({
+      executable,
+      appRoot,
       userDataPath,
-      stripElectronRunAsNode(process.env),
-      findBundledWebClientRoot(appRoot),
-      findAppSpeechRecognizerDir(appRoot),
-      servedAppImageForBrowser(executable)
-    )
+      supervise: args.supervise === true,
+      usesMacUpdateHandoff: args.recipeJson !== true && getMacAppBundlePath(executable) !== null
+    })
+    if (selection.kind === 'orcad') {
+      const refusal = args.supervise ? await refuseIfProfileServed(args, userDataPath) : null
+      if (refusal !== null) {
+        return refusal
+      }
+      process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
+      return serveWithOrcad(
+        selection,
+        args,
+        userDataPath,
+        stripElectronRunAsNode(process.env),
+        findBundledWebClientRoot(appRoot),
+        findAppSpeechRecognizerDir(appRoot),
+        servedAppImageForBrowser(executable),
+        onStarted
+      )
+    }
+    if (selection.reason) {
+      process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
+    }
   }
-  if (selection.reason) {
-    process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
-  }
+  onStarted?.()
   return serveWithElectron(executable, args, userDataPath)
 }
 
