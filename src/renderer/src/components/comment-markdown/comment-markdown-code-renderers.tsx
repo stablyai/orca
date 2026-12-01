@@ -21,8 +21,9 @@ import {
 } from './comment-markdown-mermaid-policy'
 
 export type CommentMarkdownCarouselImageRenderer = (image: MarkdownCarouselImage) => React.ReactNode
-export const CommentMarkdownCarouselImageContext =
-  createContext<CommentMarkdownCarouselImageRenderer | null>(null)
+export const CommentMarkdownCarouselImageContext = createContext<
+  CommentMarkdownCarouselImageRenderer | false | null
+>(null)
 
 const IMG_TRANSFORM_NODE: Element = {
   type: 'element',
@@ -92,15 +93,17 @@ export function CommentMarkdownDocumentPre({
           : ''
     const images = parseMarkdownImageCarousel(rawSource)
     const renderCarouselImage =
-      customCarouselImage ??
-      (renderDefaultCarouselImage &&
-      images?.every(
-        (image) =>
-          (/^https?:\/\//i.test(image.src) || isTrustedCompactImageSrc(image.src)) &&
-          Boolean(commentMarkdownUrlTransform(image.src, 'src', IMG_TRANSFORM_NODE))
-      )
-        ? renderDefaultCarouselImage
-        : null)
+      customCarouselImage === false
+        ? null
+        : (customCarouselImage ??
+          (renderDefaultCarouselImage &&
+          images?.every(
+            (image) =>
+              (/^https?:\/\//i.test(image.src) || isTrustedCompactImageSrc(image.src)) &&
+              Boolean(commentMarkdownUrlTransform(image.src, 'src', IMG_TRANSFORM_NODE))
+          )
+            ? renderDefaultCarouselImage
+            : null))
     if (images && renderCarouselImage) {
       return <MarkdownImageCarousel images={images} renderImage={renderCarouselImage} />
     }

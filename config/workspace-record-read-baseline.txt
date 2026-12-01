@@ -61,7 +61,6 @@
 8 src/renderer/src/store/slices/worktrees/metadata/update-worktrees-meta.ts # store writer
 2 src/renderer/src/store/slices/worktrees/metadata/worktree-git-identity-update.ts # store writer
 1 src/renderer/src/store/slices/worktrees/metadata/worktree-lineage-refresh.ts # store writer
-6 src/renderer/src/store/slices/worktrees/session/worktree-activity-bump.ts # store writer
 6 src/renderer/src/store/slices/worktrees/teardown/host-qualified-worktree-row-removal.ts # store writer
 8 src/renderer/src/store/slices/worktrees/teardown/purge-stale-runtime-host-state.ts # store writer
 1 src/renderer/src/store/slices/worktrees/teardown/remove-worktree-store-cleanup.ts # store writer
