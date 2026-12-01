@@ -1,52 +1,69 @@
 import type { ProfileStateDomainReplacement } from '../../loading-store/profile-writing/profile-state-authority'
+import type { AutomationRunsPatchInput } from '../automation-runs/profile-state-automation-runs-model'
+import { serializeAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
 import { ProfileStateWriterConnection } from './profile-state-writer-connection'
 import './profile-state-writer-worker-path'
-import { ProfileStateWriterError } from './profile-state-writer-errors'
-import {
-  AUTOMATION_RUN_SNAPSHOT_MISS,
-  type AutomationRunDelta
-} from './profile-state-writer-protocol'
-import { automationRunSegments, serializeAutomationRun } from './profile-state-writer-run-delta'
+import './profile-state-writer-errors'
 
 export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection {
-  /** The run history the writer committed last, by object identity; the writer holds its rows. */
-  private runSnapshot: { id: number; runs: readonly unknown[] } | undefined
-  private nextRunSnapshot = 1
-
   assertWritable(): void {
     this.assertDispatchable()
   }
 
   writeSerializedState(payload: Buffer): Promise<number> {
-    this.runSnapshot = undefined
     return this.dispatch({ command: 'write-state', payload }).then((response) => response.revision)
   }
 
   writeCompleteSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],
-    patches?: readonly ProfileStateDomainPatch[]
+    patches?: readonly ProfileStateDomainPatch[],
+    automationRunsPatch?: AutomationRunsPatchInput
   ): Promise<number> {
-    this.runSnapshot = undefined
-    return this.dispatch({
-      command: 'write-complete',
-      replacements,
-      ...(patches?.length ? { patches } : {})
-    }).then((response) => response.revision)
+    try {
+      this.assertDispatchable()
+      const runPatch = automationRunsPatch
+        ? serializeAutomationRunsPatch(automationRunsPatch)
+        : undefined
+      return this.dispatch({
+        command: 'write-complete',
+        replacements,
+        ...(patches?.length ? { patches } : {}),
+        ...(runPatch ? { runPatch } : {})
+      }).then((response) => response.revision)
+    } catch (error) {
+      return Promise.reject(error)
+    }
   }
 
   writeSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],
     patches?: readonly ProfileStateDomainPatch[]
   ): Promise<number> {
-    if (replacements.some(({ domain }) => domain === 'automationRuns')) {
-      this.runSnapshot = undefined
-    }
     return this.dispatch({
       command: 'write-domains',
       replacements,
       ...(patches?.length ? { patches } : {})
     }).then((response) => response.revision)
+  }
+
+  writeAutomationRunsPatch(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patch: AutomationRunsPatchInput,
+    patches?: readonly ProfileStateDomainPatch[]
+  ): Promise<number> {
+    try {
+      this.assertDispatchable()
+      const runPatch = serializeAutomationRunsPatch(patch)
+      return this.dispatch({
+        command: 'write-automation',
+        replacements,
+        runPatch,
+        ...(patches?.length ? { patches } : {})
+      }).then((response) => response.revision)
+    } catch (error) {
+      return Promise.reject(error)
+    }
   }
 
   writeSerializedAutomationRuns(
@@ -56,32 +73,19 @@ export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection 
   ): Promise<number> {
     try {
       this.assertDispatchable()
-      const base = this.runSnapshot
-      this.runSnapshot = undefined
-      const history = { id: this.nextRunSnapshot++, runs: Array.from(runs) }
-      const write = (runsCommand: { runPayloads: string[] } | { runDelta: AutomationRunDelta }) =>
-        this.dispatch({
-          command: 'write-automation',
-          replacements,
-          ...runsCommand,
-          runSnapshot: history.id,
-          ...(patches?.length ? { patches } : {})
-        })
-      const writeAll = () => write({ runPayloads: history.runs.map(serializeAutomationRun) })
-      const written = base
-        ? write({
-            runDelta: { base: base.id, segments: automationRunSegments(base.runs, history.runs) }
-          }).catch((error: unknown) =>
-            // The writer dropped its copy (idle or a failed write) before acting, so send it all.
-            error instanceof ProfileStateWriterError && error.code === AUTOMATION_RUN_SNAPSHOT_MISS
-              ? writeAll()
-              : Promise.reject(error)
-          )
-        : writeAll()
-      return written.then((response) => {
-        this.runSnapshot = history
-        return response.revision
+      const runPayloads = runs.map((run) => {
+        const payload = JSON.stringify(run)
+        if (payload === undefined) {
+          throw new Error('Automation run is not serializable')
+        }
+        return payload
       })
+      return this.dispatch({
+        command: 'write-automation',
+        replacements,
+        runPayloads,
+        ...(patches?.length ? { patches } : {})
+      }).then((response) => response.revision)
     } catch (error) {
       return Promise.reject(error)
     }

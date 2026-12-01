@@ -33,7 +33,7 @@ import type {
   AutomationStorageAuthority
 } from '../scheduling-automations/automation-owner-projection'
 import type { ProfileStatePersistenceAuthority } from './profile-writing/profile-state-authority'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { AutomationRunsChangeTracker } from './automation-state/automation-runs-change-tracker'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 
@@ -88,7 +88,7 @@ export class StoreRuntimeState {
   firstPendingSaveAt: number | null = null
   /** Null requests complete-document fallback. */
   dirtyProfileStateDomains: Set<string> | null = new Set()
-  pendingAutomationRunsAfter: readonly AutomationRun[] | undefined
+  readonly automationRunsChanges = new AutomationRunsChangeTracker()
   githubCacheDirty = false
   githubCachePersistedAt = Date.now()
   githubCachePersistTimer: ReturnType<typeof setTimeout> | null = null

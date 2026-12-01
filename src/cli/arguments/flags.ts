@@ -2,6 +2,11 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 import { describeQuoteStrippedJsonFlag } from './quote-stripped-json-flag'
 import type { RepoKind } from '../../shared/repository/repo-types'
+import {
+  BROWSER_MOUSE_BUTTONS,
+  isBrowserMouseButton,
+  type BrowserMouseButton
+} from '../../shared/browser/browser-mouse-buttons'
 
 export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
   const kind = getOptionalStringFlag(flags, 'kind')
@@ -24,6 +29,21 @@ export function getOptionalImageFormatFlag(
     return 'jpeg'
   }
   throw new RuntimeClientError('invalid_argument', `--${name} must be png or jpeg`)
+}
+
+export function getOptionalMouseButtonFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): BrowserMouseButton | undefined {
+  // Why: the browser presses left for any button it does not know, so a typo must fail here.
+  const button = getOptionalStringFlag(flags, name)?.toLowerCase()
+  if (button === undefined || isBrowserMouseButton(button)) {
+    return button
+  }
+  throw new RuntimeClientError(
+    'invalid_argument',
+    `--${name} must be one of: ${BROWSER_MOUSE_BUTTONS.join(', ')}`
+  )
 }
 
 export function getRequiredStringFlag(flags: Map<string, string | boolean>, name: string): string {

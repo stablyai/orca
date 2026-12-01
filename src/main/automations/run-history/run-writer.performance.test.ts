@@ -49,7 +49,7 @@ async function lateCompletionWork(retained: number) {
     flush: () => {
       work.syncFlushes++
     },
-    recordAutomationRunsMutation: () => {
+    recordAutomationRunsDelta: () => {
       work.mutations++
     },
     recordManualRun: () => {},

@@ -70,38 +70,3 @@ export function parseAutomationRunValues(
     runs
   }
 }
-
-/** One run's row before its position and hash; `payload` is the JSON main serialized it to. */
-export type AutomationRunEntry = { id: string; payload: string; contentHash?: string }
-
-/** The writer's form of `parseAutomationRunValues`: ids are checked before any hashing, and each
- *  run's hash is computed once, so a history per-run rows can't hold costs the writer no hashing. */
-export function automationRunsFromEntries(
-  entries: readonly (AutomationRunEntry | undefined)[]
-): ParsedAutomationRunsReplacement | undefined {
-  const ids = new Set<string>()
-  for (const entry of entries) {
-    if (entry === undefined || ids.has(entry.id)) {
-      return undefined
-    }
-    ids.add(entry.id)
-  }
-  const runs: AutomationRunPayload[] = []
-  const aggregate = createHash('sha256').update('[')
-  for (const [ordinal, entry] of entries.entries()) {
-    if (!entry) {
-      return undefined
-    }
-    if (ordinal > 0) {
-      aggregate.update(',')
-    }
-    aggregate.update(entry.payload, 'utf8')
-    entry.contentHash ??= hashProfileStatePayload(entry.payload)
-    runs.push({ id: entry.id, ordinal, payload: entry.payload, contentHash: entry.contentHash })
-  }
-  return {
-    presence: AUTOMATION_RUNS_ARRAY,
-    contentHash: aggregate.update(']').digest('hex'),
-    runs
-  }
-}

@@ -18,12 +18,6 @@ import {
   profileStateWriterPatching
 } from '../documents/profile-state-patched-domains'
 
-import {
-  automationRunValues,
-  parsedAutomationRuns,
-  WriterAutomationRunSnapshot
-} from './profile-state-writer-run-snapshot'
-
 installWorkerSendLedger('orca-profile-state-writer')
 
 if (!parentPort) {
@@ -42,7 +36,6 @@ let stopping = false
 let previousId = 0
 let idleTrimTimer: ReturnType<typeof setTimeout> | undefined
 let idleForgetTimer: ReturnType<typeof setTimeout> | undefined
-const runSnapshot = new WriterAutomationRunSnapshot()
 
 function clearIdleTrim(): void {
   if (idleTrimTimer !== undefined) {
@@ -101,7 +94,6 @@ function scheduleIdleTrim(): void {
       return
     }
     forgetCommittedProfileStateDomains()
-    runSnapshot.forget()
   }, IDLE_FORGET_DOMAINS_MS)
   idleForgetTimer.unref?.()
 }
@@ -151,38 +143,36 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
   let exportedRevision: number | null | undefined
   switch (request.command) {
     case 'write-state':
-      runSnapshot.forget()
       forgetCommittedProfileStateDomains()
       authority.writeSerializedState(Buffer.from(request.payload))
       break
     case 'write-complete':
-      runSnapshot.forget()
       authority.writeCompleteSerializedDomains(request.replacements, {
         patches: request.patches,
-        patching: profileStateWriterPatching
+        patching: profileStateWriterPatching,
+        ...(request.runPatch ? { automationRunsPatch: request.runPatch } : {})
       })
       break
     case 'write-domains':
-      if (request.replacements.some(({ domain }) => domain === 'automationRuns')) {
-        runSnapshot.forget()
-      }
       authority.writeSerializedDomains(request.replacements, {
         patches: request.patches,
         patching: profileStateWriterPatching
       })
       break
-    case 'write-automation': {
-      const history = runSnapshot.resolve(request)
-      const incoming = parsedAutomationRuns(history)
+    case 'write-automation':
       // Run-row deltas and split-domain patches commit atomically in one transaction.
       authority.writeSerializedDomains(request.replacements, {
-        automationRunsAfter: incoming ?? automationRunValues(history),
+        ...(request.runPatch
+          ? { automationRunsPatch: request.runPatch }
+          : {
+              automationRunsAfter: (request.runPayloads ?? []).map((payload): unknown =>
+                JSON.parse(payload)
+              )
+            }),
         patches: request.patches,
         patching: profileStateWriterPatching
       })
-      runSnapshot.commit(request.runSnapshot, history)
       break
-    }
     case 'assert-revision':
       authority.assertCurrentRevision()
       break
@@ -244,7 +234,6 @@ async function accept(value: unknown): Promise<void> {
   } catch (error) {
     // Export staging accepts both JSON versions; only uncertain SQL outcomes retire the writer.
     const failure = encodeProfileStateWriterError(error, value.command === 'close')
-    runSnapshot.forget()
     reply({ id: value.id, ok: false, error: failure })
     stopping ||= failure.outcome === 'indeterminate'
   } finally {

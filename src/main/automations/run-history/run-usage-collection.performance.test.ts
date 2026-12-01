@@ -35,7 +35,7 @@ async function usageWriteWork(retained: number, removedDuringCollection: boolean
       automationRuns: removedDuringCollection ? runs.slice(0, -1) : runs
     } as unknown as PersistedState,
     flush: () => {},
-    recordAutomationRunsMutation: () => {
+    recordAutomationRunsDelta: () => {
       work.mutations++
     },
     recordManualRun: () => {},
