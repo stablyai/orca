@@ -71,6 +71,8 @@ export function MobileAgentListRows(props: {
   now: number
   /** Remembers the idle fold per list. */
   idleKey?: string
+  /** Stored rows draw no state, so their dots fade in when the live read lands (Feed's Active). */
+  staleStateEmpty?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -115,6 +117,7 @@ export function MobileAgentListRows(props: {
           workersOpen={item.workersOpen}
           onToggleWorkers={toggle}
           handlers={props.handlers}
+          staleStateEmpty={props.staleStateEmpty}
         />
       </Fragment>
     ))
@@ -157,6 +160,7 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   /** Undefined when the row has no workers to show. */
   workersOpen?: boolean
   onToggleWorkers: (key: string) => void
+  staleStateEmpty?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -288,7 +292,9 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <AgentSpinner status={GLYPH_STATUS[row.dotState]} />
+            <AgentSpinner
+              status={row.stale && props.staleStateEmpty ? null : GLYPH_STATUS[row.dotState]}
+            />
           </View>
           <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
             <View style={styles.titleLine}>
@@ -355,7 +361,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   text: { flex: 1, minWidth: 0, paddingTop: 9, paddingBottom: 10, paddingRight: 14, gap: 3 },
   titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   // Opaque so a swipe's actions stay hidden until the row slides off them.
-  row: { backgroundColor: colors.bgPanel },
+  row: { backgroundColor: colors.sheetGroup },
   title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },
   titleUnread: { fontWeight: '600' },
   time: { ...type.meta, color: colors.textMuted },

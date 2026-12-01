@@ -5727,7 +5727,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Düzenleyici yükleniyor...",
             "9acaf92093": "Bölme eylemleri",
-            "closePaneColumn": "Bölmeyi kapat"
+            "closePaneColumn": "Bölmeyi kapat",
+            "addCommand": "Komut ekle…",
+            "addCommandOnHost": "{{value0}} üzerine komut ekle…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Bu oturuma devam etmek için bir terminal bölmesine bırakın.",
@@ -5852,17 +5854,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Komut",
             "20bbd75896": "Komut yok",
-            "b82e237a4b": "Daha fazla hızlı komut",
-            "85482c57bc": "Hızlı komutu çalıştır",
-            "b775303755": "Hızlı komutu çalıştır: {{value0}}",
             "196593b6a9": "{{value0}} öğesini kaldır",
             "15529ede69": "{{value0}} öğesini düzenle",
-            "1d411fb6a5": "Bu repo için bir hızlı komut kaydedin",
-            "8f1e971966": "Hızlı komut ekle",
             "3220e2da27": "Bu hızlı komut kaydedilenler listenizden kaldırılacak.",
-            "37e1bb90ce": "Çalıştır: {{value0}}",
-            "77ac113df0": "Başlat {{value0}}: {{value1}}",
-            "7b1c9d6ae1": "Çalıştır",
             "be8f0ff166": "Sil",
             "f3a8c2d1e7": "Hızlı komutlarda ara...",
             "b4e7f9a2c1": "Eşleşen komut yok",
@@ -5930,10 +5924,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Okunmamış ajan tamamlanması"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Komut",
-            "b856c833ae": "{{value0}} üzerinde komut"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Ana bilgisayar kullanılamıyor",
@@ -29432,7 +29422,7 @@
       "title": "Bots",
       "newBot": "Yeni bot",
       "emptyCardTitle": "Yapay zekâ takım arkadaşınız",
-      "emptyTemplates": "Şablonlar",
+      "emptySkip": "Atla",
       "expand": "Botları genişlet",
       "collapse": "Botları daralt",
       "summary": "{{action}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",
