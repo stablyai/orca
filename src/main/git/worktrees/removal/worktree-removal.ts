@@ -1,6 +1,5 @@
 import { lstat } from 'node:fs/promises'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
-import { pruneGitWorktrees } from './worktree-prune-guard'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
@@ -13,6 +12,7 @@ import { deleteBranchAfterWorktreeRemoval } from './worktree-branch-removal'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 
 import {
+  type GitWorktreeExecOptions,
   type RemoveWorktreeOptions,
   getErrorCode,
   gitExecOptions,
@@ -151,7 +151,19 @@ function deleteBranchOfRemovedWorktree(
   )
 }
 
-/** Prune stale registration and clean up the branch only after the caller verifies the checkout is gone. */
+/** Unregisters one worktree whose path is already gone, without touching other worktrees or overriding locks. */
+export async function removeMissingWorktreeRegistration(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<void> {
+  await gitExecFileAsync(
+    [...windowsLongPathGitArgs(repoPath), 'worktree', 'remove', '--force', '--', worktreePath],
+    gitExecOptions(repoPath, options)
+  )
+}
+
+/** Unregister a stale worktree entry and clean up the branch only after the caller verifies the checkout is gone. */
 export async function finishUnregisteredWorktreeRemoval(
   repoPath: string,
   worktreePath: string,
@@ -172,8 +184,9 @@ export async function finishUnregisteredWorktreeRemoval(
   })
   try {
     await assertCheckoutGone()
-    await pruneGitWorktrees(gitExecOptions(repoPath, options)).catch((error: unknown) =>
-      console.warn(`[git] worktree prune failed in ${repoPath}`, error)
+    await removeMissingWorktreeRegistration(repoPath, worktreePath, options).catch(
+      (error: unknown) =>
+        console.warn(`[git] targeted worktree remove failed for ${worktreePath}`, error)
     )
     return await deleteBranchOfUnregisteredWorktree(repoPath, worktreePath, branch, options)
   } finally {
