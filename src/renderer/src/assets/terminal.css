@@ -384,11 +384,11 @@
   outline-offset: 1px;
 }
 
-.pane-title-text:has(~ :is(.pane-title-recent-images, .pane-title-held-viewport)) {
+.pane-title-text:has(~ .pane-title-recent-images) {
   flex: 1 0 min(50%, calc(var(--spacing) * 32));
 }
 
-.pane-title-drag-handle:has(+ :is(.pane-title-recent-images, .pane-title-held-viewport)) {
+.pane-title-drag-handle:has(+ .pane-title-recent-images) {
   position: static;
   flex-shrink: 0;
   transform: none;
@@ -447,7 +447,7 @@
     color 120ms ease;
 }
 
-:is(.pane-title-actions, .pane-title-recent-images, .pane-title-held-viewport) {
+:is(.pane-title-actions, .pane-title-recent-images) {
   position: relative;
   z-index: 3;
 }
@@ -549,13 +549,8 @@
   contain: paint;
 }
 
-/* The held-size pill needs a taller row than the title strip. */
-:is(.pane, .pane-title-bar)[data-has-held-viewport] {
-  --orca-pane-title-height: 30px;
-}
-
-/* Reserve the header row for titles, image chips and the held-size pill. */
-.pane:is([data-has-title], [data-has-recent-images], [data-has-held-viewport]) .xterm-container {
+/* Reserve the header row for titles and image chips. */
+.pane:is([data-has-title], [data-has-recent-images]) .xterm-container {
   margin-top: var(--orca-pane-title-height);
   height: calc(100% - var(--orca-pane-title-height) - var(--pane-padding-y, 4px));
 }
@@ -569,7 +564,7 @@
   z-index: 5;
 }
 
-.pane:is([data-has-title], [data-has-recent-images], [data-has-held-viewport]) .pane-top-banner {
+.pane:is([data-has-title], [data-has-recent-images]) .pane-top-banner {
   top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-offset, 0px));
 }
 
@@ -599,10 +594,7 @@
   height: calc(100% - 2 * var(--pane-padding-y, 4px) - var(--orca-pane-top-banner-height, 0px));
 }
 
-.pane:is([data-has-title], [data-has-recent-images], [data-has-held-viewport]):has(
-    > .pane-top-banner
-  )
-  .xterm-container {
+.pane:is([data-has-title], [data-has-recent-images]):has(> .pane-top-banner) .xterm-container {
   margin-top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
   height: calc(
     100% - var(--orca-pane-title-height) - var(--orca-pane-top-banner-height, 0px) -
