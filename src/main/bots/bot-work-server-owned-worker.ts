@@ -8,6 +8,7 @@ import {
   isRemoteDispatchTerminal,
   type RemoteDispatchRow
 } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
+import { remoteDispatchProgress } from '../runtime/orchestration/db/remote-owned/remote-dispatch-progress'
 import { getRemoteRunLink } from '../runtime/orchestration/db/remote-owned/remote-run-links'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { remoteServerName } from '../runtime/orchestration/federation/remote-owned/remote-owned-reads'
@@ -54,6 +55,7 @@ export async function readServerOwnedWorker(
   }
   const link = getRemoteRunLink(db, record.conversation_id)
   const state = workerState(record, link?.state !== 'closed')
+  const progress = remoteDispatchProgress(record)
   const display = buildOrchestrationTaskDisplayMetadata({
     spec: task.spec,
     taskTitle: task.task_title,
@@ -65,6 +67,12 @@ export async function readServerOwnedWorker(
     title: display.taskTitle || display.displayName || record.task_id,
     agent: record.agent,
     state,
+    ...(progress
+      ? {
+          progressNote: progress.note,
+          progressUpdatedAt: progress.updatedAt ? epochMs(progress.updatedAt) : null
+        }
+      : {}),
     stopped: record.worker_state === 'stopped' || record.worker_state === 'abandoned',
     // Its Dispatch failed there before any worker ran.
     startFailed: record.worker_state === null && record.status === 'failed',

@@ -109,6 +109,12 @@ function mergeCallerTab(
   entry: BrowserExtensionTabEntry
 ): chrome.tabs.Tab {
   const tab = mergeNativeTab(nativeTab, entry)
+  // Extensions run with allowFileAccess: false; strip native file:// metadata even with "tabs".
+  const realUrl = entry.contents.getURL()
+  if (/^file:/i.test(realUrl) || (tab.url !== undefined && /^file:/i.test(tab.url))) {
+    const { url: _u, title: _t, favIconUrl: _f, ...rest } = tab
+    return rest
+  }
   if (tab.url !== undefined) {
     return tab
   }

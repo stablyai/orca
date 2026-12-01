@@ -1,5 +1,6 @@
 import type { BrowserPageAnnotation } from '../element-grab/browser-grab-types'
 import type { BrowserAgentPointerPoint } from '../automation/browser-agent-activity-contract'
+import type { BrowserScreencastViewportUpdate } from '../screencast/browser-screencast-protocol'
 import type { RuntimeFileReadChunkResult } from '../../file-content/runtime-file-read'
 import type {
   BrowserCertificateFailure,
@@ -170,6 +171,11 @@ export type BrowserScreencastDownloadResult =
     }
 /** Sent only to a viewer that asked with `prints: 1`, when its own input made the page call print(); it reads the PDF printed then with browser.readPrintPdf. */
 export type BrowserScreencastPrintResult = { type: 'print'; printId: string; title: string }
+/** Confirms that a binary `UpdateViewport` control frame was applied on the host. */
+export type BrowserScreencastViewportUpdatedResult = { type: 'viewportUpdated' } & Omit<
+  BrowserScreencastViewportUpdate,
+  'maxWidth' | 'maxHeight'
+>
 export type BrowserScreencastErrorResult = { type: 'error'; message: string }
 
 export type BrowserScreencastResult =
@@ -186,6 +192,7 @@ export type BrowserScreencastResult =
   | BrowserScreencastDriverResult
   | BrowserScreencastDownloadResult
   | BrowserScreencastPrintResult
+  | BrowserScreencastViewportUpdatedResult
   | BrowserScreencastErrorResult
 
 export type BrowserEvalResult = { result: string; origin: string }
