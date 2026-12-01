@@ -100,6 +100,7 @@ export function DeleteNestedWorktreesDialog({
       return row ? [row] : []
     })
     state.markWorktreesDeleting(nestedRows)
+    let refreshAfterRemoval = true
     await runWithFinally(
       async () => {
         try {
@@ -122,6 +123,7 @@ export function DeleteNestedWorktreesDialog({
           }
           dismissToast()
           if (result.replacementCheckoutAtPath) {
+            refreshAfterRemoval = false
             return
           }
           onDeleted?.()
@@ -139,15 +141,17 @@ export function DeleteNestedWorktreesDialog({
         }
       },
       async () => {
-        try {
-          await useAppStore.getState().fetchAllWorktrees()
-        } catch (failure) {
-          toast.error(
-            t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
-            {
-              description: failure instanceof Error ? failure.message : String(failure)
-            }
-          )
+        if (refreshAfterRemoval) {
+          try {
+            await useAppStore.getState().fetchAllWorktrees()
+          } catch (failure) {
+            toast.error(
+              t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
+              {
+                description: failure instanceof Error ? failure.message : String(failure)
+              }
+            )
+          }
         }
         for (const row of nestedRows) {
           useAppStore.getState().clearWorktreeDeleteState(row.id, row.hostId)
