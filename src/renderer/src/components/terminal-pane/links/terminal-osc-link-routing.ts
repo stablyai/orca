@@ -1,7 +1,4 @@
-import type {
-  HttpLinkActionDestinations as TerminalHttpLinkActionDestinations,
-  HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
-} from '@/lib/browser/navigation/http-link-destinations'
+import type { HttpLinkActionDestinations as TerminalHttpLinkActionDestinations } from '@/lib/browser/navigation/http-link-destinations'
 import { resolveFileLinkPath } from './files/terminal-file-link-target'
 import { extractUncShareHost } from '../../../../../shared/file-access/unc-host'
 import {
@@ -41,7 +38,6 @@ export function handleOscLink(
       >
     > & {
       sourceOwner?: HttpLinkSourceOwner
-      requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
       linkActionContext?: TerminalLinkActionContext | null
       actionDestinations?: TerminalHttpLinkActionDestinations
     }
@@ -83,7 +79,6 @@ export function handleOscLink(
           (deps.runtimeEnvironmentId
             ? { kind: 'runtime', runtimeEnvironmentId: deps.runtimeEnvironmentId }
             : { kind: 'local' }),
-        requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
         linkActionContext: deps.linkActionContext,
         actionDestinations: deps.actionDestinations,
         actionDestination: rawText

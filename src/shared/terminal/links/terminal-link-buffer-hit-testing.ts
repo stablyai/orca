@@ -19,11 +19,21 @@ export type TerminalFileLinkAtBufferPosition = ParsedTerminalFileLink & {
   logicalLine: WrappedLogicalLine
 }
 
+export type TerminalHttpLinkHit = { url: string; range: TerminalLinkBufferRange }
+
 export function findTerminalHttpLinkAtBufferPosition(
   buffer: TerminalLinkBuffer,
   position: TerminalLinkBufferPosition,
   terminalColumns: number
 ): string | null {
+  return findTerminalHttpLinkHit(buffer, position, terminalColumns)?.url ?? null
+}
+
+export function findTerminalHttpLinkHit(
+  buffer: TerminalLinkBuffer,
+  position: TerminalLinkBufferPosition,
+  terminalColumns: number
+): TerminalHttpLinkHit | null {
   return findHttpLinkInLogicalLines(
     buffer,
     buildTerminalHttpLogicalLines(buffer, position.y),
@@ -40,7 +50,7 @@ export function findSoftWrappedTerminalHttpLinkAtBufferPosition(
 ): string | null {
   const logicalLine = buildWrappedLogicalLine(buffer, position.y)
   return logicalLine
-    ? findHttpLinkInLogicalLines(buffer, [logicalLine], position, terminalColumns)
+    ? (findHttpLinkInLogicalLines(buffer, [logicalLine], position, terminalColumns)?.url ?? null)
     : null
 }
 
@@ -49,7 +59,7 @@ function findHttpLinkInLogicalLines(
   logicalLines: WrappedLogicalLine[],
   position: TerminalLinkBufferPosition,
   terminalColumns: number
-): string | null {
+): TerminalHttpLinkHit | null {
   for (const logicalLine of logicalLines) {
     for (const parsed of extractTerminalHttpLinks(logicalLine.text)) {
       const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
@@ -68,7 +78,7 @@ function findHttpLinkInLogicalLines(
       ) {
         continue
       }
-      return parsed.url
+      return { url: parsed.url, range }
     }
   }
   return null
@@ -111,7 +121,7 @@ export function findTerminalFileLinksAtBufferPosition(
   return { links, guesses }
 }
 
-function rangeContainsBufferPosition(
+export function rangeContainsBufferPosition(
   range: TerminalLinkBufferRange,
   position: TerminalLinkBufferPosition,
   terminalColumns: number

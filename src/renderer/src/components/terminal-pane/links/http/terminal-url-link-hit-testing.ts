@@ -2,6 +2,7 @@ import type { IBufferLine, IDisposable, Terminal } from '@xterm/xterm'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import {
   isTerminalLinkDirectActivation as isTerminalHttpLinkActivation,
+  isTerminalMiddleClickActivation,
   isTerminalOwnedLinkGesture
 } from '../gestures/terminal-link-activation'
 import {
@@ -16,20 +17,34 @@ import {
   httpLinkDirectClickDestination,
   openRoutedHttpLink,
   type HttpLinkActionDestinations,
-  type HttpLinkDestination,
-  type HttpLinkRoutingPreferenceRequester
+  type HttpLinkDestination
 } from '@/lib/browser/navigation/http-link-destinations'
 import {
   requestTerminalLinkAction,
   type TerminalLinkActionContext
 } from '../terminal-link-action-request'
+import { captureLinkActionContext } from '@/lib/links/preferences/link-action-context'
+import { plainClickDestinationsFor } from '@/lib/links/preferences/http-link-mode'
+import {
+  canRememberLinkChoice,
+  rememberOnAdmission
+} from '@/lib/links/preferences/link-remember-choice'
+import { isLinkDiscoveryPending } from '@/lib/links/preferences/link-discovery'
+import { useAppStore } from '@/store'
+import {
+  isTerminalDiscoveryGesture,
+  terminalLinkDiscoveryGesture
+} from './terminal-link-discovery-gesture'
+import {
+  requestTerminalLinkDiscovery,
+  terminalLinkDiscoveryContext
+} from './terminal-link-discovery'
 
 type UrlLinkHitTestDeps = {
   worktreeId: string
   sourceTabId?: string | null
   sourceOwner?: HttpLinkSourceOwner
   modifierHeld?: boolean
-  requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
   linkActionContext?: TerminalLinkActionContext | null
   actionDestinations?: HttpLinkActionDestinations
   actionDestination?: string
@@ -41,13 +56,14 @@ type UrlLinkClickFallbackDeps = {
   sourceTabId?: string | null
   /** Resolved per click: the pane's PTY (and its runtime binding) may not exist at install time. */
   getSourceOwner?: () => HttpLinkSourceOwner
-  requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
   getLinkActionContext?: () => TerminalLinkActionContext | null
+  fileFallbackWins?: (event: MouseEvent) => boolean
   getActionDestinations?: (url: string) => HttpLinkActionDestinations
 }
 
 export type HttpLinkClickFallbackBinding = IDisposable & {
   ptyMouseSuppression: TerminalLinkPtyMouseSuppression
+  takeDiscoveryGesture: ReturnType<typeof terminalLinkDiscoveryGesture>['take']
 }
 
 function isDesktopHttpLinkFallbackActivation(event: MouseEvent): boolean {
@@ -58,11 +74,57 @@ function isDesktopHttpLinkFallbackActivation(event: MouseEvent): boolean {
   return isTerminalOwnedLinkGesture(event)
 }
 
+// Under Ask, a localhost link that can open in Orca opens there on a plain click instead of asking.
+function localhostLinkActionContext(
+  deps: UrlLinkHitTestDeps
+): TerminalLinkActionContext | null | undefined {
+  const context = deps.linkActionContext
+  return context?.rememberMode === 'ask' &&
+    context.httpPlainClickBehavior === 'actions' &&
+    deps.actionDestinations?.plainClick
+    ? { ...context, httpPlainClickBehavior: 'open', rememberMode: 'open' }
+    : context
+}
+
 export function handleTerminalHttpLink(
   url: string,
   event: MouseEvent | undefined,
-  deps: UrlLinkHitTestDeps
+  input: UrlLinkHitTestDeps
 ): boolean {
+  if (event?.defaultPrevented) {
+    return false
+  }
+  // Only a middle-click set to open directly keeps the saved browser; every other route (and every
+  // chooser's Cmd and Shift+Cmd badges) uses the plain-click order, so badges name what the gesture opens.
+  const middleOpensDirectly =
+    isTerminalMiddleClickActivation(event) &&
+    input.linkActionContext?.middleClickBehavior === 'open'
+  const deps =
+    input.actionDestinations?.plainClick && !middleOpensDirectly
+      ? { ...input, actionDestinations: plainClickDestinationsFor(input.actionDestinations) }
+      : input
+  if (event && deps.linkActionContext?.discovery) {
+    const handled = requestTerminalLinkDiscovery(
+      event,
+      url,
+      deps.linkActionContext,
+      deps.worktreeId,
+      deps.sourceTabId,
+      (destination, onAdmission, isSourceCurrent, { actionContext, source, url: target }) =>
+        openRoutedHttpLink(target, {
+          ...deps,
+          sourceOwner: source.route.sourceOwner,
+          forceDestination: destination,
+          modifierHeld: false,
+          actionContext,
+          isSourceCurrent,
+          onAdmission
+        })
+    )
+    if (handled !== undefined) {
+      return handled
+    }
+  }
   if (isTerminalHttpLinkActivation(event)) {
     const forceDestination =
       deps.actionDestinations &&
@@ -75,18 +137,52 @@ export function handleTerminalHttpLink(
     return true
   }
 
-  return requestTerminalLinkAction(event, deps.linkActionContext, {
+  const linkActionContext = localhostLinkActionContext(input)
+  const rememberMode = linkActionContext?.rememberMode
+  // Captured at click: the chooser's actions must not follow later focus or host changes.
+  const actionContext = rememberMode
+    ? captureLinkActionContext(deps.worktreeId, deps.sourceTabId)
+    : undefined
+  const chooserDeps = actionContext ? { ...deps, actionContext } : deps
+  const rememberEligible = Boolean(
+    rememberMode &&
+    actionContext &&
+    deps.actionDestinations &&
+    canRememberLinkChoice({
+      plainClick: !isTerminalMiddleClickActivation(event),
+      mode: rememberMode,
+      destinations: deps.actionDestinations,
+      actionContext
+    })
+  )
+  return requestTerminalLinkAction(event, linkActionContext, {
     destination: deps.actionDestination ?? url,
     kind: 'url',
+    ...(rememberMode && actionContext && deps.actionDestinations
+      ? { linkPreferenceHost: true, rememberEligible }
+      : {}),
     ...buildHttpLinkActions(
       deps.actionDestinations,
-      (destination) =>
-        openRoutedHttpLink(url, { ...deps, modifierHeld: false, forceDestination: destination }),
+      (destination, choice) => {
+        // Only an eligible chooser saves, whatever the caller passes.
+        const onAdmission =
+          rememberEligible && destination ? rememberOnAdmission(destination, choice) : undefined
+        openRoutedHttpLink(url, {
+          ...chooserDeps,
+          modifierHeld: false,
+          forceDestination: destination,
+          ...(onAdmission ? { onAdmission } : {})
+        })
+      },
       {
         ...deps,
         url,
         openInSourceGroup: () =>
-          openRoutedHttpLink(url, { ...deps, forceDestination: 'orca', openInSourceGroup: true })
+          openRoutedHttpLink(url, {
+            ...chooserDeps,
+            forceDestination: 'orca',
+            openInSourceGroup: true
+          })
       }
     )
   })
@@ -137,14 +233,44 @@ export function installHttpLinkClickFallback(
 ): HttpLinkClickFallbackBinding {
   const isLinkMouseEvent = (event: MouseEvent): boolean =>
     isTerminalLinkAtMouseEvent(terminal, event)
+  const discovery = terminalLinkDiscoveryGesture(terminal)
+  const armDiscovery = (event: MouseEvent, context: TerminalLinkActionContext): boolean =>
+    discovery.arm(
+      event,
+      isLinkDiscoveryPending(useAppStore.getState().settings) &&
+        isTerminalDiscoveryGesture(
+          event,
+          context.httpPlainClickBehavior ?? context.plainClickBehavior
+        ),
+      (url) =>
+        !deps.fileFallbackWins?.(event) &&
+        Boolean(
+          terminalLinkDiscoveryContext(event, url, context, deps.worktreeId, deps.sourceTabId)
+        )
+    )
   const ptyMouseSuppression = installTerminalLinkPtyMouseSuppression(
     terminal,
     isLinkMouseEvent,
     (event) => {
       const context = deps.getLinkActionContext?.()
-      return Boolean(context?.pointerGesture.canRequestAction(event) && isLinkMouseEvent(event))
+      if (!context?.pointerGesture.canRequestAction(event)) {
+        return false
+      }
+      return (
+        armDiscovery(event, context) ||
+        ((isTerminalMiddleClickActivation(event)
+          ? context.middleClickBehavior
+          : (context.httpPlainClickBehavior ?? context.plainClickBehavior)) !== 'none' &&
+          isLinkMouseEvent(event))
+      )
     },
-    (event) => Boolean(deps.getLinkActionContext?.()?.pointerGesture.canRequestAction(event))
+    (event) => Boolean(deps.getLinkActionContext?.()?.pointerGesture.canRequestAction(event)),
+    (event) => {
+      const context = deps.getLinkActionContext?.()
+      return Boolean(
+        context?.pointerGesture.canRequestAction(event) && armDiscovery(event, context)
+      )
+    }
   )
   const handleMouseUp = (event: MouseEvent): void => {
     if (!isDesktopHttpLinkFallbackActivation(event)) {
@@ -159,7 +285,6 @@ export function installHttpLinkClickFallback(
         worktreeId: deps.worktreeId,
         sourceTabId: deps.sourceTabId,
         sourceOwner: deps.getSourceOwner?.() ?? { kind: 'local' },
-        requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
         linkActionContext: deps.getLinkActionContext?.(),
         actionDestinations: deps.getActionDestinations?.(url)
       })
@@ -174,6 +299,7 @@ export function installHttpLinkClickFallback(
   terminalElement?.addEventListener('mouseup', handleMouseUp)
   return {
     ptyMouseSuppression,
+    takeDiscoveryGesture: discovery.take,
     dispose: () => {
       ptyMouseSuppression.dispose()
       terminalElement?.removeEventListener('mouseup', handleMouseUp)

@@ -72,6 +72,7 @@ export function ActivityThreadHoverCard({
       closeDelay={closeDelay}
       enabled={!suppressed}
       trigger={children}
+      triggerRef={detailsHoverControl.registerInvoker}
     >
       <span className="contents" onClick={(event) => event.stopPropagation()}>
         <LinkActionPopover {...linkActionPopoverProps} />

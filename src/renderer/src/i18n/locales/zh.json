@@ -498,6 +498,10 @@
           "performance": "性能"
         }
       },
+      "links": {
+        "heading": "链接",
+        "headingDescription": "在 Orca 中点击网页链接时在哪里打开。"
+      },
       "sessionHost": {
         "sshDetail": "此 SSH 主机的页面会在这台电脑上打开"
       }
@@ -19378,25 +19382,6 @@
           "createFailed": "无法在 {{repo}} 中创建工作树"
         }
       },
-      "link": {
-        "routing": {
-          "preference": {
-            "dialog": {
-              "orca": {
-                "button": "在 Orca 中打开"
-              },
-              "system": {
-                "button": "使用系统浏览器"
-              },
-              "keep": {
-                "orca": {
-                  "button": "继续使用 Orca"
-                }
-              }
-            }
-          }
-        }
-      },
       "task": {
         "project": {
           "source": {
@@ -23372,6 +23357,24 @@
         "details": "详细信息",
         "clearing": "正在清除…"
       },
+      "browser": {
+        "openLinks": {
+          "orcaBrowser": "Orca 浏览器",
+          "systemBrowser": "系统浏览器",
+          "ask": "每次询问",
+          "openDirectlyIn": "直接打开方式",
+          "openDirectlyInDescription": "{{modifier}}-点击以及 Orca 询问时的第一个选项。",
+          "title": "打开链接",
+          "description": "聊天、终端和按钮中的链接。这台电脑上的 localhost 链接会在 Orca 浏览器中打开。",
+          "search": {
+            "ask": "询问",
+            "system": "系统浏览器"
+          }
+        },
+        "terminalLinkClicks": {
+          "plainClickDescription": "用于终端中的文件路径。除非点击交给终端应用，网页链接遵循“打开链接”。"
+        }
+      },
       "agents": {
         "deleteHistoryWithWorkspace": {
           "updateFailed": "无法更新 {{host}} 上的设置",
@@ -23715,14 +23718,20 @@
       "cannotLocate": "此主机找不到此智能体，请重试"
     },
     "link": {
-      "routing": {
-        "preference": {
-          "dialog": {
-            "keepInOrcaTitle": "继续在 Orca 中打开终端链接？",
-            "openInOrcaTitle": "在 Orca 中打开终端链接？",
-            "shortcutSummary": "{{shortcut}}-点击可改用系统浏览器打开一次。可在设置中更改"
-          }
-        }
+      "actions": {
+        "linkSettings": "链接设置",
+        "rememberChoice": "始终以此方式打开链接"
+      },
+      "preferences": {
+        "savedOrca": "链接将在 Orca 浏览器中打开",
+        "savedSystem": "链接将在系统浏览器中打开",
+        "saveFailed": "无法保存你的选择。",
+        "saveUnknown": "无法确认你的选择是否已保存。",
+        "settings": "设置"
+      },
+      "discovery": {
+        "title": "打开链接的浏览器",
+        "helper": "可随时在设置中更改。"
       }
     },
     "shared": {

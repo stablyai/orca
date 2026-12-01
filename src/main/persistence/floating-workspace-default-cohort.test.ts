@@ -25,7 +25,7 @@ import { sanitizeRendererSettingsUpdate } from '../ipc/settings/renderer-setting
 import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
 import { ProfileStateRevisionConflictError } from './profile-state/documents/profile-state-document-validation'
 import { newProfileSeededState } from './loading-store/profile-loading/new-profile-cohort-seeds'
-import type * as DomainReader from './profile-state/documents/profile-state-domain-reader'
+import type * as ProfileStateDocuments from './profile-state/documents/profile-state-documents'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -38,14 +38,14 @@ const race = vi.hoisted(() => {
 })
 
 // Lets a test commit the startup's first save between the offline writer's read and its write.
-vi.mock('./profile-state/documents/profile-state-domain-reader', async (importActual) => {
-  const actual = await importActual<typeof DomainReader>()
+vi.mock('./profile-state/documents/profile-state-documents', async (importActual) => {
+  const actual = await importActual<typeof ProfileStateDocuments>()
   return {
     ...actual,
-    readProfileStateDomainsWithRevisionFromDatabase: (
-      ...args: Parameters<typeof actual.readProfileStateDomainsWithRevisionFromDatabase>
+    readProfileStateParsedSnapshot: (
+      ...args: Parameters<typeof actual.readProfileStateParsedSnapshot>
     ) => {
-      const result = actual.readProfileStateDomainsWithRevisionFromDatabase(...args)
+      const result = actual.readProfileStateParsedSnapshot(...args)
       const interleave = race.afterOfflineRead
       race.afterOfflineRead = null
       interleave?.()

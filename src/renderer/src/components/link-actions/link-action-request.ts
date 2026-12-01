@@ -1,4 +1,5 @@
 import type { HttpLinkAction } from '@/lib/browser/navigation/http-link-destinations'
+import type { LinkDiscoveryInteraction } from './link-discovery-interaction'
 
 export type LinkActionKind = 'url' | 'file' | 'workspace' | 'terminal' | 'task'
 
@@ -18,6 +19,12 @@ export type LinkActionRequest = {
   secondaryActions?: readonly LinkAction[]
   /** Hands focus back to the surface that owned the click (terminal, chat transcript). */
   restoreFocus: () => void
+  /** Desktop URL choosers opened by a plain click in Ask mode with both browsers and a qualified click host. */
+  rememberEligible?: boolean
+  /** URL choosers in chat, terminal and dashboard: the keyboard model applies. Every desktop URL gear opens Links. */
+  linkPreferenceHost?: boolean
+  discovery?: LinkDiscoveryInteraction
+  discoveryAnchor?: DOMRect
 }
 
 export function closeLinkActionRequest<T extends LinkActionRequest>(

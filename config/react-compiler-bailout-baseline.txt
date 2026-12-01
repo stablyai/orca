@@ -521,7 +521,6 @@
 1 src/renderer/src/components/terminal-pane/layout/isolation/use-terminal-pane-activity-isolation.ts
 1 src/renderer/src/components/terminal-pane/layout/ownership/use-layout-owner-pane-tree.ts
 1 src/renderer/src/components/terminal-pane/layout/reconciliation/use-host-terminal-layout-reconciliation.ts
-1 src/renderer/src/components/terminal-pane/links/use-terminal-link-routing-preference.ts
 1 src/renderer/src/components/terminal-pane/mobile-driver/TerminalPaneMobileDriverPortals.tsx
 1 src/renderer/src/components/terminal-pane/mounting/use-terminal-pane-mount-lifecycle.ts
 1 src/renderer/src/components/terminal-pane/parking/lifecycle/use-terminal-tab-cold-parking.ts

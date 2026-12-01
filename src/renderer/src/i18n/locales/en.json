@@ -1350,6 +1350,10 @@
           "performance": "performance"
         }
       },
+      "links": {
+        "heading": "Links",
+        "headingDescription": "Where web links open when you click them in Orca."
+      },
       "sessionHost": {
         "sshDetail": "Pages for this SSH host open on this computer."
       }
@@ -21095,25 +21099,6 @@
           "createFailed": "Could not create a worktree in {{repo}}."
         }
       },
-      "link": {
-        "routing": {
-          "preference": {
-            "dialog": {
-              "keep": {
-                "orca": {
-                  "button": "Keep Orca"
-                }
-              },
-              "orca": {
-                "button": "Open in Orca"
-              },
-              "system": {
-                "button": "Use system browser"
-              }
-            }
-          }
-        }
-      },
       "task": {
         "project": {
           "source": {
@@ -25435,6 +25420,24 @@
         "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",
         "serverLoadFailed": "Couldn't load terminal themes from {{host}}.",
         "retry": "Try again"
+      },
+      "browser": {
+        "openLinks": {
+          "orcaBrowser": "Orca browser",
+          "systemBrowser": "System browser",
+          "ask": "Ask each time",
+          "openDirectlyIn": "Open directly in",
+          "openDirectlyInDescription": "{{modifier}}-click and the first choice when Orca asks.",
+          "title": "Open links",
+          "description": "Links in chat, terminals and buttons. Localhost links on this computer open in the Orca browser.",
+          "search": {
+            "ask": "ask",
+            "system": "system browser"
+          }
+        },
+        "terminalLinkClicks": {
+          "plainClickDescription": "For file paths in the terminal. Web links follow Open links unless left to the terminal app."
+        }
       }
     },
     "agentChildRow": {
@@ -25718,14 +25721,20 @@
       }
     },
     "link": {
-      "routing": {
-        "preference": {
-          "dialog": {
-            "keepInOrcaTitle": "Keep terminal links in Orca?",
-            "openInOrcaTitle": "Open terminal links in Orca?",
-            "shortcutSummary": "{{shortcut}}-click opens your system browser once. Change this in Settings."
-          }
-        }
+      "actions": {
+        "linkSettings": "Link settings",
+        "rememberChoice": "Always open links this way"
+      },
+      "preferences": {
+        "savedOrca": "Links will open in the Orca browser",
+        "savedSystem": "Links will open in your system browser",
+        "saveFailed": "Couldn't save your choice.",
+        "saveUnknown": "Couldn't confirm your choice was saved.",
+        "settings": "Settings"
+      },
+      "discovery": {
+        "title": "Open links in",
+        "helper": "Change anytime in Settings."
       }
     },
     "shared": {

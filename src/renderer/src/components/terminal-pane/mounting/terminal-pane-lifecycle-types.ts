@@ -1,4 +1,3 @@
-import type { HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester } from '@/lib/browser/navigation/http-link-destinations'
 import type { WorkspaceAttentionSlice } from '@/store/slices/workspace-attention/workspace-attention-contract'
 import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
 import type { PanePtyBinding } from '../pty-connection/pane-pty-binding'
@@ -18,7 +17,10 @@ import type { PaneProcessExit } from '../process-exit/pane-process-exit'
 import type { PtyPaneStartup } from '../pty-connection/startup/pty-pane-startup'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
 import type { ReplayingPanesRef } from '../snapshots/replay-guard'
-import type { TerminalLinkActionRequester } from '../links/terminal-link-action-request'
+import type {
+  TerminalLinkActionRequest,
+  TerminalLinkActionRequester
+} from '../links/terminal-link-action-request'
 
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
 import type { DetachTerminalPaneToNewTab } from '../layout/detach/terminal-pane-tab-detach'
@@ -43,8 +45,8 @@ export type UseTerminalPaneLifecycleDeps = {
   systemPrefersDark: boolean
   settings: GlobalSettings | null | undefined
   settingsRef: React.RefObject<GlobalSettings | null | undefined>
-  requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
   requestTerminalLinkAction: TerminalLinkActionRequester
+  closeTerminalLinkActions?: (request: TerminalLinkActionRequest) => void
   /** Resolved Option-as-Alt: `'auto'` already mapped via the layout probe. */
   effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt
   effectiveMacOptionAsAltRef: React.RefObject<EffectiveMacOptionAsAlt>
