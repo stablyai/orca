@@ -21,7 +21,7 @@ import type { BotToolApp } from './bot-tool-apps'
 import { botAppLogoSource } from './bot-app-logo-source'
 import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
 import { botToolAppSignsIn } from '../../../../../shared/bots/bot-connector-entries'
-import { botToolProblemText } from '../../../../../shared/bot-tools'
+import { botToolProblemOwnWords, botToolProblemText } from '../../../../../shared/bot-tools'
 
 /** A tool's or app's tile: its brand or Composio logo when one is known, else the generic tool icon. */
 export function BotToolLogo({
@@ -104,7 +104,7 @@ export function BotToolAppRow({
   const problemText = botToolProblemText(problem, t)
   // Orca's own sentence is the row's line; the mono body is for host text only.
   const reasonLine =
-    problem?.kind === 'failed' && problem.reason !== undefined ? problemText : undefined
+    problem?.kind === 'failed' && botToolProblemOwnWords(problem) ? problemText : undefined
   const face: { line: string; fix: BotConnectorFix | null } = keyFix
     ? keyFix
     : signInAction.line
@@ -118,7 +118,7 @@ export function BotToolAppRow({
           }
         }
       : problem?.kind === 'failed'
-        ? { line: reasonLine ?? t('bots.toolApp.wontStart', 'Won’t start'), fix: checkAgain }
+        ? { line: reasonLine || t('bots.toolApp.wontStart', 'Won’t start'), fix: checkAgain }
         : problem?.kind === 'unconfirmed' && problem.detail
           ? { line: t('bots.toolApp.unconfirmed', 'Not confirmed'), fix: checkAgain }
           : {
@@ -189,7 +189,7 @@ export function BotToolAppRow({
         <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
       ) : null}
       {signInAction.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
-      {!owned && !keyFix && problemText && problem?.reason === undefined ? (
+      {!owned && !keyFix && problemText && !botToolProblemOwnWords(problem) ? (
         <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{problemText}</p>
       ) : null}
     </BotConnectorRowFrame>

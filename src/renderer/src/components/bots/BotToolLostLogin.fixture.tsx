@@ -1,3 +1,4 @@
+import React, { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../component-fixtures/component-fixture'
@@ -45,16 +46,53 @@ function host(problem: BotToolProblem): () => void {
   }
 }
 
+const LINE_KEY = 'bots.tools.lostLogin'
+let undoSpeak: (() => void) | null = null
+
+/** Switches the UI language, and the new line's stand-in for German, until the fixture unmounts. */
 async function speak(language: 'de' | 'en'): Promise<void> {
+  undoSpeak?.()
+  const uiLanguage = useAppStore.getState().settings?.uiLanguage
+  const previous = i18n.language
   useAppStore.setState((state) => ({
     settings: state.settings && { ...state.settings, uiLanguage: language }
   }))
   await i18n.changeLanguage(await loadRendererUiLanguage(language))
+  const lng = i18n.language
+  const configured = i18n.options.ns
+  const namespaces =
+    typeof configured === 'string' ? [configured] : [...(configured ?? ['translation'])]
+  const before = namespaces.map((ns) => [ns, i18n.getResource(lng, ns, LINE_KEY)] as const)
   if (language !== 'en') {
-    for (const ns of i18n.options.ns ?? ['translation']) {
-      i18n.addResource(i18n.language, ns, 'bots.tools.lostLogin', LONG_LINE)
+    for (const ns of namespaces) {
+      i18n.addResource(lng, ns, LINE_KEY, LONG_LINE)
     }
   }
+  undoSpeak = () => {
+    undoSpeak = null
+    for (const [ns, value] of before) {
+      if (typeof value === 'string') {
+        i18n.addResource(lng, ns, LINE_KEY, value)
+      } else {
+        const tools: unknown = i18n.getResource(lng, ns, 'bots.tools')
+        if (tools && typeof tools === 'object') {
+          Reflect.deleteProperty(tools, 'lostLogin')
+        }
+      }
+    }
+    useAppStore.setState((state) => ({
+      settings:
+        state.settings &&
+        (uiLanguage === undefined ? state.settings : { ...state.settings, uiLanguage })
+    }))
+    void i18n.changeLanguage(previous)
+  }
+}
+
+/** Puts the language and the global 'de' bundle back when the explorer moves on. */
+function Spoken({ children }: { children: React.ReactNode }): React.JSX.Element {
+  useEffect(() => () => undoSpeak?.(), [])
+  return <>{children}</>
 }
 
 async function shown(frame: HTMLElement, text: string): Promise<HTMLElement> {
@@ -98,7 +136,11 @@ function connectors(language: 'de' | 'en', step: 'list' | 'page' | 'checking') {
   return defineFixture({
     width: RIGHT_SIDEBAR_MIN_WIDTH,
     setup: host(lost),
-    render: () => <Panel bot={base} width={RIGHT_SIDEBAR_MIN_WIDTH} />,
+    render: () => (
+      <Spoken>
+        <Panel bot={base} width={RIGHT_SIDEBAR_MIN_WIDTH} />
+      </Spoken>
+    ),
     interact: async (frame) => {
       await speak(language)
       if (step === 'list') {
@@ -132,7 +174,11 @@ export const connectorsPageEn = connectors('en', 'page')
 export const connectorsPageHostText = defineFixture({
   width: RIGHT_SIDEBAR_MIN_WIDTH,
   setup: host(hostText),
-  render: () => <Panel bot={base} width={RIGHT_SIDEBAR_MIN_WIDTH} />,
+  render: () => (
+    <Spoken>
+      <Panel bot={base} width={RIGHT_SIDEBAR_MIN_WIDTH} />
+    </Spoken>
+  ),
   interact: async (frame) => {
     await speak('en')
     await openRow(frame)
@@ -145,11 +191,13 @@ function toolsRow(language: 'de' | 'en', problem: BotToolProblem) {
     width: 360,
     setup: host(problem),
     render: () => (
-      <ConfirmationDialogProvider>
-        <div className="bg-background p-2">
-          <BotToolsSection bot={base} />
-        </div>
-      </ConfirmationDialogProvider>
+      <Spoken>
+        <ConfirmationDialogProvider>
+          <div className="bg-background p-2">
+            <BotToolsSection bot={base} />
+          </div>
+        </ConfirmationDialogProvider>
+      </Spoken>
     ),
     interact: async (frame) => {
       await speak(language)
