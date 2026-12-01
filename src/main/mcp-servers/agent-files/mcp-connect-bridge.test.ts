@@ -171,7 +171,8 @@ describe('HttpBridge shutdown invariants', () => {
     await runPromise
 
     connectGate.resolve({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // A rogue reopen after shutdown would run entirely in microtasks; a zero-delay yield runs after.
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(createdCount).toBe(1)
     expect(firstClosed).toBe(1)
