@@ -69,6 +69,9 @@ describe('runCliFsReadsAsync', () => {
     ).rejects.toThrow('cancelled before start')
 
     function* zeroYield(): CliFsReads<string | null> {
+      if (!alreadyAborted.signal.aborted) {
+        yield { kind: 'file', path: file }
+      }
       return 'should-not-run'
     }
     await expect(
