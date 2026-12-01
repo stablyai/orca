@@ -28,7 +28,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { resolveCodexCommand } from '../../../codex-cli/command'
+import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
@@ -59,7 +59,7 @@ export type CodexStructuredLaunchPartDeps = {
   resolveCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
-  }) => StructuredAgentCommand
+  }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Threads share pooled app-servers, which the terminal daemon doesn't run. */
   sharedServers?: () => boolean
 }
@@ -121,8 +121,8 @@ async function readCodexStructuredInvocation(
     ...(homePath ? { homePath } : {})
   }
   const invocation = deps.resolveCommand
-    ? deps.resolveCommand(options)
-    : { command: resolveCodexCommand(options), prefixArgs: [] }
+    ? await deps.resolveCommand(options)
+    : { command: await resolveCodexCommandAsync(options), prefixArgs: [] }
   return { ...invocation, environment }
 }
 

@@ -3,12 +3,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 const WINDOWS_DRIVE_MOUNT_TYPES = new Set(['drvfs', '9p', 'virtiofs'])
 
 import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
 let cachedGuestMounts: readonly string[] | null = null
+let pendingGuestMounts: Promise<readonly string[]> | null = null
 
 // The Windows-copy check stats every drive-mounted PATH entry (~50 ms cold); reuse a recent verdict.
 const WINDOWS_COPY_VERDICT_TTL_MS = 30_000
@@ -16,6 +18,14 @@ const WINDOWS_COPY_VERDICT_TTL_MS = 30_000
 const WINDOWS_COPY_VERDICT_LIMIT = 32
 type WindowsCopyVerdict = { windowsOnly: boolean; checkedAt: number }
 let windowsCopyVerdicts = new WeakMap<typeof resolveCliCommand, Map<string, WindowsCopyVerdict>>()
+const asyncWindowsCopyVerdicts = new WeakMap<
+  typeof resolveCliCommandAsync,
+  Map<string, WindowsCopyVerdict>
+>()
+const asyncWindowsCopyInFlight = new WeakMap<
+  typeof resolveCliCommandAsync,
+  Map<string, Promise<boolean>>
+>()
 
 export function isWslGuestProcess(
   env: NodeJS.ProcessEnv = process.env,
@@ -106,16 +116,38 @@ export async function readGuestWindowsDriveMountsAsync(): Promise<readonly strin
   if (cachedGuestMounts) {
     return cachedGuestMounts
   }
-  let mounts: string[] = []
-  if (process.env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync())) {
-    try {
-      mounts = parseWindowsDriveMountPoints(await readFile('/proc/mounts', 'utf8'))
-    } catch {
-      // Unreadable: keep PATH as is rather than guess which entries are Windows drives.
-    }
+  if (pendingGuestMounts) {
+    return pendingGuestMounts
   }
-  cachedGuestMounts = mounts
-  return mounts
+  const load = (async () => {
+    let mounts: string[] = []
+    if (process.env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync())) {
+      try {
+        mounts = parseWindowsDriveMountPoints(await readFile('/proc/mounts', 'utf8'))
+      } catch {
+        // Unreadable: keep PATH as is rather than guess which entries are Windows drives.
+      }
+    }
+    cachedGuestMounts = mounts
+    return mounts
+  })().finally(() => {
+    if (pendingGuestMounts === load) {
+      pendingGuestMounts = null
+    }
+  })
+  pendingGuestMounts = load
+  return load
+}
+
+export function stripWindowsDriveMountPath(
+  pathEnv: string | null | undefined,
+  mounts: readonly string[]
+): string | null | undefined {
+  if (mounts.length === 0) {
+    return pathEnv
+  }
+  const value = pathEnv ?? process.env.PATH ?? null
+  return value === null ? null : withoutWindowsDriveMountDirs(value, mounts)
 }
 
 /** Keep CLI launches consistent with detection by removing Windows drive PATH entries only in WSL-host orcad. */
@@ -123,11 +155,7 @@ export function guestNativePathEnv(
   pathEnv: string | null | undefined,
   mounts: readonly string[] = readGuestWindowsDriveMounts()
 ): string | null | undefined {
-  if (mounts.length === 0) {
-    return pathEnv
-  }
-  const value = pathEnv ?? process.env.PATH ?? null
-  return value === null ? null : withoutWindowsDriveMountDirs(value, mounts)
+  return stripWindowsDriveMountPath(pathEnv, mounts)
 }
 
 /** A one-shot agent child's env on a WSL-host orcad: its PATH lookup can't reach a Windows shim. */
@@ -165,19 +193,93 @@ export function resolveGuestNativeProgram(
   return hasWindowsDriveCopy(command, options, resolve, mounts) ? null : native
 }
 
-function hasWindowsDriveCopy(
+export async function resolveGuestNativeProgramAsync(
   command: string,
-  options: NonNullable<Parameters<typeof resolveCliCommand>[1]>,
-  resolve: typeof resolveCliCommand,
+  options: NonNullable<Parameters<typeof resolveCliCommandAsync>[1]>,
+  resolve: typeof resolveCliCommandAsync = resolveCliCommandAsync,
+  mounts?: readonly string[]
+): Promise<string | null> {
+  const effectiveMounts = mounts ?? (await readGuestWindowsDriveMountsAsync())
+  if (effectiveMounts.length === 0) {
+    return resolve(command, options)
+  }
+  const native = await resolve(command, {
+    ...options,
+    pathEnv: stripWindowsDriveMountPath(options.pathEnv, effectiveMounts)
+  })
+  if (isAbsolute(native)) {
+    return native
+  }
+  return (await hasWindowsDriveCopyAsync(command, options, resolve, effectiveMounts))
+    ? null
+    : native
+}
+
+function windowsCopyVerdictKey(
+  command: string,
+  options: NonNullable<Parameters<typeof resolveCliCommandAsync>[1]>,
   mounts: readonly string[]
-): boolean {
-  const key = [
+): string {
+  return [
     command,
     options.pathEnv ?? process.env.PATH ?? '',
     options.homePath ?? '',
     options.platform ?? '',
     mounts.join(':')
   ].join('\0')
+}
+
+async function hasWindowsDriveCopyAsync(
+  command: string,
+  options: NonNullable<Parameters<typeof resolveCliCommandAsync>[1]>,
+  resolve: typeof resolveCliCommandAsync,
+  mounts: readonly string[]
+): Promise<boolean> {
+  const key = windowsCopyVerdictKey(command, options, mounts)
+  let verdicts = asyncWindowsCopyVerdicts.get(resolve)
+  if (!verdicts) {
+    verdicts = new Map()
+    asyncWindowsCopyVerdicts.set(resolve, verdicts)
+  }
+  const now = Date.now()
+  const known = verdicts.get(key)
+  if (known && now - known.checkedAt < WINDOWS_COPY_VERDICT_TTL_MS) {
+    return known.windowsOnly
+  }
+  let inFlight = asyncWindowsCopyInFlight.get(resolve)
+  if (!inFlight) {
+    inFlight = new Map()
+    asyncWindowsCopyInFlight.set(resolve, inFlight)
+  }
+  const existing = inFlight.get(key)
+  if (existing) {
+    return existing
+  }
+  const pending = resolve(command, options)
+    .then((resolved) => {
+      const windowsOnly = isAbsolute(resolved)
+      if (verdicts.size >= WINDOWS_COPY_VERDICT_LIMIT) {
+        verdicts.clear()
+      }
+      verdicts.set(key, { windowsOnly, checkedAt: Date.now() })
+      return windowsOnly
+    })
+    .finally(() => {
+      if (inFlight.get(key) === pending) {
+        inFlight.delete(key)
+      }
+    })
+  inFlight.set(key, pending)
+  return pending
+}
+
+function hasWindowsDriveCopy(
+  command: string,
+  options: NonNullable<Parameters<typeof resolveCliCommand>[1]>,
+  resolve: typeof resolveCliCommand,
+  mounts: readonly string[]
+): boolean {
+  const key = windowsCopyVerdictKey(command, options, mounts)
   let verdicts = windowsCopyVerdicts.get(resolve)
   if (!verdicts) {
     verdicts = new Map()

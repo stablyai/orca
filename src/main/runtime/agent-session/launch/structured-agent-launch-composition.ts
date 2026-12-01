@@ -22,7 +22,7 @@ import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-direc
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
-  sealStructuredSessionChild,
+  sealStructuredSessionChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
@@ -288,7 +288,7 @@ export function composeStructuredLaunch<L>(
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
     admittedRecord(definition, sources.store, identity.sessionId)
-    const child = sealStructuredSessionChild({
+    const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,
       env,
