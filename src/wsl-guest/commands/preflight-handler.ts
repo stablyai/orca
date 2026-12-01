@@ -8,6 +8,7 @@ import { isPwshAvailableAsync } from '../../main/pty/shell-startup/pwsh'
 import { isWslAvailableAsync } from '../../main/wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../main/wsl/discovery/distro-catalog'
 import { isGitBashAvailable } from '../../main/pty/shell-startup/git-bash'
+import { decodeWindowsOemOutputAsync } from '../../main/windows/windows-shell-output-decoding'
 import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
 import { runProcess } from '@orca/process-host'
 
@@ -218,12 +219,15 @@ export async function resolveCommandPathForRelay(
   for (const spec of specs) {
     try {
       const { stdout } = await execFileAsync(spec.file, spec.args, {
-        encoding: 'utf-8',
+        encoding: 'buffer',
         env: buildRelayCommandEnv(env, platform),
         timeout: 5000,
         ...(spec.windowsHide ? { windowsHide: true } : {})
       })
-      const resolvedPath = getAbsoluteCommandPath(stdout, platform)
+      // where.exe writes paths in the console code page; a profile path outside ASCII survives only when read in it.
+      const output =
+        platform === 'win32' ? await decodeWindowsOemOutputAsync(stdout) : stdout.toString('utf8')
+      const resolvedPath = getAbsoluteCommandPath(output, platform)
       if (resolvedPath) {
         return resolvedPath
       }
