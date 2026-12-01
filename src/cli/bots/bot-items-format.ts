@@ -196,6 +196,8 @@ function eventLine(event: BotItemEvent): string | null {
         const names = linkedWaitFacts(data).map((facts) => ` (${facts.name})`)
         return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
       }
+      case 'unlinked':
+        return `unlinked ${Array.isArray(data.links) ? data.links.join(', ') : ''}`
       case 'snoozed':
         return typeof data.until === 'number'
           ? `snoozed until ${formatLocalTime(data.until)}`

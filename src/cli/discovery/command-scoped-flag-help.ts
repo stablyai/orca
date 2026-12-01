@@ -23,8 +23,18 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'expected-version': '--expected-version <n> Only write if the item is still at this version'
   },
   'bot item comment': { text: "--text <text>          The comment's text" },
-  'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
+  'bot item link': {
+    ref: '--ref <ref>            A worker, PR, URL or file to link',
+    'allow-other-bot-item': '--allow-other-bot-item Link your work to another bot’s item'
+  },
+  'bot item unlink': { ref: '--ref <ref>            A worker, PR, URL or file to remove' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  'orchestration worker-start': {
+    'allow-other-bot-item': "--allow-other-bot-item Track this worker on another bot's item"
+  },
+  'orchestration send': {
+    'allow-other-bot-item': "--allow-other-bot-item Track this follow-up on another bot's item"
+  },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },

@@ -5,13 +5,16 @@ import {
   BotItemsComment,
   BotItemsDone,
   BotItemsLink,
+  BotItemsUnlink,
   BotItemsSet
 } from '../../../../shared/rpc-contract/bots-items-params'
 
 import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
-  linksOutsideLinkedChains
+  heldLinksNamed,
+  linksOutsideLinkedChains,
+  releaseDispatchesFromItem
 } from '../../../bots/bot-item-dispatch-facts'
 import { defineMethod } from '../core'
 import { addItem } from './bots-items-add'
@@ -169,8 +172,16 @@ const LINK = defineMethod({
       item.ownerBotId === writer.bot.id
         ? {}
         : startersOf(db, requested, context.runtime.bots.list())
+    const ownerName = context.runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
-    assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
+    assertBotItemAttach(
+      item,
+      writer.actor,
+      requested,
+      (id) => startedBy[id] ?? null,
+      params.allowOtherBotItem,
+      ownerName
+    )
     // A step of a follow-up chain the item already links is that worker again: no second link.
     const held = await store.links(item.uid)
     const links = linksOutsideLinkedChains(db, held, requested)
@@ -186,8 +197,27 @@ const LINK = defineMethod({
       writer.actor,
       startedBy,
       Date.now(),
-      linkedAutomationFacts(context.runtime, links)
+      linkedAutomationFacts(context.runtime, links),
+      { allowOtherBotItem: params.allowOtherBotItem, ownerName }
     )
+    return writeResult(context, outcome, writer)
+  }
+})
+
+const UNLINK = defineMethod({
+  name: 'bots.items.unlink',
+  permission: 'workspace',
+  params: BotItemsUnlink,
+  handler: async (params, context) => {
+    const writer = writerOf(params, context)
+    const store = context.runtime.botItems.store()
+    const item = await resolveItem(store, params.item)
+    const db = context.runtime.getOrchestrationDb()
+    const named = heldLinksNamed(db, await store.links(item.uid), params.refs.map(parseItemLink))
+    const outcome = await store.unlink(item.uid, named, writer.actor)
+    if (!outcome.unchanged) {
+      releaseDispatchesFromItem(db, item.uid, named)
+    }
     return writeResult(context, outcome, writer)
   }
 })
@@ -223,4 +253,4 @@ function startersOf(
   )
 }
 
-export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]
+export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK, UNLINK]

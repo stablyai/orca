@@ -51,7 +51,8 @@ export const BOT_ITEM_WRITE_METHOD_NAMES = [
   'bots.items.comment',
   'bots.items.done',
   'bots.items.cancel',
-  'bots.items.link'
+  'bots.items.link',
+  'bots.items.unlink'
 ] as const
 
 /** Longer text is refused, so details go in a file the item links. */
@@ -180,6 +181,7 @@ export const BOT_ITEM_EVENT_KINDS = [
   'status',
   'commented',
   'linked',
+  'unlinked',
   'snoozed',
   'unsnoozed',
   /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */

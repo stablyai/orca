@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  OptionalBoolean,
+  OptionalFiniteNumber,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-params'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
@@ -40,6 +45,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
        *  start and kept on the Dispatch; opaque to orchestration. */
       origin: OptionalString,
+      /** Explicitly allows a start to be tracked on an item owned by another bot. */
+      allowOtherBotItem: OptionalBoolean,
       /** The question this worker is started to answer (`--for <message id>`), linked when the caller
        *  took it or reads the mailbox it sits in; otherwise the start goes ahead unlinked. */
       forQuestion: OptionalString,
@@ -73,6 +80,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
           path: ['retryOf'],
           message:
             '--retry-of needs --task <task_id> naming the failed Task; --spec creates a new one'
+        })
+      }
+      if (params.allowOtherBotItem && !params.origin) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['allowOtherBotItem'],
+          message: '--allow-other-bot-item needs --item'
         })
       }
     })

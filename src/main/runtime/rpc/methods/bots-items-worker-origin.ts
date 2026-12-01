@@ -4,6 +4,7 @@
 import { isOpenBotItemStatus } from '../../../../shared/bots/bot-items'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { assertBotItemLinkRoom } from '../../../bots/bot-items-input'
+import { assertBotItemCrossBotAllowed } from '../../../bots/bot-items-tables'
 import { lineageAncestors } from '../../../bots/bot-item-dispatch-facts'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
@@ -20,7 +21,8 @@ export async function checkedWorkerOrigin(
   origin: string,
   context: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>,
   /** A follow-up's Dispatch: a chain the item links already adds no link. */
-  followUpOf?: string
+  followUpOf?: string,
+  allowOtherBotItem = false
 ): Promise<{ origin: string; itemUid: string; linkedItem: LinkedBotItem }> {
   if (!origin.startsWith(BOT_ITEM_ORIGIN_PREFIX)) {
     throw new BotItemError('invalid_argument', 'A worker origin is set by `worker-start --item`.')
@@ -31,6 +33,8 @@ export async function checkedWorkerOrigin(
   const writer = itemsWriter(sessionId, { runtime: context.runtime, pairedDeviceId: undefined })
   const store = context.runtime.botItems.store()
   const item = await resolveItem(store, origin.slice(BOT_ITEM_ORIGIN_PREFIX.length))
+  const ownerName = context.runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name
+  assertBotItemCrossBotAllowed(item, writer.actor, allowOtherBotItem, ownerName)
   if (!isOpenBotItemStatus(item.status)) {
     const closed = item.status === 'done' ? 'done' : 'canceled'
     throw new BotItemError(

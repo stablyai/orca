@@ -176,6 +176,13 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item link': async (ctx) => {
     await write(ctx, 'bots.items.link', {
       item: itemId(ctx.flags),
+      refs: getRepeatedStringFlag(ctx.flags, 'ref'),
+      ...(ctx.flags.has('allow-other-bot-item') ? { allowOtherBotItem: true } : {})
+    })
+  },
+  'bot item unlink': async (ctx) => {
+    await write(ctx, 'bots.items.unlink', {
+      item: itemId(ctx.flags),
       refs: getRepeatedStringFlag(ctx.flags, 'ref')
     })
   },

@@ -43,6 +43,7 @@ const EVENT_KINDS = hostUnionArms<BotItemEventKind>({
   status: true,
   commented: true,
   linked: true,
+  unlinked: true,
   snoozed: true,
   unsnoozed: true,
   wait_ended: true

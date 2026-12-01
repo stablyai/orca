@@ -286,16 +286,31 @@ export function assertBotItemOwnerWrite(
   assertBotItemOpen(item, reopenTo)
 }
 
-/** Links on an open item: any agent attaches its own work (workers it started, PRs, URLs, files) to
- *  any item here; only the item's own agent links another's workers. `startedBy` names a Dispatch's
- *  starting agent, read only for a link by someone else. */
+export function assertBotItemCrossBotAllowed(
+  item: BotItemRecord,
+  actor: BotItemActor,
+  allowOtherBotItem: boolean,
+  ownerName = 'another bot'
+): void {
+  if (actor.kind === 'bot' && actor.botId !== item.ownerBotId && !allowOtherBotItem) {
+    throw new BotItemError(
+      'not_owner',
+      `Item ${item.number} belongs to ${ownerName}. To track work there deliberately, retry with \`--allow-other-bot-item\`; to use your own item, run \`orca bot item list --here\` or \`orca bot item add\`.`
+    )
+  }
+}
+
+/** Other bots need explicit opt-in to link their own work to an open item; only its bot links others' workers. */
 export function assertBotItemAttach(
   item: BotItemRecord,
   actor: BotItemActor,
   links: readonly BotItemLinkInput[],
-  startedBy: (dispatchId: string) => string | null
+  startedBy: (dispatchId: string) => string | null,
+  allowOtherBotItem = false,
+  ownerName = 'another bot'
 ): void {
   if (actor.kind === 'bot' && actor.botId !== item.ownerBotId) {
+    assertBotItemCrossBotAllowed(item, actor, allowOtherBotItem, ownerName)
     const other = links.find(
       (link) => link.kind === 'dispatch' && startedBy(link.ref) !== actor.botId
     )

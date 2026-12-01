@@ -44,22 +44,33 @@ describe('bots.items.link from another agent', () => {
       runtime: {
         botItems: { store: () => remote },
         getOrchestrationDb: () => ({ getDispatchContextById: () => undefined }),
-        bots: { list: () => [] }
+        bots: { list: () => [{ id: OWNER.botId, name: 'Owner Bot' }] }
       }
     } as unknown as Parameters<typeof link.handler>[1]
-    const call = (refs: string[], check?: boolean) =>
-      link.handler({ item: '1', refs, ...(check ? { check } : {}) }, context)
+    const call = (refs: string[], check?: boolean, allowOtherBotItem = false) =>
+      link.handler(
+        {
+          item: '1',
+          refs,
+          ...(check ? { check } : {}),
+          ...(allowOtherBotItem ? { allowOtherBotItem } : {})
+        },
+        context
+      )
     return { store, uid, call }
   }
 
   it('fails a call naming someone else’s worker whole, even one the item already links', async () => {
     const { store, uid, call } = setup()
-    await expect(call(['dispatch:ctx_owner', 'https://example.com/run'])).rejects.toThrow(
-      /link only workers you started/
+    await expect(
+      call(['dispatch:ctx_owner', 'https://example.com/run'], false, true)
+    ).rejects.toThrow(/link only workers you started/)
+    await expect(call(['dispatch:ctx_helper', 'https://example.com/run'])).rejects.toThrow(
+      /belongs to Owner Bot.*allow-other-bot-item/
     )
-    await expect(call(['dispatch:ctx_helper', 'https://example.com/run'])).resolves.toMatchObject({
-      uid
-    })
+    await expect(
+      call(['dispatch:ctx_helper', 'https://example.com/run'], false, true)
+    ).resolves.toMatchObject({ uid })
     expect(store.links(uid).map((entry) => entry.ref)).toEqual([
       'ctx_owner',
       'ctx_helper',
@@ -70,10 +81,10 @@ describe('bots.items.link from another agent', () => {
 
   it('only checks with check set: refused as the write would be, and nothing written', async () => {
     const { store, uid, call } = setup()
-    await expect(call(['dispatch:ctx_owner'], true)).rejects.toThrow(
+    await expect(call(['dispatch:ctx_owner'], true, true)).rejects.toThrow(
       /link only workers you started/
     )
-    await expect(call(['automation:new'], true)).resolves.toBeNull()
+    await expect(call(['automation:new'], true, true)).resolves.toBeNull()
     expect(store.links(uid).map((entry) => entry.ref)).toEqual(['ctx_owner'])
     store.dispose()
   })
@@ -85,8 +96,10 @@ describe('bots.items.link from another agent', () => {
       (_, i) => ({ kind: 'url', ref: `https://e.test/${i}` }) as const
     )
     store.link(uid, urls, OWNER)
-    await expect(call(['automation:new'], true)).rejects.toThrow('An item takes up to 1000 links.')
-    await expect(call(['https://e.test/0'], true)).resolves.toBeNull()
+    await expect(call(['automation:new'], true, true)).rejects.toThrow(
+      'An item takes up to 1000 links.'
+    )
+    await expect(call(['https://e.test/0'], true, true)).resolves.toBeNull()
     store.dispose()
   })
 })

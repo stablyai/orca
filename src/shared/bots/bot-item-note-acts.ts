@@ -6,7 +6,7 @@ import type { BotItemStatus } from './bot-items'
 export type BotAct =
   | { act: 'none' | 'ask' | 'done' | 'canceled' | 'comment' | 'update' }
   | { act: 'move'; to: BotItemStatus }
-  | { act: 'link'; link: LinkedWords }
+  | { act: 'link' | 'unlink'; link: LinkedWords }
 
 /** What one item ended at in a run of the bot's writes: its last status, prefixed with "Added" when
  *  the run made it. A round trip back to where it started isn't a move; an ask is Needs you with its
@@ -47,8 +47,27 @@ export function botAct(entries: readonly BotItemNoteEntry[]): { added: boolean }
   if (entries.some((entry) => entry.event === 'commented')) {
     return { added, act: 'comment' }
   }
-  const link = linkedWords(entries)
+  const lastLinkAction = entries.findLast(
+    (entry) => entry.event === 'linked' || entry.event === 'unlinked'
+  )
+  if (lastLinkAction?.event === 'unlinked') {
+    return { added, act: 'unlink', link: unlinkedWords(lastLinkAction) }
+  }
+  const lastUnlink = entries.findLastIndex((entry) => entry.event === 'unlinked')
+  const link = linkedWords(entries.slice(lastUnlink + 1))
   return link ? { added, act: 'link', link } : { added, act: 'update' }
+}
+
+function unlinkedWords(entry: Extract<BotItemNoteEntry, { event: 'unlinked' }>): LinkedWords {
+  const [only] = entry.refs
+  const name = only === undefined ? null : (entry.names?.[only] ?? null)
+  return {
+    count: entry.refs.length,
+    name: entry.refs.length === 1 ? name : null,
+    ...(entry.refs.length === 1 && only?.startsWith('dispatch:')
+      ? { dispatchId: only.slice('dispatch:'.length) }
+      : {})
+  }
 }
 
 /** `dispatchId`: the one link's worker, when it is one. */

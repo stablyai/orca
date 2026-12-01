@@ -201,7 +201,8 @@ import {
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus,
   BotItemsSet,
-  BotItemsShow
+  BotItemsShow,
+  BotItemsUnlink
 } from './bots-items-params'
 import {
   BotAccessDecide,
@@ -1395,6 +1396,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.owner.status': BotItemsOwnerStatus,
   'bots.items.set': BotItemsSet,
   'bots.items.show': BotItemsShow,
+  'bots.items.unlink': BotItemsUnlink,
   'bots.kickoff.retry': BotChat,
   'bots.linear.members': BotLinearMembers,
   'bots.linear.setDefaultBot': BotLinearDefaultBot,

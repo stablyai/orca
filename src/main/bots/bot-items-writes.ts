@@ -94,11 +94,19 @@ export class BotItemsWrites extends BotItemsEdits {
     startedBy: Readonly<Record<string, string | null>> = {},
     now = Date.now(),
     /** Linked automations' names and triggers, kept for the Activity once they are gone. */
-    automations: readonly ItemWaitFacts[] = []
+    automations: readonly ItemWaitFacts[] = [],
+    permission: { allowOtherBotItem?: boolean; ownerName?: string } = {}
   ): BotItemWriteOutcome {
     return this.transaction(() => {
       const item = this.requireItem(uid)
-      assertBotItemAttach(item, actor, links, (dispatchId) => startedBy[dispatchId] ?? null)
+      assertBotItemAttach(
+        item,
+        actor,
+        links,
+        (dispatchId) => startedBy[dispatchId] ?? null,
+        permission.allowOtherBotItem,
+        permission.ownerName
+      )
       const existing = this.links(uid)
       const fresh = uniqueBotItemLinks(links).filter(
         (link) => !existing.some((entry) => entry.kind === link.kind && entry.ref === link.ref)
@@ -128,6 +136,50 @@ export class BotItemsWrites extends BotItemsEdits {
     })
   }
 
+  unlink(
+    uid: string,
+    links: readonly BotItemLinkInput[],
+    actor: BotItemBotActor,
+    now = Date.now()
+  ): BotItemWriteOutcome {
+    return this.transaction(() => {
+      const item = this.requireItem(uid)
+      const held = this.links(uid)
+      const requested = new Set(uniqueBotItemLinks(links).map(linkWords))
+      const removed = held.filter((link) => requested.has(linkWords(link)))
+      if (removed.length === 0) {
+        return { uid, eventId: null, unchanged: true }
+      }
+      if (actor.botId !== item.ownerBotId) {
+        for (const link of removed) {
+          const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(link.addedEvent)
+          const addedBy = row === undefined ? null : eventRecordOf(row).actor
+          if (addedBy?.kind !== 'bot' || addedBy.botId !== actor.botId) {
+            throw new BotItemError(
+              'not_owner',
+              `Item ${item.number} belongs to another bot; you can only remove links your bot added.`
+            )
+          }
+        }
+      }
+      const eventId = this.appendEvent(
+        uid,
+        'unlinked',
+        actor,
+        { links: removed.map(linkWords) },
+        mailsItemChat(item, actor),
+        now
+      )
+      const remove = this.db.prepare(
+        'DELETE FROM item_links WHERE item_uid = ? AND kind = ? AND ref = ?'
+      )
+      for (const link of removed) {
+        remove.run(uid, link.kind, link.ref)
+      }
+      return { uid, eventId }
+    })
+  }
+
   /** A worker started for an item (`worker-start --item`): linked once, and when the item's own agent
    *  started it, Planned, Waiting or Needs you with no open question moves to In progress; anyone else's never moves it. A
    *  closed item takes no link (a retry keeps its first start's item). `starter`: the starting agent and chat, whose write it is, as
@@ -145,6 +197,18 @@ export class BotItemsWrites extends BotItemsEdits {
         !isOpenBotItemStatus(item.status) ||
         this.links(uid).some((l) => l.kind === 'dispatch' && l.ref === dispatchId)
       ) {
+        return null
+      }
+      // Unlink clears the Dispatch's item in another database: this holds a link already in flight.
+      const lastLinkEvent = this.db
+        .prepare(
+          `SELECT kind FROM item_events
+           WHERE item_uid = ? AND kind IN ('linked', 'unlinked')
+             AND EXISTS (SELECT 1 FROM json_each(item_events.data, '$.links') WHERE value = ?)
+           ORDER BY id DESC LIMIT 1`
+        )
+        .get(uid, `dispatch:${dispatchId}`)
+      if (lastLinkEvent?.kind === 'unlinked') {
         return null
       }
       const { botId, chatId } = starter

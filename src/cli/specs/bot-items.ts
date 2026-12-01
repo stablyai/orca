@@ -115,14 +115,28 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'link'],
     hidden: true,
     summary: 'Link workers, PRs, URLs or files to an item',
-    usage: 'orca bot item link <id> <ref>... [--json]',
+    usage: 'orca bot item link <id> <ref>... [--allow-other-bot-item] [--json]',
+    allowedFlags: [...WRITE_FLAGS, 'id', 'ref', 'allow-other-bot-item'],
+    repeatableFlags: ['ref'],
+    positionalArgs: ['id', 'ref'],
+    variadicPositional: true,
+    notes: [
+      ...ITEM_NOTES,
+      '<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a URL or a file path. Workers started with `worker-start --item` link themselves. To link your own work to another bot’s item, pass --allow-other-bot-item; it keeps that bot’s status unchanged.'
+    ]
+  },
+  {
+    path: ['bot', 'item', 'unlink'],
+    hidden: true,
+    summary: 'Remove workers, PRs, URLs or files from an item',
+    usage: 'orca bot item unlink <id> <ref>... [--json]',
     allowedFlags: [...WRITE_FLAGS, 'id', 'ref'],
     repeatableFlags: ['ref'],
     positionalArgs: ['id', 'ref'],
     variadicPositional: true,
     notes: [
       ...ITEM_NOTES,
-      '<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a URL or a file path. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.'
+      'Use the same ref that was linked. This removes the item link, not a running worker. The item owner can remove any link; another bot can remove only links its bot added.'
     ]
   },
   {

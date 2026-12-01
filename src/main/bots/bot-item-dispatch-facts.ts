@@ -1,6 +1,7 @@
 // What orchestration's own records say about workers started for items: the item a Dispatch was
 // started for (`worker-start --item`), the chat that started it, and a Dispatch's lineage.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { releaseDispatchOrigins } from '../runtime/orchestration/db/dispatch-context/dispatch-origin-release'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotItemLinkInput } from './bot-items-input'
@@ -57,6 +58,41 @@ export function linksOutsideLinkedChains(
     chains.add(chain)
     return !known
   })
+}
+
+/** The links an unlink names: any step of a follow-up chain names the step the item holds. */
+export function heldLinksNamed(
+  db: OrchestrationDb,
+  held: readonly BotItemLinkInput[],
+  requested: readonly BotItemLinkInput[]
+): BotItemLinkInput[] {
+  return held.filter((link) =>
+    requested.some(
+      (asked) =>
+        asked.kind === link.kind &&
+        (asked.ref === link.ref ||
+          (link.kind === 'dispatch' &&
+            dispatchChainRoot(db, asked.ref) === dispatchChainRoot(db, link.ref)))
+    )
+  )
+}
+
+/** Unlinked workers stop being for the item: reports no longer name it, `send --item` takes another,
+ *  and later retries and follow-ups inherit nothing to link. */
+export function releaseDispatchesFromItem(
+  db: OrchestrationDb,
+  uid: string,
+  links: readonly BotItemLinkInput[]
+): void {
+  const chains = new Set(
+    links.flatMap((link) => (link.kind === 'dispatch' ? [dispatchChainRoot(db, link.ref)] : []))
+  )
+  if (chains.size === 0) {
+    return
+  }
+  releaseDispatchOrigins(db, `${ORIGIN_PREFIX}${uid}`, (id) =>
+    chains.has(dispatchChainRoot(db, id))
+  )
 }
 
 /** The chat whose worker-start made a Dispatch: its live session, and the chat id its writes keep. */

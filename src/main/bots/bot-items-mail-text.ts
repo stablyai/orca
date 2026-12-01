@@ -238,6 +238,8 @@ function changeWords(event: BotItemEventRecord): string | null {
       return 'edited it'
     case 'linked':
       return 'linked to it'
+    case 'unlinked':
+      return 'removed a link from it'
     default:
       return null
   }

@@ -19,6 +19,7 @@ export type BotItemNoteChange =
   | { event: 'commented'; text: string; images?: BotItemCommentImage[] }
   /** `names`: each new link's short name, read against the item's links when the note was made. */
   | { event: 'linked'; refs: string[]; names?: Record<string, string> }
+  | { event: 'unlinked'; refs: string[]; names?: Record<string, string> }
 
 /** One item event, with the item as of that event (its status the one the chip shows). */
 export type BotItemNoteEntry = BotItemNoteItem & BotItemNoteChange
@@ -116,6 +117,17 @@ export function botItemNoteEntry(
         ...base,
         status: item.status,
         event: 'linked',
+        refs,
+        ...(links ? { names: botItemLinkNames(refs, links) } : {})
+      }
+    }
+    case 'unlinked': {
+      const words = Array.isArray(event.data.links) ? event.data.links : []
+      const refs = words.flatMap((word) => (typeof word === 'string' ? [word] : []))
+      return {
+        ...base,
+        status: item.status,
+        event: 'unlinked',
         refs,
         ...(links ? { names: botItemLinkNames(refs, links) } : {})
       }

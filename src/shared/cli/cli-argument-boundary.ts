@@ -7,6 +7,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'agent-wait',
   'all',
   'allow-failed-archive-hook',
+  'allow-other-bot-item',
   'allow-public',
   'allow-system-shortcut',
   'annotate',
