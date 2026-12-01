@@ -8,6 +8,8 @@ import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/con
 import { OPENAI_COMPATIBLE_SPEECH_MODEL_ID } from '../../../../../shared/speech/openai-compatible-endpoint'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+import { Switch } from '../../ui/switch'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
 
 type WebHostVoicePaneProps = {
   settings: GlobalSettings
@@ -41,8 +43,14 @@ export function WebHostVoicePane({
     })
   }
 
-  const handleSaved = (): void => {
-    setConfigured(true)
+  const dictating = voice.enabled && voice.sttModel === OPENAI_COMPATIBLE_SPEECH_MODEL_ID
+
+  const setDictation = (enabled: boolean): void => {
+    if (!enabled) {
+      // Only this browser stops; the host's own dictation stays as it is.
+      updateSettings({ voice: { ...voice, enabled: false } })
+      return
+    }
     void selectOnHost(OPENAI_COMPATIBLE_SPEECH_MODEL_ID, true).catch((err) =>
       toast.error(
         readIpcErrorMessage(err) ??
@@ -52,6 +60,11 @@ export function WebHostVoicePane({
           )
       )
     )
+  }
+
+  const handleSaved = (): void => {
+    setConfigured(true)
+    setDictation(true)
   }
 
   const clear = async (): Promise<void> => {
@@ -81,6 +94,20 @@ export function WebHostVoicePane({
         onConfigure={() => setDialogOpen(true)}
         onClear={() => void clear()}
       />
+      {configured ? (
+        // A provider saved earlier, or from the desktop, still needs this browser to turn dictation on.
+        <SettingsRow
+          label={t('components.settings.voice.dictation.label', 'Dictation')}
+          control={
+            <Switch
+              checked={dictating}
+              disabled={!canCapture}
+              aria-label={t('components.settings.voice.dictation.label', 'Dictation')}
+              onCheckedChange={setDictation}
+            />
+          }
+        />
+      ) : null}
       {canCapture ? null : (
         <p className="text-xs text-muted-foreground">
           {t(
