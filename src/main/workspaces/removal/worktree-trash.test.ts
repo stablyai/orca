@@ -154,37 +154,42 @@ describe('worktree-trash legacy sweep roots', () => {
     expect(existsSync(replacementFile)).toBe(true)
   })
 
-  it('keeps pinned directory identity enforced across case aliases on case-insensitive filesystems', async () => {
-    const repoPath = join(scratchDir, 'repos', 'app')
-    const workspaceRoot = join(scratchDir, 'workspaces')
-    const onDiskRepoRoot = join(workspaceRoot, 'App')
-    const replacementTrashEntry = join(
-      onDiskRepoRoot,
-      WORKTREE_TRASH_DIR_NAME,
-      'wt-1700000000000-faceb00c'
-    )
-    const replacementFile = join(replacementTrashEntry, 'keep.txt')
+  it('keeps pinned directory identity enforced across ASCII and Unicode case aliases on case-insensitive filesystems', async () => {
+    for (const [repoName, onDiskName] of [
+      ['app', 'App'],
+      ['\u017fta', 'sta']
+    ]) {
+      const workspaceRoot = join(scratchDir, `workspaces-${onDiskName}`)
+      const repoPath = join(scratchDir, 'repos', repoName)
+      const onDiskRepoRoot = join(workspaceRoot, onDiskName)
+      const replacementTrashEntry = join(
+        onDiskRepoRoot,
+        WORKTREE_TRASH_DIR_NAME,
+        'wt-1700000000000-faceb00c'
+      )
+      const replacementFile = join(replacementTrashEntry, 'keep.txt')
 
-    await mkdir(repoPath, { recursive: true })
-    await mkdir(onDiskRepoRoot, { recursive: true })
+      await mkdir(repoPath, { recursive: true })
+      await mkdir(onDiskRepoRoot, { recursive: true })
 
-    const roots = await collectWorktreeTrashSweepRoots([makeLocalRepo(repoPath)], {
-      workspaceDir: workspaceRoot,
-      nestWorkspaces: true
-    })
-    if (roots.length < 2) {
-      // Case-sensitive filesystem: `workspaces/app` does not alias `workspaces/App`.
-      return
+      const roots = await collectWorktreeTrashSweepRoots([makeLocalRepo(repoPath)], {
+        workspaceDir: workspaceRoot,
+        nestWorkspaces: true
+      })
+      if (roots.length < 2) {
+        // Filesystem does not alias this spelling pair.
+        continue
+      }
+
+      const movedAside = join(scratchDir, `${onDiskName}-original`)
+      await rename(onDiskRepoRoot, movedAside)
+      await mkdir(replacementTrashEntry, { recursive: true })
+      await writeFile(replacementFile, 'replacement under case alias\n')
+
+      const result = await sweepStaleWorktreeTrash(roots)
+      expect(result.removed).toBe(0)
+      expect(existsSync(replacementFile)).toBe(true)
     }
-
-    const movedAside = join(scratchDir, 'App-original')
-    await rename(onDiskRepoRoot, movedAside)
-    await mkdir(replacementTrashEntry, { recursive: true })
-    await writeFile(replacementFile, 'replacement under case alias\n')
-
-    const result = await sweepStaleWorktreeTrash(roots)
-    expect(result.removed).toBe(0)
-    expect(existsSync(replacementFile)).toBe(true)
   })
 
   it('re-verifies the directory chain before retrying a transient Windows lock error', async () => {

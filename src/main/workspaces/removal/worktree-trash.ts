@@ -158,8 +158,14 @@ async function collectLegacyTrashRoots(
     if (input.verifiedChain.length === 0) {
       continue
     }
-    for (const step of input.verifiedChain) {
-      recordPinnedIdentity(pinnedIdentities, step.path, step.identity)
+    for (let i = 0; i < input.verifiedChain.length; i += 1) {
+      const step = input.verifiedChain[i]
+      recordPinnedIdentity(
+        pinnedIdentities,
+        step.path,
+        step.identity,
+        i > 0 ? input.verifiedChain[i - 1].identity : undefined
+      )
     }
     const resolved = normalizeSweepPath(input.path)
     if (seenRootKeys.has(resolved)) {

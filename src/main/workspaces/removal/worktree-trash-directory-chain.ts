@@ -18,20 +18,16 @@ export type WorktreeTrashSweepRootInput = string | WorktreeTrashSweepRoot
 
 export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
-  /** Case- and NFC-folded index so case-insensitive aliases (e.g. `app` vs `App`) stay bound to the admitted inode. */
-  folded: Map<string, Map<string, string | null>>
+  /** Pinned entries grouped by parent directory identity (or normalized dirname) so OS-equivalent aliases match by inode. */
+  byParent: Map<string, Map<string, string | null>>
 }
 
 export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
-  return { exact: new Map(), folded: new Map() }
+  return { exact: new Map(), byParent: new Map() }
 }
 
 export function normalizeSweepPath(targetPath: string): string {
   return getPathOps(targetPath).resolve(targetPath)
-}
-
-function foldSweepPath(normalizedPath: string): string {
-  return normalizedPath.normalize('NFC').toLowerCase()
 }
 
 export function makeVerifiedStep(path: string, identity: string): VerifiedDirectoryStep {
@@ -57,7 +53,8 @@ export async function readRealDirectoryIdentity(targetPath: string): Promise<str
 export function recordPinnedIdentity(
   pins: PinnedDirectoryIdentities,
   targetPath: string,
-  identity: string | undefined
+  identity: string | undefined,
+  parentIdentity?: string
 ): void {
   if (!identity) {
     return
@@ -67,13 +64,13 @@ export function recordPinnedIdentity(
   const next = existing === undefined || existing === identity ? identity : null
   pins.exact.set(key, next)
 
-  const foldedKey = foldSweepPath(key)
-  let aliases = pins.folded.get(foldedKey)
-  if (!aliases) {
-    aliases = new Map()
-    pins.folded.set(foldedKey, aliases)
+  const parentKey = parentIdentity || getPathOps(key).dirname(key)
+  let siblings = pins.byParent.get(parentKey)
+  if (!siblings) {
+    siblings = new Map()
+    pins.byParent.set(parentKey, siblings)
   }
-  aliases.set(key, next)
+  siblings.set(key, next)
 }
 
 export function applyPinnedIdentities(
@@ -100,6 +97,8 @@ export async function verifyDirectoryChain(
   if (steps.length === 0) {
     return false
   }
+  const unpinnedSteps: { normalized: string; identity: string; parentKey: string }[] = []
+  let previousIdentity = ''
   for (const step of steps) {
     const identity = await readRealDirectoryIdentity(step.path)
     if (identity === null) {
@@ -108,22 +107,32 @@ export async function verifyDirectoryChain(
     if (step.identity && identity !== step.identity) {
       return false
     }
-    if (!pins) {
-      continue
-    }
-    const normalized = normalizeSweepPath(step.path)
-    const aliases = pins.folded.get(foldSweepPath(normalized))
-    if (!aliases) {
-      continue
-    }
-    for (const [pinnedPath, pinnedIdentity] of aliases) {
-      if (pinnedPath === normalized) {
-        if (pinnedIdentity === null || (pinnedIdentity && identity !== pinnedIdentity)) {
-          return false
-        }
-        continue
+    if (pins) {
+      const normalized = normalizeSweepPath(step.path)
+      const exactPin = pins.exact.get(normalized)
+      if (exactPin === null || (exactPin && identity !== exactPin)) {
+        return false
       }
-      // On case-insensitive or NFC/NFD filesystems, another spelling can refer to the same directory.
+      if (!step.identity && exactPin === undefined) {
+        unpinnedSteps.push({
+          normalized,
+          identity,
+          parentKey: previousIdentity || getPathOps(normalized).dirname(normalized)
+        })
+      }
+    }
+    previousIdentity = identity
+  }
+  if (!pins || unpinnedSteps.length === 0) {
+    return true
+  }
+  for (const { identity, parentKey } of unpinnedSteps) {
+    const siblings = pins.byParent.get(parentKey)
+    if (!siblings) {
+      continue
+    }
+    for (const [pinnedPath, pinnedIdentity] of siblings) {
+      // Ask the filesystem whether a sibling pinned spelling aliases this exact directory (handles Unicode case, NFD/NFC, 8.3).
       const aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
       if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
         return false
