@@ -6,6 +6,7 @@ import type { HookListenerState } from '../../../listener-state'
 import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 import {
   claudePaneHasRunningChildWork,
+  claudePaneHoldEvidence,
   type ClaudePaneStatusResolution
 } from './claude-pane-hold-evidence'
 import { isClaudeTurnStartUnclassified } from './claude-prompt-turn-order'
@@ -67,7 +68,10 @@ export function claudeUnclassifiedTurnEndDeadline(
     : lead.unclassifiedTurnCompletedAt + CLAUDE_UNCLASSIFIED_TURN_END_GRACE_MS
 }
 
-/** Settle a held end as a person's turn: it earns its completion only while running work still holds the ended turn. */
+/**
+ * Settle a held end as a person's turn: it earns its completion only while running work still holds the ended turn.
+ * One held only by an owed notification is left untold, as if its Stop had come after the work ended.
+ */
 export function releaseClaudeUnclassifiedTurnEnd(
   state: HookListenerState,
   paneKey: string,
@@ -75,11 +79,14 @@ export function releaseClaudeUnclassifiedTurnEnd(
 ): boolean {
   const heldEnd = lead.unclassifiedTurnCompletedAt
   lead.unclassifiedTurnCompletedAt = undefined
-  if (
-    heldEnd === undefined ||
-    lead.state !== 'done' ||
-    !claudePaneHasRunningChildWork(state, paneKey)
-  ) {
+  if (heldEnd === undefined || lead.state !== 'done') {
+    return false
+  }
+  const held = claudePaneHoldEvidence(state, paneKey, lead)
+  if (!held.runningAgent && !held.runningNonAgent) {
+    if ((held.owedAgent || held.owedShell) && lead.turnOrigin !== 'task-wakeup') {
+      lead.untoldEnd = true
+    }
     return false
   }
   lead.turnCompletedAt = heldEnd
@@ -128,6 +135,16 @@ export function claudeLeadTurnStart(
     claudePaneHasRunningChildWork(state, paneKey)
       ? previousLead.unclassifiedTurnCompletedAt
       : undefined
+  // A done row stored for this end means desktop and phone already saw its all-clear.
+  const row = state.lastStatusByPaneKey.get(paneKey)
+  const alreadyTold =
+    row?.payload.state === 'done' && row.payload.mainAgent?.stateStartedAt === own?.stateStartedAt
+  // A held end whose work all ended before this start was never announced, whatever order its events came in.
+  const untoldHeld =
+    heldEnd === undefined &&
+    previousLead?.state === 'done' &&
+    previousLead.unclassifiedTurnCompletedAt !== undefined &&
+    own?.outcome !== 'cancellation'
   // An unclassified start this soon retracts the person's queued finish everywhere, so it carries that news.
   const retractsPersonFinish =
     heldEnd === undefined &&
@@ -141,7 +158,7 @@ export function claudeLeadTurnStart(
     Date.now() - own.stateStartedAt < AGENT_DONE_QUIET_MS
   return {
     turnOrigin:
-      previousLead?.untoldEnd || retractsPersonFinish
+      (!alreadyTold && (previousLead?.untoldEnd || untoldHeld)) || retractsPersonFinish
         ? 'person'
         : !isPrompt
           ? undefined
