@@ -6,7 +6,7 @@ const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const EMPTY_RECORD: Readonly<Record<string, never>> = {}
 
 export type PaneRecordTabIndex<T> = {
-  /** Updates from `source` to `record`, returning touched tab IDs or null on full resync. */
+  /** Updates from the last seen record to `record`, returning touched tab IDs or null on full resync. */
   sync(record: Readonly<Record<string, T>> | undefined): ReadonlySet<string> | null
   keysForTab(record: Readonly<Record<string, T>> | undefined, tabId: string): Iterable<string>
   tabIds(record: Readonly<Record<string, T>> | undefined): Iterable<string>
@@ -17,11 +17,42 @@ export type PaneRecordTabIndex<T> = {
 export function createPaneRecordTabIndex<T>(
   tabIdOf: (paneKey: string, value: T) => string | null
 ): PaneRecordTabIndex<T> {
-  let source: Readonly<Record<string, T>> | null = null
+  // WeakRef ensures module-shared indexes never retain superseded store snapshots after tabs close.
+  let sourceRef: WeakRef<Readonly<Record<string, T>>> | null = null
+  let currentToken: object | null = null
+  let generation = 0
   const keysByTabId = new Map<string, Set<string>>()
   const tabIdByKey = new Map<string, string>()
   const rankByKey = new Map<string, number>()
   let nextRank = 0
+
+  const cleanupRegistry =
+    typeof FinalizationRegistry === 'function'
+      ? new FinalizationRegistry<number>((tokenGeneration) => {
+          if (tokenGeneration === generation) {
+            sourceRef = null
+            currentToken = null
+            keysByTabId.clear()
+            tabIdByKey.clear()
+            rankByKey.clear()
+            nextRank = 0
+          }
+        })
+      : null
+
+  const bindSource = (record: Readonly<Record<string, T>>): void => {
+    if (cleanupRegistry && currentToken) {
+      cleanupRegistry.unregister(currentToken)
+      currentToken = null
+    }
+    generation += 1
+    sourceRef = new WeakRef(record)
+    if (cleanupRegistry && record !== EMPTY_RECORD) {
+      const token = {}
+      currentToken = token
+      cleanupRegistry.register(record, generation, token)
+    }
+  }
 
   const compareKeys = (a: string, b: string): number => {
     const ai = isIndexKey(a)
@@ -60,6 +91,7 @@ export function createPaneRecordTabIndex<T>(
 
   const sync = (record: Readonly<Record<string, T>> | undefined): ReadonlySet<string> | null => {
     const current: Readonly<Record<string, T>> = record ?? EMPTY_RECORD
+    const source = sourceRef?.deref() ?? null
     if (source === current) {
       return EMPTY_STRING_SET
     }
@@ -106,7 +138,7 @@ export function createPaneRecordTabIndex<T>(
             changedTabs.add(nextTab)
           }
         }
-        source = current
+        bindSource(current)
         return changedTabs
       }
     }
@@ -121,7 +153,7 @@ export function createPaneRecordTabIndex<T>(
         attachKey(key, tabId)
       }
     }
-    source = current
+    bindSource(current)
     return null
   }
 
@@ -143,7 +175,12 @@ export function createPaneRecordTabIndex<T>(
       return keysByTabId.keys()
     },
     clear() {
-      source = null
+      if (cleanupRegistry && currentToken) {
+        cleanupRegistry.unregister(currentToken)
+        currentToken = null
+      }
+      generation += 1
+      sourceRef = null
       keysByTabId.clear()
       tabIdByKey.clear()
       rankByKey.clear()

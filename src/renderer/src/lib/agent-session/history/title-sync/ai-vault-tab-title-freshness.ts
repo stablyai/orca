@@ -16,10 +16,7 @@ import {
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AiVaultTitleRequest } from './ai-vault-tab-title-requests'
-import {
-  collectAgentPaneConversations,
-  findLastTabWithId
-} from '../../identity/pane-agent-conversations'
+import { collectAgentPaneConversations } from '../../identity/pane-agent-conversations'
 
 export function aiVaultTitleRequestKey(request: AiVaultTitleRequest): string {
   return `${request.tabId}\0${request.paneKey}\0${request.executionHostId}\0${request.agent}\0${request.providerSession.id}\0${request.providerSession.transcriptPath ?? ''}`
@@ -92,6 +89,39 @@ export function storedAiVaultTitles(
   return (request) => stored.get(storedTitleKey(request.worktreeId, request.tabId))
 }
 
+const firstTabByIdCache = new WeakMap<readonly TerminalTab[], Map<string, TerminalTab>>()
+const FIRST_TAB_MAP_THRESHOLD = 8
+
+function firstTabInWorktree(
+  tabsByWorktree: AppState['tabsByWorktree'],
+  worktreeId: string,
+  tabId: string
+): TerminalTab | undefined {
+  const tabs = Object.hasOwn(tabsByWorktree, worktreeId) ? tabsByWorktree[worktreeId] : undefined
+  if (!tabs) {
+    return undefined
+  }
+  if (tabs.length <= FIRST_TAB_MAP_THRESHOLD) {
+    for (const tab of tabs) {
+      if (tab.id === tabId) {
+        return tab
+      }
+    }
+    return undefined
+  }
+  let byId = firstTabByIdCache.get(tabs)
+  if (!byId) {
+    byId = new Map()
+    for (const tab of tabs) {
+      if (!byId.has(tab.id)) {
+        byId.set(tab.id, tab)
+      }
+    }
+    firstTabByIdCache.set(tabs, byId)
+  }
+  return byId.get(tabId)
+}
+
 /** True when any indexed request tab's saved AI Vault title changed between `previous` and `state`. */
 export function storedAiVaultTitlesChanged(
   state: AppState,
@@ -108,8 +138,8 @@ export function storedAiVaultTitlesChanged(
       if (!request) {
         continue
       }
-      const nextTab = findLastTabWithId(state.tabsByWorktree, request.worktreeId, tabId)
-      const prevTab = findLastTabWithId(previous.tabsByWorktree, request.worktreeId, tabId)
+      const nextTab = firstTabInWorktree(state.tabsByWorktree, request.worktreeId, tabId)
+      const prevTab = firstTabInWorktree(previous.tabsByWorktree, request.worktreeId, tabId)
       if (!sameAiVaultSessionTitle(nextTab?.aiVaultTitle, prevTab?.aiVaultTitle)) {
         return true
       }
@@ -117,8 +147,8 @@ export function storedAiVaultTitlesChanged(
     return false
   }
   for (const [tabId, request] of byTabId) {
-    const nextTab = findLastTabWithId(state.tabsByWorktree, request.worktreeId, tabId)
-    const prevTab = findLastTabWithId(previous.tabsByWorktree, request.worktreeId, tabId)
+    const nextTab = firstTabInWorktree(state.tabsByWorktree, request.worktreeId, tabId)
+    const prevTab = firstTabInWorktree(previous.tabsByWorktree, request.worktreeId, tabId)
     if (!sameAiVaultSessionTitle(nextTab?.aiVaultTitle, prevTab?.aiVaultTitle)) {
       return true
     }
@@ -160,6 +190,25 @@ function changedPaneTitleTabIds(state: AppState, previous: AppState): Iterable<s
   )
 }
 
+function owningPaneTitleChanged(
+  state: AppState,
+  previous: AppState,
+  tabId: string,
+  worktreeId: string,
+  request: AiVaultTitleRequest
+): boolean {
+  const leafId = parsePaneKey(request.paneKey)?.leafId
+  const paneId = leafId
+    ? findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()?.getNumericIdForLeaf(leafId)
+    : null
+  if (paneId === null || paneId === undefined) {
+    return false
+  }
+  const current = state.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''
+  const old = previous.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''
+  return titleKey(current) !== titleKey(old)
+}
+
 /** Request keys whose owning pane title changed; a set, so neither order nor duplicate owners matter. */
 export function changedOwningPaneTitleRequests(
   state: AppState,
@@ -187,25 +236,12 @@ export function changedOwningPaneTitleRequests(
     if (!multipleOwners && requestsByTabId !== undefined) {
       const request = requestsByTabId.get(tabId)
       if (
-        !request ||
-        request.worktreeId !== firstOwner ||
-        !request.refresh ||
-        !supportsSessionTitleRefresh(statuses, request)
+        request &&
+        request.worktreeId === firstOwner &&
+        request.refresh &&
+        supportsSessionTitleRefresh(statuses, request) &&
+        owningPaneTitleChanged(state, previous, tabId, firstOwner, request)
       ) {
-        continue
-      }
-      const leafId = parsePaneKey(request.paneKey)?.leafId
-      const paneId = leafId
-        ? findRegisteredTerminalTab(tabId, firstOwner)
-            ?.tab.getManager()
-            ?.getNumericIdForLeaf(leafId)
-        : null
-      if (paneId === null || paneId === undefined) {
-        continue
-      }
-      const current = state.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''
-      const old = previous.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''
-      if (titleKey(current) !== titleKey(old)) {
         changed.add(aiVaultTitleRequestKey(request))
       }
       continue
@@ -215,21 +251,11 @@ export function changedOwningPaneTitleRequests(
         tab: { worktreeId, tabId },
         skipHostNamedTabs: true
       })[0]
-      if (!request?.refresh || !supportsSessionTitleRefresh(statuses, request)) {
-        continue
-      }
-      const leafId = parsePaneKey(request.paneKey)?.leafId
-      const paneId = leafId
-        ? findRegisteredTerminalTab(tabId, worktreeId)
-            ?.tab.getManager()
-            ?.getNumericIdForLeaf(leafId)
-        : null
-      if (paneId === null || paneId === undefined) {
-        continue
-      }
-      const current = state.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''
-      const old = previous.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''
-      if (titleKey(current) !== titleKey(old)) {
+      if (
+        request?.refresh &&
+        supportsSessionTitleRefresh(statuses, request) &&
+        owningPaneTitleChanged(state, previous, tabId, worktreeId, request)
+      ) {
         changed.add(aiVaultTitleRequestKey(request))
       }
     }

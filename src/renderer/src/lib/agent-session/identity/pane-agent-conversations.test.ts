@@ -247,4 +247,48 @@ describe('pane agent conversation index invariants', () => {
     expect(found).toHaveLength(1)
     expect(found[0]?.providerSession.id).toBe('s-b')
   })
+
+  it('preserves base candidate order (last-reported, sleeping, then live) across tabs', () => {
+    const paneA = `tab-a:${LEAF_A}`
+    const paneB = `tab-b:${LEAF_B}`
+    useAppStore.setState({
+      activeWorktreeId: 'wt-1',
+      activeWorkspaceExecutionHostId: 'local',
+      tabsByWorktree: { 'wt-1': [makeTab('wt-1', 'tab-a'), makeTab('wt-1', 'tab-b')] },
+      terminalLayoutsByTabId: {
+        'tab-a': {
+          root: { type: 'leaf', leafId: LEAF_A },
+          activeLeafId: LEAF_A,
+          expandedLeafId: null
+        },
+        'tab-b': {
+          root: { type: 'leaf', leafId: LEAF_B },
+          activeLeafId: LEAF_B,
+          expandedLeafId: null
+        }
+      },
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [paneB, makeLive('wt-1', 'tab-b', LEAF_B, 'shared-session')],
+        [paneA, makeLive('wt-1', 'tab-a', LEAF_A, 'shared-session')]
+      ]),
+      agentConversationsByPaneKey: {
+        [paneA]: {
+          agent: 'claude',
+          executionHostId: 'local',
+          connectionId: null,
+          paneKey: paneA,
+          worktreeId: 'wt-1',
+          providerSession: { key: 'session_id', id: 'shared-session' }
+        }
+      }
+    })
+
+    const collected = collectAgentPaneConversations(useAppStore.getState(), isAiVaultTitleAgent)
+    expect(collected.map((c) => c.tabId)).toEqual(['tab-a', 'tab-b'])
+
+    const index = createAgentPaneConversationIndex(isAiVaultTitleAgent)
+    index.sync(useAppStore.getState())
+    expect(index.list().map((c) => c.tabId)).toEqual(['tab-a', 'tab-b'])
+    index.clear()
+  })
 })

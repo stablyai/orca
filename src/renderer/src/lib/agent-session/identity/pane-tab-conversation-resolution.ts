@@ -16,7 +16,6 @@ import type { AgentPaneConversationIdentity } from '@/store/slices/agent-status/
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { AppState } from '@/store/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
 
 export type AgentPaneConversation<Agent extends AgentType> = {
   agent: Agent
@@ -69,6 +68,9 @@ function activePaneKey(state: AppState, tabId: string): string | null {
   return activeLeafId ? `${tabId}:${activeLeafId}` : null
 }
 
+const lastTabByIdCache = new WeakMap<readonly TerminalTab[], Map<string, TerminalTab>>()
+const TAB_BUCKET_MAP_THRESHOLD = 8
+
 export function findLastTabWithId(
   tabsByWorktree: AppState['tabsByWorktree'],
   worktreeId: string,
@@ -78,12 +80,23 @@ export function findLastTabWithId(
   if (!tabs) {
     return undefined
   }
-  for (let index = tabs.length - 1; index >= 0; index -= 1) {
-    if (tabs[index].id === tabId) {
-      return tabs[index]
+  if (tabs.length <= TAB_BUCKET_MAP_THRESHOLD) {
+    for (let index = tabs.length - 1; index >= 0; index -= 1) {
+      if (tabs[index].id === tabId) {
+        return tabs[index]
+      }
     }
+    return undefined
   }
-  return undefined
+  let byId = lastTabByIdCache.get(tabs)
+  if (!byId) {
+    byId = new Map()
+    for (const tab of tabs) {
+      byId.set(tab.id, tab)
+    }
+    lastTabByIdCache.set(tabs, byId)
+  }
+  return byId.get(tabId)
 }
 
 export function sleepingRecordTabId(

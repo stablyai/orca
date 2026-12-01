@@ -10,13 +10,10 @@ import { keyedListsMatch } from '@/store/record-transitions/keyed-list-match'
 import { collectAiVaultTitleRequests } from './ai-vault-tab-title-requests'
 import { placedPanesEqual, titleRelevant } from './ai-vault-tab-title-placement-inputs'
 import type { AiVaultTitleRequestInputs } from './ai-vault-tab-title-request-inputs'
-import { worktreeOwnerRowsTokenOf } from '../../../workspace/ownership/worktree-owner-rows-token'
-import { nonActiveOwnerInputsChanged } from '../../identity/pane-conversation-owner-diff'
 import {
-  selectDetectedWorktreesByRepo,
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+  activeOwnerInputsChanged,
+  nonActiveOwnerInputsChanged
+} from '../../identity/pane-conversation-owner-diff'
 
 function providerSessionEqual(
   left: AgentProviderSessionMetadata | undefined,
@@ -261,20 +258,7 @@ export function ownerInputsChanged(
   previous: AiVaultTitleRequestInputs
 ): boolean {
   return (
-    current.repos !== previous.repos ||
-    worktreeOwnerRowsTokenOf(selectWorktreesByRepo(current)) !==
-      worktreeOwnerRowsTokenOf(selectWorktreesByRepo(previous)) ||
-    selectDetectedWorktreesByRepo(current) !== selectDetectedWorktreesByRepo(previous) ||
-    selectFolderWorkspaces(current) !== selectFolderWorkspaces(previous) ||
-    current.projectGroups !== previous.projectGroups ||
-    current.settings !== previous.settings ||
-    current.activeWorktreeId !== previous.activeWorktreeId ||
-    current.activeWorkspaceExecutionHostId !== previous.activeWorkspaceExecutionHostId ||
-    current.restoredRuntimeHostIdByWorkspaceSessionKey !==
-      previous.restoredRuntimeHostIdByWorkspaceSessionKey ||
-    current.runtimeEnvironments !== previous.runtimeEnvironments ||
-    current.runtimeEnvironmentCatalogHydrated !== previous.runtimeEnvironmentCatalogHydrated ||
-    current.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds
+    nonActiveOwnerInputsChanged(current, previous) || activeOwnerInputsChanged(current, previous)
   )
 }
 

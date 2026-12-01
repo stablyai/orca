@@ -128,19 +128,20 @@ export function collectAgentPaneConversations<Agent extends AgentType>(
     return results
   }
 
+  // Preserve base candidate order: last-reported, then sleeping, then live.
   const candidateTabIds = new Set<string>()
-  for (const tabId of state.agentStatusByPaneKey.sessionTabIds()) {
-    candidateTabIds.add(tabId)
+  if (!options.runningAgentsOnly || options.includeLastReported) {
+    for (const tabId of sharedConversationIndex.tabIds(state.agentConversationsByPaneKey)) {
+      candidateTabIds.add(tabId)
+    }
   }
   if (!options.runningAgentsOnly) {
     for (const tabId of sharedSleepingIndex.tabIds(state.sleepingAgentSessionsByPaneKey)) {
       candidateTabIds.add(tabId)
     }
   }
-  if (!options.runningAgentsOnly || options.includeLastReported) {
-    for (const tabId of sharedConversationIndex.tabIds(state.agentConversationsByPaneKey)) {
-      candidateTabIds.add(tabId)
-    }
+  for (const tabId of state.agentStatusByPaneKey.sessionTabIds()) {
+    candidateTabIds.add(tabId)
   }
 
   const results: AgentPaneConversation<Agent>[] = []

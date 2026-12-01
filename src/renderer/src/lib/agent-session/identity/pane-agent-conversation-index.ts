@@ -213,16 +213,20 @@ export function createAgentPaneConversationIndex<Agent extends AgentType>(
     sleepingIndex?.sync(state.sleepingAgentSessionsByPaneKey)
     conversationIndex?.sync(state.agentConversationsByPaneKey)
     const sources = makeSources(state)
-    const candidateTabIds = new Set<string>(state.agentStatusByPaneKey.sessionTabIds())
+    // Preserve base candidate order: last-reported, then sleeping, then live.
+    const candidateTabIds = new Set<string>()
+    if (conversationIndex) {
+      for (const tabId of conversationIndex.tabIds(state.agentConversationsByPaneKey)) {
+        candidateTabIds.add(tabId)
+      }
+    }
     if (sleepingIndex) {
       for (const tabId of sleepingIndex.tabIds(state.sleepingAgentSessionsByPaneKey)) {
         candidateTabIds.add(tabId)
       }
     }
-    if (conversationIndex) {
-      for (const tabId of conversationIndex.tabIds(state.agentConversationsByPaneKey)) {
-        candidateTabIds.add(tabId)
-      }
+    for (const tabId of state.agentStatusByPaneKey.sessionTabIds()) {
+      candidateTabIds.add(tabId)
     }
     for (const tabId of candidateTabIds) {
       reconcileTab(state, tabId, sources)

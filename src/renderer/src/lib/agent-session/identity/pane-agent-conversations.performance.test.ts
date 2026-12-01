@@ -1,6 +1,6 @@
-// Perf contract for Item 962 (renderer-load-924 cost #4): scoping agent pane conversation
-// scans to the changed workspace/tab keeps panes scanned per status or title change constant
-// at N and 10N workspaces instead of scanning every workspace and pane.
+// Perf contract for PR #54320: scoping agent pane conversation scans to the changed
+// workspace/tab keeps panes scanned per status or title change constant at N and 10N
+// workspaces instead of scanning every workspace and pane.
 import { afterEach, describe, expect, it } from 'vitest'
 import { isAiVaultTitleAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type {
