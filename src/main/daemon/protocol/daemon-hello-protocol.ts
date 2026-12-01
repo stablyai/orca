@@ -27,6 +27,8 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
+  /** Honors `relayClose`'s `unclaimed: true`, refusing to close relays that ever attached. */
+  providerRelayUnclaimedClose?: true
 }
 
 export type HelloResponse = {

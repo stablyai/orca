@@ -164,10 +164,14 @@ export class ProviderRelayChannel {
     return this.acks.schedule(run)
   }
 
-  close(relayId: string, grace?: 'brief'): Promise<unknown> {
+  close(relayId: string, grace?: 'brief', unclaimed?: true): Promise<unknown> {
     return this.client.request(
       'relayClose',
-      grace ? { relayId, grace } : { relayId },
+      {
+        relayId,
+        ...(grace ? { grace } : {}),
+        ...(unclaimed ? { unclaimed } : {})
+      },
       RELAY_SPAWN_TIMEOUT_MS
     )
   }
@@ -187,6 +191,15 @@ export class ProviderRelayChannel {
     relayIds?: readonly string[]
   ): Promise<ProviderRelayListResult> {
     return this.client.request('relayList', relayIds ? { relayIds } : undefined, timeoutMs)
+  }
+
+  /** Those chats' relays alone; a daemon from before the filter lists all of them, so a caller
+   *  still picks its chats out of the answer. */
+  listChats(
+    chatKeys: readonly string[],
+    timeoutMs = RELAY_REQUEST_TIMEOUT_MS
+  ): Promise<ProviderRelayListResult> {
+    return this.client.request('relayList', { chatKeys }, timeoutMs)
   }
 
   private listen(): void {
