@@ -6,6 +6,7 @@ import {
   wasCursorChatMetaRefused
 } from '../scanners/cursor/session-scanner-cursor-chat-meta'
 import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { devinSessionsIndexForSidecar } from '../scanners/devin/session-scanner-devin-db'
 import { enrichDroidSessionFromSettings } from '../scanners/droid/session-scanner-droid-settings'
 import type { SessionSidecarObservation } from './session-sidecar-stat'
@@ -51,6 +52,9 @@ export function reuseUnchangedSidecarSession(
 }
 
 export function sidecarEnrichesWithoutReparse(candidate: SessionFileCandidate): boolean {
+  if (isOrcaJournalSessionPath(candidate.file.path)) {
+    return false
+  }
   return (
     (candidate.agent === 'cursor' && !isCursorAcpSessionStorePath(candidate.file.path)) ||
     candidate.agent === 'devin' ||
@@ -64,6 +68,9 @@ export async function enrichSessionFromSidecar(
   platform: NodeJS.Platform,
   signal?: AbortSignal
 ): Promise<SidecarEnrichment> {
+  if (isOrcaJournalSessionPath(candidate.file.path)) {
+    return { session: foldSession, refused: false }
+  }
   if (candidate.agent === 'devin') {
     return enrichDevinSessionFromDb(candidate.file.sidecar, foldSession, platform)
   }

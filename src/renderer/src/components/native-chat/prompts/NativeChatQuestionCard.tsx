@@ -52,7 +52,8 @@ export function NativeChatQuestionCard({
   answerInputRef,
   look,
   draft,
-  memoryKey
+  memoryKey,
+  joinedAbove = null
 }: NativeChatQuestionCardProps): React.JSX.Element {
   const t = useTranslate()
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
@@ -284,114 +285,124 @@ export function NativeChatQuestionCard({
     >
       <div className={cn(column, 'flex min-h-0 flex-col')}>
         <div
-          ref={surfaceRef}
-          data-native-chat-dock-clip
           className={cn(
-            'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] shadow-sm',
-            look?.surfaceClassName
+            'flex min-h-0 flex-col',
+            joinedAbove !== null &&
+              'rounded-xl shadow-sm [&_[data-native-chat-joined-card]]:border-primary/28'
           )}
         >
-          <NativeChatQuestionCardHeader
-            steps={prompt.questions.map((_, i) => ({
-              answered: answeredAt(i)
-            }))}
-            index={index}
-            question={
-              look?.renderQuestion ? (
-                look.renderQuestion(q.question)
-              ) : (
-                <NativeChatQuestionText
-                  content={q.question}
-                  className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_p+p]:mt-2"
-                />
-              )
-            }
-            disabled={isSubmitting}
-            cancelDisabled={isCancelling}
-            onGoTo={goTo}
-            onCollapse={collapse}
-            onCancel={cancel}
-          />
-          {look?.header}
+          {joinedAbove}
           <div
-            data-native-chat-dock-unsqueezed
-            // Short of room, the whole card scrolls together so its question and actions stay reachable.
-            className="native-chat-question-card-body flex min-h-0 shrink-0 flex-col overflow-visible"
+            ref={surfaceRef}
+            data-native-chat-dock-clip
+            className={cn(
+              'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))]',
+              joinedAbove !== null ? 'rounded-t-none' : 'shadow-sm',
+              look?.surfaceClassName
+            )}
           >
-            {q.options.length > 0 ? (
-              // Padded so each tile's outside focus outline clears the scroll clip.
-              <div
-                // The fit keeps option 1 whole before it lets the options shrink further.
-                data-native-chat-dock-floor-first-item
-                className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3.5 pt-2.5 pb-1"
-              >
-                <div data-native-chat-dock-content className="flex flex-col gap-1.5">
-                  {q.options.map((opt, i) => (
-                    <NativeChatQuestionOption
-                      key={`${i}:${opt.label}`}
-                      badge={String(i + 1)}
-                      label={opt.label}
-                      description={opt.description}
-                      preview={opt.preview}
-                      selected={(selections[index] ?? []).includes(i)}
-                      disabled={isSubmitting}
-                      onSelect={() => pickOption(i)}
-                      onEnter={() => pickOption(i, 'enter')}
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            {questionAllowsOther ? (
-              <NativeChatQuestionAnswerField
-                multiline={freeTextInput?.multiline === true}
-                value={otherText[index] ?? ''}
-                chosen={currentTypedAnswerChosen}
-                disabled={isSubmitting}
-                takesFocus={q.options.length === 0}
-                placeholder={answerPlaceholder}
-                inputRef={answerInputRef}
-                onChange={(value) => setOther(index, value)}
-                onPointerChoose={() => {
-                  autoAdvance.cancel()
-                  if ((otherText[index] ?? '').trim().length > 0) {
-                    chooseTypedAnswer(index)
-                  }
-                }}
-                onEnter={() => confirm(true)}
-              />
-            ) : null}
-          </div>
-          <div
-            data-native-chat-dock-pinned
-            className="native-chat-question-card-footer relative flex shrink-0 items-center gap-2 px-3.5 pt-3 pb-3.5"
-          >
-            {index > 0 ? (
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => goTo(index - 1)}
-                className="inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:opacity-50"
-              >
-                {t('components.native-chat.question.back', 'Back')}
-              </button>
-            ) : null}
-            <span className="flex-1" />
-            <NativeChatQuestionConfirmButton
-              label={
-                isSubmitting
-                  ? t('components.native-chat.question.sending', 'Sending…')
-                  : skipAndSubmit
-                    ? t('components.native-chat.question.skipAndSubmit', 'Skip and submit')
-                    : CONFIRM_LABEL[confirmLabel]()
+            <NativeChatQuestionCardHeader
+              steps={prompt.questions.map((_, i) => ({
+                answered: answeredAt(i)
+              }))}
+              index={index}
+              question={
+                look?.renderQuestion ? (
+                  look.renderQuestion(q.question)
+                ) : (
+                  <NativeChatQuestionText
+                    content={q.question}
+                    className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_p+p]:mt-2"
+                  />
+                )
               }
-              answered={confirmLabel !== 'skip' && !outlinedConfirm}
-              enterHint={
-                currentAnswered && !isSubmitting && !q.multiSelect && !freeTextInput?.multiline
-              }
-              disabled={blocked || nothingToSend || confirmBlocked}
-              onConfirm={() => confirm()}
+              disabled={isSubmitting}
+              cancelDisabled={isCancelling}
+              onGoTo={goTo}
+              onCollapse={collapse}
+              onCancel={cancel}
             />
+            {look?.header}
+            <div
+              data-native-chat-dock-unsqueezed
+              // Short of room, the whole card scrolls together so its question and actions stay reachable.
+              className="native-chat-question-card-body flex min-h-0 shrink-0 flex-col overflow-visible"
+            >
+              {q.options.length > 0 ? (
+                // Padded so each tile's outside focus outline clears the scroll clip.
+                <div
+                  // The fit keeps option 1 whole before it lets the options shrink further.
+                  data-native-chat-dock-floor-first-item
+                  className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3.5 pt-2.5 pb-1"
+                >
+                  <div data-native-chat-dock-content className="flex flex-col gap-1.5">
+                    {q.options.map((opt, i) => (
+                      <NativeChatQuestionOption
+                        key={`${i}:${opt.label}`}
+                        badge={String(i + 1)}
+                        label={opt.label}
+                        description={opt.description}
+                        preview={opt.preview}
+                        selected={(selections[index] ?? []).includes(i)}
+                        disabled={isSubmitting}
+                        onSelect={() => pickOption(i)}
+                        onEnter={() => pickOption(i, 'enter')}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {questionAllowsOther ? (
+                <NativeChatQuestionAnswerField
+                  multiline={freeTextInput?.multiline === true}
+                  value={otherText[index] ?? ''}
+                  chosen={currentTypedAnswerChosen}
+                  disabled={isSubmitting}
+                  takesFocus={q.options.length === 0}
+                  placeholder={answerPlaceholder}
+                  inputRef={answerInputRef}
+                  onChange={(value) => setOther(index, value)}
+                  onPointerChoose={() => {
+                    autoAdvance.cancel()
+                    if ((otherText[index] ?? '').trim().length > 0) {
+                      chooseTypedAnswer(index)
+                    }
+                  }}
+                  onEnter={() => confirm(true)}
+                />
+              ) : null}
+            </div>
+            <div
+              data-native-chat-dock-pinned
+              className="native-chat-question-card-footer relative flex shrink-0 items-center gap-2 px-3.5 pt-3 pb-3.5"
+            >
+              {index > 0 ? (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => goTo(index - 1)}
+                  className="inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:opacity-50"
+                >
+                  {t('components.native-chat.question.back', 'Back')}
+                </button>
+              ) : null}
+              <span className="flex-1" />
+              <NativeChatQuestionConfirmButton
+                label={
+                  isSubmitting
+                    ? t('components.native-chat.question.sending', 'Sending…')
+                    : skipAndSubmit
+                      ? t('components.native-chat.question.skipAndSubmit', 'Skip and submit')
+                      : CONFIRM_LABEL[confirmLabel]()
+                }
+                answered={confirmLabel !== 'skip' && !outlinedConfirm}
+                enterHint={
+                  currentAnswered && !isSubmitting && !q.multiSelect && !freeTextInput?.multiline
+                }
+                disabled={blocked || nothingToSend || confirmBlocked}
+                onConfirm={() => confirm()}
+              />
+            </div>
           </div>
         </div>
       </div>

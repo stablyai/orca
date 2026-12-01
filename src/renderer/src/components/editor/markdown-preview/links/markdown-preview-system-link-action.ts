@@ -51,7 +51,7 @@ export function handleMarkdownPreviewSystemLinkClick({
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
       sourceOwner,
-      destination: 'system'
+      modifierHeld: true
     })
     return true
   }
