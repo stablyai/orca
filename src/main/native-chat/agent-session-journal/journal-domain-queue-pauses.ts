@@ -80,7 +80,7 @@ export function readJournalDomainQueuePauseContext(
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
         ? {
-            failedHoldsMail: readJournalSqlTurnHoldsMail(
+            failedMailHold: readJournalSqlTurnHoldsMail(
               new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch)),
               turnItemId
             )

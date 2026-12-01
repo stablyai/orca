@@ -147,30 +147,37 @@ const MAIL_HOLDING_FAILURE_KIND_SQL = MAIL_HOLDING_FAILURE_KINDS.map((kind) => `
   ','
 )
 
+/** Category of a failure kind that holds unattended agent mail. */
+export type QueueFailureMailHold = 'usageLimit' | 'permanent'
+
 /** Whether a turn's own status rows report a failure kind that holds unattended agent mail. */
 export function readJournalSqlTurnHoldsMail(
   state: JournalSqlStatusContext,
   turnItemId: string,
   floor = 0
-): boolean {
+): QueueFailureMailHold | null {
   const { scope } = state
   const row = scope.db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_stop_turn
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
       AND json_extract(payload_json,'$.body.failure.kind') IN (${MAIL_HOLDING_FAILURE_KIND_SQL})
       ${floor ? 'AND sequence>?' : ''}
-    ORDER BY sequence,sequence_index,ordinal LIMIT 1`)
+    ORDER BY CASE WHEN json_extract(payload_json,'$.body.failure.kind')='usageLimitReached' THEN 0 ELSE 1 END,
+      sequence,sequence_index,ordinal LIMIT 1`)
     .get(...scope.prefix, turnItemId, ...(floor ? [floor] : []))
   if (typeof row?.item_id !== 'string') {
-    return false
+    return null
   }
   scope.examined(row)
   const displayed = state.displayed(row.item_id)
   if (!displayed || !isRootAgentJournalItem(displayed) || displayed.body.kind !== 'status') {
-    return false
+    return null
   }
   const fact = readAgentSessionFailureFact(displayed.body.failure)
-  return fact !== undefined && MAIL_HOLDING_FAILURE_KIND_SET.has(fact.kind)
+  if (!fact || !MAIL_HOLDING_FAILURE_KIND_SET.has(fact.kind)) {
+    return null
+  }
+  return fact.kind === 'usageLimitReached' ? 'usageLimit' : 'permanent'
 }
 
 /** Follow only the automatic opener joins; unrelated requests end the chain. */

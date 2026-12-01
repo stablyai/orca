@@ -8,6 +8,7 @@ import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import { journalUserStopInForce, type JournalQueuePauseMarks } from './queued-message-pause-marks'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
+export type QueueFailureMailHold = 'usageLimit' | 'permanent'
 
 export type DerivedQueuePause = {
   reason: QueuePauseReason
@@ -16,6 +17,8 @@ export type DerivedQueuePause = {
   messageIds?: readonly string[]
   /** A transient or unclassified failure lets other agents' mail run as the next turn. */
   mailRuns?: true
+  /** When a failed turn holds other agents' mail, whether it stopped at a usage limit or another permanent failure. */
+  mailHold?: QueueFailureMailHold
 }
 
 type QueueCard = {
@@ -74,8 +77,8 @@ export type QueuePauseFacts = {
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   failedAt?: number
-  /** Whether the failed turn's failure holds other agents' mail (usage limit or permanent failure). */
-  failedHoldsMail?: boolean
+  /** Whether the failed turn's failure holds other agents' mail, or null when mail still runs. */
+  failedMailHold?: QueueFailureMailHold | null
   reopenFloor: AgentJournalCursor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
@@ -102,7 +105,11 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'failed',
       since: { epoch, sequence: failed },
-      ...(input.failedHoldsMail === false ? { mailRuns: true as const } : {})
+      ...(input.failedMailHold === null
+        ? { mailRuns: true as const }
+        : input.failedMailHold
+          ? { mailHold: input.failedMailHold }
+          : {})
     })
   }
   const cleared = marks.cleared

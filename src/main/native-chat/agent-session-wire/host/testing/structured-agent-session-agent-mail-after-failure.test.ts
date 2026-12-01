@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   agentSessionFailureFact,
   type AgentSessionFailureKind
@@ -261,11 +261,13 @@ describe("another agent's mail after a failed turn", () => {
     rig = await createQueuedMessageTestRig()
     setStructuredAgentSessionHost(rig.host)
     await appendFailedTurnWithKind('providerRejected')
+    const usageLimitCutSpy = vi.spyOn(journal().reads, 'usageLimitCut')
 
     const facts = await readStructuredMailAdmitFacts(SESSION)
     expect(facts).not.toBeNull()
     const hold = chatMailHold(facts!)
     expect(hold).toEqual({ kind: 'failed-turn' })
+    expect(usageLimitCutSpy).not.toHaveBeenCalled()
     const receipt = describeMailboxDeliveryHold('worker', hold!)
     expect(receipt).toBe(
       "Queued. worker's last turn failed; delivery waits until a person continues the chat."
@@ -302,6 +304,7 @@ describe("another agent's mail after a failed turn", () => {
     rig = await createQueuedMessageTestRig()
     setStructuredAgentSessionHost(rig.host)
     await appendUsageLimitedTurn(journal(), { fence: 1, resetsAt: HOST_TEST_NOW + 60_000 })
+    const usageLimitCutSpy = vi.spyOn(journal().reads, 'usageLimitCut')
 
     const facts = await readStructuredMailAdmitFacts(SESSION)
     expect(facts).not.toBeNull()
@@ -310,6 +313,7 @@ describe("another agent's mail after a failed turn", () => {
       kind: 'failed-turn',
       usageLimit: { state: 'off', off: 'setting' }
     })
+    expect(usageLimitCutSpy).toHaveBeenCalledTimes(1)
     const receipt = describeMailboxDeliveryHold('worker', hold!)
     expect(receipt).toContain('stopped at its usage limit')
   })
