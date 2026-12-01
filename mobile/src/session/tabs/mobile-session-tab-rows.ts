@@ -9,6 +9,7 @@ import { parseAskFromStatus } from '../../../../src/shared/native-chat/input/nat
 import { parseNativeChatApprovalEnvelope } from '../../../../src/shared/native-chat/input/approvals/native-chat-approval-envelope'
 import { isAskUserQuestionTool } from '../../../../src/shared/agent-status/lifecycle/agent-question-answered-intent'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../src/shared/native-chat/input/questions/codex-async-question-input'
+import { OMP_ASK_TOOL } from '../../../../src/shared/native-chat/input/questions/omp-ask-form-input'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   getMobileSessionTabTitle,
@@ -169,6 +170,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const isQuestionTool = (toolName: string | undefined) =>
   isAskUserQuestionTool(toolName) ||
   toolName === CODEX_ASYNC_QUESTION_TOOL ||
+  toolName === OMP_ASK_TOOL ||
   toolName?.replaceAll(/[^a-z]/gi, '').toLowerCase() === 'askuser'
 
 /**

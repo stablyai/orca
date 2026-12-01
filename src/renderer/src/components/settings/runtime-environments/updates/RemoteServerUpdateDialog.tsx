@@ -1,6 +1,6 @@
 import type React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,6 +19,25 @@ import {
   getRemoteServerManualUpdateHelp,
   RemoteServerUpdateStatus
 } from './RemoteServerUpdateStatus'
+
+let getUpdateDialogTrigger: (() => HTMLElement | null) | undefined
+
+export function openRemoteServerUpdateDialog(getTrigger: () => HTMLElement | null): void {
+  const state = useAppStore.getState()
+  if (!state.remoteServerUpdateDialogOpen) {
+    getUpdateDialogTrigger = getTrigger
+    state.setRemoteServerUpdateDialogOpen(true)
+  }
+}
+
+function restoreUpdateDialogFocus(event: Event): void {
+  const trigger = getUpdateDialogTrigger?.()
+  getUpdateDialogTrigger = undefined
+  if (trigger?.isConnected) {
+    event.preventDefault()
+    trigger.focus()
+  }
+}
 
 function versionDescription(entry: RemoteServerUpdateEntry, t: Translate = translate): string {
   if (entry.currentVersion && entry.targetVersion && entry.currentVersion !== entry.targetVersion) {
@@ -47,6 +66,46 @@ function entryHelp(entry: RemoteServerUpdateEntry, t: Translate = translate): st
     )
   }
   return null
+}
+
+/** An offline error is the raw socket error plus network tips; one plain line leads, the raw text is collapsed. */
+function OfflineServerHelp({ details }: { details: string | null }): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="space-y-1.5 text-xs text-muted-foreground">
+      <p className="break-words">
+        {t(
+          'auto.components.settings.RemoteServerUpdateDialog.offlineHelp',
+          'Orca couldn’t reach this server.'
+        )}
+        {details ? (
+          <>
+            {' '}
+            <Button
+              type="button"
+              variant="link-muted"
+              size="inlineText"
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open
+                ? t('auto.components.settings.RemoteServerUpdateDialog.hideDetails', 'Hide details')
+                : t(
+                    'auto.components.settings.RemoteServerUpdateDialog.showDetails',
+                    'Show details'
+                  )}
+            </Button>
+          </>
+        ) : null}
+      </p>
+      {details && open ? (
+        <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs scrollbar-sleek">
+          {details}
+        </pre>
+      ) : null}
+    </div>
+  )
 }
 
 function ServerUpdateRow({
@@ -89,7 +148,9 @@ function ServerUpdateRow({
           )}
         />
       ) : null}
-      {help ? (
+      {entry.phase === 'offline' ? (
+        <OfflineServerHelp details={entry.error} />
+      ) : help ? (
         <p
           className={
             entry.phase === 'failed'
@@ -145,7 +206,10 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[min(720px,calc(100vh-2rem))] gap-4 sm:max-w-2xl">
+      <DialogContent
+        className="max-h-[min(720px,calc(100vh-2rem))] sm:max-w-2xl"
+        onCloseAutoFocus={restoreUpdateDialogFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {t(

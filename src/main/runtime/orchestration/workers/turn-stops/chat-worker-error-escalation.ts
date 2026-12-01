@@ -14,8 +14,9 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
-import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 
@@ -58,7 +59,7 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
 }
 
 /** This Dispatch's latest mail to its coordinator is its usage-limit escalation, and the worker
- *  was sent nothing since: no new work met the limit. */
+ *  was sent nothing since: no new work met the limit. A stall reminder is no new cutoff. */
 function lastReportWasUsageLimit(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
@@ -66,7 +67,7 @@ function lastReportWasUsageLimit(
 ): boolean {
   const row = db.db
     .prepare(
-      `SELECT sequence,
+      `SELECT id, sequence,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.failureKind') END AS kind,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END AS dispatch
          FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
@@ -75,13 +76,33 @@ function lastReportWasUsageLimit(
   if (row?.kind !== 'usageLimitReached' || row.dispatch !== dispatch.id) {
     return false
   }
+  const cutoff = escalationSequence(db, dispatch.id, row)
+  if (cutoff === undefined) {
+    return false
+  }
   const sentSince = db.db
     .prepare(
       'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
     )
     // A background task's wake is no new work.
-    .get(`dispatch:${dispatch.id}`, row.sequence, BACKGROUND_WAKE_SENDER)
+    .get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
   return sentSince === undefined
+}
+
+/** A stall reminder is no new cutoff: mail since the escalation it followed up is still new work. */
+function escalationSequence(
+  db: OrchestrationDb,
+  dispatchId: string,
+  latest: { id?: unknown; sequence?: unknown }
+): number | undefined {
+  const row = typeof latest.id === 'string' ? db.getMessageById(latest.id) : null
+  if (parsePayload(row?.payload ?? null)?.stalledSince === undefined) {
+    return typeof latest.sequence === 'number' ? latest.sequence : undefined
+  }
+  const generation = readWorkerPresence(db, dispatchId)?.reportedGeneration
+  return generation == null
+    ? undefined
+    : db.getMessageById(presenceReportId(dispatchId, generation))?.sequence
 }
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
@@ -172,6 +193,9 @@ export async function escalateChatWorkerError(
         },
         deps
       )
+      if (limit?.continues) {
+        deps.usageLimitStall?.arm(dispatch.id)
+      }
     }
   } catch (error) {
     console.warn('[orchestration] chat worker error escalation failed', request.sessionId, error)

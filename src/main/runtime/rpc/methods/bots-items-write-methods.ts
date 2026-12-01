@@ -26,7 +26,9 @@ import {
 } from '../../../bots/bot-items-input'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { Bot } from '../../../../shared/bot-types'
-import { commentAsMaker } from './bots-items-maker-comment'
+import type { Automation } from '../../../../shared/automations/automation-definition'
+import { itemWaitFacts, type ItemWaitFacts } from '../../../../shared/automations/item-wait-events'
+import { commentAsMaker, requireMakerCommentChat } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { parseItemLink, resolveItem, writeResult, writerOf } from './bots-items-write-support'
@@ -80,7 +82,7 @@ const SET = defineMethod({
         : {}
     const closing = status === 'done' || status === 'canceled'
     const changes = {
-      ...(closing ? { closedFor: await closingChatActsFor(context, writer) } : {}),
+      ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
       title,
       description,
@@ -113,14 +115,22 @@ const COMMENT = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    if (params.files?.length && ![item.ownerBotId, item.madeBy?.botId].includes(writer.bot.id)) {
+    const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
+    if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
       assertBotItemOwnerWrite(item, writer.actor)
     }
-    const { text, images } = await admitBotItemFiles(context, item, params.text, params.files)
-    const outcome =
-      item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
-        ? await commentAsMaker(context, writer, item, text, images)
-        : await store.comment(item.uid, text, writer.actor, images)
+    // Validate a `--for` maker's destination before admitting files so a closed chat claims nothing.
+    const makerChat = isMaker ? await requireMakerCommentChat(context.runtime, item) : undefined
+    const { text, images } = await admitBotItemFiles(
+      context,
+      item,
+      params.text,
+      params.files,
+      makerChat
+    )
+    const outcome = isMaker
+      ? await commentAsMaker(context, writer, item, text, images, makerChat)
+      : await store.comment(item.uid, text, writer.actor, images)
     return writeResult(context, outcome, writer)
   }
 })
@@ -133,7 +143,7 @@ const DONE = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const actsFor = await closingChatActsFor(context, writer)
+    const actsFor = await closingChatActsFor(context, writer, item.uid)
     const outcome = await store.close(item.uid, 'done', params.note, writer.actor, actsFor)
     return writeResult(context, outcome, writer)
   }
@@ -147,7 +157,7 @@ const CANCEL = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
-    const actsFor = await closingChatActsFor(context, writer)
+    const actsFor = await closingChatActsFor(context, writer, item.uid)
     const outcome = await store.close(item.uid, 'canceled', params.reason, writer.actor, actsFor)
     return writeResult(context, outcome, writer)
   }
@@ -178,10 +188,35 @@ const LINK = defineMethod({
       assertBotItemLinkRoom(held.length, new Set(fresh.map(linkWords)).size)
       return null
     }
-    const outcome = await store.link(item.uid, links, writer.actor, startedBy)
+    const outcome = await store.link(
+      item.uid,
+      links,
+      writer.actor,
+      startedBy,
+      Date.now(),
+      linkedAutomationFacts(context.runtime, links)
+    )
     return writeResult(context, outcome, writer)
   }
 })
+
+/** Each linked automation's name and triggers, kept on the item for when it is gone. */
+function linkedAutomationFacts(
+  runtime: { showAutomation: (id: string) => Pick<Automation, 'id' | 'name' | 'on'> },
+  links: readonly BotItemLinkInput[]
+): ItemWaitFacts[] {
+  return links.flatMap((link) => {
+    if (link.kind !== 'automation') {
+      return []
+    }
+    try {
+      return [itemWaitFacts(runtime.showAutomation(link.ref))]
+    } catch {
+      // Already gone: the link keeps only its id, as before.
+      return []
+    }
+  })
+}
 
 /** Who started each worker named, read only for a link to someone else's item. */
 function startersOf(

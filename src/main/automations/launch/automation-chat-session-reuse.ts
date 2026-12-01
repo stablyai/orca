@@ -16,7 +16,7 @@ import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/back
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
-  { automation, run, runs }: AutomationChatLaunchRequest
+  { automation, run, runs, gate }: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch | null> {
   let preparationError: { error: unknown } | undefined
   const store = await runtime.openAgentSessionRecordStore().catch((error: unknown) => {
@@ -76,17 +76,25 @@ export async function reuseAutomationChat(
       }
       const operationId = automationRunOperationId(run, 'reuse-send')
       const callerKey = rpcCallerOperationKey(AUTOMATION_AGENT_CALLER)
+      gate.check()
       const sent = await host.send(
         { callerKey },
-        structuredAgentSessionMessageSendMutation({
-          sessionId: id,
-          clientOperationId: operationId,
-          expectedRuntimeFence: current.currentFence,
-          delivery: 'queue-if-active',
-          body: structuredAgentSessionSendBody(automation.prompt, [])
-        })
+        {
+          ...structuredAgentSessionMessageSendMutation({
+            sessionId: id,
+            clientOperationId: operationId,
+            expectedRuntimeFence: current.currentFence,
+            delivery: 'queue-if-active',
+            body: structuredAgentSessionSendBody(automation.prompt, [])
+          }),
+          // Asked again once a mutation queued ahead of it lets the send run, and as it commits.
+          beforeRun: gate.check,
+          admitting: gate.check,
+          admitted: () => gate.accept({ ...target })
+        }
       )
       if (sent.ok) {
+        gate.accept({ ...target })
         await openReusedAutomationChat(runtime, host, id)
         return target
       }
@@ -103,6 +111,7 @@ export async function reuseAutomationChat(
       }
       throw new Error('send refused')
     } catch (error) {
+      gate.check()
       const accepted = await automationRunAcceptedTarget(
         runtime,
         run,
@@ -110,6 +119,7 @@ export async function reuseAutomationChat(
         error,
         automation.agentId
       )
+      gate.accept({ ...accepted })
       if (host && accepted.chatSessionId) {
         await openReusedAutomationChat(runtime, host, accepted.chatSessionId)
       }

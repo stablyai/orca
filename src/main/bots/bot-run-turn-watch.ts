@@ -58,8 +58,9 @@ const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: r
 
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurnEnd | null> {
-  // The run re-reads at each change.
-  const observed = await observeStructuredSend(host, send)
+  // The rows that place this send's turn, not the whole chat: the run re-reads at each change.
+  // It reads turns, prompts and prose, never tool output.
+  const observed = await observeStructuredSend(host, send, { withoutToolOutput: true })
   const queued = observed.card?.state === 'waiting'
   const { items } = observed.journal
   const placed = structuredAgentSessionSendTurn(observed.journal, send)

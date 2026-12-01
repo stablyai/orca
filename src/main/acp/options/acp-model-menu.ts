@@ -1,4 +1,9 @@
-import { acpListedModels, acpSelectChoices } from './acp-select-choices'
+import {
+  acpEffortOption,
+  acpInteractionModeValue,
+  acpListedModels,
+  acpSelectChoices
+} from './acp-select-choices'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -87,4 +92,51 @@ export function acpChatModel(
     return model
   }
   return `${model.slice(0, hash)}/${model.slice(hash + 1)}`
+}
+
+export type AcpOptionWrite =
+  | { method: 'config'; configId: string; value: string }
+  | { method: 'model'; modelId: string }
+
+function selectByCategory(
+  options: readonly SessionConfigOption[],
+  category: string
+): SelectOption | null {
+  const option = options.find(
+    (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
+  )
+  return option?.type === 'select' ? option : null
+}
+
+export function resolveAcpOptionWrite(
+  dialect: AcpDialect,
+  configOptions: readonly SessionConfigOption[],
+  models: SessionModelState | null,
+  key: string,
+  value: string
+): AcpOptionWrite | null {
+  if (key === 'fastMode' || key === 'thinking') {
+    const id = key === 'fastMode' ? dialect.fastConfigId : dialect.thinkingConfigId
+    const option = id ? configOptions.find((entry) => entry.id === id) : undefined
+    return option?.type === 'select' ? { method: 'config', configId: option.id, value } : null
+  }
+  if (key === 'model') {
+    const option = selectByCategory(configOptions, 'model')
+    const model = acpChatModel(dialect, value, option)
+    return option
+      ? { method: 'config', configId: option.id, value: model }
+      : models
+        ? { method: 'model', modelId: model }
+        : null
+  }
+  if (key === 'effort') {
+    const option = acpEffortOption(configOptions)
+    return option ? { method: 'config', configId: option.id, value } : null
+  }
+  if (key === 'interactionMode') {
+    const option = selectByCategory(configOptions, 'mode')
+    const native = acpInteractionModeValue(dialect.interactionModes, option, value)
+    return option && native ? { method: 'config', configId: option.id, value: native } : null
+  }
+  return null
 }

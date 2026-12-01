@@ -31,6 +31,7 @@ import {
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
 
 export type MailSourceMessage = Pick<
   MessageRow,
@@ -45,6 +46,8 @@ export function structuredMailSource(input: {
   senderSnapshot: SenderSnapshotResolver
   /** The chat reading it, so an answer to a thread ask it passed on goes back to that thread. */
   sessionId?: string
+  /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
+  itemOwner?: BotItemOwner | null
 }): AgentMessageSource & { orchestration: OrchestrationMailNotice } {
   const groups = new Map<
     string,
@@ -146,7 +149,8 @@ export function structuredMailSource(input: {
         messageId: message.id,
         runId: message.run_id,
         from: message.from_handle
-      }))
+      })),
+      ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
     }
   }
 }
@@ -159,53 +163,59 @@ export function structuredMailMessage(input: {
   mailboxHandle: string
   dispatchId: string | null
   message: MessageRow
+  /** False forces a pointer card even when the message fits, e.g. after an in-doubt whole send. */
+  allowWhole?: boolean
   cliCommand: OrchestrationCliCommand
   senderSnapshot: SenderSnapshotResolver
   followUp: ReportFollowUpAction | undefined
   /** The open item a finished worker was started for: guidance after the report, kept out of its content. */
   reportItem?: BotItemReportFact | null
+  /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
+  itemOwner?: BotItemOwner | null
   /** The chat reading it. */
   sessionId?: string
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
 }): { body: AgentJournalMessageItem; whole: boolean } {
   const from = structuredMailSource({ ...input, batch: [input.message] })
-  const formatting = {
-    cliCommand: input.cliCommand,
-    followUp: input.followUp,
-    peerMail: input.db
-  }
-  const formatted = formatMessageBannerWithContent(input.message, formatting)
-  const whole = [{ type: 'text' as const, text: formatted.text }]
-  // Whole or not is decided without the item line or note, as custody decides it; ones that won't fit are left off.
-  if (!structuredAgentSessionBlocksTooLarge(whole)) {
-    const guided = input.reportItem
-      ? formatMessageBannerWithContent(input.message, {
-          ...formatting,
-          reportItem: input.reportItem
-        }).text
-      : formatted.text
-    // The reply rule is dropped first, so a long mail keeps the line saying where its answer goes.
-    const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
-      (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)
-    )
-    return {
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [...(noted ?? whole), ...botItemMailImageBlocks(input.message)],
-        from: {
-          ...from,
-          orchestration: {
-            ...from.orchestration,
-            messages: from.orchestration.messages.map((message) => ({
-              ...message,
-              content: formatted.content
-            }))
+  if (input.allowWhole !== false) {
+    const formatting = {
+      cliCommand: input.cliCommand,
+      followUp: input.followUp,
+      peerMail: input.db
+    }
+    const formatted = formatMessageBannerWithContent(input.message, formatting)
+    const whole = [{ type: 'text' as const, text: formatted.text }]
+    // Whole or not is decided without the item line or note, as custody decides it; ones that won't fit are left off.
+    if (!structuredAgentSessionBlocksTooLarge(whole)) {
+      const guided = input.reportItem
+        ? formatMessageBannerWithContent(input.message, {
+            ...formatting,
+            reportItem: input.reportItem
+          }).text
+        : formatted.text
+      // The reply rule is dropped first, so a long mail keeps the line saying where its answer goes.
+      const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
+        (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)
+      )
+      return {
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [...(noted ?? whole), ...botItemMailImageBlocks(input.message)],
+          from: {
+            ...from,
+            orchestration: {
+              ...from.orchestration,
+              messages: from.orchestration.messages.map((message) => ({
+                ...message,
+                content: formatted.content
+              }))
+            }
           }
-        }
-      },
-      whole: true
+        },
+        whole: true
+      }
     }
   }
   const pointer = formatMessagePointer(
@@ -227,7 +237,7 @@ export function structuredMailMessage(input: {
  *  stays in Orca also carries the agent status and mail rule; owner item mail and mail answered in a
  *  thread never do, so a person's instruction never reads as "answer only if asked".
  *  Returns the fullest note first, then one without the rule. */
-function withConversationNotes(
+export function withConversationNotes(
   text: string,
   from: ReturnType<typeof structuredMailSource>,
   {

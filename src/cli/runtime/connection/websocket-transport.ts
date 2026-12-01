@@ -20,7 +20,10 @@ import {
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY
 } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import {
+  ITEM_WAIT_ENDED_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY
+} from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError } from './types'
@@ -40,6 +43,8 @@ export const CLI_CLIENT_CAPABILITIES = [
   CLI_AGENT_CALLER_CLIENT_CAPABILITY,
   // Without it a paired host prints Waiting items as in_progress.
   BOTS_ITEM_WAITING_CAPABILITY,
+  // Prints items' wait_ended events.
+  ITEM_WAIT_ENDED_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
