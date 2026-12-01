@@ -180,18 +180,25 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
     fireEvent.click(trigger)
 
-    const menu = await screen.findByRole('menu')
-    await waitFor(() => {
-      expect(within(menu).getByRole('button', { name: 'New Terminal' })).toBeTruthy()
-      expect(within(menu).getByText('Claude')).toBeTruthy()
-      expect(within(menu).getByText('Codex')).toBeTruthy()
-    })
+    // TabBarNewTabMenuContent is lazy-loaded on first open; cold Vitest transform under CI load can exceed 1s.
+    const menu = await screen.findByRole('menu', {}, { timeout: 10_000 })
+    await waitFor(
+      () => {
+        expect(within(menu).getByRole('button', { name: 'New Terminal' })).toBeTruthy()
+        expect(within(menu).getByText('Claude')).toBeTruthy()
+        expect(within(menu).getByText('Codex')).toBeTruthy()
+      },
+      { timeout: 5_000 }
+    )
     expect(rowsSpy.mock.calls.length).toBeGreaterThanOrEqual(1)
 
     fireEvent.keyDown(menu, { key: 'Escape' })
-    await waitFor(() => {
-      expect(screen.queryByRole('menu')).toBeNull()
-    })
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('menu')).toBeNull()
+      },
+      { timeout: 5_000 }
+    )
 
     factsSpy.mockClear()
     rowsSpy.mockClear()
