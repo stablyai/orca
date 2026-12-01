@@ -80,7 +80,6 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   /** Settles once a dropped stream is attached again (or given up), so input waits for it. */
   private reattached: Promise<void> = Promise.resolve()
   private handingOff = false
-  private closing = false
   private transportEpoch = 0
 
   constructor(private readonly options: RelayedProviderChildOptions) {
@@ -159,15 +158,18 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       }
     })
     const epoch = this.transportEpoch
+    const invalidated = () =>
+      this.handedOff ||
+      (epoch !== this.transportEpoch && !(this.state === 'exited' && !this.outcomeLost))
     try {
       const { channel } = this.options
       const kept = this.output.kept.wanted(this.output.holding)
       const result = await channel.attach(this.relayId, fromSeq, this.options.policy(), kept)
-      if (epoch !== this.transportEpoch || this.handedOff) {
+      if (invalidated()) {
         throw new Error('Relay attachment ended')
       }
       await this.output.awaitPreamble(result, PREAMBLE_WAIT_MS, kept)
-      if (epoch !== this.transportEpoch || this.handedOff) {
+      if (invalidated()) {
         throw new Error('Relay attachment ended')
       }
       this.output.deliveredPending.forgetSettled(fromSeq, result.pending)
@@ -226,8 +228,6 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     if (this.state === 'exited' || this.handedOff) {
       return
     }
-    this.closing = true
-    this.output.pauseAcks()
     await this.options.channel.close(this.relayId, grace).catch(() => {})
   }
 
@@ -295,7 +295,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     const epoch = this.transportEpoch
     const current = () =>
       this.transportEpoch === epoch && this.state === 'reattaching' && !this.handingOff
-    const resume = () => this.output.restartAt(undefined, this.closing)
+    const resume = () => this.output.restartAt()
     const done = Promise.withResolvers<void>()
     this.reattached = done.promise
     try {

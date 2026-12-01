@@ -41,14 +41,34 @@ function daemonFixture() {
     }
   })
   const client = new DaemonClient({ socketPath, tokenPath })
-  const addRelay = (relayId: string) => {
+  const addRelay = (
+    relayId: string,
+    opts?: {
+      stderrTail?: () => string
+      onClose?: (
+        stdout: PassThrough,
+        emitExit: (exit: { code: number | null; signal: NodeJS.Signals | null }) => void
+      ) => Promise<void>
+    }
+  ) => {
     const stdout = new PassThrough()
+    let exitHandler:
+      | ((exit: { code: number | null; signal: NodeJS.Signals | null }) => void)
+      | null = null
+    const emitExit = (exit: { code: number | null; signal: NodeJS.Signals | null }) => {
+      exitHandler?.(exit)
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the agent process is stubbed.
     const managed = {
       child: { stdin: new PassThrough(), stdout },
-      onExit: () => {},
-      stderrTail: () => '',
-      close: async () => ({ root: 'exited', tree: null })
+      onExit: (cb: (exit: { code: number | null; signal: NodeJS.Signals | null }) => void) => {
+        exitHandler = cb
+      },
+      stderrTail: opts?.stderrTail ?? (() => ''),
+      close: async () => {
+        await opts?.onClose?.(stdout, emitExit)
+        return { root: 'exited', tree: null }
+      }
     } as unknown as ManagedProviderProcess
     const relay = new ProviderRelay({
       relayId,
@@ -59,7 +79,7 @@ function daemonFixture() {
       onDetached: () => {}
     })
     server['relays']['relays'].set(relayId, relay)
-    return { relay, stdout }
+    return { relay, stdout, emitExit }
   }
   const control = () => {
     const socket = server['connections'].get(client.clientId)?.controlSocket
@@ -207,9 +227,7 @@ it.skipIf(process.platform === 'win32').each([
   })
 )
 
-it
-  .skipIf(process.platform === 'win32')
-  .each(['unbind', 'detach', 'close', 'disconnect', 'socket close'])(
+it.skipIf(process.platform === 'win32').each(['unbind', 'detach', 'disconnect', 'socket close'])(
   'discards an old batched ack on %s without interfering with other relays',
   (end) =>
     withDaemon(async ({ client, control, addRelay }) => {
@@ -249,8 +267,6 @@ it
         await vi.waitFor(() => expect(channel.ack).toHaveBeenCalledTimes(2))
         await vi.advanceTimersByTimeAsync(25)
         await finalAck
-      } else if (end === 'close') {
-        await primaryChild.close()
       } else if (end === 'disconnect') {
         client.disconnect()
       } else {
@@ -310,4 +326,95 @@ it.skipIf(process.platform === 'win32')('keeps the shared RPC alive for the rema
       relays: []
     })
   })
+)
+
+it.skipIf(process.platform === 'win32')(
+  'preserves tail output and delivers one relayExit when closing a busy paused relay',
+  () =>
+    withDaemon(async ({ client, addRelay }) => {
+      const { stdout } = addRelay('busy-close', {
+        onClose: async (stream, emitExit) => {
+          stream.write('tail-before-exit\n')
+          stream.end()
+          emitExit({ code: 0, signal: null })
+          await new Promise((resolve) => setTimeout(resolve, 150))
+        }
+      })
+      const channel = new ProviderRelayChannel(client)
+      const barrier = Promise.withResolvers<boolean>()
+      const child = new RelayedProviderChild({
+        channel,
+        relayId: 'busy-close',
+        pid: 42,
+        policy: () => ({ idleStopMs: null, markers: [] }),
+        durable: () => barrier.promise
+      })
+      const lines: string[] = []
+      const exits: (number | null)[] = []
+      child.stdout.on('data', (chunk: Buffer) => {
+        lines.push(...chunk.toString().split('\n').filter(Boolean))
+      })
+      child.on('exit', (code) => exits.push(code))
+      await child.start(0)
+
+      for (let i = 0; i < 16; i++) {
+        stdout.write(`${'x'.repeat(64 * 1024)}\n`)
+      }
+      expect(stdout.isPaused()).toBe(true)
+      await vi.waitFor(() => expect(lines).toHaveLength(16))
+
+      const closed = new Promise<void>((resolve) => child.once('close', () => resolve()))
+      const closing = child.close()
+      barrier.resolve(true)
+      await closing
+      await vi.waitFor(() => expect(lines.at(-1)).toBe('tail-before-exit'), { timeout: 2_000 })
+      await closed
+      expect(exits).toEqual([0])
+      expect(child.outcomeLost).toBeUndefined()
+    })
+)
+
+it.skipIf(process.platform === 'win32')(
+  'preserves a natural zero-stdout exit when relayExit arrives before the attach reply',
+  () =>
+    withDaemon(async ({ client, addRelay }) => {
+      const { stdout, emitExit } = addRelay('early-exit', {
+        stderrTail: () => 'startup failed on stderr\n'
+      })
+      stdout.end()
+      emitExit({ code: 1, signal: null })
+      await new Promise((resolve) => setImmediate(resolve))
+
+      const channel = new ProviderRelayChannel(client)
+      const child = new RelayedProviderChild({
+        channel,
+        relayId: 'early-exit',
+        pid: 42,
+        policy: () => ({ idleStopMs: null, markers: [] })
+      })
+      const stderrChunks: string[] = []
+      const exits: (number | null)[] = []
+      child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk.toString()))
+      child.on('exit', (code) => exits.push(code))
+
+      const origRequest = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation((...args) => {
+        const result = origRequest(...args)
+        if (args[0] === 'relayAttach') {
+          return result.then(async (reply) => {
+            await vi.waitFor(() => expect(channel.bound).toBe(false))
+            return reply
+          })
+        }
+        return result
+      })
+
+      const attachResult = await child.start(0)
+      expect(attachResult.exit).toEqual({ code: 1, signal: null })
+      await new Promise<void>((resolve) => child.once('close', () => resolve()))
+      expect(child.exited).toMatchObject({ code: 1, signal: null })
+      expect(child.outcomeLost).toBeUndefined()
+      expect(exits).toEqual([1])
+      expect(stderrChunks.join('')).toContain('startup failed on stderr')
+    })
 )

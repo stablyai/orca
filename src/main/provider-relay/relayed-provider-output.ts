@@ -67,10 +67,10 @@ export class RelayedProviderOutput {
   }
 
   /** Where the next attach starts: lines held but never handed on come again. */
-  restartAt(fromSeq?: number, acksPaused = false): number {
+  restartAt(fromSeq?: number): number {
     this.pauseAcks()
     this.kept.cancelPreamble()
-    if (!this.stopped && !this.durabilityFailed && !acksPaused) {
+    if (!this.stopped && !this.durabilityFailed) {
       this.ackEpoch = new AbortController()
     }
     this.cursor.restart(fromSeq, this.pushedSeq)
