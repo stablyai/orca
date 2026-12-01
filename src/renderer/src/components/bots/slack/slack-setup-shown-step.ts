@@ -2,13 +2,19 @@
 // state says how that approval went.
 import { readBotSlack, slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
-import { slackInstallState, useSlackLinkExpired } from './slack-install-link'
+import { slackInstallState, useSlackLinkExpired, type SlackInstallLink } from './slack-install-link'
 import type { BotSlackSetupStep } from './slack-setup-step'
 
 export function slackSetupShownStep(
   step: BotSlackSetupStep,
-  outcome: { installed: boolean; otherUser: boolean; expired: boolean }
+  outcome: { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean }
 ): BotSlackSetupStep {
+  if (step.kind === 'prepare') {
+    if (outcome.installed) {
+      return { kind: 'installed', teamId: step.teamId }
+    }
+    return outcome.uncertain ? { kind: 'uncertain', teamId: step.teamId } : step
+  }
   if (step.kind !== 'waiting' && step.kind !== 'ready') {
     return step
   }
@@ -26,31 +32,32 @@ export function slackSetupShownStep(
 export function slackApprovalOutcome(
   view: BotSlackView,
   teamId: string
-): { installed: boolean; otherUser: boolean } {
+): { installed: boolean; otherUser: boolean; uncertain: boolean } {
   const team = view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
   return {
     // Still behind, on required or optional permissions: the approval this flow waits for isn't in.
     installed: team?.state === 'installed' && !team.updateNeeded && !team.updateAvailable,
-    otherUser: team?.state === 'created' && team.oauthFailure === 'other_user'
+    otherUser: team?.state === 'created' && team.oauthFailure === 'other_user',
+    uncertain: team?.state === 'uncertain'
   }
 }
 
 /**
- * The approval outcome for `teamId` (null: no link), following the shared state until the link
+ * The approval outcome for `teamId`, following the shared state until the link
  * expires or the outcome is in. Read even after expiry: an approval that landed still wins. Ready
  * counts too: its link may have gone to another device without Copy link (a selection paste).
  */
 export function useSlackApprovalOutcome(
   bot: Bot,
   teamId: string | null,
-  expiresAt: number | null,
+  link: SlackInstallLink | null,
   returnUrl: string | null
-): { installed: boolean; otherUser: boolean; expired: boolean } {
+): { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean } {
   const outcome = teamId
     ? slackApprovalOutcome(readBotSlack(bot), teamId)
-    : { installed: false, otherUser: false }
-  const pending = teamId !== null && !outcome.installed && !outcome.otherUser
-  const expired = useSlackLinkExpired(pending ? expiresAt : null)
+    : { installed: false, otherUser: false, uncertain: false }
+  const pending = link !== null && !outcome.installed && !outcome.otherUser
+  const expired = useSlackLinkExpired(pending ? link.expiresAt : null)
   useBotSlack(bot, pending && !expired, returnUrl)
   return { ...outcome, expired }
 }

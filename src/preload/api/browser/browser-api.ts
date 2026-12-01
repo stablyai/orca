@@ -34,7 +34,7 @@ import type {
   BrowserWebAuthnAccountResponse
 } from '../../../shared/browser/prompts/browser-webauthn-account'
 import type {
-  BrowserPagePromptRequest,
+  BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../../shared/browser/prompts/browser-page-prompt'
@@ -104,7 +104,7 @@ export type BrowserApi = {
   ) => () => void
   onWebAuthnAccountRequestClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondWebAuthnAccount: (response: BrowserWebAuthnAccountResponse) => Promise<boolean>
-  onPagePromptRequest: (callback: (request: BrowserPagePromptRequest) => void) => () => void
+  onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void) => () => void
   onPagePromptClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondPagePrompt: (response: BrowserPagePromptResponse) => Promise<BrowserPagePromptResult>
   /** Opens a streamed server page's link in an app on this computer; false when none opened it. */

@@ -187,6 +187,13 @@ export const permissionUpdate = defineFixture({
       item?.click()
       return Boolean(item)
     }, 'Missing Update in Slack action')
+    await waitFor(() => {
+      const confirm = [
+        ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
+      ].find((button) => button.textContent?.trim() === 'Update in Slack')
+      confirm?.click()
+      return Boolean(confirm)
+    }, 'Missing Slack update confirmation')
     await waitFor(approvalVisible, 'The linked Slack workspace did not reach approval')
     useAppStore.setState({ activeView: 'settings' })
     await waitFor(() => !trigger?.getClientRects().length, 'The chat did not hide')
