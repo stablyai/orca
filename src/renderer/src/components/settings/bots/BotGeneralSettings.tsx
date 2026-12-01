@@ -38,6 +38,10 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
+  const chatModel =
+    bot.agent === 'claude' && defaultModelHint?.fromChatSettings
+      ? defaultModelHint.model
+      : undefined
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
   // The permission has its own subpage; the picker sets the agent and what it runs on.
   const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
@@ -74,9 +78,24 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
+          showChatDefaultHint={!chatModel}
           withPermission={false}
           onChange={(setup) => void setAgentSetup(setup)}
         />
+        {bot.agent === 'claude' && (bot.launch?.model || chatModel) ? (
+          <p className="text-xs leading-4 text-muted-foreground">
+            {bot.launch?.model
+              ? t(
+                  'settings.bots.claudeModelOverride',
+                  'This bot’s selected model takes precedence over the Claude Code workspace model in new conversations.'
+                )
+              : t(
+                  'settings.bots.claudeChatModelOverride',
+                  'New chats you open use {{model}} from Orca, ahead of the Claude Code workspace model. Background runs use your Agents setting.',
+                  { model: chatModel?.label }
+                )}
+          </p>
+        ) : null}
       </div>
     </SettingsInsetGroup>
   )
