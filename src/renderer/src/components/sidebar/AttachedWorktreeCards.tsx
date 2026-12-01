@@ -95,6 +95,8 @@ export function AttachedWorktreeCards({
   // An affiliate list uses a 12px glyph slot with 4px side padding.
   const laneCenter =
     COMPACT_CARD_CONTENT_LEFT + (affiliateListMode ? 10 : LEGACY_STATUS_LANE_CENTER)
+  // A tick stops 8px short of the glyph (8px dot, 12px affiliate glyph), as the workspace list's does.
+  const tickEndBeforeLaneCenter = (affiliateListMode ? 6 : 4) + 8
 
   const renderCard = (
     worktree: Worktree,
@@ -172,7 +174,10 @@ export function AttachedWorktreeCards({
             <LineageGuides
               guides={{
                 rails,
-                branch: parentRail === null ? null : { x: parentRail, to: childRail - 4, last },
+                branch:
+                  parentRail === null
+                    ? null
+                    : { x: parentRail, to: childRail - tickEndBeforeLaneCenter, last },
                 stem: showChildren ? childRail : null
               }}
               rowLeft={rowLeft}

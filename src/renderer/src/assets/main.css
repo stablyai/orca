@@ -2213,15 +2213,17 @@ html.native-shell .app-layout {
   border-color: var(--worktree-lineage-guide-color);
 }
 
-/* Tall compact cards top-align the legacy 16px status button below the border, card padding and 2px lane padding. */
+/* Tall compact cards top-align the legacy 16px status button below the border, card padding and 2px lane padding.
+   The stem starts 7px below the 8px dot, the gap the workspace list leaves under its branch icon. */
 [data-worktree-card-lineage] {
   --worktree-lineage-title-center: 16px;
-  --worktree-lineage-stem-clearance: 4px;
+  --worktree-lineage-stem-clearance: 11px;
 }
 
 /* The passive affiliate indicator takes 12px in place of the 16px button. */
 [data-worktree-card-lineage='affiliate'] {
   --worktree-lineage-title-center: 14px;
+  --worktree-lineage-stem-clearance: 13px;
 }
 
 /* Single-line cards center the lane. Only its top padding moves the dot off center. */
