@@ -20,6 +20,7 @@ import {
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
+import { warmGitBashAvailabilityCache } from '../pty/shell-startup/git-bash'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -99,7 +100,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
 
   ipcMain.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
-    await runtime.machineNameReady()
+    await Promise.all([runtime.machineNameReady(), warmGitBashAvailabilityCache()])
     return runtime.getStatus()
   })
 

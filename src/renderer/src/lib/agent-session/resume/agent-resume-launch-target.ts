@@ -6,6 +6,7 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import type { AppState } from '@/store/types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -34,6 +35,8 @@ export type AgentResumeLaunchTargetArgs = {
   runtimeHostPlatform?: NodeJS.Platform | null
   /** The Windows shell a paired server spawns its terminals in; null/undefined when unreported. */
   runtimeHostTerminalWindowsShell?: string | null
+  /** Whether Git Bash is installed on the target Windows host; undefined when unknown. */
+  gitBashAvailable?: boolean
 }
 
 function isRemoteResumeTarget(args: AgentResumeLaunchTargetArgs): boolean {
@@ -165,7 +168,9 @@ export function resolveAgentResumeLaunchTarget(
         ? args.connectionId
           ? null
           : args.runtimeHostTerminalWindowsShell
-        : args.terminalWindowsShell
+        : args.terminalWindowsShell,
+      gitBashAvailable:
+        args.gitBashAvailable ?? (isRemote ? undefined : readLocalGitBashAvailability())
     })
   }
 }
