@@ -107,6 +107,7 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
   const { styles, colors } = ctx
   const nested = mobileMarkdownNestedBlocks(node, depth)
   const itemText: ParagraphText = { style: ctx.listText, selectable: true }
+  const markerSize = styles.markerIcon.width * ctx.textScale
   // Numbers end on one edge, in a column as wide as the longest, so every item's text starts together.
   const lastNumber = (node.start ?? 1) + node.children.length - 1
   const numbers = node.ordered
@@ -140,17 +141,9 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
               ]}
             >
               {item.checked ? (
-                <SquareCheck
-                  size={styles.markerIcon.width * ctx.textScale}
-                  color={colors.accentBlue}
-                  strokeWidth={2}
-                />
+                <SquareCheck size={markerSize} color={colors.accentBlue} strokeWidth={2} />
               ) : (
-                <Square
-                  size={styles.markerIcon.width * ctx.textScale}
-                  color={colors.textSecondary}
-                  strokeWidth={2}
-                />
+                <Square size={markerSize} color={colors.textSecondary} strokeWidth={2} />
               )}
             </View>
           )}
