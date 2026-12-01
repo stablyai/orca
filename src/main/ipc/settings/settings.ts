@@ -29,7 +29,9 @@ export function registerSettingsHandlers(
   })
 
   store.onSettingsChanged((updates, _settings, originWebContentsId) => {
-    applyAutomaticUpdatesSetting(updates.automaticUpdates)
+    if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
+      applyAutomaticUpdatesSetting()
+    }
     for (const window of BrowserWindow.getAllWindows()) {
       const isOrigin =
         originWebContentsId !== undefined && window.webContents.id === originWebContentsId

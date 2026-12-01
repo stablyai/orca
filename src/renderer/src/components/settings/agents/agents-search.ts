@@ -21,6 +21,11 @@ import {
   getAgentStatusHooksTitle
 } from './behavior/agent-status-hooks-copy'
 import {
+  getAgentCliUpdateCheckDescription,
+  getAgentCliUpdateCheckSearchKeywords,
+  getAgentCliUpdateCheckTitle
+} from './behavior/agent-cli-update-check-copy'
+import {
   getAgentWorkspaceTrustDescription,
   getAgentWorkspaceTrustSearchKeywords,
   getAgentWorkspaceTrustTitle
@@ -192,6 +197,11 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     title: getAgentStatusHooksTitle(),
     description: getAgentStatusHooksDescription(),
     keywords: getAgentStatusHooksSearchKeywords()
+  },
+  {
+    title: getAgentCliUpdateCheckTitle(),
+    description: getAgentCliUpdateCheckDescription(),
+    keywords: getAgentCliUpdateCheckSearchKeywords()
   },
   {
     id: 'claude-subagent-navigation',

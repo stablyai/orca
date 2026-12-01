@@ -108,7 +108,7 @@ export function WorkerDockRoster(props: {
   const unread = items.length === 0 && !unlisted && Boolean(props.unavailable)
   const ownShown = items.length > 0 || unlisted || unread
   const elsewhere = useWorkerDockElsewhere(props.elsewhere)
-  // The list's rows: this chat's workers, then the Other chats lines.
+  // The list's rows: this chat's workers, then its delegated chats.
   const listRows = items.length + elsewhere.lines
   // Every shown Other chats row counts, openable or not; only openable ones take focus.
   const shown = ownShown || elsewhere.lines > 0
@@ -201,6 +201,7 @@ export function WorkerDockRoster(props: {
   })
   const hover = useWorkerDockHoverIntent({
     root,
+    shown,
     expanded: props.expanded,
     onOpen: () => {
       // A delayed open that outlived the dock's content has nothing to open.
@@ -223,9 +224,7 @@ export function WorkerDockRoster(props: {
     rows: itemCounts,
     empty: top ? null : workerDockEmptyCopy(t, unlisted).title
   })
-  // No worker of this chat to list: the chip says only that work runs elsewhere ("25 elsewhere").
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
-  const elsewhereSpoken = chip.elsewhereSpoken
   const named = chip.named
   const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
@@ -304,8 +303,8 @@ export function WorkerDockRoster(props: {
             total={named.total}
             expanded={props.expanded}
             listId={id}
-            onToggle={() => {
-              hover.press()
+            onToggle={(by) => {
+              hover.press(by)
               // Opening under a pointer already on the dock holds the order at once; closing keeps
               // it until the rows are gone.
               if (!props.expanded) {
@@ -403,6 +402,7 @@ export function WorkerDockRoster(props: {
                 ) : null}
                 <WorkerDockElsewhereRows
                   entries={elsewhere.entries}
+                  divided={itemCounts.commands > 0}
                   onOpen={(entry, opener) => props.onOpenElsewhere?.(entry, opener)}
                 />
               </div>
@@ -411,7 +411,7 @@ export function WorkerDockRoster(props: {
         ) : null}
       </div>
       <span className="sr-only" role="status" aria-live="polite">
-        {[count, count ? elsewhereSpoken : ''].filter(Boolean).join(', ') || chip.spoken}
+        {[count, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') || chip.spoken}
       </span>
     </div>
   )
