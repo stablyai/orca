@@ -128,7 +128,8 @@ it('resumes a live usage-held chat once on the scoped destination after its spen
   const originalChild = child()
   expect(original.accountHome).toEqual(from)
   setStructuredAgentSessionHost(host)
-  const context = {
+  const context: RpcContext = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the local RPC needs only the account and settings reads supplied by this fixture.
     runtime: {
       requireStore: () => ({ getSettings: () => settings }),
       readCodexChatAccountRoster: async () => ({
