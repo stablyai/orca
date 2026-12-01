@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { Pressable, type HostInstance } from 'react-native'
 import { ArrowDownToLine, Copy, MoreHorizontal, Plus } from 'lucide-react-native'
 import type { BotToolProblem } from '../../../src/shared/bot-tools'
+import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { MobileStateButton } from '../components/feedback/MobileStateView'
@@ -29,7 +30,7 @@ export function MobileMcpServerList(props: {
   discovered: readonly PhoneDiscoveredMcpServer[] | null
   problems: Readonly<Record<string, BotToolProblem>>
   agents: readonly string[] | null
-  workspaceNames: ReadonlyMap<string, string>
+  workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: (server: PhoneMcpServer) => void
   onSignIn: (server: PhoneMcpServer) => void
@@ -101,7 +102,7 @@ function McpServerRow(props: {
   server: PhoneMcpServer
   problem: BotToolProblem | undefined
   agents: readonly string[] | null
-  workspaceNames: ReadonlyMap<string, string>
+  workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: () => void
   onSignIn: () => void
@@ -110,21 +111,33 @@ function McpServerRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { server, problem } = props
-  const needsSignIn = server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  const orcaNeedsSignIn = server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  const problemNeedsSignIn = !server.signIn && problem?.kind === 'sign-in'
+  const needsSignIn = orcaNeedsSignIn || problemNeedsSignIn
+  const canOrcaSignIn = orcaNeedsSignIn && server.transport === 'http'
   const failed = !needsSignIn && problem?.kind === 'failed'
-  const where = isAllMcpWorkspaces(server.workspaces)
+  const where = isAllMcpWorkspaces(server.workspaces, props.workspaceNames)
     ? null
     : mcpWorkspacesValue(server.workspaces, props.workspaceNames, t, intlLocale)
   const line =
     server.plugin?.name ?? [mcpServerAddress(server, false), where].filter(Boolean).join(' · ')
+  const failureText =
+    problem?.detail?.trim() ||
+    (server.transport === 'command'
+      ? t('mcpServers.commandFailed', 'Command not found')
+      : t('mcpServers.cantReach', 'Can’t reach {{host}}', {
+          host: mcpServerAddress(server, false)
+        }))
   return (
     <ListRow
       title={mcpServerTitle(server)}
       subtitle={
         needsSignIn
-          ? t('mcpServers.needsSignIn', 'Needs sign-in')
+          ? botToolSignInUnreadable(server.signIn)
+            ? t('mcpServers.signInAgain', 'Sign in again')
+            : t('mcpServers.needsSignIn', 'Needs sign-in')
           : failed
-            ? t('mcpServers.wontStart', 'Won’t start')
+            ? failureText
             : line
       }
       subtitleIcon={
@@ -138,10 +151,10 @@ function McpServerRow(props: {
       subtitleLines={1}
       leading={<McpServerMark server={server} />}
       value={
-        needsSignIn ? undefined : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
+        canOrcaSignIn ? undefined : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
       accessory={
-        needsSignIn ? (
+        canOrcaSignIn ? (
           <MobileStateButton
             inRow
             label={t('mcpServers.signIn', 'Sign in')}
@@ -150,7 +163,7 @@ function McpServerRow(props: {
           />
         ) : undefined
       }
-      navigates={!needsSignIn}
+      navigates={!canOrcaSignIn}
       onPress={props.onOpen}
     />
   )

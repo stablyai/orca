@@ -209,6 +209,8 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
   paneOf: PtyPaneOf
   /** Non-minting: a listing must not issue handles, only recognise the ones already bound. */
   getTerminalHandlesForPty: (ptyId: string) => readonly string[]
+  /** A chat this host slept does not keep its workspace awake; unknown chats still do. */
+  readChatStatus?: Parameters<typeof getWorkspaceSessionTabActivityIds>[1]
   getSummary: RuntimeWorktreePsSummaryLookup
 }): {
   mirroredWorktreeIdByTabId: Map<string, string>
@@ -248,7 +250,7 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
         summary.hasHostSidebarActivity = true
       }
     }
-    for (const worktreeId of getWorkspaceSessionTabActivityIds(session)) {
+    for (const worktreeId of getWorkspaceSessionTabActivityIds(session, args.readChatStatus)) {
       const summary = getSummary(worktreeId)
       if (summary) {
         summary.hasHostSidebarActivity = true

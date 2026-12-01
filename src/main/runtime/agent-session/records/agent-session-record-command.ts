@@ -6,8 +6,10 @@ import {
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
+  launchedAgentSessionAccount,
   withMovedAccountHome,
   type createAgentSessionOwnerProof
 } from '../ownership/agent-session-owner-proof'
@@ -91,6 +93,7 @@ export type AgentSessionRecordCommand =
       deathEvidenceKind?: 'kill-delivered'
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
+  | { kind: 'pooled-run-part-ended'; workload: string }
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
   kind: 'user-name'
@@ -150,16 +153,9 @@ export function applyAgentSessionRecordCommand(
         }),
         command.args.accountAcquisition
       )
+      const launchedAccount = launchedAgentSessionAccount(record, command.args)
       next = withMovedAccountHome(
-        command.args.launchedAccountHome
-          ? {
-              ...proved,
-              launchedAccount: {
-                fence: command.args.fence,
-                accountHome: command.args.launchedAccountHome
-              }
-            }
-          : proved,
+        launchedAccount ? { ...proved, launchedAccount } : proved,
         record,
         command.args.movedAccountHome
       )
@@ -218,6 +214,9 @@ export function applyAgentSessionRecordCommand(
         command.now,
         command.deathEvidenceKind
       )
+      break
+    case 'pooled-run-part-ended':
+      next = withEndedPooledRunPart(record, command.workload)
       break
     case 'exit-observed':
       next =

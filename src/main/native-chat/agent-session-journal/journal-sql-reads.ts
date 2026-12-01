@@ -286,11 +286,15 @@ export function journalSqlReads(
     visitItems: async (filter, visit) => {
       let afterOrdinal = -1
       for (;;) {
+        filter.signal?.throwIfAborted()
         const page = await read({
           kind: 'items-by-kind',
           kinds: filter.kinds,
+          ...(filter.running ? { running: true } : {}),
+          ...(filter.agentId !== undefined ? { agentId: filter.agentId } : {}),
           afterOrdinal,
-          limit: VISIT_PAGE
+          limit: VISIT_PAGE,
+          ...(filter.outputs ? { outputs: filter.outputs } : {})
         })
         for (const entry of page.items) {
           visit(entry.itemId, entry.sequence, entry.body, entry, entry)

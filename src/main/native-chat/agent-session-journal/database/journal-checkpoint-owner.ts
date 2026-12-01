@@ -44,6 +44,7 @@ export class JournalCheckpointOwner {
       factory?: () => WorkerRequestTransport
       restartDelayMs?: number
       stallMs?: number
+      writerFallbackStallMs?: number
       idleTeardownMs?: number
       /** The SQL writer thread's own checkpoints while a write waits; without it the owner only measures. */
       relief?: JournalWalWriterRelief
@@ -53,6 +54,7 @@ export class JournalCheckpointOwner {
       factory: options.factory,
       restartDelayMs: options.restartDelayMs,
       stallMs: options.stallMs,
+      writerFallbackStallMs: options.writerFallbackStallMs,
       idleTeardownMs: options.idleTeardownMs,
       onWarn: this.warn,
       onStateChange: () => this.syncWriterCheckpoints(),
@@ -107,10 +109,23 @@ export class JournalCheckpointOwner {
       if (!this.gated(urgent)) {
         return
       }
-      await new Promise<void>((resolve) => {
+      const released = await new Promise<boolean | undefined>((resolve) => {
         this.waiters.park(urgent, resolve)
         this.armRecheck()
       })
+      // A released wait admits nothing: the caller checks admission again before it writes.
+      if (released) {
+        return
+      }
+    }
+  }
+
+  /** Withdraws a class's parked admission once no queued work needs it, so its rechecks stop. */
+  release(urgent: boolean): void {
+    this.waiters.release(urgent)
+    if (this.waiters.size === 0) {
+      clearTimeout(this.recheck)
+      this.recheck = undefined
     }
   }
 
@@ -155,9 +170,15 @@ export class JournalCheckpointOwner {
     return this.workers.stalled() || failed
   }
 
-  /** The writer checkpoints its own commits only when off-thread checkpointing is degraded or unavailable. */
+  /** The writer checkpoints its own commits only when off-thread checkpointing is unavailable or long-hung. */
   private syncWriterCheckpoints(): void {
-    const alone = this.stopped || this.workers.isSpawnFailed() || this.degraded()
+    const alone =
+      this.stopped ||
+      this.workers.isSpawnFailed() ||
+      this.checkpointFailed ||
+      this.truncateFailed ||
+      this.unknown ||
+      this.workers.writerFallbackStalled()
     if (this.writerCheckpoints === alone || this.closing) {
       return
     }

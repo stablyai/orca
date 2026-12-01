@@ -4,6 +4,10 @@ import { projectionMutationTriggers } from '../orchestration/db/projection-mutat
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { tolerant } from './agent-sender-row-decoding'
 
+const generationRow = lazyZodSchema(() =>
+  z.object({ history: z.number(), principals: z.number(), external: z.number() })
+)
+
 const dirtyRow = lazyZodSchema(() =>
   z.object({ kind: z.enum(['pane', 'dispatch']), key: z.string() })
 )
@@ -46,12 +50,14 @@ function markDirty(row: 'NEW' | 'OLD', trigger: (typeof HISTORY_TRIGGERS)[number
     ...trigger.panes.map((column) => `SELECT 'pane' AS kind, ${row}.${column} AS key`),
     ...trigger.dispatches.map((column) => `SELECT 'dispatch' AS kind, ${row}.${column} AS key`)
   ]
-  return `INSERT OR IGNORE INTO temp.agent_sender_dirty (kind, key)
+  return `INSERT OR IGNORE INTO agent_sender_dirty (kind, key)
   SELECT kind, key FROM (${keys.join(' UNION ALL ')}) AS changed WHERE key IS NOT NULL AND EXISTS (
     SELECT 1 FROM temp.agent_sender_tracked AS tracked
     WHERE tracked.kind = changed.kind AND tracked.key = changed.key);`
 }
 
+// Trigger bodies may not qualify the tables they write (SQLite 3.51 and older reject it); a TEMP
+// trigger finds its TEMP tables first, and no main table shares these names.
 // Why connection-local triggers: identity follows writes to the facts the history reads, from any
 // writer on this connection, never heartbeats, receipts, read marks or mail; they roll back with
 // their write, and nothing persists for older builds.
@@ -71,13 +77,13 @@ ${projectionMutationTriggers(
     columns: trigger.columns,
     mark: (row) => markDirty(row, trigger)
   })),
-  'UPDATE temp.agent_sender_generation SET history = history + 1;'
+  'UPDATE agent_sender_generation SET history = history + 1;'
 )}
 ${['insert', 'delete', 'update']
   .map(
     (name) => `CREATE TEMP TRIGGER IF NOT EXISTS agent_sender_federated_dispatches_${name}
 AFTER ${name === 'update' ? 'UPDATE OF environment_id' : name.toUpperCase()} ON main.federated_dispatches
-BEGIN UPDATE temp.agent_sender_generation SET principals = principals + 1; END;`
+BEGIN UPDATE agent_sender_generation SET principals = principals + 1; END;`
   )
   .join('\n')}`
 
@@ -92,11 +98,18 @@ export function readAgentSenderGeneration(
   if (install) {
     db.db.exec(GENERATION_SQL)
   }
-  const row = z
-    .object({ history: z.number(), principals: z.number() })
-    .parse(db.db.prepare('SELECT history, principals FROM temp.agent_sender_generation').get())
-  const external = String(db.db.pragma('data_version', { simple: true }))
-  return { history: `${row.history}:${external}`, principals: `${row.principals}:${external}` }
+  // One cached statement: PRAGMA statements are never cached, and every publication reads this.
+  const row = generationRow.parse(
+    db.db
+      .prepare(
+        'SELECT history, principals, (SELECT data_version FROM pragma_data_version) AS external FROM temp.agent_sender_generation'
+      )
+      .get()
+  )
+  return {
+    history: `${row.history}:${row.external}`,
+    principals: `${row.principals}:${row.external}`
+  }
 }
 
 /** The panes (`p:`) and Dispatch ids (`d:`) writes on this connection marked since the last clear. */

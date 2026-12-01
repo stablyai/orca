@@ -15,11 +15,12 @@ import {
   type SourceControlPanelActions
 } from './header-overflow-menu'
 import { useSourceControlScope } from './worktree-scope'
+import { SourceControlViewModeToggle } from './view-mode-toggle'
+import { SourceControlOperationRow } from './panel-operation-row'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
   const {
-    activeGroupId,
     activeWorktreeId,
     branchLineTotal,
     branchSummary,
@@ -106,7 +107,13 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
       filter={embedded ? null : filter}
       overflowMenu={
         embedded ? null : (
-          <SourceControlHeaderOverflowMenu panelActions={panelActions} triggerClassName="size-5" />
+          <>
+            <SourceControlViewModeToggle panelActions={panelActions} className="size-5" />
+            <SourceControlHeaderOverflowMenu
+              panelActions={panelActions}
+              triggerClassName="size-5"
+            />
+          </>
         )
       }
     />
@@ -146,19 +153,10 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           branchLineTotal={branchLineTotal}
           compareBaseRef={compareBaseRef}
           headDisplay={gitIdentityDisplay}
-          rebase={
-            model.baseRebaseState.kind === 'none'
-              ? null
-              : {
-                  state: model.baseRebaseState,
-                  isAbortingRebase: model.isAbortingOperation,
-                  isContinuingRebase: model.isContinuingRebase,
-                  isRetryingRebaseInspect: model.isRetryingRebaseInspect,
-                  hasGitOwner: !!model.activeRepoTarget,
-                  onAbortRebase: () => void model.handleAbortRebase(),
-                  onContinueRebase: () => void model.handleContinueRebase(),
-                  onRetryRebaseInspect: model.handleRetryRebaseInspect
-                }
+          operationRow={
+            model.conflictOperation === 'unknown' ? null : (
+              <SourceControlOperationRow model={model} worktreeId={currentWorktreeId} />
+            )
           }
           graphControl={
             isGitHistoryVisible ? (
@@ -175,7 +173,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
         {activeWorktreeId && worktreePath && diffCommentCount > 0 && (
           <SourceControlNotesShelf
             activeWorktreeId={activeWorktreeId}
-            activeGroupId={activeGroupId}
             diffCommentsForActive={diffCommentsForActive}
             diffCommentCount={diffCommentCount}
             diffCommentsExpanded={diffCommentsExpanded}

@@ -21,8 +21,11 @@ export type BotItemCommentBoxHandle = ReturnType<typeof composerQuoteTarget> & {
   /** Put a held answer back after the box's words, its images and skills too, as chat hands back a
    *  message it didn't send; `plain` as for `fill`. True once the box's draft is saved. */
   restore: (answer: BotItemHeldAnswer, plain?: boolean) => boolean
-  /** Focus the box to answer the waiting question in your own words: it glows once, naming it. */
-  answer: () => void
+  /** Focus the box to answer the waiting question in your own words: it glows once, naming it.
+   *  `words` go after the box's own, which stay. */
+  answer: (words?: string) => void
+  /** True when Escape on `target` belongs to this box (non-empty draft or open autocomplete picker). */
+  holdsEscape: (target: EventTarget | null) => boolean
 }
 
 /** The box's handle; returns its caret-to-end, which a click in its padding uses too. */
@@ -31,16 +34,20 @@ export function useBotItemCommentBoxHandle(
   {
     scopeKey,
     input,
+    field,
     composer,
     reply,
-    setDraft
+    setDraft,
+    holdEscape
   }: {
     scopeKey: string
     /** The editor's input, read when a handle method runs. */
     input: () => NativeChatComposerInput | null
+    field: RefObject<HTMLDivElement | null>
     composer: RefObject<NativeChatComposerHandle | null>
     reply: BotItemReplyMark
     setDraft: (next: string) => void
+    holdEscape: boolean
   }
 ): () => void {
   const caretToEnd = (): void => {
@@ -63,9 +70,15 @@ export function useBotItemCommentBoxHandle(
     focusEnd: caretToEnd,
     ...composerQuoteTarget(composer),
     type: (typed) => void composer.current?.insertTypedText(typed),
-    answer: () => {
+    answer: (words) => {
       reply.show()
       composer.current?.focus({ caretAtEnd: true, glow: true })
+      if (words) {
+        // Typed in after the box's words, not rewritten, so its picked skills and files stay.
+        const current = input()?.value ?? readNativeChatComposerDraft(scopeKey).text
+        const gap = current && !/\s$/.test(current) ? ' ' : ''
+        void composer.current?.insertTypedText(`${gap}${words} `)
+      }
     },
     fill: (text, plain) => {
       setDraft(`${text} `)
@@ -76,7 +89,30 @@ export function useBotItemCommentBoxHandle(
       // The editor takes the store's draft whole, its image and skill pills too.
       show(readNativeChatComposerDraft(scopeKey).text, plain)
       return saved
-    }
+    },
+    holdsEscape: (target) =>
+      holdEscape && target instanceof Node && (field.current?.contains(target) ?? false)
   }))
   return caretToEnd
+}
+
+const INTERACTIVE_CONTROL =
+  '[contenteditable], textarea, button, a, input, select, [role="button"], [tabindex]'
+
+/** Focus the comment input at its end when the user clicks empty card padding rather than an inner control. */
+export function focusBotItemCommentPaddingClick(
+  event: React.MouseEvent<HTMLDivElement>,
+  input: NativeChatComposerInput | null,
+  caretToEnd: () => void
+): void {
+  const target = event.target
+  const control = target instanceof Element ? target.closest(INTERACTIVE_CONTROL) : null
+  if (
+    !input ||
+    (control && event.currentTarget.contains(control)) ||
+    window.getSelection()?.toString()
+  ) {
+    return
+  }
+  caretToEnd()
 }

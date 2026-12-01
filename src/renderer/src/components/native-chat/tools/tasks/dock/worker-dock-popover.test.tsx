@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { WorkerDockRoster } from './WorkerDockRoster'
+import type { WorkerDockRowView } from './WorkerDockRow'
+import { WORKER_DOCK_CLOSE_DELAY, WORKER_DOCK_OPEN_DELAY } from './use-worker-dock-popover'
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const worker: WorkerDockRowView = {
+  id: 'home/source/worker/a',
+  dispatchId: 'attempt-a',
+  source: 'source',
+  kind: 'worker',
+  name: 'Worker a',
+  title: 'Review change a',
+  model: null,
+  state: 'running',
+  changedAt: 100,
+  startedAt: 0,
+  reason: null,
+  settlement: null,
+  resultId: null,
+  stoppable: true,
+  ownerActionsAvailable: true
+}
+
+function Dock({ onOpen }: { onOpen: (row: WorkerDockRowView) => void }) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <TooltipProvider>
+      <div data-native-chat-root="">
+        <WorkerDockRoster
+          identities={[worker]}
+          rows={new Map([[worker.id, worker]])}
+          visible
+          expanded={expanded}
+          onExpandedChange={setExpanded}
+          pending={new Set()}
+          onOpen={onOpen}
+          onAction={() => {}}
+          onClearAll={() => {}}
+        />
+      </div>
+    </TooltipProvider>
+  )
+}
+
+const pill = () => document.querySelector<HTMLElement>('[data-worker-dock-pill]')!
+const panel = () => document.querySelector<HTMLElement>('[data-worker-dock-card]')
+const row = () => document.querySelector<HTMLElement>('[data-worker-dock-open]')!
+const mouse = { pointerType: 'mouse' }
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+
+function enter(target: HTMLElement) {
+  fireEvent.pointerOver(target, { ...mouse, relatedTarget: document.body })
+}
+function leave(target: HTMLElement) {
+  fireEvent.pointerOut(target, { ...mouse, relatedTarget: document.body })
+}
+function hoverOpen() {
+  enter(pill())
+  wait(WORKER_DOCK_OPEN_DELAY)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+}
+
+it('opens only after the pointer rests on the pill, not on a quick pass', () => {
+  render(<Dock onOpen={() => {}} />)
+  enter(pill())
+  wait(WORKER_DOCK_OPEN_DELAY - 1)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+  leave(pill())
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+  hoverOpen()
+})
+
+it('stays open while the pointer crosses from the pill to the panel, then closes after a beat', () => {
+  render(<Dock onOpen={() => {}} />)
+  hoverOpen()
+  const card = panel()!
+  fireEvent.pointerOut(pill(), { ...mouse, relatedTarget: card })
+  fireEvent.pointerOver(card, { ...mouse, relatedTarget: pill() })
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  leave(card)
+  wait(WORKER_DOCK_CLOSE_DELAY - 1)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  wait(1)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('a click toggles the panel, and one it opened stays when the pointer leaves', () => {
+  render(<Dock onOpen={() => {}} />)
+  fireEvent.click(pill())
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  leave(pill())
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(pill())
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('the first click on a row of a hover-opened panel opens that worker', () => {
+  const onOpen = vi.fn()
+  render(<Dock onOpen={onOpen} />)
+  hoverOpen()
+  fireEvent.pointerOver(row(), { ...mouse, relatedTarget: pill() })
+  fireEvent.pointerDown(row(), { ...mouse, button: 0, clientX: 0, clientY: 0 })
+  fireEvent.click(row(), { detail: 1, clientX: 0, clientY: 0 })
+  expect(onOpen).toHaveBeenCalledTimes(1)
+  expect(onOpen.mock.calls[0][0]).toMatchObject({ id: worker.id })
+})
+
+it('Escape closes the panel from a row and returns focus to the pill', () => {
+  render(<Dock onOpen={() => {}} />)
+  fireEvent.click(pill())
+  row().focus()
+  fireEvent.keyDown(row(), { key: 'Escape' })
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+  expect(document.activeElement).toBe(pill())
+})
+
+it('Escape closes a hover-opened panel while focus stays in the message box', () => {
+  render(
+    <>
+      <textarea aria-label="Message" />
+      <Dock onOpen={() => {}} />
+    </>
+  )
+  screen.getByLabelText('Message').focus()
+  hoverOpen()
+  fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Escape' })
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})

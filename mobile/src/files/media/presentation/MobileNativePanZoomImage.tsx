@@ -19,6 +19,7 @@ export function MobileNativePanZoomImage({
   label,
   size,
   upscale = false,
+  insets,
   onError
 }: Parameters<typeof MobilePanZoomImage>[0]) {
   const [loaded, setLoaded] = useState<PanZoomSize | null>(null)
@@ -50,18 +51,21 @@ export function MobileNativePanZoomImage({
   const geometry = useMemo(
     () =>
       content && viewport && viewport.width > 0 && viewport.height > 0
-        ? { content, viewport, fitScale: getPanZoomFitScale(content, viewport, undefined, upscale) }
+        ? {
+            content,
+            viewport,
+            fitScale: getPanZoomFitScale(content, viewport, undefined, upscale),
+            insets
+          }
         : null,
-    [content, viewport, upscale]
+    [content, viewport, upscale, insets]
   )
 
   const gesture = useMemo(() => {
     const updateView = (update: (view: PanZoomView) => PanZoomView | null): void => {
       if (geometry) {
         setManualView((current) =>
-          update(
-            current ? containPanZoomView(current, geometry) : getFittedPanZoomView(geometry.content)
-          )
+          update(containPanZoomView(current ?? getFittedPanZoomView(geometry.content), geometry))
         )
       }
     }
@@ -102,7 +106,8 @@ export function MobileNativePanZoomImage({
               { x: changeX, y: changeY },
               geometry.fitScale * view.zoom,
               geometry.content,
-              geometry.viewport
+              geometry.viewport,
+              geometry.insets
             )
           )
         }
@@ -121,7 +126,7 @@ export function MobileNativePanZoomImage({
               ? null
               : zoomViewAt({
                   ...geometry,
-                  view: getFittedPanZoomView(geometry.content),
+                  view,
                   nextZoom: actual > 1.5 ? actual : 2.5,
                   anchor: { x, y },
                   contain: true
@@ -134,9 +139,7 @@ export function MobileNativePanZoomImage({
 
   let imageStyle
   if (geometry) {
-    const view = manualView
-      ? containPanZoomView(manualView, geometry)
-      : getFittedPanZoomView(geometry.content)
+    const view = containPanZoomView(manualView ?? getFittedPanZoomView(geometry.content), geometry)
     const scale = geometry.fitScale * view.zoom
     const { x, y } = getPanZoomViewOffset(view, geometry.viewport, scale)
     imageStyle = {
