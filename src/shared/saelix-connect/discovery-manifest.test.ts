@@ -415,6 +415,17 @@ describe('discovery manifest closed objects and credentials', () => {
     }
   })
 
+  it('fails the re-vendored wildcard fixture with the scope-pattern message', () => {
+    const result = parseFixture('invalid/discovery-manifest-wildcard-scope.json')
+    expect(firstFailure(result)).toMatchObject({
+      code: 'authentication_unsupported',
+      path: '/api/authentication/0/scopes/0'
+    })
+    if (!result.ok) {
+      expect(result.failures[0]?.message).toContain('scope pattern')
+    }
+  })
+
   it('rejects a scope containing whitespace', () => {
     const manifest = validManifest()
     manifest.api.authentication = [
