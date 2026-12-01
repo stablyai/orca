@@ -1,5 +1,6 @@
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { mainProcessState as state } from '../main-process-state'
+import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 
 export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPreparation({
   getRuntimeHome: () => state.core.codexRuntimeHome,
@@ -8,8 +9,13 @@ export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPrep
 
 /** Launch preparation and side-effect-free catalog reads must resolve one account-home key. */
 export const codexStructuredLaunchHomeResolvers = {
-  prepareCodexStructuredLaunch: ({ launchEnv }: { launchEnv: NodeJS.ProcessEnv }) =>
-    prepareCodexRuntimeHomeForLaunch(undefined, launchEnv),
+  prepareCodexStructuredLaunch: (({ launchEnv, chatAccount }) =>
+    prepareCodexRuntimeHomeForLaunch(
+      undefined,
+      launchEnv,
+      undefined,
+      chatAccount
+    )) satisfies NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>,
   // Throw like preparation: null would silently key the catalog to the system home instead of the account.
   resolveCodexStructuredLaunchHome: ({ launchEnv }: { launchEnv: NodeJS.ProcessEnv }) => {
     const runtimeHome = state.core.codexRuntimeHome

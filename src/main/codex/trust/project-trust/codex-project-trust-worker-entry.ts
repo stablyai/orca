@@ -10,6 +10,8 @@ import {
   removeOrcaCreatedProjectTrust
 } from './codex-project-trust-transaction'
 import { removeOrcaCreatedAntigravityTrust } from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
+import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
+import { syncSystemConfigIntoLegacySharedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import type {
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
@@ -39,6 +41,13 @@ export function handleCodexProjectTrustRequest(
         return { id: request.id, ok: true }
       case 'removeAntigravityOwned':
         removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
+        return { id: request.id, ok: true }
+      case 'prepareChatAccount':
+        syncSystemCodexResourcesIntoManagedHome(request.home)
+        syncSystemConfigIntoLegacySharedCodexHome({
+          runtimeHomePath: request.home,
+          systemHomePath: request.systemHome
+        })
         return { id: request.id, ok: true }
     }
   } catch (error) {

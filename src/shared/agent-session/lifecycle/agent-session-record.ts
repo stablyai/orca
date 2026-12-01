@@ -3,6 +3,7 @@ import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evi
 import { isAgentSessionRewindRecord } from './rewind/agent-session-rewind'
 import type { AgentSessionRewindRecord } from './rewind/agent-session-rewind'
 import { isAgentSessionLaunchArgs } from './records/agent-session-launch-args'
+export { isAgentSessionLaunchEnv } from './records/agent-session-launch-environment'
 import { isAgentSessionConversationName } from '../conversation-naming/agent-session-conversation-name'
 import {
   isPersistedAgentSessionHandoffStage,
@@ -165,8 +166,6 @@ export type AgentSessionRecord = {
 const MAX_ID_LENGTH = 512
 /** A death evidence's `detail` past this fails a load, so whoever writes one cuts it here. */
 export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
-const MAX_LAUNCH_ENV_ENTRIES = 256
-const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/
 
 const isBoundedString = (value: unknown, max: number): value is string =>
@@ -236,22 +235,6 @@ export function isAgentSessionOptions(value: unknown): value is Record<string, s
     entries.every(
       ([key, option]) =>
         isBoundedString(key, MAX_ID_LENGTH) && isBoundedString(option, MAX_ID_LENGTH)
-    )
-  )
-}
-
-export function isAgentSessionLaunchEnv(value: unknown): value is AgentSessionLaunchEnv {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const entries = Object.entries(value)
-  return (
-    entries.length <= MAX_LAUNCH_ENV_ENTRIES &&
-    entries.every(
-      ([key, entry]) =>
-        isBoundedString(key, MAX_ID_LENGTH) &&
-        typeof entry === 'string' &&
-        entry.length <= MAX_LAUNCH_ENV_VALUE_LENGTH
     )
   )
 }

@@ -169,19 +169,17 @@ export function codexStructuredLaunchPart(
       selectedHome &&
       !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
     ) {
-      if (
+      const requireExisting =
         record.accountOverride !== undefined &&
         normalizeRuntimePathForComparison(accountHome.path) ===
           normalizeRuntimePathForComparison(getSystemCodexHomePath())
-      ) {
-        await assertCodexThreadAlreadyInHome(resumeThreadId, accountHome.path)
-      } else {
-        await moveCodexThreadIntoAccountHome({
-          threadId: resumeThreadId,
-          fromHome: recordHome.path,
-          toHome: accountHome.path
-        })
-      }
+      await (requireExisting
+        ? assertCodexThreadAlreadyInHome(resumeThreadId, accountHome.path)
+        : moveCodexThreadIntoAccountHome({
+            threadId: resumeThreadId,
+            fromHome: recordHome.path,
+            toHome: accountHome.path
+          }))
     }
     const linkedSkills = await basis.linkedSkills()
     const developerInstructions = await basis.instructions(

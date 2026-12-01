@@ -115,6 +115,16 @@ export async function grantCodexProjectTrustOffMain(
   }))
 }
 
+/** Refresh a scoped managed home without promoting settings to the computer's account. */
+export async function prepareCodexChatAccountOffMain(
+  home: string,
+  systemHome: string
+): Promise<void> {
+  await runExclusivelyForCodexTrustConfig(join(home, 'config.toml'), () =>
+    request((id) => ({ id, kind: 'prepareChatAccount', home, systemHome }))
+  )
+}
+
 /**
  * Removes every Orca-created project trust entry for `projectPath`, wherever
  * recorded. Never throws: removal rides the worktree-removal path, which must

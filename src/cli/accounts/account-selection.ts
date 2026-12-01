@@ -22,21 +22,14 @@ import {
   formatDataAccounts
 } from './account-list-format'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
-import { chatSessionForTabId } from '../tab-reference/copied-tab-reference'
-import { parseOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
-import type {
-  CodexChatAccounts,
-  CodexChatAccountSelection
-} from '../../shared/agent-accounts/codex/codex-chat-account'
+import { resolveSavedAccountId, type AccountChoice } from './saved-account-choice'
+import { selectChatAccount } from './chat-account-selection'
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'antigravity'] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 
 const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
-
-/** One saved account and the names `--account` may call it by (email, label, subject). */
-type AccountChoice = { id: string; names: readonly (string | null | undefined)[] }
 
 /**
  * Every provider with saved accounts, behind one shape so select and rm resolve
@@ -241,67 +234,6 @@ function readAccountFlag(ctx: HandlerContext): string {
   return account.trim()
 }
 
-function readChatFlag(ctx: HandlerContext): string {
-  const chat = ctx.flags.get('chat')
-  if (typeof chat !== 'string' || !chat.trim()) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Pass a copied chat tab ID or a bot chat ID with --chat.'
-    )
-  }
-  const id = chatSessionForTabId(chat) ?? chat.trim()
-  return parseOrcaSessionAddress(id) ?? id
-}
-
-function assertCodexChatAgent(agent: unknown): void {
-  if (agent !== undefined && agent !== 'codex') {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Chat account selection is available with --agent codex.'
-    )
-  }
-}
-
-export async function listChatAccounts(ctx: HandlerContext): Promise<void> {
-  assertCodexChatAgent(ctx.flags.get('agent'))
-  const response = await ctx.client.call<CodexChatAccounts>('accounts.listForChat', {
-    sessionId: readChatFlag(ctx)
-  })
-  printResult(response, ctx.json, ({ accounts, chatAccountId }) =>
-    formatAccountsBlock('Codex', accounts, { accountId: chatAccountId })
-  )
-}
-
-async function selectChatAccount(ctx: HandlerContext, query: string): Promise<void> {
-  const sessionId = readChatFlag(ctx)
-  let account = query
-  if (query !== 'default' && query !== 'system') {
-    const { result } = await ctx.client.call<CodexChatAccounts>('accounts.listForChat', {
-      sessionId
-    })
-    account = resolveSavedAccountId(
-      'Codex',
-      getManagedAccountLookupNames(result.accounts.accounts),
-      query
-    )
-  }
-  const response = await ctx.client.call<CodexChatAccountSelection>('accounts.selectForChat', {
-    sessionId,
-    account
-  })
-  printResult(
-    response,
-    ctx.json,
-    ({ sessionId: id, accountLabel, followsHost, runningAccountLabel }) =>
-      [
-        `Chat ${id} uses ${followsHost ? 'the default: ' : ''}${accountLabel}.`,
-        ...(runningAccountLabel && runningAccountLabel !== accountLabel
-          ? [`A running turn finishes on ${runningAccountLabel} first.`]
-          : [])
-      ].join('\n')
-  )
-}
-
 /**
  * Resolves `--account` to a saved account id: an exact id first, then a
  * case-insensitive email, label or subject. `system` is the provider's own sign-in
@@ -323,43 +255,12 @@ function resolveAccountId(
   return resolveSavedAccountId(label, accounts, query)
 }
 
-function resolveSavedAccountId(
-  label: string,
-  accounts: readonly AccountChoice[],
-  query: string
-): string {
-  const byId = accounts.find((account) => account.id === query)
-  if (byId) {
-    return byId.id
-  }
-  const needle = query.toLowerCase()
-  const byName = accounts.filter((account) =>
-    account.names.some((name) => name?.toLowerCase() === needle)
-  )
-  if (byName.length === 1) {
-    return byName[0].id
-  }
-  if (byName.length > 1) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Several ${label} accounts match "${query}"; pass one of their ids: ${byName
-        .map((account) => account.id)
-        .join(', ')}.`
-    )
-  }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    `No managed ${label} account matches "${query}". Run \`orca account list\` to see the saved accounts.`
-  )
-}
-
 /** `orca account select`: the account new launches of that agent use on this host. */
 export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
   const agent = readAgentFlag(ctx)
   const query = readAccountFlag(ctx)
   if (ctx.flags.has('chat')) {
-    assertCodexChatAgent(agent)
-    await selectChatAccount(ctx, query)
+    await selectChatAccount(ctx, agent, query)
     return
   }
   // Why: accounts.selectClaude carries no target, so `system` from the WSL bridge

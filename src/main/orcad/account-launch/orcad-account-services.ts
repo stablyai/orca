@@ -19,6 +19,7 @@ import { resolveHostCodexSessionSourceHome } from '../../codex/history/rollouts/
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
+import type { AgentSessionAccountOverride } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 
 type StructuredLaunchInput = { launchEnv: NodeJS.ProcessEnv }
 
@@ -28,7 +29,9 @@ type OrcadAccountServices = {
   /** Pin auto-resume to the account home that recorded the session. */
   prepareCodexSessionResume: PrepareCodexSessionResume
   runtimeDeps: {
-    prepareCodexStructuredLaunch: (input: StructuredLaunchInput) => Promise<string | null>
+    prepareCodexStructuredLaunch: (
+      input: StructuredLaunchInput & { chatAccount?: AgentSessionAccountOverride }
+    ) => Promise<string | null>
     resolveCodexStructuredLaunchHome: (input: StructuredLaunchInput) => string | null
     prepareCodexCatalogProbeHome: (homePath: string) => void | Promise<void>
     prepareAiVaultSessionResume: (
@@ -89,9 +92,11 @@ export function createOrcadAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({ launchEnv }) =>
-        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
-        prepareCodexHome(undefined, launchEnv),
+      prepareCodexStructuredLaunch: async ({ launchEnv, chatAccount }) =>
+        chatAccount
+          ? prepareCodexHome(undefined, launchEnv, undefined, chatAccount)
+          : ((await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
+            prepareCodexHome(undefined, launchEnv)),
       resolveCodexStructuredLaunchHome: ({ launchEnv }) =>
         clientCodexHomes.readLaunchHome(launchEnv) ??
         codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv),

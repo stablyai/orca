@@ -94,7 +94,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
             ? { kind: 'system' }
             : { kind: 'managed', id: account }
       if (override?.kind === 'managed') {
-        ctx.runtime.assertCodexChatAccountSignedIn(override.id)
+        await ctx.runtime.assertCodexChatAccountSignedIn(override.id)
       }
       const destination = await ctx.runtime.resolveStructuredAgentLaunchAccountHome({
         ...record,

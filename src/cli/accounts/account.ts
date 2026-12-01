@@ -49,11 +49,11 @@ import {
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import {
   listAgentAccounts,
-  listChatAccounts,
   readAntigravityAccountsForList,
   removeAgentAccount,
   selectAgentAccount
 } from './account-selection'
+import { listChatAccounts } from './chat-account-selection'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 
 type AccountsListSnapshot = {

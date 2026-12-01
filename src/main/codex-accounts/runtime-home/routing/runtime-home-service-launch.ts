@@ -7,10 +7,7 @@ import {
   resolveOrcaManagedCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
 } from '../../../codex/configuration/homes/codex-home-paths'
-import {
-  syncSystemConfigIntoLegacySharedCodexHome,
-  syncSystemConfigIntoManagedCodexHome
-} from '../../../codex/configuration/settings/codex-config-mirror'
+import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -25,21 +22,48 @@ import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
-import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import {
+  codexAuthIdentityContradictsAccount,
+  readCodexAuthIdentity
+} from '../../credentials/codex-auth-identity'
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
-  prepareCodexAccountHomeForChat(account: AgentSessionAccountOverride): string | null {
-    if (account.kind === 'system') {
-      return null
-    }
-    const home = this.resolveCodexAccountHomeForChat(account.id)
-    syncSystemCodexResourcesIntoManagedHome(home)
-    // Like a retained pane, a scoped launch cannot promote settings to the computer's account.
-    syncSystemConfigIntoLegacySharedCodexHome({
-      runtimeHomePath: home,
-      systemHomePath: getSystemCodexHomePath()
+  resolveCodexAccountHomeForChat(accountId: string): string {
+    return this.scopedCodexAccountHome(accountId).home
+  }
+
+  async assertCodexChatAccountSignedIn(accountId: string): Promise<void> {
+    const { account, home } = this.scopedCodexAccountHome(accountId)
+    const contents = await readFile(join(home, 'auth.json'), 'utf-8').catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
     })
-    return home
+    const identity = contents ? readCodexAuthIdentity(contents) : null
+    if (!identity || codexAuthIdentityContradictsAccount(identity, account)) {
+      throw new Error('This Codex account needs to sign in again.')
+    }
+  }
+
+  private scopedCodexAccountHome(accountId: string) {
+    const account = this.store
+      .getSettings()
+      .codexManagedAccounts.find((candidate) => candidate.id === accountId)
+    if (!account || this.getWslManagedHomePath(account)) {
+      throw new Error('This Codex account is unavailable on this computer.')
+    }
+    const resolved = this.resolveSelfContainedManagedHome(account)
+    if (resolved.kind === 'indeterminate') {
+      throw new ManagedCodexHomeTemporarilyUnavailableError()
+    }
+    if (resolved.kind !== 'owned') {
+      throw new Error('This Codex account needs to sign in again.')
+    }
+    return { account, home: resolved.homePath }
   }
 
   protected initializeLastSyncedState(): void {

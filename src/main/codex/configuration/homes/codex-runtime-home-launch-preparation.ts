@@ -13,11 +13,13 @@ import type { CodexLaunchConfigPreparation } from '../../hooks/installation/code
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
+import { prepareCodexChatAccountOffMain } from '../../trust/project-trust/codex-project-trust-worker-client'
+import { getSystemCodexHomePath } from './codex-home-paths'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<
     CodexRuntimeHomeService,
-    'prepareForCodexLaunchAsync' | 'prepareCodexAccountHomeForChat'
+    'prepareForCodexLaunchAsync' | 'resolveCodexAccountHomeForChat'
   > | null
   getSettings: () => AgentStatusHooksSettings
 }) {
@@ -69,8 +71,13 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
       }
       const runtimeHomePath = chatAccount
-        ? runtimeHome.prepareCodexAccountHomeForChat(chatAccount)
+        ? chatAccount.kind === 'system'
+          ? null
+          : runtimeHome.resolveCodexAccountHomeForChat(chatAccount.id)
         : await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, options)
+      if (chatAccount?.kind === 'managed' && runtimeHomePath) {
+        await prepareCodexChatAccountOffMain(runtimeHomePath, getSystemCodexHomePath())
+      }
       const launchesCodex = launchContext?.launchesCodex === true
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
         // Only terminal Codex launches wait for the scheduled hook reconciliation.

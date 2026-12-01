@@ -146,24 +146,6 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     return perAccountHome
   }
 
-  /** A chat's account may be inactive. Its launch must not update the host selection or mirror. */
-  resolveCodexAccountHomeForChat(accountId: string): string {
-    const account = this.store
-      .getSettings()
-      .codexManagedAccounts.find((candidate) => candidate.id === accountId)
-    if (!account || this.getWslManagedHomePath(account)) {
-      throw new Error('This Codex account is unavailable on this computer.')
-    }
-    const resolved = this.resolveSelfContainedManagedHome(account)
-    if (resolved.kind === 'indeterminate') {
-      throw new ManagedCodexHomeTemporarilyUnavailableError()
-    }
-    if (resolved.kind !== 'owned') {
-      throw new Error('This Codex account needs to sign in again.')
-    }
-    return resolved.homePath
-  }
-
   /** Links this home's history into ~/.codex (fresh private folders when sharing is off). */
   prepareAccountHistory(accountHome: string, options: { forLaunch?: boolean } = {}): Promise<void> {
     return this.accountHistoryPasses.run(

@@ -27,6 +27,7 @@ import type { AgentSessionClaimSigner } from '../agent-session/ownership/agent-s
 import type { OrchestrationEnvironmentTransport } from '../orchestration/federation/environment-transport'
 import type { WorkspaceSleepPlatform } from '../workspaces/sleep/workspace-sleep-platform'
 import type { SessionSearchSettingsApply } from '../integrations/ai-vault/runtime-session-search-settings'
+import type { AgentSessionAccountOverride } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 
 export type RuntimeConstructionDependencies = {
   /** A host that opened the saved-chat store before construction passes the ids it used. */
@@ -104,6 +105,7 @@ export type RuntimeConstructionDependencies = {
   ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareCodexStructuredLaunch?: (input: {
     launchEnv: NodeJS.ProcessEnv
+    chatAccount?: AgentSessionAccountOverride
   }) => string | null | Promise<string | null>
   resolveCodexStructuredLaunchHome?: (input: {
     launchEnv: NodeJS.ProcessEnv
