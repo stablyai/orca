@@ -44,7 +44,10 @@ export function codexConnectionOpener(
     | 'threadConfig'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
-  startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
+  startup: {
+    attempt?: { readonly cancelled: boolean; readonly signal?: AbortSignal | undefined }
+    signal?: AbortSignal | undefined
+  } = {},
   platform: NodeJS.Platform = process.platform,
   pool: () => Pick<ReturnType<typeof sharedCodexServerPool>, 'open'> = sharedCodexServerPool
 ): CodexConnectionOpen {
@@ -92,13 +95,15 @@ export function codexConnectionOpener(
     refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
     takeProviderRelayHandedBack(sessionId)
+    const signal = effectiveStartupSignal(startup)
     return pool()
       .open(connectionLaunch, handlers ?? {}, {
         sessionId,
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
         // A shared server runs no daemon tool front: a bot's tools here end with this app, so its run does.
-        keepable: !launch.appBoundGrants
+        keepable: !launch.appBoundGrants,
+        ...(signal ? { signal } : {})
       })
       .catch((error: unknown) => {
         // A chat nobody waits for any more gets no server of its own.
@@ -113,6 +118,21 @@ export function codexConnectionOpener(
   }
   sharedOpeners.add(open)
   return open
+}
+
+function effectiveStartupSignal(startup: {
+  attempt?: { readonly cancelled: boolean; readonly signal?: AbortSignal | undefined }
+  signal?: AbortSignal | undefined
+}): AbortSignal | undefined {
+  if (startup.attempt?.cancelled) {
+    return AbortSignal.abort(new Error('codex acquisition cancelled'))
+  }
+  const { signal } = startup
+  const attemptSignal = startup.attempt?.signal
+  if (signal && attemptSignal) {
+    return AbortSignal.any([signal, attemptSignal])
+  }
+  return signal ?? attemptSignal
 }
 
 /** The chat's last run was its own relayed agent, and only a gone verdict lets a pool replace it. */

@@ -16,7 +16,7 @@ const LIVE_TOOL_ITEM_TYPES: ReadonlySet<string> = new Set([
 ])
 
 export type CodexSharedLiveItemEffect =
-  | { kind: 'tool-started'; key: string }
+  | { kind: 'tool-started'; key: string; survivesTurn: boolean }
   | { kind: 'tool-completed'; key: string }
   | null
 
@@ -46,12 +46,17 @@ export function classifyCodexSharedLiveItemNotification(
     }
     const key = `item:${item.id}`
     if (method === 'item/started') {
-      return LIVE_TOOL_ITEM_TYPES.has(item.type) ? { kind: 'tool-started', key } : null
+      if (!LIVE_TOOL_ITEM_TYPES.has(item.type)) {
+        return null
+      }
+      const survivesTurn =
+        item.type === 'commandExecution' && item.source !== 'unifiedExecInteraction'
+      return { kind: 'tool-started', key, survivesTurn }
     }
     return { kind: 'tool-completed', key }
   }
   if (method === 'hook/started') {
-    return { kind: 'tool-started', key: readHookKey(params) }
+    return { kind: 'tool-started', key: readHookKey(params), survivesTurn: false }
   }
   if (method === 'hook/completed') {
     return { kind: 'tool-completed', key: readHookKey(params) }

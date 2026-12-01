@@ -80,6 +80,7 @@ export async function cancelCodexAcquisitionAttempt(
     cancel: () => {
       attempt.historyCatchUp?.abort()
       attempt.cancelled = true
+      attempt.abort(new Error('codex acquisition cancelled'))
       attempt.requestedClose = requestedClose
     },
     connection: () => attempt.window.connection,

@@ -3,7 +3,11 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
+import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
+import {
+  CODEX_SHARED_SERVER_HUNG_MS,
+  retiringHungCodexServers
+} from './codex-shared-server-hang-watch'
 import type { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
@@ -25,9 +29,10 @@ const openOpts = (sessionId: string) => ({
   codexVersion: '0.172.0'
 })
 
-function createHangHarness(options: { reattached?: boolean } = {}) {
+function createHangHarness(options: { reattached?: boolean; failCloseAttempts?: number } = {}) {
   const servers: HangHarnessServer[] = []
   let nextThread = 1
+  let remainingCloseFailures = options.failCloseAttempts ?? 0
 
   const pool = new CodexSharedServerPool(async (_launch, handlers = {}) => {
     let closed = false
@@ -65,6 +70,14 @@ function createHangHarness(options: { reattached?: boolean } = {}) {
         : {}),
       request: async (method, params, reqOpts) => {
         server.requests.push({ method, ...(params ? { params } : {}) })
+        if (typeof params?.transportTimeoutMs === 'number') {
+          const timeoutMs = params.transportTimeoutMs
+          return new Promise((_resolve, reject) => {
+            setTimeout(() => {
+              reject(new CodexAppServerTimeoutError(`codex app-server ${method} timed out`))
+            }, timeoutMs)
+          })
+        }
         if (params?.hang === true) {
           return new Promise((resolve) => {
             hungResolvers.push(() => {
@@ -96,6 +109,10 @@ function createHangHarness(options: { reattached?: boolean } = {}) {
           return true
         }
         server.closeCalls += 1
+        if (remainingCloseFailures > 0) {
+          remainingCloseFailures -= 1
+          return false
+        }
         closed = true
         closeResult = { root: 'exited', tree: 'exited' }
         handlers.onClose?.(new Error('retired'))
@@ -348,5 +365,230 @@ describe('CodexSharedServer single & concurrent multi-lease hung opens', () => {
     void actor.request('thread/start', { hang: true }, { timeoutMs: null }).catch(() => {})
     await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
     expect(fake.closeCalls).toBe(0)
+  })
+})
+
+describe('CodexSharedServer watchdog retention, batching, timeout exemption, and recovery edge cases', () => {
+  for (const count of [100, 1_000]) {
+    it(`retains 0 inFlight entries after N=${count} timed-out requests with intervening traffic and clears timers on close`, async () => {
+      vi.useFakeTimers()
+      const hungBatches: number[] = []
+      let connHandlers: CodexAppServerConnectionHandlers = {}
+      let closed = false
+      const connect = retiringHungCodexServers<string>(
+        async (_launch, handlers = {}) => {
+          connHandlers = handlers
+          return {
+            pid: 9001,
+            get closed() {
+              return closed
+            },
+            get closeResult() {
+              return null
+            },
+            request: (_method, params) => {
+              if (params?.timeout === true) {
+                return new Promise((_resolve, reject) => {
+                  setTimeout(() => {
+                    reject(new CodexAppServerTimeoutError('timed out'))
+                  }, 30_000)
+                })
+              }
+              return new Promise(() => {})
+            },
+            notify: () => {},
+            respond: () => {},
+            respondWithError: () => {},
+            close: async () => {
+              closed = true
+              return true
+            }
+          }
+        },
+        {
+          onHung: (_method, entries) => {
+            hungBatches.push(entries.length)
+          }
+        }
+      )
+
+      const connection = await connect(launch(), {})
+      const timedOut: Promise<unknown>[] = []
+      for (let i = 0; i < count; i += 1) {
+        timedOut.push(connection.request('turn/start', { timeout: true }).catch(() => {}))
+      }
+      // Intervening traffic ensures frames !== framesBefore when the 120s timers expire.
+      connHandlers.onNotification?.('item/agentMessage/delta', { delta: 'hi' })
+      await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+      await Promise.all(timedOut)
+      expect(hungBatches).toEqual([])
+
+      // A single subsequent hung request must report batch size 1 (0 retained prior entries).
+      void connection.request('thread/start', { hang: true }).catch(() => {})
+      await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+      expect(hungBatches).toEqual([1])
+
+      // Closing the connection clears pending inFlight timers immediately.
+      void connection.request('thread/start', { hang: true }).catch(() => {})
+      expect(vi.getTimerCount()).toBe(1)
+      await connection.close()
+      expect(vi.getTimerCount()).toBe(0)
+      await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+      expect(hungBatches).toEqual([1])
+    })
+  }
+
+  it('batches multi-lease hang retirement checks linearly (1 tryCloseWhenSafe call for N=100 leases)', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness()
+    const leases: CodexAppServerConnection[] = []
+    for (let i = 0; i < 100; i += 1) {
+      leases.push(await h.pool.open(launch(), chat().handlers, openOpts(`batch-${i}`)))
+    }
+    const server = h.getServer()
+    const fake = h.servers[0]!
+    const onHangSpy = vi.spyOn(server.retirement, 'onHangDetected')
+    const tryCloseSpy = vi.spyOn(server.retirement, 'tryCloseWhenSafe')
+
+    const pending = leases.map((lease) =>
+      lease.request('thread/start', { hang: true }, { timeoutMs: null }).catch(() => {})
+    )
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+    await Promise.all(pending)
+
+    expect(onHangSpy).toHaveBeenCalledTimes(1)
+    expect(onHangSpy.mock.calls[0]?.[1]).toHaveLength(100)
+    // 1 call from batched onHangDetected + 1 post-exit no-op from turns.endAll(), not 100 calls.
+    expect(tryCloseSpy.mock.calls.length).toBeLessThanOrEqual(2)
+    expect(fake.closeCalls).toBe(1)
+  })
+
+  it('retires cleanly when two sequential unanswered turn/start requests hit 30s transport timeout before 120s hang timers', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness()
+    const leaseA = await h.pool.open(launch(), chat().handlers, openOpts('turn-to-a'))
+    const leaseB = await h.pool.open(launch(), chat().handlers, openOpts('turn-to-b'))
+    const threadA = await startThread(leaseA)
+    const threadB = await startThread(leaseB)
+    const fake = h.servers[0]!
+
+    const reqA = leaseA
+      .request('turn/start', { threadId: threadA, transportTimeoutMs: 30_000 })
+      .catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(10_000)
+    const reqB = leaseB
+      .request('turn/start', { threadId: threadB, transportTimeoutMs: 30_000 })
+      .catch((e: unknown) => e)
+
+    // Both requests hit 30s transport timeout before either 120s hang timer fires.
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await reqA).toBeInstanceOf(CodexAppServerTimeoutError)
+    expect(await reqB).toBeInstanceOf(CodexAppServerTimeoutError)
+    expect(fake.closeCalls).toBe(0)
+
+    // At t=120s: A's hang timer fires; B is not hung yet so server must wait.
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS - 40_000)
+    expect(fake.closeCalls).toBe(0)
+
+    // At t=130s: B's hang timer fires; A's timeout-rejected exemption must still be intact -> closes once.
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fake.closeCalls).toBe(1)
+  })
+
+  it('keeps sibling persistent unifiedExecStartup background command blocking retirement past turn/completed until item/completed', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness()
+    const actor = await h.pool.open(launch(), chat().handlers, openOpts('bg-cmd-a'))
+    const sibling = (await h.pool.open(
+      launch(),
+      chat().handlers,
+      openOpts('bg-cmd-b')
+    )) as CodexSharedServerLease
+    const sibThread = await startThread(sibling)
+    const fake = h.servers[0]!
+
+    fake.handlers.onNotification?.('turn/started', {
+      threadId: sibThread,
+      turn: { id: 'turn-bg-1' }
+    })
+    fake.handlers.onNotification?.('item/started', {
+      threadId: sibThread,
+      turnId: 'turn-bg-1',
+      item: {
+        id: 'bg-cmd-1',
+        type: 'commandExecution',
+        source: 'unifiedExecStartup',
+        status: 'inProgress',
+        processId: 'proc-1'
+      }
+    })
+    fake.handlers.onNotification?.('item/started', {
+      threadId: sibThread,
+      turnId: 'turn-bg-1',
+      item: { id: 'fc-1', type: 'fileChange' }
+    })
+    // Launching turn finishes, clearing fileChange but leaving the persistent command alive.
+    fake.handlers.onNotification?.('turn/completed', {
+      threadId: sibThread,
+      turn: { id: 'turn-bg-1', status: 'completed' }
+    })
+
+    const hung = actor.request('thread/start', { hang: true }, { timeoutMs: null }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+    expect(fake.closeCalls).toBe(0)
+
+    // Completing the background command lifts the hold and allows retirement.
+    fake.handlers.onNotification?.('item/completed', {
+      threadId: sibThread,
+      item: { id: 'bg-cmd-1', type: 'commandExecution', source: 'unifiedExecStartup' }
+    })
+    await hung
+    expect(fake.closeCalls).toBe(1)
+  })
+
+  it('allows hang retirement when the hung actor lease is isClosing after open timeout and idle sibling remains', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness()
+    const actor = (await h.pool.open(
+      launch(),
+      chat().handlers,
+      openOpts('closing-actor-a')
+    )) as CodexSharedServerLease
+    await h.pool.open(launch(), chat().handlers, openOpts('closing-actor-b'))
+    const fake = h.servers[0]!
+
+    const openErr = actor
+      .request('thread/start', { hang: true }, { timeoutMs: 30_000 })
+      .catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await openErr).toBeInstanceOf(CodexAppServerTimeoutError)
+
+    // Caller begins closing the timed-out actor lease while its hung open is still pending.
+    const closing = actor.close()
+    expect(actor.isClosing).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS - 30_000)
+    await closing
+    expect(fake.closeCalls).toBe(1)
+  })
+
+  it('resets retiring when requestRetirementClose resolves false on a still-live server', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness({ failCloseAttempts: 1 })
+    const actor = await h.pool.open(launch(), chat().handlers, openOpts('fail-close-a'))
+    const sibling = await h.pool.open(launch(), chat().handlers, openOpts('fail-close-b'))
+    const server = h.getServer()
+    const fake = h.servers[0]!
+
+    void actor.request('thread/start', { hang: true }, { timeoutMs: null }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(fake.closeCalls).toBe(1)
+    expect(server.exited).toBe(false)
+    expect(server.retirement.isRetiring).toBe(false)
+    expect(server.retirement.isRecoveryGeneration).toBe(true)
+    await expect(sibling.request('model/list')).resolves.toEqual({})
   })
 })

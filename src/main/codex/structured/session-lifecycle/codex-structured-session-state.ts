@@ -247,6 +247,8 @@ export type CodexAcquisitionAttempt = {
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
   cancelled: boolean
+  readonly signal: AbortSignal
+  readonly abort: (reason?: unknown) => void
   requestedClose?: boolean
   exitProven: boolean
   exitError?: Error
@@ -260,9 +262,12 @@ export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
   const finished = new Promise<void>((resolve) => {
     finish = resolve
   })
+  const controller = new AbortController()
   return {
     window: new CodexAcquisitionWindow(),
     cancelled: false,
+    signal: controller.signal,
+    abort: (reason?: unknown) => controller.abort(reason),
     exitProven: false,
     finished,
     finish

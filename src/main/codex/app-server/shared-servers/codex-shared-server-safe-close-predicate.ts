@@ -8,7 +8,7 @@ export type SafeClosePredicateContext = {
   readonly physicalConnection: CodexAppServerConnection | null
   readonly pendingRetirements: ReadonlyMap<CodexSharedServerLease, () => boolean>
   readonly hungRequestsByLease: ReadonlyMap<CodexSharedServerLease, ReadonlySet<Promise<unknown>>>
-  readonly liveItemsByThread: ReadonlyMap<string, ReadonlyMap<string, string | null>>
+  readonly liveItemsByThread: ReadonlyMap<string, ReadonlyMap<string, unknown>>
   readonly hasRunningTurn: (threads: Iterable<string>) => boolean
 }
 
@@ -72,7 +72,6 @@ function canCloseHungActorLease(
     lease.queue.pending > 0 ||
     lease.restored ||
     lease.readsFailed ||
-    lease.isClosing ||
     hasNonHungPendingOpens(lease, hung) ||
     hasNonHungOutstanding(lease, hung) ||
     lease.recovery.unsettledInterrupts.size > 0

@@ -1,10 +1,14 @@
 import { readCodexTurnId } from '../codex-structured-thread-facts'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
+import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import { codexFrameThreadId, codexTurnId } from './codex-shared-server-frames'
+import type { CodexHungRequestEntry } from './codex-shared-server-hang-watch'
 import { classifyCodexSharedLiveItemNotification } from './codex-shared-server-live-item-classifier'
 import { canCloseAllSharedServerLeases } from './codex-shared-server-safe-close-predicate'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexSharedServerTurns } from './codex-shared-server-turns'
+
+type LiveItemHold = { readonly turnId: string | null; readonly survivesTurn: boolean }
 
 type RetirementServer = {
   readonly leases: ReadonlySet<CodexSharedServerLease>
@@ -25,8 +29,8 @@ export class CodexSharedServerRetirement {
   private retiring = false
   private activeRequestLease: CodexSharedServerLease | undefined
   private activeRequestPromise: Promise<unknown> | undefined
-  /** threadId -> (itemKey -> turnId | null), cleared on item/turn/thread/lease settlement. */
-  private readonly liveItemsByThread = new Map<string, Map<string, string | null>>()
+  /** threadId -> (itemKey -> hold), cleared on item/turn/thread/lease settlement. */
+  private readonly liveItemsByThread = new Map<string, Map<string, LiveItemHold>>()
   private readonly unsettledInterruptOwners = new Map<string, Set<CodexSharedServerLease>>()
   private readonly pendingRequestOwners = new Map<string, CodexSharedServerLease>()
   private readonly pendingRetirements = new Map<CodexSharedServerLease, () => boolean>()
@@ -146,8 +150,11 @@ export class CodexSharedServerRetirement {
     }
     const effect = classifyCodexSharedLiveItemNotification(method, params)
     if (effect?.kind === 'tool-started') {
-      const items = this.liveItemsByThread.get(threadId) ?? new Map<string, string | null>()
-      items.set(effect.key, readCodexTurnId(params))
+      const items = this.liveItemsByThread.get(threadId) ?? new Map<string, LiveItemHold>()
+      items.set(effect.key, {
+        turnId: readCodexTurnId(params),
+        survivesTurn: effect.survivesTurn
+      })
       this.liveItemsByThread.set(threadId, items)
     } else if (effect?.kind === 'tool-completed') {
       const items = this.liveItemsByThread.get(threadId)
@@ -176,8 +183,8 @@ export class CodexSharedServerRetirement {
     }
     const items = threadId ? this.liveItemsByThread.get(threadId) : undefined
     if (items) {
-      for (const [key, itemTurnId] of items) {
-        if (itemTurnId === turnId || itemTurnId === null) {
+      for (const [key, item] of items) {
+        if (!item.survivesTurn && (item.turnId === turnId || item.turnId === null)) {
           items.delete(key)
           changed = true
         }
@@ -209,8 +216,7 @@ export class CodexSharedServerRetirement {
 
   onHangDetected(
     method: string,
-    owner: CodexSharedServerLease | undefined,
-    request: Promise<unknown>,
+    entries: readonly CodexHungRequestEntry<CodexSharedServerLease>[],
     pid?: number
   ): void {
     this.server.draining = true
@@ -218,7 +224,10 @@ export class CodexSharedServerRetirement {
       `[codex-shared-server] pid ${pid ?? '?'} answered nothing after ${method}; draining for safe retirement`
     )
     this.hasPendingHang = true
-    if (owner && this.server.leases.has(owner)) {
+    for (const { owner, request } of entries) {
+      if (!owner || !this.server.leases.has(owner)) {
+        continue
+      }
       const hung = this.hungRequestsByLease.get(owner) ?? new Set<Promise<unknown>>()
       this.hungRequestsByLease.set(owner, hung)
       if (!hung.has(request)) {
@@ -229,7 +238,11 @@ export class CodexSharedServerRetirement {
             this.hungRequestsByLease.delete(owner)
           }
         }
-        request.then(prune, prune)
+        void request.then(prune, (error: unknown) => {
+          if (!(error instanceof CodexAppServerTimeoutError)) {
+            prune()
+          }
+        })
       }
     }
     this.tryCloseWhenSafe()
@@ -277,6 +290,7 @@ export class CodexSharedServerRetirement {
       .catch(() => false)
       .then((proven) => {
         if (!proven && !this.server.exited) {
+          this.retiring = false
           this.closing = false
         }
       })

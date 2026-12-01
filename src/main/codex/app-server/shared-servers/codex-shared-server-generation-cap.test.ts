@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { buildProcessIndex } from '../../../memory/process-index'
+import { cancelCodexAcquisitionAttempt } from '../../structured/acquisition/codex-structured-acquisition-lifecycle'
+import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
+import { createCodexAcquisitionAttempt } from '../../structured/session-lifecycle/codex-structured-session-state'
 import { CODEX_SHARED_SERVER_MEMORY_CEILING_BYTES } from './codex-shared-server-memory-ceiling'
 import type { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
@@ -12,6 +15,7 @@ type PoolInternals = {
     sample: (index: ReturnType<typeof buildProcessIndex>) => Promise<void>
   }
   servers: Map<string, CodexSharedServer[]>
+  credits: { waiters: Map<string, Set<() => void>> }
 }
 
 const openOpts = (sessionId: string, signal?: AbortSignal) => ({
@@ -226,4 +230,70 @@ describe('CodexSharedServerPool recovery-scoped generation cap', () => {
     await expect(blocked).rejects.toThrow('still blocked after draining toggle')
     expect(h.getSpawns()).toBe(2)
   })
+
+  for (const count of [100, 1_000]) {
+    it(`codexConnectionOpener forwards startup.signal and attempt cancellation for N=${count} credit waiters with 0 retained waiters`, async () => {
+      const h = createPoolHarness()
+
+      const a1 = await h.pool.open(launch(), chat().handlers, openOpts(`cap-${count}-1a`))
+      const b1 = await h.pool.open(launch(), chat().handlers, openOpts(`cap-${count}-1b`))
+      b1.sharedRecovery?.setProtectedWorkload(() => true)
+      a1.sharedRecovery?.quarantine(() => true)
+
+      const a2 = await h.pool.open(launch(), chat().handlers, openOpts(`cap-${count}-2a`))
+      const b2 = await h.pool.open(launch(), chat().handlers, openOpts(`cap-${count}-2b`))
+      b2.sharedRecovery?.setProtectedWorkload(() => true)
+      a2.sharedRecovery?.quarantine(() => true)
+      expect(h.getSpawns()).toBe(2)
+
+      const opens: Promise<unknown>[] = []
+      const signalControllers: AbortController[] = []
+      const attempts: ReturnType<typeof createCodexAcquisitionAttempt>[] = []
+
+      for (let i = 0; i < count; i += 1) {
+        const sessionId = `opener-wait-${count}-${i}`
+        const ac = new AbortController()
+        const attempt = createCodexAcquisitionAttempt()
+        const open = codexConnectionOpener(
+          { sharedServers: () => true },
+          sessionId,
+          { codexVersion: '0.172.0' },
+          { attempt, signal: ac.signal },
+          'darwin',
+          () => h.pool
+        )
+        const pending = open(launch(), chat().handlers).then(
+          () => 'opened',
+          (error: unknown) => {
+            attempt.finish()
+            return error instanceof Error ? error.message : String(error)
+          }
+        )
+        opens.push(pending)
+        if (i % 2 === 0) {
+          signalControllers.push(ac)
+        } else {
+          attempts.push(attempt)
+        }
+      }
+
+      // Let all N opens reach the generation-cap credit wait.
+      const waitersMap = (h.pool as unknown as PoolInternals).credits.waiters
+      await vi.waitFor(() => {
+        const totalWaiting = [...waitersMap.values()].reduce((sum, set) => sum + set.size, 0)
+        expect(totalWaiting).toBe(count)
+      })
+
+      for (const ac of signalControllers) {
+        ac.abort(new Error('startup signal aborted'))
+      }
+      const cancels = attempts.map((attempt) => cancelCodexAcquisitionAttempt(attempt))
+
+      const results = await Promise.all(opens)
+      await Promise.all(cancels)
+      expect(results.every((value) => value !== 'opened')).toBe(true)
+      expect(waitersMap.size).toBe(0)
+      expect(h.getSpawns()).toBe(2)
+    })
+  }
 })
