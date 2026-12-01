@@ -131,7 +131,7 @@ export class RelayedProviderOutput {
     for (const seq of this.held?.reset() ?? []) {
       this.deliveredPending.delete(seq)
     }
-    this.kept.lines.clear()
+    this.kept.clear()
     this.deliveredSeq = this.pushedSeq
     return this.pushedSeq
   }
@@ -179,7 +179,7 @@ export class RelayedProviderOutput {
     const here = (): boolean =>
       (!initialize || this.initializeLine !== null) &&
       pendingSeqs.every((seq) => this.deliveredPending.has(seq)) &&
-      keptSeqs.every((seq) => this.kept.lines.has(seq))
+      this.kept.hasAll(keptSeqs)
     if (here()) {
       return Promise.resolve()
     }

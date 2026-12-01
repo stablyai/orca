@@ -150,4 +150,54 @@ describe('kept ACP agent reattach', () => {
     // A kept agent running another session than the chat's can't carry it on either.
     expect(restorableAcpSession(acpKeptAgent(live), 's2')).toBeNull()
   })
+
+  it('checks the kept reopen request session id when answer and request share a seq', async () => {
+    let sink: ProviderRelaySink | null = null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relayed child calls only these channel members.
+    const channel = {
+      bind: (_relayId: string, bound: ProviderRelaySink) => {
+        sink = bound
+        return () => {}
+      },
+      attach: async () => {
+        sink?.line('relayInitialize', 0, line({ id: 1, result: { protocolVersion: 1 } }))
+        sink?.line('relayKept', 2, line({ id: 2, result: { configOptions: [] } }))
+        sink?.line(
+          'relayKept',
+          2,
+          line({ id: 2, method: 'session/load', params: { sessionId: 's1', cwd: '/tmp' } })
+        )
+        return {
+          replayThroughSeq: 2,
+          pending: [],
+          maxClientRequestId: 2,
+          initializeResultSent: true,
+          stderrTail: '',
+          exit: null,
+          kept: [
+            { seq: 2, name: 'a:session/load' },
+            { seq: 2, name: 'q:session/load' }
+          ]
+        }
+      },
+      write: async () => ({}),
+      ack: async () => ({}),
+      scheduleAck: () => () => {},
+      close: async () => ({}),
+      detach: async () => ({})
+    } as unknown as ProviderRelayChannel
+    const child = new RelayedProviderChild({
+      channel,
+      relayId: 'r-reopen',
+      pid: 43,
+      policy,
+      passWhileHeld: () => false
+    })
+    await child.start(1)
+    expect(restorableAcpSession(acpKeptAgent(child), 's1')).toMatchObject({
+      kind: 'load',
+      sessionId: 's1'
+    })
+    expect(restorableAcpSession(acpKeptAgent(child), 's2')).toBeNull()
+  })
 })
