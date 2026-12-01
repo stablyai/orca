@@ -162,6 +162,11 @@ function installHosts(shared: readonly string[]): void {
   vi.stubGlobal('api', {
     ...window.api,
     folderWorkspaces: { list: vi.fn(async () => []) },
+    // This computer lists no agents of its own.
+    runtime: {
+      ...window.api?.runtime,
+      call: vi.fn(async () => ({ ok: true, result: { bots: [], botsEnabled: true } }))
+    },
     sharedBotHosts: {
       list: vi.fn(async () => ({ hosts, sharing: true, requests: [] })),
       onChanged: vi.fn(() => () => {})
@@ -286,8 +291,17 @@ describe("opening a shared agent's page", () => {
     })
     seedSelectedTerminal(SHARED_ENV, false)
     await mountOn(SHARED_ENV)
-
     expect(hostMethods(SHARED_ENV)).toEqual([])
+
+    // The first mirror lands with Home still missing: only now is it added, still unselected.
+    act(() => markHostSessionMirrorWorktreeHydrated(SHARED_ENV, WORKSPACE))
+    await vi.waitFor(() =>
+      expect(useAppStore.getState().unifiedTabsByWorktree[WORKSPACE]?.map((t) => t.id)).toContain(
+        HOME_TAB
+      )
+    )
+    expect(selection()).toEqual({ group: TERMINAL_TAB, type: 'terminal' })
+    expect(hostMethods(SHARED_ENV)).not.toContain('session.tabs.activate')
   })
 
   it("leaves a paired server's agent as before: its host shows Home, nothing is selected here", async () => {

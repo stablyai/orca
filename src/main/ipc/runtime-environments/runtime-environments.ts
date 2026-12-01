@@ -32,8 +32,7 @@ import { resetSharedControlSupport } from './connections/runtime-environment-sha
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
-import { readSavedRuntimeEnvironmentIds } from './catalog/runtime-environment-saved-ids'
-import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
+import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { hasLoadedPairedRuntimeBrowserClientHosts } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   forgetPortForwardsOfRemovedEnvironments,
@@ -134,14 +133,9 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
-/** The paired-server registry and the kept shares together prove which hosts are gone; their
- *  sessions and port forwards go with them. Either unreadable proves nothing, so nothing goes. */
+/** The known hosts prove which are gone; their sessions and port forwards go with them. */
 async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
-  const [saved, shared] = await Promise.all([
-    readSavedRuntimeEnvironmentIds(getUserDataPath()),
-    keptSharedHostEnvironmentIds()
-  ])
-  const known = saved && shared ? new Set([...saved, ...shared]) : null
+  const known = await readKnownRuntimeHostIds(getUserDataPath())
   try {
     reconcileOrphanedRuntimeSessions(store, known)
   } catch (error) {
@@ -152,12 +146,19 @@ async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
+let retireRemovedHosts: (() => Promise<void>) | null = null
+
+/** A share ended or was removed: its host's saved session goes now, not at a later restart. */
+export function retireStateOfEndedSharedHosts(): Promise<void> {
+  return retireRemovedHosts?.() ?? Promise.resolve()
+}
 
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
   hostInitialization?: Promise<void>
 ): Promise<void> {
   stopPreferenceWatch?.()
+  retireRemovedHosts = () => retireStateOfRemovedEnvironments(store)
   stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
     // CLI and recipe removals skip the Settings path; drop their session partitions here too.
     await retireStateOfRemovedEnvironments(store)

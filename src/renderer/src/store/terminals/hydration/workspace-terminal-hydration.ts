@@ -33,7 +33,7 @@ import { addHydratedSshWorktreePlaceholders } from './workspace-terminal-ssh-pla
 import { retainUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss'
 import { restoreActiveTabIdByWorktree } from './workspace-terminal-active-tabs'
 import { retainPairedTerminalTabCloseIntentsForCatalog } from '../../../runtime/web-session-tabs-sync/closing/paired-terminal-tab-close-intents'
-import { listedSharedBotHostEnvironmentIds } from '../../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { knownRuntimeHostIds } from '../../../runtime/hosts/known-runtime-host-ids'
 
 export function createWorkspaceTerminalHydrationActions(
   set: TerminalStoreSet,
@@ -49,7 +49,6 @@ export function createWorkspaceTerminalHydrationActions(
           )
         : null
       const ownershipTransfersByTabId = new Map<string, TerminalLayoutPtyOwnershipTransfer[]>()
-      const sharedHostIds = listedSharedBotHostEnvironmentIds()
       set((s) => {
         const runtimeSessionPlaceholders = buildRuntimeSessionPlaceholders({
           repos: s.repos,
@@ -201,17 +200,15 @@ export function createWorkspaceTerminalHydrationActions(
           // Only main’s session carries close records; SSH pull hydration must preserve the mirror when absent.
           closedTerminalTabTombstonesByTabId:
             session.closedTerminalTabTombstonesByTabId ?? s.closedTerminalTabTombstonesByTabId,
-          // Pull merges omit intents; only startup replaces them wholesale before snapshots can hide tabs. Filter against both catalogs once loaded (paired servers and shared agents' hosts) to discard servers removed while closed.
+          // Pull merges omit intents; only startup replaces them wholesale before snapshots can hide tabs. Filter against the known hosts once loaded to discard servers removed while closed.
           pairedTerminalTabCloseIntentsByEnvironment: retainPairedTerminalTabCloseIntentsForCatalog(
             session.pairedTerminalTabCloseIntentsByEnvironment ??
               s.pairedTerminalTabCloseIntentsByEnvironment,
-            {
-              hydrated: s.runtimeEnvironmentCatalogHydrated && sharedHostIds !== null,
-              environmentIds: [
-                ...s.runtimeEnvironments.map((environment) => environment.id),
-                ...(sharedHostIds ?? [])
-              ]
-            }
+            knownRuntimeHostIds(
+              s.runtimeEnvironmentCatalogHydrated
+                ? s.runtimeEnvironments.map((environment) => environment.id)
+                : null
+            )
           ),
           automaticAgentResumeClaimsByTabId: {},
           sleepingAgentSessionsByPaneKey,

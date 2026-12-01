@@ -26,7 +26,13 @@ import {
   SharedBotHostStore
 } from '../../bots/shared-with-me/shared-bot-host-store'
 import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
-import { registerRuntimeEnvironmentHandlers } from './runtime-environments'
+import { SharedBotHosts } from '../../bots/shared-with-me/shared-bot-hosts'
+import type { MineShare } from '../../bots/shared-with-me/shared-bot-pairing'
+import type { SharedBotsCloud } from '../../bots/shared-with-me/shared-bots-cloud'
+import {
+  registerRuntimeEnvironmentHandlers,
+  retireStateOfEndedSharedHosts
+} from './runtime-environments'
 
 const WORKSPACE = 'folder:555ad402-d19d-41c0-8bd5-f440de57d16b'
 const SELECTED = 'web-terminal-689a4158-7a43-483b-97a2-10d3384fbd21'
@@ -129,5 +135,55 @@ describe('startup cleanup of removed hosts', () => {
     expect(shared.activeTabIdByWorktree?.[WORKSPACE]).toBe(SELECTED)
     expect(session(GONE).activeTabIdByWorktree?.[WORKSPACE]).toBe(SELECTED)
     expect(session(PAIRED).activeTabIdByWorktree?.[WORKSPACE]).toBe(SELECTED)
+  })
+
+  it("drops a share's saved tabs when it ends, though no paired server was ever saved", async () => {
+    let mine: MineShare[] = [
+      {
+        shareId: 'share_1',
+        botId: 'bot-1',
+        botName: 'Builder',
+        ownerName: 'Owner',
+        hostOnline: true,
+        state: 'ready',
+        held: []
+      }
+    ]
+    const cloud: SharedBotsCloud = {
+      mine: async () => ({ ok: true, value: { v: 1, shares: mine } }),
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    // As the desktop's shared-agents owner (registerSharedBotHostsHandlers) wires it.
+    const hosts = new SharedBotHosts({
+      userDataPath: testState.dir,
+      account: () => 'ada',
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+    hosts.store.onRemoved(() => void retireStateOfEndedSharedHosts())
+    await hosts.refresh()
+    const shared = toRuntimeExecutionHostId(hosts.views()[0]!.environmentId)
+    setSharedHosts(
+      keptSharedHostRegistry(
+        hosts.store,
+        () => hosts.listed(),
+        () => hosts.ready()
+      )
+    )
+    const store = createStore()
+    store.setWorkspaceSession(savedSelection(), shared)
+    store.setWorkspaceSession(savedSelection(), toRuntimeExecutionHostId(GONE))
+
+    await registerRuntimeEnvironmentHandlers(store, Promise.resolve())
+    expect(store.getWorkspaceSessionHostIds()).toContain(shared)
+    expect(store.getWorkspaceSessionHostIds()).not.toContain(toRuntimeExecutionHostId(GONE))
+
+    mine = []
+    await hosts.refresh()
+    hosts.stop()
+    await vi.waitFor(() => expect(store.getWorkspaceSessionHostIds()).not.toContain(shared))
   })
 })

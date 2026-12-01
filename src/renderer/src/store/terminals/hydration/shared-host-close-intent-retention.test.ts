@@ -3,7 +3,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
+import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
+import type {
+  SharedBotHostsState,
+  SharedBotHostView
+} from '../../../../../shared/bots/shared-bot-hosts'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import type { KnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
@@ -38,17 +42,33 @@ function hydrateCloses() {
       [GONE]: intent('folder:c')
     }
   })
-  return Object.keys(useAppStore.getState().pairedTerminalTabCloseIntentsByEnvironment).sort()
+  return heldCloses()
+}
+
+const heldCloses = () =>
+  Object.keys(useAppStore.getState().pairedTerminalTabCloseIntentsByEnvironment).sort()
+
+/** Main's paired-server list arriving after hydration, as it does at startup and on every change. */
+function pairedServersListed(): string[] {
+  useAppStore.getState().setRuntimeEnvironments([PAIRED_ENVIRONMENT])
+  return heldCloses()
 }
 
 let uninstall: () => void = () => {}
+let sharedChanged: (state: SharedBotHostsState) => void = () => {}
 
 async function listShared(answer: Promise<unknown>): Promise<void> {
   vi.stubGlobal('api', {
     ...window.api,
-    sharedBotHosts: { list: vi.fn(() => answer), onChanged: vi.fn(() => () => {}) }
+    sharedBotHosts: {
+      list: vi.fn(() => answer),
+      onChanged: vi.fn((listener: (state: SharedBotHostsState) => void) => {
+        sharedChanged = listener
+        return () => {}
+      })
+    }
   })
-  uninstall = installSharedBotHostCatalog()
+  uninstall = installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore))
   await answer.catch(() => {})
   await Promise.resolve()
 }
@@ -77,11 +97,16 @@ describe('close intents kept across a restart', () => {
     await listShared(Promise.resolve({ hosts, sharing: true, requests: [] }))
 
     expect(hydrateCloses()).toEqual([PAIRED, SHARED])
+    expect(pairedServersListed()).toEqual([PAIRED, SHARED])
+    // The share ends: its closes can never be sent.
+    sharedChanged({ hosts: [], sharing: true, requests: [] })
+    expect(heldCloses()).toEqual([PAIRED])
   })
 
   it('drops none before the shared agents are listed', async () => {
     await listShared(Promise.reject(new Error('main not ready')))
 
     expect(hydrateCloses()).toEqual([PAIRED, GONE, SHARED])
+    expect(pairedServersListed()).toEqual([PAIRED, GONE, SHARED])
   })
 })

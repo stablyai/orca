@@ -174,6 +174,7 @@ export class SharedBotHostStore {
   private writes: Promise<void> = Promise.resolve()
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
+  private readonly removedListeners = new Set<() => void>()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, SHARED_BOT_HOSTS_FILENAME)
@@ -224,7 +225,16 @@ export class SharedBotHostStore {
     }
     if (this.entries.some((entry) => shareIds.has(entry.shareId))) {
       this.write(this.entries.filter((entry) => !shareIds.has(entry.shareId)))
+      for (const listener of this.removedListeners) {
+        listener()
+      }
     }
+  }
+
+  /** Called once kept shares were removed (ended or revoked), after `list` stopped naming them. */
+  onRemoved(listener: () => void): () => void {
+    this.removedListeners.add(listener)
+    return () => this.removedListeners.delete(listener)
   }
 
   /** Keeps that this account declined the share at `at`, so it is never offered again. */
