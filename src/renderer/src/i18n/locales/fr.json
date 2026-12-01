@@ -564,7 +564,7 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Désactivé par défaut. Non officiellement pris en charge par Antigravity ; activez-le à votre discrétion."
+        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -6311,10 +6311,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Afficher l’utilisation restante",
             "showUsed": "Afficher l’utilisation consommée"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "À propos de l'utilisation d'Antigravity",
-            "whyOptIn": "La vérification de l’utilisation est désactivée par défaut. Antigravity continue de fonctionner normalement dans Orca même sans cela."
           }
         }
       },
@@ -11292,7 +11288,7 @@
             "e8d2710689": "Utilisation de Muse",
             "aff6e6afdf": "Police de l'IDE",
             "ba1f9d39a6": "Utilisation d’Antigravity",
-            "antigravityUsageDescription": "Afficher l'utilisation d'Antigravity dans la barre d'état (désactivé par défaut, facultatif).",
+            "antigravityUsageDescription": "Afficher l'utilisation de l'abonnement Antigravity dans la barre d'état.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -26006,10 +26002,6 @@
         "freshRestarts_many": "{{count}} sessions commencent de nouvelles conversations, car Orca ne sait pas dans lesquelles elles se trouvaient.",
         "bodyFreshCount_many": "{{count}} d’entre elles commencent de nouvelles conversations, car Orca ne sait pas dans lesquelles elles se trouvaient.",
         "body_many": "{{count}} sessions Antigravity sont toujours actives sur {{previous}}. Le redémarrage poursuit chaque conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant."
-      },
-      "usageMeter": {
-        "title": "Afficher l'utilisation d'Antigravity",
-        "description": "Non officiellement pris en charge par Antigravity. Activez-le à votre discrétion."
       }
     },
     "claude": {
@@ -31615,25 +31607,5 @@
     "itemNeedsYou": "À traiter",
     "accessContextExpires": "Demande d’accès · {{source}} · Expire dans {{left}}",
     "toDo": "À faire"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Utilisation d'Antigravity activée",
-        "enabledDescription": "Désactivez-la à tout moment depuis le menu d'utilisation.",
-        "disabledTitle": "Utilisation d'Antigravity désactivée",
-        "disabledDescription": "Antigravity continue de fonctionner normalement dans Orca."
-      },
-      "disclaimer": {
-        "title": "Afficher l'utilisation d'Antigravity sur cet appareil ?",
-        "body": "La consultation de l'utilisation d'Antigravity depuis des applications externes n'est pas officiellement prise en charge ; elle est donc désactivée par défaut. L'activer enregistre ce choix sur cet appareil et vérifie le compte agy connecté ici ; les hôtes distants conservent leur propre réglage.",
-        "reassure": "Antigravity continue de fonctionner normalement dans Orca même sans cela.",
-        "cancel": "Annuler",
-        "confirm": "Activer"
-      },
-      "submenuNote": "Non officiellement pris en charge. Activé à votre discrétion.",
-      "turnOff": "Désactiver l'utilisation",
-      "turnOnAction": "Activer…"
-    }
   }
 }
