@@ -2,6 +2,10 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import {
+  isTaskIntegrationVisible,
+  type TaskIntegrationVisibility
+} from '../../../../../shared/work-items/task-providers'
+import {
   JIRA_INTEGRATION_SECTION_ID,
   LINEAR_INTEGRATION_SECTION_ID
 } from '../../integrations/task-trackers/task-provider-integration-section-ids'
@@ -17,7 +21,29 @@ export const INTEGRATION_SETTING_TARGET_IDS = {
   linear: LINEAR_INTEGRATION_SECTION_ID
 } as const
 
-export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
+export function getIntegrationsPaneSearchEntries(settings?: TaskIntegrationVisibility) {
+  return getIntegrationsPaneSearchCatalog().map((entry) => {
+    const provider =
+      entry.targetSectionId === JIRA_INTEGRATION_SECTION_ID
+        ? 'jira'
+        : entry.targetSectionId === LINEAR_INTEGRATION_SECTION_ID
+          ? 'linear'
+          : null
+    if (!provider || isTaskIntegrationVisible(settings, provider)) {
+      return entry
+    }
+    return {
+      ...entry,
+      description: translate(
+        'settings.integrations.taskProviderVisibilityDisabled',
+        'Show this integration again.'
+      ),
+      keywords: []
+    }
+  })
+}
+
+const getIntegrationsPaneSearchCatalog = createLocalizedCatalog(() => [
   {
     targetSectionId: INTEGRATION_SETTING_TARGET_IDS.github,
     title: translate(

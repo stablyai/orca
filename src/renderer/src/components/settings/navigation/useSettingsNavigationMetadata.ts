@@ -56,6 +56,10 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import {
+  isTaskIntegrationVisible,
+  type TaskIntegrationVisibility
+} from '../../../../../shared/work-items/task-providers'
 
 // Share Settings/Cmd+J visibility without Settings pane UI imports; an architecture test enforces this boundary.
 // Share Settings/Cmd+J visibility without Settings pane UI imports; an architecture test enforces this boundary.
@@ -79,6 +83,7 @@ export function buildSettingsNavigationMetadata(
     showAgentDashboardExperiment = false,
     showTerminalAttentionExperiment = false,
     isLinearConnected = false,
+    taskIntegrationVisibility,
     mcpServersAvailable = false,
     repos,
     bots = [],
@@ -102,6 +107,7 @@ export function buildSettingsNavigationMetadata(
     showAgentDashboardExperiment?: boolean
     showTerminalAttentionExperiment?: boolean
     isLinearConnected?: boolean
+    taskIntegrationVisibility?: TaskIntegrationVisibility
     mcpServersAvailable?: boolean
     projectGroups?: readonly ProjectGroupSettingsEntry[]
     repos: readonly Repo[]
@@ -146,7 +152,9 @@ export function buildSettingsNavigationMetadata(
       agentDashboard: showAgentDashboardExperiment,
       terminalAttention: showTerminalAttentionExperiment
     },
-    isLinearConnected,
+    isLinearConnected:
+      isLinearConnected && isTaskIntegrationVisible(taskIntegrationVisibility, 'linear'),
+    taskIntegrationVisibility,
     mcpServersAvailable,
     repos,
     bots,
@@ -186,6 +194,8 @@ export function useSettingsNavigationMetadata(
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStore((state) => state.settings)
+  const jiraIntegrationVisible = isTaskIntegrationVisible(settings, 'jira')
+  const linearIntegrationVisible = isTaskIntegrationVisible(settings, 'linear')
   const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {
@@ -258,6 +268,7 @@ export function useSettingsNavigationMetadata(
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
               showTerminalAttentionExperiment: optInOnlyExperiments.terminalAttention,
               isLinearConnected,
+              taskIntegrationVisibility: { jiraIntegrationVisible, linearIntegrationVisible },
               mcpServersAvailable,
               repos,
               bots,
@@ -288,6 +299,8 @@ export function useSettingsNavigationMetadata(
       optInOnlyExperiments.agentDashboard,
       optInOnlyExperiments.terminalAttention,
       isLinearConnected,
+      jiraIntegrationVisible,
+      linearIntegrationVisible,
       mcpServersAvailable,
       repos,
       bots,

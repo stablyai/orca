@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 import type { SourceControlGroupOrder } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { normalizeSourceControlGroupOrder } from '../../../../../shared/source-control/listing/source-control-group-order'
@@ -154,6 +155,7 @@ export function GitPane({
         displayedGitUsername={displayedGitUsername}
       />
     ) : null,
+    isTaskIntegrationVisible(settings, 'jira') &&
     matchesSettingsSearch(searchQuery, {
       title: getJiraIssueKeyCasingTitle(t),
       description: getJiraIssueKeyCasingDescription(t),

@@ -16,6 +16,7 @@ import { MOBILE_TASKS_CAPABILITY } from './mobile-tasks-capability'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   filterAvailableTaskProviders,
+  isTaskIntegrationVisible,
   normalizeVisibleTaskProviders,
   resolveVisibleTaskProvider
 } from '../../../../src/shared/work-items/task-providers'
@@ -100,8 +101,11 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     const resume = hydration.ui?.taskResumeState ?? {}
     setGithubProjectHiddenFieldIdsByView(resume.githubProjectHiddenFieldIdsByView ?? {})
 
-    const preferredProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
-    const linearIsConnected = hydration.linearConnected
+    const preferredProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders).filter(
+      (provider) => isTaskIntegrationVisible(settings, provider)
+    )
+    const linearIsConnected =
+      hydration.linearConnected && isTaskIntegrationVisible(settings, 'linear')
     const availableProviders = filterAvailableTaskProviders(preferredProviders, {
       gitlabInstalled: hydration.glabInstalled,
       linearConnected: linearIsConnected

@@ -26,6 +26,8 @@ const VIEW_SETTING_KEYS = [
   'defaultTaskSource',
   'defaultTaskViewPreset',
   'visibleTaskProviders',
+  'jiraIntegrationVisible',
+  'linearIntegrationVisible',
   'defaultRepoSelection',
   'defaultLinearTeamSelection',
   'githubProjects'

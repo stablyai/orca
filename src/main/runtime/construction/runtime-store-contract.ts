@@ -192,6 +192,8 @@ export type RuntimeStore = {
     antigravityServerAutoUpdateEnabled?: GlobalSettings['antigravityServerAutoUpdateEnabled']
     antigravityGoogleSignIn?: GlobalSettings['antigravityGoogleSignIn']
     defaultTaskSource?: GlobalSettings['defaultTaskSource']
+    jiraIntegrationVisible?: boolean
+    linearIntegrationVisible?: boolean
     defaultTaskViewPreset?: GlobalSettings['defaultTaskViewPreset']
     visibleTaskProviders?: GlobalSettings['visibleTaskProviders']
     defaultRepoSelection?: GlobalSettings['defaultRepoSelection']

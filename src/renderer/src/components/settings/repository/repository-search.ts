@@ -24,6 +24,7 @@ import { getRepositoryWorkspaceCleanupSearchEntry } from './workspace-cleanup/re
 type RepositoryPaneSearchOptions = {
   isLocalWindowsProject?: boolean
   windowsRuntimeSupported?: boolean
+  jiraVisible?: boolean
 }
 
 function getRepositorySearchParts(
@@ -233,7 +234,7 @@ export function getRepositoryPaneSearchEntries(
     getRepositoryFormatterSearchEntry(t),
     parts.agentTrust,
     parts.browserProfile,
-    parts.jira,
+    ...(options.jiraVisible !== false ? [parts.jira] : []),
     parts.displayName,
     parts.icon
   ]
@@ -273,7 +274,7 @@ export function getRepositoryPaneSearchMetadata(
   const identity = [
     parts.agentTrust,
     parts.browserProfile,
-    parts.jira,
+    ...(options.jiraVisible !== false ? [parts.jira] : []),
     parts.displayName,
     parts.icon
   ]

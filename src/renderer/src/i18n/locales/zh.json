@@ -37,6 +37,19 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "integrations": {
+      "description": "连接代码托管服务，并选择要在 Orca 中显示的任务集成。",
+      "showJira": "在 Orca 中显示 Jira",
+      "showLinear": "在 Orca 中显示 Linear",
+      "taskProviderVisibility": "关闭后会隐藏此集成，保留已有连接和设置。",
+      "taskProviderVisibilityDisabled": "重新显示此集成。",
+      "taskProviderVisibilityFailed": "无法保存集成的显示设置。"
+    },
+    "tasks": {
+      "providerCardsDescription": "每张卡片显示配置步骤，以及该来源是否在任务页显示。",
+      "providersDescription": "选择要在任务页显示的任务来源。",
+      "setupDescription": "配置任务来源，并选择要在任务页显示的来源。"
+    },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",
       "permissionsTitle": "新聊天的权限",
@@ -2758,7 +2771,6 @@
         "85f4fd7710": "任务来源",
         "ab4b21b58e": "分支命名、基础引用和 Git AI Author",
         "09607cb0fe": "Git 和源代码控制",
-        "33a5e1d597": "连接 GitHub、GitLab、Linear 和代码托管服务",
         "2b043783ef": "集成",
         "2cd4ea75da": "工作区默认值、应用设置与维护",
         "13241992bd": "通用",
@@ -2793,7 +2805,6 @@
         "linearDescription": "Linear 在 Orca 中的用法、设置清单、技能与提示示例",
         "pluginsTitle": "插件",
         "pluginsDescription": "安装和管理 Orca 插件（Alpha 版）",
-        "tasksDescription": "连接提供商、安装 Linear 技能，并选择任务中显示的内容",
         "artifactsTitle": "产物",
         "artifactsDescription": "与团队分享 HTML 和 Markdown 文件，并管理其公开链接",
         "automationsTitle": "自动化",
@@ -9594,7 +9605,6 @@
           "b79b5b31e9": "Shell、渲染器、会话和终端行为",
           "3de4bbb841": "终端",
           "cfa34f4465": "分支命名、基础引用和 Git AI Author",
-          "b07041697f": "连接 GitHub、GitLab、Linear 和代码托管服务",
           "c9ca101a3b": "集成",
           "f9b77539fd": "工作区默认值、应用设置与维护",
           "7807c11c4d": "通用",
@@ -9621,7 +9631,6 @@
           "devDescription": "仅用于调试 UI 状态",
           "linearTitle": "Linear",
           "linearDescription": "Linear 在 Orca 中的用法、设置清单、技能与提示示例",
-          "tasksDescription": "连接提供商、安装 Linear 技能，并选择任务中显示的内容",
           "remoteServersDescription": "在另一台机器上运行 Orca，并在这里使用它",
           "noSettingsFoundForQuery": "找不到“{{value0}}”的设置",
           "045db77e21": "SSH 远程主机",
@@ -9867,10 +9876,8 @@
           "linearDescription": "连接 Linear、安装代理技能并将其显示在任务中",
           "jiraDescription": "连接 Jira Cloud 或自托管 Jira 并将其显示在任务中",
           "setupTitle": "任务管理设置",
-          "setupDescription": "集中完成提供商连接与显示设置，Linear 还需代理技能，请至少保留一个可见提供商",
           "incompleteBannerTitle": "部分可见提供商仍需设置",
           "incompleteBannerBody": "隐藏不用的提供商，或展开卡片完成其中的步骤",
-          "providersDescription": "每张卡片会引导你完成连接与任务显示，Linear 还包括技能设置",
           "integrationsHint": "各提供商的凭据也可在",
           "integrationsLink": "集成",
           "skillHint": " 中管理，连接 Linear 后，可到设置 → Linear 查看使用示例",
@@ -11670,7 +11677,6 @@
             "3d81c26d78": "来源",
             "cf0e3e0c2f": "提供者",
             "2ec54bee51": "任务",
-            "providersDescription": "连接任务提供商、安装 Linear 代理技能并选择要在任务中显示的内容",
             "setup": "设置",
             "apiKey": "API 密钥",
             "skill": "技能",
@@ -16850,8 +16856,7 @@
             "review_step_description": "连接评审提供方，让 Orca 显示 PR 或 MR 状态、检查和评审",
             "task_step_title": "无需离开 Orca，即可让代理处理任务",
             "reviewConnectedSummary": "<provider>{{provider}}</provider> 已连接，可查看审查状态",
-            "tasksConnectedSummary": "<sources/> 已连接，可用于任务",
-            "codeHostTasksSummary": "<provider>{{provider}}</provider> 的议题可用作任务 · 如果团队在 Linear 或 Jira 中规划工作，请添加相应服务"
+            "tasksConnectedSummary": "<sources/> 已连接，可用于任务"
           },
           "connect": {
             "integration": {
@@ -27239,6 +27244,9 @@
     }
   },
   "featureWall": {
+    "integrations": {
+      "codeHostTasksSummary": "可在任务页查看 <provider>{{provider}}</provider> 的议题"
+    },
     "workflows": {
       "workspaces": {
         "title": "工作区",

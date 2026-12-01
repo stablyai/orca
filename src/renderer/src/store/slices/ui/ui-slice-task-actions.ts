@@ -116,7 +116,8 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
           gitlabInstalled: state.preflightStatus?.glab?.installed === true,
           linearConnected: state.linearStatus?.connected === true
         },
-        state.settings?.defaultTaskSource
+        state.settings?.defaultTaskSource,
+        state.settings
       )
       const resolvedSource = resolveVisibleTaskProvider(
         data.taskSource ?? state.settings?.defaultTaskSource,

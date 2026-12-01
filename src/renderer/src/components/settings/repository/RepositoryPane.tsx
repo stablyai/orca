@@ -43,6 +43,7 @@ import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRunt
 import { matchesRepositoryIdentitySearch } from './identity/repository-identity-search'
 import { RepositoryWorktreeDefaultsSection } from './worktrees/RepositoryWorktreeDefaultsSection'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
+import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 import { RepositoryWorkspaceCleanupSection } from './workspace-cleanup/RepositoryWorkspaceCleanupSection'
 import { getProjectRuntimeSessionSummary } from './runtime/repository-runtime-session-summary'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
@@ -118,6 +119,7 @@ export function RepositoryPane({
   )
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const settings = useAppStore((state) => state.settings)
+  const jiraVisible = isTaskIntegrationVisible(settings, 'jira')
   const worktreeVisibilityDefaultsByHost = useAppStore(
     (state) => state.worktreeVisibilityDefaultsByHost
   )
@@ -159,11 +161,8 @@ export function RepositoryPane({
     [clearCopiedTemplateResetTimer]
   )
 
-  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
-    updateSelectedRepo(repo.id, {
-      hookSettings: nextSettings
-    })
-  }
+  const updateSelectedRepoHookSettings = (hookSettings: RepoHookSettings) =>
+    updateSelectedRepo(repo.id, { hookSettings })
 
   const handleCopyTemplate = async () => {
     // Make missing-orca.yaml migration a one-click copy of the expected shared-template shape.
@@ -194,7 +193,7 @@ export function RepositoryPane({
     projectRuntime: projectRuntimeEntries,
     removeProject: removeProjectEntry,
     sidebarVisibility: sidebarVisibilityEntry
-  } = getRepositoryPaneSearchMetadata(repo, { isLocalWindowsProject }, t)
+  } = getRepositoryPaneSearchMetadata(repo, { isLocalWindowsProject, jiraVisible }, t)
 
   const hooksSection =
     hooksSupported &&
@@ -286,12 +285,14 @@ export function RepositoryPane({
           <RepositoryIconPicker repo={repo} updateRepo={updateSelectedRepo} />
         </SearchableSetting>
 
-        <RepositoryJiraProjectSection
-          key={`${selectedHostId}:${repo.id}`}
-          repo={repo}
-          updateRepo={updateSelectedRepo}
-          forceVisible={forceFullPaneForRepoMatch}
-        />
+        {jiraVisible ? (
+          <RepositoryJiraProjectSection
+            key={`${selectedHostId}:${repo.id}`}
+            repo={repo}
+            updateRepo={updateSelectedRepo}
+            forceVisible={forceFullPaneForRepoMatch}
+          />
+        ) : null}
 
         <RepositoryAgentTrustSection
           repo={repo}

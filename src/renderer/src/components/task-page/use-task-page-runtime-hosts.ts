@@ -7,6 +7,7 @@ import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-qu
 import { useState, useRef, useEffect, useMemo } from 'react'
 import {
   type TaskProvider,
+  isTaskIntegrationVisible,
   resolveVisibleTaskProvider
 } from '../../../../shared/work-items/task-providers'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
@@ -40,9 +41,12 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
   )
   const initialTaskQuery = getTaskPresetQuery(defaultTaskViewPreset)
   const preferredTaskSource = pageData.taskSource ?? defaultTaskSource
-  const [taskSource, setTaskSource] = useState<TaskProvider>(
+  const [storedTaskSource, setTaskSource] = useState<TaskProvider>(
     resolveVisibleTaskProvider(preferredTaskSource, visibleTaskProviders)
   )
+  const taskSource = isTaskIntegrationVisible(settings, storedTaskSource)
+    ? storedTaskSource
+    : resolveVisibleTaskProvider(defaultTaskSource, visibleTaskProviders)
   const runtimePreflightMountedRef = useRef(true)
   const runtimePreflightRequestedHostIdsRef = useRef<Set<TaskSourceContext['hostId']>>(new Set())
   const [runtimePreflightStatusByHostId, setRuntimePreflightStatusByHostId] = useState<

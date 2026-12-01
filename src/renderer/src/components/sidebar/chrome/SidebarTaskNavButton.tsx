@@ -66,6 +66,8 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const repoMap = useRepoMap()
   const showTasksButton = useAppStore((s) => s.settings?.showTasksButton !== false)
   const rawVisibleTaskProviders = useAppStore((s) => s.settings?.visibleTaskProviders)
+  const jiraIntegrationVisible = useAppStore((s) => s.settings?.jiraIntegrationVisible)
+  const linearIntegrationVisible = useAppStore((s) => s.settings?.linearIntegrationVisible)
   const defaultTaskSource = useAppStore((s) => s.settings?.defaultTaskSource ?? 'github')
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
@@ -95,10 +97,13 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
           linearConnected: linearStatus.connected === true
         },
-        defaultTaskSource
+        defaultTaskSource,
+        { jiraIntegrationVisible, linearIntegrationVisible }
       ),
     [
       defaultTaskSource,
+      jiraIntegrationVisible,
+      linearIntegrationVisible,
       linearStatus.connected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,

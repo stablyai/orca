@@ -24,6 +24,7 @@ import {
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
+import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
 import {
   getFallbackTerminalFonts,
@@ -122,7 +123,8 @@ export function useSettingsStoreModel() {
   const isWebClient = isWebClientLocation()
   const showDesktopOnlySettings = !isWebClient
   // Match navigation’s gate so the Linear entry and pane appear together.
-  const linearConnected = useLinearProviderConnected()
+  const linearProviderConnected = useLinearProviderConnected()
+  const linearConnected = linearProviderConnected && isTaskIntegrationVisible(settings, 'linear')
   const activeSkillRuntime = useActiveProjectSkillRuntime()
   const orchestrationSkill = useInstalledAgentSkill(ORCHESTRATION_SKILL_NAME, {
     discoveryTarget: activeSkillRuntime.discoveryTarget,
