@@ -56,11 +56,17 @@ export function botGroupMentions(
     }
     const rest = text.slice(start)
     const leading: boolean = leadingEnd !== null && LEADING_GAP.test(text.slice(leadingEnd, start))
-    const named = members.filter(
+    const spelled = members.filter(
       (bot) =>
-        rest.slice(1, 1 + bot.name.length).toLocaleLowerCase() === bot.name.toLocaleLowerCase() &&
-        ends(rest.slice(1 + bot.name.length))
+        rest.slice(1, 1 + bot.name.length).toLocaleLowerCase() === bot.name.toLocaleLowerCase()
     )
+    const named = spelled.filter((bot) => {
+      const after = rest.slice(1 + bot.name.length)
+      return (
+        nameEnd.test(after) ||
+        (GLUED_PROSE.test(after) && !spelled.some((other) => other.name.length > bot.name.length))
+      )
+    })
     const longest = Math.max(0, ...named.map((bot) => bot.name.length))
     const best = named.filter((bot) => bot.name.length === longest)
     const broadcast = /^@everyone/iu.test(rest) && ends(rest.slice(EVERYONE.length))

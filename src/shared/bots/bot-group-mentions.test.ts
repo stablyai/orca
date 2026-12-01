@@ -31,6 +31,16 @@ describe('a member @Name followed by Korean, Japanese or Chinese text', () => {
     expect(botGroupReplyMentions(reply, room, bots, 'sage-bot').map(({ id }) => id)).toEqual(ids)
   })
 
+  it.each(['@Sage봇(리뷰)', '@Sage봇「리뷰」', '@Sage봇-리뷰', '@Sage봇/리뷰'])(
+    'never sends %s to the shorter member Sage',
+    (text) => {
+      expect(() => botGroupAudience(text, room, bots)).toThrow()
+      expect(botGroupReplyMentions(text, room, bots, 'reviewer').map(({ id }) => id)).toEqual([
+        'sage-bot'
+      ])
+    }
+  )
+
   it('still reads a name run into more Latin letters as someone else', () => {
     expect(botGroupAudience('회의록은 @Sagebrush에게 물어봐', room, bots)).toEqual([])
     expect(botGroupReplyMentions('@Sagebrush에게 넘깁니다', room, bots, 'reviewer')).toEqual([])
