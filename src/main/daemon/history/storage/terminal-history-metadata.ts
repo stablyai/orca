@@ -1,5 +1,6 @@
 import { existsSync, promises as fsPromises, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { getHistorySessionDirName } from './history-paths'
 import { isValidTerminalHistorySize } from '../restoration/terminal-history-dimensions'
 import {
@@ -113,6 +114,8 @@ export function stampTerminalHistoryResizeModel(dir: string, resizeModel: string
 
 const probedCwdQueueByDir = new Map<string, Promise<void>>()
 const syncMetaWriteVersionByDir = new Map<string, number>()
+const latestSyncMetaByDir = new Map<string, SessionMeta>()
+let metaTempSeq = 0
 
 export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
   const metaPath = join(dir, 'meta.json')
@@ -121,6 +124,7 @@ export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
   tightenPathMode(metaPath, PRIVATE_FILE_MODE)
   if (probedCwdQueueByDir.has(dir)) {
     syncMetaWriteVersionByDir.set(dir, (syncMetaWriteVersionByDir.get(dir) ?? 0) + 1)
+    latestSyncMetaByDir.set(dir, { ...meta })
   }
 }
 
@@ -134,7 +138,21 @@ export function updateTerminalHistoryMeta(dir: string, updates: Partial<SessionM
 }
 
 export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null): Promise<void> {
-  return runSerializedMetaOp(dir, () => applyProbedCwdUpdate(dir, cwd))
+  return runSerializedMetaOp(dir, () =>
+    applySerializedMetaMutation(dir, (meta) => {
+      if (cwd === null) {
+        if (meta.lastProbedCwd === undefined) {
+          return null
+        }
+        const { lastProbedCwd: _previous, ...rest } = meta
+        return rest
+      }
+      if (meta.endedAt !== null || meta.lastProbedCwd === cwd) {
+        return null
+      }
+      return { ...meta, lastProbedCwd: cwd }
+    })
+  )
 }
 
 function runSerializedMetaOp(dir: string, op: () => Promise<void>): Promise<void> {
@@ -145,6 +163,7 @@ function runSerializedMetaOp(dir: string, op: () => Promise<void>): Promise<void
     if (probedCwdQueueByDir.get(dir) === next) {
       probedCwdQueueByDir.delete(dir)
       syncMetaWriteVersionByDir.delete(dir)
+      latestSyncMetaByDir.delete(dir)
     }
   })
 }
@@ -153,60 +172,74 @@ export function stampTerminalHistoryResizeModelAsync(
   dir: string,
   resizeModel: string | null
 ): Promise<void> {
-  return runSerializedMetaOp(dir, async () => {
-    const metaPath = join(dir, 'meta.json')
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const versionBeforeRead = syncMetaWriteVersionByDir.get(dir) ?? 0
-      const meta = await readTerminalHistoryMetaFromDirAsync(dir)
-      if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
-        continue
-      }
-      if (!meta || meta.resizeModel === (resizeModel ?? undefined)) {
-        return
+  return runSerializedMetaOp(dir, () =>
+    applySerializedMetaMutation(dir, (meta) => {
+      if (meta.resizeModel === (resizeModel ?? undefined)) {
+        return null
       }
       const { resizeModel: _previous, ...rest } = meta
-      const nextMeta = resizeModel ? { ...rest, resizeModel } : rest
-      // Bump version before awaiting so any concurrent sync-version observer detects the write.
-      syncMetaWriteVersionByDir.set(dir, versionBeforeRead + 1)
-      await fsPromises.writeFile(metaPath, JSON.stringify(nextMeta, null, 2), {
-        mode: PRIVATE_FILE_MODE
-      })
-      await tightenPathModeAsync(metaPath, PRIVATE_FILE_MODE)
-      return
-    }
-  })
+      return resizeModel ? { ...rest, resizeModel } : rest
+    })
+  )
 }
 
-async function applyProbedCwdUpdate(dir: string, cwd: string | null): Promise<void> {
+async function applySerializedMetaMutation(
+  dir: string,
+  transform: (meta: SessionMeta) => SessionMeta | null
+): Promise<void> {
   const metaPath = join(dir, 'meta.json')
-  for (let attempt = 0; attempt < 3; attempt++) {
+  let overwroteSinceSync = false
+  for (let attempt = 0; attempt < 5; attempt++) {
     const versionBeforeRead = syncMetaWriteVersionByDir.get(dir) ?? 0
-    let meta: SessionMeta
-    try {
-      meta = JSON.parse(await fsPromises.readFile(metaPath, 'utf-8'))
-    } catch {
-      return
-    }
+    const meta = overwroteSinceSync
+      ? (latestSyncMetaByDir.get(dir) ?? (await readTerminalHistoryMetaFromDirAsync(dir)))
+      : await readTerminalHistoryMetaFromDirAsync(dir)
     if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
       continue
     }
-    if (cwd === null) {
-      if (meta.lastProbedCwd === undefined) {
-        return
+    if (!meta) {
+      return
+    }
+    const transformed = transform(meta)
+    const nextMeta = transformed ?? (overwroteSinceSync ? meta : null)
+    if (!nextMeta) {
+      return
+    }
+    const published = await writeTerminalHistoryMetaAtomicallyAsync(
+      dir,
+      metaPath,
+      nextMeta,
+      () => (syncMetaWriteVersionByDir.get(dir) ?? 0) === versionBeforeRead
+    )
+    if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
+      if (published) {
+        overwroteSinceSync = true
       }
-      const { lastProbedCwd: _previous, ...rest } = meta
-      await fsPromises.writeFile(metaPath, JSON.stringify(rest, null, 2), {
-        mode: PRIVATE_FILE_MODE
-      })
-      return
+      continue
     }
-    if (meta.endedAt !== null || meta.lastProbedCwd === cwd) {
-      return
-    }
-    await fsPromises.writeFile(metaPath, JSON.stringify({ ...meta, lastProbedCwd: cwd }, null, 2), {
+    return
+  }
+}
+
+async function writeTerminalHistoryMetaAtomicallyAsync(
+  dir: string,
+  metaPath: string,
+  meta: SessionMeta,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  const tmpPath = join(dir, `.meta.${process.pid}.${++metaTempSeq}.tmp`)
+  let renamed = false
+  try {
+    await fsPromises.writeFile(tmpPath, JSON.stringify(meta, null, 2), {
       mode: PRIVATE_FILE_MODE
     })
-    return
+    await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
+    renamed = await renameFileWithWindowsRetryAsync(tmpPath, metaPath, isCurrent)
+    return renamed
+  } finally {
+    if (!renamed) {
+      await fsPromises.rm(tmpPath, { force: true }).catch(() => {})
+    }
   }
 }
 
