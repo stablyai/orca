@@ -258,7 +258,7 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const built = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
@@ -273,11 +273,25 @@ export function useNativeChatTranscriptSlots({
     structure: saved,
     turnKeys,
     expanded: expandedTurnKeys,
-    slots
+    slots: built.slots
   })
   if (nextHead !== head) {
     setHead(nextHead)
   }
+  // React finishes this pass before it reruns with the stored head, and the virtualizer anchors a
+  // page during render: this pass already draws the turns the page holds, so the page is anchored
+  // on the reader's rows, not on a list that folded them away.
+  const { slots, forkPoint, quietTurnKeys } =
+    nextHead.held !== head.held && nextHead.held.size > 0
+      ? streamedTranscript(
+          {
+            ...buildInput,
+            expandedTurnKeys: openNativeChatExpandedKeys(expandedTurnKeys, nextHead.held)
+          },
+          saved,
+          messages
+        )
+      : built
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
