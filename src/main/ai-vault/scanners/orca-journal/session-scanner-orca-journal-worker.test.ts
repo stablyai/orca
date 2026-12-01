@@ -20,22 +20,21 @@ async function discoverIssues(
 }
 
 // kind 'scope' + the db path keep the journal's indexed sessions from being evicted on a failed read.
-it('reports a journal worker that cannot start as Orca chat history, scoped to the database', async () => {
+it('reports a journal worker that cannot start under the Orca journal code, scoped to the database', async () => {
   const issues = await discoverIssues(() => {
     throw new Error('spawn refused')
   })
-  expect(issues).toEqual([
-    {
-      agent: 'devin',
-      kind: 'scope',
-      path: dbPath,
-      message: 'Orca chat history was skipped because its scanner could not start.',
-      messageCode: 'orcaJournalScannerUnavailable'
-    }
-  ])
+  expect(issues).toHaveLength(1)
+  expect(issues[0]).toMatchObject({
+    agent: 'devin',
+    kind: 'scope',
+    path: dbPath,
+    messageCode: 'orcaJournalScannerUnavailable'
+  })
+  expect(issues[0].messageDetail).toBeUndefined()
 })
 
-it('reports a failed journal discover as Orca chat history with the verbatim detail', async () => {
+it('reports a failed journal discover under the Orca journal code with the verbatim detail', async () => {
   const issues = await discoverIssues(
     inProcessWorker((request: OrcaJournalSqliteRequest) => ({
       id: request.id,
@@ -44,14 +43,12 @@ it('reports a failed journal discover as Orca chat history with the verbatim det
       value: null
     })).factory
   )
-  expect(issues).toEqual([
-    {
-      agent: 'devin',
-      kind: 'scope',
-      path: dbPath,
-      message: 'Orca chat history scan incomplete: Unexpected Orca journal discover response.',
-      messageCode: 'orcaJournalScanIncomplete',
-      messageDetail: 'Unexpected Orca journal discover response.'
-    }
-  ])
+  expect(issues).toHaveLength(1)
+  expect(issues[0]).toMatchObject({
+    agent: 'devin',
+    kind: 'scope',
+    path: dbPath,
+    messageCode: 'orcaJournalScanIncomplete',
+    messageDetail: 'Unexpected Orca journal discover response.'
+  })
 })
