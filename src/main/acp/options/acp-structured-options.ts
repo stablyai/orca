@@ -45,6 +45,8 @@ export class AcpStructuredOptions {
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
+  /** Replacement opened after a backend change: unlisted saved choices keep the new backend's default. */
+  replacedBackend = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()

@@ -60,3 +60,121 @@ it('cuts a compressed output in a hand-off export exactly as it cuts the same ou
   ])
   expect(compressed.read).toEqual(inline.read)
 })
+
+it('selects recent transcript items before fetching submission metadata for only those items', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',4,1)`).run()
+    const bigOld: AgentJournalRenderItem = {
+      itemId: 'submission:m-old',
+      revision: 1,
+      sequence: 1,
+      observedAt: 1,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'x'.repeat(8_000) }] }
+    }
+    const recentOne: AgentJournalRenderItem = {
+      itemId: 'recent-1',
+      revision: 1,
+      sequence: 2,
+      observedAt: 2,
+      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'reply one' }] }
+    }
+    const recentTwo: AgentJournalRenderItem = {
+      itemId: 'recent-2',
+      revision: 1,
+      sequence: 3,
+      observedAt: 3,
+      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'reply two' }] }
+    }
+    const rejected: AgentJournalRenderItem = {
+      itemId: 'submission:m-rejected',
+      revision: 1,
+      sequence: 4,
+      observedAt: 4,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'do not deliver' }] }
+    }
+    const insertSubmission = db.prepare(`INSERT INTO journal_submission_attempts(
+      session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,
+      submitted_at,accepted_sequence,fingerprint,dispatch_state,dispatch_fence,payload_json
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    runJournalTransaction(db, () => {
+      writeJournalDomainCurrentItem(db, target, { item: bigOld, hidden: false, ownerFence: 1 })
+      writeJournalDomainCurrentItem(db, target, { item: recentOne, hidden: false, ownerFence: 1 })
+      writeJournalDomainCurrentItem(db, target, { item: recentTwo, hidden: false, ownerFence: 1 })
+      writeJournalDomainCurrentItem(db, target, { item: rejected, hidden: false, ownerFence: 1 })
+      // A huge older submission must not crowd out recent transcript items.
+      insertSubmission.run(
+        'chat',
+        'epoch',
+        'm-old',
+        1,
+        0,
+        1,
+        'submission:m-old',
+        1,
+        1,
+        1,
+        'fp-old',
+        'accepted',
+        1,
+        JSON.stringify({
+          clientMessageId: 'm-old',
+          fence: 1,
+          payloadFingerprint: 'fp-old',
+          dispatchState: 'accepted',
+          providerItemId: null,
+          reason: 'z'.repeat(10_000),
+          source: { kind: 'user' },
+          submittedAt: 1,
+          resolvedAt: 1
+        })
+      )
+      // A prompt written at fence 1 and rejected at fence 2 still keeps its rejected metadata.
+      insertSubmission.run(
+        'chat',
+        'epoch',
+        'm-rejected',
+        4,
+        0,
+        1,
+        'submission:m-rejected',
+        2,
+        4,
+        4,
+        'fp',
+        'rejected',
+        2,
+        JSON.stringify({
+          clientMessageId: 'm-rejected',
+          fence: 2,
+          payloadFingerprint: 'fp',
+          dispatchState: 'rejected',
+          providerItemId: null,
+          reason: 'cancelled',
+          source: { kind: 'user' },
+          submittedAt: 4,
+          resolvedAt: 4
+        })
+      )
+    })
+    const result = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-context',
+      boundary: { beforeFence: 2, excludeSubmission: 'current', maxReplyBytes: 4_000 }
+    })
+    expect(result.kind).toBe('continuation-context')
+    if (result.kind === 'continuation-context') {
+      expect(result.context.items.map((item) => item.itemId)).toEqual([
+        'recent-1',
+        'recent-2',
+        'submission:m-rejected'
+      ])
+      expect(result.context.submissions.map((s) => [s.clientMessageId, s.dispatchState])).toEqual([
+        ['m-rejected', 'rejected']
+      ])
+    }
+  } finally {
+    db.close()
+  }
+})

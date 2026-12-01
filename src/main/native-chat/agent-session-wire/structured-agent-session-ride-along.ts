@@ -22,11 +22,18 @@ import {
   sendCarriesRideAlong,
   withRideAlong
 } from './structured-agent-session-automation-results'
+import {
+  markReplacementCaughtUp,
+  readReplacementCatchUp,
+  replacementOwingCatchUp
+} from './structured-agent-session-replacement-catch-up'
 
 export type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope) => Promise<void>
+  /** Reads and writes any owed replacement history outside the chat's serialized queue. */
+  prepareCatchUp: (signal?: AbortSignal) => Promise<void>
   outgoing: (sent: AgentJournalMessageItem) => AgentJournalMessageItem
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
@@ -65,9 +72,35 @@ export function structuredAgentSessionRideAlong(
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
+  let replacementTarget:
+    | {
+        linkId: string
+        beforeFence: number
+        wslDistro: string | null
+      }
+    | undefined
+  let replacementPreparedLinkId: string | undefined
+  let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
     claim: async (fence, scope) => {
       const record = ctx.record?.()
+      const link = replacementOwingCatchUp(record)
+      if (
+        record &&
+        link &&
+        scope.kind === 'thread' &&
+        sendDeliversReplacementCatchUp(submission, body)
+      ) {
+        replacementTarget = {
+          linkId: link.linkId,
+          beforeFence: link.mintedAtFence,
+          wslDistro: record.location.wslDistro
+        }
+      } else {
+        replacementTarget = undefined
+        replacementPreparedLinkId = undefined
+        catchUp = null
+      }
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
       const [read, named] = await Promise.all([
@@ -81,21 +114,44 @@ export function structuredAgentSessionRideAlong(
       results = await carriedAutomationResults(ctx.journal, scope, submission, body)
       await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
+    prepareCatchUp: async (signal) => {
+      if (!replacementTarget || signal?.aborted) {
+        return
+      }
+      if (replacementPreparedLinkId === replacementTarget.linkId) {
+        return
+      }
+      const target = replacementTarget
+      const prepared = await readReplacementCatchUp(ctx.journal, {
+        sessionId: ctx.sessionId,
+        wslDistro: target.wslDistro,
+        linkId: target.linkId,
+        beforeFence: target.beforeFence,
+        submissionId: submission.clientMessageId,
+        signal
+      })
+      if (signal?.aborted) {
+        return
+      }
+      replacementPreparedLinkId = target.linkId
+      catchUp = prepared
+    },
     outgoing: (sent) => {
       // A plan may only vouch for what the launch gave, with nothing to say.
       const text = plan?.text || null
-      const own =
+      let own =
         carried || !text
           ? withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)])
           : { ...sent, blocks: [{ type: 'text' as const, text }, ...sent.blocks] }
-      if (!mentions) {
-        return own
+      if (mentions) {
+        own = prepend(own, mentions)
       }
-      return agentSessionSendCarriesStoppedHistory(own)
-        ? withRideAlong(own, [mentions])
-        : { ...own, blocks: [{ type: 'text' as const, text: mentions }, ...own.blocks] }
+      return catchUp?.text ? prepend(own, catchUp.text) : own
     },
     taken: async (fence) => {
+      if (catchUp) {
+        await markReplacementCaughtUp(ctx.journal, catchUp, submission.clientMessageId, fence)
+      }
       const writeReceipt = ctx.recordRanOptions?.instructions
       if (!plan) {
         return
@@ -120,4 +176,23 @@ export function structuredAgentSessionRideAlong(
       )
     }
   }
+}
+
+function sendDeliversReplacementCatchUp(
+  submission: AgentJournalSubmission,
+  body: AgentJournalMessageItem
+): boolean {
+  if (isPromptCommand(body)) {
+    return false
+  }
+  return (
+    (body.role === 'user' && body.from !== undefined) ||
+    agentSessionSendDeliversStoppedHistory(submission, body)
+  )
+}
+
+function prepend(body: AgentJournalMessageItem, text: string): AgentJournalMessageItem {
+  return agentSessionSendCarriesStoppedHistory(body)
+    ? withRideAlong(body, [text])
+    : { ...body, blocks: [{ type: 'text', text }, ...body.blocks] }
 }

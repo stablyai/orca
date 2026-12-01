@@ -48,7 +48,9 @@ function savedProviderTurns(context: StructuredAgentAdapterContext): SavedProvid
   const { readers } = context.journalDatabase
   return {
     hasProviderTurn: (sessionId, nativeId, sinceFence) =>
-      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence)
+      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence),
+    hasRecordedItem: (sessionId, itemId) =>
+      journalSqlReads(readers, sessionId).hasRecordedItem(itemId)
   }
 }
 

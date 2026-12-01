@@ -1,0 +1,362 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem,
+  type AgentJournalSubmission
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { messageWords } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import { beginSubmissionHandover } from './delivery/structured-agent-session-handover'
+import { StructuredAgentSessionInputNotAdmitted } from './delivery/structured-agent-session-input-admission'
+import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
+
+it('carries the earlier journal once for a replacement, including after it has been resumed', async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-replacement-context-'))
+  const record = agentSessionRecordFixture()
+  const { sessionId } = record
+  const replacement: AgentSessionProviderHandleLink = {
+    linkId: 'replacement',
+    origin: 'created',
+    mintedAtFence: 2,
+    observedAt: 2,
+    handle: { transport: 'acp', agent: 'antigravity', nativeId: 'replacement-native' },
+    replaces: { reason: 'backend-changed', key: 'old-conversation', replacedAt: 2 }
+  }
+  record.provider = 'antigravity'
+  record.providerHandleChain = [replacement]
+  const message = (
+    text: string,
+    role: AgentJournalMessageItem['role'] = 'user'
+  ): AgentJournalMessageItem => ({
+    kind: 'message',
+    role,
+    blocks: [{ type: 'text', text }]
+  })
+  const submission = (clientMessageId: string): AgentJournalSubmission => ({
+    clientMessageId,
+    fence: 2,
+    payloadFingerprint: 'fingerprint',
+    dispatchState: 'pending',
+    providerItemId: null,
+    reason: null,
+    source: { kind: 'user' },
+    submittedAt: 2,
+    resolvedAt: null
+  })
+  try {
+    const database = await openTestAgentSessionDatabase(stateDirectory)
+    const journal = await AgentSessionJournal.open({
+      database,
+      identity: {
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'antigravity',
+        providerHandle: replacement.handle
+      }
+    })
+    try {
+      const scope = AGENT_JOURNAL_THREAD_SCOPE
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'earlier' },
+        message('Earlier saved message'),
+        {
+          fence: 1,
+          turnScope: scope
+        }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'retry' },
+        message('Current user message'),
+        {
+          fence: 1,
+          turnScope: scope
+        }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'after' },
+        message('After replacement', 'assistant'),
+        {
+          fence: 2,
+          turnScope: scope
+        }
+      )
+      const claim = async (
+        id: string,
+        body: AgentJournalMessageItem,
+        fence: number,
+        signal?: AbortSignal
+      ) => {
+        const rideAlong = structuredAgentSessionRideAlong(
+          { sessionId, journal, record: () => record },
+          submission(id),
+          body
+        )
+        await rideAlong.claim(fence, scope)
+        await rideAlong.prepareCatchUp(signal)
+        return rideAlong
+      }
+      const abortedController = new AbortController()
+      abortedController.abort()
+      const cancelled = await claim('cancelled', message('Cancelled'), 2, abortedController.signal)
+      expect(cancelled.outgoing(message('Cancelled'))).toEqual(message('Cancelled'))
+      const aborted = await claim('first', message('Refused input'), 2)
+      expect(messageWords(aborted.outgoing(message('Refused input')))).toContain(
+        'Earlier saved message'
+      )
+      record.providerHandleChain = [
+        replacement,
+        {
+          ...replacement,
+          origin: 'resumed',
+          linkId: 'resumed',
+          mintedAtFence: 3,
+          replaces: undefined
+        }
+      ]
+      const body = message('Current user message')
+      const retry = await claim('retry', body, 3)
+      const carried = messageWords(retry.outgoing(body))
+      expect(carried).toContain('[user] Earlier saved message')
+      expect(carried).not.toContain('After replacement')
+      expect(carried.match(/Current user message/g)).toHaveLength(1)
+      await retry.taken(3)
+      const later = message('Later input')
+      const delivered = await claim('later', later, 3)
+      expect(delivered.outgoing(later)).toEqual(later)
+
+      // A failed export must not write a receipt; once the reader recovers, the next send delivers catch-up.
+      const brokenLink: AgentSessionProviderHandleLink = {
+        ...replacement,
+        linkId: 'replacement-broken',
+        mintedAtFence: 4
+      }
+      record.providerHandleChain = [...record.providerHandleChain, brokenLink]
+      let reads = 0
+      const realContinuationContext = journal.reads.continuationContext.bind(journal.reads)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses only reads, stateDirectory, and appendItem.
+      const flakyJournal = {
+        stateDirectory: journal.stateDirectory,
+        appendItem: journal.appendItem.bind(journal),
+        reads: {
+          ...journal.reads,
+          continuationContext: async (boundary?: Parameters<typeof realContinuationContext>[0]) => {
+            reads += 1
+            if (reads === 1) {
+              throw new Error('journal reader worker exited')
+            }
+            return realContinuationContext(boundary)
+          }
+        }
+      } as unknown as AgentSessionJournal
+      const firstFail = structuredAgentSessionRideAlong(
+        { sessionId, journal: flakyJournal, record: () => record },
+        submission('fail-1'),
+        later
+      )
+      await firstFail.claim(4, scope)
+      await firstFail.prepareCatchUp()
+      expect(firstFail.outgoing(later)).toEqual(later)
+      await firstFail.taken(4)
+      const secondTry = structuredAgentSessionRideAlong(
+        { sessionId, journal: flakyJournal, record: () => record },
+        submission('fail-2'),
+        later
+      )
+      await secondTry.claim(4, scope)
+      await secondTry.prepareCatchUp()
+      expect(messageWords(secondTry.outgoing(later))).toContain('[user] Earlier saved message')
+      expect(reads).toBe(2)
+      await secondTry.taken(4)
+      const thirdTry = structuredAgentSessionRideAlong(
+        { sessionId, journal: flakyJournal, record: () => record },
+        submission('fail-3'),
+        later
+      )
+      await thirdTry.claim(4, scope)
+      await thirdTry.prepareCatchUp()
+      expect(thirdTry.outgoing(later)).toEqual(later)
+      expect(reads).toBe(2)
+
+      // Agent-sender turns (body.from) also carry replacement catch-up once and record the receipt.
+      const agentTurnLink: AgentSessionProviderHandleLink = {
+        ...replacement,
+        linkId: 'replacement-agent-from',
+        mintedAtFence: 5
+      }
+      record.providerHandleChain = [...record.providerHandleChain, agentTurnLink]
+      const agentFromBody: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        from: { kind: 'agent', senders: [], orchestration: null },
+        blocks: [{ type: 'text', text: 'Automation finished with status ok' }]
+      }
+      const agentSub: AgentJournalSubmission = {
+        ...submission('agent-from-1'),
+        fence: 5,
+        source: { kind: 'agent' }
+      }
+      const agentRide = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        agentSub,
+        agentFromBody
+      )
+      await agentRide.claim(5, scope)
+      await agentRide.prepareCatchUp()
+      const deliveredAgent = agentRide.outgoing(agentFromBody)
+      expect(deliveredAgent.from).toEqual(agentFromBody.from)
+      expect(messageWords(deliveredAgent)).toContain('[user] Earlier saved message')
+      expect(messageWords(deliveredAgent)).toContain('Automation finished with status ok')
+      await agentRide.taken(5)
+      const agentRideAgain = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        { ...agentSub, clientMessageId: 'agent-from-2' },
+        agentFromBody
+      )
+      await agentRideAgain.claim(5, scope)
+      await agentRideAgain.prepareCatchUp()
+      expect(agentRideAgain.outgoing(agentFromBody)).toEqual(agentFromBody)
+    } finally {
+      await journal.close()
+    }
+  } finally {
+    await closeTestAgentSessionDatabase(stateDirectory)
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+it('prepares replacement catch-up outside continueInput rebind serialization', async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-replacement-handover-'))
+  const record = agentSessionRecordFixture()
+  const { sessionId } = record
+  record.provider = 'antigravity'
+  const replacement: AgentSessionProviderHandleLink = {
+    linkId: 'replacement-rebind',
+    origin: 'created',
+    mintedAtFence: 2,
+    observedAt: 2,
+    handle: { transport: 'acp', agent: 'antigravity', nativeId: 'replacement-native' },
+    replaces: { reason: 'backend-changed', key: 'old-conversation', replacedAt: 2 }
+  }
+  const msg = (text: string): AgentJournalMessageItem => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }]
+  })
+  try {
+    const database = await openTestAgentSessionDatabase(stateDirectory)
+    const journal = await AgentSessionJournal.open({
+      database,
+      identity: {
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'antigravity',
+        providerHandle: replacement.handle
+      }
+    })
+    try {
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'earlier' },
+        msg('Earlier turn'),
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      const sub: AgentJournalSubmission = {
+        clientMessageId: 'send-1',
+        fence: 1,
+        payloadFingerprint: 'fp',
+        dispatchState: 'pending',
+        providerItemId: null,
+        reason: null,
+        source: { kind: 'user' },
+        submittedAt: 2,
+        resolvedAt: null
+      }
+      await journal.appendSubmission({
+        clientMessageId: 'send-1',
+        payloadFingerprint: 'fp',
+        body: msg('Next turn'),
+        fence: 1
+      })
+      let inRebind = false
+      const readInRebind: boolean[] = []
+      const baseRead = journal.reads.continuationContext.bind(journal.reads)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prototype proxy preserves journal methods while wrapping continuationContext.
+      const wrappedJournal = Object.create(journal) as AgentSessionJournal
+      Object.defineProperty(wrappedJournal, 'reads', {
+        value: {
+          ...journal.reads,
+          continuationContext: async (boundary?: Parameters<typeof baseRead>[0]) => {
+            readInRebind.push(inRebind)
+            return baseRead(boundary)
+          }
+        }
+      })
+      let dispatches = 0
+      let deliveredText = ''
+      const handoverCtx = {
+        sessionId,
+        journal: wrappedJournal,
+        fence: 1,
+        adapter: {
+          dispatch: async (input: { body: AgentJournalMessageItem }) => {
+            dispatches += 1
+            if (dispatches === 1) {
+              throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+            }
+            deliveredText = messageWords(input.body)
+            return { state: 'accepted' as const, providerItemId: 'p-1' }
+          }
+        },
+        agents: {},
+        failureTextContext: { agentName: 'Antigravity', kind: 'local' },
+        record: () => record,
+        currentWork: () => ({ phase: 'idle' }),
+        readWork: async () => ({ phase: 'idle' }),
+        childWork: () => ({ phase: 'idle' }),
+        childWorkOpen: () => false,
+        continueInput: async (
+          _signal: AbortSignal | undefined,
+          rebind: (fence: number) => Promise<void>
+        ) => {
+          record.providerHandleChain = [replacement]
+          inRebind = true
+          try {
+            await rebind(2)
+          } finally {
+            inRebind = false
+          }
+          return { kind: 'ready' as const, isCurrent: () => true }
+        },
+        now: () => 2
+      }
+      const pending = await beginSubmissionHandover(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the handover members exercised by continueInput/rebind are needed here.
+        handoverCtx as unknown as Parameters<typeof beginSubmissionHandover>[0],
+        sub,
+        () => true,
+        () => true
+      )
+      expect(pending).not.toBeNull()
+      await pending!.run(async (resolve) => {
+        await resolve()
+      })
+      expect(readInRebind).toEqual([false])
+      expect(deliveredText).toContain('[user] Earlier turn')
+    } finally {
+      await journal.close()
+    }
+  } finally {
+    await closeTestAgentSessionDatabase(stateDirectory)
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
