@@ -208,7 +208,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--agent <id>           Only this agent, e.g. claude, codex, cursor, or antigravity'
   }
   if (command === 'account usage' && flag === 'fresh') {
-    return '--fresh                Re-read usage before printing (unselected accounts at most once a minute)'
+    return '--fresh                Have the host re-read usage first (unselected accounts at most once a minute)'
   }
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'
