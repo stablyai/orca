@@ -880,7 +880,8 @@ describe('a cookie clear, quit and retirement at the real callers', () => {
   it('a later retirement that left the file answers a clear with its own receipt', async () => {
     const { retire, snapshots } = await signedIn()
     retire.forgetBrowserSessionCookies('default')
-    await settleUntil(() => !existsSync(snapshotFile()))
+    await lastTrackers?.pendingSnapshotRemoval(snapshotFile())
+    expect(existsSync(snapshotFile())).toBe(false)
     // The file is back (written outside this jar's tracking), and its next retirement can't remove it.
     await snapshots.writeSessionCookieSnapshot(snapshotFile(), [sessionCookie('SID', 'google.com')])
     io.rmFailures = 1
