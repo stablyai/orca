@@ -317,6 +317,7 @@ export function MobileNativeChatComposer({
                 // A tap reaches here even when the field already has focus, unlike onFocus.
                 onTouchStart={dictation.autoSend.withdraw}
                 onWebPaste={dictation.autoSend.takeOver(onWebPaste)}
+                onKeyPress={dictation.autoSend.keyPress}
                 // Controlled only transiently right after an autocomplete insert.
                 selection={menu.pendingSelection ?? undefined}
                 dictationPreview={shownDictationPreview(dictation.preview)}

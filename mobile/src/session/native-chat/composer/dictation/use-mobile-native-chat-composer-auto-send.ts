@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import type { TextInputKeyPressEvent } from 'react-native'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import { readMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
@@ -6,6 +7,7 @@ import { readMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draf
 const NO_COUNTDOWN = () => null
 const NO_SUBSCRIPTION = () => () => {}
 const NOTHING_TO_WITHDRAW = () => {}
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta'])
 
 export function useMobileDictationAutoSendWithdraw(): () => void {
   return useContext(MobileDictationLiveContext)?.autoSend?.withdraw ?? NOTHING_TO_WITHDRAW
@@ -21,6 +23,12 @@ export function useMobileNativeChatComposerAutoSend(draftScopeKey: string | null
   return {
     countdown: countdown?.scope === draftScopeKey ? countdown : null,
     withdraw,
+    // A hardware key can move the caret with no text change, touch or focus, so any key but a modifier takes over.
+    keyPress: (event: TextInputKeyPressEvent): void => {
+      if (!MODIFIER_KEYS.has(event.nativeEvent.key)) {
+        withdraw()
+      }
+    },
     takeOver:
       <Args extends unknown[]>(handler: (...args: Args) => void) =>
       (...args: Args): void => {
