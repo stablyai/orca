@@ -1,6 +1,8 @@
 import React from 'react'
-import { ChevronDown, ChevronUp, Copy, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, TriangleAlert } from 'lucide-react'
+import { useCopyFeedbackState } from '@/components/right-sidebar/source-control/notes/copy-feedback'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
@@ -26,6 +28,11 @@ export function RepoScanUnavailableBadge({
   const [pending, setPending] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
+  // Counts copies in the feedback window, so each copy changes the announced text and is read again.
+  const [copyCount, showCopyCount] = useCopyFeedbackState(0)
+  // A ref, not render state: copies whose clipboard writes overlap must still get distinct counts.
+  const copySequenceRef = React.useRef(0)
+  const copied = copyCount > 0
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const cardRef = React.useRef<HTMLDivElement>(null)
   // Set while focus returns to the icon, so that focus does not reopen the card it just left.
@@ -82,6 +89,12 @@ export function RepoScanUnavailableBadge({
 
   const focusIsInCard = (): boolean => !!cardRef.current?.contains(document.activeElement)
 
+  // Each hover starts from the short card, not from wherever the last one was left.
+  const closeCard = (): void => {
+    setOpen(false)
+    setDetailsOpen(false)
+  }
+
   const handleOpenChange = (next: boolean): void => {
     const escaping = escapingRef.current
     escapingRef.current = false
@@ -93,7 +106,11 @@ export function RepoScanUnavailableBadge({
       // A card closing under focus would drop focus to the page; keep it on the icon.
       returnFocusToTrigger()
     }
-    setOpen(next)
+    if (next) {
+      setOpen(true)
+    } else {
+      closeCard()
+    }
   }
 
   const handleCardKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -185,7 +202,7 @@ export function RepoScanUnavailableBadge({
               !cardRef.current?.contains(next) &&
               !triggerRef.current?.contains(next)
             ) {
-              setOpen(false)
+              closeCard()
             }
           }}
           // Why: React bubbles portal events to the project header, whose handlers would collapse or drag it.
@@ -197,7 +214,12 @@ export function RepoScanUnavailableBadge({
           onWheel={stopHeaderEvent}
         >
           <div className="text-[13px] leading-[18px] font-medium">{cardTitle}</div>
-          {cause ? <div className="mt-0.5 truncate text-muted-foreground">{cause}</div> : null}
+          {cause ? (
+            // Why title: a longer translation can truncate, and the full cause stays one hover away.
+            <div className="mt-0.5 truncate text-muted-foreground" title={cause}>
+              {cause}
+            </div>
+          ) : null}
           <div className="mt-2.5 flex items-center justify-end gap-1.5">
             <Button
               variant="ghost-muted"
@@ -213,16 +235,25 @@ export function RepoScanUnavailableBadge({
             <Button
               variant="outline"
               size="xs"
+              className="relative"
               aria-disabled={pending}
               aria-busy={pending}
               onClick={retry}
             >
-              {t('auto.components.sidebar.RepoScanUnavailableIndicator.retryButton', 'Retry')}
+              {/* The label keeps its space and accessible name under the spinner, so the button never changes width. */}
+              <span className={cn(pending && 'opacity-0')}>
+                {t('auto.components.sidebar.RepoScanUnavailableIndicator.retryButton', 'Retry')}
+              </span>
+              {pending ? (
+                <span className="absolute inset-0 flex items-center justify-center">
+                  <LoadingSpinner className="size-3" />
+                </span>
+              ) : null}
             </Button>
           </div>
           {detailsOpen ? (
             <div id={detailsId} className="relative mt-2 rounded-md border border-border">
-              <div className="max-h-24 overflow-auto p-1.5 pr-6 font-mono text-[11px] leading-[15px] break-all text-muted-foreground scrollbar-sleek">
+              <div className="max-h-24 overflow-auto p-1.5 pr-6 font-mono text-[11px] leading-[15px] wrap-anywhere text-muted-foreground scrollbar-sleek">
                 {reason}
               </div>
               <Button
@@ -233,10 +264,21 @@ export function RepoScanUnavailableBadge({
                   'auto.components.sidebar.RepoScanUnavailableIndicator.copyDetails',
                   'Copy details'
                 )}
-                onClick={() => void window.api.ui.writeClipboardText(diagnosticText)}
+                onClick={() =>
+                  void window.api.ui.writeClipboardText(diagnosticText).then(() => {
+                    copySequenceRef.current += 1
+                    showCopyCount(copySequenceRef.current)
+                  })
+                }
               >
-                <Copy aria-hidden="true" />
+                {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               </Button>
+              <span className="sr-only" aria-live="polite">
+                {copied
+                  ? t('auto.components.sidebar.RepoScanUnavailableIndicator.copied', 'Copied') +
+                    (copyCount % 2 === 0 ? '\u00a0' : '')
+                  : ''}
+              </span>
             </div>
           ) : null}
         </TooltipContent>

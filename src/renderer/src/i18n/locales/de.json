@@ -5727,7 +5727,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Editor wird geladen…",
             "9acaf92093": "Bereichsaktionen",
-            "closePaneColumn": "Geteilten Bereich schließen"
+            "closePaneColumn": "Geteilten Bereich schließen",
+            "addCommand": "Befehl hinzufügen…",
+            "addCommandOnHost": "Befehl auf {{value0}} hinzufügen…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Auf einem Terminal-Bereich ablegen, um diese Sitzung fortzusetzen.",
@@ -5852,17 +5854,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Befehl",
             "20bbd75896": "Keine Befehle",
-            "b82e237a4b": "Weitere Schnellbefehle",
-            "85482c57bc": "Schnellbefehl ausführen",
-            "b775303755": "Schnellbefehl ausführen: {{value0}}",
             "196593b6a9": "{{value0}} entfernen",
             "15529ede69": "{{value0}} bearbeiten",
-            "1d411fb6a5": "Schnellbefehl für dieses Repo speichern",
-            "8f1e971966": "Schnellbefehl hinzufügen",
             "3220e2da27": "Dieser Schnellbefehl wird aus der Liste gespeicherter Befehle entfernt.",
-            "37e1bb90ce": "Ausführen: {{value0}}",
-            "77ac113df0": "{{value0}} starten: {{value1}}",
-            "7b1c9d6ae1": "Ausführen",
             "be8f0ff166": "Löschen",
             "f3a8c2d1e7": "Schnellbefehle suchen…",
             "b4e7f9a2c1": "Keine passenden Befehle",
@@ -5930,10 +5924,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Ungelesene Abschlussmeldung eines Agenten"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Befehl",
-            "b856c833ae": "Befehl auf {{value0}}"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host nicht verfügbar",
@@ -29050,7 +29040,7 @@
       "newBot": "Neuer Bot",
       "startFromScratch": "Ohne Vorlage starten",
       "emptyCardTitle": "Dein KI-Teammitglied",
-      "emptyTemplates": "Vorlagen",
+      "emptySkip": "Überspringen",
       "expand": "Bots ausklappen",
       "collapse": "Bots einklappen",
       "summary": "{{action}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
