@@ -281,6 +281,9 @@ async function fetchOpenCodeGoRateLimitsWithSession(
       }
 
       const balance = await billingTask.promise
+      if (signal?.aborted) {
+        return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
+      }
       if (parsed) {
         return {
           provider: 'opencode-go',
@@ -320,6 +323,9 @@ async function fetchOpenCodeGoRateLimitsWithSession(
     }
   }
 
+  if (signal?.aborted) {
+    return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
+  }
   if (balanceOnlyResult) {
     return balanceOnlyResult
   }

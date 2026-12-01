@@ -32,7 +32,7 @@ export const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
 const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 
 const entries = new Map<string, WslProviderUsageEntry>()
-const inFlight = new Map<string, Promise<void>>()
+const inFlight = new Map<string, { promise: Promise<void>; force: boolean }>()
 const listenersByKey = new Map<string, Set<() => void>>()
 
 /** Readings are keyed by the account they were taken for, so another account's never matches. */
@@ -132,11 +132,17 @@ export function requestWslOwnerUsage(
   const flightKey = JSON.stringify([distro, due.map((p) => [p, selection[p]])])
   const running = inFlight.get(flightKey)
   if (running) {
-    return running
+    return force && !running.force
+      ? running.promise.then(() => requestWslOwnerUsage(distro, selection, true))
+      : running.promise
   }
   const touched = new Set<string>()
-  const request = window.api.rateLimits
-    .readUsageForRuntimeTarget({ runtime: 'wsl', wslDistro: distro }, due)
+  const target = { runtime: 'wsl', wslDistro: distro } as const
+  const rateLimits = window.api.rateLimits
+  const read = force
+    ? rateLimits.readUsageForRuntimeTarget(target, due, true)
+    : rateLimits.readUsageForRuntimeTarget(target, due)
+  const request = read
     .then(
       (read) => {
         for (const provider of due) {
@@ -169,6 +175,6 @@ export function requestWslOwnerUsage(
         listenersByKey.get(key)?.forEach((listener) => listener())
       }
     })
-  inFlight.set(flightKey, request)
+  inFlight.set(flightKey, { promise: request, force })
   return request
 }

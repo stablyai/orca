@@ -97,12 +97,15 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     if (isRefreshing || getUsageOwnerHostScope(remoteOwner) === null) {
       return
     }
+    const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
+      statusBarItems.includes(provider)
+    )
     setIsRefreshing(true)
     await runWithFinally(
       async () => {
         // Why: re-run PATH detection so a freshly-installed/removed CLI's bar appears/hides without restarting Orca.
         await Promise.all([
-          (refreshRemote ?? refreshRateLimits)(),
+          (refreshRemote ?? refreshRateLimits)(displayedAccounts),
           refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
         ])
       },
@@ -112,7 +115,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
         }
       }
     )
-  }, [isRefreshing, remoteOwner, refreshRemote, refreshRateLimits, refreshDetectedAgents])
+  }, [
+    isRefreshing,
+    remoteOwner,
+    refreshRemote,
+    refreshRateLimits,
+    refreshDetectedAgents,
+    statusBarItems
+  ])
 
   if (!statusBarVisible) {
     return null

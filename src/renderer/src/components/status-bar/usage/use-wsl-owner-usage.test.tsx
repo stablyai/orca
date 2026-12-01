@@ -119,7 +119,8 @@ describe('WSL host owner usage', () => {
     // Only Codex, which carries no Retry-After, is read again.
     expect(mocks.readUsageForRuntimeTarget).toHaveBeenLastCalledWith(
       { runtime: 'wsl', wslDistro: 'Gentoo' },
-      ['codex']
+      ['codex'],
+      true
     )
   })
 
