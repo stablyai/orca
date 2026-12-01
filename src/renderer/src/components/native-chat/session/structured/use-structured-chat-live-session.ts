@@ -10,6 +10,7 @@ type StructuredChatController = Pick<
   | 'isWorking'
   | 'error'
   | 'hasOlder'
+  | 'hasNewer'
   | 'loadingOlder'
   | 'olderHistoryGeneration'
   | 'initialHistoryAutoLoad'
@@ -46,6 +47,7 @@ export function useStructuredChatLiveSession(
       ...(controller.error ? { error: controller.error } : {}),
       // Older pages can't load while the host is unreachable, so the row waits for it.
       hasMore: controller.hasOlder && hostReachable,
+      hasNewer: controller.hasNewer,
       loadingEarlier: controller.loadingOlder,
       olderHistoryGeneration: controller.olderHistoryGeneration,
       initialHistoryAutoLoad: controller.initialHistoryAutoLoad,

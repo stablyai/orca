@@ -54,17 +54,12 @@ export function createReadOwner(
     ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
     : () => {}
 
-  const emit = (): void => {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
+  const emit = (): void => listeners.forEach((listener) => listener())
   const setSnapshot = (next: StructuredAgentSessionReadSnapshot): void => {
-    if (next === snapshot) {
-      return
+    if (next !== snapshot) {
+      snapshot = next
+      emit()
     }
-    snapshot = next
-    emit()
   }
   const apply = (action: StructuredAgentSessionAction): void => {
     const state = reduceStructuredAgentSession(snapshot.state, action, Date.now())
@@ -159,6 +154,9 @@ export function createReadOwner(
           commandListeners.forEach((listener) => listener())
         }
         observePRLinks(event, effects.getState)
+        if (event.type !== 'end' && !disposed && historyReaders.size === 0) {
+          hydrate.recoverLiveTail(captureActiveHistoryReadGuard(), options?.opensSubscription)
+        }
       },
       applyError: (message, refusal) => {
         // After loading, transport failures retain history while retrying; host refusals are explicit answers to show.

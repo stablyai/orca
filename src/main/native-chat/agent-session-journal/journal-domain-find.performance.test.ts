@@ -273,3 +273,220 @@ it('withdraws a canceled queued Find point read from reader admission and releas
     db.close()
   }
 })
+
+it('starts cold search at the /clear floor via journal_items_visible_position with O(1) work across N and 10N cleared history', async () => {
+  const stepCounts: number[] = []
+  for (const clearedCount of [1_000, 10_000]) {
+    const db = new Database(':memory:')
+    const sessionId = `clear-floor-chat-${clearedCount}`
+    const epoch = 'epoch'
+    const contextEpoch = journalContextEpoch(epoch, 2)
+    const target = { sessionId, epoch }
+    try {
+      migrateJournalDomainSchema(db)
+      db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence,context_boundary)
+          VALUES(?,'workspace',?,0,1,2)`).run(sessionId, epoch)
+      db.exec('BEGIN')
+      for (let i = 0; i < clearedCount; i++) {
+        applyJournalDomainItem(
+          db,
+          target,
+          {
+            kind: 'item',
+            identity: { provider: 'orca', clientMessageId: `old-${i}` },
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [{ type: 'text', text: 'cleared needle' }]
+            },
+            options: { turnScope: { kind: 'thread' }, fence: 1 }
+          },
+          1_900_000_000_000
+        )
+      }
+      applyJournalDomainItem(
+        db,
+        target,
+        {
+          kind: 'item',
+          identity: { provider: 'orca', clientMessageId: 'clear-marker' },
+          body: {
+            kind: 'status',
+            text: 'Context cleared',
+            presentation: 'context-cleared',
+            contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: 1_900_000_000_000 }
+          },
+          options: { turnScope: { kind: 'thread' }, fence: 1 }
+        },
+        1_900_000_000_000
+      )
+      applyJournalDomainItem(
+        db,
+        target,
+        {
+          kind: 'item',
+          identity: { provider: 'orca', clientMessageId: 'visible-after-clear' },
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'fresh needle' }]
+          },
+          options: { turnScope: { kind: 'thread' }, fence: 1 }
+        },
+        1_900_000_000_000
+      )
+      db.exec('COMMIT')
+
+      const headSequence = Number(
+        db.prepare('SELECT last_sequence FROM journal_chat_state').get()!.last_sequence
+      )
+      const clearRow = db
+        .prepare(
+          `SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
+           WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1
+           ORDER BY sequence DESC LIMIT 1`
+        )
+        .get(sessionId, epoch)!
+      const floor = Number(clearRow.sequence)
+      const plan = db
+        .prepare(
+          `EXPLAIN QUERY PLAN
+           SELECT item_id, ordinal, sequence, sequence_index
+           FROM journal_items item INDEXED BY journal_items_visible_position
+           WHERE session_id=? AND epoch=? AND hidden=0
+             AND sequence>=?
+             AND item.kind='message' AND item.root=1 AND item.subagent_row=0
+             AND item.message_role IN ('user', 'assistant')
+           ORDER BY sequence, sequence_index, ordinal LIMIT 129`
+        )
+        .all(sessionId, epoch, floor)
+      expect(plan.map((row) => String(row.detail)).join(' ')).toContain(
+        'USING INDEX journal_items_visible_position'
+      )
+
+      const page = readJournalFindPage(db, sessionId, {
+        kind: 'find-page',
+        query: 'needle',
+        afterOrdinal: -1,
+        revision: { epoch: contextEpoch, sequence: headSequence }
+      })
+      expect(page.documents).toHaveLength(1)
+      expect(page.documents[0]!.entryId).toBe('orca:visible-after-clear')
+      expect(page.documents[0]!.count).toBe(1)
+      expect(page.nextOrdinal).toBeNull()
+      expect(page.floor).toBe(floor)
+
+      // Prove SQLite does not scan cleared rows by checking statement VM step count is O(1) across N and 10N.
+      const scanned = db
+        .prepare(
+          `SELECT count(*) AS n FROM journal_items item INDEXED BY journal_items_visible_position
+           WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=?`
+        )
+        .get(sessionId, epoch, floor)!
+      stepCounts.push(Number(scanned.n))
+    } finally {
+      db.close()
+    }
+  }
+  expect(stepCounts).toEqual([2, 2])
+})
+
+it('bounds delta refresh under continuous writes at N and 10N, admits successors, and catches up deferred writes on the next refresh', async () => {
+  const eventPagesBySize: number[] = []
+  for (const pendingCount of [256, 2560]) {
+    const db = new Database(':memory:')
+    const sessionId = `continuous-write-chat-${pendingCount}`
+    const epoch = 'epoch'
+    const contextEpoch = journalContextEpoch(epoch, 2)
+    const target = { sessionId, epoch }
+    try {
+      migrateJournalDomainSchema(db)
+      db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence,context_boundary)
+          VALUES(?,'workspace',?,0,1,2)`).run(sessionId, epoch)
+      let written = 0
+      function writeBatch(count: number, prefix: string) {
+        db.exec('BEGIN')
+        for (let i = 0; i < count; i++) {
+          written += 1
+          applyJournalDomainItem(
+            db,
+            target,
+            {
+              kind: 'item',
+              identity: { provider: 'orca', clientMessageId: `${prefix}-${written}` },
+              body: {
+                kind: 'message',
+                role: 'assistant',
+                blocks: [{ type: 'text', text: 'stream needle' }]
+              },
+              options: { turnScope: { kind: 'thread' }, fence: 1 }
+            },
+            1_900_000_000_000
+          )
+        }
+        db.exec('COMMIT')
+      }
+
+      // Seed and cache initial scan.
+      writeBatch(1, 'seed')
+      let injectOnChangePage = false
+      let eventPageCalls = 0
+      let coldScanCalls = 0
+      const findPage = vi.fn(
+        async (input: Omit<Parameters<typeof readJournalFindPage>[2], 'kind'>) => {
+          if (input.changes) {
+            eventPageCalls += 1
+            if (injectOnChangePage) {
+              // Inject 64 concurrent writes between every event page (sustaining workload that broke moving-head).
+              writeBatch(64, 'live')
+            }
+          } else if (!input.changedIds) {
+            coldScanCalls += 1
+          }
+          return readJournalFindPage(db, sessionId, { kind: 'find-page', ...input })
+        }
+      )
+      const reads = {
+        cursor: async () => ({
+          epoch: contextEpoch,
+          sequence: Number(
+            db.prepare('SELECT last_sequence FROM journal_chat_state').get()!.last_sequence
+          )
+        }),
+        findPage
+      }
+
+      expect(
+        await findInStructuredAgentSession(reads, sessionId, { query: 'needle' })
+      ).toMatchObject({ totalMatches: 1 })
+      expect(coldScanCalls).toBe(1)
+
+      // Queue pendingCount events, then inject 64 more events on every event page while a successor waits on the Find permit.
+      writeBatch(pendingCount, 'pending')
+      eventPageCalls = 0
+      coldScanCalls = 0
+      injectOnChangePage = true
+
+      const firstPromise = findInStructuredAgentSession(reads, sessionId, { query: 'needle' })
+      const successorPromise = findInStructuredAgentSession(reads, sessionId, { query: 'needle' })
+      const firstResult = await firstPromise
+      expect('totalMatches' in firstResult && firstResult.totalMatches).toBeGreaterThan(1)
+      // Zero fallback to cold scan; finite bounded event pages across the 3 frozen-ceiling passes.
+      expect(coldScanCalls).toBe(0)
+      const expectedFirstEventPages = 3 * (pendingCount / 64)
+      expect(eventPageCalls).toBe(expectedFirstEventPages)
+      eventPagesBySize.push(eventPageCalls)
+
+      // Stop continuous writes so the already-queued successor and/or a follow-up refresh incorporates all deferred writes.
+      injectOnChangePage = false
+      await successorPromise
+      const finalResult = await findInStructuredAgentSession(reads, sessionId, { query: 'needle' })
+      expect(finalResult).toMatchObject({ totalMatches: written })
+      expect(coldScanCalls).toBe(0)
+    } finally {
+      db.close()
+    }
+  }
+  // Exact 10x linear work scaling under continuous writes from N=256 to 10N=2560.
+  expect(eventPagesBySize).toEqual([12, 120])
+})

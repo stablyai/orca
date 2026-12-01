@@ -27,6 +27,8 @@ export type NativeChatLiveSession = NativeChatSession & {
   hookWorking?: boolean
   /** True when an older page may still exist (the last read filled the window). */
   hasMore: boolean
+  /** True while parked in a historical window behind the live tail; Jump to latest stays visible. */
+  hasNewer?: boolean
   loadingEarlier: boolean
   /** Reset paging failures when source/snapshot replacement starts a new generation. */
   olderHistoryGeneration: number

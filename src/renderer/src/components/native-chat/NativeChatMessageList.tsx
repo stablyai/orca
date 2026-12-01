@@ -372,7 +372,7 @@ export function NativeChatMessageList({
             scrollerProps={{ onScroll, ...readerInput.scrollerProps }}
             toolRunScroll={toolRunScroll}
             forwardedGesture={readerInput.forwardedGesture}
-            showJump={showJump}
+            showJump={showJump || session.hasNewer === true}
             onJump={jumpToLatest}
             label={scope.regionLabel}
             memoryKey={transcriptKey}

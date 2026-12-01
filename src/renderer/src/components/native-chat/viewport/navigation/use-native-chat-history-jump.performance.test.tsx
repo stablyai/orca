@@ -401,3 +401,75 @@ it('structured Find discards a page that finishes after cancellation', async () 
   expect(callStructured).toHaveBeenCalledTimes(1)
   expect(owner.apply).not.toHaveBeenCalled()
 })
+
+it('keeps hasNewer recoverable after a tail RPC failure and restores live tail on retry', async () => {
+  const owner = structuredOwner(200)
+  owner.apply({ type: 'history-window', page: structuredPage(1, 40, true) })
+  expect(owner.getState().hasNewer).toBe(true)
+
+  callStructured.mockRejectedValueOnce(new Error('offline'))
+  const hydrate = createStructuredAgentSessionReadHydrate({
+    target: { kind: 'local' },
+    sessionId: 'session',
+    getState: owner.getState,
+    apply: owner.apply,
+    setProviderSession: () => {}
+  })
+  hydrate.returnToLive(() => false)
+  await vi.waitFor(() => {
+    expect(callStructured).toHaveBeenCalledTimes(1)
+  })
+  await Promise.resolve()
+  // Failed return-to-live leaves hasNewer=true so the Jump-to-latest button stays visible.
+  expect(owner.getState().hasNewer).toBe(true)
+
+  // Explicit retry or reconnect contact restores the live tail.
+  callStructured.mockResolvedValueOnce({
+    ok: true,
+    page: {
+      ...structuredPage(301, 500, false),
+      liveCursor: { epoch: 'epoch', sequence: 500 }
+    }
+  })
+  hydrate.returnToLive(() => false)
+  await vi.waitFor(() => {
+    expect(owner.getState().hasNewer).toBe(false)
+  })
+  expect(owner.getState().cursor).toEqual({ epoch: 'epoch', sequence: 500 })
+})
+
+it('supersedes a hanging pre-reconnect returnToLive immediately when a new connection opens', async () => {
+  const owner = structuredOwner(200)
+  owner.apply({ type: 'history-window', page: structuredPage(1, 40, true) })
+  const hangingTail = Promise.withResolvers<{ ok: true; page: AgentSessionHistoryPage }>()
+  callStructured.mockReturnValueOnce(hangingTail.promise)
+  callStructured.mockResolvedValueOnce({
+    ok: true,
+    page: {
+      ...structuredPage(301, 500, false),
+      liveCursor: { epoch: 'epoch', sequence: 500 }
+    }
+  })
+
+  const hydrate = createStructuredAgentSessionReadHydrate({
+    target: { kind: 'local' },
+    sessionId: 'session',
+    getState: owner.getState,
+    apply: owner.apply,
+    setProviderSession: () => {}
+  })
+  let generation = 1
+  hydrate.returnToLive(() => generation !== 1)
+  // Reconnect advances generation while the old tail RPC is still hanging.
+  generation = 2
+  hydrate.returnToLive(() => generation !== 2)
+  await vi.waitFor(() => {
+    expect(owner.getState().hasNewer).toBe(false)
+  })
+  expect(callStructured).toHaveBeenCalledTimes(2)
+  // Resolving the stale pre-reconnect RPC afterward must not revert state.
+  hangingTail.resolve({ ok: true, page: structuredPage(101, 300, true) })
+  await Promise.resolve()
+  expect(owner.getState().hasNewer).toBe(false)
+  expect(owner.getState().cursor).toEqual({ epoch: 'epoch', sequence: 500 })
+})

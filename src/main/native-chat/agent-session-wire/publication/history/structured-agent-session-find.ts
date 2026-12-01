@@ -6,7 +6,8 @@ import type {
 } from '../../../../../shared/native-chat/find/native-chat-session-find'
 import {
   JOURNAL_FIND_PAGE_SIZE,
-  type JournalFindPage
+  type JournalFindPage,
+  type JournalFindPosition
 } from '../../../agent-session-journal/journal-domain-find'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { withNativeChatFindAdmission } from '../../../transcript-find/native-chat-find-admission'
@@ -24,6 +25,8 @@ type FindSnapshot = {
 const completed = new Map<string, FindSnapshot>()
 let expiration: ReturnType<typeof setTimeout> | undefined
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
+/** Finite pass budget so sustained concurrent writes cannot monopolize the Find permit. */
+const MAX_DELTA_CATCHUP_PASSES = 3
 
 function documentBytes({ entryId }: JournalFindPage['documents'][number]): number {
   return 128 + 2 * entryId.length
@@ -88,12 +91,22 @@ async function readSnapshot(
 ): Promise<FindSnapshot | undefined> {
   const documents: JournalFindPage['documents'] = []
   let afterOrdinal = -1
+  let afterPosition: JournalFindPosition | undefined
+  let firstFloor: number | undefined
   let bytes = 0
   for (;;) {
     signal?.throwIfAborted()
-    const page = await reads.findPage({ ...query, afterOrdinal }, signal)
+    const page = await reads.findPage(
+      { ...query, afterOrdinal, ...(afterPosition ? { afterPosition } : {}) },
+      signal
+    )
     signal?.throwIfAborted()
     if (page.changed) {
+      return undefined
+    }
+    if (firstFloor === undefined) {
+      firstFloor = page.floor
+    } else if (page.floor !== firstFloor) {
       return undefined
     }
     for (const row of page.documents) {
@@ -113,6 +126,7 @@ async function readSnapshot(
       }
     }
     afterOrdinal = page.nextOrdinal
+    afterPosition = page.nextPosition ?? undefined
   }
 }
 
@@ -122,67 +136,93 @@ async function updateSnapshot(
   query: FindQuery,
   signal: AbortSignal | undefined
 ): Promise<FindSnapshot | undefined> {
-  const changed = new Set<string>()
-  let after = snapshot.revision.sequence
-  if (after >= query.revision.sequence) {
+  let currentSnapshot = snapshot
+  let targetSequence = query.revision.sequence
+  if (currentSnapshot.revision.sequence >= targetSequence) {
     return undefined
   }
-  // Collect all distinct changed IDs across event pages first so each final body is parsed at most once.
-  while (after < query.revision.sequence) {
-    signal?.throwIfAborted()
-    const page = await reads.findPage(
-      {
-        ...query,
-        afterOrdinal: -1,
-        changes: { after, floor: snapshot.floor }
-      },
-      signal
-    )
-    signal?.throwIfAborted()
-    if (page.changed || page.rescan || !page.changedIds) {
-      return undefined
+  // Each pass freezes its event ceiling so concurrent writes never extend an in-flight pass.
+  for (let pass = 0; pass < MAX_DELTA_CATCHUP_PASSES; pass++) {
+    const passCeiling = targetSequence
+    const passRevision: AgentJournalCursor = {
+      epoch: query.revision.epoch,
+      sequence: passCeiling
     }
-    for (const id of page.changedIds) {
-      changed.add(id)
+    const passQuery: FindQuery = { query: query.query, revision: passRevision }
+    let observedSequence = passCeiling
+    let after = currentSnapshot.revision.sequence
+    const changed = new Set<string>()
+    while (after < passCeiling) {
+      signal?.throwIfAborted()
+      const page = await reads.findPage(
+        {
+          ...passQuery,
+          afterOrdinal: -1,
+          changes: { after, floor: currentSnapshot.floor }
+        },
+        signal
+      )
+      signal?.throwIfAborted()
+      if (page.changed || page.rescan || !page.changedIds) {
+        return undefined
+      }
+      if (page.sequence !== undefined && page.sequence > observedSequence) {
+        observedSequence = page.sequence
+      }
+      for (const id of page.changedIds) {
+        changed.add(id)
+      }
+      const nextAfter = page.nextChange ?? passCeiling
+      if (nextAfter <= after) {
+        return undefined
+      }
+      after = nextAfter
     }
-    after = page.nextChange ?? query.revision.sequence
-  }
-  const updated = new Map<string, JournalFindPage['documents'][number]>()
-  if (changed.size > 0) {
-    const distinctIds = [...changed]
-    for (let offset = 0; offset < distinctIds.length; offset += JOURNAL_FIND_PAGE_SIZE) {
-      const chunk = distinctIds.slice(offset, offset + JOURNAL_FIND_PAGE_SIZE)
-      let afterOrdinal = -1
-      for (;;) {
-        signal?.throwIfAborted()
-        const page = await reads.findPage(
-          {
-            ...query,
-            afterOrdinal,
-            changedIds: chunk
-          },
-          signal
-        )
-        signal?.throwIfAborted()
-        if (page.changed || page.rescan) {
-          return undefined
+    const updated = new Map<string, JournalFindPage['documents'][number]>()
+    if (changed.size > 0) {
+      const distinctIds = [...changed]
+      for (let offset = 0; offset < distinctIds.length; offset += JOURNAL_FIND_PAGE_SIZE) {
+        const chunk = distinctIds.slice(offset, offset + JOURNAL_FIND_PAGE_SIZE)
+        let afterOrdinal = -1
+        for (;;) {
+          signal?.throwIfAborted()
+          const page = await reads.findPage(
+            {
+              ...passQuery,
+              afterOrdinal,
+              changedIds: chunk
+            },
+            signal
+          )
+          signal?.throwIfAborted()
+          if (page.changed || page.rescan || page.floor !== currentSnapshot.floor) {
+            return undefined
+          }
+          if (page.sequence !== undefined && page.sequence > observedSequence) {
+            observedSequence = page.sequence
+          }
+          for (const row of page.documents) {
+            updated.set(row.entryId, row)
+          }
+          if (page.nextOrdinal === null) {
+            break
+          }
+          afterOrdinal = page.nextOrdinal
         }
-        for (const row of page.documents) {
-          updated.set(row.entryId, row)
-        }
-        if (page.nextOrdinal === null) {
-          break
-        }
-        afterOrdinal = page.nextOrdinal
       }
     }
+    signal?.throwIfAborted()
+    try {
+      currentSnapshot.index.apply(changed, updated)
+    } catch (error) {
+      completed.delete(currentSnapshot.key)
+      throw error
+    }
+    currentSnapshot = { ...currentSnapshot, revision: passRevision }
+    if (observedSequence <= passCeiling) {
+      return currentSnapshot
+    }
+    targetSequence = observedSequence
   }
-  signal?.throwIfAborted()
-  try {
-    snapshot.index.apply(changed, updated)
-  } catch (error) {
-    completed.delete(snapshot.key)
-    throw error
-  }
-  return { ...snapshot, revision: query.revision }
+  return currentSnapshot
 }

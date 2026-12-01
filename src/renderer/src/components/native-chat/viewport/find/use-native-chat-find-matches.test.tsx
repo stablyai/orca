@@ -15,6 +15,10 @@ import {
 } from './use-native-chat-find-matches'
 import type { NativeChatFindTarget } from './use-native-chat-host-find'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import {
+  countNativeChatFindText,
+  foldNativeChatFindQuery
+} from '../../../../../../shared/native-chat/find/native-chat-find-text'
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1', conversation: 'claude:s1' }
 
@@ -220,4 +224,88 @@ it('skips code-block language headers so searching a language name lands on the 
   const node = revealed.at(-1)?.startContainer
   const element = node instanceof Element ? node : node?.parentElement
   expect(element?.closest('[data-native-chat-code-content]')).not.toBeNull()
+})
+
+it('aligns visible KaTeX math with extra matches while excluding raw TeX syntax from host and DOM counts', () => {
+  const mathMessage = {
+    id: 'm1',
+    role: 'assistant' as const,
+    source: 'transcript' as const,
+    timestamp: 1,
+    blocks: [{ type: 'text' as const, text: 'Let $\\alpha$ cost $5' }]
+  }
+  expect(countNativeChatFindText(mathMessage, foldNativeChatFindQuery('\\alpha'))).toBe(0)
+  expect(countNativeChatFindText(mathMessage, foldNativeChatFindQuery('α'))).toBe(0)
+  expect(countNativeChatFindText(mathMessage, foldNativeChatFindQuery('Let'))).toBe(1)
+  expect(countNativeChatFindText(mathMessage, foldNativeChatFindQuery('$5'))).toBe(1)
+
+  let latest: NativeChatFindMatches | null = null
+  const revealed: Range[] = []
+  function MathTranscript({
+    query,
+    extraTarget
+  }: {
+    query: string
+    extraTarget: NativeChatFindExtraTarget | null
+  }) {
+    const rootRef = useRef<HTMLDivElement>(null)
+    const barRef = useRef<HTMLElement>(null)
+    const find = useNativeChatFindMatches({
+      rootRef,
+      barRef,
+      query,
+      isVisible: true,
+      revealMatch: (range) => revealed.push(range),
+      target: null,
+      extraTarget
+    })
+    useLayoutEffect(() => {
+      latest = find
+    })
+    return (
+      <div ref={rootRef}>
+        <div data-native-chat-transcript-column="">
+          <div data-native-chat-find-entry="m1">
+            <div data-native-chat-find-text="true">
+              Let{' '}
+              <span data-math-source="$\alpha$">
+                <span className="katex">
+                  <span
+                    className="katex-mathml"
+                    dangerouslySetInnerHTML={{
+                      __html: '<math><mi>α</mi><annotation>\\alpha</annotation></math>'
+                    }}
+                  />
+                  <span className="katex-html" aria-hidden="true">
+                    <span className="mord mathnormal">α</span>
+                  </span>
+                </span>
+              </span>{' '}
+              cost $5
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const view = render(
+    <NativeChatViewTabContext value={TAB}>
+      <MathTranscript query="α" extraTarget={{ index: 0, navigationId: 1 }} />
+    </NativeChatViewTabContext>
+  )
+  expect(latest!.matchCount).toBe(1)
+  expect(latest!.extraMatchCount).toBe(1)
+  expect(latest!.activeIndex).toBe(0)
+  const start = revealed.at(-1)?.startContainer
+  const matchedElement = start instanceof Element ? start : start?.parentElement
+  expect(matchedElement?.closest('.katex-html')).not.toBeNull()
+
+  view.rerender(
+    <NativeChatViewTabContext value={TAB}>
+      <MathTranscript query="\alpha" extraTarget={null} />
+    </NativeChatViewTabContext>
+  )
+  expect(latest!.matchCount).toBe(0)
+  expect(latest!.extraMatchCount).toBe(0)
 })

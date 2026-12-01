@@ -15,6 +15,8 @@ import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
 import { catchUpReturnToLivePage } from './structured-agent-session-return-to-live'
 
+const RETURN_TO_LIVE_AUTO_RETRY_COOLDOWN_MS = 1_000
+
 function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
 }
@@ -32,7 +34,9 @@ export function createStructuredAgentSessionReadHydrate({
   apply: (action: StructuredAgentSessionAction) => void
   setProviderSession: (providerSession: AgentProviderSessionMetadata | undefined) => void
 }) {
-  let returning = false
+  let activeReturnStop: (() => boolean) | null = null
+  let returnGeneration = 0
+  let autoRetryAfter = 0
   const hydrate = async (shouldStop: () => boolean): Promise<void> => {
     if (!target) {
       return
@@ -115,61 +119,90 @@ export function createStructuredAgentSessionReadHydrate({
     if (shouldStop() || !target) {
       return
     }
-    const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
-      target,
-      'agentSession.history',
-      { sessionId, direction: 'tail', limit: AGENT_SESSION_HISTORY_MAX_LIMIT }
-    )
+    try {
+      const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
+        target,
+        'agentSession.history',
+        { sessionId, direction: 'tail', limit: AGENT_SESSION_HISTORY_MAX_LIMIT }
+      )
+      if (shouldStop()) {
+        return
+      }
+      setProviderSession(result.providerSession)
+      if (!result.ok) {
+        autoRetryAfter = 0
+        apply({
+          type: 'event',
+          event: {
+            type: 'reset',
+            sessionId,
+            reset: result.reset,
+            page: result.page,
+            fence: result.fence ?? 0
+          }
+        })
+        return
+      }
+      const caughtUp = await catchUpReturnToLivePage({
+        target,
+        sessionId,
+        initialPage: result.page,
+        getState,
+        shouldStop
+      })
+      if (caughtUp.status === 'reset') {
+        autoRetryAfter = 0
+        apply({
+          type: 'event',
+          event: {
+            type: 'reset',
+            sessionId,
+            reset: caughtUp.result.reset,
+            page: caughtUp.result.page,
+            fence: caughtUp.result.fence ?? 0
+          }
+        })
+        return
+      }
+      if (caughtUp.status === 'ready') {
+        autoRetryAfter = 0
+        apply({ type: 'return-to-live', page: caughtUp.page })
+        return
+      }
+      if (caughtUp.status === 'stale') {
+        autoRetryAfter = Date.now() + RETURN_TO_LIVE_AUTO_RETRY_COOLDOWN_MS
+      }
+    } catch {
+      if (!shouldStop()) {
+        autoRetryAfter = Date.now() + RETURN_TO_LIVE_AUTO_RETRY_COOLDOWN_MS
+      }
+    }
+  }
+  const returnToLive = (shouldStop: () => boolean, options?: { automatic?: boolean }): void => {
     if (shouldStop()) {
       return
     }
-    setProviderSession(result.providerSession)
-    if (!result.ok) {
-      apply({
-        type: 'event',
-        event: {
-          type: 'reset',
-          sessionId,
-          reset: result.reset,
-          page: result.page,
-          fence: result.fence ?? 0
-        }
-      })
+    if (activeReturnStop !== null && !activeReturnStop()) {
       return
     }
-    const caughtUp = await catchUpReturnToLivePage({
-      target,
-      sessionId,
-      initialPage: result.page,
-      getState,
-      shouldStop
+    if (options?.automatic && Date.now() < autoRetryAfter) {
+      return
+    }
+    const id = ++returnGeneration
+    const stopped = () => shouldStop() || id !== returnGeneration
+    activeReturnStop = stopped
+    void restoreLiveTail(stopped).finally(() => {
+      if (id === returnGeneration) {
+        activeReturnStop = null
+      }
     })
-    if (caughtUp.status === 'reset') {
-      apply({
-        type: 'event',
-        event: {
-          type: 'reset',
-          sessionId,
-          reset: caughtUp.result.reset,
-          page: caughtUp.result.page,
-          fence: caughtUp.result.fence ?? 0
-        }
-      })
-      return
-    }
-    if (caughtUp.status === 'ready') {
-      apply({ type: 'return-to-live', page: caughtUp.page })
-    }
   }
   return Object.assign(hydrate, {
-    returnToLive(shouldStop: () => boolean): void {
-      if (returning || shouldStop()) {
-        return
+    returnToLive,
+    recoverLiveTail(shouldStop: () => boolean, immediate = false): void {
+      if (getState().hasNewer) {
+        returnToLive(shouldStop, immediate ? undefined : { automatic: true })
       }
-      returning = true
-      void restoreLiveTail(shouldStop).finally(() => {
-        returning = false
-      })
     }
   })
 }

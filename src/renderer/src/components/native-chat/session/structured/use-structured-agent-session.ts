@@ -271,6 +271,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     /** The refusal the failed read met, while `status` is `error`. */
     readRefusal: transportEnabled ? state.readRefusal : undefined,
     hasOlder: transportEnabled && state.hasOlder,
+    hasNewer: transportEnabled && state.hasNewer,
     railOutline: transportEnabled ? railOutline : null,
     loadingOlder: transportEnabled && loadingOlder,
     olderHistoryGeneration,

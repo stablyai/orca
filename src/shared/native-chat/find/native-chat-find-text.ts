@@ -15,9 +15,15 @@ import {
   commentMarkdownSanitizeSchema
 } from '../../comment-markdown-sanitize-schema'
 import { remarkUnknownHtmlAsText } from '../../comment-markdown-unknown-html-as-text'
+import { remarkChatMath } from '../../markdown/chat-markdown-math'
 import { buildLocaleLowercaseIndex } from '../../locale-lowercase-index'
 
-const markdownParser = unified().use(remarkParse).use(remarkGfm, { singleTilde: false })
+const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
+
+const markdownParser = unified()
+  .use(remarkParse)
+  .use(remarkGfm, { singleTilde: false })
+  .use(remarkChatMath)
 const htmlParser = markdownParser()
   .use(remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames))
   .use(remarkRehype, { allowDangerousHtml: true })
@@ -39,8 +45,27 @@ export function nativeChatFindSourceText(message: NativeChatMessage): string | n
   return text.trim() ? text : null
 }
 
-function collectSegments(node: Nodes | HtmlNodes, segments: string[]): void {
-  if (node.type === 'html' || node.type === 'comment' || node.type === 'raw') {
+function isRenderedMathNode(node: Nodes | HtmlNodes, inLink: boolean): boolean {
+  if (node.type === 'inlineMath') {
+    return !inLink && node.data?.mathComplete === true
+  }
+  if (node.type === 'code' && node.lang === 'math') {
+    return true
+  }
+  if (node.type === 'element') {
+    const className = node.properties?.className
+    return Array.isArray(className) && className.some((name) => MATH_CLASS_NAMES.has(String(name)))
+  }
+  return false
+}
+
+function collectSegments(node: Nodes | HtmlNodes, segments: string[], inLink = false): void {
+  if (
+    node.type === 'html' ||
+    node.type === 'comment' ||
+    node.type === 'raw' ||
+    isRenderedMathNode(node, inLink)
+  ) {
     return
   }
   if ('value' in node && typeof node.value === 'string') {
@@ -48,8 +73,9 @@ function collectSegments(node: Nodes | HtmlNodes, segments: string[]): void {
     return
   }
   if ('children' in node) {
+    const childInLink = inLink || node.type === 'link'
     for (const child of node.children) {
-      collectSegments(child, segments)
+      collectSegments(child, segments, childInLink)
     }
   }
 }
@@ -58,7 +84,7 @@ function collectSegments(node: Nodes | HtmlNodes, segments: string[]): void {
 export function nativeChatFindSegments(source: string): string[] {
   const segments: string[] = []
   const tree = markdownParser.parse(source)
-  collectSegments(source.includes('<') ? htmlParser.runSync(tree) : tree, segments)
+  collectSegments(source.includes('<') ? htmlParser.runSync(tree, source) : tree, segments)
   return segments
 }
 

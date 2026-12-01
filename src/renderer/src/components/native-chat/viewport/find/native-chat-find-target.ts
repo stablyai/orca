@@ -2,13 +2,16 @@ import type { NativeChatFindPosition } from '../../../../../../shared/native-cha
 
 const FIND_ENTRY_ATTRIBUTE = 'data-native-chat-find-entry'
 const FIND_TEXT_SELECTOR = '[data-native-chat-find-text]'
+const FIND_MATH_SELECTOR = '[data-math-source]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
 
-/** Whether a DOM match sits inside host-searched message prose rather than an expanded tool or reasoning row. */
+/** Whether a DOM match sits inside host-searched message prose rather than an expanded tool, reasoning, or rendered math node. */
 export function isNativeChatFindMessageRange(range: Range): boolean {
   const node = range.startContainer
   const element = node instanceof Element ? node : node.parentElement
-  return element?.closest(FIND_TEXT_SELECTOR) !== null
+  return (
+    element?.closest(FIND_TEXT_SELECTOR) !== null && element?.closest(FIND_MATH_SELECTOR) === null
+  )
 }
 
 /** The message the reader is looking at: the first find row reaching into the transcript's view. */

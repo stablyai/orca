@@ -1,7 +1,7 @@
 import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highlights'
 
-/** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
-const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
+/** Row chrome and KaTeX hidden MathML: marked, so find counts only visible text. */
+const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip], .katex-mathml'
 /** A streamed reply's text node while its words fade in: each new word is its own element. */
 const WORD_GROUP_SELECTOR = '[data-word-group]'
 

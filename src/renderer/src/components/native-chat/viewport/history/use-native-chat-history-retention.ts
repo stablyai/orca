@@ -7,13 +7,14 @@ import type { NativeChatLiveSession } from '../../session/terminal/read/native-c
 export function useNativeChatHistoryRetention({
   retainHistory,
   trimHistory,
+  hasNewer = false,
   root,
   sourceKey,
   isVisible = true,
   initialHistoryAutoLoad = true
 }: { root: React.RefObject<HTMLElement | null>; sourceKey: string; isVisible?: boolean } & Pick<
   NativeChatLiveSession,
-  'retainHistory' | 'trimHistory' | 'initialHistoryAutoLoad'
+  'retainHistory' | 'trimHistory' | 'initialHistoryAutoLoad' | 'hasNewer'
 >) {
   const { protectSelection, deferTrim, cancelTrim } = useNativeChatSelectedHistory({
     root,
@@ -63,7 +64,11 @@ export function useNativeChatHistoryRetention({
   const returnToEnd = useCallback(
     (reason?: 'send') => {
       const current = intent.current
-      if (reason === 'send' && (current.sourceKey !== sourceKey || current.mode !== 'browsing')) {
+      if (
+        reason === 'send' &&
+        !hasNewer &&
+        (current.sourceKey !== sourceKey || current.mode !== 'browsing')
+      ) {
         return
       }
       transition('live')
@@ -80,7 +85,7 @@ export function useNativeChatHistoryRetention({
         deferTrim()
       }
     },
-    [retainHistory, trimHistory, protectSelection, deferTrim, sourceKey, transition]
+    [hasNewer, retainHistory, trimHistory, protectSelection, deferTrim, sourceKey, transition]
   )
   return {
     leaveEnd,
