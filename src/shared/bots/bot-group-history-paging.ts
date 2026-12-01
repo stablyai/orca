@@ -42,25 +42,41 @@ function botGroupWindowSplitsTurn(snapshot: GroupJournal): boolean {
   return false
 }
 
-/** Whether a missing group turn may live in older history (admitted, older than the window, or split). */
-export function botGroupOperationNeedsOlderHistory(
+export const BOT_GROUP_MAX_FALLBACK_OLDER_PAGES = 2
+
+/** Why missing group turns need an older history page: admitted on the page, or bounded fallback. */
+export function botGroupMissingHistoryReason(
   snapshot: GroupJournal,
-  operationId: string,
-  options: { isQueued?: boolean; createdAt?: number } = {}
-): boolean {
-  if (botGroupOperationAdmitted(snapshot, operationId)) {
-    return true
+  missingOperationIds: readonly string[],
+  options: {
+    isQueued: (operationId: string) => boolean
+    operationCreatedAt?: ReadonlyMap<string, number>
   }
-  const hasSubmission = snapshot.submissions.some(
-    (submission) =>
-      submission.clientMessageId === operationId || submission.queuedMessageId === operationId
-  )
-  if (hasSubmission || options.isQueued || options.createdAt === undefined) {
-    return false
+): 'admitted' | 'fallback' | null {
+  if (missingOperationIds.length === 0) {
+    return null
+  }
+  if (missingOperationIds.some((id) => botGroupOperationAdmitted(snapshot, id))) {
+    return 'admitted'
+  }
+  const submissionIds = new Set<string>()
+  for (const submission of snapshot.submissions) {
+    submissionIds.add(submission.clientMessageId)
+    if (submission.queuedMessageId) {
+      submissionIds.add(submission.queuedMessageId)
+    }
   }
   const oldestLoadedObservedAt = snapshot.items[0]?.observedAt
-  if (oldestLoadedObservedAt !== undefined && options.createdAt <= oldestLoadedObservedAt) {
-    return true
+  let hasFallbackCandidate = false
+  for (const id of missingOperationIds) {
+    const createdAt = options.operationCreatedAt?.get(id)
+    if (createdAt === undefined || submissionIds.has(id) || options.isQueued(id)) {
+      continue
+    }
+    if (oldestLoadedObservedAt !== undefined && createdAt <= oldestLoadedObservedAt) {
+      return 'fallback'
+    }
+    hasFallbackCandidate = true
   }
-  return botGroupWindowSplitsTurn(snapshot)
+  return hasFallbackCandidate && botGroupWindowSplitsTurn(snapshot) ? 'fallback' : null
 }
