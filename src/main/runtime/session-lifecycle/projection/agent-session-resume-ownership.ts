@@ -143,9 +143,7 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(
       `id:${worktreeId}`,
       undefined,
-      {
-        ...(record.agent === 'codex' ? { wslUserAct, passiveCodexRestore: !wslUserAct } : {})
-      }
+      record.agent === 'codex' ? { wslUserAct, passiveCodexRestore: !wslUserAct } : {}
     )
     const resume = this.resolveMobileSessionResumeCommand(workspace, record)
     if (!resume) {
