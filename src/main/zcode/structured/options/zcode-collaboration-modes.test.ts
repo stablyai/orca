@@ -16,9 +16,9 @@ it('keeps the acknowledged permission across Plan without leaving Plan for a per
     }
   }
   const options = new ZcodeStructuredOptions()
+  // Auto is reserved by the runtime and denied there, so it is no longer a pick Orca writes.
   for (const [permission, mode] of [
     ['accept-edits', 'edit'],
-    ['auto', 'auto'],
     ['full-access', 'yolo']
   ] as const) {
     await options.write(connection, 'session', 'permissionMode', permission, null)
@@ -34,10 +34,9 @@ it('keeps the acknowledged permission across Plan without leaving Plan for a per
     expect(options.live(null).current.permissionMode).toBe(permission)
   }
   await options.write(connection, 'session', 'interactionMode', 'plan', null)
-  rejectNext = true
   await expect(
     options.write(connection, 'session', 'permissionMode', 'auto', null)
-  ).rejects.toThrow('Provider refused')
+  ).rejects.toThrow('zcode has no collaboration mode for permission auto')
   expect(options.live(null).current).toMatchObject({
     interactionMode: 'plan',
     permissionMode: 'full-access'
@@ -52,15 +51,17 @@ it('keeps the acknowledged permission across Plan without leaving Plan for a per
   await options.write(connection, 'session', 'interactionMode', 'default', null)
   expect(providerMode).toBe('build')
   expect(options.live(null).current.permissionMode).toBe('ask')
+  // A backend still in the reserved Auto mode reads as Ask: the runtime denies calls under it,
+  // so the chat must not offer or restore it.
   options.adoptMode('auto')
   await options.write(connection, 'session', 'interactionMode', 'plan', null)
   await options.write(connection, 'session', 'interactionMode', 'default', null)
-  expect(providerMode).toBe('auto')
+  expect(providerMode).toBe('build')
   options.adoptMode('auto', true)
   options.adoptProjectionSettings({ mode: { current: 'auto' } })
   expect(options.live(null).current).toMatchObject({
     interactionMode: 'plan',
-    permissionMode: 'auto'
+    permissionMode: 'ask'
   })
   options.adoptMode('build', false)
   expect(options.live(null).current).toMatchObject({
@@ -72,6 +73,6 @@ it('keeps the acknowledged permission across Plan without leaving Plan for a per
   options.adoptProjectionSettings({ mode: { current: 'auto' } })
   expect(options.live(null).current).toMatchObject({
     interactionMode: 'default',
-    permissionMode: 'auto'
+    permissionMode: 'ask'
   })
 })

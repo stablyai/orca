@@ -17,7 +17,6 @@ import type { ZcodeStructuredSession } from './zcode-structured-session'
 const MODE_BY_PERMISSION: Record<string, string> = {
   ask: 'build',
   'accept-edits': 'edit',
-  auto: 'auto',
   'full-access': 'yolo'
 }
 

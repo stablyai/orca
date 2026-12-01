@@ -101,10 +101,11 @@ export class ZcodeStructuredPrompts {
         }
       }
     ]
+    // Registered before the write lands: a synchronous bound/answer callback must find it.
+    this.open.set(key, entry)
     lane.apply(events)
     return new Promise((resolve) => {
       entry.settlers.push(resolve)
-      this.open.set(key, entry)
     })
   }
 

@@ -263,7 +263,18 @@ function writeStep(
         ? [{ kind: 'item', epoch: target.epoch, seq: written.cursor.sequence }]
         : []
   }
-  return { commit, outcome: { ...written.outcome, ...(stopped ? { stopped } : {}) } }
+  // The producer may answer a pending request by the saved row's id: hand back the canonical
+  // key of what actually landed (aliases resolve to the row's original writer).
+  const canonical =
+    itemId && step.kind === 'resolved-item' ? canonicalItemId(db, target, itemId) : itemId
+  return {
+    commit,
+    outcome: {
+      ...written.outcome,
+      ...(canonical ? { itemId: canonical } : {}),
+      ...(stopped ? { stopped } : {})
+    }
+  }
 }
 
 function canonicalItemId(

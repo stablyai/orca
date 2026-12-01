@@ -3,7 +3,9 @@ import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server
 const PERMISSION_MODES_BY_ZCODE_MODE: Record<string, string> = {
   build: 'ask',
   edit: 'accept-edits',
-  auto: 'auto',
+  // The official runtime reserves Auto and denies every call under it, so a session still in
+  // that mode reads as Ask (and leaving Plan restores build, never the reserved mode).
+  auto: 'ask',
   yolo: 'full-access'
 }
 
@@ -42,7 +44,9 @@ export class ZcodeCollaborationModes {
         : mode === 'plan' || (this.planEnabled && !this.legacyPlanMode)
     if (mode !== 'plan') {
       this.currentMode = mode
-      if (permissionModeOfZcodeMode(mode) && (!this.planEnabled || !nextPlan)) {
+      // The reserved Auto never becomes the restored non-Plan mode: the runtime denies it.
+      const restorable = mode !== 'auto' && permissionModeOfZcodeMode(mode)
+      if (restorable && (!this.planEnabled || !nextPlan)) {
         this.nonPlanMode = mode
       }
     }
