@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import {
   installProviderRelayRoute,
@@ -17,7 +20,7 @@ import { codexConnectionOpener } from './codex-structured-connection-opener'
 // its last relayed run is over is asked once, on whichever path that is.
 
 const SESSION = 'codex-chat'
-const MISSING_CODEX = { command: 'orca-test-no-such-codex', args: [], cwd: process.cwd() }
+const folders: string[] = []
 // A pooled run's placement: its shared server under a daemon start, and this chat's lease tag.
 const pooledRun = {
   sessionId: SESSION,
@@ -42,7 +45,13 @@ function opener(
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener reads only the record's run placement
   installProviderRelayRecords({ get: () => pooledRun as never, list: () => [] })
-  installProviderRelayRunGate(async () => verdicts.shift() ?? 'gone')
+  installProviderRelayRunGate(async () => {
+    const verdict = verdicts.shift()
+    if (!verdict) {
+      throw new Error('the run gate was asked more often than this open allows')
+    }
+    return verdict
+  })
   const pool = {
     open: async () => {
       throw new Error(POOL_OPENED)
@@ -58,15 +67,30 @@ function opener(
   )
 }
 
-/** Opens the chat's app-server: the refusal or failure it ends with, or the connection (closed). */
-async function openWith(open: ReturnType<typeof opener>): Promise<unknown> {
-  return open(MISSING_CODEX, {}).then(
+/**
+ * Opens the chat's app-server with its own launch: a process that leaves a mark and exits.
+ * `started` is whether that launch ran; `outcome` is the refusal or failure, or the connection.
+ */
+async function openWith(
+  open: ReturnType<typeof opener>
+): Promise<{ started: boolean; outcome: unknown }> {
+  const folder = mkdtempSync(join(tmpdir(), 'orca-codex-own-launch-'))
+  folders.push(folder)
+  const mark = join(folder, 'started')
+  const ownLaunch = {
+    command: process.execPath,
+    args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(mark)}, '')`],
+    cwd: folder
+  }
+  const outcome = await open(ownLaunch, {}).then(
     async (connection) => {
+      // Its close waits for the process to exit, so its mark is down by then.
       await connection.close()
       return connection
     },
     (error: unknown) => error
   )
+  return { started: existsSync(mark), outcome }
 }
 
 afterEach(() => {
@@ -75,32 +99,41 @@ afterEach(() => {
   installProviderRelayRecords(null)
   takeProviderRelayFrontPin(SESSION)
   takeProviderRelayFrontRefused(SESSION)
+  for (const folder of folders.splice(0)) {
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 it('a pooled chat whose last run may still run opens no shared server', async () => {
   const open = opener(['unknown'], true)
-  expect(await openWith(open)).toBeInstanceOf(KeptProviderRelayUnreachableError)
+  const { started, outcome } = await openWith(open)
+  expect(outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
+  expect(started).toBe(false)
 })
 
 it('a chat no longer pooled never falls back to the pool, before or after its run is over', async () => {
   const open = opener(['unknown', 'gone'], false)
-  expect(await openWith(open)).toBeInstanceOf(KeptProviderRelayUnreachableError)
-  // Proven gone: it starts its own app-server (here a missing command), never a pooled one.
-  const started = await openWith(open)
-  expect(started).not.toBeInstanceOf(KeptProviderRelayUnreachableError)
-  expect(started).not.toMatchObject({ message: POOL_OPENED })
+  const refused = await openWith(open)
+  expect(refused.outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
+  expect(refused.started).toBe(false)
+  // Proven gone: its own app-server launch runs, and it gets that app-server's connection.
+  const opened = await openWith(open)
+  expect(opened.started).toBe(true)
+  expect(opened.outcome).toMatchObject({ closed: true, closeResult: { root: 'exited' } })
 })
 
 it("a launch given a daemon start's front still refuses to run outside it", async () => {
   pinProviderRelayFront(SESSION, 'start-a')
   const open = opener(['gone'], true)
-  expect(await openWith(open)).toMatchObject({ message: 'agent_tool_front_moved' })
+  const { started, outcome } = await openWith(open)
+  expect(outcome).toMatchObject({ message: 'agent_tool_front_moved' })
+  expect(started).toBe(false)
 })
 
 it('Windows starts its own app-server, never held by a relayed run it cannot reach', async () => {
-  const started = await openWith(opener(['unknown'], true, 'win32'))
-  expect(started).not.toBeInstanceOf(KeptProviderRelayUnreachableError)
-  expect(started).not.toMatchObject({ message: POOL_OPENED })
+  const { started, outcome } = await openWith(opener(['unknown'], true, 'win32'))
+  expect(started).toBe(true)
+  expect(outcome).toMatchObject({ closed: true, closeResult: { root: 'exited' } })
 })
 
 it.skipIf(process.platform === 'win32')(
@@ -113,6 +146,8 @@ it.skipIf(process.platform === 'win32')(
       idleStopMs: () => null
     })
     // The gate is the pool's to ask there; the opener goes straight to the pool.
-    expect(await openWith(opener(['unknown'], true))).toMatchObject({ message: POOL_OPENED })
+    const { started, outcome } = await openWith(opener(['unknown'], true))
+    expect(outcome).toMatchObject({ message: POOL_OPENED })
+    expect(started).toBe(false)
   }
 )
