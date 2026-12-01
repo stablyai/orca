@@ -205,11 +205,12 @@ export function syncUncertainReason(branch: string, backupBranch: string | undef
       )
 }
 
-export function undoUncertainReason(branch: string): string {
+/** "{{backup}} still has your commits", with the backup name left to the caller. */
+export function stillHasCommitsFormat(slot: string): string {
   return translate(
     'auto.store.slices.worktrees.localBaseRefUndoUncertain',
-    'Orca couldn’t confirm whether {{value0}} was restored.',
-    { value0: branch }
+    '{{value0}} still has your commits',
+    { value0: slot }
   )
 }
 

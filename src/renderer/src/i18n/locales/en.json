@@ -2744,7 +2744,7 @@
           "localBaseRefChecking": "Checking…",
           "localBaseRefCheckAgain": "Check again",
           "localBaseRefSyncBusy": "Orca is still finishing other syncs. Try again.",
-          "localBaseRefUndoUncertain": "Orca couldn’t confirm whether {{value0}} was restored.",
+          "localBaseRefUndoUncertain": "{{value0}} still has your commits",
           "localBaseRefSyncUnverifiable": "Orca couldn’t confirm {{value0}} is free.",
           "localBaseRefSyncNotEligible": "Local {{value0}} no longer qualifies for Sync.",
           "localBaseRefUndoUnavailable": "Undo is no longer available."

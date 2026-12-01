@@ -13,7 +13,7 @@ import {
   syncTooltip,
   syncUncertainReason,
   undoActionLabel,
-  undoUncertainReason,
+  stillHasCommitsFormat,
   undoUncertainTitle,
   notUpdatedTitle,
   restoredTitle,
@@ -191,7 +191,7 @@ export function phaseCard(
       const reasonText =
         phase.kind === 'undo_failed'
           ? failureReason(phase.failure, branch, 'undo')
-          : undoUncertainReason(branch)
+          : stillHasCommitsFormat(phase.backupBranch)
       const kept = stillOnBackupLine(phase.backupBranch)
       const gitOutput = phase.kind === 'undo_failed' ? phase.failure.gitOutput : undefined
       // An unconfirmed Undo may never have reached the host; trying again is safe, since the host
@@ -204,7 +204,16 @@ export function phaseCard(
       return {
         tone: 'error',
         ...branchTitle(phase.kind === 'undo_failed' ? undoFailedTitle : undoUncertainTitle, branch),
-        reason: <TruncatedLine text={reasonText} />,
+        reason:
+          phase.kind === 'undo_uncertain' ? (
+            <NameLedLine
+              format={stillHasCommitsFormat}
+              name={phase.backupBranch}
+              tailLength={backupTailLength(branch, phase.backupBranch)}
+            />
+          ) : (
+            <TruncatedLine text={reasonText} />
+          ),
         reasonText,
         ...(retry
           ? {
