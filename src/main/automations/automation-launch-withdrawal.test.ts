@@ -616,14 +616,18 @@ describe('a launch step that timed out is withdrawn', () => {
         refusedLater[name] = launchAborted()
       })
     // Long-lived per-session work, started by the run's committed send and kept for later turns.
-    vi.spyOn(
-      StructuredAgentSessionDeliveryLoop.prototype as unknown as { run: () => Promise<void> },
-      'run'
-    ).mockImplementation(() => probe('delivery').then(() => new Promise<void>(() => {})))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wake reads only activityChanged before run, which is replaced above
-    const delivery = new StructuredAgentSessionDeliveryLoop(
-      {} as unknown as ConstructorParameters<typeof StructuredAgentSessionDeliveryLoop>[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run is private; the spy replaces it with a stand-in for the provider's delivery
+    const loopPrototype = StructuredAgentSessionDeliveryLoop.prototype as unknown as {
+      run: () => Promise<void>
+    }
+    vi.spyOn(loopPrototype, 'run').mockImplementation(() =>
+      probe('delivery').then(() => new Promise<void>(() => {}))
     )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wake reads only activityChanged before run, which is replaced above
+    const loopDeps = {} as unknown as ConstructorParameters<
+      typeof StructuredAgentSessionDeliveryLoop
+    >[0]
+    const delivery = new StructuredAgentSessionDeliveryLoop(loopDeps)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: schedule reads only sessions and serialize here
     const drain = new StructuredAgentSessionQueuedMessageDrain({
       sessions: new Map([
