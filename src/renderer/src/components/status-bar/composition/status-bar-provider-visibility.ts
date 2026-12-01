@@ -30,6 +30,7 @@ type UsageProviderSnapshots = {
   cursor: ProviderRateLimits | null | undefined
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  devin?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -155,7 +156,8 @@ export function isUsageEmptyState(
       providers.antigravity !== null &&
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
-    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse))
+    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.devin !== undefined && isProviderSnapshotPending(providers.devin))
   ) {
     return false
   }
@@ -170,7 +172,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.antigravity) &&
     !isProviderConfigured(providers.cursor) &&
     !isProviderConfigured(providers.zcode) &&
-    !isProviderConfigured(providers.muse)
+    !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.devin)
   )
 }
 
@@ -185,7 +188,8 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.grok,
     providers.cursor,
     providers.zcode,
-    providers.muse
+    providers.muse,
+    providers.devin
   ].some((provider) => provider?.status === 'fetching')
 }
 

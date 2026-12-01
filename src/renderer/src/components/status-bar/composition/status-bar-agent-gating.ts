@@ -9,7 +9,8 @@ const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'kimi',
   'grok',
   'zcode',
-  'muse'
+  'muse',
+  'devin'
 ])
 
 export function isStatusBarItemAvailable(

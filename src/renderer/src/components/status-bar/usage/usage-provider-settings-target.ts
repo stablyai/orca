@@ -23,6 +23,8 @@ export function getUsageProviderAccountsSectionId(
     case 'muse':
       // These CLIs keep their own credentials; Orca has no account settings for them.
       return null
+    case 'devin':
+      return null
     case 'zcode':
       return 'accounts-zcode'
   }

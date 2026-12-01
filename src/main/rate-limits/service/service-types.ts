@@ -124,6 +124,7 @@ export type InternalRateLimitState = {
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  devin: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

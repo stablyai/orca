@@ -13,6 +13,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'cursor',
     'zcode',
     'muse',
+    'devin',
     'ssh',
     'resource-usage',
     'ports',

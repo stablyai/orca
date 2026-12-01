@@ -98,8 +98,8 @@ export function ProviderIcon({
   if (provider === 'zcode') {
     return <AgentIcon agent="zcode" size={size} />
   }
-  if (provider === 'muse') {
-    return <AgentIcon agent="muse" size={size} />
+  if (provider === 'muse' || provider === 'devin') {
+    return <AgentIcon agent={provider} size={size} />
   }
   if (provider === 'cursor') {
     return <AgentIcon agent="cursor" size={size} />
@@ -145,11 +145,14 @@ function ErrorMessage({
 
 export function getWindowSections(
   p: ProviderRateLimits,
-  t?: Translate
+  t: Translate = translate
 ): { label: string; window: RateLimitWindow | null }[] {
   const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
   return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, poolLabels, t),
+    label:
+      p.provider === 'devin' && section.kind === 'session'
+        ? t('auto.components.status.bar.tooltip.devin.daily', 'Daily')
+        : getWindowSectionLabel(section, poolLabels, t),
     window: section.window
   }))
 }

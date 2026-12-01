@@ -1,6 +1,9 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
-import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import {
+  settleSiblingProviderFetch,
+  settleSiblingProviderResult
+} from './service-sibling-provider-result'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
@@ -22,8 +25,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
       onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
     })
+    const devinRefresh = this.refreshDevinUsage(signal, options?.force ?? false)
     const prepared = await this.prepareFetchAllCycle(signal, options)
     if (!prepared) {
+      await devinRefresh
       return
     }
     const {
@@ -273,5 +278,25 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           }
         : null
     this.updateState({ ...this.state, muse })
+    await devinRefresh
+  }
+
+  private async refreshDevinUsage(signal: AbortSignal, force: boolean): Promise<void> {
+    if (!this.isProviderUsageEnabled('devin')) {
+      this.updateState({ ...this.state, devin: providerDisabledUsageSnapshot('devin') })
+      return
+    }
+    if (!force && this.shouldSkipAutomatedFetch('devin', this.state.devin)) {
+      return
+    }
+    const requestSignal = this.providerUsageFetchSignal('devin', signal)
+    const settled = await settleSiblingProviderFetch(
+      import('../providers/devin/devin-usage-fetcher').then(({ fetchDevinRateLimits }) =>
+        fetchDevinRateLimits(requestSignal)
+      )
+    )
+    if (!requestSignal.aborted && this.isProviderUsageEnabled('devin')) {
+      this.updateState({ ...this.state, devin: settleSiblingProviderResult('devin', settled) })
+    }
   }
 }

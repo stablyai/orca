@@ -1,4 +1,7 @@
 import { RateLimitServiceFetchQueue } from './service-fetch-queue'
+import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   ACTIVE_FAILURE_REFETCH_MS,
   DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
@@ -13,6 +16,48 @@ import {
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
+  private detachDevinSelection: (() => void) | undefined
+
+  protected watchDevinAccountSelection(): void {
+    if (this.detachDevinSelection || !hasAppEnvironment()) {
+      return
+    }
+    const accounts = getManagedDataAccountService()
+    const selection = () => {
+      try {
+        return accounts.list('devin').activeAccountId
+      } catch {
+        return undefined
+      }
+    }
+    let active = selection()
+    this.detachDevinSelection = accounts.onChanged(() => {
+      const next = selection()
+      if (next === active) {
+        return
+      }
+      active = next
+      this.devinFetchGeneration += 1
+      this.abortProviderUsage('devin')
+      this.providerUsageGate.clearSuspendedReading('devin')
+      const enabled = this.isProviderUsageEnabled('devin')
+      this.updateState({
+        ...this.state,
+        devin: enabled ? null : providerDisabledUsageSnapshot('devin')
+      })
+      if (enabled && this.isFetching) {
+        this.fullFetchQueued ??= { force: false }
+      } else if (enabled && this.shouldBackgroundPoll()) {
+        void this.refreshIfWatched()
+      }
+    })
+  }
+
+  protected stopDevinAccountSelection(): void {
+    this.detachDevinSelection?.()
+    this.detachDevinSelection = undefined
+  }
+
   setPollingInterval(ms: number): void {
     this.pollInterval = normalizePollingInterval(ms)
     if (this.timer) {
@@ -80,7 +125,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       antigravity: this.state.antigravity,
       cursor: this.state.cursor,
       zcode: this.state.zcode,
-      muse: this.state.muse
+      muse: this.state.muse,
+      devin: this.state.devin
     }
     // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)

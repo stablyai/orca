@@ -30,7 +30,8 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   antigravity: 'Antigravity',
   zcode: 'ZCode',
   cursor: 'Cursor',
-  muse: 'Muse'
+  muse: 'Muse',
+  devin: 'Devin'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
 // A provider id from a newer host falls back to the id itself.

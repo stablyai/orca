@@ -211,6 +211,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       _cursorStatusBarDefaultAdded: z.boolean().optional(),
       _zcodeStatusBarDefaultAdded: z.boolean().optional(),
       _museStatusBarDefaultAdded: z.boolean().optional(),
+      _devinStatusBarDefaultAdded: z.boolean().optional(),
       _gitBlameStatusBarDefaultAdded: z.boolean().optional(),
       statusBarVisible: z.boolean().optional(),
       usagePercentageDisplay: z.enum(['used', 'remaining']).optional(),
