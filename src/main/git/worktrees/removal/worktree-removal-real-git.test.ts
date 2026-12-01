@@ -1,7 +1,7 @@
 // Real Git verifies deletion/refusal behavior.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -334,6 +334,31 @@ describe('worktree removal against the real Git binary', () => {
     await git(['worktree', 'remove', reusedPath], repoPath)
     await git(['branch', '-d', 'feature'], repoPath)
     expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
+  })
+
+  it('refuses and preserves metadata if git worktree repair moves the record during the missing check', async () => {
+    const movedPath = join(workspaceRoot, 'repo', 'feature-moved')
+    const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+    await rename(worktreePath, movedPath)
+
+    const missingSpy = vi
+      .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
+      .mockImplementationOnce(async () => {
+        await git(['worktree', 'repair', movedPath], repoPath)
+        return true
+      })
+    try {
+      await expect(removeMissingWorktreeRegistration(repoPath, worktreePath)).rejects.toThrow(
+        /Worktree registration changed during deletion/
+      )
+    } finally {
+      missingSpy.mockRestore()
+    }
+
+    expect(existsSync(adminPath)).toBe(true)
+    expect(await isRegistered(movedPath)).toBe(true)
   })
 
   it('sweeps trash an older release left behind', async () => {

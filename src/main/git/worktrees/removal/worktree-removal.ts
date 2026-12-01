@@ -10,7 +10,10 @@ import {
   isMissingGitAdminEntry,
   readGitAdminFile
 } from '../../../../shared/git/metadata/git-common-directory'
-import { findLinkedWorktreeGitDirectory } from '../../../../shared/git/worktrees/git-worktree-admin'
+import {
+  doesLinkedWorktreeAdminMatchPath,
+  findLinkedWorktreeGitDirectory
+} from '../../../../shared/git/worktrees/git-worktree-admin'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { withSpan } from '../../../observability/tracer'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
@@ -160,6 +163,24 @@ function deleteBranchOfRemovedWorktree(
   )
 }
 
+async function assertWorktreeAdminUnlocked(adminDir: string, signal?: AbortSignal): Promise<void> {
+  const lockedPath = join(adminDir, 'locked')
+  try {
+    await waitForPromiseWithSignal(lstat(lockedPath), signal)
+  } catch (error) {
+    if (isMissingGitAdminEntry(error)) {
+      return
+    }
+    throw error
+  }
+  const reason = (await readGitAdminFile(lockedPath, signal).catch(() => null))?.trim()
+  throw new Error(
+    reason
+      ? `cannot remove a locked working tree, lock reason: ${reason}`
+      : 'cannot remove a locked working tree'
+  )
+}
+
 /** Unregisters one missing worktree by removing only its admin directory, never touching files at worktreePath. */
 export async function removeMissingWorktreeRegistration(
   repoPath: string,
@@ -171,35 +192,24 @@ export async function removeMissingWorktreeRegistration(
     ...(options.signal ? { signal: options.signal } : {})
   }
   const adminDir = await findLinkedWorktreeGitDirectory(repoPath, worktreePath, adminOptions)
-  if (!adminDir) {
-    return
-  }
-  const lockedPath = join(adminDir, 'locked')
-  let locked = false
-  try {
-    await waitForPromiseWithSignal(lstat(lockedPath), options.signal)
-    locked = true
-  } catch (error) {
-    if (!isMissingGitAdminEntry(error)) {
-      throw error
+  if (adminDir) {
+    await assertWorktreeAdminUnlocked(adminDir, options.signal)
+    const access = getLocalWorktreePathAccess(options, worktreePath)
+    if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
+      throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
     }
+    // Recheck backlink and lock after the async path probe so concurrent `worktree repair` or `lock` survives.
+    if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
+      throw new Error(
+        `Worktree registration changed during deletion: ${worktreePath}. Retry deletion.`
+      )
+    }
+    await assertWorktreeAdminUnlocked(adminDir, options.signal)
+    await removeTree(adminDir, { signal: options.signal })
+    await rmdir(dirname(adminDir)).catch(() => {})
+    invalidateSparseCheckoutState(repoPath, worktreePath)
+    bumpWorktreeScanGeneration(repoPath)
   }
-  if (locked) {
-    const reason = (await readGitAdminFile(lockedPath, options.signal).catch(() => null))?.trim()
-    throw new Error(
-      reason
-        ? `cannot remove a locked working tree, lock reason: ${reason}`
-        : 'cannot remove a locked working tree'
-    )
-  }
-  const access = getLocalWorktreePathAccess(options, worktreePath)
-  if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
-    throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
-  }
-  await removeTree(adminDir, { signal: options.signal })
-  await rmdir(dirname(adminDir)).catch(() => {})
-  invalidateSparseCheckoutState(repoPath, worktreePath)
-  bumpWorktreeScanGeneration(repoPath)
   if (
     (await listWorktreesStrict(repoPath, options)).some((row) =>
       areWorktreePathsEqual(row.path, worktreePath)
