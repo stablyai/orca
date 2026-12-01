@@ -77,7 +77,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     isVisible: args.isVisible,
     enabled: transportEnabled,
-    agentName: structuredAgentLabel(agent)
+    agentName: structuredAgentLabel(agent),
+    tracksCodexRead: agent === 'codex'
   })
   const commandMenu = useStructuredAgentSessionCommandMenu(
     target,

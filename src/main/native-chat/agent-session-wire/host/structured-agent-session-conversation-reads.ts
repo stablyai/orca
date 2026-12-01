@@ -8,6 +8,8 @@ import { revealStructuredAgentSession } from './structured-agent-session-reveal'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
 import * as providerSupport from '../providers/structured-agent-session-provider-support'
 import type {
@@ -143,7 +145,52 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         return reads.flatMap((read) => (read ? [read] : []))
       },
       sessionLocation: (id: string): AgentSessionExecutionLocation | null =>
-        context().deps.store.getConversation(id)?.location ?? null
+        context().deps.store.getConversation(id)?.location ?? null,
+      acknowledgeProviderTurn: async (
+        sessionId: string,
+        observedCursor: AgentJournalCursor,
+        observedTurnId: string
+      ): Promise<void> => {
+        const { deps, sessions } = context()
+        const record = deps.store.getRecord(sessionId)
+        const journal = sessions.get(sessionId)?.journal
+        const adapter = deps.agents.registration('codex')?.adapter
+        if (
+          !record ||
+          !journal ||
+          record.provider !== 'codex' ||
+          !isNativeLocalLocation(record.location) ||
+          !adapter?.acknowledgeProviderTurn
+        ) {
+          return
+        }
+        try {
+          const covered = await journal.readInOrder(async (reads) => {
+            const cursor = await reads.cursor()
+            const turn = await reads.newestTurn()
+            return (
+              cursor.epoch === observedCursor.epoch &&
+              observedCursor.sequence <= cursor.sequence &&
+              (turn?.state === 'completed' || turn?.state === 'interrupted') &&
+              (turn.providerTurnId ?? turn.turnId) === observedTurnId
+            )
+          })
+          const current = deps.store.getRecord(sessionId)
+          if (
+            covered &&
+            current?.lease.runtimeFence === record.lease.runtimeFence &&
+            current.lease.provenHandleLinkId === record.lease.provenHandleLinkId
+          ) {
+            await adapter.acknowledgeProviderTurn(current, observedTurnId)
+          }
+        } catch (error) {
+          deps.logger.warn('acknowledging the viewed Codex turn failed', {
+            scope: 'provider-session-read',
+            sessionId,
+            error
+          })
+        }
+      }
     },
     regenerateConversationName: (sessionId: string): boolean =>
       context().deps.conversationNaming?.regenerate(sessionId) ?? false,

@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import {
   registerAgentSubjectReadCapture,
   subscribeAgentSubjectReads,
+  subscribeStructuredAttentionViews,
   sameStructuredReadTarget,
   type StructuredSubjectRead
 } from '@/attention/agent-subject-read-actions'
@@ -66,7 +67,15 @@ function StructuredAgentSessionOwnedAttention({
   >(undefined)
   const settleRelayedPrompt = useRef<() => void>(() => {})
   useEffect(() => {
-    let lastAttempt: { observationKey: string } | undefined
+    let lastAttempt:
+      | Pick<StructuredSubjectRead, 'observationKey' | 'observedCodexTurnId'>
+      | undefined
+    let committedView: StructuredSubjectRead | undefined
+    const stopViews = subscribeStructuredAttentionViews((view) => {
+      if (view.sessionId === tab.entityId && sameStructuredReadTarget(view.target, target)) {
+        committedView = view
+      }
+    })
     const stopCapture = registerAgentSubjectReadCapture(paneKey, (intent) => {
       const state = findStructuredAgentSessionReadOwner(tab.entityId, target)?.getSnapshot().state
       const viewed = state?.cursor
@@ -88,7 +97,12 @@ function StructuredAgentSessionOwnedAttention({
         target,
         sessionId: tab.entityId,
         observedCursor: { ...boundary.cursor },
-        observationKey: boundary.observationKey
+        observationKey: boundary.observationKey,
+        ...(intent === 'view' &&
+        committedView?.observedCodexTurnId &&
+        committedView.observedCursor.epoch === boundary.cursor.epoch
+          ? { observedCodexTurnId: committedView.observedCodexTurnId }
+          : {})
       }
     })
     const stopRead = subscribeAgentSubjectReads((_reads, readsBySubjectKey) => {
@@ -110,10 +124,16 @@ function StructuredAgentSessionOwnedAttention({
           observedCursor: { ...read.observedCursor }
         }
       }
-      if (read.observationKey === lastAttempt?.observationKey) {
+      if (
+        read.observationKey === lastAttempt?.observationKey &&
+        read.observedCodexTurnId === lastAttempt.observedCodexTurnId
+      ) {
         return
       }
-      const attempt = { observationKey: read.observationKey }
+      const attempt = {
+        observationKey: read.observationKey,
+        observedCodexTurnId: read.observedCodexTurnId
+      }
       lastAttempt = attempt
       const localRetirement = (async (): Promise<boolean> => {
         try {
@@ -139,7 +159,12 @@ function StructuredAgentSessionOwnedAttention({
       })()
       void Promise.all([
         localRetirement,
-        acknowledgeStructuredAgentSessionAttention(target, read.sessionId, read.observedCursor)
+        acknowledgeStructuredAgentSessionAttention(
+          target,
+          read.sessionId,
+          read.observedCursor,
+          read.observedCodexTurnId
+        )
       ]).then((results) => {
         // An older result cannot release a newer read when the prompt set repeats.
         if (lastAttempt === attempt && results.some((succeeded) => !succeeded)) {
@@ -149,6 +174,7 @@ function StructuredAgentSessionOwnedAttention({
     })
     return () => {
       stopRead()
+      stopViews()
       stopCapture()
       readFrontier.current = undefined
       surfaced.current = undefined

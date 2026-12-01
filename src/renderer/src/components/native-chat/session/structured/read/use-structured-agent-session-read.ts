@@ -7,6 +7,8 @@ import { structuredAttentionReadObservation } from '../../attention/structured-a
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { latestStructuredAgentSessionTurn } from '../../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
+import { rowsBesideStreamedText } from '../../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
 function useReadOwnerSnapshot(
@@ -32,13 +34,28 @@ export function useStructuredAgentSessionRead(args: {
   isViewed?: boolean
   /** Draws reply and reasoning text (a transcript), so a shown window takes live text. */
   showsReplyText?: boolean
+  tracksCodexRead?: boolean
 }) {
   const { sessionId, target, isVisible = true, showsReplyText = false } = args
   const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
   const isViewed = args.isViewed ?? isVisible
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const observationKey = structuredAttentionReadObservation(snapshot.state)
-  const lastView = useRef<{ owner: typeof owner; observationKey: string } | null>(null)
+  const codexRows =
+    args.tracksCodexRead && target.kind === 'local' && snapshot.current
+      ? rowsBesideStreamedText(snapshot.state.items)
+      : null
+  const observedCodexTurnId = useMemo(() => {
+    const turn = codexRows && latestStructuredAgentSessionTurn(codexRows)?.turn
+    return turn && (turn.state === 'completed' || turn.state === 'interrupted')
+      ? (turn.providerTurnId ?? turn.turnId)
+      : undefined
+  }, [codexRows])
+  const lastView = useRef<{
+    owner: typeof owner
+    observationKey: string
+    observedCodexTurnId: string | undefined
+  } | null>(null)
   // Read at start; a change re-runs the read so the host learns whether this reader shows them.
   const showsPromptSuggestions = useAppStore((state) =>
     nativeChatShowsPromptSuggestions(state.settings)
@@ -63,18 +80,29 @@ export function useStructuredAgentSessionRead(args: {
     }
     if (
       !observedCursor ||
-      (lastView.current?.owner === owner && lastView.current.observationKey === observationKey)
+      (lastView.current?.owner === owner &&
+        lastView.current.observationKey === observationKey &&
+        lastView.current.observedCodexTurnId === observedCodexTurnId)
     ) {
       return
     }
-    lastView.current = { owner, observationKey }
+    lastView.current = { owner, observationKey, observedCodexTurnId }
     notifyStructuredAttentionView({
       sessionId,
       target,
       observedCursor: { ...observedCursor },
-      observationKey
+      observationKey,
+      ...(observedCodexTurnId ? { observedCodexTurnId } : {})
     })
-  }, [isViewed, observationKey, owner, sessionId, snapshot.state.cursor, target])
+  }, [
+    isViewed,
+    observationKey,
+    observedCodexTurnId,
+    owner,
+    sessionId,
+    snapshot.state.cursor,
+    target
+  ])
 
   return {
     state: snapshot.state,

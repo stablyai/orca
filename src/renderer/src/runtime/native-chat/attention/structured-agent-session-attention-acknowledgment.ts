@@ -17,7 +17,8 @@ import { structuredAgentSessionHostSupports } from '../host-capabilities/structu
 export async function acknowledgeStructuredAgentSessionAttention(
   target: RuntimeClientTarget,
   sessionId: string,
-  observedCursor: AgentJournalCursor
+  observedCursor: AgentJournalCursor,
+  observedCodexTurnId?: string
 ): Promise<boolean> {
   const capturedCursor = { ...observedCursor }
   try {
@@ -32,7 +33,12 @@ export async function acknowledgeStructuredAgentSessionAttention(
     const result = await callRuntimeRpc<{ acknowledged: boolean }>(
       target,
       'agentSession.acknowledgeAttention',
-      { sessionId, observedCursor: capturedCursor }
+      {
+        sessionId,
+        observedCursor: capturedCursor,
+        // A local renderer and its host share this build; older paired hosts do not know this field.
+        ...(target.kind === 'local' && observedCodexTurnId ? { observedCodexTurnId } : {})
+      }
     )
     return result.acknowledged
   } catch (error) {

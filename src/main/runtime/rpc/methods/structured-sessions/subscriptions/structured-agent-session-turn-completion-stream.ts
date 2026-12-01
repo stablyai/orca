@@ -39,6 +39,13 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
           }
         ]
       })
+      if (ctx.caller?.kind === 'desktop' && host && params.observedCodexTurnId) {
+        await host.attentionReads.acknowledgeProviderTurn(
+          params.sessionId,
+          params.observedCursor,
+          params.observedCodexTurnId
+        )
+      }
       return { acknowledged: true }
     }
   }),

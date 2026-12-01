@@ -119,7 +119,10 @@ export const SleepWorkspaceParams = lazyZodSchema(() =>
 )
 
 export const AcknowledgeAttentionParams = lazyZodSchema(() =>
-  OptionsParams.extend({ observedCursor: JournalCursor })
+  OptionsParams.extend({
+    observedCursor: JournalCursor,
+    observedCodexTurnId: Identifier('Invalid observed Codex turn ID').optional()
+  })
 )
 
 export const AgentsParams = lazyZodSchema(() => z.object({}).strict())
