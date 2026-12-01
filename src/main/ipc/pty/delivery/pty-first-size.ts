@@ -16,13 +16,14 @@ function isMeasured(size: PtyGridSize | undefined): size is PtyGridSize {
   )
 }
 
-/** Prefer measured pane, target group, then lone-group geometry so initial output uses the closest known grid. */
+/** Prefer measured pane, target group, lone-group geometry, then a headless host's last desktop claim so initial output uses the closest known grid. */
 export function resolvePtyFirstSize(measured: {
   pane?: PtyGridSize
   group?: PtyGridSize
   singleGroup?: PtyGridSize
+  lastClaimed?: PtyGridSize
 }): PtyGridSize {
-  for (const size of [measured.pane, measured.group, measured.singleGroup]) {
+  for (const size of [measured.pane, measured.group, measured.singleGroup, measured.lastClaimed]) {
     if (isMeasured(size)) {
       return size
     }

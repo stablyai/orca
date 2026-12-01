@@ -25,8 +25,13 @@ export class RemoteDesktopTerminalFloor {
   // Passively reconnecting clients resume reaped ownership unless another claim intervened.
   private readonly orphanedOwnerClientIds = new Map<string, string>()
   private activity = 0
+  private lastClaimed: Viewport | undefined
 
   constructor(private readonly dependencies: RemoteDesktopTerminalFloorDependencies) {}
+
+  lastClaimedViewport(): Viewport | undefined {
+    return this.lastClaimed
+  }
 
   ownerPtyIds(): Iterable<string> {
     return this.owners.keys()
@@ -132,6 +137,7 @@ export class RemoteDesktopTerminalFloor {
       claim || (!this.owners.has(ptyId) && this.orphanedOwnerClientIds.get(ptyId) === clientId)
     if (claims) {
       this.ensureHostReclaimTarget(ptyId)
+      this.noteClaim(viewport)
     }
     let viewers = this.viewers.get(ptyId)
     if (!viewers) {
@@ -167,6 +173,7 @@ export class RemoteDesktopTerminalFloor {
     if (!viewer) {
       return Promise.resolve(false)
     }
+    this.noteClaim(viewer)
     if (this.owners.get(ptyId) === subscriptionKey) {
       const size = this.dependencies.getTerminalSize(ptyId)
       return size?.cols === viewer.cols && size.rows === viewer.rows
@@ -285,6 +292,9 @@ export class RemoteDesktopTerminalFloor {
     if (!changed) {
       return Promise.resolve(false)
     }
+    if (claim) {
+      this.noteClaim(viewport)
+    }
     this.bumpRevision(ptyId)
     return this.owners.has(ptyId) ? this.applyLayout(ptyId) : Promise.resolve(true)
   }
@@ -296,6 +306,13 @@ export class RemoteDesktopTerminalFloor {
   private ensureHostReclaimTarget(ptyId: string): void {
     if (!this.hostReclaimTargets.has(ptyId)) {
       this.hostReclaimTargets.set(ptyId, this.resolveHostReclaimTarget(ptyId))
+    }
+  }
+
+  // A window publishes its own group grids, so only a headless host needs a claim to stand in.
+  private noteClaim(viewport: Viewport): void {
+    if (!this.dependencies.hostShowsTerminals()) {
+      this.lastClaimed = { cols: viewport.cols, rows: viewport.rows }
     }
   }
 
