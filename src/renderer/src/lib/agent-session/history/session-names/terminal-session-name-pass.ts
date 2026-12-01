@@ -1,6 +1,15 @@
-import { isAiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  isAiVaultAgent,
+  type AiVaultAgent
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
-import { collectAgentPaneConversations } from '../../identity/pane-agent-conversations'
+import {
+  collectAgentPaneConversations,
+  findLastTabWithId,
+  type AgentPaneConversation
+} from '../../identity/pane-agent-conversations'
+import type { AgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
 import {
   forgetTerminalSessionNames,
   getTerminalSessionNameEntry,
@@ -83,7 +92,10 @@ function settleDeferredOfClosedTabs(
 export function reconcileTerminalSessionNames(
   state: AppState,
   now = Date.now(),
-  options: { onlyTabIds?: ReadonlySet<string> } = {}
+  options: {
+    onlyTabIds?: ReadonlySet<string>
+    index?: AgentPaneConversationIndex<AiVaultAgent>
+  } = {}
 ): TerminalSessionNamePassResult {
   const result: TerminalSessionNamePassResult = {
     hostSkipped: false,
@@ -113,18 +125,31 @@ export function reconcileTerminalSessionNames(
     }
     return result
   }
-  const tabsById = new Map<string, AppState['tabsByWorktree'][string][number]>()
-  for (const tabs of Object.values(state.tabsByWorktree)) {
-    for (const tab of tabs) {
-      tabsById.set(tab.id, tab)
+  let conversations: readonly AgentPaneConversation<AiVaultAgent>[]
+  if (only) {
+    const scoped: AgentPaneConversation<AiVaultAgent>[] = []
+    for (const tabId of only) {
+      const worktreeId = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
+      if (!worktreeId) {
+        continue
+      }
+      const conversation = collectAgentPaneConversations(state, isAiVaultAgent, {
+        tab: { worktreeId, tabId }
+      })[0]
+      if (conversation) {
+        scoped.push(conversation)
+      }
     }
+    conversations = scoped
+  } else if (options.index) {
+    options.index.sync(state)
+    conversations = options.index.list()
+  } else {
+    conversations = collectAgentPaneConversations(state, isAiVaultAgent)
   }
   const seen = new Map<string, { key: string; name: string }>()
-  for (const conversation of collectAgentPaneConversations(state, isAiVaultAgent)) {
-    if (only && !only.has(conversation.tabId)) {
-      continue
-    }
-    const tab = tabsById.get(conversation.tabId)
+  for (const conversation of conversations) {
+    const tab = findLastTabWithId(state.tabsByWorktree, conversation.worktreeId, conversation.tabId)
     const binding = bindingOf(state, conversation)
     if (!tab || binding === null) {
       continue
@@ -183,7 +208,10 @@ export function reconcileTerminalSessionNames(
     // Why not any named tab: a session resumed by hand inside a tab already named something else
     // must keep its own name. Only a tab showing that name (a resume we named), renamed while
     // running the session, or renamed here from that name takes it from a closed owner.
-    const closedOwner = entry !== undefined && !owned && !tabsById.has(entry.tabId)
+    const closedOwner =
+      entry !== undefined &&
+      !owned &&
+      getTerminalTabOwnerWorktreeId(state.tabsByWorktree, entry.tabId) === null
     const renamedFromSavedName = renamedFrom !== undefined && renamedFrom === entry?.title
     if (name) {
       if (

@@ -206,8 +206,9 @@ export function resolveTabSessionHistorySubject(
         adoptsCliConversations
       )
     : (collectAgentPaneConversations(state, adoptsCliConversations, {
-        runningAgentsOnly: true
-      }).find((candidate) => candidate.tabId === args.tab.id) ?? null)
+        runningAgentsOnly: true,
+        tab: { worktreeId: args.tab.worktreeId, tabId: args.tab.id }
+      })[0] ?? null)
   const target = conversation ? workspace(conversation.worktreeId) : null
   return conversation && target
     ? {

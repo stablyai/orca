@@ -11,6 +11,7 @@ import { collectAiVaultTitleRequests } from './ai-vault-tab-title-requests'
 import { placedPanesEqual, titleRelevant } from './ai-vault-tab-title-placement-inputs'
 import type { AiVaultTitleRequestInputs } from './ai-vault-tab-title-request-inputs'
 import { worktreeOwnerRowsTokenOf } from '../../../workspace/ownership/worktree-owner-rows-token'
+import { nonActiveOwnerInputsChanged } from '../../identity/pane-conversation-owner-diff'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -197,6 +198,18 @@ function requestWorktreeIds(state: AppState): string[] {
 }
 
 function requestOwnersEqual(current: AppState, previous: AppState): boolean {
+  if (!nonActiveOwnerInputsChanged(current, previous)) {
+    for (const worktreeId of [previous.activeWorktreeId, current.activeWorktreeId]) {
+      if (
+        worktreeId &&
+        getExecutionHostIdForWorktree(current, worktreeId) !==
+          getExecutionHostIdForWorktree(previous, worktreeId)
+      ) {
+        return false
+      }
+    }
+    return true
+  }
   // Previous first, so the single cache entry ends on current: the next update's previous.
   const worktreeIds = new Set([...requestWorktreeIds(previous), ...requestWorktreeIds(current)])
   for (const worktreeId of worktreeIds) {

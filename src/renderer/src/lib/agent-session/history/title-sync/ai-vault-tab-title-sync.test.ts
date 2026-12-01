@@ -34,4 +34,43 @@ describe('AI Vault tab title sync', () => {
       stop()
     }
   })
+
+  it('re-resolves only the changed session when a live pane switches provider sessions', async () => {
+    const store = makeState({
+      agent: 'codex',
+      executionHostId: 'local',
+      path: '/repo',
+      worktreeId: 'wt-1'
+    })
+    const resolveSessionTitles = vi.fn(async ({ requests }) => ({
+      titles: requests.map((r: { agent: 'claude' | 'codex'; sessionId: string }) => ({
+        agent: r.agent,
+        sessionId: r.sessionId,
+        title: `Title for ${r.sessionId}`,
+        kind: 'generated' as const
+      }))
+    }))
+    const stop = startAiVaultTabTitleSync({
+      getState: store.getState,
+      subscribe: (listener) =>
+        store.subscribe((next, previous) => listener(next, previous, new Map(), new Map())),
+      readStatuses: () => new Map(),
+      resolveSessionTitles
+    })
+    try {
+      await vi.waitFor(() =>
+        expect(store.getState().tabsByWorktree['wt-1'][0].aiVaultTitle?.title).toBe(
+          'Title for codex-session'
+        )
+      )
+      store.setProviderSessionId('codex-session-2')
+      await vi.waitFor(() =>
+        expect(store.getState().tabsByWorktree['wt-1'][0].aiVaultTitle?.title).toBe(
+          'Title for codex-session-2'
+        )
+      )
+    } finally {
+      stop()
+    }
+  })
 })

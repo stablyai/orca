@@ -3,14 +3,23 @@ import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runti
 import { getDecorativeAgentTitleSignature } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { isAiVaultTitleAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import {
+  isAiVaultTitleAgent,
+  sameAiVaultSessionTitle
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import {
+  readRecordChanges,
+  readTabMapChanges
+} from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AiVaultTitleRequest } from './ai-vault-tab-title-requests'
-import { collectAgentPaneConversations } from '../../identity/pane-agent-conversations'
+import {
+  collectAgentPaneConversations,
+  findLastTabWithId
+} from '../../identity/pane-agent-conversations'
 
 export function aiVaultTitleRequestKey(request: AiVaultTitleRequest): string {
   return `${request.tabId}\0${request.paneKey}\0${request.executionHostId}\0${request.agent}\0${request.providerSession.id}\0${request.providerSession.transcriptPath ?? ''}`
@@ -83,6 +92,40 @@ export function storedAiVaultTitles(
   return (request) => stored.get(storedTitleKey(request.worktreeId, request.tabId))
 }
 
+/** True when any indexed request tab's saved AI Vault title changed between `previous` and `state`. */
+export function storedAiVaultTitlesChanged(
+  state: AppState,
+  previous: AppState,
+  byTabId: ReadonlyMap<string, AiVaultTitleRequest>
+): boolean {
+  if (state.tabsByWorktree === previous.tabsByWorktree || byTabId.size === 0) {
+    return false
+  }
+  const changes = readTabMapChanges(state.tabsByWorktree, previous.tabsByWorktree)
+  if (changes?.kind === 'addressed') {
+    for (const tabId of changes.tabIds) {
+      const request = byTabId.get(tabId)
+      if (!request) {
+        continue
+      }
+      const nextTab = findLastTabWithId(state.tabsByWorktree, request.worktreeId, tabId)
+      const prevTab = findLastTabWithId(previous.tabsByWorktree, request.worktreeId, tabId)
+      if (!sameAiVaultSessionTitle(nextTab?.aiVaultTitle, prevTab?.aiVaultTitle)) {
+        return true
+      }
+    }
+    return false
+  }
+  for (const [tabId, request] of byTabId) {
+    const nextTab = findLastTabWithId(state.tabsByWorktree, request.worktreeId, tabId)
+    const prevTab = findLastTabWithId(previous.tabsByWorktree, request.worktreeId, tabId)
+    if (!sameAiVaultSessionTitle(nextTab?.aiVaultTitle, prevTab?.aiVaultTitle)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function titleRefreshInterval(
   statuses: RuntimeStatuses,
   request: AiVaultTitleRequest,
@@ -121,12 +164,53 @@ function changedPaneTitleTabIds(state: AppState, previous: AppState): Iterable<s
 export function changedOwningPaneTitleRequests(
   state: AppState,
   previous: AppState,
-  statuses: RuntimeStatuses
+  statuses: RuntimeStatuses,
+  requestsByTabId?: ReadonlyMap<string, AiVaultTitleRequest>
 ): Set<string> {
   const changed = new Set<string>()
   // Only the retitled tabs' owners are read, so a title costs O(changed tabs), not O(all tabs).
   for (const tabId of changedPaneTitleTabIds(state, previous)) {
-    for (const worktreeId of getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)) {
+    const ownerIds = getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)
+    let firstOwner: string | undefined
+    let multipleOwners = false
+    for (const id of ownerIds) {
+      if (firstOwner === undefined) {
+        firstOwner = id
+      } else {
+        multipleOwners = true
+        break
+      }
+    }
+    if (firstOwner === undefined) {
+      continue
+    }
+    if (!multipleOwners && requestsByTabId !== undefined) {
+      const request = requestsByTabId.get(tabId)
+      if (
+        !request ||
+        request.worktreeId !== firstOwner ||
+        !request.refresh ||
+        !supportsSessionTitleRefresh(statuses, request)
+      ) {
+        continue
+      }
+      const leafId = parsePaneKey(request.paneKey)?.leafId
+      const paneId = leafId
+        ? findRegisteredTerminalTab(tabId, firstOwner)
+            ?.tab.getManager()
+            ?.getNumericIdForLeaf(leafId)
+        : null
+      if (paneId === null || paneId === undefined) {
+        continue
+      }
+      const current = state.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''
+      const old = previous.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''
+      if (titleKey(current) !== titleKey(old)) {
+        changed.add(aiVaultTitleRequestKey(request))
+      }
+      continue
+    }
+    for (const worktreeId of ownerIds) {
       const request = collectAgentPaneConversations(state, isAiVaultTitleAgent, {
         tab: { worktreeId, tabId },
         skipHostNamedTabs: true
