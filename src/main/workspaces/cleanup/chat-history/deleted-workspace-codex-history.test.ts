@@ -690,24 +690,89 @@ describe('sweepDeletedWorkspaceChatHistory with large backlog, fresh and vanishi
 
     let externalBump = 0
     const keptReasons: string[] = []
-    const result = await deleteCodexRolloutsPermanently(
-      targets.map((filePath) => ({ agent: 'codex', filePath })),
-      async () => {
-        // Simulate an external archive arriving before each deletion with a settled timestamp.
-        externalBump += 1
-        const stamp = new Date(WRITTEN.getTime() + externalBump * 60_000)
-        utimesSync(archived, stamp, stamp)
-        return true
-      },
-      async () => ({ homes: [home], protectedRoots: [] }),
-      undefined,
-      async () => true,
-      (reason) => keptReasons.push(reason)
-    )
+    const references = (
+      await import('../../../codex/history/cleanup/codex-rollout-history-references')
+    ).createCodexRolloutHistoryReferences(join(root, 'user-data', 'relist-cap-bases.json'))
+    let totalDeleted = 0
+    for (const filePath of targets) {
+      const result = await deleteCodexRolloutsPermanently(
+        [{ agent: 'codex', filePath }],
+        async () => {
+          // Simulate an external archive arriving before each batch with a settled timestamp.
+          externalBump += 1
+          const stamp = new Date(WRITTEN.getTime() + externalBump * 60_000)
+          utimesSync(archived, stamp, stamp)
+          return true
+        },
+        async () => ({ homes: [home], protectedRoots: [] }),
+        references,
+        async () => true,
+        (reason) => keptReasons.push(reason)
+      )
+      totalDeleted += result.deleted
+    }
+    await references.save()
 
-    expect(result.deleted).toBe(25)
-    expect(keptReasons).toContain('relistCap')
+    expect(totalDeleted).toBe(25)
+    expect(keptReasons).toEqual(['relistCap', 'relistCap', 'relistCap'])
     expect(infoLogs.some((line) => line.includes('folder re-list cap reached'))).toBe(true)
+  })
+
+  it('discovers a fork written to today right after our own unlink in today', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    const now = new Date()
+    const todayParts = [
+      String(now.getFullYear()),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0')
+    ]
+    const todayDate = todayParts.join('-')
+    const todayFolder = join(home, 'sessions', ...todayParts)
+    mkdirSync(todayFolder, { recursive: true })
+
+    const first = write(join(todayFolder, NUMBERED_NAME(todayDate, 1)), rollout('/gone'))
+    const parentId = '00000002-0000-4000-8000-000000000000'
+    const parent = write(join(todayFolder, NUMBERED_NAME(todayDate, 2)), rollout('/gone'))
+    utimesSync(todayFolder, WRITTEN, WRITTEN)
+
+    const references = (
+      await import('../../../codex/history/cleanup/codex-rollout-history-references')
+    ).createCodexRolloutHistoryReferences(join(root, 'user-data', 'own-unlink-bases.json'))
+
+    // Batch 1 unlinks `first` from today's folder.
+    const firstResult = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: first }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      references
+    )
+    expect(firstResult.deleted).toBe(1)
+
+    // Immediately (same clock tick) Codex creates a fork in today's folder referencing `parent`.
+    const forkContents = `${JSON.stringify({
+      type: 'session_meta',
+      payload: {
+        cwd: '/live',
+        history_base: { thread_id: parentId, end_ordinal_exclusive: 1, end_byte_offset: 10 }
+      }
+    })}\n`
+    writeFileSync(join(todayFolder, NUMBERED_NAME(todayDate, 3)), forkContents)
+
+    // Batch 2 must re-list today's folder and keep `parent` even though Batch 1 unlinked there.
+    const secondResult = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      references
+    )
+    await references.save()
+
+    expect(secondResult.deleted).toBe(0)
+    expect(exists(first)).toBe(false)
+    expect(exists(parent)).toBe(true)
   })
 })
 

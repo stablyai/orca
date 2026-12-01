@@ -97,12 +97,16 @@ export async function readHistoryBase(path: string): Promise<HeaderBase> {
 }
 
 /** Reads a rollout's header, checking its in-place `.zst`/plain twin once if the path vanished. */
-export async function readHistoryBaseOrTwin(path: string): Promise<HeaderBase> {
+export async function readHistoryBaseOrTwin(
+  path: string
+): Promise<{ header: HeaderBase; path: string }> {
   const header = await readHistoryBase(path)
   if (header !== 'vanished') {
-    return header
+    return { header, path }
   }
   const twin = path.endsWith('.zst') ? path.slice(0, -4) : `${path}.zst`
   const twinEntry = await lstat(twin).catch(() => null)
-  return twinEntry?.isFile() ? readHistoryBase(twin) : 'vanished'
+  return twinEntry?.isFile()
+    ? { header: await readHistoryBase(twin), path: twin }
+    : { header: 'vanished', path }
 }

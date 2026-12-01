@@ -96,7 +96,10 @@ export function createCodexRolloutHistoryReferencesClient(
 
   return {
     prepare: async (homes) => (await call({ op: 'prepare', homes })) === true,
-    refresh: async (homes) => (await call({ op: 'refresh', homes })) === true,
+    refresh: async (homes) => {
+      const outcome = await call({ op: 'refresh', homes })
+      return outcome === 'ok' || outcome === 'relistCap' ? outcome : 'incomplete'
+    },
     // Anything but a plain false skips the candidate: it is kept either way.
     refreshBlocked: async (homes) => (await call({ op: 'refreshBlocked', homes })) !== false,
     // Anything but a plain false keeps the rollout.
@@ -105,9 +108,9 @@ export function createCodexRolloutHistoryReferencesClient(
       const freed = await call({ op: 'forget', rolloutId, paths })
       return typeof freed === 'string' ? freed : null
     },
-    noteUnlinked: async (mutations) => {
-      if (mutations.length > 0 && worker && !failure) {
-        await call({ op: 'noteUnlinked', mutations })
+    noteUnlinked: async (unlinks) => {
+      if (unlinks.length > 0 && worker && !failure) {
+        await call({ op: 'noteUnlinked', unlinks })
       }
     },
     save: async () => {

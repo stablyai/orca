@@ -234,8 +234,9 @@ export function deleteChatHistoryOfDeletedWorkspaces(
   signal: AbortSignal,
   onlyOrcaChats?: ReadonlySet<string>
 ): Promise<ChatHistorySweepParts> {
-  // One fork index for the whole sweep, in its own worker: each gone folder's batch reuses it.
+  // One fork index and stale-lock sweep set shared across every gone folder in the sweep.
   const references = createCodexRolloutHistoryReferencesClient(signal)
+  const sweptLockDirs = new Set<string>()
   return sweepDeletedWorkspaceChatHistory({
     store,
     now: Date.now(),
@@ -264,7 +265,8 @@ export function deleteChatHistoryOfDeletedWorkspaces(
               () => listHostCodexRolloutHomes(store.getSettings()),
               references,
               stillGone,
-              noteKept
+              noteKept,
+              sweptLockDirs
             )
           : empty
       return {

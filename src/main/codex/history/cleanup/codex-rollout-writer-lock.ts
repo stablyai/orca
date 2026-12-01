@@ -9,30 +9,72 @@ import {
 import { linksIntoWsl } from './codex-rollout-path-probes'
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+const LOCK_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const SMALL_BATCH_LIMIT = 16
 
 /** A reverted thread's name carries its thread id and its rollout id: either can be the lock's. */
 export function extractCodexLockThreadIds(stem: string): string[] {
   return basename(stem).toLowerCase().match(UUID_PATTERN) ?? []
 }
 
+async function listPresentLockIds(
+  locksDir: string,
+  candidateIds: ReadonlySet<string> | null
+): Promise<string[]> {
+  if (candidateIds && candidateIds.size <= SMALL_BATCH_LIMIT) {
+    const present: string[] = []
+    for (const id of candidateIds) {
+      const entry = await lstat(join(locksDir, `${id}.lock`)).catch(() => null)
+      if (entry?.isFile()) {
+        present.push(id)
+      }
+    }
+    return present
+  }
+  const names = await readdir(locksDir).catch(() => null)
+  if (!names) {
+    return []
+  }
+  const matching: string[] = []
+  for (const name of names) {
+    const lower = name.toLowerCase()
+    if (!lower.endsWith('.lock')) {
+      continue
+    }
+    const id = lower.slice(0, -5)
+    if (candidateIds ? !candidateIds.has(id) : !LOCK_ID_PATTERN.test(id)) {
+      continue
+    }
+    const entry = await lstat(join(locksDir, name)).catch(() => null)
+    if (entry?.isFile()) {
+      matching.push(id)
+    }
+  }
+  return matching
+}
+
 /**
- * Clears stale (unlocked) writer-lock files for candidate stems in one batched probe per lock
- * directory so per-rollout checks hit the fast ENOENT path without spawning per stale lock.
+ * Clears stale (unlocked) writer-lock files in one batched probe per lock directory so per-rollout
+ * checks hit the fast ENOENT path without spawning per stale lock. When `sweptLockDirs` is shared
+ * across batches of a sweep, each lock directory is swept at most once per sweep.
  */
 export async function sweepStaleCodexWriterLocks(
   homes: readonly string[],
-  stems: readonly string[]
+  stems: readonly string[],
+  sweptLockDirs?: Set<string>
 ): Promise<void> {
-  const candidateIds = new Set<string>()
-  for (const stem of stems) {
-    for (const id of extractCodexLockThreadIds(stem)) {
-      candidateIds.add(id)
+  const candidateIds = sweptLockDirs ? null : new Set<string>()
+  if (candidateIds) {
+    for (const stem of stems) {
+      for (const id of extractCodexLockThreadIds(stem)) {
+        candidateIds.add(id)
+      }
+    }
+    if (candidateIds.size === 0) {
+      return
     }
   }
-  if (candidateIds.size === 0) {
-    return
-  }
-  const seenDirs = new Set<string>()
+  const seenDirs = sweptLockDirs ?? new Set<string>()
   for (const home of homes) {
     const locks = join(home, WRITER_LOCKS)
     if (await linksIntoWsl(locks)) {
@@ -43,25 +85,7 @@ export async function sweepStaleCodexWriterLocks(
       continue
     }
     seenDirs.add(resolved)
-    const names = await readdir(resolved).catch(() => null)
-    if (!names) {
-      continue
-    }
-    const matching: string[] = []
-    for (const name of names) {
-      const lower = name.toLowerCase()
-      if (!lower.endsWith('.lock')) {
-        continue
-      }
-      const id = lower.slice(0, -5)
-      if (!candidateIds.has(id)) {
-        continue
-      }
-      const entry = await lstat(join(resolved, name)).catch(() => null)
-      if (entry?.isFile()) {
-        matching.push(id)
-      }
-    }
+    const matching = await listPresentLockIds(resolved, candidateIds)
     if (matching.length > 0) {
       await sweepStaleThreadLocks(resolved, matching)
     }
