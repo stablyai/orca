@@ -3,6 +3,7 @@ import { persistOrcadDaemonRetirementRecord } from './orcad-completed-stop-recei
 import type { OrcadDaemonRetirement } from '../../daemon/orcad-daemon-retirement'
 import { stopOrcadAutomationScheduler } from '../../host-runtime/orcad-automations'
 import { holdOrcadTerminalAdmissionUntilExit } from './orcad-stop-terminal-admission'
+import { markHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 
 // Keep daemon imports lazy so entry loading cannot initialize native code.
 /** A stop that retires the daemon (decommission, rollback) ends the host's chats first. */
@@ -25,6 +26,8 @@ export async function prepareOrcadManagedStop(
   holdTerminalAdmission: () => void = holdOrcadTerminalAdmissionUntilExit,
   endChats: () => Promise<void> = endChatsLazily
 ): Promise<void> {
+  // Shutting down from here, before the drain, so nothing gated on it starts during retirement.
+  markHostShuttingDown()
   // Fence spawns before potentially slow daemon retirement.
   holdTerminalAdmission()
   // Stop dispatch before census so new runs cannot race shutdown.

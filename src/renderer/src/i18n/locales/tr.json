@@ -929,7 +929,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "yazar",
         "gitBlameKeywordCommit": "commit",
-        "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın."
+        "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
+        "antigravityToggleDescription": "Varsayılan olarak kapalıdır. Antigravity tarafından resmi olarak desteklenmez; kendi tercihinize göre açın."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -2282,8 +2283,7 @@
         "add": "Bu repo için sunucu ekle",
         "files": "Bu reponun dosyalarından",
         "open": "{{file}} dosyasını aç"
-      },
-      "unreadable": "Kayıtlı oturum açma bilgisi veya anahtar bu bilgisayarda açılamıyor"
+      }
     }
   },
   "menu": {
@@ -6119,7 +6119,8 @@
             "signedOutAccounts": "Oturum kapalı",
             "addAnotherAccount": "Başka hesap ekle…",
             "windowWeeks": "{{value0}} hf",
-            "museUsageMenu": "Muse kullanımı"
+            "museUsageMenu": "Muse kullanımı",
+            "antigravityUsageMenu": "Antigravity Kullanımı"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -6551,9 +6552,8 @@
             "showUsed": "Kullanılan miktarı göster"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "Gösterilmiyor",
-            "notShown": "Google’ın yönergeleri gereği gösterilmiyor",
-            "why": "Google’ın yönergelerine uymak için Orca, Antigravity’nin canlı kotasını okumaz. Kotanız bittiğinde yine de bir bildirim görürsünüz."
+            "aboutAria": "Antigravity kullanımı hakkında",
+            "whyOptIn": "Varsayılan olarak kapalıdır. Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır."
           }
         }
       },
@@ -7631,6 +7631,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> son onayınızdan bu yana değişti. VM sağlanmasından önce çalıştırılacağı için çalıştırılmadan önce yeniden inceleyin.",
           "setupRunBody": "Bu repository'nin <code>orca.yaml</code> dosyası, bu çalışma alanı oluşturulurken makinenizde çalışır. Yalnızca bu repository'ye (<repo/>) güveniyorsanız çalıştırın.",
           "archiveRunBody": "Bu repository'nin <code>orca.yaml</code> dosyası, bu çalışma alanı kaldırılırken makinenizde çalışır. Yalnızca bu repository'ye (<repo/>) güveniyorsanız çalıştırın.",
+          "archiveSharedFolderRunBody": "Bu projedeki tüm çalışma alanları <folder/> klasörünü paylaşır. Bu projenin <code>orca.yaml</code> arşiv betiği, bu çalışma alanı kaldırılırken orada çalışır. Yalnızca <repo/> projesine güveniyorsanız çalıştırın.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> son onayınızdan bu yana değişti. Bu projedeki tüm çalışma alanları <folder/> klasörünü paylaşır ve arşiv betiği bu çalışma alanı kaldırılırken orada çalışır.",
           "issueCommandRunBody": "Bu repository'nin <code>orca.yaml</code> dosyası, bu çalışma alanı bağlantılı bir sorunla başlatılırken makinenizde çalışır. Yalnızca bu repository'ye (<repo/>) güveniyorsanız çalıştırın.",
           "vmRecipeRunBody": "Bu repository'nin <code>orca.yaml</code> dosyası, VM sağlanmadan önce makinenizde çalışır. Yalnızca bu repository'ye (<repo/>) güveniyorsanız çalıştırın.",
           "newSetupScript": "Yeni kurulum betiği",
@@ -7680,7 +7682,9 @@
           "inputLabel": "Filtre veya yol",
           "fileHint": "Dosyalar proje olarak açılamaz",
           "invalidPathRepeatedSeparators": "Geçersiz yol: yinelenen ayırıcılar",
-          "invalidPathControlCharacters": "Geçersiz yol: kontrol karakterlerine izin verilmez"
+          "invalidPathControlCharacters": "Geçersiz yol: kontrol karakterlerine izin verilmez",
+          "parentFolder": "Üst klasör",
+          "homeFolder": "Ana klasör"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Çalışma alanını uyut",
@@ -9322,7 +9326,8 @@
           "b4e9d3f2a1c5": "{{value1}} kaynağından {{value0}} çerez, {{value2}} içine aktarıldı.",
           "c5a273a809": "{{value0}} kaynağından",
           "80bffd32bf": "Çerezleri İçe Aktar",
-          "bd7d68f138": "Dosyadan…"
+          "bd7d68f138": "Dosyadan…",
+          "removeProfile": "Profili kaldır"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Çerez içe aktarma uygun değilse Computer Use, yerel uygulamaları kontrol edebilir ve uygun olduğunda mevcut oturum açılmış tarayıcı oturumlarını kullanabilir. Orca Computer Use becerisini yükleyin; macOS ayrıca gizlilik izinleri gerektirir.",
@@ -11475,7 +11480,11 @@
               "template": "şablon",
               "placeholder": "yer tutucu"
             },
-            "e8d2710689": "Muse kullanımı"
+            "e8d2710689": "Muse kullanımı",
+            "ba1f9d39a6": "Antigravity kullanımı",
+            "antigravityUsageDescription": "Durum çubuğunda Antigravity kullanımını göster (varsayılan olarak kapalı, isteğe bağlı).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -15243,7 +15252,7 @@
             "reset": "sıfırlamaya kalan süre, ör. 3 sa 15 dk",
             "resetAt": "sıfırlama saati, ör. 20:50",
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
-            "namedUsagePools": "adlandırılmış kullanım havuzları, ör. Cursor abonelik planı havuzları"
+            "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
         }
       },
@@ -15253,7 +15262,8 @@
             "selectedCount_other": "{{count}} seçili",
             "selectedCount_one": "{{count}} seçili",
             "stageCount": "Stage ({{count}})",
-            "unstageCount": "Unstage ({{count}})"
+            "unstageCount": "Unstage ({{count}})",
+            "clearSelection": "Seçimi temizle"
           },
           "ChecksPanel": {
             "2ef90c9819": "Bozuk kontroller için bir AI ajanı başlatıldı.",
@@ -18069,7 +18079,6 @@
           "resolveConflictGuidance": "Yeniden açmadan önce çakışmayı Git'te çözün veya bir tarafı geri yükleyin."
         },
         "EditorPanelHeader": {
-          "fb8331694e": "Önizlemeyi Yana Aç",
           "4157f3cbf3": "Markdown Önizlemesini Aç",
           "269ce4842b": "Göreli Yolu Kopyala",
           "7c08a1f990": "Yolu Kopyala",
@@ -18212,6 +18221,11 @@
           "759463a221": "Klasör açılamıyor: {{value0}}",
           "docLinkAmbiguous": "Belge bağlantısı belirsiz",
           "docLinkNotFound": "Belge bulunamadı"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Görsel döngüsü",
+          "roledescription": "döngü",
+          "unavailable": "Görsel kullanılamıyor"
         },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Başlık yok",
@@ -21564,6 +21578,8 @@
         "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
         "continuedOutside": "Bu sohbetin dışında devam edildi.",
         "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+        "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
+        "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
         "stoppedBeforeStart": "Elle durduruldu",
         "dismiss": "Kapat",
         "copyError": "Hatayı kopyala",
@@ -23132,22 +23148,12 @@
         "statusCanContinueAtAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti {{autoTime}} saatinde sürdürecek.",
         "statusCanContinueAtNoAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti otomatik olarak sürdürmeyecek.",
         "statusCanContinueAt": "{{time}} saatinde devam edebilirsiniz.",
-        "resetUnknown": "Sıfırlama zamanı bilinmiyor",
-        "continuesAt": "{{time}} saatinde devam eder",
-        "autoContinuesAt": "{{time}} saatinde otomatik olarak devam edecek",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek",
         "statusAccountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek.",
         "unnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek",
         "statusUnnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek.",
-        "canContinueAt": "{{time}} saatinde devam edilebilir",
-        "titleWeeklyReached": "{{agent}} için haftalık kullanım sınırına ulaşıldı",
-        "titleExtraUsageReached": "{{agent}} için ek kullanım sınırına ulaşıldı",
-        "titleUsageReached": "{{agent}} için kullanım sınırına ulaşıldı",
-        "statusHasUsageAuto": "{{agent}} için yeniden kullanım hakkı var. Orca bu sohbeti {{time}} saatinde sürdürecek.",
         "statusHasUsage": "{{agent}} için yeniden kullanım hakkı var.",
-        "titleHasUsage": "{{agent}} için yeniden kullanım hakkı var",
-        "statusCanContinueNowAuto": "{{agent}} şimdi devam edebilir. Orca bu sohbeti {{time}} saatinde sürdürecek.",
         "statusCanContinueNow": "{{agent}} şimdi devam edebilir.",
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et"
@@ -23185,7 +23191,6 @@
         "close": "Kapat",
         "loading": "Yükleniyor…",
         "notRunning": "Sonraki mesajınızı gönderdiğinizde bağlanır",
-        "unsupported": "Burada yönetmek için bu sohbetin ana makinesindeki Orca’yı güncelleyin",
         "readFailed": "Yüklenemedi",
         "retry": "Yeniden dene",
         "empty": "Bu sohbet için ayarlanmış sunucu yok",
@@ -24281,6 +24286,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Kalın metni parlak renklerle çiz",
         "boldBrightDescription": "Kalın metni sekiz temel ANSI renginin parlak varyantıyla çizer. Normal renklerini korumak için kapatın."
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} tarafından telefonlar ve başsız terminaller için kullanılan terminal temaları.",
+        "serverLoadFailed": "{{host}} üzerinden terminal temaları yüklenemedi.",
+        "retry": "Tekrar dene"
       }
     },
     "agentChildRow": {
@@ -25789,6 +25799,10 @@
         "unsavedLogin": "agy'nin önceki hesabı",
         "freshRestarts_one": "{{count}} oturum yeni bir konuşma başlatır çünkü Orca o oturumun hangi konuşmaya ait olduğunu bilmiyor.",
         "freshRestarts_other": "Orca hangi konuşmalarda olduklarını bilmediği için {{count}} oturum yeni konuşma başlatır."
+      },
+      "usageMeter": {
+        "title": "Antigravity kullanımını göster",
+        "description": "Antigravity tarafından resmi olarak desteklenmez. Kendi tercihinize göre açın."
       }
     },
     "claude": {
@@ -26648,7 +26662,8 @@
   },
   "browserTab": {
     "agentDriving": "Bir ajan bu sayfayı kullanıyor",
-    "controlledByHost": "{{host}} tarafından kontrol ediliyor"
+    "controlledByHost": "{{host}} tarafından kontrol ediliyor",
+    "pendingPrompt": "Sayfa yanıt bekliyor"
   },
   "nativeChat": {
     "linkedMessageMissing": "Bu mesaj bulunamadı.",
@@ -27345,7 +27360,12 @@
         "approval": "Ajan bir işlemi onaylamanızı bekliyor.",
         "signIn": "Ajan oturum açmanızı bekliyor.",
         "prompt": "Ajan, yanıtınızı gerektiren bir soruda durdu."
-      }
+      },
+      "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
+      "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
+      "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
+      "chatDidNotTakeRun": "Ajanın sohbeti bu çalıştırmayı {{seconds}} sn içinde almadı.",
+      "terminalDidNotStart": "Ajanın terminali {{seconds}} sn içinde başlamadı."
     },
     "extraAgentArgs": {
       "errors": {
@@ -27422,6 +27442,7 @@
       "contains": "“{{text}}” içeren",
       "from": "{{people}} tarafından",
       "except": "{{people}} hariç",
+      "project": "{{projects}} projesinde",
       "you": "siz",
       "onOwnerMessage": "mesajlarınızda",
       "slackThread": "{{channel}} kanalındaki bir yazışmada",
@@ -27437,6 +27458,8 @@
         "githubRepo_other": "{{count}} repository",
         "linearTeam_one": "bir Linear ekibi",
         "linearTeam_other": "{{count}} Linear ekibi",
+        "linearProject_one": "bir Linear projesi",
+        "linearProject_other": "{{count}} Linear projesi",
         "githubSubject": "bir sorun veya pull request",
         "linearSubject": "bir Linear sorunu",
         "people_one": "{{count}} kişi",
@@ -28701,7 +28724,8 @@
         "sending": "Gönderiliyor…",
         "changeAnswer": "{{question}}: {{answer}}. Yanıtı değiştir",
         "heldImagesLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} görsel alır. Önce şimdiye kadar bekleyen yanıtları gönder ya da birkaçını kaldır.",
-        "heldSkillsLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} beceri alır. Önce şimdiye kadar bekleyen yanıtları gönder ya da birkaçını kaldır."
+        "heldSkillsLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} beceri alır. Önce şimdiye kadar bekleyen yanıtları gönder ya da birkaçını kaldır.",
+        "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene."
       },
       "chat": {
         "moreItems": "+{{count}} tane daha",
@@ -28741,7 +28765,11 @@
           "linked": "{{chat}}, {{items}} için şu bağlantıyı ekledi: {{link}}"
         },
         "anotherChat": "Başka bir sohbet",
-        "anotherAgent": "Başka bir ajan"
+        "anotherAgent": "Başka bir ajan",
+        "forBotLead": "İlgili:",
+        "forBot": "{{name}} için",
+        "itemUpdate": "Öğe güncellemesi",
+        "itemUpdateForBot": "Öğe güncellemesi, {{name}} için"
       },
       "comment": {
         "add": "Yorum ekleyin…",
@@ -30251,6 +30279,7 @@
         "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
         "slackUnavailable": "Slack yanıt vermedi. Yeniden deneyin.",
         "slackRefused": "Slack uygulamanın kurulmasına izin vermedi.",
+        "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
@@ -30925,7 +30954,9 @@
       "updateHost": "Uygulamalarda oturum açmak için {{host}} üzerindeki Orca'yı güncelleyin",
       "updateServer": "Uygulamalarda oturum açmak için sunucudaki Orca'yı güncelleyin",
       "updateHostShort": "{{host}} üzerindeki Orca'yı güncelle",
-      "updateServerShort": "Sunucudaki Orca'yı güncelle"
+      "updateServerShort": "Sunucudaki Orca'yı güncelle",
+      "keyMissing": "Kayıtlı anahtar eksik",
+      "enterKey": "Anahtarı gir"
     },
     "handToBot": {
       "cantMove": "{{name}} buradan {{bot}} altına taşınamıyor.",
@@ -31559,5 +31590,25 @@
     "itemNeedsYou": "Sizi bekliyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
     "toDo": "Yapılacak"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Antigravity kullanımı açıldı",
+        "enabledDescription": "Kullanım menüsünden istediğiniz zaman kapatabilirsiniz.",
+        "disabledTitle": "Antigravity kullanımı kapatıldı",
+        "disabledDescription": "Antigravity, Orca içinde normal şekilde çalışmaya devam eder."
+      },
+      "disclaimer": {
+        "title": "Antigravity kullanımı gösterilsin mi?",
+        "body": "Dış uygulamalardan Antigravity kullanımını kontrol etmek resmi olarak desteklenmediğinden varsayılan olarak kapalıdır. Yalnızca sizin için uygunsa açın.",
+        "reassure": "Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır.",
+        "cancel": "İptal",
+        "confirm": "Aç"
+      },
+      "submenuNote": "Resmi olarak desteklenmez. Kendi tercihinizle açıldı.",
+      "turnOff": "Kullanımı kapat",
+      "turnOnAction": "Aç…"
+    }
   }
 }

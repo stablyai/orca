@@ -18,6 +18,7 @@ import {
   Link
 } from 'lucide-react-native'
 import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 import type { GitFileStatus } from '../../../../src/shared/git/status/git-status-types'
 import { statusColor } from '../../source-control/changes/mobile-git-status'
 import type { DecorateFileRow } from './use-mobile-file-explorer-decorations'
@@ -357,13 +358,14 @@ function FileName({ name, style }: { name: string; style: StyleProp<TextStyle> }
       </Text>
     )
   }
+  const split = sliceAtCodeUnitLimit(name, name.length - keep).length
   return (
     <View style={styles.name}>
       <Text style={[style, styles.nameStart]} numberOfLines={1}>
-        {name.slice(0, -keep)}
+        {name.slice(0, split)}
       </Text>
       <Text style={[style, styles.nameEnd]} numberOfLines={1}>
-        {name.slice(-keep)}
+        {name.slice(split)}
       </Text>
     </View>
   )

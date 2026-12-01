@@ -1,10 +1,11 @@
+use crate::canary::DeliveryCanary;
 #[cfg(not(target_os = "linux"))]
 use crate::filter::paths_equal_clean;
 use crate::filter::WatchFilter;
 #[cfg(target_os = "linux")]
 use crate::linux_inotify::{start_linux_inotify, LinuxInotifyState};
 use crate::protocol::{
-    HostToWatcherMessage, NdjsonEmitter, WatcherDeliveryOptions, WatcherEvent,
+    DeliveryHealthState, HostToWatcherMessage, NdjsonEmitter, WatcherDeliveryOptions, WatcherEvent,
     WatcherSubscribeOptions, WatcherToHostMessage,
 };
 #[cfg(not(target_os = "linux"))]
@@ -51,7 +52,11 @@ pub(crate) enum BatchItem {
 
 pub fn run_watch_loop() -> io::Result<()> {
     let emitter = NdjsonEmitter::new();
-    emitter.emit(&WatcherToHostMessage::DeliveryHealth { state: "healthy" });
+    let canary = DeliveryCanary::start(emitter.clone()).map(Arc::new);
+    if canary.is_none() {
+        // Standalone CLI/test mode without ORCA_WATCHER_CANARY_DIR reports ready immediately.
+        emitter.set_canary_health(DeliveryHealthState::Healthy);
+    }
 
     let subscriptions: Arc<Mutex<HashMap<u64, ActiveSubscription>>> =
         Arc::new(Mutex::new(HashMap::new()));
@@ -86,6 +91,9 @@ pub fn run_watch_loop() -> io::Result<()> {
                 if let Ok(mut subs) = subscriptions.lock() {
                     if let Some(prev) = subs.remove(&id) {
                         drop(subs);
+                        if let Some(c) = &canary {
+                            c.note_subscription_removed();
+                        }
                         teardown_subscription(prev);
                     }
                 }
@@ -98,6 +106,7 @@ pub fn run_watch_loop() -> io::Result<()> {
                 let subs_ref = subscriptions.clone();
                 let in_flight_ref = in_flight.clone();
                 let emitter_ref = emitter.clone();
+                let canary_ref = canary.clone();
                 let spawn_res = thread::Builder::new()
                     .name(format!("orca-sub-{id}"))
                     .spawn(move || {
@@ -108,6 +117,7 @@ pub fn run_watch_loop() -> io::Result<()> {
                             delivery,
                             emitter_ref.clone(),
                             cancel.clone(),
+                            canary_ref.clone(),
                         );
                         if let Ok(mut active) = in_flight_ref.lock() {
                             if active.get(&id).is_some_and(|c| Arc::ptr_eq(c, &cancel)) {
@@ -116,30 +126,39 @@ pub fn run_watch_loop() -> io::Result<()> {
                         }
                         match res {
                             Ok(sub) => {
-                                let (cancelled_after_insert, displaced) =
+                                let (cancelled_after_insert, displaced, count_delta) =
                                     if let Ok(mut subs) = subs_ref.lock() {
                                         if cancel.load(Ordering::Acquire) {
-                                            (true, Some(sub))
+                                            (true, Some(sub), 0i8)
                                         } else {
                                             let prev = subs.insert(id, sub);
                                             // Re-check cancel under the lock so a concurrent Unsubscribe
                                             // cannot race between the initial check and subs.insert.
                                             if cancel.load(Ordering::Acquire) {
                                                 let inserted = subs.remove(&id);
+                                                let delta = if prev.is_some() { -1 } else { 0 };
                                                 if let Some(p) = prev {
                                                     drop(subs);
                                                     teardown_subscription(p);
                                                 }
-                                                (true, inserted)
+                                                (true, inserted, delta)
                                             } else {
-                                                (false, prev)
+                                                let delta = if prev.is_none() { 1 } else { 0 };
+                                                (false, prev, delta)
                                             }
                                         }
                                     } else {
-                                        (true, Some(sub))
+                                        (true, Some(sub), 0)
                                     };
                                 if let Some(to_drop) = displaced {
                                     teardown_subscription(to_drop);
+                                }
+                                if let Some(c) = &canary_ref {
+                                    if count_delta > 0 {
+                                        c.note_subscription_added();
+                                    } else if count_delta < 0 {
+                                        c.note_subscription_removed();
+                                    }
                                 }
                                 if !cancelled_after_insert {
                                     emitter_ref.emit(&WatcherToHostMessage::Subscribed { id });
@@ -171,6 +190,9 @@ pub fn run_watch_loop() -> io::Result<()> {
                 }
                 let removed = subscriptions.lock().ok().and_then(|mut s| s.remove(&id));
                 if let Some(sub) = removed {
+                    if let Some(c) = &canary {
+                        c.note_subscription_removed();
+                    }
                     teardown_subscription(sub);
                 }
                 emitter.emit(&WatcherToHostMessage::Unsubscribed { id });
@@ -188,6 +210,9 @@ pub fn run_watch_loop() -> io::Result<()> {
                 };
                 let removed = subscriptions.lock().ok().and_then(|mut s| s.remove(&id));
                 if let Some(sub) = removed {
+                    if let Some(c) = &canary {
+                        c.note_subscription_removed();
+                    }
                     teardown_subscription(sub);
                 }
                 if was_in_flight {
@@ -211,6 +236,9 @@ pub fn run_watch_loop() -> io::Result<()> {
         for sub in drained {
             teardown_subscription(sub);
         }
+    }
+    if let Some(c) = &canary {
+        c.shutdown();
     }
     emitter.shutdown();
     Ok(())
@@ -242,6 +270,7 @@ fn start_subscription(
     delivery: WatcherDeliveryOptions,
     emitter: NdjsonEmitter,
     stop: Arc<AtomicBool>,
+    canary: Option<Arc<DeliveryCanary>>,
 ) -> Result<ActiveSubscription, String> {
     if !root.exists() {
         return Err(format!("Watch directory does not exist: {}", root.display()));
@@ -272,6 +301,7 @@ fn start_subscription(
         overflow_pending,
         linux_state: linux_state.clone(),
         filter,
+        canary,
     };
     let coalescer_handle = match thread::Builder::new()
         .name(format!("orca-watch-{id}"))
@@ -314,6 +344,7 @@ fn start_subscription(
     delivery: WatcherDeliveryOptions,
     emitter: NdjsonEmitter,
     stop: Arc<AtomicBool>,
+    canary: Option<Arc<DeliveryCanary>>,
 ) -> Result<ActiveSubscription, String> {
     if !root.exists() {
         return Err(format!("Watch directory does not exist: {}", root.display()));
@@ -360,77 +391,20 @@ fn start_subscription(
                 return;
             }
             for (idx, path) in event.paths.iter().enumerate() {
-                #[allow(unused_mut)]
-                let Some(mut kind) =
-                    normalize_event_kind(&event.kind, path, idx, event.paths.len())
-                else {
-                    continue;
-                };
-                #[cfg(target_os = "macos")]
-                let meta = std::fs::symlink_metadata(path).ok();
-                #[cfg(target_os = "macos")]
-                {
-                    // macOS FSEvents bitwise-ORs historical flags (Created|Modified|Removed);
-                    // lstat is the ground truth for whether the path currently exists.
-                    if meta.is_none() {
-                        kind = "delete";
-                    } else if kind == "delete" {
-                        kind = "update";
-                    }
-                }
-                if paths_equal_clean(path, &cb_root) {
-                    if kind == "delete" {
-                        send_bounded(&cb_tx, &cb_overflow, BatchItem::RootDeleted);
-                        return;
-                    }
-                    continue;
-                }
-                #[cfg(target_os = "macos")]
-                let is_dir_now = meta.as_ref().is_some_and(|m| m.is_dir());
-                #[cfg(not(target_os = "macos"))]
-                let is_dir_now = if kind != "delete"
-                    && (include_dir_meta
-                        || (kind == "create"
-                            && (!cb_filter.is_shallow()
-                                || cb_filter.is_shallow_include_parent(path))))
-                {
-                    std::fs::symlink_metadata(path)
-                        .ok()
-                        .is_some_and(|m| m.is_dir())
-                } else {
-                    false
-                };
-                if kind == "create" && is_dir_now && cb_filter.is_shallow_include_parent(path) {
-                    send_bounded(
-                        &cb_tx,
-                        &cb_overflow,
-                        BatchItem::WatchShallowParent(path.clone()),
-                    );
-                }
-                if !cb_filter.should_emit(path) {
-                    continue;
-                }
-                if kind == "create" && !cb_filter.is_shallow() && is_dir_now {
-                    send_bounded(&cb_tx, &cb_overflow, BatchItem::CrawlNewDir(path.clone()));
-                }
-                let is_directory = if include_dir_meta {
-                    if kind == "delete" {
-                        None
-                    } else {
-                        Some(is_dir_now)
-                    }
-                } else {
-                    None
-                };
-                send_bounded(
-                    &cb_tx,
-                    &cb_overflow,
-                    BatchItem::Event(WatcherEvent {
-                        kind,
-                        path: path.to_string_lossy().into_owned(),
-                        is_directory,
-                    }),
+                let root_deleted = process_non_linux_event_path(
+                    &event.kind,
+                    path,
+                    idx,
+                    event.paths.len(),
+                    &cb_filter,
+                    &cb_root,
+                    include_dir_meta,
+                    &mut |p| std::fs::symlink_metadata(p).ok().map(|m| m.is_dir()),
+                    &mut |item| send_bounded(&cb_tx, &cb_overflow, item),
                 );
+                if root_deleted {
+                    return;
+                }
             }
         },
         Config::default(),
@@ -449,6 +423,7 @@ fn start_subscription(
         overflow_pending,
         watcher: shared_watcher.clone(),
         filter,
+        canary,
     };
     let coalescer_handle = thread::Builder::new()
         .name(format!("orca-watch-{id}"))
@@ -518,9 +493,122 @@ fn crawl_dir_tree(
 }
 
 #[cfg(not(target_os = "linux"))]
-fn normalize_event_kind(
-    kind: &EventKind,
+#[allow(clippy::too_many_arguments)]
+fn process_non_linux_event_path<P, E>(
+    event_kind: &EventKind,
     path: &Path,
+    path_index: usize,
+    path_count: usize,
+    filter: &WatchFilter,
+    root: &Path,
+    include_dir_meta: bool,
+    probe_is_dir: &mut P,
+    emit: &mut E,
+) -> bool
+where
+    P: FnMut(&Path) -> Option<bool>,
+    E: FnMut(BatchItem),
+{
+    if paths_equal_clean(path, root) {
+        let Some(mut kind) = normalize_event_kind_no_stat(event_kind, path_index, path_count)
+        else {
+            return false;
+        };
+        #[cfg(target_os = "macos")]
+        {
+            let meta_is_dir = probe_is_dir(path);
+            if meta_is_dir.is_none() {
+                kind = "delete";
+            } else if kind == "delete" {
+                kind = "update";
+            } else if kind == "rename" {
+                kind = "create";
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        if kind == "rename" {
+            kind = if probe_is_dir(path).is_some() {
+                "create"
+            } else {
+                "delete"
+            };
+        }
+        if kind == "delete" {
+            emit(BatchItem::RootDeleted);
+            return true;
+        }
+        return false;
+    }
+
+    // Apply exclusions purely on path strings before any lstat/filesystem probe.
+    let should_emit = filter.should_emit(path);
+    let is_shallow_parent =
+        filter.is_shallow_include_parent(path) && (should_emit || !filter.is_ignored(path));
+    if !should_emit && !is_shallow_parent {
+        return false;
+    }
+
+    let Some(mut kind) = normalize_event_kind_no_stat(event_kind, path_index, path_count) else {
+        return false;
+    };
+
+    #[cfg(target_os = "macos")]
+    let is_dir_now = {
+        let meta_is_dir = probe_is_dir(path);
+        // macOS FSEvents bitwise-ORs historical flags (Created|Modified|Removed);
+        // lstat is the ground truth for whether the path currently exists.
+        if meta_is_dir.is_none() {
+            kind = "delete";
+        } else if kind == "delete" {
+            kind = "update";
+        } else if kind == "rename" {
+            kind = "create";
+        }
+        meta_is_dir.unwrap_or(false)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let is_dir_now = {
+        let mut probed: Option<Option<bool>> = None;
+        if kind == "rename" {
+            let res = probe_is_dir(path);
+            probed = Some(res);
+            kind = if res.is_some() { "create" } else { "delete" };
+        }
+        if kind != "delete"
+            && (include_dir_meta
+                || (kind == "create" && (!filter.is_shallow() || is_shallow_parent)))
+        {
+            probed.unwrap_or_else(|| probe_is_dir(path)).unwrap_or(false)
+        } else {
+            false
+        }
+    };
+
+    if kind == "create" && is_dir_now && is_shallow_parent {
+        emit(BatchItem::WatchShallowParent(path.to_path_buf()));
+    }
+    if !should_emit {
+        return false;
+    }
+    if kind == "create" && !filter.is_shallow() && is_dir_now {
+        emit(BatchItem::CrawlNewDir(path.to_path_buf()));
+    }
+    let is_directory = if include_dir_meta && kind != "delete" {
+        Some(is_dir_now)
+    } else {
+        None
+    };
+    emit(BatchItem::Event(WatcherEvent {
+        kind,
+        path: path.to_string_lossy().into_owned(),
+        is_directory,
+    }));
+    false
+}
+
+#[cfg(not(target_os = "linux"))]
+fn normalize_event_kind_no_stat(
+    kind: &EventKind,
     path_index: usize,
     path_count: usize,
 ) -> Option<&'static str> {
@@ -536,13 +624,7 @@ fn normalize_event_kind(
                 Some("create")
             }
         }
-        EventKind::Modify(ModifyKind::Name(_)) => {
-            if std::fs::symlink_metadata(path).is_ok() {
-                Some("create")
-            } else {
-                Some("delete")
-            }
-        }
+        EventKind::Modify(ModifyKind::Name(_)) => Some("rename"),
         EventKind::Modify(_) => Some("update"),
         _ => None,
     }
@@ -575,6 +657,7 @@ struct CoalescerConfig {
     #[cfg(not(target_os = "linux"))]
     watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
     filter: Arc<WatchFilter>,
+    canary: Option<Arc<DeliveryCanary>>,
 }
 
 fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
@@ -590,6 +673,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         #[cfg(not(target_os = "linux"))]
         watcher,
         filter,
+        canary,
     } = cfg;
     let window = Duration::from_millis(COALESCE_WINDOW_MS);
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
@@ -604,15 +688,53 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         if overflow_pending.swap(false, Ordering::AcqRel) {
             pending.clear();
             flush_at = None;
+            #[cfg(target_os = "linux")]
+            {
+                // Drain stale queued items to relieve channel pressure while preserving watch recovery and fatal signals.
+                while let Ok(queued) = rx.try_recv() {
+                    match queued {
+                        BatchItem::CrawlNewDir(dir) => linux_state.defer_crawl_dir(dir),
+                        BatchItem::Overflow => linux_state.request_full_rescan(),
+                        BatchItem::RootDeleted => {
+                            stop.store(true, Ordering::Release);
+                            emitter.emit(&WatcherToHostMessage::WatchError {
+                                id,
+                                message: "File watcher root was deleted".into(),
+                            });
+                            return;
+                        }
+                        BatchItem::WatchError(message) => {
+                            stop.store(true, Ordering::Release);
+                            emitter.emit(&WatcherToHostMessage::WatchError { id, message });
+                            return;
+                        }
+                        BatchItem::Event(_) => {}
+                    }
+                }
+                if let Err(message) = linux_state.recover_deferred_watches(&filter, &stop) {
+                    stop.store(true, Ordering::Release);
+                    emitter.emit(&WatcherToHostMessage::WatchError { id, message });
+                    return;
+                }
+            }
+            if let Some(c) = &canary {
+                c.note_native_delivery();
+            }
             emitter.emit(&WatcherToHostMessage::Overflow { id });
         }
         // Check deadline BEFORE recv_timeout so continuous writes can never starve a flush.
         if let Some(deadline) = flush_at {
             if Instant::now() >= deadline {
                 #[cfg(target_os = "macos")]
-                flush_pending_macos(id, &mut pending, &mut seen_created, &emitter);
+                flush_pending_macos(
+                    id,
+                    &mut pending,
+                    &mut seen_created,
+                    &emitter,
+                    canary.as_deref(),
+                );
                 #[cfg(not(target_os = "macos"))]
-                flush_pending(id, &mut pending, &emitter);
+                flush_pending(id, &mut pending, &emitter, canary.as_deref());
                 flush_at = None;
                 continue;
             }
@@ -624,9 +746,15 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     Ok(ev) => Some(ev),
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         #[cfg(target_os = "macos")]
-                        flush_pending_macos(id, &mut pending, &mut seen_created, &emitter);
+                        flush_pending_macos(
+                            id,
+                            &mut pending,
+                            &mut seen_created,
+                            &emitter,
+                            canary.as_deref(),
+                        );
                         #[cfg(not(target_os = "macos"))]
-                        flush_pending(id, &mut pending, &emitter);
+                        flush_pending(id, &mut pending, &emitter, canary.as_deref());
                         flush_at = None;
                         continue;
                     }
@@ -711,9 +839,15 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
             }
             Some(BatchItem::RootDeleted) => {
                 #[cfg(target_os = "macos")]
-                flush_pending_macos(id, &mut pending, &mut seen_created, &emitter);
+                flush_pending_macos(
+                    id,
+                    &mut pending,
+                    &mut seen_created,
+                    &emitter,
+                    canary.as_deref(),
+                );
                 #[cfg(not(target_os = "macos"))]
-                flush_pending(id, &mut pending, &emitter);
+                flush_pending(id, &mut pending, &emitter, canary.as_deref());
                 stop.store(true, Ordering::Release);
                 emitter.emit(&WatcherToHostMessage::WatchError {
                     id,
@@ -730,6 +864,15 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
             Some(BatchItem::Overflow) => {
                 pending.clear();
                 flush_at = None;
+                #[cfg(target_os = "linux")]
+                if let Err(message) = linux_state.recover_deferred_watches(&filter, &stop) {
+                    stop.store(true, Ordering::Release);
+                    emitter.emit(&WatcherToHostMessage::WatchError { id, message });
+                    return;
+                }
+                if let Some(c) = &canary {
+                    c.note_native_delivery();
+                }
                 emitter.emit(&WatcherToHostMessage::Overflow { id });
             }
             Some(BatchItem::Event(ev)) => {
@@ -749,9 +892,17 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn flush_pending(id: u64, pending: &mut HashMap<String, WatcherEvent>, emitter: &NdjsonEmitter) {
+fn flush_pending(
+    id: u64,
+    pending: &mut HashMap<String, WatcherEvent>,
+    emitter: &NdjsonEmitter,
+    canary: Option<&DeliveryCanary>,
+) {
     if pending.is_empty() {
         return;
+    }
+    if let Some(c) = canary {
+        c.note_native_delivery();
     }
     let events: Vec<WatcherEvent> = pending.drain().map(|(_, ev)| ev).collect();
     emitter.emit(&WatcherToHostMessage::Events { id, events });
@@ -763,9 +914,13 @@ fn flush_pending_macos(
     pending: &mut HashMap<String, WatcherEvent>,
     seen_created: &mut HashSet<String>,
     emitter: &NdjsonEmitter,
+    canary: Option<&DeliveryCanary>,
 ) {
     if pending.is_empty() {
         return;
+    }
+    if let Some(c) = canary {
+        c.note_native_delivery();
     }
     // macOS FSEvents keeps kFSEventStreamEventFlagItemCreated sticky across subsequent writes.
     let events: Vec<WatcherEvent> = pending
@@ -787,4 +942,176 @@ fn flush_pending_macos(
         })
         .collect();
     emitter.emit(&WatcherToHostMessage::Events { id, events });
+}
+
+#[cfg(all(test, not(target_os = "linux")))]
+mod tests {
+    use super::*;
+    use notify::event::{CreateKind, DataChange, RemoveKind};
+
+    #[test]
+    fn excluded_paths_are_never_probed_before_filtering() {
+        let root = PathBuf::from("/repo");
+        let opts = WatcherSubscribeOptions {
+            ignore: vec!["node_modules".into()],
+            ignore_paths: vec!["/repo/Excluded".into()],
+            ignore_globs: vec![r"\.tmp$".into()],
+            mode: Some("recursive".into()),
+            include: vec![],
+        };
+        let filter = WatchFilter::new(root.clone(), &opts);
+        let canonical_root = filter.root().to_path_buf();
+
+        let excluded_paths = [
+            canonical_root.join("node_modules/pkg/index.js"),
+            canonical_root.join("Excluded/secret.txt"),
+            canonical_root.join("src/temp.tmp"),
+        ];
+        let event_kinds = [
+            EventKind::Create(CreateKind::File),
+            EventKind::Modify(ModifyKind::Data(DataChange::Content)),
+            EventKind::Modify(ModifyKind::Name(RenameMode::Any)),
+            EventKind::Remove(RemoveKind::File),
+        ];
+
+        let mut probed: Vec<PathBuf> = Vec::new();
+        let mut emitted: Vec<BatchItem> = Vec::new();
+        for path in &excluded_paths {
+            for kind in &event_kinds {
+                let root_deleted = process_non_linux_event_path(
+                    kind,
+                    path,
+                    0,
+                    1,
+                    &filter,
+                    &canonical_root,
+                    true,
+                    &mut |p| {
+                        probed.push(p.to_path_buf());
+                        Some(false)
+                    },
+                    &mut |item| emitted.push(item),
+                );
+                assert!(!root_deleted);
+            }
+        }
+        assert!(
+            probed.is_empty(),
+            "excluded paths must never be probed: {probed:?}"
+        );
+        assert!(emitted.is_empty());
+
+        // Allowed path is probed and emitted normally.
+        let allowed = canonical_root.join("src/main.rs");
+        let root_deleted = process_non_linux_event_path(
+            &EventKind::Create(CreateKind::File),
+            &allowed,
+            0,
+            1,
+            &filter,
+            &canonical_root,
+            true,
+            &mut |p| {
+                probed.push(p.to_path_buf());
+                Some(false)
+            },
+            &mut |item| emitted.push(item),
+        );
+        assert!(!root_deleted);
+        assert_eq!(probed, vec![allowed]);
+        assert_eq!(emitted.len(), 1);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_tcc_protected_library_paths_are_never_probed() {
+        let Ok(home) = std::env::var("HOME") else {
+            return;
+        };
+        let opts = WatcherSubscribeOptions {
+            ignore: vec![],
+            ignore_paths: vec![],
+            ignore_globs: vec![],
+            mode: Some("recursive".into()),
+            include: vec![],
+        };
+        let filter = WatchFilter::new(PathBuf::from(&home), &opts);
+        let canonical_home = filter.root().to_path_buf();
+        let protected = canonical_home.join("Library/Containers/com.apple.mail/Data");
+
+        let mut probed = false;
+        let mut emitted = false;
+        let root_deleted = process_non_linux_event_path(
+            &EventKind::Modify(ModifyKind::Name(RenameMode::Any)),
+            &protected,
+            0,
+            1,
+            &filter,
+            &canonical_home,
+            true,
+            &mut |_| {
+                probed = true;
+                Some(true)
+            },
+            &mut |_| emitted = true,
+        );
+        assert!(!root_deleted);
+        assert!(!probed, "TCC-protected path must not be lstat-probed");
+        assert!(!emitted);
+    }
+
+    #[test]
+    fn shallow_non_included_paths_are_not_probed_while_include_parents_are() {
+        let root = PathBuf::from("/repo/.git");
+        let opts = WatcherSubscribeOptions {
+            ignore: vec![],
+            ignore_paths: vec![],
+            ignore_globs: vec![],
+            mode: Some("shallow".into()),
+            include: vec!["HEAD".into(), "logs/HEAD".into()],
+        };
+        let filter = WatchFilter::new(root, &opts);
+        let canonical_root = filter.root().to_path_buf();
+
+        let mut probed: Vec<PathBuf> = Vec::new();
+        let mut emitted: Vec<BatchItem> = Vec::new();
+
+        // Non-included shallow path must not be probed.
+        process_non_linux_event_path(
+            &EventKind::Create(CreateKind::File),
+            &canonical_root.join("objects/pack/foo"),
+            0,
+            1,
+            &filter,
+            &canonical_root,
+            false,
+            &mut |p| {
+                probed.push(p.to_path_buf());
+                Some(false)
+            },
+            &mut |item| emitted.push(item),
+        );
+        assert!(probed.is_empty());
+        assert!(emitted.is_empty());
+
+        // Shallow include parent dir is probed and emits WatchShallowParent (not Event).
+        let logs_dir = canonical_root.join("logs");
+        process_non_linux_event_path(
+            &EventKind::Create(CreateKind::Folder),
+            &logs_dir,
+            0,
+            1,
+            &filter,
+            &canonical_root,
+            false,
+            &mut |p| {
+                probed.push(p.to_path_buf());
+                Some(true)
+            },
+            &mut |item| emitted.push(item),
+        );
+        assert_eq!(probed, vec![logs_dir.clone()]);
+        assert_eq!(emitted.len(), 1);
+        assert!(matches!(emitted[0], BatchItem::WatchShallowParent(ref p) if p == &logs_dir));
+    }
 }

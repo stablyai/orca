@@ -11,6 +11,7 @@ export type PtyIngressEmission = {
 
 export type PtyStartupIngressOptions = {
   intent?: PtyStartupIngressIntent
+  suppressColorQueryReplies?: boolean
   ownerBackend?: PtyOwnerBackend
   /** Host-wide viewer colours, read per query so a theme change reaches a long-lived pane.
    *  Defaults to this process's pushed colours. */
