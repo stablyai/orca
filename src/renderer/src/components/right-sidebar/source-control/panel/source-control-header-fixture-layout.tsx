@@ -224,6 +224,13 @@ export const FIXTURE_HOSTED_REVIEWS = {
     number: 1211,
     state: 'open',
     status: 'failure'
+  },
+  bitbucketOpenFailure: {
+    ...BASE_OPEN_REVIEW,
+    provider: 'bitbucket',
+    number: 1212,
+    state: 'open',
+    status: 'failure'
   }
 } satisfies Record<string, HostedReviewInfo>
 
@@ -240,7 +247,8 @@ export const PR_REVIEW_STATE_KEYS: HostedReviewFixtureKey[] = [
   'draftSuccess',
   'merged',
   'closed',
-  'gitlabOpenFailure'
+  'gitlabOpenFailure',
+  'bitbucketOpenFailure'
 ]
 
 export function hostedReviewFor(review: string | null | undefined): HostedReviewInfo | null {

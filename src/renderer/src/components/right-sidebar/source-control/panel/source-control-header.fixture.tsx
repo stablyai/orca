@@ -420,3 +420,8 @@ export const prOpenFailure = defineFixture({
   width: panelWidth(264),
   render: () => <Panel review="openFailure" ahead={2} />
 })
+
+export const folderCardPrOpenFailure = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel layout="folderCard" review="openFailure" ahead={2} />
+})
