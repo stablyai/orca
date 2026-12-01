@@ -113,7 +113,13 @@ export function useHostScreenController({
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop,
     onBotsChanged: noteBotsChanged
   })
-  useHostRepoMetadata({ client, hostId, state, subscribed: catalog.subscribed })
+  useHostRepoMetadata({
+    client,
+    hostId,
+    state,
+    subscribed: catalog.subscribed,
+    refreshGeneration: catalog.refreshGeneration
+  })
   const feed = sidebarFeed?.feed ?? null
   useHostProjectSections({
     client,
@@ -170,7 +176,8 @@ export function useHostScreenController({
     hostCapabilities,
     state,
     bots,
-    capBots: !embedded && !isWideLayout
+    capBots: !embedded && !isWideLayout,
+    refreshGeneration: catalog.refreshGeneration
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos } = sectionsResult

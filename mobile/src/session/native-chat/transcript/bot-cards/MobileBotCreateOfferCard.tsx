@@ -35,7 +35,6 @@ import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePil
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
-import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
 import {
   BOT_CARD_AVATAR_SIZE,
   MobileBotCardActions,
@@ -144,7 +143,6 @@ export function MobileBotCreateOfferCard({
   const [open, setOpen] = useMobileNativeChatDisclosure(`bot-create-card:${cardId}`, false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const answer = useMobileBotOfferAnswer(offer.botId, cardId)
   const state = proposer ? botCreateOfferState(offer, proposer, bots) : null
   const created = state?.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
   const taken = useTakenOver(client, created?.folderWorkspaceId, offer.proposal.worktrees)
@@ -202,7 +200,6 @@ export function MobileBotCreateOfferCard({
     }
     setBusy(true)
     setError(null)
-    answer.clearError()
     // The host makes one bot per card, however many devices press.
     void botCreate
       .request(
@@ -303,22 +300,11 @@ export function MobileBotCreateOfferCard({
           )}
         </MobileBotCardMeta>
       ) : null}
-      {(error ?? answer.error) ? (
-        <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
-          {error ?? answer.error}
-        </Text>
+      {error ? (
+        <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>{error}</Text>
       ) : null}
       {view.open ? (
         <MobileBotCardActions>
-          {answer.dismissed ? null : (
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.offer.notNow', 'Not now')}
-              onPress={() => {
-                setError(null)
-                answer.dismiss()
-              }}
-            />
-          )}
           {view.open.actions === 'rename' ? (
             <MobileNativeChatNoticePill label={say('rename')} onPress={edit} />
           ) : (

@@ -448,7 +448,8 @@
       "copyFailed": "Не удалось скопировать",
       "copyMessage": "Копировать сообщение",
       "selectText": "Выделить текст",
-      "rewind": "Вернуться к этому сообщению"
+      "rewind": "Вернуться к этому сообщению",
+      "title": "Сообщение"
     },
     "nativeChatImageViewer": {
       "closeImage": "Закрыть изображение",
@@ -963,6 +964,7 @@
       "hint": "Добавляет выделенный текст в сообщение как цитату"
     },
     "messageTime": {
+      "today": "Сегодня {{time}}",
       "yesterday": "Вчера {{time}}"
     },
     "mcp": {
@@ -1497,6 +1499,11 @@
     "authFailedBannerActions": {
       "repair": "Повторить сопряжение"
     },
+    "desktopLinkPairing": {
+      "message": "Этот телефон сопряжён по ссылке для другого приложения Orca, поэтому чаты скрыты. Повторите сопряжение с кодом в «Настройки → Мобильный доступ» на компьютере или выполните orca pair --mobile на сервере.",
+      "repair": "Повторить сопряжение",
+      "title": "Чаты скрыты на этом телефоне"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Сброс уже выполнен",
       "available_few": "Доступно {{count}} сброса",
@@ -1637,7 +1644,6 @@
       "editFileNote": "Изменить заметку к файлу",
       "stale": "Устарела",
       "untracked": "Не отслеживается",
-      "notStaged": "Не в индексе",
       "viewed": "Просмотрено",
       "renamedFrom": "Переименован из {{oldPath}}",
       "threadsWhenInSync_one": "Здесь появится {{count}} комментарий GitHub, когда эта ветка совпадёт с пул-реквестом.",
@@ -1668,7 +1674,8 @@
       "deletedLine": "Удалённая строка",
       "deletedLineNumber": "Удалённая строка {{number}}",
       "editNoteOnLine": "Изменить заметку к строке {{number}}",
-      "selectLine": "Выделить строку {{number}}"
+      "selectLine": "Выделить строку {{number}}",
+      "fileLine": "Строка {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Перетащите, чтобы изменить порядок",
@@ -1697,9 +1704,7 @@
       "dismissNotice": "Закрыть сообщение"
     },
     "htmlPreview": {
-      "preview": "Предпросмотр",
       "previewRenderedHtml": "Предпросмотр HTML-страницы",
-      "source": "Исходный код",
       "title": "Предпросмотр HTML",
       "viewHtmlSource": "Показать исходный код HTML"
     },
@@ -2089,7 +2094,6 @@
       "title": "Файлы",
       "search": "Перейти к файлу",
       "noMatches": "Нет подходящих файлов",
-      "current": "текущий",
       "viewedFile": "{{path}} просмотрен"
     },
     "hostOfflineBanner": {
@@ -2473,8 +2477,6 @@
       "unconfirmed": "Не удалось подтвердить загрузку. Проверьте папку."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Скопировать загруженный исходный код Markdown",
-      "copySource": "Скопировать исходный код Markdown",
       "viewPreview": "Показать предпросмотр Markdown",
       "viewSource": "Показать исходный код Markdown",
       "previewMode": "Просмотр",
@@ -2535,11 +2537,13 @@
       "notUtf8": "Файл не является текстом в кодировке UTF-8, поэтому его нельзя сохранить здесь",
       "cannotOverwrite": "Файл на диске больше нельзя редактировать здесь",
       "tooLargeToSave": "Файл слишком большой, чтобы сохранить его с телефона",
-      "title": "Предпросмотр"
+      "title": "Предпросмотр",
+      "fileActions": "Другие действия с файлом"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Предпросмотр файла",
-      "truncatedNote": "Показана часть файла. Размер файла: {{size}}."
+      "truncatedNote": "Показана часть файла. Размер файла: {{size}}.",
+      "lineNotLoaded": "Строки {{line}} нет в загруженной части. Показан конец.",
+      "linePastEnd": "Строка {{line}} за концом файла. Показан конец."
     },
     "markdownPreviewImage": {
       "expandFallback": "Развернуть изображение",
@@ -2560,6 +2564,10 @@
       "discard": "Отменить изменения",
       "restore": "Восстановить",
       "unsavedFrom": "Несохранённые правки от {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "Открыть в сессии",
+      "saveFirst": "Сначала сохраните изменения"
     }
   },
   "home": {
@@ -2860,12 +2868,15 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Вернуться к параметрам рабочих пространств",
       "cardDisplay": "Отображение карточек",
+      "showSleeping": "Спящие",
+      "showDefaultBranch": "Ветка по умолчанию",
+      "showAutomationWorkspaces": "Автоматизации",
+      "showCliWorkspaces": "CLI",
+      "showOtherDevicesWorkspaces": "Другие устройства",
+      "showNoBranch": "Без ветки",
       "cardLayout": "Вид карточек",
       "exceptDefaultBranch": "Кроме ветки по умолчанию",
-      "filters": "Фильтры",
       "groupBy": "Группировать по",
-      "hideDefaultBranch": "Скрыть ветку по умолчанию",
-      "hideSleeping": "Скрыть спящие рабочие пространства",
       "localLinux": "Локальный ПК с Linux",
       "localMac": "Локальный Mac",
       "localWindows": "Локальный ПК с Windows",
@@ -2879,10 +2890,6 @@
       "done": "Готово",
       "reset": "Сбросить",
       "computers": "Компьютеры",
-      "hideAutomationWorkspaces": "Скрыть созданные автоматизацией",
-      "hideCliWorkspaces": "Скрыть созданные через CLI",
-      "hideOtherDevicesWorkspaces": "Скрыть созданные с других устройств",
-      "hideNoBranch": "Скрыть без ветки",
       "saving": "Сохранение…",
       "stillSaving": "Всё ещё сохраняется…"
     },
@@ -3206,7 +3213,10 @@
       "willMergeWhenReady": "Будет слит, когда будет готов",
       "mergeWhenReady": "Слить, когда будет готов",
       "viewedOf": "Просмотрено {{viewed}} из {{total}}",
-      "commentsOnFiles": "Комментариев: {{comments}}, файлов: {{files}}",
+      "fileComments_one": "{{count}} комментарий",
+      "fileComments_few": "{{count}} комментария",
+      "fileComments_many": "{{count}} комментариев",
+      "fileComments_other": "{{count}} комментария",
       "filesChanged_one": "{{count}} файл изменён",
       "filesChanged_other": "{{count}} файла изменено",
       "filesChanged_few": "{{count}} файла изменено",
@@ -3272,13 +3282,19 @@
       "namesAndMore": "{{names}} и ещё {{count}}",
       "running": "Выполняется: {{count}}",
       "filterComments": "Фильтр комментариев",
+      "unresolved": "Нерешённые",
+      "all": "Все",
+      "resolved": "Решённые",
+      "commentsSubtitleUnresolved": "#{{number}} · нерешённых: {{count}}",
+      "commentsSubtitleAll": "#{{number}} · всего: {{count}}",
+      "comment": "Комментарий",
+      "previewSuggestion": "Предложенное изменение",
+      "previewNoText": "Только код или изображения",
+      "showAll": "Показать все",
       "commentOnPr": "Прокомментировать #{{number}}…",
-      "unresolvedCount": "Нерешённые: {{count}}",
       "allCount": "Все: {{count}}",
       "noUnresolved": "Нерешённых обсуждений нет.",
-      "resolvedCount": "Решённые: {{count}}",
       "hideBots": "Скрыть ботов",
-      "bot": "бот",
       "commentActions": "Другие действия с комментарием",
       "replyAndMore": "{{body}} (ещё {{count}})",
       "severityCritical": "Критическая",
@@ -3561,9 +3577,6 @@
       "branch": "Ветка",
       "staged": "В индексе",
       "unstaged": "Не в индексе",
-      "positionUncommitted": "{{position}} из {{count}} без коммита",
-      "positionInCommit": "{{position}} из {{count}} в этом коммите",
-      "positionViewed": "{{position}} из {{count}} · просмотрено: {{viewedCount}}",
       "commitFiles_one": "{{count}} файл",
       "commitFiles_other": "{{count}} файла",
       "commitFiles_few": "{{count}} файла",
@@ -3773,9 +3786,6 @@
       "photos": "Фото",
       "skills": "Навыки",
       "workspaceFile": "Файл рабочего пространства"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Свернуть"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Продолжить в терминале"
@@ -5929,6 +5939,7 @@
     "hostWorkspaceListStates": {
       "checkHost": "Убедитесь, что компьютер не спит и Orca запущена",
       "empty": "Нет рабочих пространств",
+      "tapPlusToStart": "Нажмите +, чтобы создать",
       "loadFailed": "Не удалось загрузить рабочие пространства с этого сервера",
       "pairingRefused": "Сопряжение отклонено",
       "pairAgain": "Повторите сопряжение из Orca на компьютере.",
@@ -6022,8 +6033,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Исходную панель агента больше нельзя открыть. Сохранённый вывод остаётся здесь.",
       "allRuns": "Все запуски",
       "scheduledFor": "Запланировано на",
-      "capturedTruncated": "Сохранено: {{date}} · Вывод усечён хостом",
-      "capturedDate": "Сохранено: {{date}}",
       "openAgent": "Открыть агента",
       "retryHistory": "Повторить загрузку истории",
       "fullOutputUnavailable": "Не удалось загрузить полный вывод.",
@@ -6452,14 +6461,21 @@
       "pairAction": "Подключить компьютер",
       "openFailed": "Не удалось открыть ссылку",
       "ambiguous": "Этот bot есть на {{names}}. Откройте чат в Orca на нужном компьютере.",
+      "ambiguousUnnamed": "Этот bot есть на нескольких компьютерах. Откройте чат в Orca на нужном компьютере.",
       "computer": "вашем компьютере",
       "updateNeeded": "Обновите Orca на {{names}}, чтобы открыть эту ссылку.",
+      "updateNeededUnnamed": "Обновите Orca на вашем компьютере, чтобы открыть эту ссылку.",
       "unreachable": "Не удалось подключиться к {{names}}. Убедитесь, что Orca запущена на одном из них, и повторите попытку.",
+      "unreachableUnnamed": "Не удалось подключиться к вашему компьютеру. Убедитесь, что Orca запущена на нём, и повторите попытку.",
+      "unreachableUnnamedMany": "Не удалось подключиться к вашим компьютерам. Убедитесь, что Orca запущена на одном из них, и повторите попытку.",
       "missing": "Ни на одном из сопряжённых компьютеров нет этого bot.",
       "offline": "{{name}} не в сети. Откройте ссылку снова, когда компьютер подключится.",
+      "offlineUnnamed": "Ваш компьютер не в сети. Откройте ссылку снова, когда он подключится.",
       "chatOpenFailed": "{{name}} не смог открыть этот чат. Попробуйте открыть ссылку снова.",
+      "chatOpenFailedUnnamed": "Ваш компьютер не смог открыть этот чат. Попробуйте открыть ссылку снова.",
       "unreachableSingle": "Не удалось подключиться к {{name}}. Убедитесь, что Orca запущена на этом компьютере, и повторите попытку.",
-      "workspaceDeleted": "Рабочая область этого чата удалена на {{name}}.",
+      "workspaceUnavailable": "Рабочая область этого чата больше недоступна на {{name}}.",
+      "workspaceUnavailableUnnamed": "Рабочая область этого чата больше недоступна на вашем компьютере.",
       "updateOrca": "Обновить Orca",
       "openRequestFailed": "Не удалось открыть запрос",
       "botNotFound": "Бот не найден",
@@ -7203,7 +7219,6 @@
         "replaced": "Агент задал новый вопрос. Прочитайте его, затем ответьте.",
         "replacedByNewer": "Заменён более новым вопросом",
         "skipped": "Пропущены",
-        "notNow": "Не сейчас",
         "heldImagesLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} фото. Уберите часть и попробуйте снова.",
         "heldSkillsLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} навыков. Уберите часть и попробуйте снова.",
         "heldTextLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} символов. Сократите один из ответов и попробуйте снова."
@@ -7388,7 +7403,6 @@
       }
     },
     "needs": {
-      "chat": "Ваш чат с {{name}}",
       "access": "{{person}} просит доступ",
       "permission": "Нужно разрешение",
       "waiting": "Ждёт вас",
@@ -7864,7 +7878,6 @@
       "kindAutomation": "Запуск автоматизации",
       "kindSide": "Побочный чат",
       "replyingState": "Отвечает",
-      "showEightMoreWorkers": "Показать ещё 8 исполнителей",
       "showMoreWorkers_one": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_other": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_few": "Показать ещё {{count}} исполнителя",
@@ -8313,26 +8326,21 @@
       "looked": "Осмотр {{time}}",
       "yesterdayAt": "вчера {{time}}",
       "looking": "Осматривается…",
-      "start": "Начать",
       "dismiss": "Скрыть",
       "dismissTitle": "Скрыть: {{title}}",
-      "showMore_one": "Показать ещё {{count}}",
-      "showMore_other": "Показать ещё {{count}}",
-      "showMore_few": "Показать ещё {{count}}",
-      "showMore_many": "Показать ещё {{count}}",
+      "openSource": "Открыть {{source}}",
       "empty": "Предложений после последнего осмотра нет.",
       "notYet": "{{name}} ещё не осматривался. Запустите осмотр в настройках, иначе он сам осматривается несколько раз в день.",
       "startFailed": "Этого предложения больше нет в списке.",
       "lookNowRunning": "Уже осматривается.",
       "lookNowPaused": "Включите бота, чтобы он осмотрелся.",
       "lookNowFailed": "Не удалось начать осмотр. Повторите попытку.",
-      "showMore": "Показать ещё {{count}}",
       "newInUpNext": "Новых в предложениях: {{count}}"
     },
     "new": {
       "failed": "Не удалось создать бота",
       "title": "Новый бот",
-      "runsOnHost": "Работает на {{host}}.",
+      "runsOnHost": "Работает на {{host}}",
       "shuffle": "Другая картинка",
       "namePlaceholder": "Назовите бота",
       "create": "Создать",
@@ -8590,6 +8598,7 @@
       "added": "{{bot}} теперь может использовать {{app}}",
       "checkAgain": "Проверить снова",
       "viaComposio": "через Composio",
+      "viaComposioLine": "Через Composio",
       "group": "Другие приложения через Composio",
       "loading": "Чтение приложений Composio…",
       "signInEnded": "Вход отклонён, не удался или занял слишком много времени.",
@@ -8634,6 +8643,7 @@
     },
     "homeFile": {
       "retry": "Повторить",
+      "readFailed": "Не удалось прочитать {{name}}",
       "offline": "{{file}} откроется, когда {{host}} вернётся.",
       "reading": "Чтение {{file}}…"
     },
@@ -9028,6 +9038,7 @@
     },
     "sections": {
       "needsYou": "Ждёт вас",
+      "failed": "Ошибка",
       "working": "Работает",
       "done": "Готово",
       "offline": "Не в сети",

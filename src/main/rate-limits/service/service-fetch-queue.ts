@@ -1,9 +1,9 @@
-import { RateLimitServiceProviderCycles } from './service-provider-cycles'
+import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provider-cycles'
 import { MIN_REFETCH_MS } from './service-types'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
-export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProviderCycles {
+export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
   protected async fetchAll(options?: { force?: boolean }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     if (options?.force || !this.isFetching || !this.antigravityFetchStartedRecently()) {
@@ -22,7 +22,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     )
   }
 
-  protected async fetchCodexOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchCodexOnly(options?: {
+    force?: boolean
+    allowDisabled?: boolean
+  }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
         this.codexOnlyFetchQueued = true
@@ -30,10 +33,15 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
       }
       return
     }
-    return this.runFetchQueue((signal) => this.runFetchCodexOnlyCycle(signal))
+    return this.runFetchQueue((signal) =>
+      this.runFetchCodexOnlyCycle(signal, { allowDisabled: options?.allowDisabled ?? false })
+    )
   }
 
-  protected async fetchClaudeOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchClaudeOnly(options?: {
+    force?: boolean
+    allowDisabled?: boolean
+  }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
         this.claudeOnlyFetchQueued = true
@@ -42,7 +50,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
       return
     }
     return this.runFetchQueue((signal) =>
-      this.runFetchClaudeOnlyCycle(signal, { force: options?.force ?? false })
+      this.runFetchClaudeOnlyCycle(signal, {
+        force: options?.force ?? false,
+        allowDisabled: options?.allowDisabled ?? false
+      })
     )
   }
 
@@ -54,7 +65,48 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
       }
       return
     }
-    return this.runFetchQueue((signal) => this.runFetchGrokOnlyCycle(signal))
+    return this.runFetchQueue((signal) =>
+      this.runFetchGrokOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
+  protected async fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.cursorOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchCursorOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
+  protected async fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.openCodeGoOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchOpenCodeGoOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
+  protected async fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.zcodeOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchZcodeOnlyCycle(signal, { force: options?.force ?? false })
+    )
   }
 
   protected async fetchAntigravityOnly(options?: { force?: boolean }): Promise<void> {
@@ -135,7 +187,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     }
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
-      return (signal) => this.runFetchGrokOnlyCycle(signal)
+      return (signal) => this.runFetchGrokOnlyCycle(signal, { force: true })
+    }
+    if (this.cursorOnlyFetchQueued) {
+      this.cursorOnlyFetchQueued = false
+      return (signal) => this.runFetchCursorOnlyCycle(signal, { force: true })
+    }
+    if (this.openCodeGoOnlyFetchQueued) {
+      this.openCodeGoOnlyFetchQueued = false
+      return (signal) => this.runFetchOpenCodeGoOnlyCycle(signal, { force: true })
+    }
+    if (this.zcodeOnlyFetchQueued) {
+      this.zcodeOnlyFetchQueued = false
+      return (signal) => this.runFetchZcodeOnlyCycle(signal, { force: true })
     }
     return null
   }

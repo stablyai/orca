@@ -1,7 +1,7 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { constants as fsConstants, writeFileSync } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
   createWatcherCanaryDirectory,
@@ -13,6 +13,7 @@ import {
   wasWatcherChildSignalled
 } from './parcel-watcher-child-termination'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
+import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 
 export type LaunchedWatcherChild = {
   child: ChildProcess
@@ -37,8 +38,17 @@ function rustSidecarCandidates(): string[] {
     'resourcesPath' in process && typeof process.resourcesPath === 'string'
       ? process.resourcesPath
       : null
+  const execDir = dirname(process.execPath)
+  const scriptArg = process.argv[1]
+  const scriptDir =
+    scriptArg && !scriptArg.startsWith('/$bunfs/') && !/^[A-Za-z]:\\~BUN\\/.test(scriptArg)
+      ? dirname(resolve(scriptArg))
+      : null
   return [
     ...(resourcesPath ? [join(resourcesPath, 'bin', binName)] : []),
+    ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
+    join(execDir, 'bin', binName),
+    join(execDir, binName),
     resolve(process.cwd(), 'native', 'orca-sidecar', '.build', process.arch, binName),
     resolve(process.cwd(), 'native', 'orca-sidecar', 'target', 'release', binName)
   ]
@@ -118,6 +128,7 @@ export function launchWatcherChild(
           },
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
+        trackRustNativeDaemonLaunch({ daemon: 'file_watcher', outcome: 'launched', reason: 'ok' })
       } catch (spawnError) {
         console.error(
           '[parcel-watcher-process] failed to spawn orca-sidecar, falling back to Node:',
@@ -125,7 +136,19 @@ export function launchWatcherChild(
         )
         rustSidecarDisabledAfterFailure = true
         sidecarPath = null
+        trackRustNativeDaemonLaunch({
+          daemon: 'file_watcher',
+          outcome: 'fallback_node',
+          reason: 'spawn_error'
+        })
       }
+    } else {
+      const reason = !isRustSidecarEnabled()
+        ? 'disabled_env'
+        : rustSidecarDisabledAfterFailure
+          ? 'disabled_after_failure'
+          : 'binary_missing'
+      trackRustNativeDaemonLaunch({ daemon: 'file_watcher', outcome: 'fallback_node', reason })
     }
     if (!child) {
       child = forkNodeWatcherChild(entryPath, canaryDir)
