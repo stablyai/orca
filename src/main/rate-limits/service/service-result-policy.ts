@@ -26,6 +26,19 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
   )
 }
 
+export function hasKnownProvenanceChange(
+  previous: ProviderRateLimits | null,
+  fresh: ProviderRateLimits
+): boolean {
+  const previousProvenance = previous?.usageMetadata?.authProvenance
+  const freshProvenance = fresh.usageMetadata?.authProvenance
+  return (
+    previousProvenance !== undefined &&
+    freshProvenance !== undefined &&
+    previousProvenance !== freshProvenance
+  )
+}
+
 // Why: a window past its reset no longer describes the account, and 0% would hide use on another device.
 export function withoutResetWindows(limits: ProviderRateLimits, now: number): ProviderRateLimits {
   const isCurrent = (window: RateLimitWindow): boolean =>

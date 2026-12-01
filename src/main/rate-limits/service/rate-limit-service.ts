@@ -20,7 +20,10 @@ import {
   type ZcodePlanRateLimitConfig,
   type InactiveCodexAccountInfo
 } from './service-types'
-import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
+import {
+  localAccountRuntimeTargetKey,
+  type LocalAccountRuntimeTarget
+} from '../../../shared/agent-accounts/local-account-runtime'
 import {
   type ClaudeAccountSelectionTarget,
   normalizeClaudeAccountSelectionTarget
@@ -113,14 +116,24 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
+    const changed =
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
+      localAccountRuntimeTargetKey(target)
     this.antigravityFetchTarget = target
+    if (!changed) {
+      return
+    }
+    this.abortAntigravityUsageFetch()
+    this.antigravityFetchGeneration += 1
+    this.activeFailureStreakByProvider.antigravity = 0
+    if (this.state.antigravity !== null) {
+      this.updateState({ ...this.state, antigravity: null })
+    }
   }
 
   discardAntigravityUsage(): void {
-    this.antigravityUsageAbortController.abort()
-    this.antigravityUsageAbortController = new AbortController()
+    this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
-    this.antigravityOnlyFetchQueued = false
     this.activeFailureStreakByProvider.antigravity = 0
     if (this.state.antigravity !== null) {
       this.updateState({ ...this.state, antigravity: null })

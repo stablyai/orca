@@ -240,6 +240,7 @@ export function RemoteBrowserPagePane({
       chromeShortcutScope,
       busy,
       frameUrl,
+      frameCleanMark: frameMetadata?.cleanMark,
       stagedPage,
       grabSupported,
       imageRef,

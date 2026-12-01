@@ -242,9 +242,7 @@ export class Session extends SessionProcessInspection {
     return this.output.takePendingOutput(includeSnapshot, heldBytes, () => this.getSnapshot())
   }
 
-  getCwd(): string | null {
-    return this.output.getCwd()
-  }
+  getCwd = (): string | null => this.output.getCwd()
 
   async settleShellOwnershipConfirmation(): Promise<void> {
     await this.recoveryBarrier.awaitProofSettled()
@@ -252,13 +250,23 @@ export class Session extends SessionProcessInspection {
     await this.output.flushParsedWrites()
   }
 
-  clearScrollback(): void {
+  clearScrollback = (): void =>
     this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+
+  getMasterFd = (): number | null =>
+    this.isAlive && !this._disposed ? (this.subprocess.getMasterFd?.() ?? null) : null
+
+  finishHandover(): void {
+    this._state = 'exited'
+    this._disposed = true
+    this.shellReady.dispose()
+    this.recoveryBarrier.dispose()
+    this.output.disposeEmulator()
+    this.subprocess.releaseMasterFdAfterHandover?.()
   }
 
-  resetInputModes(): void {
+  resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
-  }
 
   prepareForFinalSnapshot(): string {
     const held = this.shellReady.releaseHeldBytes()

@@ -1,3 +1,5 @@
+#[cfg(unix)]
+use crate::endpoint::{write_pid_record, write_secret_file};
 use crate::endpoint::{DaemonListener, DaemonStream, DaemonStreamCloser, DaemonWriteHalf};
 use crate::framing::{
     encode_stream_data, encode_stream_event, read_bounded_line, write_ndjson_line, StreamFraming,
@@ -16,7 +18,7 @@ use std::io::{self, BufReader, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const STREAM_CLIENT_QUEUE_CAP: usize = 512;
@@ -24,6 +26,7 @@ const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_EXITED_TOMBSTONES: usize = 1000;
 const MAX_HISTORY_SEED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_HISTORY_SEED_TRANSFERS: usize = 32;
+const HISTORY_SEED_TRANSFER_TTL: Duration = Duration::from_secs(300);
 
 struct StreamClient {
     stream_id: u64,
@@ -50,6 +53,8 @@ struct ExitedTombstone {
 }
 
 struct HistorySeedTransfer {
+    client_id: String,
+    created_at: Instant,
     chunks: BTreeMap<usize, String>,
     next_index: usize,
     total_bytes: usize,
@@ -77,6 +82,7 @@ struct DaemonState {
     control_clients: Mutex<HashMap<String, u64>>,
     stream_clients: Mutex<HashMap<String, Arc<StreamClient>>>,
     next_conn_id: AtomicU64,
+    pending_listener: Mutex<Option<DaemonListener>>,
     shutdown: AtomicBool,
 }
 
@@ -227,7 +233,7 @@ impl DaemonState {
 }
 
 pub fn run_server(
-    listener: DaemonListener,
+    mut listener: DaemonListener,
     token: String,
     identity: DaemonEndpointIdentity,
 ) -> io::Result<()> {
@@ -243,10 +249,16 @@ pub fn run_server(
         control_clients: Mutex::new(HashMap::new()),
         stream_clients: Mutex::new(HashMap::new()),
         next_conn_id: AtomicU64::new(1),
+        pending_listener: Mutex::new(None),
         shutdown: AtomicBool::new(false),
     });
 
     while !state.shutdown.load(Ordering::Acquire) {
+        if let Ok(mut pending) = state.pending_listener.lock() {
+            if let Some(next_listener) = pending.take() {
+                listener = next_listener;
+            }
+        }
         match listener.wait_readable(100) {
             Ok(true) => match listener.accept() {
                 Ok(stream) => {
@@ -317,6 +329,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     daemon_identity: None,
                     stream_framing: None,
                     visible_projection_snapshots: None,
+                resize_model: None,
                 },
             );
             return;
@@ -337,6 +350,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 daemon_identity: None,
                 stream_framing: None,
                 visible_projection_snapshots: None,
+                resize_model: None,
             },
         );
         return;
@@ -352,6 +366,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 daemon_identity: None,
                 stream_framing: None,
                 visible_projection_snapshots: None,
+                resize_model: None,
             },
         );
         return;
@@ -377,6 +392,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                         daemon_identity: None,
                         stream_framing: None,
                         visible_projection_snapshots: None,
+                resize_model: None,
                     },
                 );
                 return;
@@ -399,6 +415,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     None
                 },
                 visible_projection_snapshots: None,
+                resize_model: None,
             };
             // Register StreamClient BEFORE replying to hello so any createOrAttach sent immediately
             // after the client reads hello is guaranteed to see this stream client (events buffer in tx).
@@ -453,6 +470,11 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 daemon_identity: Some(state.identity.clone()),
                 stream_framing: None,
                 visible_projection_snapshots: Some(true),
+                resize_model: if cfg!(windows) {
+                    Some("conpty-viewport-v1")
+                } else {
+                    None
+                },
             };
             if write_ndjson_line(&mut writer, &resp).is_err() {
                 cleanup_control_client(&state, &hello.client_id, conn_id);
@@ -507,6 +529,81 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
             }
             cleanup_control_client(&state, &hello.client_id, conn_id);
         }
+        #[cfg(unix)]
+        "handover" => {
+            let resp = HelloResponse {
+                msg_type: "hello",
+                ok: true,
+                error: None,
+                retryable: None,
+                daemon_identity: Some(state.identity.clone()),
+                stream_framing: None,
+                visible_projection_snapshots: None,
+                resize_model: None,
+            };
+            if write_ndjson_line(&mut writer, &resp).is_err() {
+                return;
+            }
+            let mut unix_stream = reader.into_inner().into_unix_stream();
+            let io_timeout = std::time::Duration::from_secs(10);
+            let _ = unix_stream.set_read_timeout(Some(io_timeout));
+            let _ = unix_stream.set_write_timeout(Some(io_timeout));
+            // Stage all received (fd, meta) pairs before committing so a mid-batch error or
+            // disconnect never leaves partial dual ownership across source and target daemons.
+            let mut staged: Vec<(std::os::fd::OwnedFd, crate::handover::HandoverSessionMeta)> =
+                Vec::new();
+            loop {
+                match crate::handover::recv_session_fd(&mut unix_stream) {
+                    Ok(Some((fd, meta))) => {
+                        let sid = meta.session_id.clone();
+                        staged.push((fd, meta));
+                        if write_ndjson_line(&mut writer, &json!({ "ok": true, "sessionId": sid }))
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Ok(None) => {
+                        let mut adopted_count = 0usize;
+                        for (fd, meta) in staged {
+                            let sid = meta.session_id.clone();
+                            let state_sink = state.clone();
+                            let sink: StreamSink = Arc::new(move |ev| state_sink.broadcast(ev));
+                            let state_exit = state.clone();
+                            let on_exit: ExitCallback =
+                                Arc::new(move |s, inc| state_exit.record_session_exited(s, inc));
+                            match PtySession::adopt_from_fd(fd, meta, sink, on_exit) {
+                                Ok(session) => {
+                                    if let Ok(mut map) = state.sessions.lock() {
+                                        map.insert(sid, session);
+                                    }
+                                    adopted_count += 1;
+                                }
+                                Err(err) => {
+                                    let _ = write_ndjson_line(
+                                        &mut writer,
+                                        &json!({ "ok": false, "sessionId": sid, "error": err }),
+                                    );
+                                    return;
+                                }
+                            }
+                        }
+                        let _ = write_ndjson_line(
+                            &mut writer,
+                            &json!({ "ok": true, "adopted": adopted_count }),
+                        );
+                        return;
+                    }
+                    Err(err) => {
+                        let _ = write_ndjson_line(
+                            &mut writer,
+                            &json!({ "ok": false, "error": err.to_string() }),
+                        );
+                        return;
+                    }
+                }
+            }
+        }
         _ => {
             let _ = write_ndjson_line(
                 &mut writer,
@@ -518,6 +615,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     daemon_identity: None,
                     stream_framing: None,
                     visible_projection_snapshots: None,
+                resize_model: None,
                 },
             );
         }
@@ -545,7 +643,7 @@ fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
         session.detach_client(client_id, conn_id);
     }
     if was_current {
-        // Also close the paired stream writer thread by dropping its Sender and closing its socket.
+        // Also close the paired stream writer thread and purge any abandoned history seed transfers.
         let removed_stream = state
             .stream_clients
             .lock()
@@ -553,6 +651,9 @@ fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
             .and_then(|mut streams| streams.remove(client_id));
         if let Some(stream) = removed_stream {
             stream.close();
+        }
+        if let Ok(mut transfers) = state.history_transfers.lock() {
+            transfers.retain(|_, tx| tx.client_id != client_id);
         }
     }
 }
@@ -574,12 +675,16 @@ fn dispatch_rpc(
         "startHistorySeedTransfer" => {
             let transfer_id = Uuid::new_v4().to_string();
             if let Ok(mut map) = state.history_transfers.lock() {
+                let now = Instant::now();
+                map.retain(|_, tx| now.saturating_duration_since(tx.created_at) < HISTORY_SEED_TRANSFER_TTL);
                 if map.len() >= MAX_HISTORY_SEED_TRANSFERS {
                     return (Err("Too many active history seed transfers".into()), false);
                 }
                 map.insert(
                     transfer_id.clone(),
                     HistorySeedTransfer {
+                        client_id: client_id.to_string(),
+                        created_at: now,
                         chunks: BTreeMap::new(),
                         next_index: 0,
                         total_bytes: 0,
@@ -1075,6 +1180,106 @@ fn dispatch_rpc(
             )
         }
         "cancelProcessInspection" => (Ok(json!({})), false),
+        #[cfg(unix)]
+        "exportSessions" => {
+            let Some(target_socket) = payload["targetSocketPath"].as_str() else {
+                return (Err("missing targetSocketPath".into()), false);
+            };
+            let Some(target_token) = payload["targetToken"].as_str() else {
+                return (Err("missing targetToken".into()), false);
+            };
+            let Ok(_spawn_gate) = state.spawn_lock.lock() else {
+                return (Err("spawn lock poisoned".into()), false);
+            };
+            let sessions: Vec<Arc<PtySession>> = state
+                .sessions
+                .lock()
+                .map(|m| m.values().cloned().collect())
+                .unwrap_or_default();
+            let mut prepared = Vec::with_capacity(sessions.len());
+            let mut prepared_sessions = Vec::with_capacity(sessions.len());
+            for s in sessions {
+                if let Some((fd, meta)) = s.prepare_handover() {
+                    prepared.push((fd, meta));
+                    prepared_sessions.push(s);
+                }
+            }
+            match crate::handover::push_sessions_to_target(target_socket, target_token, &prepared) {
+                Ok(exported) => {
+                    let ids: Vec<String> = prepared_sessions
+                        .iter()
+                        .map(|s| s.session_id.clone())
+                        .collect();
+                    if let Ok(mut map) = state.sessions.lock() {
+                        for id in &ids {
+                            map.remove(id);
+                        }
+                    }
+                    if let Ok(mut owners) = state.agent_session_owners.lock() {
+                        owners.retain(|_, rec| !ids.contains(&rec.pty_id));
+                    }
+                    for s in prepared_sessions {
+                        s.finish_handover();
+                    }
+                    (
+                        Ok(json!({ "exported": exported, "sessionIds": ids })),
+                        false,
+                    )
+                }
+                Err(err) => {
+                    for s in prepared_sessions {
+                        s.abort_handover();
+                    }
+                    (Err(err), false)
+                }
+            }
+        }
+        #[cfg(unix)]
+        "rebindEndpoint" => {
+            let Some(socket_path) = payload["socketPath"].as_str() else {
+                return (Err("missing socketPath".into()), false);
+            };
+            let Some(token_path) = payload["tokenPath"].as_str() else {
+                return (Err("missing tokenPath".into()), false);
+            };
+            let new_listener = match DaemonListener::bind(socket_path) {
+                Ok(l) => l,
+                Err(crate::endpoint::EndpointError::Occupied) => {
+                    return (Err("endpoint occupied".into()), false);
+                }
+                Err(crate::endpoint::EndpointError::Io(err)) => {
+                    return (Err(format!("rebind failed: {err}")), false);
+                }
+            };
+            if let Err(err) = new_listener.set_nonblocking(true) {
+                return (Err(format!("set_nonblocking failed: {err}")), false);
+            }
+            if let Err(err) =
+                write_secret_file(std::path::Path::new(token_path), state.token.as_bytes())
+            {
+                return (Err(format!("write token failed: {err}")), false);
+            }
+            if let Some(pid_path) = payload["pidPath"].as_str() {
+                let (linux_start_ticks, boot_id) = crate::read_linux_incarnation_evidence();
+                let record = crate::protocol::DaemonPidRecord {
+                    pid: state.identity.pid,
+                    started_at_ms: state.identity.started_at_ms,
+                    entry_path: state.identity.entry_path.clone(),
+                    app_version: state.identity.app_version.clone(),
+                    launch_nonce: Some(state.identity.launch_nonce.clone()),
+                    spawner_exec_path: state.identity.spawner_exec_path.clone(),
+                    linux_start_ticks,
+                    boot_id,
+                };
+                if let Err(err) = write_pid_record(std::path::Path::new(pid_path), &record) {
+                    return (Err(format!("write pid record failed: {err}")), false);
+                }
+            }
+            if let Ok(mut pending) = state.pending_listener.lock() {
+                *pending = Some(new_listener);
+            }
+            (Ok(json!({ "rebound": true })), false)
+        }
         "shutdown" => {
             let kill_sessions = payload["killSessions"].as_bool().unwrap_or(false);
             if kill_sessions {
