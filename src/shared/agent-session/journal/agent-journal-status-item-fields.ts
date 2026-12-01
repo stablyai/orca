@@ -3,12 +3,13 @@ import type { AgentSessionProviderContextBoundary } from '../conversation-contex
 import type { AgentSessionCompactionTokens } from '../conversation-context/agent-session-compaction'
 import type { AgentSessionHarnessSwitchRow } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentJournalTurnLifecycle } from './agent-journal-turn-lifecycle'
+import type { AgentJournalOversizedMetadata } from './agent-journal-typed-by'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalThreadGoalState
 } from './agent-session-journal-types'
 
-export type AgentJournalStatusItemFields = {
+export type AgentJournalStatusItemFields = AgentJournalOversizedMetadata & {
   kind: 'status'
   /** Optional display hints; unknown values retain the ordinary text fallback. */
   presentation?: string

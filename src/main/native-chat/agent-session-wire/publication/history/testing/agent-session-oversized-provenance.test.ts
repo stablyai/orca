@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { boundedFrameItem, BOUNDED_FRAME_ROW_BYTES } from '../agent-session-bounded-frame-item'
+import { measureHistoryItem, oversizedHistoryItem } from '../agent-session-history-page-bounds'
+
+function message(deviceId: string): AgentJournalRenderItem {
+  return {
+    itemId: 'item',
+    revision: 1,
+    sequence: 7,
+    observedAt: 1,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'x'.repeat(1000000) }],
+      typedBy: { by: 'device', deviceId }
+    }
+  }
+}
+
+describe('oversized history provenance', () => {
+  it('preserves provenance and marks a replaced item', () => {
+    const source = message('device')
+    const marker = oversizedHistoryItem(source)
+    expect(marker.sequence).toBe(7)
+    expect(marker.shortened).toBe(true)
+    expect(marker.body).toMatchObject({
+      typedBy: { by: 'device', deviceId: 'device' },
+      originalBytes: Buffer.byteLength(JSON.stringify(source))
+    })
+  })
+
+  it('reports omitted provenance when it cannot fit a bounded marker', () => {
+    const source = message('x'.repeat(BOUNDED_FRAME_ROW_BYTES * 2))
+    const marker = boundedFrameItem(measureHistoryItem(source))
+    expect(marker.bytes).toBeLessThanOrEqual(BOUNDED_FRAME_ROW_BYTES)
+    expect(marker.item.body).toMatchObject({ typedByOmitted: true })
+  })
+})
