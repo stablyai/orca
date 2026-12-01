@@ -37,13 +37,17 @@ it('routes WSL-relayed Claude hooks through server-model-wait and clears on Stop
     }
   })
 
-  const relayClaude = (fields: Record<string, unknown>) => {
+  const relayClaude = (fields: Record<string, unknown>, options?: { isReplay?: boolean }) => {
     const body = buildBody({ session_id: 'wsl-session-1', ...fields })
     const event = normalizeHookPayload(host, 'claude', body, 'production')
     if (!event) {
       throw new Error(`Expected normalized Claude event for ${String(fields.hook_event_name)}`)
     }
-    server.ingestRemote(buildRelayHookEnvelope(event, 'claude'), 'wsl:Ubuntu')
+    const envelope = buildRelayHookEnvelope(event, 'claude')
+    server.ingestRemote(
+      options?.isReplay ? { ...envelope, isReplay: true } : envelope,
+      'wsl:Ubuntu'
+    )
   }
 
   relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'Fix the WSL build' })
@@ -51,7 +55,15 @@ it('routes WSL-relayed Claude hooks through server-model-wait and clears on Stop
   expect(observed).toHaveLength(1)
   expect(observed[0].stillWaiting()).toBe(true)
 
-  // A subsequent WSL tool hook clears the recorded wait and advances `since`.
+  // A cached replay after relay reconnect must not clear the confirmed stall or reset `since`.
+  relayClaude(
+    { hook_event_name: 'UserPromptSubmit', prompt: 'Fix the WSL build' },
+    { isReplay: true }
+  )
+  expect(cleared).toBe(0)
+  expect(observed[0].stillWaiting()).toBe(true)
+
+  // A subsequent fresh WSL tool hook clears the recorded wait and advances `since`.
   relayClaude({
     hook_event_name: 'PreToolUse',
     tool_name: 'Bash',

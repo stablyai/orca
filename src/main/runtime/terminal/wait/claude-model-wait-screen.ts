@@ -7,7 +7,7 @@ import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/run
 // Claude's spinner and status line: a glyph, then its words ("✻ Waiting for API response · …").
 const SPINNER_LINE_RE = /^\s*[\u00B7\u2722\u2733\u2736\u273B\u273D*\u2726]\s+\S/u
 const DOT_CONTINUATION_RE = /^\s*\u00B7\s+\S/u
-const ACTIVE_SPINNER_ELLIPSIS_RE = /\u2026|\.\.\./u
+const ACTIVE_STATUS_RE = /\u2026|\.\.\.|waiting for|will retry|retrying/iu
 const FOOTER_RE = /esc to interrupt|shift\+tab to cycle/i
 const TOOL_RUNNING_RE = /\u23BF\s+Running\u2026/u
 // A retry's countdown, should a Claude draw it as a status row below its spinner: it ticks while
@@ -104,25 +104,37 @@ export function claudeReplyScreen(
 // The line Claude leaves when a turn ends ("✻ Cooked for 8m 52s · done 1:31 AM").
 const TURN_DONE_RE = /\u00B7\s*done\b/u
 
-/** Claude's last status line (including wrapped continuation rows) says its turn is over. */
+/** Claude's last status line (including wrapped continuation rows) says its turn is over.
+ *  When `logical` is true (or `tailRows` are supplied), lines are already unwrapped so a distinct
+ *  subsequent status row is never merged with an earlier turn's done line. */
 export function claudeTurnDoneOnScreen(
   lines: readonly string[],
-  tailRows?: readonly RuntimeTerminalRowMetadata[]
+  options?: { logical?: boolean; tailRows?: readonly RuntimeTerminalRowMetadata[] }
 ): boolean {
-  const body = linesAboveComposer(lines, tailRows)
+  const alreadyLogical = options?.logical === true || options?.tailRows !== undefined
+  const body = linesAboveComposer(lines, options?.tailRows)
   let start = body.findLastIndex((line) => SPINNER_LINE_RE.test(line))
   if (start === -1) {
     return false
   }
-  // Without wrap metadata, a wrapped "· 1 shell still running" continuation starts with "· " and
-  // looks like a spinner row; walk back to the leading status row so it cannot hide "· done".
-  while (
-    start > 0 &&
-    DOT_CONTINUATION_RE.test(body[start]) &&
-    !ACTIVE_SPINNER_ELLIPSIS_RE.test(body[start]) &&
-    SPINNER_LINE_RE.test(body[start - 1])
-  ) {
-    start -= 1
+  if (!alreadyLogical) {
+    // Without wrap metadata, a wrapped "· 1 shell still running" continuation starts with "· " and
+    // looks like a spinner row; walk back across continuation rows to the leading status row, but
+    // never across an active spinner/retry status.
+    while (
+      start > 0 &&
+      DOT_CONTINUATION_RE.test(body[start]) &&
+      !ACTIVE_STATUS_RE.test(body[start])
+    ) {
+      let prev = start - 1
+      while (prev > 0 && body[prev].trim() !== '' && !BLOCK_START_RE.test(body[prev])) {
+        prev -= 1
+      }
+      if (!SPINNER_LINE_RE.test(body[prev])) {
+        break
+      }
+      start = prev
+    }
   }
   const block = [body[start].trim()]
   for (let i = start + 1; i < body.length; i++) {
@@ -130,7 +142,7 @@ export function claudeTurnDoneOnScreen(
       break
     }
     if (BLOCK_START_RE.test(body[i])) {
-      if (DOT_CONTINUATION_RE.test(body[i]) && !ACTIVE_SPINNER_ELLIPSIS_RE.test(body[i])) {
+      if (!alreadyLogical && DOT_CONTINUATION_RE.test(body[i]) && !ACTIVE_STATUS_RE.test(body[i])) {
         block.push(body[i].trim())
         continue
       }
@@ -138,7 +150,7 @@ export function claudeTurnDoneOnScreen(
     }
     block.push(body[i].trim())
   }
-  return TURN_DONE_RE.test(block.join(''))
+  return TURN_DONE_RE.test(block.join('')) || TURN_DONE_RE.test(block.join(' '))
 }
 
 /** Claude compacting: its request writes no `api-request` row, so the transcript cannot tell. */

@@ -13,7 +13,10 @@ import {
   workerModelWaitStallCount
 } from '../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import {
+  projectTerminalTailLines,
+  projectTerminalVisibleLines
+} from '../../../daemon/emulation/terminal-screen-projection'
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
@@ -505,4 +508,56 @@ it('clears a recorded stall when a partial reply freezes again between observer 
   const allMail = db.getUnreadRunMailbox(runId, 100, ['escalation'])
   expect(allMail).toHaveLength(2)
   expect(allMail[1].id).not.toBe(allMail[0].id)
+})
+
+it('keeps one stall across 80 -> 32 -> 80 resize even when earlier reply lines scroll above the 20-row viewport', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, dispatchId } = localRoute(db)
+  const spinner = '✻ Zigzagging… (10m 8s · ↓ 1.2k tokens)'
+  const replyLines = Array.from(
+    { length: 18 },
+    (_, i) => `⏺ Line ${String(i + 1).padStart(2, '0')} ${'x'.repeat(48)}`
+  )
+  const emulator = new HeadlessEmulator({ cols: 80, rows: 20 })
+  try {
+    await emulator.write(`${replyLines.join('\r\n')}\r\n${spinner}\r\n❯\r\n${FOOTER}\r\n`)
+    const widths = [80, 32, 80]
+    let lookIndex = 0
+    let resetCount = 0
+    const watcher = Object.assign(observer(db, []), {
+      readLiveTerminalLogicalScreenLines: () => {
+        const cols = widths[lookIndex] ?? 80
+        lookIndex += 1
+        emulator.resize(cols, 20)
+        // Exercise both tail projection and viewport clipping (visible-only at 32 cols clips top lines).
+        const proj =
+          cols === 32
+            ? projectTerminalVisibleLines(emulator)
+            : projectTerminalTailLines(emulator, 200)
+        return unwrapTerminalLines(proj.lines, proj.tailRows)
+      }
+    })
+    const wait: TerminalModelWait = {
+      ...stalledStretch(),
+      turnKey: 'turn-full-pane-resize',
+      toolSeenRunning: () => {
+        resetCount += 1
+      }
+    }
+
+    await observeStalledStretch(watcher, wait)
+    const initialStall = readWorkerModelWaitStall(dispatchId)
+    expect(initialStall).toBeDefined()
+    expect(resetCount).toBe(0)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+
+    // Second observer window with another 80 -> 32 -> 80 squeeze still keeps the same stall and key.
+    lookIndex = 0
+    await observeStalledStretch(watcher, wait)
+    expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+    expect(resetCount).toBe(0)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+  } finally {
+    emulator.dispose()
+  }
 })

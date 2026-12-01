@@ -56,7 +56,10 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     if (!wait.stillWaiting()) {
       return true
     }
-    if (claudeTurnDoneOnScreen(after) || (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))) {
+    if (
+      claudeTurnDoneOnScreen(after, { logical: true }) ||
+      (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))
+    ) {
       this.clearObservedTerminalStall(handle, paneKey, wait)
       return true
     }
@@ -186,8 +189,17 @@ function normalizedReplyContent(lines: readonly string[]): string {
   return claudeReplyScreen(lines).replace(/\s+/g, '')
 }
 
+function sameReplyContent(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  // Narrowing a full pane can push older rows past the top of the window, leaving the exact same
+  // bottom suffix; genuine new output appends at the bottom and changes it.
+  return a.length > 0 && b.length > 0 && (a.endsWith(b) || b.endsWith(a))
+}
+
 function grew(before: readonly string[], after: readonly string[]): boolean {
-  return normalizedReplyContent(before) !== normalizedReplyContent(after)
+  return !sameReplyContent(normalizedReplyContent(before), normalizedReplyContent(after))
 }
 
 function changedFromBaseline(
@@ -197,8 +209,8 @@ function changedFromBaseline(
   after: readonly string[]
 ): boolean {
   return (
-    normalizedReplyContent(first) !== baseline ||
-    normalizedReplyContent(middle) !== baseline ||
-    normalizedReplyContent(after) !== baseline
+    !sameReplyContent(baseline, normalizedReplyContent(first)) ||
+    !sameReplyContent(baseline, normalizedReplyContent(middle)) ||
+    !sameReplyContent(baseline, normalizedReplyContent(after))
   )
 }

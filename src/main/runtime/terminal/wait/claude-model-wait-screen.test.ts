@@ -114,9 +114,29 @@ it('preserves spinner tokens across 80 -> 32 -> 80 wrap and detects wrapped done
       await emulator.write(`⏺ Reply\r\n${doneLine}\r\n❯\r\n${FOOTER}\r\n`)
       const proj = projectTerminalVisibleLines(emulator)
       const logical = unwrapTerminalLines(proj.lines, proj.tailRows)
-      expect(claudeTurnDoneOnScreen(logical)).toBe(true)
+      expect(claudeTurnDoneOnScreen(logical, { logical: true })).toBe(true)
     } finally {
       emulator.dispose()
     }
   }
+
+  // A distinct active status row after an earlier turn's done line is never read as done.
+  const activeAfterDone = [
+    '✻ Cooked for 8m 52s · done 1:31 AM',
+    '· Waiting for API response · will retry in 3m 32s',
+    '❯'
+  ]
+  expect(claudeTurnDoneOnScreen(activeAfterDone, { logical: true })).toBe(false)
+  expect(claudeTurnDoneOnScreen(activeAfterDone)).toBe(false)
+
+  // A 3-row hard-wrapped done line without wrap metadata still finds "· done".
+  expect(
+    claudeTurnDoneOnScreen([
+      '⏺ Reply',
+      '✻ Cooked for 8m 52s · done',
+      '1:31 AM',
+      '· 1 shell still running',
+      '❯'
+    ])
+  ).toBe(true)
 })

@@ -66,7 +66,7 @@ describe('remote-owned worker-show and worker-list live modelWait projection', (
     } as unknown as OrcaRuntimeService
   }
 
-  it('projects stage.modelWait on worker-show and worker-list from the owning host', async () => {
+  it('projects stage.modelWait on worker-show and worker-list using scoped dispatchIds', async () => {
     const { db: store, runId, record } = seedRemoteWorker()
     const since = Date.parse('2026-11-30T19:00:00.000Z')
     const remoteProjection = {
@@ -77,17 +77,22 @@ describe('remote-owned worker-show and worker-list live modelWait projection', (
       stage: { activity: 'working', modelWait: { since } },
       nextAction: { kind: 'none', argv: [] }
     }
-    const callServer = vi.fn(async (_envId: string, method: string) => {
-      if (method === 'orchestration.workerShow') {
-        return { projection: remoteProjection }
-      }
-      if (method === 'orchestration.workerList') {
+    const callServer = vi.fn(
+      async (_envId: string, method: string, params: { dispatchIds?: string[] }) => {
+        expect(method).toBe('orchestration.workerList')
+        expect(params).toEqual({ dispatchIds: ['ctx_paired000001'] })
         return {
-          workers: [{ dispatchId: 'ctx_paired000001', projection: remoteProjection }]
+          workers: [
+            { dispatchId: 'ctx_paired000001', projection: remoteProjection },
+            // Unrelated historical row returned by an older server is ignored.
+            {
+              dispatchId: 'ctx_unrelated',
+              projection: { ...remoteProjection, dispatchId: 'ctx_unrelated' }
+            }
+          ]
         }
       }
-      throw new Error(`unexpected method ${method}`)
-    })
+    )
     const runtime = makeRuntime(store, callServer)
 
     const shown = await remoteWorkerShow(runtime, record)
@@ -97,6 +102,7 @@ describe('remote-owned worker-show and worker-list live modelWait projection', (
       liveness: { verdict: 'live' },
       stage: { activity: 'working', modelWait: { since } }
     })
+    expect(shown.server.reachable).toBe(true)
 
     const listed = await withRemoteWorkerRows(
       runtime,
@@ -114,6 +120,58 @@ describe('remote-owned worker-show and worker-list live modelWait projection', (
         stage: { activity: 'working', modelWait: { since } }
       }
     })
+  })
+
+  it('short-circuits remaining conversations on an unresponsive host and rejects malformed projections', async () => {
+    db = new OrchestrationDb(':memory:')
+    for (let i = 0; i < 12; i += 1) {
+      const runId = db.createRun({
+        objective: `run ${i}`,
+        coordinatorHandle: null,
+        coordinatorPaneKey: null
+      }).id
+      const link = openRemoteRunLink(db, runId, SERVER)
+      const taskId = `task_fail_${String(i).padStart(4, '0')}`
+      const dispatchId = `ctx_fail_${String(i).padStart(4, '0')}`
+      reserveRemotePlacement(db, {
+        link,
+        taskId,
+        requestKey: `req_${i}`,
+        create: { spec: 'work' },
+        creator: { kind: 'session', orcaSessionId: CHAT }
+      })
+      recordRemoteStart(db, {
+        conversationId: link.conversation_id,
+        taskId,
+        dispatchId,
+        requestKey: `req_${i}`,
+        peerRunId: `run_peer_${i}`
+      })
+    }
+    const callServer = vi.fn(async () => {
+      throw new Error('server unreachable')
+    })
+    const runtime = makeRuntime(db, callServer)
+
+    const listed = await withRemoteWorkerRows(runtime, {}, { workers: [], page: { total: 0 } }, 50)
+    expect(listed.workers).toHaveLength(12)
+    // Only the initial concurrency wave (<= 4) runs before the failed environment short-circuits the rest.
+    expect(callServer.mock.calls.length).toBeLessThanOrEqual(4)
+
+    // A projection missing nextAction.argv is rejected cleanly instead of crashing CLI views.
+    const malformedRuntime = makeRuntime(
+      db,
+      vi.fn(async () => ({
+        workers: [
+          {
+            dispatchId: 'ctx_fail_0000',
+            projection: { stage: { activity: 'working' }, liveness: { verdict: 'live' } }
+          }
+        ]
+      }))
+    )
+    const shown = await remoteWorkerShow(malformedRuntime, getRemoteDispatch(db, 'ctx_fail_0000')!)
+    expect(shown.projection).toBeNull()
   })
 
   it('falls back cleanly when the owning host is unreachable', async () => {

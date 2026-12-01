@@ -11,7 +11,10 @@ import {
   VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS,
   VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
 } from './provider-snapshot-budget'
-import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import {
+  projectTerminalTailLines,
+  projectTerminalVisibleLines
+} from '../../../daemon/emulation/terminal-screen-projection'
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import { visibleNonBlankTerminalLines } from './tail/terminal-tail-read'
 import type { RuledScreen } from '../wait/screen-input-veto'
@@ -226,14 +229,12 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     return state ? projectTerminalVisibleLines(state.emulator).lines : null
   }
 
-  /** Logical (soft-wraps joined) visible lines of the live emulator, for width-invariant screen checks. */
+  /** Logical (soft-wraps joined) tail lines of the live emulator, for width-invariant screen checks. */
   protected readLiveTerminalLogicalScreenLines(ptyId: string | null | undefined): string[] | null {
     const state = this.readWholeScreenModel(ptyId)
-    if (!state) {
-      return null
-    }
-    const { lines, tailRows } = projectTerminalVisibleLines(state.emulator)
-    return unwrapTerminalLines(lines, tailRows)
+    // Bounded tail keeps earlier reply rows visible when a narrow resize pushes them above the viewport.
+    const proj = state ? projectTerminalTailLines(state.emulator, 200) : null
+    return proj ? unwrapTerminalLines(proj.lines, proj.tailRows) : null
   }
 
   /** The ruled grid only once it has applied every PTY chunk; a lagging grid could miss a new dialog. */

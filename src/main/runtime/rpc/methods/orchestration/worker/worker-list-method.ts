@@ -18,7 +18,12 @@ import {
   ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS,
   pinWorkerListSnapshot
 } from './fleet/worker-list-snapshot-store'
-import { projectWorkerListFleet, type WorkerListPageParams } from './fleet/worker-list-projection'
+import {
+  listWorkersByDispatchIds,
+  projectWorkerListFleet,
+  readWorkerListSnapshotRows,
+  type WorkerListPageParams
+} from './fleet/worker-list-projection'
 import { exposeWorkerTerminalResource } from './release/worker-terminal-resource-presentation'
 import { withRemoteWorkerRows } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import {
@@ -38,6 +43,14 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
   permission: 'workspace',
   params: WorkerListParams,
   handler: async (params, { runtime }) => {
+    if (params.dispatchIds) {
+      return listWorkersByDispatchIds(
+        runtime,
+        { ...params, dispatchIds: params.dispatchIds },
+        emptyWorkerListPage,
+        projectWorkerListPage
+      )
+    }
     const page = await listLocalWorkerPage(runtime, params)
     const paged =
       params.paginate === true || params.limit !== undefined || params.cursor !== undefined
@@ -89,7 +102,12 @@ async function listLocalWorkerPage(
       terminalState: params.terminalState
     })
     try {
-      const rows = await readSnapshotRows(db, pinnedSnapshot.snapshot, cursor, limit)
+      const rows = await readWorkerListSnapshotRows(
+        db,
+        pinnedSnapshot.snapshot.dispatchIds,
+        cursor.offset,
+        limit
+      )
       return await projectWorkerListPageWithFilteredSnapshot(
         { runtime, params, limit, rows, snapshotCursor: cursor },
         pinnedSnapshot.snapshot
@@ -150,23 +168,6 @@ async function listLocalWorkerPage(
     snapshot,
     prefetchedInventory: read.inventory
   })
-}
-
-async function readSnapshotRows(
-  db: OrchestrationDb,
-  stored: ReturnType<typeof pinWorkerListSnapshot>['snapshot'],
-  cursor: Extract<WorkerListCursor, { version: 3 }>,
-  limit: number
-) {
-  const dispatchIds = stored.dispatchIds.slice(cursor.offset, cursor.offset + limit + 1)
-  const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
-    mode: 'v3_snapshot',
-    dispatchIds
-  })
-  if (read.kind === 'error') {
-    throw new OrchestrationError(read.code, read.message)
-  }
-  return read.kind === 'ok' ? read.rows : []
 }
 
 type WorkerListPageArgs = {

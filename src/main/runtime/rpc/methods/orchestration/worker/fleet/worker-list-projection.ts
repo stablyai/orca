@@ -19,6 +19,8 @@ import {
   readFederatedFleetSnapshots
 } from '../../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
 import { readWorkerModelWaitStall } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-stalls'
+import { orchestrationReader } from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { ensureSessionWorkerRecords } from '../observation/session-worker-observation'
 
 export type WorkerListPageParams = {
@@ -156,4 +158,51 @@ export async function projectWorkerListFleet(
     applyFederatedFleetObservations(fleet, federated, fleet.durable)
   }
   return { ...fleet, hostErrors: federated?.errors ?? [] }
+}
+
+export function listWorkersByDispatchIds<TEmpty, TPage>(
+  runtime: OrcaRuntimeService,
+  params: WorkerListPageParams & { dispatchIds: string[] },
+  empty: (limit: number) => TEmpty,
+  project: (args: {
+    runtime: OrcaRuntimeService
+    params: WorkerListPageParams
+    limit: number
+    rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+    snapshotCursor: null
+    prefetchedInventory: { total: number; counts: Record<string, never> }
+  }) => Promise<TPage>
+): Promise<TEmpty | TPage> {
+  const { dispatchIds } = params
+  const rows = runtime.getOrchestrationDb().listWorkerTerminalResources({
+    runId: params.run,
+    dispatchIds,
+    limit: dispatchIds.length
+  })
+  return rows.length === 0
+    ? Promise.resolve(empty(dispatchIds.length))
+    : project({
+        runtime,
+        params,
+        limit: dispatchIds.length,
+        rows,
+        snapshotCursor: null,
+        prefetchedInventory: { total: rows.length, counts: {} }
+      })
+}
+
+export async function readWorkerListSnapshotRows(
+  db: OrchestrationDb,
+  dispatchIds: readonly string[],
+  offset: number,
+  limit: number
+) {
+  const result = await orchestrationReader().read(db, 'workerTerminalListPage', {
+    mode: 'v3_snapshot',
+    dispatchIds: dispatchIds.slice(offset, offset + limit + 1)
+  })
+  if (result.kind === 'error') {
+    throw new OrchestrationError(result.code, result.message)
+  }
+  return result.kind === 'ok' ? result.rows : []
 }
