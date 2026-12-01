@@ -6010,7 +6010,12 @@
       "botsOffByTeam": "Tu equipo desactivó los bots, así que Orca omitió esta ejecución.",
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
       "botFolderMissing": "La carpeta del bot ya no está disponible.",
-      "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución."
+      "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución.",
+      "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
+      "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
+      "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
+      "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
+      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s."
     },
     "botTarget": {
       "fieldLabel": "Bot o proyecto",
@@ -6365,14 +6370,21 @@
       "pairAction": "Vincular un ordenador",
       "openFailed": "No se pudo abrir este enlace",
       "ambiguous": "Este bot está en {{names}}. Abre el chat en Orca en el ordenador que quieras.",
+      "ambiguousUnnamed": "Este bot está en más de un ordenador. Abre el chat en Orca en el ordenador que quieras.",
       "computer": "tu ordenador",
       "updateNeeded": "Actualiza Orca en {{names}} para abrir este enlace.",
+      "updateNeededUnnamed": "Actualiza Orca en tu ordenador para abrir este enlace.",
       "unreachable": "No se pudo conectar con {{names}}. Asegúrate de que Orca esté abierto en uno de ellos e inténtalo de nuevo.",
+      "unreachableUnnamed": "No se pudo conectar con tu ordenador. Asegúrate de que Orca esté abierto allí e inténtalo de nuevo.",
+      "unreachableUnnamedMany": "No se pudo conectar con tus ordenadores. Asegúrate de que Orca esté abierto en uno de ellos e inténtalo de nuevo.",
       "missing": "Ninguno de tus ordenadores vinculados tiene este bot.",
       "offline": "{{name}} está desconectado. Vuelve a abrir el enlace cuando se conecte.",
+      "offlineUnnamed": "Tu ordenador está desconectado. Vuelve a abrir el enlace cuando se conecte.",
       "chatOpenFailed": "{{name}} no pudo abrir este chat. Vuelve a intentar el enlace.",
+      "chatOpenFailedUnnamed": "Tu ordenador no pudo abrir este chat. Vuelve a intentar el enlace.",
       "unreachableSingle": "No se pudo conectar con {{name}}. Asegúrate de que Orca esté abierto allí e inténtalo de nuevo.",
-      "workspaceDeleted": "El espacio de trabajo de este chat se eliminó en {{name}}.",
+      "workspaceUnavailable": "El espacio de trabajo de este chat ya no está disponible en {{name}}.",
+      "workspaceUnavailableUnnamed": "El espacio de trabajo de este chat ya no está disponible en tu ordenador.",
       "needsNewerOrca": "Abrir este enlace requiere una versión más reciente."
     },
     "activity": {
@@ -6708,7 +6720,11 @@
           "linked": "{{chat}} enlazó {{link}} a {{items}}"
         },
         "anotherChat": "Otro chat",
-        "anotherAgent": "Otro agente"
+        "anotherAgent": "Otro agente",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Actualización de elemento",
+        "itemUpdateForBot": "Actualización de elemento, para {{name}}"
       },
       "status": {
         "planned": "Planificado",
@@ -6880,7 +6896,8 @@
         "skipped": "Omitidas",
         "notNow": "Ahora no",
         "heldImagesLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} fotos. Quita algunas e inténtalo de nuevo.",
-        "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Quita algunas e inténtalo de nuevo."
+        "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Quita algunas e inténtalo de nuevo.",
+        "heldTextLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} caracteres. Acorta una respuesta e inténtalo de nuevo."
       },
       "wait": {
         "offlineSave": "{{host}} está sin conexión. Lo que escribiste se conserva; Guardar volverá a funcionar cuando vuelva.",
@@ -7525,7 +7542,6 @@
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat secundario",
       "replyingState": "Respondiendo",
-      "showEightMoreWorkers": "Mostrar 8 workers más",
       "showMoreWorkers_many": "Mostrar {{count}} workers más",
       "showMoreWorkers_one": "Mostrar {{count}} worker más",
       "showMoreWorkers_other": "Mostrar {{count}} workers más",

@@ -45,7 +45,7 @@ type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
 type DispatchContext = Pick<
   AutomationLaunchContext,
-  'runPrecheck' | 'markDispatchResult' | 'watchRun'
+  'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
   runs: AutomationRunWriter
@@ -191,6 +191,14 @@ export async function requestAutomationDispatch(
         return current.status === 'dispatching'
           ? { applied: true, run: ctx.runs.updateRun({ runId: run.id, ...result }) }
           : { applied: false, run: returnDurable(current) }
+      },
+      // A stopped service or a removed automation reads as no longer dispatching.
+      isDispatching: () => {
+        try {
+          return readRun().status === 'dispatching'
+        } catch {
+          return false
+        }
       },
       dispatcher: async (request) => {
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.

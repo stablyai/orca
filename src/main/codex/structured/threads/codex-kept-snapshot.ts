@@ -13,7 +13,8 @@ import {
 } from './codex-kept-loaded-threads'
 import { parentsFirst, spawnOf } from './codex-kept-spawns'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
-import { isCodexMessageItemType, readCodexThreadItem } from '../items/codex-thread-item-identity'
+import { savedTurnTiming, seedKeptTurn, type SavedTurnTiming } from './codex-kept-turn-seeding'
+import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE,
   readReceiverThreadIds
@@ -50,22 +51,25 @@ export type KeptCodexSnapshot = {
   spawns: KeptCodexSpawn[]
   /** Commands open on a shared server, from the chat's saved running rows ([threadId, itemId]). */
   open?: string[][]
+  /** Gives helpers the reopen couldn't rebuild their ended turns from this snapshot. */
+  settleUnrebuilt?: () => void
 }
 
-type ThreadRead = { turn: KeptCodexTurn | null; source: ChildSource | null }
+export type ThreadRead = { turn: KeptCodexTurn | null; source: ChildSource | null }
 
 /**
  * One thread's latest turn whole (its messages' numbering, running commands and state). One turn
  * read per thread: a read rebuilds the thread's history in the agent, so it is never repeated.
  * Only the chat's own read is required; any other that fails is logged and left out.
  */
-async function readKeptThread(input: {
+export async function readKeptThread(input: {
   connection: Connection
   translator: Pick<CodexJournalTranslator, 'seedKeptTurns'>
   threadId: string
   primary: boolean
   /** Already read (an idle loaded child's); otherwise read beside its turn. */
   source?: ChildSource | null
+  savedTurn?: SavedTurnTiming
   timeoutMs: number
   onError: (threadId: string, error: unknown) => void
 }): Promise<ThreadRead> {
@@ -103,11 +107,22 @@ async function readKeptThread(input: {
     return { turn: null, source }
   }
   const status = readCodexTurnStatus(turn)
-  input.translator.seedKeptTurns(threadId, [{ id: turn.id, running: status === 'inProgress' }])
+  const running = status === 'inProgress'
+  const at = (field: string) => (typeof turn[field] === 'number' ? turn[field] : null)
+  const saved = input.savedTurn ? await input.savedTurn(turn.id) : {}
+  const codexStart = at('startedAt')
+  input.translator.seedKeptTurns(threadId, [
+    {
+      id: turn.id,
+      running,
+      // Codex's own start (seconds) when the saved row has none, so the end still reads its time.
+      ...(input.savedTurn && codexStart !== null ? { startedAt: codexStart * 1000 } : {}),
+      ...saved
+    }
+  ])
   const items = (Array.isArray(turn.items) ? turn.items : []).flatMap(
     (value) => readCodexThreadItem(value) ?? []
   )
-  const at = (field: string) => (typeof turn[field] === 'number' ? turn[field] : null)
   return {
     turn: {
       threadId,
@@ -140,6 +155,7 @@ export async function readKeptCodexSnapshot(input: {
   ownServer: boolean
   /** Running commands saved under a history import's key (`thread\0item`): seeded onto that row. */
   historyRows?: ReadonlyMap<string, AgentJournalItemIdentity>
+  savedTurn?: SavedTurnTiming
   timeoutMs: number
   onError: (threadId: string, error: unknown) => void
 }): Promise<KeptCodexSnapshot> {
@@ -188,6 +204,7 @@ export async function readKeptCodexSnapshot(input: {
       threadId,
       primary: threadId === input.threadId,
       ...(source !== undefined ? { source } : {}),
+      ...(threadId === input.threadId && input.savedTurn ? { savedTurn: input.savedTurn } : {}),
       timeoutMs,
       onError: input.onError
     })
@@ -204,7 +221,7 @@ export async function readKeptCodexSnapshot(input: {
       return []
     }
     turns.push(turn)
-    seedTurn(input.translator, turn, input.historyRows)
+    seedKeptTurn(input.translator, turn, input.historyRows)
     // A child spawned in this turn may still run though no carried work names it.
     return turn.items.flatMap((item) =>
       item.type === CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE ? readReceiverThreadIds(item) : []
@@ -272,28 +289,6 @@ export async function readKeptCodexSnapshot(input: {
   return { turns, spawns: parentsFirst(spawns, input.threadId) }
 }
 
-/** A latest turn's messages keep the live run's numbering; its running commands keep their rows. */
-function seedTurn(
-  translator: Pick<CodexJournalTranslator, 'seedTurnOrdinals' | 'seedRunningItems'>,
-  turn: KeptCodexTurn,
-  historyRows?: ReadonlyMap<string, AgentJournalItemIdentity>
-): void {
-  const { threadId, turnId, items } = turn
-  // A command still running (a background one outlives its turn) streams on after the reattach.
-  const running = items.filter(
-    (item) => item.type === 'commandExecution' && item.status === 'inProgress'
-  )
-  const saved = running.map((item) => historyRows?.get(`${threadId}\u0000${item.id}`))
-  const identities = translator.seedRunningItems(threadId, turnId, running, saved)
-  turn.running = running.map((item, i) => ({ itemId: item.id, identity: identities[i]! }))
-  // A turn that finished while detached still replays its last messages, numbered as live.
-  translator.seedTurnOrdinals(
-    threadId,
-    turnId,
-    items.filter((item) => isCodexMessageItemType(item.type)).map((item) => item.id)
-  )
-}
-
 /**
  * A kept agent's snapshot, plus its running commands' saved output, before its replay is let go.
  * When the chat's own thread can't be read, the agent goes back to the daemon with its unread
@@ -309,15 +304,19 @@ export async function openKeptCodexState(input: {
     reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody' | 'visitItems'>
   } | null
   timeoutMs: number
+  /** Helpers are rebuilt from history next: their commands' output is seeded from those rows. */
+  helpersLater?: boolean
   onError: (threadId: string, error: unknown) => void
 }): Promise<KeptCodexSnapshot> {
   const { connection, translator, journal } = input
+  const seedsNow = (threadId?: string) => !input.helpersLater || threadId === input.threadId
   const saved =
     connection.relay?.rebuilt === true
       ? await savedRunningCodexRows(journal?.reads, input.threadId).catch(() => null)
       : null
   const snapshot = await readKeptCodexSnapshot({
     ...input,
+    ...(journal ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey) } : {}),
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],
     ...(saved ? { historyRows: saved.historyRows } : {}),
     ownServer: connection.relay?.ownServer === true
@@ -333,13 +332,14 @@ export async function openKeptCodexState(input: {
       })
     )
   })
-  await seedKeptCodexCommandOutput(translator, journal, snapshot.turns)
+  const own = snapshot.turns.filter(({ threadId }) => seedsNow(threadId))
+  await seedKeptCodexCommandOutput(translator, journal, own)
   const open = saved ? openSavedCodexCommands(snapshot.turns, saved.commands) : undefined
   await seedCarriedKeptCodexCommands(
     translator,
     journal,
     snapshot.turns,
-    connection.relay?.openWork()?.command ?? open
+    (connection.relay?.openWork()?.command ?? open)?.filter(([threadId]) => seedsNow(threadId))
   )
   return open ? { ...snapshot, open } : snapshot
 }

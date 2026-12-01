@@ -226,6 +226,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
               kimi: z.string().optional(),
               minimax: z.string().optional(),
               grok: z.string().optional(),
+              antigravity: z.string().optional(),
               cursor: z.string().optional(),
               zcode: z.string().optional(),
               muse: z.string().optional()

@@ -5,13 +5,15 @@ import {
   nativeWindowsMarkerMissing,
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
-import { pruneGitWorktrees } from '../../../git/worktrees/removal/worktree-prune-guard'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import {
+  removeMissingWorktreeRegistration,
+  removeWorktree
+} from '../../../git/worktrees/removal/worktree-removal'
 import { runHook, getEffectiveHooks } from '../../../workspace-hooks/hooks'
 import { removeWorktreeLinkedPaths } from '../../../ipc/worktrees/linked-paths/worktree-symlinks'
 import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
@@ -261,7 +263,9 @@ export async function finishRuntimeLocalWorktreeRemoval(
           checkoutDeleteSignal,
           markerOptions
         )
-        await pruneGitWorktrees({ cwd: repo.path, ...localOptions }).catch(() => {})
+        await removeMissingWorktreeRegistration(repo.path, canonicalPath, localOptions).catch(
+          () => {}
+        )
         await cleanupRemovedWorktreePushTarget(args)
         await args.finishRemoval(undefined, false, refreshed.head)
         completed = true

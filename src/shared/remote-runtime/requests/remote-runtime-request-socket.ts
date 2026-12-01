@@ -1,5 +1,4 @@
 import WebSocket from 'ws'
-import { createEnvProxiedWebSocket } from '../../network/websocket/env-proxy-websocket-agent'
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { RuntimeCapability } from '../protocol/protocol-version'
@@ -235,7 +234,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
           return
         }
         try {
-          ws = createEnvProxiedWebSocket(
+          ws = new WebSocket(
             connection.endpoint,
             remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
           )

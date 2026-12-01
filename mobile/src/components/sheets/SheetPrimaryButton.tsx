@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { feedback, radii, spacing } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -66,8 +66,8 @@ export const sheetPrimaryButtonStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg
   },
   compact: { height: 32, paddingHorizontal: spacing.md },
-  compactLabel: { fontSize: 13 },
+  compactLabel: type.buttonCompact,
   merge: { backgroundColor: colors.mergeGreen },
   pressed: { opacity: feedback.pressedOpacity },
-  label: { color: colors.bgBase, fontSize: 15, fontWeight: '600' }
+  label: { ...type.button, color: colors.bgBase }
 }))
