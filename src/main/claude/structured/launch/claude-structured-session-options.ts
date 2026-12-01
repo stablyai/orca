@@ -79,6 +79,10 @@ export function observeClaudeSettingsUltracode(session: ClaudeSession, settings:
   } else if (applied !== undefined) {
     session.confirmedOptions.add('ultracode')
   }
+  // A write Claude no longer reports must be sent again with the next message.
+  if (applied !== undefined && applied !== session.appliedInputOptions.get('ultracode')) {
+    session.appliedInputOptions.delete('ultracode')
+  }
 }
 
 export function observeClaudeSettingsApplied(session: ClaudeSession, settings: unknown): void {
