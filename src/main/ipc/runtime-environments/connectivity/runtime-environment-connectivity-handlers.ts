@@ -144,14 +144,11 @@ export function registerRuntimeEnvironmentPassiveHandlers(
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
-  registerPassiveStatusHandler(getUserDataPath, settingsReader)
+  registerPassiveStatusHandler(getUserDataPath)
   registerPassiveCallHandler(getUserDataPath, recordAnswer, settingsReader)
 }
 
-function registerPassiveStatusHandler(
-  getUserDataPath: () => string,
-  settingsReader?: RemoteServerPolicySettingsReader
-): void {
+function registerPassiveStatusHandler(getUserDataPath: () => string): void {
   ipcMain.handle(
     'runtimeEnvironments:getStatus',
     async (
@@ -179,7 +176,7 @@ function registerPassiveStatusHandler(
       ) {
         const { gateStatusResponseWithClientPolicy } =
           await import('../../../updater/releases/remote-server-release-policy')
-        return gateStatusResponseWithClientPolicy(response, settingsReader)
+        return gateStatusResponseWithClientPolicy(response)
       }
       return response
     }

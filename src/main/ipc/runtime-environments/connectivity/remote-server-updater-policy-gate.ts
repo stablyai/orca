@@ -23,13 +23,14 @@ import {
 import {
   effectiveTeamPolicyForServer,
   readDesktopRemoteServerPolicyContext,
+  readTeamRemoteServerPolicyContext,
   resolveRemoteServerReleaseTarget,
   validatePinnedInstallPolicy,
   type RemoteServerPolicyContext,
   type RemoteServerPolicySettingsReader,
   type RemoteServerReleaseDeps
 } from '../../../updater/releases/remote-server-release-policy'
-import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
+import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 
 export type RemoteServerUpdaterPolicyMethod =
@@ -50,6 +51,9 @@ const fail = (
   kind: 'respond',
   response: { id: method, ok: false, error: { code, message }, _meta: { runtimeId } }
 })
+
+const blockedByPolicy = (method: string, runtimeId: string | null) =>
+  fail(method, 'remote_update_policy_blocked', updaterFailureText('teamUpdatePolicy'), runtimeId)
 
 const snap = (
   method: string,
@@ -98,12 +102,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   }
   if (!hostStatus) {
     if (isTeamUpdatesDisabled(policyContext.teamPolicy)) {
-      return fail(
-        method,
-        'remote_update_policy_blocked',
-        updaterFailureText('teamUpdatePolicy'),
-        runtimeId
-      )
+      return blockedByPolicy(method, runtimeId)
     }
     return managesUpdates(policyContext.teamPolicy)
       ? fail(
@@ -123,12 +122,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   const hostRuntimeId = hostStatus.runtimeId
 
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion || undefined)) {
-    return fail(
-      method,
-      'remote_update_policy_blocked',
-      updaterFailureText('teamUpdatePolicy'),
-      hostRuntimeId
-    )
+    return blockedByPolicy(method, hostRuntimeId)
   }
   if (!supportsPinned) {
     return teamManaged
@@ -157,12 +151,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     )
     return verdict === 'allow'
       ? { kind: 'forward', params: parsed.data }
-      : fail(
-          method,
-          'remote_update_policy_blocked',
-          updaterFailureText('teamUpdatePolicy'),
-          hostRuntimeId
-        )
+      : blockedByPolicy(method, hostRuntimeId)
   }
 
   const parsed = getCompiledSchema(UpdaterCheckParams).safeParse(options.params ?? {})
@@ -204,12 +193,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
 
   switch (resolved.kind) {
     case 'disabled':
-      return fail(
-        method,
-        'remote_update_policy_blocked',
-        updaterFailureText('teamUpdatePolicy'),
-        hostRuntimeId
-      )
+      return blockedByPolicy(method, hostRuntimeId)
     case 'not-available':
       return snap(method, hostStatus, {
         state: 'not-available',
@@ -281,16 +265,20 @@ export async function dispatchRemoteServerUpdaterPolicy(options: {
     params: options.params,
     runtimeId: options.runtimeId,
     signal: options.signal,
-    getPolicyContext: () => readDesktopRemoteServerPolicyContext(options.settingsReader),
+    getPolicyContext: () =>
+      options.method === 'updater.check'
+        ? readDesktopRemoteServerPolicyContext(options.settingsReader)
+        : readTeamRemoteServerPolicyContext(),
     getHostStatus: async () => {
-      const cached = getRuntimeEnvironmentStatusSnapshots().find(
-        (snapshot) =>
-          snapshot.environmentId === options.environmentId &&
-          (options.expectedPairingRevision === undefined ||
-            snapshot.pairingRevision === options.expectedPairingRevision) &&
-          (options.expectedRuntimeId === undefined ||
-            snapshot.status?.runtimeId === options.expectedRuntimeId)
-      )?.status
+      const snapshot = getRuntimeEnvironmentStatusSnapshot(options.environmentId)
+      const cached =
+        snapshot &&
+        (options.expectedPairingRevision === undefined ||
+          snapshot.pairingRevision === options.expectedPairingRevision) &&
+        (options.expectedRuntimeId === undefined ||
+          snapshot.status?.runtimeId === options.expectedRuntimeId)
+          ? snapshot.status
+          : null
       if (cached?.appVersion) {
         return cached
       }

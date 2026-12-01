@@ -43,12 +43,7 @@ import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
-let rewriteStatusResultFn:
-  | ((
-      result: Record<string, unknown>,
-      settingsReader: RemoteServerPolicySettingsReader | null | undefined
-    ) => boolean)
-  | null = null
+let rewriteStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
 
 const retirementListeners = new Set<(environmentId: string) => void>()
 
@@ -213,7 +208,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
     },
     rewriteRelayedStatus: (result) =>
       getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteStatusResultFn !== null
-        ? rewriteStatusResultFn(result, getSettingsReader?.())
+        ? rewriteStatusResultFn(result)
         : false,
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),

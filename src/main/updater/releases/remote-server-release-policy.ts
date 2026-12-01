@@ -33,7 +33,8 @@ import {
 
 export type RemoteServerPolicySettingsReader = {
   getSettings: () => { updateDelayDays?: unknown }
-  getUI: () => { releaseChannelOverride?: unknown }
+  getReleaseChannelOverride?: () => unknown
+  getUI?: () => { releaseChannelOverride?: unknown }
 }
 
 export type RemoteServerPolicyContext = {
@@ -68,10 +69,21 @@ export type RemoteServerReleaseDeps = {
   signal?: AbortSignal
 }
 
+export function readTeamRemoteServerPolicyContext(): RemoteServerPolicyContext {
+  return {
+    teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
+    emergencyFloor: getEmergencyUpdateFloor(),
+    memberChannel: null,
+    getUpdateDelayDays: null
+  }
+}
+
 export function readDesktopRemoteServerPolicyContext(
   settingsReader: RemoteServerPolicySettingsReader | null | undefined
 ): RemoteServerPolicyContext {
-  const override = settingsReader?.getUI().releaseChannelOverride
+  const override = settingsReader?.getReleaseChannelOverride
+    ? settingsReader.getReleaseChannelOverride()
+    : settingsReader?.getUI?.().releaseChannelOverride
   return {
     teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
     emergencyFloor: getEmergencyUpdateFloor(),
@@ -124,27 +136,23 @@ export function applyClientUpdatePolicyToStatus(
 }
 
 export function gateStatusResponseWithClientPolicy(
-  response: RuntimeRpcResponse<RuntimeStatus>,
-  settingsReader: RemoteServerPolicySettingsReader | null | undefined
+  response: RuntimeRpcResponse<RuntimeStatus>
 ): RuntimeRpcResponse<RuntimeStatus> {
   if (!response.ok) {
     return response
   }
   const gated = applyClientUpdatePolicyToStatus(
     response.result,
-    readDesktopRemoteServerPolicyContext(settingsReader)
+    readTeamRemoteServerPolicyContext()
   )
   return gated === response.result ? response : { ...response, result: gated }
 }
 
-export function rewriteStatusResultWithClientPolicy(
-  result: Record<string, unknown>,
-  settingsReader: RemoteServerPolicySettingsReader | null | undefined
-): boolean {
+export function rewriteStatusResultWithClientPolicy(result: Record<string, unknown>): boolean {
   const gated = applyClientUpdatePolicyToStatus(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyClientUpdatePolicyToStatus reads only remoteUpdateSupport, appVersion, and capabilities defensively.
     result as unknown as RuntimeStatus,
-    readDesktopRemoteServerPolicyContext(settingsReader)
+    readTeamRemoteServerPolicyContext()
   )
   if (gated.remoteUpdateSupport === result.remoteUpdateSupport) {
     return false

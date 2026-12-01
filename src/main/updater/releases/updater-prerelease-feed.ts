@@ -20,11 +20,12 @@ import type { ReleaseBuild } from '../../../shared/updater/release-channel'
 const MAX_MANIFEST_PROBE_CANDIDATES = 6
 // Releases past the feed don't change and newer ones come from Atom, so a list that settled the delay stays accurate.
 const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
-let olderReleasesCache: {
+type OlderReleasesCacheEntry = {
   tags: DatedReleaseTag[]
   expiresAt: number
   exhaustive: boolean
-} | null = null
+}
+const olderReleasesCache = new Map<string, OlderReleasesCacheEntry>()
 
 export function normalizeTagToVersion(tag: string): string {
   return tag.replace(/^v/i, '')
@@ -203,36 +204,30 @@ async function fetchOlderReleaseTags(
   if (options.signal?.aborted) {
     return null
   }
-  const isDefaultTarget =
-    (!options.platform || options.platform === process.platform) && !options.requiredAsset
-  if (
-    isDefaultTarget &&
-    olderReleasesCache &&
-    olderReleasesCache.expiresAt > now &&
-    (olderReleasesCache.exhaustive || settlesDelay(olderReleasesCache.tags))
-  ) {
-    return olderReleasesCache.tags
+  const targetPlatform = options.platform ?? process.platform
+  const targetArch = targetPlatform === process.platform ? process.arch : undefined
+  const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
+  const cached = olderReleasesCache.get(cacheKey)
+  if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
+    return cached.tags
   }
   try {
-    const targetPlatform = options.platform ?? process.platform
     const builds = await listMainRepoReleaseBuildsUntil(
       (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
       targetPlatform,
-      targetPlatform === process.platform ? process.arch : undefined,
+      targetArch,
       { signal: options.signal, requiredAsset: options.requiredAsset }
     )
     if (options.signal?.aborted) {
       return null
     }
     const tags = builds.map(toDatedReleaseTag)
-    if (isDefaultTarget) {
-      // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
-      olderReleasesCache = {
-        tags,
-        expiresAt: now + OLDER_RELEASES_TTL_MS,
-        exhaustive: !settlesDelay(tags)
-      }
-    }
+    // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
+    olderReleasesCache.set(cacheKey, {
+      tags,
+      expiresAt: now + OLDER_RELEASES_TTL_MS,
+      exhaustive: !settlesDelay(tags)
+    })
     return tags
   } catch {
     // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).

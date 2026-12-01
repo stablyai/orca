@@ -94,14 +94,20 @@ export async function downloadRemoteServerUpdate(
         first.pinnedVersion?.trim() ||
         (first.status.state === 'available' ? first.status.version : null)
       from =
-        first.status.state === 'available' || first.status.state === 'not-available'
+        first.status.state === 'available' ||
+        first.status.state === 'downloading' ||
+        first.status.state === 'downloaded' ||
+        first.status.state === 'not-available'
           ? first
           : await pollRemoteServerUpdater(
               entry.environmentId,
               transport,
               timing,
               (snapshot) =>
-                snapshot.status.state === 'available' || snapshot.status.state === 'not-available',
+                snapshot.status.state === 'available' ||
+                snapshot.status.state === 'downloading' ||
+                snapshot.status.state === 'downloaded' ||
+                snapshot.status.state === 'not-available',
               () => undefined
             )
       if (from.status.state === 'not-available') {
@@ -123,7 +129,11 @@ export async function downloadRemoteServerUpdate(
         onProgress(next)
         return next
       }
-      if (from.status.state !== 'available') {
+      if (
+        from.status.state !== 'available' &&
+        from.status.state !== 'downloading' &&
+        from.status.state !== 'downloaded'
+      ) {
         throw new Error('remote_update_status_unavailable')
       }
       if (pinnedVersion && from.status.version !== pinnedVersion) {

@@ -263,6 +263,80 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     expect(swappedDuringCheck.phase).toBe('failed')
     expect(swappedDuringCheck.error).toBe('remote_update_version_mismatch')
   })
+
+  it('downloadRemoteServerUpdate resumes an already-downloaded update returned from check without polling and rejects mismatches', async () => {
+    const support = {
+      installMode: 'interactive' as const,
+      automatic: true,
+      reason: 'available' as const
+    }
+    const baseEntry = {
+      environmentId: 'env_1',
+      name: 'Server',
+      phase: 'available' as const,
+      currentVersion: '2.0.0',
+      targetVersion: '2.1.0',
+      progress: null,
+      runtimeId: 'rt_host',
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      support,
+      error: null
+    }
+    const getUpdaterStatus = vi.fn(async () => {
+      throw new Error('should not poll')
+    })
+    const download = vi.fn(async () => {
+      throw new Error('should not download')
+    })
+    const resumed = await downloadRemoteServerUpdate(
+      baseEntry,
+      {
+        getRuntimeStatus: async () => hostStatus(),
+        getUpdaterStatus,
+        check: async () => ({
+          appVersion: '2.0.0',
+          runtimeId: 'rt_host',
+          support,
+          pinnedVersion: '2.1.0',
+          status: { state: 'downloaded', version: '2.1.0', requiredByTeam: true }
+        }),
+        download,
+        install: async () => {
+          throw new Error('should not install')
+        },
+        wait: async () => {}
+      },
+      () => {}
+    )
+    expect(resumed.phase).toBe('downloaded')
+    expect(resumed.targetVersion).toBe('2.1.0')
+    expect(getUpdaterStatus).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+
+    const mismatched = await downloadRemoteServerUpdate(
+      baseEntry,
+      {
+        getRuntimeStatus: async () => hostStatus(),
+        getUpdaterStatus,
+        check: async () => ({
+          appVersion: '2.0.0',
+          runtimeId: 'rt_host',
+          support,
+          pinnedVersion: '2.1.0',
+          status: { state: 'downloaded', version: '2.2.0', requiredByTeam: true }
+        }),
+        download,
+        install: async () => {
+          throw new Error('should not install')
+        },
+        wait: async () => {}
+      },
+      () => {}
+    )
+    expect(mismatched.phase).toBe('failed')
+    expect(mismatched.error).toBe('remote_update_version_mismatch')
+  })
 })
 
 describe('enforceRelayedUpdaterFrame', () => {

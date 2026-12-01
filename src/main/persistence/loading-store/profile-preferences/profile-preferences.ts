@@ -160,6 +160,10 @@ export class ProfilePreferences {
     return (items ?? DEFAULT_STATUS_BAR_ITEMS).includes(item)
   }
 
+  getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
+    return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
+  }
+
   getUI(): PersistedState['ui'] {
     return getPersistedUI(
       this[profilePreferencesContext].runtime.state,
