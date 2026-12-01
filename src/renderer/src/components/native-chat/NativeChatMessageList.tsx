@@ -281,7 +281,7 @@ export function NativeChatMessageList({
   const { showJump, onScroll, scrollToBottom, readerAtEnd, scrollMessageToTop, readerLeavesEnd } =
     transcriptScroll
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
-  const olderHistory = useNativeChatOlderHistoryAutoload({
+  const { resumeAutoLoad, ...olderHistory } = useNativeChatOlderHistoryAutoload({
     scrollRef,
     historyKey: `${session.agent}:${session.sessionId ?? ''}:${session.olderHistoryGeneration}`,
     isVisible,
@@ -326,7 +326,8 @@ export function NativeChatMessageList({
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()
     transcriptScroll.recordReaderScroll()
-  }, [navigation, transcriptScroll])
+    resumeAutoLoad()
+  }, [navigation, transcriptScroll, resumeAutoLoad])
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
@@ -407,6 +408,7 @@ export function NativeChatMessageList({
                   loadedMessageIds={loadedMessageIds}
                   context={rowContext}
                   window={transcriptWindow}
+                  isFollowingEnd={transcriptScroll.isFollowingEnd}
                   newRowsMarker={newRows.marker}
                 />
                 {liveLine ? (

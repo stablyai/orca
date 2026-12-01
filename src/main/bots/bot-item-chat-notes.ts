@@ -40,12 +40,8 @@ export function botItemNote(
 
 function noteEntry(event: Change['event'], item: Change['item'], links: Change['links']) {
   const entry = botItemNoteEntry(event, item, links)
-  if (entry?.event !== 'commented') {
+  if (entry?.event !== 'commented' || event.actor.kind === 'owner') {
     return entry
-  }
-  if (event.actor.kind === 'owner') {
-    const { answers } = event.data
-    return typeof answers === 'string' ? { ...entry, answers } : entry
   }
   const question = botItemAskOf(event.data)
     ?.questions.map(({ prompt }) => prompt)

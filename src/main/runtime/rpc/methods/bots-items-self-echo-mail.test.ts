@@ -146,6 +146,7 @@ async function createRig() {
         listRecords: () => [...records.values()].map((entry) => entry.record),
         getConversation: (id: string) => records.get(id)?.view ?? null,
         listConversations: () => [...records.values()].map((entry) => entry.view),
+        replacedRuntime: () => null,
         isSessionTabRetired: () => false
       }
     } as unknown as StructuredAgentSessionHostDeps
@@ -387,7 +388,6 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     })
     expect(notes[1]?.entries[0]).toMatchObject({
       event: 'commented',
-      answers: questionId,
       text: 'Yes'
     })
   })

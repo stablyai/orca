@@ -284,6 +284,7 @@ export function useNativeChatNavigation({
     railJump: request.railJump,
     slots,
     scrollRef,
+    isVisible,
     scrollMessageToTop,
     onActivate: rail.onActivate,
     onScroll: request.railJump?.fromLink ? readerLeavesEnd : undefined,

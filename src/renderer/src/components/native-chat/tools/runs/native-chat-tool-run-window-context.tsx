@@ -5,15 +5,16 @@ import type { NativeChatFind } from '../../viewport/find/use-native-chat-find'
 export type NativeChatToolRunWindowFacts = {
   /** A hidden pane lays nothing out, so its rows must keep their last measured sizes. */
   isVisible: boolean
+  findOpen: boolean
   /** Find searches drawn text, so every row stays drawn while it has a query. */
   findActive: boolean
 }
 
 export const NativeChatToolRunWindowContext = createContext<NativeChatToolRunWindowFacts>({
   isVisible: true,
+  findOpen: false,
   findActive: false
 })
-export const NativeChatFindOpenContext = createContext(false)
 
 export function NativeChatToolRunWindowProvider({
   isVisible,
@@ -24,13 +25,15 @@ export function NativeChatToolRunWindowProvider({
   find: Pick<NativeChatFind, 'isOpen' | 'query'>
   children: React.ReactNode
 }): React.JSX.Element {
-  const findActive = find.isOpen && find.query !== ''
-  const facts = useMemo(() => ({ isVisible, findActive }), [findActive, isVisible])
+  const findOpen = isVisible && find.isOpen
+  const findActive = findOpen && find.query.trim() !== ''
+  const facts = useMemo(
+    () => ({ isVisible, findActive, findOpen }),
+    [findActive, findOpen, isVisible]
+  )
   return (
     <NativeChatToolRunWindowContext.Provider value={facts}>
-      <NativeChatFindOpenContext.Provider value={isVisible && find.isOpen}>
-        {children}
-      </NativeChatFindOpenContext.Provider>
+      {children}
     </NativeChatToolRunWindowContext.Provider>
   )
 }

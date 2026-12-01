@@ -1,6 +1,6 @@
 import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { NativeChatWaitingAgentMailRows } from '../../queue/NativeChatWaitingAgentMailRows'
-import { Fragment, useCallback, useContext, useMemo, useRef } from 'react'
+import { Fragment, useCallback, useMemo, useRef } from 'react'
 import {
   NativeChatTranscriptRow,
   type NativeChatTranscriptRowContext
@@ -24,7 +24,6 @@ import {
 import { NativeChatImageGallery } from '../../media/images/gallery/NativeChatImageGallery'
 import type { NativeChatNavigationRequest } from '../navigation/use-native-chat-transcript-navigation'
 import { NativeChatFindLayoutAnchor } from '../find/NativeChatFindLayoutAnchor'
-import { NativeChatTranscriptScrollContext } from '../scroll/native-chat-transcript-scroll-context'
 
 /** Mounted rows own their height; only unloaded gaps use cached measurements. */
 export function NativeChatTranscriptItems({
@@ -34,6 +33,7 @@ export function NativeChatTranscriptItems({
   loadedMessageIds,
   context,
   window,
+  isFollowingEnd,
   navigationRequest,
   newRowsMarker
 }: {
@@ -45,6 +45,7 @@ export function NativeChatTranscriptItems({
   loadedMessageIds: ReadonlySet<string>
   context: NativeChatTranscriptRowContext
   window: NativeChatTranscriptWindow
+  isFollowingEnd: () => boolean
   navigationRequest?: Pick<NativeChatNavigationRequest, 'railJump' | 'revealIndex'>
   newRowsMarker?: NativeChatNewRowsMarkerState
 }): React.JSX.Element {
@@ -60,20 +61,12 @@ export function NativeChatTranscriptItems({
   const { sizerRef, virtualItems, scrollMargin, measureRow, totalSize } = window
   const { railJump, revealIndex } = navigationRequest ?? {}
   const transcript = useRef<HTMLDivElement>(null)
-  const scroll = useContext(NativeChatTranscriptScrollContext)
   const setTranscript = useCallback(
     (node: HTMLDivElement | null) => {
       transcript.current = node
       sizerRef(node)
     },
     [sizerRef]
-  )
-  const restore = useCallback(
-    (messageId: string, offset: number) => {
-      scroll?.readerLeavesEnd()
-      window.restoreFindAnchor(messageId, offset)
-    },
-    [scroll, window]
   )
   return (
     <NativeChatReplyRevealsContext.Provider value={replyReveals}>
@@ -83,7 +76,8 @@ export function NativeChatTranscriptItems({
             <NativeChatFindLayoutAnchor
               unfolded={window.unfoldedForFind}
               transcript={transcript}
-              restore={restore}
+              isFollowingEnd={isFollowingEnd}
+              restore={window.restoreFindAnchor}
             >
               <div
                 ref={setTranscript}

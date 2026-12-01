@@ -75,6 +75,28 @@ function note(id: string, by: 'bot' | 'owner', entries: BotItemNoteEntry[]): Nat
   return { ...say(id, 'system', ''), blocks: [], botItemNote: { noteId: id, by, entries } }
 }
 
+function automationUpdate(): NativeChatMessage {
+  const instructions = 'Check the export again.'
+  return {
+    ...say('export-check-run', 'user', instructions),
+    automationRun: {
+      runId: 'export-check',
+      automation: {
+        id: 'export-check',
+        name: 'Export check',
+        enabled: true,
+        nextRunAt: T0,
+        updatedAt: T0,
+        dtstart: T0,
+        rrule: 'FREQ=DAILY',
+        workspaceId: WORKSPACE_ID
+      },
+      trigger: 'scheduled',
+      instructionsLength: instructions.length
+    }
+  }
+}
+
 const EXPORT = { uid: 'item-7', number: 7, title: 'Export default' }
 const MERGE = { uid: 'item-8', number: 8, title: 'Merge timing' }
 
@@ -119,7 +141,8 @@ function initialMessages(): NativeChatMessage[] {
     note('n-1', 'bot', [
       { ...EXPORT, status: 'working', event: 'commented', text: 'Looked into it.' }
     ]),
-    ...UPDATES.slice(3).map(([sender, text], index) => update(`u-${index + 3}`, sender, text)),
+    automationUpdate(),
+    ...UPDATES.slice(4).map(([sender, text], index) => update(`u-${index + 4}`, sender, text)),
     askNote('ask-1', EXPORT, 'CSV or JSON for the export default?'),
     askNote(
       'legacy-ask',
@@ -271,8 +294,7 @@ function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
                       ...EXPORT,
                       status: 'working',
                       event: 'commented',
-                      text: 'CSV',
-                      answers: 'ask-1'
+                      text: 'CSV'
                     }
                   ])
                 ])

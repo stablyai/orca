@@ -11,8 +11,8 @@ import { mailNoticeMessageIds } from '../../../../../../shared/bots/bot-request-
 import { anchorNativeChatTimedRows } from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
 import {
   nativeChatBotChatRowKind,
-  nativeChatBotQuestionCards,
-  type NativeChatBotQuestionCard
+  nativeChatBotNoteAskedItems,
+  type NativeChatBotAskedItem
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
@@ -27,7 +27,7 @@ export type BotChatSlotFields = {
    *  the first. Two or more; a lone update has none. */
   updates?: readonly NativeChatMessage[]
   /** The items this note asked the owner about, drawn as Needs you cards. */
-  needsYou?: readonly NativeChatBotQuestionCard[]
+  needsYou?: readonly NativeChatBotAskedItem[]
   botUpdateKey?: string
 }
 
@@ -105,23 +105,16 @@ export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    | 'botChat'
-    | 'workers'
-    | 'typography'
-    | 'foldedRequestMail'
-    | 'timedRows'
-    | 'unfoldBotUpdates'
-    | 'messages'
+    'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows' | 'unfoldBotUpdates'
   >
 ): NativeChatTranscriptSlot[] {
   if (!input.botChat) {
     return nativeChatBotItemNoteClusters(slots, input.typography)
   }
-  const cards = nativeChatBotQuestionCards(input.messages)
   const withQuestions = slots.map((slot) => {
-    const needsYou =
-      slot.kind === 'message' && slot.drawsMessage ? cards.get(slot.message.id) : undefined
-    return needsYou ? { ...slot, needsYou } : slot
+    const note = slot.kind === 'message' && slot.drawsMessage ? slot.message.botItemNote : undefined
+    const needsYou = note && nativeChatBotNoteAskedItems(note)
+    return needsYou?.length ? { ...slot, needsYou } : slot
   })
   return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
 }

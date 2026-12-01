@@ -37,8 +37,8 @@ export type NativeChatFind = {
   inputRef: RefObject<HTMLInputElement | null>
   /** Whether the bar now mounting was opened here, so takes focus; a bar restored with its chat leaves focus be. */
   takeOpenFocus: () => boolean
-  /** Whether the bar now mounting was opened here; a restored one keeps the reader's place. */
-  isOpenedHere: () => boolean
+  /** An explicitly opened host-backed Find can seek its first hit. */
+  isOpenedHere?: () => boolean
   /** Brings a match into the transcript's view, clear of the bar, as a reader step would. */
   revealMatch: (match: Range) => void
   /** Brings a loaded message's row into the drawn window, so its matches can be stepped to. */

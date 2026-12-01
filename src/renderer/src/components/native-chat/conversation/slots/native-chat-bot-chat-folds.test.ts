@@ -141,27 +141,24 @@ it('leaves item bookkeeping out of a bot chat, and keeps it elsewhere', () => {
   expect(shape(slotsOf(messages, { botChat: false }))).toContain('n1')
 })
 
-it('pairs journal answers to the exact question and leaves ambiguous legacy notes neutral', () => {
+it('keeps structured and legacy asks in the transcript after later owner writes', () => {
   const first = askNote('first-ask', 'e1')
   const legacy = askNote('ambiguous-ask')
   const current = askNote('current-ask', 'e4')
   const answer = note('reply', {
     noteId: 'reply',
     by: 'owner',
-    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'CSV', answers: 'e4' }]
+    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'CSV' }]
   })
   const cards = (messages: NativeChatMessage[]) =>
     slotsOf(messages).flatMap((slot) => (slot.kind === 'message' ? (slot.needsYou ?? []) : []))
-  expect(cards([first, legacy, current]).map(({ kind }) => kind)).toEqual([
-    'unavailable',
-    'unavailable',
-    'open'
-  ])
-  expect(cards([first, legacy, current, answer])).toMatchObject([
-    { kind: 'unavailable', questionId: 'e1' },
-    { kind: 'unavailable', question: 'CSV or JSON?' },
-    { kind: 'answered', questionId: 'e4', answer: 'CSV' }
-  ])
+  const expected = [
+    { uid: ITEM.uid, questionId: 'e1', question: 'CSV or JSON?' },
+    { uid: ITEM.uid, question: 'CSV or JSON?' },
+    { uid: ITEM.uid, questionId: 'e4', question: 'CSV or JSON?' }
+  ]
+  expect(cards([first, legacy, current])).toEqual(expected)
+  expect(cards([first, legacy, current, answer, moveNote('canceled')])).toEqual(expected)
   expect(shape(slotsOf([current, answer]))).toEqual(['needs-you:item-7'])
 })
 

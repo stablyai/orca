@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { renderHook } from '@testing-library/react'
+import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
@@ -46,6 +46,7 @@ function land(slots: NativeChatTranscriptSlot[], messageId: string, root: HTMLDi
       railJump: { messageId, requestId: 1 },
       slots,
       scrollRef: { current: root },
+      isVisible: true,
       scrollMessageToTop,
       onActivate,
       release
@@ -55,6 +56,7 @@ function land(slots: NativeChatTranscriptSlot[], messageId: string, root: HTMLDi
 }
 
 afterEach(() => {
+  cleanup()
   document.body.replaceChildren()
 })
 
@@ -76,6 +78,28 @@ describe('useNativeChatRailJumpLanding', () => {
     const { root, outer } = transcript()
     const { scrollMessageToTop } = land(slotsOf(['x', 'y', 'a', 'b', 'd']), 'd', root)
     expect(scrollMessageToTop.mock.calls[0]?.[0]).toBe(outer.get(4))
+  })
+
+  it('keeps a rail jump pinned until the folded target mounts, then focuses it once', async () => {
+    const { root, outer } = transcript()
+    const slots = slotsOf(['lead'])
+    const lead = slots[0]
+    if (lead?.kind !== 'message') {
+      throw new Error('Expected a message slot')
+    }
+    const target = { ...lead.message, id: 'target' }
+    slots[0] = { ...lead, updates: [lead.message, target] }
+    const { scrollMessageToTop, onActivate, release } = land(slots, target.id, root)
+    expect(release).not.toHaveBeenCalled()
+
+    const member = document.createElement('div')
+    member.dataset.nativeChatBotFoldMember = target.id
+    member.tabIndex = -1
+    outer.get(0)!.append(member)
+    await waitFor(() => expect(document.activeElement).toBe(member))
+    expect(scrollMessageToTop).toHaveBeenCalledExactlyOnceWith(member, 'start', undefined)
+    expect(onActivate).toHaveBeenCalledExactlyOnceWith(target.id)
+    expect(release).toHaveBeenCalledExactlyOnceWith(null)
   })
 
   it('releases a request whose message left the transcript without scrolling or lighting it', () => {

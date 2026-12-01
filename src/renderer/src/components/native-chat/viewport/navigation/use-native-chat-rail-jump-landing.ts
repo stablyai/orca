@@ -23,6 +23,7 @@ export function useNativeChatRailJumpLanding({
   railJump,
   slots,
   scrollRef,
+  isVisible,
   scrollMessageToTop,
   onActivate,
   onScroll,
@@ -31,6 +32,7 @@ export function useNativeChatRailJumpLanding({
   railJump: { messageId: string; requestId: number; offset?: number } | null
   slots: readonly NativeChatTranscriptSlot[]
   scrollRef: React.RefObject<HTMLDivElement | null>
+  isVisible: boolean
   scrollMessageToTop: (element: HTMLElement, edge?: 'start', inset?: number) => void
   onActivate: (id: string) => void
   onScroll?: () => void
@@ -38,34 +40,52 @@ export function useNativeChatRailJumpLanding({
 }): void {
   const servicedRef = useRef(0)
   useLayoutEffect(() => {
-    if (railJump === null || servicedRef.current === railJump.requestId) {
+    const root = scrollRef.current
+    if (!isVisible || !root || railJump === null || servicedRef.current === railJump.requestId) {
       return
     }
-    servicedRef.current = railJump.requestId
     const index = nativeChatSlotIndexOf(slots, railJump.messageId)
     // The message left the transcript: nothing to scroll to or light.
     if (index < 0) {
       release(null)
       return
     }
-    const row = nativeChatTranscriptSlotRow(scrollRef.current, index)
-    if (row) {
-      onScroll?.()
-      const slot = slots[index]
-      const memberId =
-        railJump.offset === undefined && slot?.kind === 'message'
-          ? slot.updates?.find((update) => botUpdateMemberIds(update).includes(railJump.messageId))
-              ?.id
-          : undefined
-      const member = memberId
-        ? row.querySelector<HTMLElement>(
+    const slot = slots[index]
+    const memberId =
+      railJump.offset === undefined && slot?.kind === 'message'
+        ? slot.updates?.find((update) => botUpdateMemberIds(update).includes(railJump.messageId))
+            ?.id
+        : undefined
+    const land = (): boolean => {
+      const row = nativeChatTranscriptSlotRow(root, index)
+      const target = memberId
+        ? row?.querySelector<HTMLElement>(
             `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`
           )
-        : null
-      scrollMessageToTop(member ?? row, 'start', railJump.offset)
-      member?.focus({ preventScroll: true })
+        : row
+      if (!target) {
+        return false
+      }
+      servicedRef.current = railJump.requestId
+      onScroll?.()
+      scrollMessageToTop(target, 'start', railJump.offset)
+      if (memberId) {
+        target.focus({ preventScroll: true })
+      }
+      onActivate(railJump.messageId)
+      release(null)
+      return true
     }
-    onActivate(railJump.messageId)
-    release(null)
-  }, [onActivate, onScroll, railJump, release, scrollMessageToTop, scrollRef, slots])
+    if (land()) {
+      return
+    }
+    // Keep the virtualizer pin while the fold mounts its requested member.
+    const observer = new MutationObserver(() => {
+      if (land()) {
+        observer.disconnect()
+      }
+    })
+    observer.observe(root, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [isVisible, onActivate, onScroll, railJump, release, scrollMessageToTop, scrollRef, slots])
 }

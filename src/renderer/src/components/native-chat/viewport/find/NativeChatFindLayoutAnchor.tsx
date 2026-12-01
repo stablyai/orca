@@ -4,6 +4,7 @@ type Anchor = { messageId: string; offset: number }
 type Props = {
   unfolded: boolean
   transcript: React.RefObject<HTMLDivElement | null>
+  isFollowingEnd: () => boolean
   restore: (messageId: string, offset: number) => void
   children: ReactNode
 }
@@ -17,7 +18,12 @@ export class NativeChatFindLayoutAnchor extends Component<
   getSnapshotBeforeUpdate(previous: Props): Anchor | null {
     const transcript = this.props.transcript.current
     const scroll = transcript?.closest('[data-native-chat-scroll]')
-    if (!transcript || !scroll || previous.unfolded === this.props.unfolded) {
+    if (
+      !transcript ||
+      !scroll ||
+      previous.unfolded === this.props.unfolded ||
+      this.props.isFollowingEnd()
+    ) {
       return null
     }
     const top = scroll.getBoundingClientRect().top

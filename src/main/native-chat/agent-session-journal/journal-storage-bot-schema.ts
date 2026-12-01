@@ -249,7 +249,6 @@ export const storedBotItemNote = {
         doneMeans: z.string().nullable().optional(),
         text,
         question: z.object({ id: z.string(), text: z.string() }).optional(),
-        answers: text,
         images: z
           .array(z.object({ path: z.string(), name: z.string(), bytes: z.number() }))
           .optional(),
