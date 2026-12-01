@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 import { mkdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ensureCloneDestination } from './repo-clone-path'
+import { deriveCloneOwnerFromUrl, ensureCloneDestination } from './repo-clone-path'
 
 vi.mock('node:fs/promises', () => ({
   lstat: vi.fn(),
@@ -33,5 +33,19 @@ describe('ensureCloneDestination', () => {
     vi.mocked(stat).mockRejectedValue(fsError('ENOENT'))
 
     await expect(ensureCloneDestination('Q:\\missing')).rejects.toBe(mkdirError)
+  })
+})
+
+describe('deriveCloneOwnerFromUrl', () => {
+  it('names the Azure DevOps project, not the _git route marker', () => {
+    const remotes = [
+      'https://dev.azure.com/contoso/WebShop/_git/storefront',
+      'https://contoso@dev.azure.com/contoso/WebShop/_git/storefront',
+      'https://contoso.visualstudio.com/WebShop/_git/storefront',
+      'https://tfs.example.com/tfs/DefaultCollection/WebShop/_git/storefront',
+      'git@ssh.dev.azure.com:v3/contoso/WebShop/storefront'
+    ]
+
+    expect(remotes.map(deriveCloneOwnerFromUrl)).toEqual(remotes.map(() => 'WebShop'))
   })
 })

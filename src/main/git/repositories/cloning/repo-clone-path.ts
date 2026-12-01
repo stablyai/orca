@@ -46,7 +46,11 @@ export function deriveCloneOwnerFromUrl(url: string): string | null {
   const { path, windows } = cloneSourcePath(url)
   const pathOps = windows ? win32 : posix
   const repoPath = windows ? path : path.replace(/^[a-z][\w+.-]*:\/\/[^/]*/i, '')
-  const owner = pathOps.basename(pathOps.dirname(repoPath))
+  const parentPath = pathOps.dirname(repoPath)
+  // Azure DevOps HTTPS remotes put a `_git` route marker between the project and the repository.
+  const ownerPath =
+    pathOps.basename(parentPath).toLowerCase() === '_git' ? pathOps.dirname(parentPath) : parentPath
+  const owner = pathOps.basename(ownerPath)
   return owner && owner !== '.' && owner !== '..' && !owner.includes(':') ? owner : null
 }
 
