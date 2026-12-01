@@ -166,8 +166,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
         if (!pty?.connected || pty.connectionId !== null || isRemoteRuntimePtyId(tab.ptyId)) {
           continue
         }
-        // A terminal reattached after an Orca restart has no pane binding yet; its chat tab names the pane.
-        const paneKey = this.paneOfPty(pty).paneKey ?? chatTabPaneKey(tab.parentTabId, tab.leafId)
+        // Keyed by the chat tab's own tab and leaf: stable across restarts, where a reattached terminal's pane
+        // binding is missing or differs until a client binds it.
+        const paneKey = chatTabPaneKey(tab.parentTabId, tab.leafId) ?? this.paneOfPty(pty).paneKey
         if (!paneKey) {
           continue
         }
