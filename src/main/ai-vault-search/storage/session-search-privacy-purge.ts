@@ -11,6 +11,9 @@ import {
 
 const EXCLUDED_KEY = 'privacy_excluded_session_ids'
 const LISTED_KEY = 'privacy_never_index_sha256'
+// Set with a purge and cleared only by a WAL truncation that completed, so a busy checkpoint or a
+// stop before it is retried at the next open.
+const CHECKPOINT_PENDING_KEY = 'privacy_wal_checkpoint_pending'
 
 function metaValue(db: SyncDatabase, key: string): string | null {
   const value = db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value
@@ -87,6 +90,9 @@ export function applySessionSearchPrivacy(
     const save = db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)')
     save.run(EXCLUDED_KEY, JSON.stringify(sorted.excludedSessionIds))
     save.run(LISTED_KEY, JSON.stringify(sorted.neverIndexSha256))
+    if (purging) {
+      save.run(CHECKPOINT_PENDING_KEY, '1')
+    }
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
@@ -96,8 +102,19 @@ export function applySessionSearchPrivacy(
       db.pragma('secure_delete = OFF')
     }
   }
-  if (purging) {
-    db.pragma('wal_checkpoint(TRUNCATE)')
+  if (metaValue(db, CHECKPOINT_PENDING_KEY) !== null) {
+    truncateWal(db)
   }
   return privacy
+}
+
+/** The WAL still holds frames from before the purge until a truncation completes. */
+function truncateWal(db: SyncDatabase): void {
+  const result = db.pragma('wal_checkpoint(TRUNCATE)')
+  const row: unknown = Array.isArray(result) ? result[0] : undefined
+  const busy = typeof row === 'object' && row !== null && 'busy' in row ? row.busy : 1
+  if (busy === 0) {
+    db.prepare('DELETE FROM meta WHERE key = ?').run(CHECKPOINT_PENDING_KEY)
+    db.pragma('wal_checkpoint(TRUNCATE)')
+  }
 }

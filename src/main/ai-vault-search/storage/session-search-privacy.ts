@@ -89,8 +89,9 @@ function redactListedWords(text: string, listed: ReadonlySet<string>): string {
   })
 }
 
-/** Text as the index may store it: listed words, then known credential shapes, replaced. Run it
- *  on a whole message, before it is cut into rows, so a label and its value are seen together. */
+/** Text as the index may store it: known credential shapes, then listed words, replaced. Shapes go
+ *  first so a listed credential key (`password`) still has its value redacted. Run it on a whole
+ *  message, before it is cut into rows, so a label and its value are seen together. */
 export function redactSessionSearchText(
   text: string,
   privacy: SessionSearchPrivacy
@@ -99,7 +100,7 @@ export function redactSessionSearchText(
     return { text, redactions: 0 }
   }
   const before = countSessionSearchRedactions(text)
-  const redacted = redactString(redactListedWords(text, privacy.neverIndexSha256))
+  const redacted = redactListedWords(redactString(text), privacy.neverIndexSha256)
   return {
     text: redacted,
     redactions: Math.max(0, countSessionSearchRedactions(redacted) - before)

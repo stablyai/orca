@@ -28,7 +28,8 @@ const PEM = [
 const SECRETS = [GITHUB_TOKEN, OPENAI_KEY, LISTED_WORD, LONG_LISTED_WORD, GENERIC_VALUE, KEY_BODY]
 const LISTING = {
   excludedSessionIds: [],
-  neverIndexSha256: [sha256(LISTED_WORD), sha256(LONG_LISTED_WORD)]
+  // A listed credential key must not shield its value from credential redaction.
+  neverIndexSha256: [sha256(LISTED_WORD), sha256(LONG_LISTED_WORD), sha256('password')]
 }
 
 let index: SessionSearchIndexFile | null = null
@@ -97,6 +98,7 @@ it('never stores a credential or a listed word, in messages, titles or results',
     [
       `deploy with ${GITHUB_TOKEN} and "${LISTED_WORD}", ${LISTED_WORD}:${LISTED_WORD}`,
       `then SECRET_WORD=${LISTED_WORD}`,
+      `Use password=${GENERIC_VALUE} for deploy`,
       `${'deploy '.repeat(1130)}\n${PEM}\nafter the key`,
       splitLabel
     ],
@@ -174,4 +176,25 @@ it('removes text a newly listed hash names before any search can reach it', asyn
   expect(index.db.prepare('SELECT DISTINCT byte_offset FROM files').all()).toEqual([
     { byte_offset: PARTIAL_FILE_CURSOR }
   ])
+})
+
+it('retries the WAL truncation a purge needs until one completes', async () => {
+  index = await openSessionSearchIndexFile('ss-privacy-checkpoint')
+  const first = openStore(index.path, { excludedSessionIds: [], neverIndexSha256: [] })
+  indexSession(first, 'earlier-session', [`deploy notes mention ${LISTED_WORD}`])
+  first.close()
+  const pending = () =>
+    index!.db.prepare("SELECT value FROM meta WHERE key = 'privacy_wal_checkpoint_pending'").get()
+  const listing = { excludedSessionIds: [], neverIndexSha256: [sha256(LISTED_WORD)] }
+
+  // A reader holding its snapshot keeps the checkpoint from truncating the WAL.
+  index.db.exec('BEGIN')
+  index.db.prepare('SELECT count(*) FROM sessions').get()
+  openStore(index.path, listing).close()
+  index.db.exec('COMMIT')
+  expect(pending()).toEqual({ value: '1' })
+
+  openStore(index.path, listing)
+  expect(pending()).toBeUndefined()
+  expect((await storedBytes(index.path)).includes(LISTED_WORD)).toBe(false)
 })
