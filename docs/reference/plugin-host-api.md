@@ -323,7 +323,7 @@ Reads one page of a repository commit history on the host that owns the workspac
 Reads the branches, remote branches and tags of a repository on its owner host.
 
 ```ts
-(params: { workspaceId: string; repo: string }) => { refs: { id: string; name: string; revision: string | null; category: string | null; worktreePath: string | null }[] }
+(params: { workspaceId: string; repo: string }) => { refs: { id: string; name: string; revision: string | null; category: string | null; worktree: boolean }[] }
 ```
 
 ### `git.remotes`
