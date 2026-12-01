@@ -75,7 +75,7 @@ function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): str
 
 describe('in-chat harness switching recovery & boundary guards', () => {
   it('preserves the new handoff when an already-accepted pre-switch receipt repeats', async () => {
-    const current = await createQueuedMessageTestRig({ agent: 'codex', restartable: true })
+    const current = await createQueuedMessageTestRig({ restartable: true })
     rig = current
 
     const firstId = await current.workingSend()
