@@ -1,6 +1,6 @@
 import 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { useAppStore } from '../../store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -42,8 +42,8 @@ function SplitNode({
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
 }): React.JSX.Element {
-  const setTabGroupSplitRatio = useAppStore((state) => state.setTabGroupSplitRatio)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const setTabGroupSplitRatio = useAppStateValue((state) => state.setTabGroupSplitRatio)
+  const recordFeatureInteraction = useAppStateValue((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
     return (

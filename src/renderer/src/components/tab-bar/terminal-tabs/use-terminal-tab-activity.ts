@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { getPaneForegroundAgentsByTabId } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import {
@@ -90,7 +90,7 @@ export function useTerminalTabActivity(
 ): TerminalTabActivity {
   // Every store write reruns this per mounted tab; skip title heuristics when this tab's inputs held.
   const [selectActivityStatus] = useState(createActivityStatusSelector)
-  const activityStatus = useAppStore((s) =>
+  const activityStatus = useAppStateValue((s) =>
     selectActivityStatus({
       tab,
       agentStatusByPaneKey: s.agentStatusByPaneKey,
@@ -101,7 +101,7 @@ export function useTerminalTabActivity(
       paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
     })
   )
-  const programProgress = useAppStore((s) =>
+  const programProgress = useAppStateValue((s) =>
     resolveTerminalTabProgramProgress({
       tabId: tab.id,
       status: activityStatus,

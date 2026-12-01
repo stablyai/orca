@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -32,7 +32,7 @@ export function TabGroupStripActions({
   const [paneActionsOpen, setPaneActionsOpen] = useState(false)
   const repoCandidate =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
-  const hasQuickCommandsTarget = useAppStore((state) =>
+  const hasQuickCommandsTarget = useAppStateValue((state) =>
     repoCandidate ? getIndexedReposById(state.repos, repoCandidate).length > 0 : false
   )
 

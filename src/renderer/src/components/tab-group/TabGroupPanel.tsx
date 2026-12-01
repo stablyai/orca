@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useDroppable } from '@dnd-kit/core'
-import { useAppStore } from '../../store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import TabBar from '../tab-bar/TabBar'
 
 import { TabGroupStripActions } from './panel/TabGroupStripActions'
@@ -69,8 +69,8 @@ export default function TabGroupPanel({
   isTabDragActive?: boolean
   hoveredTabInsertion?: HoveredTabInsertion | null
 }): React.JSX.Element {
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const rightSidebarOpen = useAppStateValue((state) => state.rightSidebarOpen)
+  const sidebarOpen = useAppStateValue((state) => state.sidebarOpen)
   const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
@@ -84,11 +84,11 @@ export default function TabGroupPanel({
     tabBarOrder,
     terminalTabs
   } = model
-  const showsSplitLanding = useAppStore((state) =>
+  const showsSplitLanding = useAppStateValue((state) =>
     isSplitLandingGroup(state, worktreeId, model.group ?? undefined)
   )
   // Why: one strip owns the worktree's client-hosted rows, or every split repeats them.
-  const ownsClientHostedRows = useAppStore(
+  const ownsClientHostedRows = useAppStateValue(
     (state) =>
       resolveClientHostedBrowserRowStripGroupId(
         state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS

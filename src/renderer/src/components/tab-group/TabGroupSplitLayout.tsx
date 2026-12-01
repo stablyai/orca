@@ -1,4 +1,5 @@
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { RetainedAppStateView } from '@/store/retained-views/retained-app-state-view'
 import { TabGroupSplitNodeTree } from './TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from './WorkspaceTabDragLayer'
 import { BotHomeChat } from '../bots/BotHomeChat'
@@ -16,30 +17,32 @@ export default function TabGroupSplitLayout({
   isWorktreeActive: boolean
 }): React.JSX.Element {
   return (
-    <WorkspaceTabDragLayer worktreeId={worktreeId} enabled={isWorktreeActive}>
-      {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
-        /* Keep the 4px drag strip outside resize panes to align the 36px header; the wrapper owns the single sidebar seam. */
-        <div
-          ref={setDragRootNode}
-          className="workspace-sidebar-seam flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden border-l border-worktree-sidebar-border"
-        >
+    <RetainedAppStateView active={isWorktreeActive}>
+      <WorkspaceTabDragLayer worktreeId={worktreeId} enabled={isWorktreeActive}>
+        {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
+          /* Keep the 4px drag strip outside resize panes to align the 36px header; the wrapper owns the single sidebar seam. */
           <div
-            className="workspace-tab-drag-strip h-[4px] shrink-0 bg-tab-bar"
-            data-terminal-focus-release-surface="true"
-          />
-          <div className="flex flex-1 min-w-0 min-h-0 overflow-hidden">
-            <TabGroupSplitNodeTree
-              layout={layout}
-              worktreeId={worktreeId}
-              focusedGroupId={focusedGroupId}
-              isWorktreeActive={isWorktreeActive}
-              isTabDragActive={isTabDragActive}
-              hoveredTabInsertion={hoveredTabInsertion}
+            ref={setDragRootNode}
+            className="workspace-sidebar-seam flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden border-l border-worktree-sidebar-border"
+          >
+            <div
+              className="workspace-tab-drag-strip h-[4px] shrink-0 bg-tab-bar"
+              data-terminal-focus-release-surface="true"
             />
+            <div className="flex flex-1 min-w-0 min-h-0 overflow-hidden">
+              <TabGroupSplitNodeTree
+                layout={layout}
+                worktreeId={worktreeId}
+                focusedGroupId={focusedGroupId}
+                isWorktreeActive={isWorktreeActive}
+                isTabDragActive={isTabDragActive}
+                hoveredTabInsertion={hoveredTabInsertion}
+              />
+            </div>
+            {isWorktreeActive ? <BotHomeChat workspaceId={worktreeId} /> : null}
           </div>
-          {isWorktreeActive ? <BotHomeChat workspaceId={worktreeId} /> : null}
-        </div>
-      )}
-    </WorkspaceTabDragLayer>
+        )}
+      </WorkspaceTabDragLayer>
+    </RetainedAppStateView>
   )
 }

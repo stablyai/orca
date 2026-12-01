@@ -47,7 +47,6 @@
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:runtimePaneTitlesByTabId
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:tabsByWorktree
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-projection.ts:lastVisitedAtByWorktreeId
-1 src/renderer/src/components/tab-group/workspace-model/useTabGroupWorkspaceModel.ts:terminalLayoutsByTabId
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-store-bindings.ts:activeGroupIdByWorktree
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-store-bindings.ts:activeTabIdByWorktree
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-store-bindings.ts:browserTabsByWorktree

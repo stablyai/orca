@@ -2,7 +2,8 @@ import { useShallow } from 'zustand/react/shallow'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import type { useAppStore } from '../../../store/index'
 import { useTabGroupItemProjections } from './useTabGroupItemProjections'
 import { useTabGroupTabCloseCommands } from './useTabGroupTabCloseCommands'
 import { useTabGroupCloseScopeCommands } from './useTabGroupCloseScopeCommands'
@@ -24,7 +25,7 @@ export function useTabGroupWorkspaceModel({
   groupId: string
   worktreeId: string
 }) {
-  const worktreeState = useAppStore(
+  const worktreeState = useAppStateValue(
     useShallow((state) => ({
       // Why: reuse stable EMPTY_* fallbacks; fresh `?? []` arrays break Zustand v5 snapshot identity and cause an infinite render loop.
       groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
@@ -39,11 +40,11 @@ export function useTabGroupWorkspaceModel({
     }))
   )
 
-  const focusGroup = useAppStore((state) => state.focusGroup)
-  const makePreviewFilePermanent = useAppStore((state) => state.makePreviewFilePermanent)
-  const pinFile = useAppStore((state) => state.pinFile)
-  const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
-  const setTabColor = useAppStore((state) => state.setTabColor)
+  const focusGroup = useAppStateValue((state) => state.focusGroup)
+  const makePreviewFilePermanent = useAppStateValue((state) => state.makePreviewFilePermanent)
+  const pinFile = useAppStateValue((state) => state.pinFile)
+  const setTabCustomTitle = useAppStateValue((state) => state.setTabCustomTitle)
+  const setTabColor = useAppStateValue((state) => state.setTabColor)
 
   const {
     group,
