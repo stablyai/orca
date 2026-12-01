@@ -5,12 +5,12 @@ import {
   ScrollView,
   Pressable,
   type GestureResponderEvent,
+  type HostInstance,
   type ScrollViewInstance,
   type StyleProp,
   type ViewStyle
 } from 'react-native'
 import { ClipboardPaste, Delete, Ellipsis } from 'lucide-react-native'
-import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { TERMINAL_ACCESSORY_REPEAT_DELAY_MS } from '../../key-input/terminal-accessory-repeat'
 import {
@@ -27,19 +27,23 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
-import {
-  AGENT_SMART_KEY_STEP_MS,
-  type AgentSmartKey
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import type { AgentSmartKey } from '../../../../../src/shared/terminal/input/agent-smart-keys'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
 import { hasStickyModifier } from '../../key-input/terminal-sticky-modifiers'
-import { isAccessibilityClick, useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
+import {
+  isAccessibilityClick,
+  useTerminalKeyRowTouch,
+  type KeyRowTouch
+} from './use-terminal-key-row-touch'
 import { usePhoneBarDeleteFit } from './phone-bar-delete-fit'
+import { sendAgentSmartKey } from './send-agent-smart-key'
+import { MobileSessionRowCustomKeys } from './MobileSessionRowCustomKeys'
 import { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 import { useKeyboardHoldRelease } from './use-keyboard-hold-release'
+import { MobileTerminalPhoneDockKeys } from './MobileTerminalPhoneDockKeys'
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
 
@@ -55,7 +59,7 @@ const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} 
 /**
  * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
  * `phoneBar`: the installed app's fixed bar on a phone, Paste ↑ ↓ ⌫ Enter More, each a full-size
- * target; ⌫ stays in ⋯ when the six don't fit.
+ * target; ⌫ moves to the keys More opens when the six don't fit.
  * `sheet`: the scrolling row inside ⋯ on the phone, without its own ⋯.
  */
 export type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
@@ -63,21 +67,23 @@ export type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
 export function MobileSessionAccessoryKeys({
   controller,
   variant,
-  onMoreKeys
+  onMoreKeys,
+  dockHeight = null,
+  onCollapseDock
 }: {
   controller: MobileSessionController
   variant: TerminalAccessoryKeysVariant
   onMoreKeys?: () => void
+  /** The phone bar's open keys under it, and their height; null while closed. */
+  dockHeight?: number | null
+  onCollapseDock?: () => void
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const {
-    customKeys,
-    setDeleteKeyTarget,
     canPaste,
     canSend,
-    handleAccessoryKey,
     stopAccessoryRepeat,
     cancelAccessoryRepeat,
     prepareAccessoryPress,
@@ -90,6 +96,7 @@ export function MobileSessionAccessoryKeys({
   const accessoryPresses = useRef(new Map<string, PreparedPress>())
   const keyboardPresses = useKeyboardButtonPresses()
   const scrollRef = useRef<ScrollViewInstance>(null)
+  const moreRef = useRef<HostInstance>(null)
   const latestSmartKeys = useMemo(
     () =>
       smartRailEnabled ? resolveMobileTerminalTabSmartKeys(activeSessionTab, terminals) : null,
@@ -133,28 +140,12 @@ export function MobileSessionAccessoryKeys({
       }
     }
   }
-  // Later writes belong to the same press, so a scroll after release mustn't drop them; a tab switch does.
-  const sendSmartKey = (key: AgentSmartKey) => {
-    const handle = controller.activeHandleRef.current
-    void (async () => {
-      for (const [index, bytes] of key.writes.entries()) {
-        if (index > 0) {
-          await new Promise((resolve) => setTimeout(resolve, AGENT_SMART_KEY_STEP_MS))
-        }
-        if (controller.activeHandleRef.current !== handle) {
-          return
-        }
-        if (!(await prepareAccessoryPress({ bytes }).tap())) {
-          return
-        }
-      }
-    })()
-  }
-  // A key fires on release; ⌫ and the arrows repeat while held.
-  const builtInPressProps = (key: TerminalAccessoryKey) => ({
+  const sendSmartKey = (key: AgentSmartKey) => sendAgentSmartKey(controller, key)
+  // A key fires on release; ⌫ and the arrows repeat while held. The open keys pass their own touch.
+  const builtInPressProps = (key: TerminalAccessoryKey, keyTouch: KeyRowTouch = touch) => ({
     disabled: !canSend,
     onPressIn: (event: GestureResponderEvent) => {
-      touch.arm(key.id)
+      keyTouch.arm(key.id)
       if (!key.repeatable) {
         return
       }
@@ -183,11 +174,11 @@ export function MobileSessionAccessoryKeys({
             accessoryPresses.current.get(key.id)) ||
           prepareBuiltInPress(key)
       accessoryPresses.current.delete(key.id)
-      touch.fire(key.id, event, () => void prepared.tap())
+      keyTouch.fire(key.id, event, () => void prepared.tap())
     },
     onLongPress: key.repeatable
       ? () => {
-          if (touch.stillArmed(key.id)) {
+          if (keyTouch.stillArmed(key.id)) {
             keyboardHold.claim()
             accessoryPresses.current.get(key.id)?.hold()
           }
@@ -236,7 +227,8 @@ export function MobileSessionAccessoryKeys({
         )}
       </Pressable>
     )
-    return (
+    const expanded = dockHeight !== null
+    const bar = (
       <View
         ref={keepsKeyboard}
         style={[styles.keyRow, styles.phoneBar]}
@@ -279,13 +271,15 @@ export function MobileSessionAccessoryKeys({
             {ENTER_KEY.label}
           </Text>
         </Pressable>
-        {/* More keeps a faint outline to stand apart; a Ctrl or Alt held from the sheet makes it
-            solid until the next key uses it. */}
+        {/* More keeps a faint outline to stand apart; a Ctrl or Alt held from the open keys makes
+            it solid until the next key uses it, and it's filled while they're open. */}
         <Pressable
+          ref={moreRef}
           style={barKeyStyle(
             [
               styles.keyLatch,
               styles.phoneBarMore,
+              expanded && styles.phoneBarMoreOpen,
               hasStickyModifier(dockKeys.modifiers) && styles.keyLatched
             ],
             false
@@ -293,10 +287,32 @@ export function MobileSessionAccessoryKeys({
           onPress={onMoreKeys}
           accessibilityRole="button"
           accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
+          aria-expanded={expanded}
         >
           <Ellipsis size={20} color={colors.textPrimary} strokeWidth={2.2} />
         </Pressable>
       </View>
+    )
+    return (
+      <>
+        {bar}
+        {/* Mounted only while open, right after the bar so assistive tech reads it next. */}
+        {expanded ? (
+          <MobileTerminalPhoneDockKeys
+            controller={controller}
+            height={dockHeight}
+            showDelete={!showDelete}
+            smartKeys={latestSmartKeys}
+            pressProps={builtInPressProps}
+            preparePress={prepareBuiltInPress}
+            keyboardPresses={keyboardPresses}
+            keyboardHold={keyboardHold}
+            sendSmartKey={sendSmartKey}
+            moreRef={moreRef}
+            onCollapse={onCollapseDock ?? (() => {})}
+          />
+        ) : null}
+      </>
     )
   }
   return (
@@ -372,35 +388,9 @@ export function MobileSessionAccessoryKeys({
             <ClipboardPaste size={15} color={colors.textPrimary} strokeWidth={2} />
           </Pressable>
         )}
-        {(variant === 'row' ? customKeys : [])
-          .filter((key) => key.visible !== false)
-          .map((key) => (
-            <Pressable
-              key={key.id}
-              style={({ pressed }) => [...keyStyle({ pressed }), styles.customKey]}
-              disabled={!canSend}
-              hitSlop={TERMINAL_KEY_HIT_SLOP}
-              onPressIn={() => touch.arm(key.id)}
-              onPress={(event) =>
-                touch.fire(key.id, event, () => void handleAccessoryKey({ bytes: key.bytes }))
-              }
-              onLongPress={() => {
-                triggerMediumImpact()
-                setDeleteKeyTarget(key)
-              }}
-              delayLongPress={400}
-              accessibilityRole="button"
-              accessibilityLabel={sendKeyLabel(key.label)}
-              accessibilityHint={t(
-                'session.terminalMoreKeys.deleteKeyHint',
-                'Long press to delete this key'
-              )}
-            >
-              <Text style={styles.keyText} numberOfLines={1}>
-                {key.label}
-              </Text>
-            </Pressable>
-          ))}
+        {variant === 'row' ? (
+          <MobileSessionRowCustomKeys controller={controller} touch={touch} keyStyle={keyStyle} />
+        ) : null}
       </ScrollView>
       {/* Pinned outside the scroll, so the rest of the keys are always one tap away. */}
       {variant === 'row' ? (

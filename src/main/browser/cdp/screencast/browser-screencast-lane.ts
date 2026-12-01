@@ -29,6 +29,7 @@ type BrowserScreencastLaneDeps = {
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
   applyDeviceMetricsOverride: () => Promise<void>
+  invalidateDeviceMetrics?: () => void
   runExclusiveCapture: (capture: () => Promise<void>) => Promise<void>
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   sendPageCommand: GuestSessionCdpSender
@@ -41,6 +42,8 @@ export type BrowserScreencastLaneController = {
   start: () => Promise<void>
   handleFrame: (params: unknown) => void
   scheduleNavigationFrameCapture: () => void
+  /** Sends a frame captured from now on, tagged with the mark. */
+  emitCleanFrame: (cleanMark: number) => Promise<void>
   /** The viewport changed: drop frames of the old layout and send the new one. */
   reemulate: () => Promise<void>
   setViewport: (viewport: BrowserScreencastViewport) => void
@@ -117,8 +120,14 @@ export function createBrowserScreencastLane(
       )
       framePacer.queueFrame(frame)
     },
+    isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     ackScreencastFrame: framePacer.ackFrame,
-    scheduleNavigationFrameCapture: snapshotCapture.scheduleNavigationFrameCapture,
+    scheduleNavigationFrameCapture: (reason) => {
+      if (reason === 'viewport-recovery') {
+        deps.invalidateDeviceMetrics?.()
+      }
+      snapshotCapture.scheduleNavigationFrameCapture(reason)
+    },
     clearNavigationCaptureTimer: snapshotCapture.clearNavigationCaptureTimer,
     bumpSnapshotGeneration: snapshotCapture.bumpGeneration,
     observeGuestViewSize: deps.observeGuestViewSize
@@ -132,6 +141,7 @@ export function createBrowserScreencastLane(
     motionQuality.dispose()
     snapshotCapture.clearNavigationCaptureTimer()
     framePacer.clearPending()
+    framePacer.invalidateRawDuplicateCache()
     deps.onStopped()
   }
 
@@ -176,6 +186,8 @@ export function createBrowserScreencastLane(
     },
     handleFrame,
     scheduleNavigationFrameCapture: () => snapshotCapture.scheduleNavigationFrameCapture(),
+    emitCleanFrame: (cleanMark) =>
+      enqueue(() => snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark)),
     reemulate: async () => {
       if (isClosed() || isStopping()) {
         return
@@ -188,6 +200,7 @@ export function createBrowserScreencastLane(
     },
     setViewport: (viewport) => {
       Object.assign(options, viewport)
+      framePacer.invalidateRawDuplicateCache()
     },
     getSeq: framePacer.getSeq,
     isStopped: () => isClosed() || stopping,

@@ -7,7 +7,7 @@ import { TextField } from '../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerError } from '../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -34,6 +34,9 @@ import { groupFieldStylesSheet } from '../components/composer-input/composer-inp
 import {
   newBotComputerNote,
   NewBotAgentRow,
+  NewBotAskedAgentNote,
+  keptAgent,
+  type NewBotSeed,
   NewBotAgentSheet,
   NewBotComputerSheet,
   NewBotPicture,
@@ -68,16 +71,7 @@ type NewBotSheetProps = {
   onCreated: (bot: PhoneBot, computer: NewBotComputer) => void
   /** A filled-in form, on a computer it pins: an offer card's proposal, whose bot answers that card,
    *  or Hand to bot's, whose bot takes the workspace over. */
-  seed?: {
-    proposal: BotProposal
-    /** The proposer's agent; absent when this build doesn't know it, so the owner picks one. */
-    agent?: BotAgent
-    fromOffer?: { botId: string; offerId: string }
-    /** Its first turn is the hand-over, sent once the workspace moved. */
-    takingOver?: true
-    /** "Proposed by …" under the title. */
-    origin: string
-  }
+  seed?: NewBotSeed
 }
 
 /** New bot from the Bots list: the desktop dialog's picture, name, agent and computer. Each opening
@@ -99,7 +93,8 @@ function NewBotForm(props: NewBotSheetProps) {
   const [name, setName] = useState(seed?.proposal.name ?? '')
   const [purpose, setPurpose] = useState('')
   const [computerId, setComputerId] = useState(props.computerId)
-  const [picked, setPicked] = useState<BotAgent | undefined>(seed?.agent)
+  // The owner's own pick; until then the seed's agent (`keptAgent`).
+  const [picked, setPicked] = useState<BotAgent | undefined>()
   const [avatar, setAvatar] = useState(() =>
     seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
       ? mascotAvatar(seed.proposal.mascot)
@@ -138,7 +133,7 @@ function NewBotForm(props: NewBotSheetProps) {
   const nudge = importRead.status === 'ready' ? botImportNudge(importRead.sources) : null
   // The kept agent moves to the computer's default (else by rank) when it lacks it, as does none
   // kept; until it answers, the kept one shows.
-  const kept = picked && (!choices?.length || choices.includes(picked)) ? picked : undefined
+  const kept = keptAgent(picked, seed, answer)
   const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
   const otherAccount = useOtherOrcaAccount(
     computer?.hostId.startsWith('runtime:') ? client : null,
@@ -188,6 +183,7 @@ function NewBotForm(props: NewBotSheetProps) {
       setPurpose('')
       setProposal(null)
       setAvatar(randomMascotAvatar(null))
+      triggerSuccess()
       props.onCreated(bot, computer)
     } catch (error) {
       triggerError()
@@ -329,7 +325,7 @@ function NewBotForm(props: NewBotSheetProps) {
             ? {
                 subtitle: proposal
                   ? proposal.origin
-                  : t('bots.new.runsOnHost', 'Runs on {{host}}.', { host: computer?.label ?? '' })
+                  : t('bots.new.runsOnHost', 'Runs on {{host}}', { host: computer?.label ?? '' })
               }
             : {})}
           leading={{
@@ -372,6 +368,7 @@ function NewBotForm(props: NewBotSheetProps) {
           {pickerRows}
         </ListGroup>
         {pickerNote}
+        <NewBotAskedAgentNote seed={seed} picked={picked} answer={answer} on={computer?.label} />
         {proposal?.value.worktrees?.length ? (
           <SettingsNote>
             {t('bots.new.takesOverList', 'Takes over {{names}}. Their agents keep running.', {
@@ -386,7 +383,6 @@ function NewBotForm(props: NewBotSheetProps) {
             <ListRow
               key="template"
               title={t('bots.new.fromTemplate', 'Use template')}
-              navigates
               onPress={() => pick('template')}
             />
             {/* Only a computer that lists other apps' bots takes `importFrom`; an older one drops it. */}
@@ -421,11 +417,8 @@ function NewBotForm(props: NewBotSheetProps) {
                 key="link"
                 title={t('bots.share.receive.fromLink', 'From a link')}
                 navigates
-                onPress={() => {
-                  if (!creating) {
-                    setReceiving(true)
-                  }
-                }}
+                busy={creating}
+                onPress={() => setReceiving(true)}
               />
             ) : null}
           </SettingsSection>

@@ -111,6 +111,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return convertToIncrementalAtQuit(filename, async (childHoldsFile) => {
       // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
       this.orchestrationDbClosedForQuit = true
+      this.workerTurnStopReportDeps.usageLimitStall?.dispose()
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
       this.orchestrationDbMaintenance = undefined
@@ -122,7 +123,13 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     })
   }
 
+  /** A reset removed the escalations held workers' reminders keep: none is owed any more. */
+  releaseUsageLimitStalls(): void {
+    this.workerTurnStopReportDeps.usageLimitStall?.dispose()
+  }
+
   setOrchestrationDb(db: OrchestrationDb): void {
+    this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
     this.orchestrationFederation.resetForDatabaseChange()

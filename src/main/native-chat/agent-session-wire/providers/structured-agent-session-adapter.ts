@@ -37,6 +37,7 @@ import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCloseObserver } from './structured-agent-session-adapter-stop'
+import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
@@ -73,6 +74,8 @@ export type AgentSessionAcquisition = {
   /** Which saved account this child launched on, when the home alone can't say (see
    *  `launchAccountKey`). */
   accountKey?: string
+  /** Billing/auth identity recorded on `launchedAccount.accountId` when distinct from `accountKey`. */
+  launchedAccountId?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
@@ -351,6 +354,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   copyConversation?(
     input: StructuredAgentSessionConversationCopyInput
   ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
+  /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
+  catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<void>
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:
    *  through the live child holding that conversation, otherwise at rest. Best effort. */
   renameProviderSession?(input: {

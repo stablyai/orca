@@ -65,6 +65,40 @@ export type RuntimeClientSettings = Pick<
   trackerAccountHost: ExecutionHostId
 } & HostOwnedSettings
 
+export type HostTerminalThemeSettingKey =
+  | 'terminalThemeDark'
+  | 'terminalThemeLight'
+  | 'terminalUseSeparateLightTheme'
+
+const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] = [
+  'terminalThemeDark',
+  'terminalThemeLight',
+  'terminalUseSeparateLightTheme'
+]
+
+/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes. */
+export type RuntimeClientSettingsUpdateReply = Omit<
+  RuntimeClientSettings,
+  HostTerminalThemeSettingKey
+> &
+  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
+
+export function projectRuntimeClientSettingsUpdateReply(
+  reply: RuntimeClientSettings,
+  updates: RuntimeClientSettingsUpdate
+): RuntimeClientSettingsUpdateReply {
+  if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
+    return reply
+  }
+  const {
+    terminalThemeDark: _terminalThemeDark,
+    terminalThemeLight: _terminalThemeLight,
+    terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
+    ...replyWithoutTerminalThemes
+  } = reply
+  return replyWithoutTerminalThemes
+}
+
 /** The Source Control AI switch and saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
 export type RuntimeClientSourceControlAi = {
   /** Absent on older hosts, which read as on. */
