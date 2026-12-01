@@ -5,7 +5,8 @@ import type { MessageRow } from '../../../../orchestration/db/orchestration-reco
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { answeredOnCard, botRequestUnansweredText } from '../../../../../bots/bot-request-view'
+import { passiveHandoffEnd } from '../../../../../bots/bot-request-view'
+import { botRequestUnansweredText } from '../../../../../bots/bot-request-unanswered'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
@@ -64,10 +65,7 @@ export function tellSender(
   }
   // A local handoff the recipient read and ended its turn on is still its job; record the outcome
   // passively on the sender's card/room instead of waking the sender with mail.
-  const passiveHandoffEnded =
-    why === 'ended' &&
-    record.purpose === 'handoff' &&
-    (Boolean(record.group) || answeredOnCard(record))
+  const passiveHandoffEnded = why === 'ended' && passiveHandoffEnd(record)
   const sender = passiveHandoffEnded ? 'gone' : reachableSender(runtime, db, request)
   if (sender === 'unverified') {
     return false

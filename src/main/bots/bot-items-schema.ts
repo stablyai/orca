@@ -1,6 +1,7 @@
 // The bot items file: forward-only migrations by `user_version`, each one transaction, and its rows'
 // shapes. A newer Orca's file opens read-only.
 import type SyncDatabase from '../sqlite/sync-database'
+import type { MessageInsert } from '../runtime/orchestration/db/messages/message-insert'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -162,6 +163,9 @@ export function migrateBotItems(db: SyncDatabase): boolean {
 }
 
 export type BotItemSource = { kind: BotItemChatKind; title: string | null }
+
+export const BOT_ITEM_HANDOFF_EVENT = 'chat-handoff'
+export type BotItemHandoffMail = MessageInsert & { id: string; toBotId: string }
 
 export type BotItemMadeBy = { botId: string; chatId: string }
 

@@ -49,3 +49,9 @@ it('keeps the rooms a notice names when a window reads a notice the bridge alrea
   const bridged = structuredClone(readBotChangeScope({ kinds: ['groups'], groupIds: ['room-a'] }))
   expect(rooms(readBotChangeScope(bridged))).toEqual(['room-a'])
 })
+
+it('skips badge recounts only when every item change in the same notice preserves the inputs', () => {
+  const move = { botIds: ['one'], kinds: ['items'], needsYouUnchanged: true } as const
+  expect(notice(move)?.needsYouUnchanged).toBe(true)
+  expect(notice(move, { botIds: ['two'], kinds: ['items'] })?.needsYouUnchanged).toBeUndefined()
+})

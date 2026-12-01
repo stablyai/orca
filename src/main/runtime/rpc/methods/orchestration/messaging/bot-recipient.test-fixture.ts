@@ -133,8 +133,8 @@ export function caller(sessionId: string): OrchestrationSessionCaller {
 }
 
 /** Ranger and Docs on one host; Dana may ask Docs. Call in beforeEach. */
-export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>) {
-  const { db, runtime } = h.setup(false)
+export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>, path?: string) {
+  const { db, runtime } = h.setup(false, null, path)
   const bots = [
     makeTestBot({ id: 'ranger', name: 'Ranger', slack: { appId: 'A1', teamId: 'T1' } }),
     makeTestBot({

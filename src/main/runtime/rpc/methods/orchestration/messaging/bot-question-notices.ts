@@ -8,7 +8,7 @@ import type { ChatStateReader } from '../../../../../native-chat/agent-session-w
 import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/bot-request-unanswered'
 import { ensureSenderRecords, tellSender } from './bot-request-sender-notice'
 
 type FailureWords = {

@@ -24,6 +24,7 @@ import type { BotItemsRemote } from './bot-items-ops'
 import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
+import { drainBotItemOutbox } from './bot-item-outbox'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
@@ -218,10 +219,17 @@ export class BotItemsHost {
     }
   }
 
-  private notifyChanged(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
+  chatMoved(item: Pick<BotItemRecord, 'uid' | 'ownerBotId'>): void {
+    this.notifyChanged([item], true)
+  }
+
+  private notifyChanged(
+    items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[],
+    ownershipOnly = false
+  ): void {
     const scope = botItemsChangeScope(items)
     if (scope) {
-      this.deps.notify(scope)
+      this.deps.notify(ownershipOnly ? { ...scope, needsYouUnchanged: true } : scope)
     }
   }
 
@@ -254,38 +262,12 @@ export class BotItemsHost {
     this.mailing ??= (async () => {
       while (this.mailAgain) {
         this.mailAgain = false
-        await this.sendOwedOnce(store)
+        await drainBotItemOutbox(store, this.deps.sendMail, warn)
       }
     })().finally(() => {
       this.mailing = null
     })
     return this.mailing
-  }
-
-  /** Every page, moving past a mail that fails so the rest still go. */
-  private async sendOwedOnce(store: BotItemsRemote): Promise<void> {
-    let after = 0
-    for (;;) {
-      const { mails, through } = await store.owedMail(after)
-      if (through === null) {
-        return
-      }
-      const sent: number[] = []
-      for (const mail of mails) {
-        try {
-          if (await this.deps.sendMail(mail)) {
-            sent.push(...mail.changes.map(({ event }) => event.id))
-          }
-        } catch (error) {
-          // Left owed: the next write or startup sends it under the same id.
-          warn(error)
-        }
-      }
-      if (sent.length > 0) {
-        await store.markMailSent(sent)
-      }
-      after = through
-    }
   }
 
   /** Each bot's unstale Needs you items, counted at `now`; null when unreadable, never a false zero. */

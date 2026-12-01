@@ -1,6 +1,7 @@
 // The record this host wrote beside a bot request when it admitted it.
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
+import { handoffAnswersOnItem } from '../../../../../bots/bot-request-view'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
@@ -70,8 +71,8 @@ export function answersRequest(
   }
   // A turn can take several requests at once; status mail among them wants no answer.
   const id = acting.turn.requestIds.find((requestId) => {
-    const purpose = botRequestRecord(db, requestId)?.purpose
-    return purpose !== undefined && purpose !== 'status'
+    const request = botRequestRecord(db, requestId)
+    return request && request.purpose !== 'status' && !handoffAnswersOnItem(request)
   })
   return id ? { answersRequest: id } : {}
 }

@@ -90,6 +90,9 @@ function* siblingAsks(
         AND m.type IN ('question', 'handoff') AND substr(m.from_handle, 1, 16) = 'orca_session_id:'
         AND m.created_at >= datetime(?4) AND (m.created_at, m.sequence) < (?5, ?6)
         AND br.from_bot_id = ?1 AND br.to_bot_id = ?1 AND br.purpose IN ('question', 'handoff')
+        AND NOT (json_extract(br.record, '$.itemHandoff') IS NOT NULL
+          AND json_extract(br.record, '$.askedInConversation') IS NULL
+          AND json_extract(br.record, '$.answersRequest') IS NULL)
         AND br.created_at >= datetime(?4)
       ORDER BY m.created_at DESC, m.sequence DESC LIMIT 1`
   )

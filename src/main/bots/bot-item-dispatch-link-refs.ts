@@ -2,7 +2,7 @@
 // no bots DB worker call. Every write through the store drops it; the next read reloads it from the file.
 import type { BotItemsCallWrap, BotItemsOp, BotItemsRemote } from './bot-items-ops'
 
-const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
+const KEEPS_LINKS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'get',
   'getStatus',
   'byNumber',
@@ -24,7 +24,9 @@ const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'latestEventId',
   'ownerCommentByRequest',
   'owedMail',
-  'owedCommentAttachmentUploads'
+  'owedCommentAttachmentUploads',
+  'moveChat',
+  'markMailSent'
 ])
 
 export type TrackedBotItems = {
@@ -42,7 +44,7 @@ export function trackDispatchLinks(
   let writing = 0
   let cached: { generation: number; refs: ReadonlySet<string> } | null = null
   const remote = open(async (op, run) => {
-    if (READ_OPS.has(op)) {
+    if (KEEPS_LINKS.has(op)) {
       return run()
     }
     generation++

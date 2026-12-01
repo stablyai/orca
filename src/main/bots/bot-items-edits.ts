@@ -17,7 +17,11 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import { BotItemsReads } from './bot-items-reads'
-import type { BotItemRecord } from './bot-items-schema'
+import {
+  BOT_ITEM_HANDOFF_EVENT,
+  type BotItemHandoffMail,
+  type BotItemRecord
+} from './bot-items-schema'
 
 type TextField = 'title' | 'description' | 'doneMeans'
 
@@ -96,17 +100,38 @@ export class BotItemsEdits extends BotItemsReads {
     expectedVersion: number,
     actor: BotItemBotActor,
     chat: { id: string; title: string },
+    mail: BotItemHandoffMail,
     now = Date.now()
-  ): void {
-    this.transaction(() => {
+  ): number {
+    return this.transaction(() => {
       const item = this.requireItem(uid)
       this.requireOwnerWrite(item, actor)
       assertBotItemVersion(item, expectedVersion)
+      const asks = [this.waitingAsk(item), item.questionEvent].filter((id) => id !== null)
+      if (
+        asks.some(
+          (id) => typeof this.events(uid, id - 1, 1)[0]?.data.askedInConversation === 'string'
+        )
+      ) {
+        throw new BotItemError(
+          'invalid_argument',
+          `Item ${item.number} has a question tied to an outside conversation. Wait for the owner's answer before moving it.`
+        )
+      }
       this.db
         .prepare(
           'UPDATE items SET chat_id = ?, source = ?, version = version + 1, updated_at = ? WHERE uid = ?'
         )
         .run(chat.id, JSON.stringify({ kind: 'chat', title: chat.title }), now, uid)
+      return this.appendEvent(
+        uid,
+        BOT_ITEM_HANDOFF_EVENT,
+        actor,
+        { mail, chatId: chat.id },
+        true,
+        now,
+        false
+      )
     })
   }
 

@@ -41,6 +41,8 @@ export type BotChangeScope = {
   kinds?: readonly BotChangeKind[]
   kindBots?: Readonly<Partial<Record<BotChangeKind, readonly string[]>>>
   needsYou?: BotNeedsYouCounts
+  /** Ownership-only item writes leave the badge inputs alone. */
+  needsYouUnchanged?: true
   /** An `items` change's items, by bot: a bot listed here had only these change, so its list reads
    *  just them. A bot left out (and an older host's notice) re-reads whole. */
   itemUids?: Readonly<Record<string, readonly string[]>>
@@ -147,6 +149,7 @@ const ANY_KIND = '*'
 export type PendingBotChanges = {
   kinds: Map<BotChangeKind | typeof ANY_KIND, Set<string> | null>
   itemUids: Map<string, Set<string> | null>
+  recountNeedsYou?: true
   /** The rooms a `groups` change named; null once one named none (every room), absent before any. */
   groupIds?: Set<string> | null
 }
@@ -161,6 +164,9 @@ export const BOT_CHANGE_ITEM_UIDS_MAX = 100
 export function addBotChange(pending: PendingBotChanges, scope: BotChangeScope): void {
   const kinds: readonly (BotChangeKind | typeof ANY_KIND)[] =
     scope.kinds && scope.kinds.length > 0 ? scope.kinds : [ANY_KIND]
+  if (kinds.includes('items') && !scope.needsYouUnchanged) {
+    pending.recountNeedsYou = true
+  }
   if (kinds.includes('groups') || kinds.includes(ANY_KIND)) {
     // A change naming no room (no list, or an empty one) reaches every room.
     if (!scope.groupIds?.length || pending.groupIds === null) {
@@ -224,6 +230,9 @@ export function botChangeNotice(pending: PendingBotChanges): BotChangeScope {
     kinds,
     ...(sameBots || scoped.length === 0 ? {} : { kindBots: Object.fromEntries(scoped) }),
     ...(named.length > 0 ? { itemUids: Object.fromEntries(named) } : {}),
+    ...(pending.kinds.has('items') && !pending.recountNeedsYou
+      ? { needsYouUnchanged: true as const }
+      : {}),
     ...(pending.kinds.has('workers') ? { namesItems: true as const } : {}),
     ...(groupIds ? { groupIds } : {})
   }
@@ -288,6 +297,9 @@ export function readBotChangeScope(event: unknown): BotChangeScope | undefined {
         ...(kinds ? { kinds } : {}),
         ...(kindBots ? { kindBots } : {}),
         ...(needsYou ? { needsYou } : {}),
+        ...('needsYouUnchanged' in event && event.needsYouUnchanged === true
+          ? { needsYouUnchanged: true as const }
+          : {}),
         ...(receivedGroupIds ? { receivedGroupIds } : {})
       }
     : undefined
