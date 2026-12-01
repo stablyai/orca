@@ -2,6 +2,8 @@ import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../shared/file-access/cross-platform-path'
+import { preparationAdminLeafForGitCommonParts } from '../../../git/worktrees/creation/worktree-preparation-admin-path'
+import { shouldSuppressPreparationAdminEvent } from '../../../git/worktrees/creation/worktree-preparation-admin-registry'
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   FULL_HEAD_IDENTITY_SCOPE,
@@ -230,6 +232,13 @@ function classifyGitCommonEvent(
     if (isBoundUpstreamRef(target, event.path, parts)) {
       return gitStatusChange(repoIds, FULL_HEAD_IDENTITY_SCOPE)
     }
+    return NO_CHANGE
+  }
+  const preparationLeaf = preparationAdminLeafForGitCommonParts(parts)
+  if (
+    preparationLeaf !== undefined &&
+    shouldSuppressPreparationAdminEvent(target.path, parts[1], event.type, preparationLeaf)
+  ) {
     return NO_CHANGE
   }
   if (parts.length === 2) {

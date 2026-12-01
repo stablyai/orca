@@ -18,6 +18,7 @@ import {
   verifyWorktreePreparationLock,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
+import { untrackPreparationAdminEntryByLockPath } from './worktree-preparation-admin-registry'
 import type { FinalizedPreparedWorktree } from './worktree-create-preparation'
 
 export async function performPreparedWorktreeFinalization(
@@ -100,6 +101,8 @@ export async function performPreparedWorktreeFinalization(
       try {
         try {
           await verifyOwnership()
+          // Stop treating this admin entry as a hidden spare before moving it into a visible workspace.
+          await untrackPreparationAdminEntryByLockPath(lockPath)
           // Git >= 2.25 needs two force flags to move a locked preparation without losing its lock reason.
           await gitExecFileAsync(
             [

@@ -15,6 +15,10 @@ import {
   gitExecOptions,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
+import {
+  untrackPreparationAdminEntryByLockPath,
+  untrackPreparationAdminEntryByLockPathSync
+} from './worktree-preparation-admin-registry'
 
 export class WorktreePreparationLockOwnershipError extends Error {
   constructor(
@@ -186,6 +190,7 @@ export async function unlockWorktreePreparationAtPath(
   operation?: WorktreePreparationOperation
 ): Promise<void> {
   await verifyWorktreePreparationLockAtPath(lockPath, expectedLockReason, signal)
+  await untrackPreparationAdminEntryByLockPath(lockPath)
   const writing = unlink(lockPath)
   await (operation ? operation.trackWriter(writing) : writing).catch((error: unknown) => {
     throw new WorktreePreparationLockOwnershipError(error)
@@ -208,9 +213,11 @@ export async function verifyWorktreePreparationLockAtPath(
   signal?: AbortSignal
 ): Promise<void> {
   const lockReason = await readFile(lockPath, 'utf8').catch((error: unknown) => {
+    untrackPreparationAdminEntryByLockPathSync(lockPath)
     throw new WorktreePreparationLockOwnershipError(error)
   })
   if (lockReason !== `${expectedLockReason}\n`) {
+    untrackPreparationAdminEntryByLockPathSync(lockPath)
     throw new WorktreePreparationLockOwnershipError(undefined, true)
   }
   signal?.throwIfAborted()

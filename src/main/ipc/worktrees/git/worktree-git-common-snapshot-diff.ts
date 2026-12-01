@@ -75,7 +75,8 @@ export function diffGitCommon(
       prev.worktreesDirSignature === 'missing' ? null : prev.worktreesDirSignature,
       next.worktreesDirSignature === 'missing' ? null : next.worktreesDirSignature
     )
-    if (worktreesDirDiff) {
+    // Same-inode mtime/size updates come from child entry churn, which the entry diff reports individually.
+    if (worktreesDirDiff === 'create' || worktreesDirDiff === 'delete') {
       events.push({ type: worktreesDirDiff, path: worktreesDir })
     }
   }

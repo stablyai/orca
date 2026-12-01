@@ -14,6 +14,10 @@ import {
   verifyWorktreePreparationLock,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
+import {
+  beginTrackedPreparationAdminRefreshByLockPath,
+  finishTrackedPreparationAdminRefresh
+} from './worktree-preparation-admin-registry'
 
 export async function refreshPreparedWorktreeTip(
   repoPath: string,
@@ -55,6 +59,7 @@ export async function refreshPreparedWorktreeTip(
     if (operation?.isClaimed) {
       return
     }
+    const refreshHandle = await beginTrackedPreparationAdminRefreshByLockPath(lockPath)
     try {
       // Reset preserves detached HEAD and does not run post-checkout hooks before submit.
       await runWithGitReadCacheInvalidation(() =>
@@ -71,6 +76,7 @@ export async function refreshPreparedWorktreeTip(
       )
       await verifyWorktreePreparationLockAtPath(lockPath, lockReason, refreshOptions.signal)
     } finally {
+      finishTrackedPreparationAdminRefresh(refreshHandle)
       notifyPreparedWorktreeMutation(repoPath)
     }
   }

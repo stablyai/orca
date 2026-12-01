@@ -1,4 +1,5 @@
 import { worktreePreparationGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
+import { _resetPreparationAdminRegistryForTests } from '../../../git/worktrees/creation/worktree-preparation-admin-registry'
 import { trackPreparationWork } from '../worktree-create-concurrency'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { PreparationEntry } from './worktree-create-preparation-pool'
@@ -85,4 +86,5 @@ export async function resetPendingPreparationDiscardsForTests(): Promise<void> {
     entry.operation.release()
   }
   obligations.clear()
+  _resetPreparationAdminRegistryForTests()
 }

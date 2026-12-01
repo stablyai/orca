@@ -23,6 +23,12 @@ import {
   verifyWorktreePreparationLock,
   WorktreePreparationLockOwnershipError
 } from './worktree-preparation-lock'
+import {
+  beginTrackedPreparationAdminCreate,
+  cancelTrackedPreparationAdminCreate,
+  confirmTrackedPreparationAdminCreate,
+  markTrackedPreparationAdminCreateFailed
+} from './worktree-preparation-admin-registry'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 
 async function isAbsent(worktreePath: string, options: GitWorktreeExecOptions): Promise<boolean> {
@@ -119,15 +125,30 @@ export async function addLockedWorktreePreparation(
         'worktree-add-lock-reason',
         async () => {
           let added = false
+          const trackedAdmin = await beginTrackedPreparationAdminCreate(
+            repoPath,
+            worktreePath,
+            options
+          )
           try {
             await add(['--lock', '--reason', lockReason])
             added = true
             const lockPath = await verifyWorktreePreparationLock(worktreePath, lockReason, options)
+            await confirmTrackedPreparationAdminCreate(trackedAdmin, lockPath)
             operation.setDiscard((cleanupOptions) =>
               discardPreparedWorktree(repoPath, worktreePath, cleanupOptions, lockReason, lockPath)
             )
             return lockPath
           } catch (error) {
+            if (
+              !issued ||
+              isUnsupportedWorktreeAddLockReasonError(error) ||
+              error instanceof WorktreePreparationLockOwnershipError
+            ) {
+              cancelTrackedPreparationAdminCreate(trackedAdmin)
+            } else {
+              markTrackedPreparationAdminCreateFailed(trackedAdmin)
+            }
             if (!issued) {
               throw error
             }

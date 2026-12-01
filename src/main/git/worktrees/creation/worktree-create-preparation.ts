@@ -31,6 +31,10 @@ import {
   unlockWorktreePreparation,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
+import {
+  beginTrackedPreparationAdminRefreshByLockPath,
+  finishTrackedPreparationAdminRefresh
+} from './worktree-preparation-admin-registry'
 import { addLockedWorktreePreparation } from './worktree-preparation-add'
 
 export async function prepareWorktreeCreateCheckout(
@@ -93,20 +97,25 @@ export async function prepareWorktreeCreateCheckout(
         const workers = await checkoutWorkersArgs
         options.signal?.throwIfAborted()
         // Materialize with reset to defer user post-checkout hooks until submission.
-        await gitExecFileAsync(
-          [
-            ...workers,
-            ...windowsLongPathGitArgs(worktreePath),
-            'reset',
-            '--hard',
-            materializationBase
-          ],
-          {
-            ...gitExecOptions(worktreePath, options),
-            admissionClass: 'checkout',
-            timeout: resolveWorktreeAddTimeoutMs()
-          }
-        )
+        const refreshHandle = await beginTrackedPreparationAdminRefreshByLockPath(lockPath)
+        try {
+          await gitExecFileAsync(
+            [
+              ...workers,
+              ...windowsLongPathGitArgs(worktreePath),
+              'reset',
+              '--hard',
+              materializationBase
+            ],
+            {
+              ...gitExecOptions(worktreePath, options),
+              admissionClass: 'checkout',
+              timeout: resolveWorktreeAddTimeoutMs()
+            }
+          )
+        } finally {
+          finishTrackedPreparationAdminRefresh(refreshHandle)
+        }
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
       })
     )

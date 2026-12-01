@@ -33,6 +33,11 @@ import { restoreMissingGitlink } from './worktree-preparation-gitlink'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 import { preparationPathAbsent } from './worktree-preparation-path-state'
+import {
+  markTrackedPreparationAdminDiscardedByLockPath,
+  untrackPreparationAdminEntryByLockPath,
+  withTrackedPreparationAdminDiscard
+} from './worktree-preparation-admin-registry'
 
 export { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 
@@ -177,7 +182,8 @@ export async function performDiscardPreparedWorktree(
   worktreePath: string,
   options: GitWorktreeExecOptions,
   expectedLockReason?: string,
-  originalLockPath?: string | null
+  originalLockPath?: string | null,
+  suppressWatcherEvents = expectedLockReason !== undefined
 ): Promise<PreparationRemovalOutcome> {
   const writers: Promise<void>[] = []
   const cleanupGitOptions = {
@@ -201,31 +207,37 @@ export async function performDiscardPreparedWorktree(
         originalLockPath
       )
       if (gitDir === null) {
+        if (suppressWatcherEvents && originalLockPath) {
+          await markTrackedPreparationAdminDiscardedByLockPath(originalLockPath)
+        }
         return 'removed'
       }
+    } else if (originalLockPath) {
+      await untrackPreparationAdminEntryByLockPath(originalLockPath)
     }
     if (cleanupGitOptions.canStart?.() === false) {
       return 'skipped'
     }
-    await gitExecFileAsync(
-      [
-        ...windowsLongPathGitArgs(repoPath),
-        'worktree',
-        'remove',
-        '--force',
-        ...(expectedLockReason === undefined ? [] : ['--force']),
-        worktreePath
-      ],
-      cleanupGitOptions
+    return await withTrackedPreparationAdminDiscard(
+      gitDir,
+      suppressWatcherEvents && expectedLockReason !== undefined,
+      () => (gitDir ? preparationPathAbsent(gitDir) : Promise.resolve(true)),
+      async () => {
+        const forceArgs = expectedLockReason === undefined ? ['--force'] : ['--force', '--force']
+        await gitExecFileAsync(
+          [...windowsLongPathGitArgs(repoPath), 'worktree', 'remove', ...forceArgs, worktreePath],
+          cleanupGitOptions
+        )
+        await Promise.allSettled(writers)
+        if (
+          !(await preparationPathAbsent(worktreePath, options)) ||
+          (gitDir && !(await preparationPathAbsent(gitDir)))
+        ) {
+          throw new Error('The prepared checkout or its registration remains after removal.')
+        }
+        return 'removed'
+      }
     )
-    await Promise.allSettled(writers)
-    if (
-      !(await preparationPathAbsent(worktreePath, options)) ||
-      (gitDir && !(await preparationPathAbsent(gitDir)))
-    ) {
-      throw new Error('The prepared checkout or its registration remains after removal.')
-    }
-    return 'removed'
   } finally {
     invalidateWslLinkedWorktreeGitRouting(worktreePath)
   }
@@ -252,7 +264,8 @@ export async function removeFailedFinalization(
     cleanupPath,
     options,
     expectedLockReason,
-    originalLockPath
+    originalLockPath,
+    !moved && expectedLockReason !== undefined
   ).then(
     (outcome) => outcome === 'removed',
     () => false
@@ -261,10 +274,8 @@ export async function removeFailedFinalization(
     return false
   }
   if (branchAttached) {
-    await gitExecFileAsync(
-      ['branch', '-D', '--', branch],
-      gitCleanupOptions(repoPath, options)
-    ).catch(() => {})
+    const branchOpts = gitCleanupOptions(repoPath, options)
+    await gitExecFileAsync(['branch', '-D', '--', branch], branchOpts).catch(() => {})
   }
   return true
 }

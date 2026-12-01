@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { hasOnlyTrackedPreparationAdminEntries } from '../../../git/worktrees/creation/worktree-preparation-admin-registry'
 import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
 import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WorktreeBaseWatchTarget } from '../creation/worktree-base-directory-event-filter'
@@ -57,6 +58,14 @@ export async function startGitCommonNarrowWatch(
     subscribeRepoActivity: onRepoActivity,
     getRepoIds: () => getRepos().keys()
   })
+
+  const reportWatchError = (error: Error): void => {
+    if (onWatchError) {
+      onWatchError(error)
+    } else {
+      onEvents([{ type: 'update', path: worktreesDir }])
+    }
+  }
 
   const stopExistencePoll = (): void => {
     if (existenceTimer) {
@@ -139,9 +148,10 @@ export async function startGitCommonNarrowWatch(
       if (installed && !disposed) {
         stopExistencePoll()
         await reconciliation.ensureStarted()
-        // The dir appearing means a first linked worktree was just
-        // registered; surface it so the repo's worktree list refreshes.
-        onEvents([{ type: 'create', path: worktreesDir }])
+        const spareOnly = await hasOnlyTrackedPreparationAdminEntries(target.path, worktreesDir)
+        if (!spareOnly && !disposed) {
+          onEvents([{ type: 'create', path: worktreesDir }])
+        }
       }
     } finally {
       subscribing = false
@@ -182,8 +192,7 @@ export async function startGitCommonNarrowWatch(
 
   const trySubscribe = async (): Promise<boolean> => {
     try {
-      const s = await stat(worktreesDir)
-      if (!s.isDirectory()) {
+      if (!(await stat(worktreesDir)).isDirectory()) {
         return false
       }
     } catch {
@@ -217,11 +226,7 @@ export async function startGitCommonNarrowWatch(
             return
           }
           if (error) {
-            if (onWatchError) {
-              onWatchError(error)
-            } else {
-              onEvents([{ type: 'update', path: worktreesDir }])
-            }
+            reportWatchError(error)
             if (shouldUsePollingFallback(error)) {
               teardown()
               void ensurePollingFallback().catch(() => {
@@ -249,11 +254,7 @@ export async function startGitCommonNarrowWatch(
           // Child crashes lose events during resubscribe; force structural resync.
           onInterruption: () => {
             if (!disposed && active && generation === nativeSubscriptionGeneration) {
-              if (onWatchError) {
-                onWatchError(new Error('Git common watcher interrupted'))
-              } else {
-                onEvents([{ type: 'update', path: worktreesDir }])
-              }
+              reportWatchError(new Error('Git common watcher interrupted'))
             }
           },
           // Dropped/overflowed batches identify no paths; always widen beyond the watcher-error cooldown.
@@ -263,10 +264,8 @@ export async function startGitCommonNarrowWatch(
             }
             if (onOverflow) {
               onOverflow()
-            } else if (onWatchError) {
-              onWatchError(new Error('Git common watcher overflowed'))
             } else {
-              onEvents([{ type: 'update', path: worktreesDir }])
+              reportWatchError(new Error('Git common watcher overflowed'))
             }
           }
         }
