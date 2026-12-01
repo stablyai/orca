@@ -1,13 +1,19 @@
 import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
+import { stripWindowsPathQuotes } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
+import { isAbsoluteConfigPath } from './stamped-git-config-environment'
 
 export function git(cwd: string, ...args: string[]): void {
-  execFileSync('git', args, { cwd, windowsHide: true, stdio: 'pipe' })
+  execFileSync('git', ['-c', 'core.hooksPath=.git/orca-fixture-no-hooks', ...args], {
+    cwd,
+    windowsHide: true,
+    stdio: 'pipe'
+  })
 }
 
 async function createRepository(root: string, name: string): Promise<string> {
@@ -32,6 +38,50 @@ async function createRepository(root: string, name: string): Promise<string> {
 
 export function settleWrites(): void {
   vi.setSystemTime(Math.max(Date.now(), vi.getRealSystemTime()) + 5_000)
+}
+
+export function stubGitConfigFixtureEnvironment(root: string, globalConfigPath: string): void {
+  for (const key of Object.keys(process.env)) {
+    if (key.toUpperCase().startsWith('GIT_')) {
+      vi.stubEnv(key, undefined)
+    }
+  }
+  const windows = process.platform === 'win32'
+  vi.stubEnv('HOME', root)
+  vi.stubEnv('XDG_CONFIG_HOME', root)
+  vi.stubEnv('PROGRAMDATA', windows ? root : undefined)
+  vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfigPath)
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  vi.stubEnv('GIT_ALLOW_PROTOCOL', 'none')
+  vi.stubEnv('NoDefaultCurrentDirectoryInExePath', '1')
+
+  const searchPath = windows ? (process.env.Path ?? process.env.PATH) : process.env.PATH
+  const directories = windows
+    ? Array.from((searchPath ?? '').matchAll(/(?:^|;)("[^"]*"|[^;"]*)(?=;|$)/g), ([, entry]) =>
+        stripWindowsPathQuotes(entry)
+      )
+    : (searchPath ?? '').split(delimiter)
+  const shareablePath = [root, ...directories]
+    .filter(
+      (entry) =>
+        isAbsoluteConfigPath(entry, windows) &&
+        (windows ? !/['"]/.test(entry) : !entry.includes(delimiter))
+    )
+    .map((entry) => (windows && entry.includes(delimiter) ? `"${entry}"` : entry))
+    .join(delimiter)
+  vi.stubEnv('PATH', shareablePath)
+}
+
+export function countConfigListSpawns(): () => number {
+  const run = gitRunner.gitExecFileAsync
+  let spawns = 0
+  vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+    if (args[0] === 'config' && args.includes('--list')) {
+      spawns += 1
+    }
+    return run(args, options)
+  })
+  return () => spawns
 }
 
 type ConfigOutput = { stdout: string; stderr: string }
@@ -69,24 +119,13 @@ export function include(repo: string, file: string): void {
 
 export function registerGitConfigFixture() {
   let fixture: { root: string; repoA: string; repoB: string }
+  let root: string | undefined
   beforeEach(async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-config-scope-')))
-    for (const key of Object.keys(process.env)) {
-      if (key.startsWith('GIT_')) {
-        vi.stubEnv(key, undefined)
-      }
-    }
-    vi.stubEnv('HOME', root)
-    vi.stubEnv('XDG_CONFIG_HOME', root)
-    vi.stubEnv('PROGRAMDATA', process.platform === 'win32' ? root : undefined)
-    vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'global'))
-    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
-    vi.stubEnv('GIT_ALLOW_PROTOCOL', 'none')
-    vi.stubEnv('NoDefaultCurrentDirectoryInExePath', '1')
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orca-config-scope-')))
+    const globalConfigPath = join(root, 'global')
+    stubGitConfigFixtureEnvironment(root, globalConfigPath)
     vi.stubEnv('ORCA_GIT_STATUS_NUMSTAT_REUSE', undefined)
-    const searchPath = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute)
-    vi.stubEnv('PATH', [root, ...searchPath].join(delimiter))
-    await writeFile(join(root, 'global'), '')
+    await writeFile(globalConfigPath, '')
     fixture = {
       root,
       repoA: await createRepository(root, 'a'),
@@ -100,7 +139,10 @@ export function registerGitConfigFixture() {
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
-    await rm(fixture.root, { recursive: true, force: true })
+    if (root) {
+      await rm(root, { recursive: true, force: true })
+      root = undefined
+    }
   })
 
   return () => fixture

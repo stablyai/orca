@@ -2,12 +2,14 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
+  countConfigListSpawns,
   git,
   observeGit,
   settleWrites,
   registerGitConfigFixture
 } from './stamped-git-config.test-fixture'
 import { readStampedGitConfig } from './stamped-git-config'
+import { readGitConfigEnvironment } from './stamped-git-config-environment'
 import * as stamps from './worktree-diff-stamp'
 
 const fixture = registerGitConfigFixture()
@@ -80,8 +82,15 @@ it('does not cache attributes from an environment that changed during shared reu
   git(repoA, 'worktree', 'add', '--quiet', '--detach', linked)
   git(repoA, 'config', 'core.attributesFile', '~/fixture-attributes')
   settleWrites()
+  const environment = readGitConfigEnvironment(repoA, process.env, process.platform)
+  expect(environment?.allowRepoSharing).toBe(true)
+  expect(readGitConfigEnvironment(linked, process.env, process.platform)?.key).toBe(
+    environment?.key
+  )
+  const countSpawns = countConfigListSpawns()
   const expected = join(root, 'fixture-attributes')
   expect((await readStampedGitConfig(repoA, {}))?.attributeFiles).toContain(expected)
+  expect(countSpawns()).toBe(1)
 
   const { promise: stampStarted, resolve: markStarted } = Promise.withResolvers<void>()
   const { promise: resumeStamp, resolve: resume } = Promise.withResolvers<void>()
@@ -97,7 +106,10 @@ it('does not cache attributes from an environment that changed during shared reu
   vi.stubEnv('XDG_CONFIG_HOME', join(root, 'different-xdg'))
   resume()
   expect(await read).toBeNull()
+  expect(countSpawns()).toBe(1)
+  // Keep the alternate home through completion to exercise rejection before the restored read.
   vi.stubEnv('HOME', root)
   vi.stubEnv('XDG_CONFIG_HOME', root)
   expect((await readStampedGitConfig(linked, {}))?.attributeFiles).toContain(expected)
+  expect(countSpawns()).toBe(1)
 })

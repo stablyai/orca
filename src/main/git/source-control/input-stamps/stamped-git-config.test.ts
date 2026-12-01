@@ -2,6 +2,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
+import * as windowsGitEnvironment from '../../command-runner/host-routing/windows-host-git-environment'
+import * as capture from '../../command-runner/process-capture/exec-file-capture'
 import { attachLineStats } from '../status/status-line-stats'
 import { readStampedGitConfig } from './stamped-git-config'
 
@@ -54,6 +56,94 @@ it('keeps a repository include out of an unrelated Source Control read', async (
   expect((await lineStats(repoA)).added).toBeUndefined()
   expect(await lineStats(repoB)).toMatchObject({ added: 1, removed: 1 })
   expect(await readStampedGitConfig(repoB, {})).toBe(cold)
+})
+
+it('keeps the captured PATH through delayed Windows Git readiness and isolates config caches', async () => {
+  const pathA = process.env.PATH!
+  const pathB = [repoB, pathA].join(delimiter)
+  const systemFileB = join(root, 'system-for-path-b')
+  await writeFile(systemFileB, '')
+  settleWrites()
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', undefined)
+
+  const platform = process.platform
+  if (platform !== 'win32') {
+    vi.stubEnv('Path', undefined)
+    const prepare = windowsGitEnvironment.prepareWindowsHostGitEnvironment
+    vi.spyOn(windowsGitEnvironment, 'prepareWindowsHostGitEnvironment').mockImplementation(
+      (...args) => {
+        // Model Windows readiness while keeping real host paths for repository stamps.
+        Object.defineProperty(process, 'platform', { value: 'win32' })
+        try {
+          return prepare(...args)
+        } finally {
+          Object.defineProperty(process, 'platform', { value: platform })
+        }
+      }
+    )
+  }
+
+  const { promise: waiting, resolve: markWaiting } = Promise.withResolvers<void>()
+  const { promise: readiness, resolve: releaseReadiness } = Promise.withResolvers<void>()
+  const { promise: spawned, resolve: markSpawned } = Promise.withResolvers<void>()
+  const { promise: output, resolve: releaseOutput } = Promise.withResolvers<void>()
+  windowsGitEnvironment.configureWindowsHostGitEnvironmentReadiness(() => {
+    markWaiting()
+    return readiness
+  })
+
+  const spawnPaths: (string | undefined)[] = []
+  vi.spyOn(capture, 'execFileCapture').mockImplementation(async (_binary, args, options) => {
+    const path = options.env?.Path ?? options.env?.PATH
+    spawnPaths.push(path)
+    markSpawned()
+    await output
+    options.onChildTerminated?.()
+    const fromB = path === pathB
+    const local = configRecord(
+      args,
+      'local',
+      '.git/config',
+      `status.showuntrackedfiles\n${fromB ? 'all' : 'normal'}`
+    )
+    const system = fromB
+      ? configRecord(args, 'system', systemFileB, 'core.untrackedcache\ntrue')
+      : ''
+    return { stdout: system + local, stderr: '' }
+  })
+
+  const read = readStampedGitConfig(repoA, {})
+  try {
+    expect(await Promise.race([waiting.then(() => true), read.then(() => false)])).toBe(true)
+    vi.stubEnv('PATH', pathB)
+    releaseReadiness()
+    expect(await Promise.race([spawned.then(() => true), read.then(() => false)])).toBe(true)
+    vi.stubEnv('PATH', pathA)
+    releaseOutput()
+
+    const configA = await read
+    expect(spawnPaths).toEqual([pathA])
+    expect(configA?.values.get('status.showuntrackedfiles')).toBe('normal')
+    expect(await readStampedGitConfig(repoA, {})).toBe(configA)
+    expect(spawnPaths).toEqual([pathA])
+
+    vi.stubEnv('PATH', pathB)
+    const configB = await readStampedGitConfig(repoA, {})
+    expect(configB?.values.get('status.showuntrackedfiles')).toBe('all')
+    expect(configB?.files).toContain(systemFileB)
+
+    vi.stubEnv('PATH', pathA)
+    expect(await readStampedGitConfig(repoA, {})).toBe(configA)
+    const unrelated = await readStampedGitConfig(repoB, {})
+    expect(unrelated?.values.get('status.showuntrackedfiles')).toBe('normal')
+    expect(unrelated?.files).not.toContain(systemFileB)
+    expect(spawnPaths).toEqual([pathA, pathB, pathA])
+  } finally {
+    releaseReadiness()
+    releaseOutput()
+    windowsGitEnvironment.configureWindowsHostGitEnvironmentReadiness(null)
+    await read
+  }
 })
 
 it('pre-stamps a true system origin across repositories and invalidates both when it changes', async () => {

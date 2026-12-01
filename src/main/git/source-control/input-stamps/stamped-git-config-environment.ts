@@ -90,7 +90,7 @@ export function readGitConfigEnvironment(
     return null
   }
   const searchPath = windows ? (env.Path ?? env.PATH) : env.PATH
-  // With the opt-out unset, Windows keys executable lookup and config discovery by worktree.
+  // Default Windows lookup scopes executable identity and discovery by worktree, so linked worktrees need separate cold reads.
   // The assumption that libuv honors this opt-out remains unverified on native Windows.
   const windowsSearchesCwd = windows && !env.NoDefaultCurrentDirectoryInExePath
   const cwdDependentGit =

@@ -45,7 +45,8 @@ export async function readConfigList(
   }
   const gitOptions = {
     ...gitReadOptionsForWorktree(worktreePath, options),
-    env: { ...process.env }
+    env: { ...process.env },
+    preserveWindowsPath: true as const
   }
   if (canRequestConfigScope(environment)) {
     try {
