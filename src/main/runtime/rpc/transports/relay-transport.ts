@@ -196,7 +196,11 @@ export class CloudRelayTransport implements RpcTransport, MobileSocketTransport 
           this.onDataDialSettled?.(connection.connId, openedAfterMs, true)
         }
         const message: RelayMessagePayload = isBinary
-          ? new Uint8Array(raw as Buffer)
+          ? Buffer.isBuffer(raw)
+            ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+            : Array.isArray(raw)
+              ? Buffer.concat(raw)
+              : new Uint8Array(raw)
           : raw.toString()
         this.messageHandler?.(
           message,
