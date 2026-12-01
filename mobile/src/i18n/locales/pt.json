@@ -8519,7 +8519,7 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "Nos seus agentes",
     "needsSignIn": "Login necessário",
-    "unreadableHttp": "Não foi possível ler o login ou a chave salvos. Entre novamente ou reinsira os cabeçalhos abaixo.",
+    "unreadableHttp": "Não foi possível ler os dados de login salvos ou a chave salva. Entre novamente ou reinsira os cabeçalhos abaixo.",
     "signIn": "Entrar",
     "projectsOnly": "Somente {{projects}}",
     "moreFor": "Mais para {{name}}",
