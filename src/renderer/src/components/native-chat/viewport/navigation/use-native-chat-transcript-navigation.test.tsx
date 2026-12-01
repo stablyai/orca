@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -30,7 +30,7 @@ const slot = (id: string) =>
   ({ kind: 'message', message: message(id) }) as NativeChatTranscriptSlot
 
 /** A chat whose bookmarked row sits `depth` pages back among `pages` older pages; a page in flight is shared. */
-function chat(depth: number, pages = depth) {
+function chat(depth: number, pages = depth, superseded = 0) {
   let loaded = 0
   let inFlight: Promise<NativeChatOlderPageResult> | null = null
   return {
@@ -40,8 +40,12 @@ function chat(depth: number, pages = depth) {
         return inFlight
       }
       this.reads += 1
+      const supersedes = this.reads <= superseded
       inFlight = Promise.resolve().then(() => {
         inFlight = null
+        if (supersedes) {
+          return 'superseded'
+        }
         if (loaded >= pages) {
           return 'exhausted'
         }
@@ -64,6 +68,7 @@ type View = {
   conversation?: NativeChatMessage[]
   waitingSlots?: NativeChatTranscriptSlot[]
   container?: HTMLDivElement
+  isVisible?: boolean
 }
 
 function renderNavigation(view: View) {
@@ -78,6 +83,8 @@ function renderNavigation(view: View) {
     () => {
       const slots = view.chat.slots()
       const request = useNativeChatNavigationRequest(slots)
+      // Stable across renders, as the transcript's own scroller ref is.
+      const scrollRef = useMemo(() => ({ current: view.container ?? null }), [])
       return useNativeChatNavigation({
         request,
         rail: { items: [], onActivate: () => {} },
@@ -91,11 +98,11 @@ function renderNavigation(view: View) {
         sessionKey: 'session',
         transcriptKey: 't',
         sessionId: 'session',
-        isVisible: true,
+        isVisible: view.isVisible ?? true,
         loadEarlier: () => view.chat.load(),
         holdHistory: spies.hold,
         releaseHistory: spies.release,
-        scrollRef: { current: view.container ?? null },
+        scrollRef,
         scrollMessageToTop: spies.toTop,
         readerLeavesEnd: spies.leavesEnd,
         readerAtEnd: () => true,
@@ -245,4 +252,31 @@ it('a spent bookmark on a collapsed row is cleared with no read, release or scro
   expect(none.reads).toBe(0)
   expect(view.spies.release).not.toHaveBeenCalled()
   expect(view.spies.toBottom).not.toHaveBeenCalled()
+})
+
+it('a subagent view whose queued restore retry gave way to the reader opens normally on the next reveal', async () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+  const deep = chat(5, 8, 1)
+  bookmark()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the history step reads only the spawn's sequence.
+  const roster = new Map([
+    ['agent', { rosterPosition: { sequence: 1 } }]
+  ]) as unknown as StructuredAgentSubagentRoster
+  const view: View = { chat: deep, subagentId: 'agent', roster }
+  const navigation = renderNavigation(view)
+  await settle()
+  expect(deep.reads).toBe(1)
+  expect(frames).toHaveLength(1)
+  act(() => navigation.result.current.readerTookOver())
+  act(() => frames[0](0))
+  await settle()
+  view.isVisible = false
+  navigation.rerender()
+  view.isVisible = true
+  navigation.rerender()
+  await settle()
+  // No restore retry: the superseded read, then the subagent's own paging to its spawn and the exhausted read.
+  expect(deep.reads).toBe(10)
+  expect(entry()).toMatchObject({ messageId: 'deep', pages: 0, deferred: true })
 })

@@ -453,4 +453,31 @@ it('a reader who scrolls before a queued retry frame keeps the bookmark waiting,
   await settle()
   expect(chat.reads).toBe(1)
   expect(entry(A)).toMatchObject({ pages: 0, deferred: true })
+  // The restore is over: nothing counts as restoring, and a reveal doesn't retry it.
+  expect(view.result.current.restoring()).toBe(false)
+  view.rerender({ tab: A, isVisible: false, host: chat })
+  view.rerender({ tab: A, isVisible: true, host: chat })
+  await settle()
+  expect(chat.reads).toBe(1)
+  expect(entry(A)).toMatchObject({ messageId: 'deep', deferred: true })
+})
+
+it('a spent bookmark does not jump on a later reveal just because its row was loaded meanwhile', async () => {
+  const chat = host(2)
+  bookmark(A, 3)
+  const view = render({ tab: A, isVisible: true, host: chat })
+  await settle()
+  expect(entry(A)).toMatchObject({ pages: 3, deferred: true })
+  // Something else loads the bookmarked row while the view stays mounted.
+  void chat.load()
+  void chat.load()
+  chat.resolve('applied')
+  chat.resolve('applied')
+  await settle()
+  const steps = chat.steps
+  view.rerender({ tab: A, isVisible: false, host: chat })
+  view.rerender({ tab: A, isVisible: true, host: chat })
+  await settle()
+  expect(chat.steps).toBe(steps)
+  expect(entry(A)).toMatchObject({ messageId: 'deep', pages: 3, deferred: true })
 })
