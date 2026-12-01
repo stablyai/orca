@@ -139,7 +139,8 @@ export async function noteBotRequestPost(
   }
 }
 
-/** A turn on a request ended: with no answer and no work still running for it, the sender is told.
+/** A turn on a request ended: with no answer, no worker running and no bot request it sent for it
+ *  still open, the sender is told.
  *  A failed turn is told by `settleBotRequestFailure`, which knows why. */
 export async function settleBotRequestTurn(
   runtime: OrcaRuntimeService,
@@ -185,7 +186,8 @@ async function settleBotRequests(
   }: { why: 'ended' | 'failed' | 'failed-continues'; reason?: string; refusedSend?: boolean }
 ): Promise<void> {
   // Every chat's turn ends here; only a bot's can be on a request.
-  if (!botOfSession(runtime.bots, sessionId)) {
+  const bot = botOfSession(runtime.bots, sessionId)
+  if (!bot) {
     return
   }
   const db = runtime.getOrchestrationDb()
@@ -202,10 +204,12 @@ async function settleBotRequests(
   if (open.length === 0) {
     return
   }
-  // Its workers' reports wake it again, still on these requests.
-  const working = db
-    .listDispatchIdsCreatedBySession(sessionId, 50)
-    .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
+  // Its workers' reports, and the endings of requests it sent other bots for these, wake it again on them.
+  const working =
+    db
+      .listDispatchIdsCreatedBySession(sessionId, 50)
+      .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? '')) ||
+    open.some((id) => db.hasOpenRequestAnswering(bot.id, id))
   const messages = working ? [] : open.map((id) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   for (const message of messages) {

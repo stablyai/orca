@@ -69,6 +69,26 @@ export function getBotRequestOutcome(
   return row?.outcome ?? null
 }
 
+/** Whether a handoff or question the bot sent while answering `messageId` has no outcome yet: its
+ *  answer, or the notice that it went unanswered, wakes the bot again on `messageId`. */
+export function hasOpenRequestAnswering(
+  this: OrchestrationDb,
+  fromBotId: string,
+  messageId: string
+): boolean {
+  return (
+    this.db
+      .prepare(
+        `SELECT 1 FROM bot_requests r
+         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+         WHERE r.from_bot_id = ? AND r.purpose IN ('handoff', 'question') AND o.message_id IS NULL
+           AND json_extract(r.record, '$.answersRequest') = ?
+         LIMIT 1`
+      )
+      .get(fromBotId, messageId) !== undefined
+  )
+}
+
 /** Requests to a bot that no one has read yet and that have no outcome, with their mail. */
 export function listUnreadBotRequests(
   this: OrchestrationDb,
@@ -94,6 +114,7 @@ export type BotRequestOutcomeMethods = {
   recordBotAnswer: typeof recordBotAnswer
   getBotRequestOutcome: typeof getBotRequestOutcome
   listUnreadBotRequests: typeof listUnreadBotRequests
+  hasOpenRequestAnswering: typeof hasOpenRequestAnswering
 }
 
 export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
@@ -101,6 +122,7 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     recordBotRequestOutcome,
     recordBotAnswer,
     getBotRequestOutcome,
-    listUnreadBotRequests
+    listUnreadBotRequests,
+    hasOpenRequestAnswering
   })
 }

@@ -170,6 +170,12 @@ function answerStaysOnCard(
   return answeredOnCard(record) && record.answersRequest === undefined
 }
 
+/** A handoff its bot read and ended a turn on stays its job, shown on the card or room; a sender
+ *  answering another request is woken instead, since it owes that asker the outcome. */
+export function endedHandoffStaysPassive(record: BotRequestRecord): boolean {
+  return record.purpose === 'handoff' && (Boolean(record.group) || answerStaysOnCard(record))
+}
+
 const TITLE_MAX = 80
 /** A sender's share of a title, so the subject always has room. */
 const TITLE_SENDER_MAX = 40
@@ -331,7 +337,7 @@ export function botRequestUnansweredText(
     return `${failedTurn} Your ${record.purpose} hasn't been handled yet; ${bot} continues on its own when the limit resets, so don't redo it.`
   }
   // A handoff it read is its job now: no reply yet isn't a refusal.
-  if (why === 'ended' && record.purpose === 'handoff' && (record.group || answeredOnCard(record))) {
+  if (why === 'ended' && endedHandoffStaysPassive(record)) {
     return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : `Your owner's card reads that ${bot} has it.`}`
   }
   const what =
