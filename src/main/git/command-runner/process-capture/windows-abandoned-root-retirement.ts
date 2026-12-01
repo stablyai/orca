@@ -1,4 +1,5 @@
 import {
+  readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh,
   type WindowsProcessIdentityRow
 } from '../../../windows/windows-process-table'
@@ -16,24 +17,28 @@ export async function abandonedRootHasEnded(
   if (typeof boundCreationTimeMs !== 'number') {
     return false
   }
+  // One process opened per check; the whole table is read only once another instance holds the pid.
+  const replacedAtMs = readWindowsProcessCreationTime(pid)
+  if (replacedAtMs === null || replacedAtMs === boundCreationTimeMs) {
+    return false
+  }
+  // Scanned only now: a dead root starts no children, so a scan begun after its replacement lists every survivor.
   let rows: WindowsProcessIdentityRow[]
   try {
     rows = await readWindowsProcessIdentityTableFresh()
   } catch {
     return false
   }
-  const replacedAtMs = rows.find((row) => row.pid === pid)?.creationTimeMs
-  if (replacedAtMs === undefined || replacedAtMs === boundCreationTimeMs) {
-    return false
-  }
   // Children keep the dead root's pid as ppid (Git's real git.exe under its cmd shim may still be writing);
   // only those started while the bound root held the pid are its own. Undated, same-millisecond and post-clock-step ones may be.
+  // A scan still listing the bound root contradicts the replacement, so it proves nothing either.
   const clockStepped = replacedAtMs < boundCreationTimeMs
   return !rows.some(
     (row) =>
-      row.ppid === pid &&
-      (row.creationTimeMs === undefined ||
-        clockStepped ||
-        (row.creationTimeMs >= boundCreationTimeMs && row.creationTimeMs <= replacedAtMs))
+      (row.pid === pid && row.creationTimeMs === boundCreationTimeMs) ||
+      (row.ppid === pid &&
+        (row.creationTimeMs === undefined ||
+          clockStepped ||
+          (row.creationTimeMs >= boundCreationTimeMs && row.creationTimeMs <= replacedAtMs)))
   )
 }

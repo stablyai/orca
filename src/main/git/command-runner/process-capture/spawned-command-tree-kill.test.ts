@@ -570,23 +570,31 @@ it('refuses the post-loss rerun and raw root kill when own-Chromium metrics are 
 const BOUND_ROOT_CREATED_MS = 1_700_000_000_000
 const REUSED_PID_CREATED_MS = 1_700_000_050_000
 
+type ReusedPidWorld = {
+  /** Process snapshot rows, read when a scan runs. */
+  table: (pid: number) => WindowsProcessIdentityRow[] | Promise<WindowsProcessIdentityRow[]>
+  /** The creation time a single-process read reports for the pid; defaults to the new occupant's. */
+  creationTimeAtPid?: () => number | null
+  boundCreationTimeMs?: number | null
+}
+
 /** A Git writer whose worker died after binding its root's creation time; the live test process now holds that pid. */
-async function abandonWriterOnReusedPid(
-  table: () => WindowsProcessIdentityRow[] | Promise<WindowsProcessIdentityRow[]>,
-  boundCreationTimeMs: number | null = BOUND_ROOT_CREATED_MS
-): Promise<{
+async function abandonWriterOnReusedPid(world: ReusedPidWorld): Promise<{
   occupantPid: number
   terminated: () => boolean
   rawKill: ReturnType<typeof vi.spyOn>
 }> {
   const occupant = await startRoot()
   const occupantPid = occupant.pid!
+  const creationTimeAtPid = world.creationTimeAtPid ?? (() => REUSED_PID_CREATED_MS)
   vi.mocked(spawn).mockClear()
   vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(true)
   vi.mocked(readWindowsProcessCreationTime).mockImplementation((pid) =>
-    pid === occupantPid ? REUSED_PID_CREATED_MS : null
+    pid === occupantPid ? creationTimeAtPid() : null
   )
-  vi.mocked(readWindowsProcessIdentityTableFresh).mockImplementation(async () => table())
+  vi.mocked(readWindowsProcessIdentityTableFresh).mockImplementation(async () =>
+    world.table(occupantPid)
+  )
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   Object.defineProperty(process, 'platform', { value: 'win32' })
   const writer = new WorkerThreadChildProcess(30, () => false)
@@ -594,7 +602,8 @@ async function abandonWriterOnReusedPid(
     type: 'spawn',
     id: 30,
     pid: occupantPid,
-    creationTimeMs: boundCreationTimeMs
+    creationTimeMs:
+      world.boundCreationTimeMs === undefined ? BOUND_ROOT_CREATED_MS : world.boundCreationTimeMs
   })
   const rawKill = vi.spyOn(process, 'kill')
   let ended = false
@@ -609,9 +618,16 @@ function occupantRow(pid: number): WindowsProcessIdentityRow {
   return { pid, ppid: 4, name: 'svchost.exe', creationTimeMs: REUSED_PID_CREATED_MS }
 }
 
+function originalChildRow(ppid: number): WindowsProcessIdentityRow {
+  // Whole-millisecond times: started in the millisecond the pid was reused, it may still be the root's.
+  return { pid: 9_102, ppid, name: 'git.exe', creationTimeMs: REUSED_PID_CREATED_MS }
+}
+
 // A refused kill of a reused pid proves the root ended; the writer's fences must not wait for the unrelated process to exit.
 it('ends an abandoned writer once its pid names a different process, without signaling it', async () => {
-  const { terminated, rawKill } = await abandonWriterOnReusedPid(() => [occupantRow(root!.pid!)])
+  const { terminated, rawKill } = await abandonWriterOnReusedPid({
+    table: (pid) => [occupantRow(pid)]
+  })
 
   expect(terminated()).toBe(true)
   expect(vi.mocked(spawn)).not.toHaveBeenCalled()
@@ -622,47 +638,76 @@ it('ends an abandoned writer once its pid names a different process, without sig
 
 // Git's real git.exe can outlive its cmd shim root; a reused root pid must not retire a still-running writer.
 it('keeps an abandoned writer fenced while a child of its original root still runs', async () => {
-  let rows: WindowsProcessIdentityRow[] = []
-  const { occupantPid, terminated, rawKill } = await abandonWriterOnReusedPid(() => rows)
-  const occupantChild = {
+  let childRuns = true
+  const occupantChild = (ppid: number): WindowsProcessIdentityRow => ({
     pid: 9_101,
-    ppid: occupantPid,
+    ppid,
     name: 'conhost.exe',
     creationTimeMs: REUSED_PID_CREATED_MS + 1
-  }
-  const originalChild = {
-    pid: 9_102,
-    ppid: occupantPid,
-    name: 'git.exe',
-    // Whole-millisecond times: started in the millisecond the pid was reused, it may still be the root's.
-    creationTimeMs: REUSED_PID_CREATED_MS
-  }
-  rows = [occupantRow(occupantPid), occupantChild, originalChild]
+  })
+  const { terminated, rawKill } = await abandonWriterOnReusedPid({
+    table: (pid) => [
+      occupantRow(pid),
+      occupantChild(pid),
+      ...(childRuns ? [originalChildRow(pid)] : [])
+    ]
+  })
   await vi.advanceTimersByTimeAsync(120_000)
   expect(terminated()).toBe(false)
 
-  rows = [occupantRow(occupantPid), occupantChild]
+  childRuns = false
   await vi.advanceTimersByTimeAsync(30_000)
   expect(terminated()).toBe(true)
   expect(rawKill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([])
   rawKill.mockRestore()
 })
 
-// Only a readable, different creation time is proof; anything unreadable keeps the fence until ESRCH.
+// The native scan lists processes before reading their creation times, so one scan can see the pid already reused
+// yet miss a child the root started just before exiting; only a scan begun after the reuse was seen lists every survivor.
+it('takes child membership only from a scan that starts after the pid was seen reused', async () => {
+  vi.mocked(readOrcaChromiumProcessPids).mockReturnValue(null)
+  let world: 'root-alive' | 'reused' | 'child-exited' = 'root-alive'
+  const { terminated, rawKill } = await abandonWriterOnReusedPid({
+    creationTimeAtPid: () =>
+      world === 'root-alive' ? BOUND_ROOT_CREATED_MS : REUSED_PID_CREATED_MS,
+    table: (pid) => {
+      if (world === 'root-alive') {
+        // Listed while the root ran childless; it then started git.exe and exited before its pid's time was read.
+        world = 'reused'
+        return [occupantRow(pid)]
+      }
+      return world === 'reused' ? [occupantRow(pid), originalChildRow(pid)] : [occupantRow(pid)]
+    }
+  })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(terminated()).toBe(false)
+
+  world = 'reused'
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(terminated()).toBe(false)
+
+  world = 'child-exited'
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(terminated()).toBe(true)
+  expect(rawKill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([])
+  rawKill.mockRestore()
+})
+
+// Only a readable, different creation time is proof; anything unreadable or contradictory keeps the fence until ESRCH.
 it('keeps an abandoned writer fenced when its pid identity cannot be verified', async () => {
-  const unverifiable: [() => WindowsProcessIdentityRow[], number | null][] = [
-    [() => [], BOUND_ROOT_CREATED_MS],
-    [() => [{ ...occupantRow(root!.pid!), creationTimeMs: undefined }], BOUND_ROOT_CREATED_MS],
-    [
-      () => {
+  const unverifiable: ReusedPidWorld[] = [
+    { table: (pid) => [occupantRow(pid)], creationTimeAtPid: () => null },
+    { table: (pid) => [occupantRow(pid)], boundCreationTimeMs: null },
+    {
+      table: () => {
         throw new Error('windows process table is unreadable')
-      },
-      BOUND_ROOT_CREATED_MS
-    ],
-    [() => [occupantRow(root!.pid!)], null]
+      }
+    },
+    { table: (pid) => [occupantRow(pid), { ...originalChildRow(pid), creationTimeMs: undefined }] },
+    { table: (pid) => [{ ...occupantRow(pid), creationTimeMs: BOUND_ROOT_CREATED_MS }] }
   ]
-  for (const [table, bound] of unverifiable) {
-    const { terminated, rawKill } = await abandonWriterOnReusedPid(table, bound)
+  for (const world of unverifiable) {
+    const { terminated, rawKill } = await abandonWriterOnReusedPid(world)
     await vi.advanceTimersByTimeAsync(120_000)
     expect(terminated()).toBe(false)
     rawKill.mockRestore()
