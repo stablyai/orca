@@ -12,6 +12,8 @@ import {
   running
 } from '../tools/tasks/dock/worker-dock-stack-fixture'
 import { NativeChatUsageLimitDock } from '../usage/NativeChatUsageLimitDock'
+import { NativeChatCodexVoiceStrip } from '../voice/NativeChatCodexVoiceStrip'
+import type { CodexVoiceCallState } from '../voice/codex-voice-call'
 import {
   UsageLimitFixtureProviders,
   usageLimitFixtureMessages,
@@ -34,6 +36,17 @@ type Scene = {
   prompt?: 'approval' | 'folded'
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
+  /** A live Codex voice call's strip, above the composer's own tab strips. */
+  voice?: boolean
+}
+
+const liveVoiceCall: CodexVoiceCallState = {
+  phase: 'live',
+  muted: false,
+  speaking: 'assistant',
+  captions: [{ id: 'rt-1', role: 'assistant', text: 'Write-through keeps reads fresh.' }],
+  unavailableVoice: null,
+  failure: null
 }
 
 const limitHit: UsageLimitFixtureState = {
@@ -140,7 +153,16 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
 
 function scene(
   width: number,
-  { open = false, question = false, bare = false, usage, stopped = true, prompt, zh = false }: Scene
+  {
+    open = false,
+    question = false,
+    bare = false,
+    usage,
+    stopped = true,
+    prompt,
+    zh = false,
+    voice = false
+  }: Scene
 ) {
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
@@ -164,7 +186,20 @@ function scene(
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  composer: (
+                    <>
+                      {voice ? (
+                        <NativeChatCodexVoiceStrip
+                          call={liveVoiceCall}
+                          awaitingInput={null}
+                          onMute={() => {}}
+                          onEnd={() => {}}
+                          onDismiss={() => {}}
+                        />
+                      ) : null}
+                      <RealComposer />
+                    </>
+                  ),
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}
@@ -220,3 +255,6 @@ export const zhQuestion390 = scene(390, { question: true, usage: back, zh: true 
 export const zhHantLimit320 = scene(320, { usage: limitHit, zh: 'zh-Hant' })
 export const backScheduled390 = scene(390, { usage: backScheduled })
 export const unknownScheduled390 = scene(390, { usage: noResetScheduled })
+export const voice320 = scene(320, { voice: true, usage: back })
+export const voice390 = scene(390, { voice: true, usage: back })
+export const voice720 = scene(720, { voice: true, usage: back })

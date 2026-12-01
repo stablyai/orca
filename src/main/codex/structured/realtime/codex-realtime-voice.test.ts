@@ -122,8 +122,10 @@ it('never starts Codex voice when the user stops while the chat history is read'
   call.handle.stop()
   readHistory({ data: [] })
   await settle()
-  expect(methods()).toEqual(['thread/timeline/list', 'thread/realtime/stop'])
+  expect(methods()).toEqual(['thread/timeline/list'])
   expect(call.events).toEqual([{ type: 'ended', reason: 'requested' }])
+  // Codex never heard of that attempt, so the slot is free again and no stop is owed.
+  expect(attempt(voice, connection).events).toEqual([])
 })
 
 it('ends the call when its own app-server child ends, not when an older child does', () => {

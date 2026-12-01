@@ -2,7 +2,6 @@ import { useSyncExternalStore } from 'react'
 
 const STORAGE_KEY = 'orca.codexVoiceUsage.v1'
 const KEEP_DAYS = 400
-const MS_PER_DAY = 86_400_000
 
 /** Live call time per local calendar day, in milliseconds. */
 export type CodexVoiceUsageLedger = Readonly<Record<string, number>>
@@ -43,15 +42,28 @@ function notify(): void {
   }
 }
 
-/** Adds one finished call's live time; the count is per device because Codex reports no voice minutes. */
-export function recordCodexVoiceUsage(durationMs: number, now: Date = new Date()): void {
-  if (!(durationMs > 0)) {
+function daysBefore(at: Date, days: number): Date {
+  const before = new Date(at)
+  before.setDate(before.getDate() - days)
+  return before
+}
+
+/** Adds one finished call's live time to each local calendar day it spans; the count is per device
+ *  because Codex reports no voice minutes. */
+export function recordCodexVoiceUsage(startedAt: number, endedAt: number): void {
+  if (!(endedAt > startedAt)) {
     return
   }
   const ledger: Record<string, number> = { ...readLedger() }
-  const key = dayKey(now)
-  ledger[key] = (ledger[key] ?? 0) + durationMs
-  const oldest = dayKey(new Date(now.getTime() - KEEP_DAYS * MS_PER_DAY))
+  for (let from = startedAt; from < endedAt;) {
+    const nextMidnight = new Date(from)
+    nextMidnight.setHours(24, 0, 0, 0)
+    const to = Math.min(endedAt, nextMidnight.getTime())
+    const key = dayKey(new Date(from))
+    ledger[key] = (ledger[key] ?? 0) + (to - from)
+    from = to
+  }
+  const oldest = dayKey(daysBefore(new Date(endedAt), KEEP_DAYS))
   for (const day of Object.keys(ledger)) {
     if (day < oldest) {
       delete ledger[day]
@@ -72,7 +84,7 @@ export function startCodexVoiceUsageClock(): () => void {
   return () => {
     if (!stopped) {
       stopped = true
-      recordCodexVoiceUsage(Date.now() - startedAt)
+      recordCodexVoiceUsage(startedAt, Date.now())
     }
   }
 }
@@ -82,7 +94,7 @@ export function summarizeCodexVoiceUsage(
   now: Date = new Date()
 ): CodexVoiceUsageSummary {
   const today = dayKey(now)
-  const weekStart = dayKey(new Date(now.getTime() - 6 * MS_PER_DAY))
+  const weekStart = dayKey(daysBefore(now, 6))
   let last7DaysMs = 0
   let totalMs = 0
   for (const [day, ms] of Object.entries(ledger)) {

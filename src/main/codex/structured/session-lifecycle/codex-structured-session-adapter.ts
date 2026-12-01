@@ -120,7 +120,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         this.handleUnhandledFrame(sessionId, kind, payload),
       forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
         this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason),
-      observeRealtime: this.voiceKit.voice.observe
+      observeRealtime: this.voiceKit.voice.observe,
+      connectionClosed: this.voiceKit.voice.connectionClosed
     }).catch((error: unknown) => {
       throw codexAcquireFailure(error)
     })

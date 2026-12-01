@@ -77,7 +77,8 @@ function timelineFromTurns(
     return [
       ...(typeof startedAt === 'number' ? spokenUntil((startedAt + 1) * 1_000) : []),
       ...items.map((item: unknown) => ({ type: 'item', turnId, item })),
-      { type: 'turnCompleted', turnId }
+      // A running turn's unphased messages are progress, not an answer yet.
+      ...(turn.status === 'inProgress' ? [] : [{ type: 'turnCompleted', turnId }])
     ]
   })
   return [...entries, ...spokenUntil(Number.POSITIVE_INFINITY)]
@@ -110,10 +111,11 @@ export function codexVoiceInitialItemsFromTimeline(
       const raw = userText(item)
       const handedOff = raw === null ? null : codexRealtimeDelegationInput(raw)
       const text = handedOff ?? raw
-      // A hand-off repeats speech only when this slice already holds that transcript.
+      // A hand-off repeats speech only when that transcript came just before it.
       if (text && !(handedOff !== null && spokenByUser.has(normalized(handedOff)))) {
         ordered.push({ role: 'user', text })
       }
+      spokenByUser.clear()
     } else if (entry.type === 'item' && item.type === 'agentMessage') {
       const text = readString(item, 'text')
       if (text && item.phase === 'final_answer') {
@@ -131,6 +133,7 @@ export function codexVoiceInitialItemsFromTimeline(
       const text = unphasedAnswer.get(turnId)
       unphasedAnswer.delete(turnId)
       answeredTurns.delete(turnId)
+      spokenByUser.clear()
       if (text) {
         ordered.push({ role: 'assistant', text })
       }

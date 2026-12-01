@@ -8,6 +8,11 @@ import { readCodexVoiceInitialItems } from './codex-realtime-voice-context'
 import { CodexVoiceSpokenHistory } from './codex-realtime-voice-spoken-history'
 import { listV3Voices, offeredVoice } from './codex-realtime-voices'
 import { codexRealtimeStartParams } from './codex-realtime-voice-start-params'
+import {
+  hearTranscriptWhileStopping,
+  observeTranscriptCaption,
+  type VoiceCaption
+} from './codex-realtime-voice-captions'
 import type {
   AgentSessionVoiceEndReason,
   AgentSessionVoiceEvent
@@ -15,12 +20,8 @@ import type {
 
 const ANSWER_TIMEOUT_MS = 30_000
 const REQUEST_TIMEOUT_MS = 15_000
-const MAX_CAPTION_CHARS = 2_000
-const MAX_TRACKED_CAPTIONS = 16
 
 export type CodexRealtimeVoiceHandle = { stop: () => void }
-
-type Caption = { role: 'user' | 'assistant'; text: string }
 
 type Slot = {
   threadId: string
@@ -29,17 +30,22 @@ type Slot = {
   /** Cleared once the client is told the attempt ended; nothing reaches it afterwards. */
   emit: ((event: AgentSessionVoiceEvent) => void) | null
   answerTimer: ReturnType<typeof setTimeout> | null
-  captions: Map<string, Caption>
+  captions: Map<string, VoiceCaption>
   /** Codex refused our stop, so no requested close is coming; the next start asks again. */
   stopFailed: boolean
+  /** Whether thread/realtime/start was sent; an unsent attempt has nothing for Codex to close. */
+  startSent: boolean
+  /** A rewind undid what this call heard, so speech finalized while it stops is not kept. */
+  discardHeard: boolean
 }
 
 /**
  * One voice attempt per session and app-server connection. Codex's sdp/error/closed frames carry
- * only threadId, so attempts are fenced by order: every attempt ends with our own
- * `thread/realtime/stop`, whose `closed {reason: "requested"}` follows everything the core emitted
- * for that attempt. The slot stays occupied, refusing new starts, until that frame arrives or the
- * connection is gone.
+ * only threadId, so attempts are fenced by order: every attempt whose start was sent ends with our
+ * own `thread/realtime/stop`, whose `closed {reason: "requested"}` follows everything the core
+ * emitted for that attempt. The slot stays occupied, refusing new starts, until that frame arrives
+ * or the connection is gone. An attempt that ends before its start was sent has nothing to close
+ * and frees its slot at once.
  */
 export class CodexRealtimeVoice {
   private readonly slots = new Map<string, Slot>()
@@ -71,6 +77,7 @@ export class CodexRealtimeVoice {
     const slot = this.slots.get(sessionId)
     this.spoken.forget(threadId, slot?.threadId)
     if (slot) {
+      slot.discardHeard = true
       this.finish(sessionId, slot, 'requested')
     }
   }
@@ -116,7 +123,9 @@ export class CodexRealtimeVoice {
       emit: input.emit,
       answerTimer: null,
       captions: new Map(),
-      stopFailed: false
+      stopFailed: false,
+      startSent: false,
+      discardHeard: false
     }
     this.slots.set(sessionId, slot)
     slot.answerTimer = setTimeout(
@@ -128,14 +137,16 @@ export class CodexRealtimeVoice {
       readCodexVoiceInitialItems(connection, session.threadId, this.spoken.of(session.threadId)),
       offeredVoice(connection, input.voice)
     ])
-      .then(([initialItems, voice]) => {
+      .then(([initialItems, offered]) => {
         // A stop while the history was read already answered; Codex never hears of this attempt.
         if (!pending()) {
           return
         }
-        if (input.voice && !voice) {
+        const { voice } = offered
+        if (offered.unavailable && input.voice) {
           deliver(slot, { type: 'voice-unavailable', voice: input.voice })
         }
+        slot.startSent = true
         return connection.request(
           'thread/realtime/start',
           codexRealtimeStartParams({
@@ -186,6 +197,7 @@ export class CodexRealtimeVoice {
       return
     }
     if (slot.phase === 'stopping') {
+      hearTranscriptWhileStopping(this.spoken, slot, method, record)
       return
     }
     if (method === 'thread/realtime/sdp') {
@@ -205,7 +217,15 @@ export class CodexRealtimeVoice {
       this.finish(sessionId, slot, 'error')
       return
     }
-    this.observeCaption(slot, method, record)
+    observeTranscriptCaption(this.spoken, slot, method, record, (event) => deliver(slot, event))
+  }
+
+  /** No later request can run on this connection, so its voice session can no longer end by frame. */
+  connectionClosed = (sessionId: string, connection: CodexAppServerConnection | null): void => {
+    const slot = this.slots.get(sessionId)
+    if (slot && slot.connection === connection) {
+      this.finish(sessionId, slot, 'transport-closed')
+    }
   }
 
   /** A child ended: its voice session went with it, but a newer child's attempt stays. */
@@ -236,7 +256,7 @@ export class CodexRealtimeVoice {
     slot.phase = 'stopping'
     deliver(slot, { type: 'ended', reason })
     slot.emit = null
-    if (slot.connection.closed) {
+    if (slot.connection.closed || !slot.startSent) {
       this.slots.delete(sessionId)
       return
     }
@@ -263,49 +283,6 @@ export class CodexRealtimeVoice {
         }
       })
   }
-
-  /** Item notifications are Codex's canonical transcript; the flat delta/done pair repeats them. */
-  private observeCaption(slot: Slot, method: string, record: Record<string, unknown>): void {
-    if (method === 'thread/realtime/item/transcript/delta') {
-      const itemId = readString(record, 'itemId')
-      const caption = itemId ? slot.captions.get(itemId) : undefined
-      const delta = readString(record, 'delta')
-      if (itemId && caption && delta) {
-        caption.text = boundCaption(caption.text + delta)
-        deliver(slot, { type: 'transcript', itemId, ...caption, final: false })
-      }
-      return
-    }
-    if (method !== 'thread/realtime/item/started' && method !== 'thread/realtime/item/completed') {
-      return
-    }
-    const item = readRecord(record.item)
-    const itemId = readString(item, 'id')
-    const role = readString(item, 'role')
-    if (
-      readString(item, 'type') !== 'transcriptSegment' ||
-      !itemId ||
-      (role !== 'user' && role !== 'assistant')
-    ) {
-      return
-    }
-    const caption: Caption = { role, text: boundCaption(readString(item, 'text') ?? '') }
-    const final = method === 'thread/realtime/item/completed'
-    slot.captions.delete(itemId)
-    if (final && caption.text) {
-      this.spoken.remember(slot.threadId, { ...caption, atMs: Date.now() })
-    }
-    if (!final) {
-      slot.captions.set(itemId, caption)
-      for (const oldest of slot.captions.keys()) {
-        if (slot.captions.size <= MAX_TRACKED_CAPTIONS) {
-          break
-        }
-        slot.captions.delete(oldest)
-      }
-    }
-    deliver(slot, { type: 'transcript', itemId, ...caption, final })
-  }
 }
 
 /** A client that vanished must not keep the provider's session from being stopped. */
@@ -322,10 +299,6 @@ function clearAnswerTimer(slot: Slot): void {
     clearTimeout(slot.answerTimer)
     slot.answerTimer = null
   }
-}
-
-function boundCaption(text: string): string {
-  return text.length > MAX_CAPTION_CHARS ? text.slice(-MAX_CAPTION_CHARS) : text
 }
 
 function errorMessage(error: unknown): string {

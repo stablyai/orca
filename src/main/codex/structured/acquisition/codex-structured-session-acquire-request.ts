@@ -29,4 +29,6 @@ export type CodexStructuredSessionAcquireRequest = {
   handleUnhandledFrame: (sessionId: string, kind: string, payload: unknown) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
   observeRealtime?: CodexRealtimeVoice['observe']
+  /** The app-server connection closed: a voice session on it can no longer end by frame. */
+  connectionClosed?: CodexRealtimeVoice['connectionClosed']
 }

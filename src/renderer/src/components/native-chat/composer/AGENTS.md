@@ -10,6 +10,7 @@ below it, must consider every component around it:
 - goal banner
 - question card (replaces the composer; the goal banner hides while it shows)
 - queued messages
+- the Codex voice strip (`../voice/NativeChatCodexVoiceStrip.tsx`), above the composer's tab strips
 - the composer itself (`editor/NativeChatComposerField.tsx`)
 - the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`), joined to the top of the composer or of the
   question card standing in for it (`../pane/dock/native-chat-dock-joined-card.tsx`)

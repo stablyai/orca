@@ -20,14 +20,20 @@ export async function listV3Voices(connection: CodexAppServerConnection): Promis
   )
 }
 
-/** The preferred voice when this child offers it; a failed listing falls back to the default. */
+/** The preferred voice when this child offers it. A failed listing uses the default quietly: only a
+ *  successful listing that lacks the voice makes it `unavailable`. */
 export async function offeredVoice(
   connection: CodexAppServerConnection,
   voice: string | undefined
-): Promise<string | undefined> {
+): Promise<{ voice: string | undefined; unavailable: boolean }> {
   if (!voice) {
-    return undefined
+    return { voice: undefined, unavailable: false }
   }
   const voices = await listV3Voices(connection).catch(() => null)
-  return voices?.includes(voice) ? voice : undefined
+  if (voices === null) {
+    return { voice: undefined, unavailable: false }
+  }
+  return voices.includes(voice)
+    ? { voice, unavailable: false }
+    : { voice: undefined, unavailable: true }
 }
