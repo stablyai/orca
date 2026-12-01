@@ -41,6 +41,8 @@ export type BrowserScreencastLaneController = {
   start: () => Promise<void>
   handleFrame: (params: unknown) => void
   scheduleNavigationFrameCapture: () => void
+  /** Sends a frame captured from now on, tagged with the mark. */
+  emitCleanFrame: (cleanMark: number) => Promise<void>
   /** The viewport changed: drop frames of the old layout and send the new one. */
   reemulate: () => Promise<void>
   setViewport: (viewport: BrowserScreencastViewport) => void
@@ -176,6 +178,8 @@ export function createBrowserScreencastLane(
     },
     handleFrame,
     scheduleNavigationFrameCapture: () => snapshotCapture.scheduleNavigationFrameCapture(),
+    emitCleanFrame: (cleanMark) =>
+      enqueue(() => snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark)),
     reemulate: async () => {
       if (isClosed() || isStopping()) {
         return

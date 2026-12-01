@@ -215,7 +215,9 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
           isReplay: normalized.event.isReplay,
           hasExplicitPrompt: normalized.event.hasExplicitPrompt,
           opensTurn: normalized.event.opensTurn,
-          launchToken: normalized.event.launchToken
+          launchToken: normalized.event.launchToken,
+          localProcess: normalized.event.agentPresence?.process,
+          rootEvidenceUnavailable: this.readHookRootEvidence === undefined
         })
       : 'suppress'
     let toolCallOwner: NormalizedLocalHook['event'] = null

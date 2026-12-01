@@ -297,8 +297,8 @@ function layOut(root: ReactTestInstance, barWidth: number, enterWidth = 38) {
 it('moves ⌫ to ⋯ on a bar too narrow for six full-size keys, and back when it widens', () => {
   const { controller } = fakeController()
   const root = render(controller, 'phoneBar')
-  // Six keys need 16 + 5 × 8 + 5 × 48 + Enter's 54 = 350 pt.
-  layOut(root, 349)
+  // Six keys need 24 + 5 × 8 + 5 × 48 + Enter's 54 = 358 pt.
+  layOut(root, 357)
   expect(labels(root)).toEqual([
     'Paste from clipboard',
     'Arrow Up',
@@ -306,7 +306,7 @@ it('moves ⌫ to ⋯ on a bar too narrow for six full-size keys, and back when i
     'Enter',
     'More keys and actions'
   ])
-  layOut(root, 350)
+  layOut(root, 358)
   expect(labels(root)[3]).toBe('Backspace')
   layOut(root, 320)
   expect(labels(root)).not.toContain('Backspace')
