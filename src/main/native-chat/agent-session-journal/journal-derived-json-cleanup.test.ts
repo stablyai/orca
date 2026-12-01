@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { zstdDecompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -20,6 +21,7 @@ import { readJournalDomainHistoryPage } from './journal-domain-history-page'
 import { JournalSqlScope } from './journal-sql-scope'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { agentJournalItemForWire } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
+import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 import { setJournalStoredOutputWrites } from './journal-stored-output'
 import {
   cleanupJournalDerivedJsonPage,
@@ -31,10 +33,14 @@ import { JournalSqlBackgroundMaintenance } from './journal-sql-background-mainte
 import { JournalSqlActivity } from './journal-sql-activity'
 
 const TARGET = { sessionId: 'chat-1', epoch: 'epoch-1' }
-const LARGE_OUTPUT = 'tool output line with enough content to exceed sixteen kilobytes\n'.repeat(
-  400
-)
-const LARGE_PATCH = `@@ -1,4 +1,4 @@\n${'+added diff line with repeated context\n'.repeat(600)}`
+const LARGE_OUTPUT = Array.from(
+  { length: 400 },
+  (_, index) => `line-${String(index).padStart(4, '0')} tool output content exceeding sixteen KiB\n`
+).join('')
+const LARGE_PATCH = `@@ -1,4 +1,4 @@\n${Array.from(
+  { length: 600 },
+  (_, index) => `+added diff line ${index} with distinct context payload\n`
+).join('')}`
 const SMALL_OUTPUT = 'ok\n'
 
 const cleanups: (() => void)[] = []
@@ -267,19 +273,23 @@ function buildConversationItems(): AgentJournalRenderItem[] {
       body: {
         kind: 'message',
         role: 'assistant',
-        blocks: [{ type: 'text', text: 'Implementing selective outline and lazy wire forms.' }]
+        blocks: [
+          { type: 'text', text: 'Implementing selective outline and compressed wire forms.' }
+        ]
       }
     }
   ]
 }
 
-/** Seed legacy pre-PR1 derived columns onto every row so parity checks compare old vs new storage. */
+/** Seed legacy pre-PR1 uncompressed wire_json and full-table outline_source_json for parity/backfill tests. */
 function seedLegacyDerivedColumns(db: Database.Database, items: readonly AgentJournalRenderItem[]) {
   const setOutline = db.prepare(
     'UPDATE journal_items SET outline_source_json=? WHERE session_id=? AND epoch=? AND item_id=?'
   )
   const setWire = db.prepare(
-    'UPDATE journal_items SET wire_version=?, wire_bytes=?, wire_json=? WHERE session_id=? AND epoch=? AND item_id=?'
+    `UPDATE journal_items
+      SET wire_version=?, wire_bytes=?, wire_json=?, wire_blob=NULL
+    WHERE session_id=? AND epoch=? AND item_id=?`
   )
   for (const item of items) {
     const existing = db
@@ -323,8 +333,8 @@ function seedLegacyDerivedColumns(db: Database.Database, items: readonly AgentJo
   }
 }
 
-describe('selective outline_source_json, lazy wire_json, and resumable cleanup', () => {
-  it('writes outline_source_json only on root user/assistant/turn/status and omits wire_json on >16 KiB tool-call/diff with exact read parity', () => {
+describe('selective outline_source_json, compressed wire_blob, and resumable cleanup', () => {
+  it('writes outline_source_json only on root user/assistant/turn/status and compresses >16 KiB tool-call/diff wire JSON with exact parity', () => {
     const items = buildConversationItems()
     const selectiveDb = openMemoryDb()
     const legacyDb = openMemoryDb()
@@ -335,8 +345,9 @@ describe('selective outline_source_json, lazy wire_json, and resumable cleanup',
     const storedColumns = selectiveDb
       .prepare(
         `SELECT item_id, outline_source_json IS NOT NULL AS has_outline,
-          wire_version, wire_bytes, wire_json IS NOT NULL AS has_wire,
-          output_blob IS NOT NULL AS has_blob
+          wire_version, wire_bytes, wire_json IS NOT NULL AS has_wire_json,
+          octet_length(wire_blob) AS wire_blob_bytes,
+          output_blob IS NOT NULL AS has_output_blob
         FROM journal_items ORDER BY ordinal`
       )
       .all()
@@ -364,20 +375,25 @@ describe('selective outline_source_json, lazy wire_json, and resumable cleanup',
       expect(byId.get(id)?.has_outline, `${id} omits outline_source_json`).toBe(0)
     }
 
-    // >16 KiB tool-call and diff omit wire_json and mark wire_version=NULL for lazy derivation.
+    // >16 KiB tool-call and diff omit wire_json, keep exact wire_bytes, set wire_version=-1,
+    // and store zstd-compressed wire_blob smaller than 80% of wire_bytes.
     for (const id of ['tool-large', 'diff-large']) {
-      expect(byId.get(id)).toMatchObject({
-        wire_version: null,
-        wire_bytes: null,
-        has_wire: 0,
-        has_blob: 1
+      const row = byId.get(id)!
+      expect(row).toMatchObject({
+        wire_version: JOURNAL_COMPRESSED_WIRE_VERSION,
+        has_wire_json: 0,
+        has_output_blob: 1
       })
+      expect(Number(row.wire_bytes)).toBeGreaterThan(16 * 1024)
+      expect(Number(row.wire_blob_bytes)).toBeGreaterThan(0)
+      expect(Number(row.wire_blob_bytes)).toBeLessThan(Number(row.wire_bytes) * 0.8)
     }
-    // <=16 KiB tool-call keeps wire_version=1 with wire_json=NULL (payload is already wire form).
+    // <=16 KiB tool-call keeps wire_version=1 with wire_json=NULL and wire_blob=NULL.
     expect(byId.get('tool-small')).toMatchObject({
       wire_version: AGENT_SESSION_ITEM_WIRE_VERSION,
       wire_bytes: null,
-      has_wire: 0
+      has_wire_json: 0,
+      wire_blob_bytes: null
     })
 
     // Outline parity: selective storage matches legacy full-table storage identically.
@@ -394,7 +410,7 @@ describe('selective outline_source_json, lazy wire_json, and resumable cleanup',
       selectiveOutline.entries.map((entry) => ({ itemId: entry.itemId, reply: entry.reply }))
     ).toEqual([
       { itemId: 'user-1', reply: 'Derived columns account for 3.9 GB on disk.' },
-      { itemId: 'user-2', reply: 'Implementing selective outline and lazy wire forms.' }
+      { itemId: 'user-2', reply: 'Implementing selective outline and compressed wire forms.' }
     ])
 
     // Wire parity: client forms, history pages, and full detail reads match legacy stored wire_json.
@@ -424,9 +440,69 @@ describe('selective outline_source_json, lazy wire_json, and resumable cleanup',
     expect(toolDetail?.body.kind === 'tool-call' && toolDetail.body.output?.head).toBe(LARGE_OUTPUT)
     const diffDetail = readJournalDomainItemDetail(selectiveDb, TARGET, 'diff-large')
     expect(diffDetail?.body.kind === 'diff' && diffDetail.body.patch.head).toBe(LARGE_PATCH)
+
+    // Inline-only >16 KiB tool-call (storedOutputWrites=false) and lone-surrogate head also compress
+    // wire_json into wire_blob with exact parity and zero loss.
+    setJournalStoredOutputWrites(false)
+    const inlineItem: AgentJournalRenderItem = {
+      itemId: 'tool-inline-only',
+      revision: 2,
+      sequence: 14,
+      observedAt: 2_200,
+      turnScope: { kind: 'turn', turnItemId: 'turn-2' },
+      body: {
+        kind: 'tool-call',
+        name: 'shell',
+        callId: 'call-inline',
+        input: { command: 'cat big' },
+        state: 'completed',
+        output: {
+          head: LARGE_OUTPUT,
+          byteLength: Buffer.byteLength(LARGE_OUTPUT, 'utf8'),
+          digest: 'digest-inline',
+          truncated: false
+        }
+      }
+    }
+    runJournalTransaction(selectiveDb, () => {
+      writeJournalDomainCurrentItem(selectiveDb, TARGET, {
+        item: inlineItem,
+        ordinal: 14,
+        hidden: false,
+        ownerFence: 1
+      })
+    })
+    expect(
+      selectiveDb
+        .prepare(
+          `SELECT wire_version, wire_json IS NULL AS wire_json_null,
+            wire_blob IS NOT NULL AS has_wire_blob, output_blob IS NULL AS inline_only
+          FROM journal_items WHERE item_id='tool-inline-only'`
+        )
+        .get()
+    ).toEqual({
+      wire_version: JOURNAL_COMPRESSED_WIRE_VERSION,
+      wire_json_null: 1,
+      has_wire_blob: 1,
+      inline_only: 1
+    })
+    expect(
+      readJournalDomainClientForms(selectiveDb, TARGET, ['tool-inline-only']).get(
+        'tool-inline-only'
+      )
+    ).toEqual(agentJournalItemForWire(inlineItem))
+
+    // Corrupt wire_blob on a wire_version=-1 row falls back cleanly to payload_json + output_blob.
+    selectiveDb
+      .prepare(`UPDATE journal_items SET wire_blob=X'010000' WHERE item_id='tool-large'`)
+      .run()
+    const recoveredForm = readJournalDomainClientForms(selectiveDb, TARGET, ['tool-large']).get(
+      'tool-large'
+    )
+    expect(recoveredForm).toEqual(legacyForms.get('tool-large'))
   })
 
-  it('resumes backfill across restarts, preserves stop-note and detail_json rows, and stops cleanly', async () => {
+  it('resumes backfill across restarts, compresses legacy wire_json, skips oversized rows, preserves stop-note/detail rows, and stops cleanly', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const db = openMemoryDb()
     const baseItems = buildConversationItems()
@@ -455,10 +531,60 @@ describe('selective outline_source_json, lazy wire_json, and resumable cleanup',
     writeItems(db, allItems)
     seedLegacyDerivedColumns(db, allItems)
 
-    // Mark one tool row as having detail_json so we verify cleanup never strips wire_json beside detail_json.
+    // Mark one tool row with detail_json and another with original_stop_note_json to verify preservation.
     db.prepare(
       `UPDATE journal_items SET detail_json='{"kept":true}' WHERE session_id=? AND epoch=? AND item_id='extra-tool-0'`
     ).run(TARGET.sessionId, TARGET.epoch)
+    db.prepare(
+      `UPDATE journal_items SET original_stop_note_json='{"stop":true}' WHERE session_id=? AND epoch=? AND item_id='extra-tool-5'`
+    ).run(TARGET.sessionId, TARGET.epoch)
+
+    // Seed an oversized >2 MiB inline payload (which stored-output-compaction also skips) with a
+    // redundant outline to verify backfill skips oversized record rewrites while advancing cursor.
+    const hugeOutput = 'x'.repeat(2_150_000)
+    const oversizedItem: AgentJournalRenderItem = {
+      itemId: 'oversized-inline-tool',
+      revision: 1,
+      sequence: 200,
+      observedAt: 9_000,
+      turnScope: { kind: 'turn', turnItemId: 'turn-2' },
+      body: {
+        kind: 'tool-call',
+        name: 'shell',
+        callId: 'call-huge',
+        input: { command: 'cat huge' },
+        state: 'completed',
+        output: {
+          head: hugeOutput,
+          byteLength: hugeOutput.length,
+          digest: 'digest-huge',
+          truncated: false
+        }
+      }
+    }
+    const oversizedWire = agentJournalItemForWire(oversizedItem)
+    const { body: _oversizedBody, ...oversizedPlacement } = oversizedItem
+    const oversizedLegacyOutline = JSON.stringify({
+      item: { ...oversizedPlacement, body: { kind: 'status', text: '' } },
+      message: null,
+      preview: null,
+      reply: null
+    })
+    db.prepare(
+      `INSERT INTO journal_items(
+        session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
+        hidden,root,kind,message_role,wire_version,wire_bytes,wire_json,outline_source_json,
+        payload_json,placement_json
+      ) VALUES(?,?,'oversized-inline-tool',200,1,200,0,1,0,1,'tool-call',NULL,1,?,?,?,?,?)`
+    ).run(
+      TARGET.sessionId,
+      TARGET.epoch,
+      oversizedWire.bytes,
+      JSON.stringify(oversizedWire.item),
+      oversizedLegacyOutline,
+      JSON.stringify(oversizedItem),
+      JSON.stringify(oversizedPlacement)
+    )
 
     const outlineBefore = readJournalDomainOutline(
       new JournalSqlScope(db, TARGET.sessionId, TARGET.epoch),
@@ -520,36 +646,75 @@ describe('selective outline_source_json, lazy wire_json, and resumable cleanup',
     await maintenance.settled()
     expect(maintenanceCalls.filter((kind) => kind === 'derived-json-cleanup')).toEqual([])
 
-    // Verify final column state.
+    // Verify final column state (all normal non-outline cleared and eligible wire_json compressed).
     const remainingNonOutline = Number(
       db
         .prepare(
           `SELECT COUNT(*) AS c FROM journal_items
-          WHERE outline_source_json IS NOT NULL
+          WHERE item_id != 'oversized-inline-tool'
+            AND outline_source_json IS NOT NULL
             AND NOT (root=1 AND (kind IN ('turn','status') OR (kind='message' AND message_role IN ('user','assistant'))))`
         )
         .get()!.c
     )
     expect(remainingNonOutline).toBe(0)
 
-    const remainingRedundantWire = Number(
+    const remainingUncompressedWire = Number(
       db
         .prepare(
           `SELECT COUNT(*) AS c FROM journal_items
-          WHERE wire_json IS NOT NULL AND kind IN ('tool-call','diff')
+          WHERE item_id != 'oversized-inline-tool'
+            AND wire_json IS NOT NULL AND kind IN ('tool-call','diff')
             AND detail_json IS NULL AND original_stop_note_json IS NULL`
         )
         .get()!.c
     )
-    expect(remainingRedundantWire).toBe(0)
+    expect(remainingUncompressedWire).toBe(0)
 
-    // Row with detail_json retained its wire_json and wire_version=1.
-    const keptDetailRow = db
+    // Backfilled row has wire_version=-1, exact wire_bytes, wire_json=NULL, wire_blob set, and full detail intact.
+    const backfilledRow = db
       .prepare(
-        `SELECT wire_version, wire_json IS NOT NULL AS has_wire FROM journal_items WHERE item_id='extra-tool-0'`
+        `SELECT wire_version, wire_bytes, wire_json, octet_length(wire_blob) AS wire_blob_bytes
+        FROM journal_items WHERE item_id='extra-tool-10'`
       )
       .get()!
-    expect(keptDetailRow).toEqual({ wire_version: AGENT_SESSION_ITEM_WIRE_VERSION, has_wire: 1 })
+    expect(backfilledRow.wire_version).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
+    expect(backfilledRow.wire_json).toBeNull()
+    expect(Number(backfilledRow.wire_bytes)).toBeGreaterThan(16 * 1024)
+    expect(Number(backfilledRow.wire_blob_bytes)).toBeGreaterThan(0)
+    expect(Number(backfilledRow.wire_blob_bytes)).toBeLessThan(
+      Number(backfilledRow.wire_bytes) * 0.8
+    )
+    const backfilledDetail = readJournalDomainItemDetail(db, TARGET, 'extra-tool-10')
+    expect(backfilledDetail?.body.kind === 'tool-call' && backfilledDetail.body.output?.head).toBe(
+      LARGE_OUTPUT
+    )
+
+    // Rows with detail_json or original_stop_note_json retained wire_json and wire_version=1.
+    for (const keptId of ['extra-tool-0', 'extra-tool-5']) {
+      expect(
+        db
+          .prepare(
+            'SELECT wire_version, wire_json IS NOT NULL AS has_wire FROM journal_items WHERE item_id=?'
+          )
+          .get(keptId)
+      ).toEqual({ wire_version: AGENT_SESSION_ITEM_WIRE_VERSION, has_wire: 1 })
+    }
+
+    // Oversized >512 KiB row was skipped (not rewritten), and cursor advanced past its rowid.
+    const oversizedRow = db
+      .prepare(
+        `SELECT rowid, outline_source_json IS NOT NULL AS has_outline, wire_json IS NOT NULL AS has_wire
+        FROM journal_items WHERE item_id='oversized-inline-tool'`
+      )
+      .get()!
+    expect(oversizedRow).toMatchObject({ has_outline: 1, has_wire: 1 })
+    const finalCursor = Number(
+      db
+        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+        .get(JOURNAL_DERIVED_JSON_CLEANUP_CURSOR)!.value
+    )
+    expect(finalCursor).toBeGreaterThanOrEqual(Number(oversizedRow.rowid))
 
     // Outline and history page remain identical after cleanup.
     const outlineAfter = readJournalDomainOutline(
@@ -583,7 +748,7 @@ describe('selective outline_source_json, lazy wire_json, and resumable cleanup',
     }
     db.close()
 
-    // Simulate v1.4.265 opening the store read-write: schema version <= 2, no unknown tables blocking writes.
+    // Simulate v1.4.265 opening the store read-write: schema version <= 2, additive wire_blob ignored.
     const reopened = new Database(filename)
     cleanups.push(() => reopened.close())
     expect(Number(reopened.pragma('user_version', { simple: true }))).toBe(
@@ -601,16 +766,20 @@ describe('selective outline_source_json, lazy wire_json, and resumable cleanup',
       .all(TARGET.sessionId, TARGET.epoch)
     expect(v265OutlineSources.length).toBe(7)
 
-    // v1.4.265's wire fallback sees wire_version=NULL + wire_json=NULL and reads payload_json + output_blob.
+    // v1.4.265 sees wire_version=-1 (!== 1) + wire_json=NULL and falls back to untouched single-frame output_blob.
     const v265ToolRow = reopened
       .prepare(
         `SELECT wire_version, wire_json, payload_json, output_blob FROM journal_items
         WHERE session_id=? AND epoch=? AND item_id='tool-large'`
       )
       .get(TARGET.sessionId, TARGET.epoch)!
-    expect(v265ToolRow.wire_version).toBeNull()
+    expect(v265ToolRow.wire_version).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
+    expect(v265ToolRow.wire_version).not.toBe(AGENT_SESSION_ITEM_WIRE_VERSION)
     expect(v265ToolRow.wire_json).toBeNull()
-    expect(v265ToolRow.output_blob).toBeInstanceOf(Uint8Array)
+    const blob = v265ToolRow.output_blob as Uint8Array
+    expect(blob[0]).toBe(1)
+    const v265Decompressed = JSON.parse(zstdDecompressSync(blob.subarray(1)).toString('utf8'))
+    expect(v265Decompressed).toBe(LARGE_OUTPUT)
 
     // v1.4.265 can write a new row cleanly with zero schema refusal.
     runJournalTransaction(reopened, () => {

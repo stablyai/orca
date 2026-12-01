@@ -11,12 +11,10 @@ import {
   storeJournalItemOutput
 } from './journal-stored-output'
 import { hydrateJournalTextTail } from './journal-text-tail'
-import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { hydrateJournalItemOwner, hydratedItemOwnerWireBytes } from './journal-item-owner-column'
 
 type Prefix = readonly [sessionId: string, epoch: string]
 
-const WIRE_VERSION = JOURNAL_DOMAIN_ITEM_COLUMNS.indexOf('wire_version')
 const WIRE_BYTES = JOURNAL_DOMAIN_ITEM_COLUMNS.indexOf('wire_bytes')
 
 /** The one parse of a journal_items item column. */
@@ -142,8 +140,6 @@ export function journalStoredItemRow<V>(
   }
   const next: (V | number)[] = [...values]
   // A null client size means "the stored payload's length", which the stored form no longer is.
-  if (next[WIRE_VERSION] === AGENT_SESSION_ITEM_WIRE_VERSION) {
-    next[WIRE_BYTES] ??= Buffer.byteLength(payload, 'utf8')
-  }
+  next[WIRE_BYTES] ??= Buffer.byteLength(payload, 'utf8')
   return { payload: JSON.stringify(stored.item), values: next, blob: stored.blob, keep: false }
 }

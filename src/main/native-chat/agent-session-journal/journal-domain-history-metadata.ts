@@ -18,10 +18,11 @@ export type JournalDomainHistoryMetadata = {
   subagentGroupKey: string | null
   namedSubagentIds: string[]
   turnMarker: number
-  wireVersion: number | null
+  wireVersion: number
   /** Client-form bytes when they differ from the stored payload; null reads the stored length. */
   wireBytes: number | null
   wireJson: string | null
+  wireBlob: Buffer | null
   detailJson: string | null
 }
 
