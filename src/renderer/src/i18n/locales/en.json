@@ -2739,7 +2739,7 @@
           "localBaseRefRestored": "{{value0}} restored",
           "localBaseRefRestoredKept": "Your commits stay on {{value0}}",
           "localBaseRefSyncUncertainTitle": "{{value0}} sync unconfirmed",
-          "localBaseRefSyncUncertainNamed": "Your commits may be on {{value0}}",
+          "localBaseRefSyncUncertainNamed": "{{value0}} may have your commits",
           "localBaseRefSyncUncertain": "Your commits may be on a new branch starting with {{value0}}-backup",
           "localBaseRefChecking": "Checking…",
           "localBaseRefCheckAgain": "Check again",

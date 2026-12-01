@@ -162,11 +162,11 @@ export function undoUncertainTitle(branch: string): string {
   )
 }
 
-/** "Your commits may be on {{backup}}", with the backup name left to the caller. */
+/** "{{backup}} may have your commits", with the backup name left to the caller. */
 export function mayBeOnBackupFormat(slot: string): string {
   return translate(
     'auto.store.slices.worktrees.localBaseRefSyncUncertainNamed',
-    'Your commits may be on {{value0}}',
+    '{{value0}} may have your commits',
     { value0: slot }
   )
 }

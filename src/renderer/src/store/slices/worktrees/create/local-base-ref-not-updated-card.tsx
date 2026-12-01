@@ -84,7 +84,7 @@ export function LocalBaseRefNotUpdatedCard({
   const cardRef = useRef<HTMLDivElement>(null)
   useToastHeightChange(cardRef, onResize)
   const titleContent = (
-    <span className="flex min-w-0 items-center" title={titleText}>
+    <span className="flex min-w-0 items-center overflow-hidden" title={titleText}>
       {title}
     </span>
   )
@@ -216,7 +216,7 @@ export function TextAroundName({
     <>
       {before ? <span className="min-w-0 truncate whitespace-pre">{before}</span> : null}
       <MiddleTruncatedName name={name} code={code} tailLength={tailLength} />
-      {after ? <span className="shrink-0 whitespace-pre">{after}</span> : null}
+      {after ? <span className="min-w-0 truncate whitespace-pre">{after}</span> : null}
     </>
   )
 }
@@ -246,8 +246,9 @@ export function branchTitle(
 
 /**
  * Copy that leads with a code-styled name, e.g. "New branch main-backup has your 2 commits".
- * The name keeps its full width up to 120px (shortening in the middle only past that); the words
- * after it give way first, then the name down to "x…" plus its tail, then the words before it.
+ * The name never shrinks below its full width up to 120px (it shortens in the middle only past that).
+ * The words after it fill what is left and truncate, or drop out entirely when not even 3 characters
+ * fit, so the line never ends in a lone "h…". The words before it give way last.
  */
 export function NameLedLine({
   format,
@@ -268,10 +269,7 @@ export function NameLedLine({
   return (
     <>
       {before ? <span className="min-w-0 truncate whitespace-pre">{before}</span> : null}
-      <span
-        className="flex max-w-[120px] shrink-[100] whitespace-pre rounded bg-accent px-[3px] font-mono text-[12px] text-popover-foreground"
-        style={{ minWidth: `calc(${split ? tailLength + 2 : chars.length}ch + 6px)` }}
-      >
+      <span className="flex max-w-[120px] flex-none whitespace-pre rounded bg-accent px-[3px] font-mono text-[12px] text-popover-foreground">
         {split ? (
           <>
             <span className="min-w-0 truncate">{chars.slice(0, -tailLength).join('')}</span>
@@ -282,7 +280,12 @@ export function NameLedLine({
         )}
       </span>
       {after ? (
-        <span className="min-w-0 shrink-[10000] truncate whitespace-pre">{after}</span>
+        // Why a wrapping box one line tall: when 3 characters do not fit, the words wrap out of sight.
+        <span className="flex h-5 min-w-0 flex-1 basis-0 flex-wrap overflow-hidden">
+          <span className="min-w-[3ch] max-w-max flex-1 basis-[3ch] truncate whitespace-pre">
+            {after}
+          </span>
+        </span>
       ) : null}
     </>
   )

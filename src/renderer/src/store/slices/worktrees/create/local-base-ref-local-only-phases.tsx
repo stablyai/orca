@@ -167,7 +167,11 @@ export function phaseCard(
         tone: 'error',
         ...branchTitle(syncUncertainTitle, branch),
         reason: phase.backupBranch ? (
-          backupLine(mayBeOnBackupFormat, branch, phase.backupBranch)
+          <NameLedLine
+            format={mayBeOnBackupFormat}
+            name={phase.backupBranch}
+            tailLength={backupTailLength(branch, phase.backupBranch)}
+          />
         ) : (
           <TruncatedLine text={reasonText} />
         ),

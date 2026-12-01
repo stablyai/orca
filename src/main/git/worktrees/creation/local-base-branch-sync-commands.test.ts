@@ -11,10 +11,10 @@ import {
 } from './local-base-branch-sync-commands'
 
 // An Undo held at the Git call, so a test can act while it runs.
-const undoGate = vi.hoisted(() => ({
-  hold: undefined as Promise<void> | undefined,
-  entered: undefined as (() => void) | undefined
-}))
+const undoGate = vi.hoisted(() => {
+  const gate: { hold?: Promise<void>; entered?: () => void } = {}
+  return gate
+})
 vi.mock('../../../../shared/worktree/base-refs/local-base-branch-sync', async (importOriginal) => {
   const actual = await importOriginal<typeof SyncModule>()
   return {
