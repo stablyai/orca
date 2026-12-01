@@ -48,8 +48,6 @@ export type ConnectorTurnEventsReplies = Pick<ConnectorReplyClient, 'post' | 'ho
   journal: () => ConnectorReplyJournal | null
   /** Whether anything is owed changed, e.g. a cold start's filled rows. */
   onOwed: () => void
-  /** Whether an agent's link to an item names one on this computer. */
-  botItemKnown?: (number: number) => boolean
 }
 
 const NO_REPLIES: ConnectorTurnEventsReplies = {
@@ -270,8 +268,7 @@ export class ConnectorTurnEvents {
         // As the events path sends it: within the older cap for a cloud without answers.long.
         post: (reply) => {
           const shown = slackReplyBody(reply)
-          const text = answerTextFor(shown.text, this.cloudFeatures, this.replyDeps.botItemKnown)
-          return post({ ...shown, text })
+          return post({ ...shown, text: answerTextFor(shown.text, this.cloudFeatures) })
         },
         hostName,
         push: (events) => {
@@ -338,9 +335,9 @@ export class ConnectorTurnEvents {
 
   next(helloRev: number): ConnectorOutboxHead<ConnectorEvent> | null {
     const head = this.outbox.next(helloRev)
-    const known = this.replyDeps.botItemKnown
-    const answer = (event: ConnectorEvent) => answerFor(event, this.cloudFeatures, known)
-    return head && { ...head, batch: head.batch.map(answer) }
+    return (
+      head && { ...head, batch: head.batch.map((event) => answerFor(event, this.cloudFeatures)) }
+    )
   }
 
   accepted(stamp: ConnectorStamp): void {

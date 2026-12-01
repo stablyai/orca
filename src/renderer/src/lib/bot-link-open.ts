@@ -266,7 +266,8 @@ export async function openBotLinkItem(botId: string, number: number): Promise<vo
     sayNotOpened(resolution)
     return
   }
-  const opened = await openBotItemNumber(resolution.match.bot, number, openBotHome)
+  const { bot } = resolution.match
+  const opened = await openBotItemNumber({ bot, group: false }, number, openBotHome, bot)
   if (!opened) {
     toast.info(translate('bots.deepLink.itemMissing', "That item isn't on this computer."))
   }

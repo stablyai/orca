@@ -1,0 +1,53 @@
+{
+  "comment": "Each case: `text`, and what it reads as when every item link is pointed at https://o.test/<n>, and when every one is its words. Run by the machine (bot-item-references.ts) and the connector (item-links.ts).",
+  "cases": [
+    {
+      "name": "a link",
+      "text": "The fix, [Bots say \"item N\" in Slack posts](item:737), waits.",
+      "linked": "The fix, [Bots say \"item N\" in Slack posts](https://o.test/737), waits.",
+      "words": "The fix, Bots say \"item N\" in Slack posts, waits."
+    },
+    {
+      "name": "two links and an ordinary one",
+      "text": "[A](item:1) and [B **bold**](item:22), see [PR](https://github.com/x/y/pull/3).",
+      "linked": "[A](https://o.test/1) and [B **bold**](https://o.test/22), see [PR](https://github.com/x/y/pull/3).",
+      "words": "A and B **bold**, see [PR](https://github.com/x/y/pull/3)."
+    },
+    {
+      "name": "inline code",
+      "text": "Write `[Header copy](item:9)` to link one.",
+      "linked": "Write `[Header copy](item:9)` to link one.",
+      "words": "Write `[Header copy](item:9)` to link one."
+    },
+    {
+      "name": "fenced and tilde code blocks",
+      "text": "```md\n[Header copy](item:9)\n```\n\n~~~\n[Other](item:10)\n~~~\n\n[Real](item:11)",
+      "linked": "```md\n[Header copy](item:9)\n```\n\n~~~\n[Other](item:10)\n~~~\n\n[Real](https://o.test/11)",
+      "words": "```md\n[Header copy](item:9)\n```\n\n~~~\n[Other](item:10)\n~~~\n\nReal"
+    },
+    {
+      "name": "an image",
+      "text": "![alt](item:9) stays.",
+      "linked": "![alt](item:9) stays.",
+      "words": "![alt](item:9) stays."
+    },
+    {
+      "name": "escaped brackets",
+      "text": "\\[not a link](item:9) stays.",
+      "linked": "\\[not a link](item:9) stays.",
+      "words": "\\[not a link](item:9) stays."
+    },
+    {
+      "name": "an autolink and a malformed number",
+      "text": "<item:5> and [zero](item:0) and [word](item:x) stay.",
+      "linked": "<item:5> and [zero](item:0) and [word](item:x) stay.",
+      "words": "<item:5> and [zero](item:0) and [word](item:x) stay."
+    },
+    {
+      "name": "words over two lines become one",
+      "text": "See [Header\ncopy](item:4).",
+      "linked": "See [Header copy](https://o.test/4).",
+      "words": "See Header copy."
+    }
+  ]
+}

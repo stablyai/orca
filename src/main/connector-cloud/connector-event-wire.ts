@@ -7,7 +7,6 @@ import {
   type ConnectorEvent
 } from '../../shared/connectors/connector-cloud-contract'
 import {
-  CONNECTOR_CLOUD_ITEM_LINKS_FEATURE,
   CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE,
   CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE,
   CONNECTOR_REPLIES_PAUSED_FEATURE
@@ -18,7 +17,6 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import { capAnswer, jsonBytes, unsupported } from './connector-snapshot'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
 import { isSlackConversation } from './connector-slack-text'
-import { resolveBotItemReferences } from '../../shared/bots/bot-item-references'
 
 /** Within the per-event cap. */
 function promptEvent(event: Extract<ConnectorEvent, { kind: 'prompt' }>): ConnectorEvent {
@@ -129,24 +127,12 @@ export function toConnectorEvent(
   }
 }
 
-/** Whether an agent's link to its tracked work goes out as one: only to a cloud that signs it, and
- *  only for an item this computer has. */
-export type BotItemKnown = (number: number) => boolean
-
-const NO_BOT_ITEMS: BotItemKnown = () => false
-
-/** An answer's words as this cloud takes them: each item link it can't open as its words alone, and
- *  within the older cap, said to be cut, for one that doesn't list `answers.long`. */
-export function answerTextFor(
-  text: string,
-  cloudFeatures: ReadonlySet<string>,
-  botItemKnown: BotItemKnown = NO_BOT_ITEMS
-): string {
-  const signs = cloudFeatures.has(CONNECTOR_CLOUD_ITEM_LINKS_FEATURE)
-  const linked = resolveBotItemReferences(text, (number) => signs && botItemKnown(number))
+/** An answer's words as this cloud takes them: within the older cap, said to be cut, for one that
+ *  doesn't list `answers.long`. */
+export function answerTextFor(text: string, cloudFeatures: ReadonlySet<string>): string {
   return cloudFeatures.has(CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE)
-    ? linked
-    : capAnswer(linked, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
+    ? text
+    : capAnswer(text, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
 }
 
 /**
@@ -155,8 +141,7 @@ export function answerTextFor(
  */
 export function answerFor(
   event: ConnectorEvent,
-  cloudFeatures: ReadonlySet<string>,
-  botItemKnown: BotItemKnown = NO_BOT_ITEMS
+  cloudFeatures: ReadonlySet<string>
 ): ConnectorEvent {
   // One already within the cap goes as the same object: what binds to a sent event still finds it.
   if (event.kind === 'turn-ended' && event.lastAssistantMessage !== undefined) {
@@ -164,7 +149,7 @@ export function answerFor(
     const said = isSlackConversation(event.conversation)
       ? redactLocalPaths(event.lastAssistantMessage)
       : event.lastAssistantMessage
-    const lastAssistantMessage = answerTextFor(said, cloudFeatures, botItemKnown)
+    const lastAssistantMessage = answerTextFor(said, cloudFeatures)
     return lastAssistantMessage === event.lastAssistantMessage
       ? event
       : { ...event, lastAssistantMessage }
@@ -173,7 +158,7 @@ export function answerFor(
     const said = isSlackConversation(event.conversation)
       ? redactLocalPaths(event.prose)
       : event.prose
-    const prose = answerTextFor(said, cloudFeatures, botItemKnown)
+    const prose = answerTextFor(said, cloudFeatures)
     return prose === event.prose ? event : { ...event, prose }
   }
   return event

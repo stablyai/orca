@@ -12,7 +12,9 @@ import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-
 import { Alert } from 'react-native'
 import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { translate } from '../i18n/mobile-i18n'
-import { botItemLinkMissingLine } from './bot-link-copy'
+import { botItemLinkMissingLine, botLinkUnreachableLine } from './bot-link-copy'
+import { linkedItemBot } from './bot-link-target'
+import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { readBotItem } from './items/bot-item-operations'
 
 /** Where a bot runs: the paired computer that reaches it, and the server it relays, if any. */
@@ -25,7 +27,13 @@ export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClien
     : scopeRpcClientToExecutionHost(paired, place.executionHost)
 }
 
-type OpenBotHomeOptions = { homeDraft?: string; current?: () => boolean; item?: number }
+type OpenBotHomeOptions = {
+  homeDraft?: string
+  current?: () => boolean
+  item?: number
+  /** The bots the computer lists, for an item another of them owns. */
+  hostBots?: readonly HostBot[]
+}
 
 /** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
  *  shown; the host starts that chat first, which never fails the open. `homeDraft` lands in that
@@ -40,12 +48,13 @@ export function useOpenBotHome({ standalone = false } = {}): (
   const openMobileSession = useOpenMobileSession()
   const clients = useRpcClientContext()
   return useCallback(
-    (place: BotHomePlace, bot: HostBot, { homeDraft, current, item }: OpenBotHomeOptions = {}) => {
-      const openHome = (homeChatId?: string | null, itemUid?: string) =>
+    (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
+      const { homeDraft, current, item, hostBots = [] } = options
+      const openHome = (homeChatId?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
-          worktreeId: botHomeWorktreeId(bot),
-          name: bot.name,
+          worktreeId: botHomeWorktreeId(home),
+          name: home.name,
           ...(itemUid
             ? { paneKey: botItemPaneKey(itemUid) }
             : homeChatId
@@ -61,6 +70,11 @@ export function useOpenBotHome({ standalone = false } = {}): (
         .getAllClients()
         .find((entry) => entry.hostId === place.pairedHostId)?.client
       if (!client) {
+        // An item is read on its computer; Home Chat would be the wrong place to land.
+        if (item !== undefined) {
+          Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
+          return
+        }
         openHome()
         return
       }
@@ -75,7 +89,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
             Alert.alert(botItemLinkMissingLine(translate))
             return
           }
-          openHome(null, read.value.item.uid)
+          const { uid, owner } = read.value.item
+          openHome(null, uid, linkedItemBot(bot, owner.botId, hostBots))
         })
         return
       }

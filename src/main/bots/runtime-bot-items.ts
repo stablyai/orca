@@ -8,6 +8,9 @@ import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/add
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
 import { BotItemNumbers } from './bot-item-numbers'
+import { botItemsStoreFile } from './bot-items-input'
+import { access } from 'node:fs/promises'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 
@@ -27,15 +30,9 @@ export function runtimeBotItems(runtime: {
       ? createCanonicalOrcaSessionResolver(records)(sessionId)
       : sessionId
   }
-  const { db } = runtime
-  // Which item numbers an agent's link may name: read as each profile's store opens.
-  const numbers = new BotItemNumbers()
   const host = new BotItemsHost({
     workRuntime: runtime.workRuntime,
-    db: {
-      items: (path, around) => numbers.opened(path, db.items(path, around)),
-      dispose: () => db.dispose()
-    },
+    db: runtime.db,
     bots: runtime.bots,
     githubCache: () => runtime.store()?.getGitHubCache() ?? { pr: {}, issue: {} },
     automations: () => runtime.store()?.listAutomations?.() ?? [],
@@ -61,6 +58,14 @@ export function runtimeBotItems(runtime: {
       ),
     notify: runtime.notify,
     sendMail: runtime.sendMail
+  })
+  // Which item numbers an agent's link may name; a profile without an items file has none.
+  const numbers = new BotItemNumbers(async () => {
+    const opened = await access(botItemsStoreFile(getProfileUserDataPath())).then(
+      () => true,
+      () => false
+    )
+    return opened ? await host.store(false).newestNumber() : 0
   })
   return Object.assign(host, { numbers })
 }

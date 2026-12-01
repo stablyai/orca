@@ -24,7 +24,7 @@ import {
   type BotLinkMatch,
   type BotLinkResolution
 } from '../../../src/shared/bots/bot-link-resolution'
-import type { BotLinkTarget } from './bot-link-target'
+import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
 import { botPlaceClient, useOpenBotHome } from './use-open-bot-home'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -38,7 +38,13 @@ import {
 } from './pending-bot-link'
 import { useBotLinkHostAnswers, type BotLinkHostAnswers } from './use-bot-link-host-answers'
 
-type BotLinkOpen = { computer: BotLinkComputerAnswer; bot: BotLinkMatch['bot']; botItem?: number }
+type BotLinkOpen = {
+  computer: BotLinkComputerAnswer
+  bot: BotLinkMatch['bot']
+  botItem?: number
+  /** The bots that computer lists, for an item another of them owns. */
+  hostBots?: readonly BotLinkMatch['bot'][]
+}
 
 /** Opens `orca://bot/…` links on the computer that lists the bot: a paired host, or a server it
  *  relays, on that paired host's screen. Stays mounted: unmounting would cancel the open. */
@@ -48,8 +54,8 @@ export function BotLinkRouter() {
   const router = useRouter()
   const t = useMobileTranslation()
   const open = useCallback(
-    ({ computer, bot, botItem }: BotLinkOpen) =>
-      openBotHome(computer, bot, botItem === undefined ? undefined : { item: botItem }),
+    ({ computer, bot, botItem, hostBots }: BotLinkOpen) =>
+      openBotHome(computer, bot, botItem === undefined ? undefined : { item: botItem, hostBots }),
     [openBotHome]
   )
   const showUpdateNeeded = useCallback(
@@ -200,9 +206,15 @@ function BotLinkResolver({
   const toOpen = useCallback(
     (match: BotLinkMatch): BotLinkOpen | null => {
       const computer = computers.get(match.hostId)
-      return computer ? { computer, bot: match.bot } : null
+      const listed = answers?.find((entry) => entry.hostId === match.hostId)?.answer
+      const opening = computer && {
+        computer,
+        bot: match.bot,
+        ...(listed?.kind === 'bots' ? { hostBots: listed.bots } : {})
+      }
+      return opening ? withLinkedItem(target, opening) : null
     },
-    [computers]
+    [computers, answers, target]
   )
 
   useEffect(() => {
@@ -263,11 +275,7 @@ function BotLinkResolver({
         }
         const opening = toOpen(resolution.match)
         if (opening) {
-          onOpen(
-            target.kind === 'bot' && target.botItem !== undefined
-              ? { ...opening, botItem: target.botItem }
-              : opening
-          )
+          onOpen(opening)
         }
         break
       }

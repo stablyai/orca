@@ -6,6 +6,7 @@ import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemPanel } from './bot-item-number-panel'
 
 type Request = { bot: string; uid: string }
 
@@ -24,29 +25,30 @@ export function openBotItem(bot: BotRef, uid: string): void {
 }
 
 /**
- * An agent's link to its tracked work (`item:<n>`): the item with that number on `bot`'s computer, in
- * its own bot's Items tab. `reveal` first shows that bot's page; false when it can't. False when the
- * computer has no such item, or nothing opened.
+ * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
+ * shown in the panel botItemPanel picks. `openPage` shows a bot's page first where that panel is
+ * another bot's (`always`: every time, as a link opened from outside does). False when the computer
+ * has no such item or nothing opened.
  */
 export async function openBotItemNumber(
-  bot: Bot,
+  home: { bot: BotRef; group: boolean },
   number: number,
-  reveal: (owner: Bot) => boolean = () => true
+  openPage: (bot: Bot) => boolean,
+  always?: Bot
 ): Promise<boolean> {
-  const shown = await callBotRpc<{ item: BotItem }>(bot, 'bots.items.owner.show', {
+  const shown = await callBotRpc<{ item: BotItem }>(home.bot, 'bots.items.owner.show', {
     item: String(number),
     newest: true
   }).catch(() => null)
-  if (!shown) {
+  const target = shown && botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
+  if (!shown || !target) {
     return false
   }
-  const ownerId = shown.item.owner.botId
-  const owner =
-    ownerId === bot.id ? bot : (readHostBots(bot.hostId).find((one) => one.id === ownerId) ?? bot)
-  if (!reveal(owner)) {
+  const page = target.opensFirst ?? always
+  if (page && !openPage(page)) {
     return false
   }
-  openBotItem(owner, shown.item.uid)
+  openBotItem(target.panel, shown.item.uid)
   return true
 }
 

@@ -114,7 +114,7 @@ export function createConnectorCloud({
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
-    botItemKnown: (number) => runtime.botItems.numbers.has(number),
+    botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
       orcaVersion: environment.getVersion(),

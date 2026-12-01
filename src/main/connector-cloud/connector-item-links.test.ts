@@ -1,56 +1,94 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
-import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '../../shared/connectors/connector-cloud-contract'
+import { tmpdir } from 'node:os'
+import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { CONNECTOR_CLOUD_ITEM_LINKS_FEATURE } from '../../shared/connector-cloud-features'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import { ConnectorTurnEvents } from './connector-turn-events'
+import { CONNECTOR_ACTIONS_PATH } from '../../shared/connector-action-contract'
+import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
+import { ConnectorCloud } from './connector-cloud'
+import type { ConnectorMachine } from './connector-machine'
+import { connectorOutboundBody } from './connector-item-links'
+import { FakeConnectorCloud } from './fake-connector-cloud.test-fixture'
 
-const dirs: string[] = []
-afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })))
+const TEXT = 'See [Header copy](item:737), [Old](item:9999) and `[Code](item:737)`.'
+const SIGNS = new Set([CONNECTOR_CLOUD_ITEM_LINKS_FEATURE])
+const only737 = async () => (number: number) => number === 737
 
-const PROSE =
-  'The fix, [Bots say "item N" in Slack posts](item:737), waits on [Old work](item:9999).'
-
-const row: JournalConnectorReplyRow = {
-  account: 'ada',
-  deliveryId: 'd1',
-  conversation: { source: 'slack', externalId: 'T0TEAM:C0CHANNEL:1.0:U0BOT' },
-  sessionId: 'chat-1',
-  epoch: 'e',
-  messageId: 'm1',
-  queued: false,
-  fill: { outcome: 'answered', answerDeliveryId: 'd1', prose: PROSE, filledAt: 1 }
-}
-
-/** The prose of the reply event the cloud gets, from a computer whose only item is 737. */
-async function sentProse(features: string[]): Promise<string | undefined> {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-item-links-'))
-  dirs.push(dir)
-  const events = new ConnectorTurnEvents(dir, 'ada', undefined, {
-    journal: () => ({
-      read: async () => [row],
-      readOwed: async (_account, after) => (after === null ? [row] : []),
-      fillOutcomes: async () => false,
-      sent: async () => {}
-    }),
-    onOwed: () => {},
-    post: async () => ({ ok: true, value: {} }),
-    hostName: () => 'laptop',
-    botItemKnown: (number) => number === 737
+describe('every agent text a connector request carries', () => {
+  it('keeps a link to an item this computer has for a cloud that signs it, on every path', async () => {
+    const facts = { cloudFeatures: SIGNS, known: only737 }
+    const expected = 'See [Header copy](item:737), Old and `[Code](item:737)`.'
+    const reply = {
+      text: TEXT,
+      review: { comments: [{ path: 'a.ts', line: 1, body: TEXT }] }
+    }
+    expect(await connectorOutboundBody(CONNECTOR_PATHS.replies, reply, facts)).toEqual({
+      text: expected,
+      review: { comments: [{ path: 'a.ts', line: 1, body: expected }] }
+    })
+    const events = {
+      events: [
+        { kind: 'reply', prose: TEXT },
+        { kind: 'turn-ended', lastAssistantMessage: TEXT },
+        { kind: 'activity', text: TEXT }
+      ]
+    }
+    expect(await connectorOutboundBody(CONNECTOR_PATHS.events, events, facts)).toEqual({
+      events: [
+        { kind: 'reply', prose: expected },
+        { kind: 'turn-ended', lastAssistantMessage: expected },
+        { kind: 'activity', text: TEXT }
+      ]
+    })
+    expect(
+      await connectorOutboundBody(
+        CONNECTOR_ACTIONS_PATH,
+        { verb: 'post', args: { text: TEXT } },
+        facts
+      )
+    ).toEqual({ verb: 'post', args: { text: expected } })
+    for (const path of [
+      `${CONNECTOR_PATHS.bots}/b1/posts`,
+      `${CONNECTOR_PATHS.bots}/b1/linear/comments`
+    ]) {
+      expect(await connectorOutboundBody(path, { text: TEXT }, facts)).toEqual({ text: expected })
+    }
   })
-  events.useCloudFeatures(new Set([CONNECTOR_REPLIES_OUTBOX_FEATURE, ...features]))
-  events.useReplyFlush(() => {})
-  await events.drainReplies()
-  const [event] = events.next(1)?.batch ?? []
-  events.clear()
-  return event?.kind === 'reply' ? event.prose : undefined
-}
 
-it('keeps a link to an item this computer has for a cloud that signs it, and sends any other as its words', async () => {
-  expect(await sentProse([CONNECTOR_CLOUD_ITEM_LINKS_FEATURE])).toBe(
-    'The fix, [Bots say "item N" in Slack posts](item:737), waits on Old work.'
-  )
-  expect(await sentProse([])).toBe('The fix, Bots say "item N" in Slack posts, waits on Old work.')
+  it('sends every item link as its words to a cloud that does not sign them', async () => {
+    const facts = { cloudFeatures: new Set<string>(), known: only737 }
+    expect(await connectorOutboundBody(CONNECTOR_PATHS.replies, { text: TEXT }, facts)).toEqual({
+      text: 'See Header copy, Old and `[Code](item:737)`.'
+    })
+  })
+
+  it('leaves the text as written while the item numbers cannot be read', async () => {
+    const facts = { cloudFeatures: SIGNS, known: async () => null }
+    const body = { text: TEXT }
+    expect(await connectorOutboundBody(CONNECTOR_PATHS.replies, body, facts)).toBe(body)
+  })
+
+  it('applies to a command sent through the connector, before it leaves', async () => {
+    const fake = new FakeConnectorCloud()
+    const connector = new ConnectorCloud({
+      userDataPath: join(tmpdir(), 'connector-item-links-no-such-profile'),
+      origin: fake.origin,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a connector that never connects never uses its machine.
+      machine: {} as ConnectorMachine,
+      account: () => 'ada',
+      isFenced: () => false,
+      mintFor: (account) => fake.mintFor(account),
+      fetchImpl: fake.fetch,
+      botItemNumbers: only737
+    })
+    await connector.call(
+      CONNECTOR_ACTIONS_PATH,
+      { verb: 'post', args: { text: TEXT } },
+      z.unknown()
+    )
+    // No hello yet, so no cloud that signs: every item link is its words.
+    expect(fake.requestsTo(CONNECTOR_ACTIONS_PATH).map((request) => request.body)).toEqual([
+      { verb: 'post', args: { text: 'See Header copy, Old and `[Code](item:737)`.' } }
+    ])
+  })
 })
