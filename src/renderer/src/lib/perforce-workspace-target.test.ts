@@ -17,7 +17,8 @@ vi.mock('@/store', () => ({
       settings: { activeRuntimeEnvironmentId: null },
       repos: store.repos,
       worktreesByRepo: { all: store.worktrees },
-      getKnownWorktreeById: (id: string) => store.worktrees.find((row) => row.id === id)
+      getKnownWorktreeById: (id: string, hostId?: string) =>
+        store.worktrees.find((row) => row.id === id && (!hostId || row.hostId === hostId))
     })
   }
 }))
@@ -90,6 +91,22 @@ describe('perforceTargetForFile', () => {
     await expect(perforceTargetForFile(onBox, '/ws/a.cs')).resolves.toMatchObject({
       worktreeId: 'p4::/ws',
       target: { kind: 'environment', environmentId: 'box' }
+    })
+  })
+
+  it("never resolves a local save against a same-id twin's root on another host", async () => {
+    store.repos.unshift(
+      repo('p4', {
+        path: '/srv/ws',
+        kind: 'folder',
+        vcs: 'perforce',
+        executionHostId: 'runtime:box'
+      })
+    )
+    store.worktrees.unshift({ id: 'p4::/ws', repoId: 'p4', path: '/srv/ws', hostId: 'runtime:box' })
+    await expect(perforceTargetForFile(context('p4::/ws', '/ws'))).resolves.toMatchObject({
+      worktreePath: '/ws',
+      target: { kind: 'local' }
     })
   })
 

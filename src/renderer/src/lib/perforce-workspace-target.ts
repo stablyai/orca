@@ -4,7 +4,11 @@ import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { isFolderRepo, isPerforceRepo } from '../../../shared/repository/repo-kind'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeGitContext } from '../runtime/source-control/git/runtime-git-client-context'
@@ -146,6 +150,28 @@ function folderRepoOf(state: AppState, worktree: Pick<Worktree, 'repoId' | 'host
   return repo && isFolderRepo(repo) ? repo : null
 }
 
+/** The host a save context writes on when its transport names one; this computer and WSL look alike. */
+function contextHostId(context: RuntimeGitContext): ExecutionHostId | undefined {
+  if (context.target.kind === 'environment') {
+    return toRuntimeExecutionHostId(context.target.environmentId)
+  }
+  return context.connectionId ? toSshExecutionHostId(context.connectionId) : undefined
+}
+
+/** Whether `worktree` of `repo` lives where the save writes: the same paired server and SSH target. */
+function onSaveHost(
+  state: AppState,
+  worktree: Pick<Worktree, 'id' | 'hostId'>,
+  repo: Repo | null,
+  environmentId: string | null,
+  connectionId: string | null | undefined
+): boolean {
+  return (
+    runtimeEnvironmentIdOfRow(state, worktree) === environmentId &&
+    (repo?.connectionId ?? null) === (connectionId ?? null)
+  )
+}
+
 /**
  * The workspace a file operation runs in: `context`'s own when it holds the file, else a known
  * Perforce workspace on the same host that does (a file opened from another workspace's terminal, say).
@@ -155,9 +181,17 @@ function workspaceOfFile(
   context: RuntimeGitContext,
   absolutePath: string | undefined
 ): FileWorkspace | null {
-  const own = context.worktreeId ? state.getKnownWorktreeById(context.worktreeId) : undefined
-  const ownPath = own?.path ?? context.worktreePath
+  const hostId = contextHostId(context)
   const environmentId = context.target.kind === 'environment' ? context.target.environmentId : null
+  const row = context.worktreeId
+    ? state.getKnownWorktreeById(context.worktreeId, hostId)
+    : undefined
+  // Why: a same-id twin on another host must not lend its root or project to a save made here.
+  const own =
+    row && onSaveHost(state, row, folderRepoOf(state, row), environmentId, context.connectionId)
+      ? row
+      : undefined
+  const ownPath = own?.path ?? context.worktreePath
   if (
     context.worktreeId &&
     ownPath &&
@@ -170,7 +204,7 @@ function workspaceOfFile(
       environmentId,
       repo: own
         ? folderRepoOf(state, own)
-        : folderRepoOf(state, { repoId: getRepoIdFromWorktreeId(context.worktreeId) })
+        : folderRepoOf(state, { repoId: getRepoIdFromWorktreeId(context.worktreeId), hostId })
     }
   }
   if (!absolutePath) {
@@ -187,19 +221,15 @@ function workspaceOfFile(
     ) {
       continue
     }
-    const worktreeEnvironmentId = runtimeEnvironmentIdOfRow(state, worktree)
     // Why: the save writes on the context's host, so checking out a same-path file elsewhere is wrong.
-    if (
-      worktreeEnvironmentId !== environmentId ||
-      (repo.connectionId ?? null) !== (context.connectionId ?? null)
-    ) {
+    if (!onSaveHost(state, worktree, repo, environmentId, context.connectionId)) {
       continue
     }
     best = {
       worktreeId: worktree.id,
       worktreePath: worktree.path,
       connectionId: repo.connectionId,
-      environmentId: worktreeEnvironmentId,
+      environmentId,
       repo
     }
   }
