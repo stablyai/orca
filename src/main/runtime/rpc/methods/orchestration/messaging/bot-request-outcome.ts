@@ -195,7 +195,7 @@ async function settleBotRequests(
     await (await requireStructuredHost(runtime)).journalReads(sessionId),
     turnId,
     (messageId) => db.getBotRequest(messageId) !== undefined,
-    { reportFallback: !refusedSend }
+    { reportFallback: !refusedSend, handedOnFor: (mailId) => handedOnFor(db, bot.id, mailId) }
   )
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.filter(
@@ -204,19 +204,29 @@ async function settleBotRequests(
   if (open.length === 0) {
     return
   }
-  // Its workers' reports, and the endings of requests it sent other bots for these, wake it again on them.
-  const working =
-    db
-      .listDispatchIdsCreatedBySession(sessionId, 50)
-      .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? '')) ||
-    open.some((id) => db.hasOpenRequestAnswering(bot.id, id))
-  const messages = working ? [] : open.map((id) => db.getMessageById(id))
+  // Its workers' reports, and the ending of a request it sent another bot for one, wake it again on them.
+  const working = db
+    .listDispatchIdsCreatedBySession(sessionId, 50)
+    .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
+  const messages = working
+    ? []
+    : open.filter((id) => !db.hasOpenRequestAnswering(id)).map((id) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   for (const message of messages) {
     if (message) {
       tellSender(runtime, db, message, 'unanswered', why, reason)
     }
   }
+}
+
+/** The request a bot handed on that this mail ends: an answer or notice threaded on a request the bot
+ *  sent while answering another. */
+function handedOnFor(db: OrchestrationDb, botId: string, mailId: string): string | null {
+  const thread = db.getMessageById(mailId)?.thread_id
+  if (!thread || db.getBotRequest(thread)?.from_bot_id !== botId) {
+    return null
+  }
+  return botRequestRecord(db, thread)?.answersRequest ?? null
 }
 
 /** Orca sends the chat "continue" once the limit resets, which runs the failed turn's work again.

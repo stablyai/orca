@@ -71,6 +71,10 @@ export function linkedDispatches(db: OrchestrationDb, messageId: string): string
 }
 
 function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId: string): boolean {
+  // A bot request its taker sent for it wakes the taker again when it ends.
+  if (db.hasOpenRequestAnswering(messageId)) {
+    return true
+  }
   return linkedDispatches(db, messageId).some((dispatchId) => {
     const party = facts.dispatchParty(dispatchId)
     // A worker still starting has no turn to observe yet; its start settles through E5.

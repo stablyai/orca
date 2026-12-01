@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS bot_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_bot_requests_pair
   ON bot_requests(from_bot_id, to_bot_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_bot_requests_answers
+  ON bot_requests(json_extract(record, '$.answersRequest'))
+  WHERE json_extract(record, '$.answersRequest') IS NOT NULL;
 `
 
 export type BotRequestRow = {

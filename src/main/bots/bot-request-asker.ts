@@ -112,15 +112,18 @@ type ItemReading =
   | { kind: 'request'; messageIds: string[] }
   | { kind: 'agent' }
 
+/** The mail ids a message delivered; none for any other message. */
+export function mailIdsOf(body: AgentJournalItemBody): string[] {
+  const mail = body.kind === 'message' ? body.from?.orchestration : undefined
+  return mail?.message === 'mail-notice' ? mail.messages.map((message) => message.messageId) : []
+}
+
 /** The bot requests a message delivered, by their mail ids; none for any other message. */
 export function botRequestIdsOf(
   body: AgentJournalItemBody,
   isBotRequest: (messageId: string) => boolean
 ): string[] {
-  const mail = body.kind === 'message' ? body.from?.orchestration : undefined
-  return mail?.message === 'mail-notice'
-    ? mail.messages.map((message) => message.messageId).filter(isBotRequest)
-    : []
+  return mailIdsOf(body).filter(isBotRequest)
 }
 
 function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): ItemReading {

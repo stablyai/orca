@@ -423,12 +423,8 @@ it('a turn woken by a worker report settles the acting turn before it, never one
   expect([r1, r2].map((id) => db.getBotRequestOutcome(id))).toEqual(['unanswered', null])
 })
 
-it('a request the bot handed on to another bot waits for that one to end, then is settled', async () => {
-  // Asked from a connector conversation, so an unanswered end wakes the asker.
-  const r1 = request('review', { askedInConversation: 'asker-chat' })
-  send('m1', r1, null, { turn: TURN_A, via: 'start' })
-  turn('turn-a', 'm1', 'running')
-  // The turn hands r1 on to a new chat of its own bot, then ends to wait for it.
+/** A handoff this chat's bot sends while answering `answers`, to a new chat of its own. */
+function handOn(answers: string): string {
   const record: BotRequestRecord = {
     fromBotId: 'helper',
     fromBotName: 'Helper',
@@ -439,42 +435,82 @@ it('a request the bot handed on to another bot waits for that one to end, then i
     askers: [],
     request: null,
     conversation: null,
-    answersRequest: r1
+    answersRequest: answers
   }
-  const child = db.admitBotRequest({
-    rootKey: 'review',
+  const admitted = db.admitBotRequest({
+    rootKey: answers,
     fromBotId: 'helper',
     toBotId: 'helper',
     purpose: 'handoff',
     depth: 2,
     record: JSON.stringify(record),
-    message: {
-      from: 'orca_session_id:chat',
-      to: 'orca_session_id:child',
-      subject: 'review',
-      type: 'handoff'
-    }
+    message: { from: CHAT, to: 'orca_session_id:child', subject: 'review', type: 'handoff' }
   })
+  if (admitted.kind !== 'sent') {
+    throw new Error(`not admitted: ${admitted.kind}`)
+  }
+  return admitted.message.id
+}
+const CHAT = 'orca_session_id:chat'
+
+it('a request handed on to another bot waits for that one to end and its mail to be read', async () => {
+  // Asked from a connector conversation, so an unanswered end wakes the asker.
+  const r1 = request('review', { askedInConversation: 'asker-chat' })
+  const r2 = request('dropped', { askedInConversation: 'asker-chat' })
+  send('m1', r1, null, { turn: TURN_A, via: 'start' })
+  turn('turn-a', 'm1', 'running')
+  send('m2', r2, TURN_A, { turn: TURN_A, via: 'steer' })
+  // The turn hands r1 on to a new chat of its own bot, drops r2, and ends.
+  const child = handOn(r1)
   turn('turn-a', 'm1', 'success')
 
   await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
-  expect(notices()).toEqual([])
+  expect([r1, r2].map((id) => db.getBotRequestOutcome(id))).toEqual([null, 'unanswered'])
+
+  // An unrelated turn runs between, then the child ends: its notice, threaded on it, is unread.
+  send('owner', 'unrelated', null, { turn: TURN_B, via: 'start' })
+  turn('turn-b', 'owner', 'success')
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-b', { outcome: 'success' })
+  db.recordBotRequestOutcome(child, 'unanswered')
+  const notice = db.insertMessage({
+    from: 'orca_session_id:child',
+    to: CHAT,
+    subject: 'Re: review',
+    threadId: child
+  })
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
   expect(db.getBotRequestOutcome(r1)).toBeNull()
 
-  // The child ends unanswered; its notice wakes the chat, which ends again without answering r1.
-  db.recordBotRequestOutcome(child.kind === 'sent' ? child.message.id : '', 'unanswered')
-  send('notice', 'child-notice', null, { turn: TURN_R, via: 'start' })
+  // The notice wakes the chat, which ends again without answering r1.
+  db.markAsRead([notice.id], { kind: 'session', sessionId: 'chat' })
+  send('notice', notice.id, null, { turn: TURN_R, via: 'start' })
   turn('turn-r', 'notice', 'success')
   await settleBotRequestTurn(runtime(), 'chat', 'turn-r', { outcome: 'success' })
-  expect(notices()).toEqual([expect.stringContaining('Helper ended its turn without answering')])
   expect(db.getBotRequestOutcome(r1)).toBe('unanswered')
+  expect(notices()).toHaveLength(2)
 })
 
 it('a handoff sent while answering another request wakes its sender when it ends unanswered', async () => {
-  const r1 = request('passed on', { answersRequest: 'msg-upstream' })
-  send('m1', r1, null, { turn: TURN_A, via: 'start' })
+  const group = {
+    id: 'room',
+    rootRequestId: 'msg-root',
+    rootSequence: 1,
+    sourceSessionId: 'asker',
+    targetSessionId: 'chat'
+  }
+  const onCard = request('on card', { answersRequest: 'msg-upstream' })
+  const inRoom = request('in room', { answersRequest: 'msg-upstream', group })
+  const quiet = request('quiet room', { group })
+  send('m1', onCard, null, { turn: TURN_A, via: 'start' })
+  turn('turn-a', 'm1', 'running')
+  send('m2', inRoom, TURN_A, { turn: TURN_A, via: 'steer' })
+  send('m3', quiet, TURN_A, { turn: TURN_A, via: 'steer' })
   turn('turn-a', 'm1', 'success')
 
   await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
-  expect(notices()).toEqual([expect.stringContaining('Helper ended its turn without answering')])
+  expect(notices()).toEqual([
+    expect.stringContaining('Helper ended its turn without answering'),
+    expect.stringContaining('Helper ended its turn without answering')
+  ])
+  expect(db.getBotRequestOutcome(quiet)).toBe('unanswered')
 })

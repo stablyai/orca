@@ -173,7 +173,8 @@ function answerStaysOnCard(
 /** A handoff its bot read and ended a turn on stays its job, shown on the card or room; a sender
  *  answering another request is woken instead, since it owes that asker the outcome. */
 export function endedHandoffStaysPassive(record: BotRequestRecord): boolean {
-  return record.purpose === 'handoff' && (Boolean(record.group) || answerStaysOnCard(record))
+  const shown = record.group !== undefined || answeredOnCard(record)
+  return record.purpose === 'handoff' && record.answersRequest === undefined && shown
 }
 
 const TITLE_MAX = 80

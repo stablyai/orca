@@ -69,23 +69,22 @@ export function getBotRequestOutcome(
   return row?.outcome ?? null
 }
 
-/** Whether a handoff or question the bot sent while answering `messageId` has no outcome yet: its
- *  answer, or the notice that it went unanswered, wakes the bot again on `messageId`. */
-export function hasOpenRequestAnswering(
-  this: OrchestrationDb,
-  fromBotId: string,
-  messageId: string
-): boolean {
+/** Whether a handoff or question sent while answering `messageId` is still out: it has no outcome,
+ *  or the mail its outcome sent (an answer or a notice, threaded on it) is still unread. Either wakes
+ *  its sender again on `messageId`. A reservation whose mail was never stored is never out. */
+export function hasOpenRequestAnswering(this: OrchestrationDb, messageId: string): boolean {
   return (
     this.db
       .prepare(
         `SELECT 1 FROM bot_requests r
+         JOIN messages m ON m.id = r.message_id
          LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-         WHERE r.from_bot_id = ? AND r.purpose IN ('handoff', 'question') AND o.message_id IS NULL
-           AND json_extract(r.record, '$.answersRequest') = ?
+         WHERE json_extract(r.record, '$.answersRequest') = ? AND r.purpose IN ('handoff', 'question')
+           AND (o.message_id IS NULL
+             OR EXISTS (SELECT 1 FROM messages t WHERE t.thread_id = r.message_id AND t.read = 0))
          LIMIT 1`
       )
-      .get(fromBotId, messageId) !== undefined
+      .get(messageId) !== undefined
   )
 }
 

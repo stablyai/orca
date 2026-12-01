@@ -68,11 +68,14 @@ export function answersRequest(
   if (acting.worker) {
     return {}
   }
-  // A turn can take several requests at once; status mail among them wants no answer.
-  const id = acting.turn.requestIds.find((requestId) => {
+  // A turn can take several requests at once; status mail among them wants no answer. One still
+  // open is the one a new request most likely serves.
+  const awaiting = acting.turn.requestIds.filter((requestId) => {
     const purpose = botRequestRecord(db, requestId)?.purpose
     return purpose !== undefined && purpose !== 'status'
   })
+  const id =
+    awaiting.find((requestId) => db.getBotRequestOutcome(requestId) === null) ?? awaiting[0]
   return id ? { answersRequest: id } : {}
 }
 
