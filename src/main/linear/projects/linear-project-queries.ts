@@ -1,4 +1,5 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
+import { formatTlsTrustErrorMessage } from '../../../shared/network/tls-certificate-error'
 import type {
   LinearProjectDetail,
   LinearProjectSummary
@@ -216,7 +217,8 @@ export async function createProject(
       await clearToken(entry.workspace.id)
       throw error
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message =
+      formatTlsTrustErrorMessage(error) ?? (error instanceof Error ? error.message : String(error))
     return { ok: false, error: message }
   } finally {
     release()

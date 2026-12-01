@@ -189,6 +189,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nodeDistMirrorUrl?: string
   /** Why: corporate TLS-intercepting proxies can break HTTP/2 downloads; opt-in Chromium process-wide HTTP/1.1 switch. */
   electronHttp1CompatibilityMode?: boolean
+  /** Opt-in: load OS root certificates into Node/undici TLS for corporate VPNs and TLS-inspecting proxies without startup overhead when off. */
+  trustSystemCa?: boolean
   /** Opt-in in-app browsing (isolated guest surface); default keeps links opening in the system browser. */
   openLinksInApp: boolean
   /** Worktree-scoped localhost hostnames to distinguish tabs; opt-in since a non-localhost host can break apps binding cookies/sessions to localhost. */

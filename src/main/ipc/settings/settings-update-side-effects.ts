@@ -12,6 +12,7 @@ import {
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { applyElectronProxySettings } from '../../network/proxy-settings'
+import { applySystemCaTrust } from '../../network/system-ca-trust'
 import { applyBrowserSessionProxies } from '../../browser/sessions/proxy/browser-session-proxy'
 import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/electron-updater-proxy-session'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
@@ -64,6 +65,9 @@ export async function applySettingsUpdateSideEffects(args: {
     if (browserSessionsResult.status === 'rejected') {
       console.warn('[settings] failed to apply network proxy settings to browser sessions')
     }
+  }
+  if ('trustSystemCa' in sanitizedArgs && before.trustSystemCa !== result.trustSystemCa) {
+    applySystemCaTrust(result.trustSystemCa === true)
   }
   if ('computerAwakeMode' in sanitizedArgs || 'keepComputerAwakeWhileAgentsRun' in sanitizedArgs) {
     agentAwakeService?.setMode(

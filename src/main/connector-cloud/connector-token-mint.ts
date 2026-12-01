@@ -15,6 +15,7 @@ import {
   UNREADABLE_ANSWER,
   type ConnectorResult
 } from './connector-cloud-request'
+import { findTlsTrustErrorCode } from '../../shared/network/tls-certificate-error'
 import {
   connectorHostKeyResetPending,
   loadOrCreateConnectorHostKey,
@@ -162,8 +163,10 @@ export function desktopConnectorTokenMint(
       return refreshedNow && sessionMayLiftRefusal(answer) && !answer.ok
         ? { ...answer, sessionRefused: true }
         : answer
-    } catch {
-      return UNREADABLE_ANSWER
+    } catch (error) {
+      return findTlsTrustErrorCode(error)
+        ? { ...UNREADABLE_ANSWER, error: 'tls_untrusted' }
+        : UNREADABLE_ANSWER
     }
   }
 }

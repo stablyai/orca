@@ -3,6 +3,7 @@ import type {
   LinearIncludeErrorCode
 } from '../../../../shared/linear/agent-access'
 import { linearTransportErrorCodes } from '../../requests/linear-request-recovery'
+import { formatTlsTrustErrorMessage } from '../../../../shared/network/tls-certificate-error'
 
 export class LinearAgentAccessError extends Error {
   readonly code: LinearErrorCode
@@ -75,6 +76,10 @@ export function classifyLinearError(error: unknown): LinearErrorCode {
 }
 
 export function linearMessage(error: unknown): string {
+  const tlsMessage = formatTlsTrustErrorMessage(error)
+  if (tlsMessage) {
+    return tlsMessage
+  }
   const message = error instanceof Error ? error.message : String(error)
   return sanitizeLinearErrorMessage(message)
 }

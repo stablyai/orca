@@ -17,4 +17,7 @@ export function sanitizeNetworkSettings(
   if ('nodeDistMirrorUrl' in args) {
     sanitized.nodeDistMirrorUrl = normalizeNodeDistMirrorUrl(args.nodeDistMirrorUrl).value
   }
+  if ('trustSystemCa' in args) {
+    sanitized.trustSystemCa = args.trustSystemCa === true
+  }
 }

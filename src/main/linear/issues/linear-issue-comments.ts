@@ -1,4 +1,5 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
+import { formatTlsTrustErrorMessage } from '../../../shared/network/tls-certificate-error'
 import type { LinearClient } from '@linear/sdk'
 import type { LinearComment } from '../../../shared/linear/issue-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
@@ -60,7 +61,8 @@ export async function addIssueComment(
       await clearToken(entry.workspace.id)
       throw error
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message =
+      formatTlsTrustErrorMessage(error) ?? (error instanceof Error ? error.message : String(error))
     return { ok: false, error: message }
   } finally {
     release()

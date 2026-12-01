@@ -20,6 +20,7 @@ export const WEBHOOK_ERROR_CODES = [
   'webhook_not_found',
   // The cloud doesn't advertise webhooks.
   'webhooks_unavailable',
+  'tls_untrusted',
   'host_offline',
   'host_needs_update'
 ] as const

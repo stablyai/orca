@@ -163,6 +163,11 @@ export function webhookErrorMessage(
       return readOrcaCloudSignedOut(getRuntimeTargetHostId(target))
         ? translate('bots.webhooks.errors.signedOut', 'Paused while signed out of Orca.')
         : translate('bots.webhooks.errors.unavailable', 'Webhooks aren’t available right now.')
+    case 'tls_untrusted':
+      return translate(
+        'bots.webhooks.errors.tlsUntrusted',
+        'TLS certificate verification failed. If you are behind a corporate VPN or proxy, enable “Trust system root certificates” in Settings › Advanced › Network.'
+      )
     case 'host_offline':
     case 'host_needs_update':
       return webhookHostLine(code, botName) ?? ''

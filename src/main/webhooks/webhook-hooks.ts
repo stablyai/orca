@@ -16,6 +16,7 @@ import {
 } from '../../shared/connector-webhook-contract'
 import type { WebhookView } from '../../shared/connector-webhook-routes'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
+import { TLS_TRUST_SETTINGS_HINT } from '../../shared/network/tls-certificate-error'
 import { webhookRetryDelayMs } from './webhook-call-outcomes'
 import type { WebhookCloudCalls } from './webhook-cloud-routes'
 import type { LedgerHook, WebhookHostLedger } from './webhook-host-ledger'
@@ -39,7 +40,8 @@ const MINT_REFUSALS: Record<string, string> = {
     'This automation already has a webhook in Orca Cloud; edit its filters instead of making another.',
   // The cloud hears of a bot's host from the hello, which may not have gone out yet.
   bot_not_on_host:
-    "Orca Cloud doesn't yet know this bot is on this computer. Check that this Orca is signed in, wait a moment, and try again."
+    "Orca Cloud doesn't yet know this bot is on this computer. Check that this Orca is signed in, wait a moment, and try again.",
+  tls_untrusted: `TLS certificate verification failed. ${TLS_TRUST_SETTINGS_HINT}`
 }
 
 function mintRefusal(failure: ConnectorFailure): string {
