@@ -25,6 +25,14 @@ export const AGENT_SESSION_ATTACHMENT_PART_FILE = '.upload.part'
 const UPLOAD_ID_SOURCE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const UPLOAD_ID = new RegExp(`^${UPLOAD_ID_SOURCE}$`)
 
+export function isAgentSessionAttachmentPartFile(name: string): boolean {
+  return (
+    name === AGENT_SESSION_ATTACHMENT_PART_FILE ||
+    (name.startsWith(`${AGENT_SESSION_ATTACHMENT_PART_FILE}-`) &&
+      isAgentSessionAttachmentUploadId(name.slice(AGENT_SESSION_ATTACHMENT_PART_FILE.length + 1)))
+  )
+}
+
 export function agentSessionAttachmentStoreRoot(stateDirectory: string): string {
   return join(stateDirectory, AGENT_SESSION_ATTACHMENTS_DIR_NAME)
 }
@@ -51,7 +59,7 @@ export function parseAgentSessionAttachmentStorePath(
     !uploadId ||
     !name ||
     !isAgentSessionAttachmentUploadId(uploadId) ||
-    name === AGENT_SESSION_ATTACHMENT_PART_FILE
+    isAgentSessionAttachmentPartFile(name)
   ) {
     return null
   }

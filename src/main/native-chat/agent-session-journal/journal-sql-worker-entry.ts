@@ -7,14 +7,14 @@ import { mkdirSync, lstatSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import type Database from '../../sqlite/sync-database'
-import { journalDomainDatabasePath } from './database/journal-host-database'
+import { journalDatabasePath, journalDomainDatabasePath } from './database/journal-host-database'
 import {
-  initializeJournalDomainDatabaseCustody,
+  initializeJournalDomainDatabase,
   openJournalDomainDatabase
 } from './database/journal-domain-database'
 import {
-  JOURNAL_LEGACY_CUSTODY_UNKNOWN,
-  journalLegacyCustodyPage
+  JournalLegacyCustody,
+  observeJournalLegacyCustody
 } from './database/journal-legacy-custody'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
 import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
@@ -64,8 +64,7 @@ let forks: JournalForkStages | undefined
 let checkpoint: JournalCheckpointOwner | undefined
 let checkpointClosing: Promise<void> | undefined
 let destinationMain: string | undefined
-// For this open only: a later open, or another writer's, reconciles and proves custody itself.
-let legacyCustody = JOURNAL_LEGACY_CUSTODY_UNKNOWN
+let legacyCustody: JournalLegacyCustody | undefined
 let readOnly = true
 let fault: unknown
 let closing = false
@@ -78,8 +77,13 @@ const gate = { ms: 0 }
 async function open(): Promise<void> {
   try {
     mkdirSync(dirname(workerData.filename), { recursive: true })
-    if (workerData.filename === journalDomainDatabasePath(stateDirectory)) {
-      legacyCustody = (await initializeJournalDomainDatabaseCustody(stateDirectory)).custody
+    const sourcePath = journalDatabasePath(stateDirectory)
+    const beforeInitialization =
+      workerData.filename === journalDomainDatabasePath(stateDirectory)
+        ? observeJournalLegacyCustody(sourcePath)
+        : undefined
+    if (beforeInitialization) {
+      await initializeJournalDomainDatabase(stateDirectory)
     }
     const opened = openJournalDomainDatabase(workerData.filename)
     db = opened.db
@@ -89,6 +93,9 @@ async function open(): Promise<void> {
       /* Cleanup eligibility never gates opening a chat. */
     }
     readOnly = opened.readOnly
+    if (!readOnly && beforeInitialization) {
+      legacyCustody = new JournalLegacyCustody(sourcePath, beforeInitialization)
+    }
     if (!readOnly) {
       db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
@@ -111,11 +118,17 @@ async function open(): Promise<void> {
       fatal: true,
       error: journalSqlFailure(error)
     })
+    discardLegacyCustody()
     db?.close()
     port.close()
   }
 }
 void open()
+
+function discardLegacyCustody(): void {
+  legacyCustody?.endPass()
+  legacyCustody = undefined
+}
 
 port.on('message', (request: JournalSqlRequest) => {
   if (request.command.type === 'promote') {
@@ -135,6 +148,7 @@ port.on('message', (request: JournalSqlRequest) => {
   }
   if (request.command.type === 'close') {
     closing = true
+    discardLegacyCustody()
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
   }
@@ -181,8 +195,7 @@ async function drain(): Promise<void> {
       executor: commands,
       forks: forks!,
       stateDirectory,
-      legacyCustodyPage: (after) =>
-        journalLegacyCustodyPage(stateDirectory, database, legacyCustody, after),
+      legacyCustody,
       destinationCurrent: (operation) =>
         destinationMain === legacyDestinationMain(workerData.filename) &&
         (!operation.destination ||
@@ -281,6 +294,9 @@ async function runWrites(
     forks?.rollback()
     const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
     fault ??= writer.fault
+    if (fault) {
+      discardLegacyCustody()
+    }
     return {
       rolledBack: outcome === 'rolled-back',
       responses: list.map((request) => ({

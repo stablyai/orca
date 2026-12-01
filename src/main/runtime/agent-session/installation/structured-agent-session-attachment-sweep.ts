@@ -1,5 +1,6 @@
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { AgentSessionAttachmentSweepFacts } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
+import type { JournalUploadCustody } from '../../../native-chat/agent-session-journal/database/journal-legacy-custody'
 import type { JournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
 
 /** Filesystem awaits release the writer; each claim decision returns to its sole transaction owner. */
@@ -10,21 +11,24 @@ export function structuredAgentSessionAttachmentSweepFacts(
   const writable = () => !database.readOnly && !database.isClosed
   const sweep = async (operation: Extract<JournalWriterEffect, { kind: 'sweep' }>['operation']) =>
     writable() ? (await database.effects([{ kind: 'sweep', operation }]))[0] : undefined
+  const custody = async (
+    operation: Extract<
+      Extract<JournalWriterEffect, { kind: 'sweep' }>['operation'],
+      { kind: 'candidate' | 'resume' }
+    >
+  ): Promise<JournalUploadCustody> => {
+    const result = await sweep(operation).catch(() => undefined)
+    return result === 'protected' || result === 'unclaimed' ? result : 'unknown'
+  }
   return {
     ...(retainedUploadIds ? { retention: { uploads: retainedUploadIds } } : {}),
-    // Page by page, so other writes interleave; a closed writer, failure or stop is unknown.
-    legacyCustodyKnown: async (stopped) => {
-      let after = 0
-      while (!stopped()) {
-        const page = await sweep({ kind: 'legacy-custody', after }).catch(() => undefined)
-        if (typeof page !== 'number' || page <= after) {
-          return page === true
-        }
-        after = page
-      }
-      return false
+    legacyCustodyKnown: async () =>
+      (await sweep({ kind: 'legacy-custody-gate' }).catch(() => undefined)) === true,
+    endLegacyCustody: async (unknown) => {
+      await sweep({ kind: 'legacy-custody-end', unknown }).catch(() => undefined)
     },
-    isUnclaimed: async (uploadId) => (await sweep({ kind: 'unclaimed', uploadId })) === true,
+    candidate: (uploadId, now, mark) => custody({ kind: 'candidate', uploadId, now, mark }),
+    resume: (uploadId) => custody({ kind: 'resume', uploadId }),
     listBeingSwept: async () => {
       const uploads: string[] = []
       let after: string | null = null
@@ -41,26 +45,32 @@ export function structuredAgentSessionAttachmentSweepFacts(
       }
       return uploads
     },
-    markForSweep: async (uploadId, now) => (await sweep({ kind: 'mark', uploadId, now })) === true,
     finishSweep: async (uploadId) => {
       await sweep({ kind: 'finish', uploadId })
     },
-    pruneClaims: async () => {
+    pruneClaims: async (stopped) => {
       let after = 0
-      while (writable()) {
+      while (!stopped() && writable()) {
         const page = await database.readers.database({ kind: 'attachment-claims', after })
+        if (stopped()) {
+          return true
+        }
         if (page.kind !== 'attachment-claims') {
           throw new Error('journal reader returned no attachment claims')
         }
         if (page.claims.length === 0) {
           break
         }
-        await sweep({ kind: 'prune', pairs: page.claims })
+        const result = await sweep({ kind: 'prune', pairs: page.claims }).catch(() => undefined)
+        if (typeof result !== 'number') {
+          return false
+        }
         after = page.claims.at(-1)!.rowid
         if (page.claims.length < 128) {
           break
         }
       }
+      return true
     }
   }
 }

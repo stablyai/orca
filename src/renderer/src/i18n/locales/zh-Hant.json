@@ -30601,7 +30601,7 @@
       "failed": "無法刪除聊天",
       "undone": "此操作無法復原。",
       "title": "要刪除此聊天嗎？",
-      "descriptionHost": "它會從 {{host}} 永久刪除。此操作無法復原。",
+      "descriptionHost": "將從 {{host}} 移除此聊天。此操作無法復原。",
       "action": "刪除",
       "groupRoom": "無法刪除群組聊天室的聊天",
       "workerOwed": "仍有編排工作在等待此聊天",

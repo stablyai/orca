@@ -1,17 +1,34 @@
-// #51545: each sweep pass proves an older Orca's upload claims kept on the chat writer. Guards that
-// proof: it takes one bounded page of claims per writer admission, so a large original adds
-// admissions other chat writes interleave with, never one long one.
-import { mkdtempSync, rmSync } from 'node:fs'
+// @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import type Database from '../../../sqlite/sync-database'
+import { AgentSessionAttachmentStore } from '../../agent-session-attachments/agent-session-attachment-store'
+import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
+import { startAgentSessionAttachmentSweeps } from '../../agent-session-attachments/agent-session-attachment-sweep'
+import { structuredAgentSessionAttachmentSweepFacts } from '../../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import { openJournalDatabase, runJournalTransaction } from './journal-database'
 import { openJournalDomainDatabase } from './journal-domain-database'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
-import { journalLegacyCustodyFrom, journalLegacyCustodyPage } from './journal-legacy-custody'
+import { JOURNAL_LEGACY_REVISIONS_KEPT } from './journal-legacy-reconcile'
+import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
+import { journalSqlReaderPath } from '../journal-sql-worker-bundle.test-fixture'
+import { custodyTestWorker } from '../journal-sql-custody-worker.test-fixture'
+import { SqlAgentSessionJournal } from '../journal-sql-store'
+import { JournalSqlDatabase } from './journal-sql-database'
 
+const OWNED = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'
+const ORPHAN = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'
+const PRUNABLE = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c04'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -19,42 +36,173 @@ afterEach(() => {
   }
 })
 
-function claim(target: Database.Database, count: number, close: boolean): void {
+function profile(count: number) {
+  const root = mkdtempSync(join(tmpdir(), 'orca-legacy-custody-perf-'))
+  roots.push(root)
+  const source = journalDatabasePath(root)
+  const legacy = openJournalDatabase(source).db
   try {
-    const insert = target.prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
-    runJournalTransaction(target, () => {
-      for (let index = 0; index < count; index++) {
-        insert.run(`upload-${index}`, 'chat', 1)
+    const insert = legacy.prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+    runJournalTransaction(legacy, () => {
+      insert.run(OWNED, 'source-chat', 1)
+      for (let index = 1; index < count; index++) {
+        insert.run(`upload-${index}`, 'source-chat', 1)
       }
     })
   } finally {
-    if (close) {
-      target.close()
-    }
+    legacy.close()
+  }
+  // Start with an already reconciled destination so the count covers the pass, not migration.
+  const current = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+  try {
+    const meta = current.prepare('INSERT INTO agent_session_store_meta VALUES (?, ?)')
+    meta.run(JOURNAL_LEGACY_REVISIONS_KEPT, '1')
+    meta.run(
+      JOURNAL_LEGACY_SOURCE_RECEIPT,
+      JSON.stringify(captureJournalLegacySourceReceipt(source))
+    )
+    current
+      .prepare('INSERT INTO agent_session_attachment_claims VALUES (?, ?, ?)')
+      .run(PRUNABLE, 'missing-chat', 1)
+  } finally {
+    current.close()
+  }
+  const trace = join(root, 'operations.log')
+  const writerPath = custodyTestWorker(root, { source, trace })
+  return {
+    root,
+    trace,
+    open: () =>
+      JournalSqlDatabase.open(root, {
+        writerPath,
+        readerPath: journalSqlReaderPath(),
+        onMaintenanceError: () => {}
+      })
   }
 }
 
-it.each([
-  [1280, 11],
-  [12800, 101]
-])('proves %i kept claims in %i bounded writer admissions', (count, admissions) => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-legacy-custody-perf-'))
-  roots.push(root)
-  const path = journalDatabasePath(root)
-  claim(openJournalDatabase(path).db, count, true)
-  const { db } = openJournalDomainDatabase(journalDomainDatabasePath(root))
-  try {
-    claim(db, count, false)
-    const start = journalLegacyCustodyFrom(path, captureJournalLegacySourceReceipt(path))
-    let page: boolean | number = 0
-    let admitted = 0
-    while (typeof page === 'number') {
-      admitted++
-      page = journalLegacyCustodyPage(root, db, start, page)
+it.each([40_000, 400_000])(
+  'uses one source open and two indexed seeks across %i source claims',
+  async (count) => {
+    const fixture = profile(count)
+    const database = await fixture.open()
+    try {
+      // A fork already holds source custody when the sweep's read-only effects run.
+      await database.serialize('fork-source', (writer) =>
+        writer.maintain({ kind: 'fork-source-hold', sessionId: 'fork-source' })
+      )
+      writeFileSync(fixture.trace, '')
+      const sweep = structuredAgentSessionAttachmentSweepFacts(database)
+      expect(await sweep.legacyCustodyKnown()).toBe(true)
+      expect(await sweep.candidate(OWNED, 0, false)).toBe('protected')
+      expect(await sweep.resume(ORPHAN)).toBe('unclaimed')
+      await sweep.endLegacyCustody(false)
+      expect(readFileSync(fixture.trace, 'utf8').trim().split('\n')).toEqual([
+        'open',
+        'seek',
+        'seek',
+        'close'
+      ])
+    } finally {
+      await database.close()
     }
-    expect(page).toBe(true)
-    expect(admitted).toBe(admissions)
+  },
+  20_000
+)
+
+it('closes the source on stop during an item read and takes a fresh anchor on reopen', async () => {
+  const fixture = profile(1)
+  const { root, trace } = fixture
+  const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
+    hasSession: () => true
+  })
+  const path = join(store.rootDir, ORPHAN, 'image.png')
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, 'bytes')
+  utimesSync(dirname(path), new Date(0), new Date(0))
+  const database = await fixture.open()
+  const journal = await SqlAgentSessionJournal.open({
+    database,
+    identity: {
+      sessionId: 'sending',
+      workspaceId: 'workspace',
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: null
+    }
+  })
+  writeFileSync(trace, '')
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<void>()
+  const facts = structuredAgentSessionAttachmentSweepFacts(database, async () => {
+    entered.resolve()
+    await release.promise
+    return new Set()
+  })
+  const sweeper = startAgentSessionAttachmentSweeps(
+    store,
+    {
+      ...facts,
+      endLegacyCustody: async (unknown) => {
+        await facts.endLegacyCustody(unknown)
+        closed.resolve()
+      }
+    },
+    {
+      initialDelayMs: 0,
+      intervalMs: 6 * 60 * 60 * 1000,
+      onError: (error) => entered.reject(error)
+    }
+  )
+  try {
+    await entered.promise
+    const sent = journal.holdSending()
+    try {
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'urgent' },
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'during the sweep' }] },
+        { fence: 1, turnScope: { kind: 'thread' } }
+      )
+      expect(journal.cursor().sequence).toBeGreaterThan(0)
+    } finally {
+      sent()
+    }
+    sweeper.stop()
+    await closed.promise
+    expect(
+      readFileSync(trace, 'utf8')
+        .trim()
+        .split('\n')
+        .filter((line) => line !== 'fork snapshot')
+    ).toEqual(['open', 'close'])
+    release.resolve()
+  } finally {
+    sweeper.stop()
+    release.resolve()
+    await journal.close()
+    await database.close()
+  }
+  expect(readFileSync(path, 'utf8')).toBe('bytes')
+  const db = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+  try {
+    expect(
+      db.prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=?').get(PRUNABLE)
+    ).toBeDefined()
   } finally {
     db.close()
+  }
+  rmSync(journalDatabasePath(root))
+  const reopened = await fixture.open()
+  try {
+    writeFileSync(trace, '')
+    const facts = structuredAgentSessionAttachmentSweepFacts(reopened)
+    expect(await facts.legacyCustodyKnown()).toBe(true)
+    expect(await facts.candidate(OWNED, 0, false)).toBe('unclaimed')
+    await facts.endLegacyCustody(false)
+    expect(readFileSync(trace, 'utf8')).toBe('')
+    expect(existsSync(path)).toBe(true)
+  } finally {
+    await reopened.close()
   }
 })

@@ -65,7 +65,7 @@ export const JOURNAL_LEGACY_REVISIONS_KEPT = 'journal.legacy-revisions-kept.v1'
  * Terminal restore waits for this pass, so it reads no history: a copy's history converts later
  * like any unconverted chat's, and a chat needing a history compare is compared in the background.
  * Returns the original as captured when no claim it read stayed out of this file and it held still;
- * undefined leaves upload custody unknown.
+ * undefined reports an incomplete reconciliation.
  */
 export function reconcileJournalLegacySource(
   stateDirectory: string,
@@ -82,7 +82,6 @@ export function reconcileJournalLegacySource(
   const unchanged = sameJournalLegacySource(saved, captured)
   const kept = readMeta(db, JOURNAL_LEGACY_REVISIONS_KEPT) !== undefined
   const forced = journalLegacyForcedCopies(db)
-  // Each sweep still proves the original's claims kept; this receipt is never that proof.
   if (unchanged && kept && forced.size === 0) {
     return captured
   }

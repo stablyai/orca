@@ -31057,7 +31057,7 @@
       "failed": "无法删除聊天",
       "undone": "此操作无法撤销",
       "title": "要删除此聊天吗？",
-      "descriptionHost": "它将从 {{host}} 上永久删除。此操作无法撤销",
+      "descriptionHost": "将从 {{host}} 移除此聊天。此操作无法撤销。",
       "action": "删除",
       "groupRoom": "群组聊天室的聊天无法删除",
       "workerOwed": "仍有编排在等待此聊天",

@@ -31928,7 +31928,7 @@
       "failed": "Não foi possível excluir o chat",
       "undone": "Isso não pode ser desfeito.",
       "title": "Excluir este chat?",
-      "descriptionHost": "Ele é excluído permanentemente de {{host}}. Isso não pode ser desfeito.",
+      "descriptionHost": "Esta conversa será removida de {{host}}. Isso não pode ser desfeito.",
       "action": "Excluir",
       "groupRoom": "O chat de uma sala de grupo não pode ser excluído",
       "workerOwed": "Uma orquestração ainda aguarda este chat",

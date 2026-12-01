@@ -4,6 +4,7 @@ import type { JournalSqlCommand } from './journal-sql-command'
 import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 import { applyJournalWriterEffect } from './journal-writer-effects'
+import type { JournalLegacyCustody } from './database/journal-legacy-custody'
 
 export type JournalSqlWriteRequest = {
   id: number
@@ -20,8 +21,7 @@ export type JournalSqlWriteContext = {
   executor: JournalSqlCommand
   forks: JournalForkStages
   stateDirectory: string
-  /** One page of proving no upload an older Orca's journal holds is unclaimed here. */
-  legacyCustodyPage: (after: number) => boolean | number
+  legacyCustody: JournalLegacyCustody | undefined
   /** Whether the destination a durable retirement save names is still the open database. */
   destinationCurrent: (
     operation: Extract<
@@ -66,9 +66,7 @@ export async function applyJournalSqlWriteRequest(
           type: 'effects',
           id,
           results: command.effects.map((effect) =>
-            effect.kind === 'sweep' && effect.operation.kind === 'legacy-custody'
-              ? context.legacyCustodyPage(effect.operation.after)
-              : applyJournalWriterEffect(database, stateDirectory, effect)
+            applyJournalWriterEffect(database, stateDirectory, effect, [], context.legacyCustody)
           )
         }
   } catch (error) {
@@ -79,7 +77,7 @@ export async function applyJournalSqlWriteRequest(
   }
 }
 
-/** Sweep reads (claim checks, custody pages) never touch fork stages, so take no fork snapshot. */
+/** Sweep reads never touch fork stages, so take no fork snapshot. */
 export function journalSqlLeavesForksAlone(request: JournalSqlWriteRequest): boolean {
   const { command } = request
   return (
@@ -88,7 +86,10 @@ export function journalSqlLeavesForksAlone(request: JournalSqlWriteRequest): boo
     command.effects.every(
       (effect) =>
         effect.kind === 'sweep' &&
-        (effect.operation.kind === 'legacy-custody' || effect.operation.kind === 'unclaimed')
+        (effect.operation.kind === 'legacy-custody-gate' ||
+          effect.operation.kind === 'legacy-custody-end' ||
+          effect.operation.kind === 'resume' ||
+          (effect.operation.kind === 'candidate' && !effect.operation.mark))
     )
   )
 }

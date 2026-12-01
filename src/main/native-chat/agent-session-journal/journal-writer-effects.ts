@@ -1,6 +1,7 @@
 import { journalLegacyFailureKey } from './database/journal-legacy-source'
 import { journalDatabasePath } from './database/journal-host-database'
 import { captureJournalLegacySourceReceipt } from './database/journal-legacy-source-capture'
+import type { JournalLegacyCustody, JournalUploadCustody } from './database/journal-legacy-custody'
 import { journalForkAttachmentHeld } from './journal-fork-stage-state'
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
 import type Database from '../../sqlite/sync-database'
@@ -61,12 +62,12 @@ export type JournalWriterEffect =
   | {
       kind: 'sweep'
       operation:
-        | { kind: 'unclaimed'; uploadId: string }
-        | { kind: 'mark'; uploadId: string; now: number }
+        | { kind: 'legacy-custody-gate' }
+        | { kind: 'legacy-custody-end'; unknown: boolean }
+        | { kind: 'candidate'; uploadId: string; now: number; mark: boolean }
+        | { kind: 'resume'; uploadId: string }
         | { kind: 'finish'; uploadId: string }
         | { kind: 'prune'; pairs: readonly { uploadId: string; sessionId: string }[] }
-        /** One page of this open's custody proof, from the writer request; anywhere else, unknown. */
-        | { kind: 'legacy-custody'; after: number }
     }
 
 export type JournalReceiptRowBinding = {
@@ -83,6 +84,7 @@ export type JournalWriterEffectResult =
   | { receipt: CommandReceipt; row: JournalRow['kind'] | null }
   | boolean
   | number
+  | JournalUploadCustody
   | null
   | JournalWriterStoreResult
 
@@ -98,7 +100,8 @@ export function applyJournalWriterEffect(
   db: Database.Database,
   stateDirectory: string,
   effect: JournalWriterEffect,
-  rows: readonly (JournalRow | JournalWriterCoordinate)[] = []
+  rows: readonly (JournalRow | JournalWriterCoordinate)[] = [],
+  custody?: JournalLegacyCustody
 ): JournalWriterEffectResult {
   switch (effect.kind) {
     case 'pr-watch':
@@ -125,22 +128,44 @@ export function applyJournalWriterEffect(
     }
     case 'sweep': {
       const operation = effect.operation
-      if (operation.kind === 'unclaimed') {
-        return (
-          db
-            .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id = ?')
-            .get(operation.uploadId) === undefined
-        )
+      if (operation.kind === 'legacy-custody-gate') {
+        return custody?.startPass() ?? false
       }
-      if (operation.kind === 'mark') {
-        return markUnclaimedUploadForSweep(db, operation.uploadId, operation.now)
+      if (operation.kind === 'legacy-custody-end') {
+        custody?.endPass(operation.unknown)
+        return null
       }
       if (operation.kind === 'finish') {
         finishUploadSweep(db, operation.uploadId)
         return null
       }
-      if (operation.kind === 'legacy-custody') {
-        return false
+      if (!custody) {
+        return 'unknown'
+      }
+      if (operation.kind === 'candidate' || operation.kind === 'resume') {
+        const { uploadId } = operation
+        const legacy = custody.lookup(uploadId)
+        if (legacy !== 'unclaimed') {
+          return legacy
+        }
+        try {
+          if (operation.kind === 'candidate' && operation.mark) {
+            return markUnclaimedUploadForSweep(db, uploadId, operation.now)
+              ? 'unclaimed'
+              : 'protected'
+          }
+          return db
+            .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id = ? LIMIT 1')
+            .get(uploadId) === undefined
+            ? 'unclaimed'
+            : 'protected'
+        } catch {
+          custody.endPass(true)
+          return 'unknown'
+        }
+      }
+      if (!custody.known()) {
+        return 'unknown'
       }
       const held = db.prepare('SELECT 1 FROM agent_session_records WHERE session_id=?')
       const failed = db.prepare('SELECT 1 FROM agent_session_store_meta WHERE key=?')
@@ -157,7 +182,8 @@ export function applyJournalWriterEffect(
             Boolean(held.get(sessionId)) ||
             (Boolean(failed.get(journalLegacyFailureKey(sessionId))) && hasOriginal())
         },
-        pairs: operation.pairs
+        pairs: operation.pairs,
+        sourceCustody: (uploadId, sessionId) => custody.lookup(uploadId.toLowerCase(), sessionId)
       })
     }
   }

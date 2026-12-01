@@ -1,6 +1,7 @@
 // @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
 import {
   existsSync,
+  renameSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -8,30 +9,15 @@ import {
   utimesSync,
   writeFileSync
 } from 'node:fs'
-import type * as Fs from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-const link = vi.hoisted(() => ({ winner: '' }))
-vi.mock('node:fs', async (original) => {
-  const fs = await original<typeof Fs>()
-  return {
-    ...fs,
-    // Another initializer publishes first, so this one's link meets a real EEXIST.
-    linkSync: (existing: Fs.PathLike, created: Fs.PathLike) => {
-      if (link.winner && String(created).endsWith('agent-session-domain.db')) {
-        fs.writeFileSync(created, '')
-      }
-      return fs.linkSync(existing, created)
-    }
-  }
-})
 import Database from '../../../sqlite/sync-database'
 import {
   openJournalDatabase,
   runJournalTransaction
 } from '../../../native-chat/agent-session-journal/database/journal-database'
-import { initializeJournalDomainDatabaseCustody } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
+import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import {
   journalDatabasePath,
   journalDomainDatabasePath
@@ -50,15 +36,23 @@ import {
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { sweepAgentSessionAttachments } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
 import { structuredAgentSessionAttachmentSweepFacts } from './structured-agent-session-attachment-sweep'
+import { custodyTestWorker } from '../../../native-chat/agent-session-journal/journal-sql-custody-worker.test-fixture'
+import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-sql-store'
+import { AgentSessionRecordStore } from '../records/agent-session-record-store'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 
 const OWNED = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'
 const ORPHAN = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'
 const PART = '3e1f0a9b-8c7d-4e6f-a5b4-c3d2e1f0a903'
 const REFUSED = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c04'
+const OTHER = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c05'
 
 const roots: string[] = []
 afterEach(() => {
-  link.winner = ''
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -84,7 +78,13 @@ function chat(db: Database.Database, sessionId: string): void {
   publishJournalSessionEpoch(db, { sessionId, workspaceId: 'workspace' }, 'epoch')
   db.prepare('INSERT INTO agent_session_records VALUES(?,?)').run(
     sessionId,
-    JSON.stringify({ sessionId, lease: { sessionId } })
+    JSON.stringify(
+      encodeAgentSessionRecord(
+        agentSessionRecordFixture(
+          agentSessionLeaseFixture({ sessionId, ownerProcess: null, claimStatus: 'released' })
+        )
+      )
+    )
   )
   db.prepare('INSERT INTO agent_session_tabs VALUES(?,?,?)').run(`tab-${sessionId}`, sessionId, 0)
 }
@@ -94,11 +94,16 @@ function claim(db: Database.Database, uploadId: string, sessionId: string): void
   insert.run(uploadId, sessionId, 1)
 }
 
-function upload(root: string, uploadId: string, file = 'shot.png'): void {
+function upload(root: string, uploadId: string, file = 'shot.png'): string {
   const dir = join(agentSessionAttachmentStoreRoot(root), uploadId)
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, file), 'bytes')
   // Far past every sweep age.
+  age(dir)
+  return join(dir, file)
+}
+
+function age(dir: string): void {
   utimesSync(dir, new Date(0), new Date(0))
 }
 
@@ -134,21 +139,35 @@ function marks(root: string): string[] {
   )
 }
 
+function open(root: string, writerPath = journalSqlWorkerPath()) {
+  return JournalSqlDatabase.open(root, {
+    writerPath,
+    readerPath: journalSqlReaderPath(),
+    onMaintenanceError: () => {}
+  })
+}
+
+function attachments(root: string) {
+  return new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
+    hasSession: () => true
+  })
+}
+
+function mark(root: string, uploadId: string): void {
+  destination(root, (db) =>
+    db.prepare('INSERT INTO agent_session_attachment_sweeps VALUES(?,?)').run(uploadId, 1)
+  )
+}
+
 /** One writer open of the real SQL worker, then `passes` sweeps against it. */
 async function launch(
   root: string,
   passes = 1,
   retained?: () => Promise<ReadonlySet<string> | null>
 ): Promise<void> {
-  const database = await JournalSqlDatabase.open(root, {
-    writerPath: journalSqlWorkerPath(),
-    readerPath: journalSqlReaderPath(),
-    onMaintenanceError: () => {}
-  })
+  const database = await open(root)
   try {
-    const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
-      hasSession: () => true
-    })
+    const store = attachments(root)
     const facts = structuredAgentSessionAttachmentSweepFacts(database, retained)
     for (let pass = 0; pass < passes; pass++) {
       await sweepAgentSessionAttachments(store, facts)
@@ -166,64 +185,85 @@ it('touches nothing while the original cannot be read, then cancels a mark its c
   upload(root, ORPHAN)
   upload(root, PART, AGENT_SESSION_ATTACHMENT_PART_FILE)
   // A sweep marked the upload, then the older Orca attached it before the removal ran.
-  destination(root, (db) =>
-    db.prepare('INSERT INTO agent_session_attachment_sweeps VALUES(?,?)').run(OWNED, 1)
-  )
+  mark(root, OWNED)
+  destination(root, (db) => {
+    claim(db, OTHER, 'no-chat')
+    db.exec(`CREATE TRIGGER refuse_claim BEFORE INSERT ON agent_session_attachment_claims
+      WHEN NEW.upload_id='${OWNED}' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+  })
   original(root, (db) => claim(db, OWNED, 'kept'))
   const bytes = readFileSync(journalDatabasePath(root))
   writeFileSync(journalDatabasePath(root), Buffer.alloc(bytes.length, 1))
 
-  await launch(root)
+  let reads = 0
+  await launch(root, 1, async () => {
+    reads++
+    return new Set()
+  })
+  expect(reads).toBe(0)
   expect([OWNED, ORPHAN, PART].map((id) => stored(root, id))).toEqual([true, true, true])
   expect(marks(root)).toEqual([OWNED])
+  expect(claims(root)).toEqual([OTHER])
 
   writeFileSync(journalDatabasePath(root), bytes)
   await launch(root)
   expect([OWNED, ORPHAN, PART].map((id) => stored(root, id))).toEqual([true, false, false])
   const owned = join(agentSessionAttachmentStoreRoot(root), OWNED, 'shot.png')
   expect(readFileSync(owned, 'utf8')).toBe('bytes')
-  expect(claims(root)).toEqual([OWNED])
+  expect(claims(root)).toEqual([])
   expect(marks(root)).toEqual([])
 })
 
-it('keeps a claim it read across sweeps when the rest of that pass failed', async () => {
+it('keeps source uploads and exact pairs over two sweeps after a later catalog read fails', async () => {
   const root = profile()
   original(root, (db) => chat(db, 'kept'))
   await launch(root, 0)
   upload(root, OWNED)
+  upload(root, ORPHAN)
   original(root, (db) => {
     chat(db, 'later')
     claim(db, OWNED, 'later')
-    // Reading the original's tabs now fails, after its claims were read and before any chat.
+    claim(db, OTHER, 'later')
     db.exec('ALTER TABLE agent_session_tabs RENAME COLUMN tab_id TO saved_tab_id')
+  })
+  destination(root, (db) => {
+    // The two absent-folder pairs differ only in whether the source has the exact pair.
+    claim(db, OTHER, 'later')
+    claim(db, OTHER, 'other')
+    db.exec(`CREATE TRIGGER refuse_claim BEFORE INSERT ON agent_session_attachment_claims
+      WHEN NEW.upload_id='${OWNED}' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
   })
 
   await launch(root, 2)
   expect(stored(root, OWNED)).toBe(true)
-  expect(claims(root)).toEqual([OWNED])
+  expect(stored(root, ORPHAN)).toBe(false)
+  expect(claims(root)).toEqual([OTHER])
+  expect(
+    destination(root, (db) =>
+      db.prepare('SELECT session_id FROM agent_session_attachment_claims').get()
+    )
+  ).toEqual({ session_id: 'later' })
 })
 
-it('keeps custody unknown across launches when this file refuses a claim it must keep', async () => {
+it('reaps unrelated uploads when the destination refuses to retain a source claim', async () => {
   const root = profile()
   original(root, (db) => chat(db, 'kept'))
   await launch(root, 0)
-  upload(root, OWNED)
   upload(root, REFUSED)
+  upload(root, ORPHAN)
   destination(root, (db) =>
     db.exec(`CREATE TRIGGER refuse_claim BEFORE INSERT ON agent_session_attachment_claims
       WHEN NEW.upload_id='${REFUSED}' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
   )
-  // A chat this file has never shown, so its refused claims also refuse joining it here.
   original(root, (db) => {
     chat(db, 'joining')
-    claim(db, OWNED, 'joining')
     claim(db, REFUSED, 'joining')
   })
 
-  await launch(root)
-  await launch(root)
-  expect(claims(root)).toEqual([OWNED])
+  await launch(root, 2)
+  expect(claims(root)).toEqual([])
   expect(stored(root, REFUSED)).toBe(true)
+  expect(stored(root, ORPHAN)).toBe(false)
 })
 
 it('takes a v1.4.219 journal as holding no claims, but not a newer one whose claims table is gone', async () => {
@@ -243,67 +283,129 @@ it('takes a v1.4.219 journal as holding no claims, but not a newer one whose cla
   expect(stored(dropped, ORPHAN)).toBe(true)
 })
 
-it('holds an upload the older Orca claimed after this open reconciled', async () => {
+it.each(['claim', 'disappearance'])('latches a source %s observed after open', async (change) => {
   const root = profile()
   original(root, (db) => chat(db, 'kept'))
   upload(root, OWNED)
-  const database = await JournalSqlDatabase.open(root, {
-    writerPath: journalSqlWorkerPath(),
-    readerPath: journalSqlReaderPath(),
-    onMaintenanceError: () => {}
-  })
+  upload(root, ORPHAN)
+  const source = journalDatabasePath(root)
+  const database = await open(root)
   try {
-    original(root, (db) => claim(db, OWNED, 'kept'))
-    await sweepAgentSessionAttachments(
-      new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
-        hasSession: () => true
-      }),
-      structuredAgentSessionAttachmentSweepFacts(database)
-    )
+    if (change === 'claim') {
+      original(root, (db) => claim(db, OWNED, 'kept'))
+    } else {
+      renameSync(source, `${source}.moved`)
+    }
+    const store = attachments(root)
+    const facts = structuredAgentSessionAttachmentSweepFacts(database)
+    await sweepAgentSessionAttachments(store, facts)
+    if (change === 'disappearance') {
+      renameSync(`${source}.moved`, source)
+    }
+    await sweepAgentSessionAttachments(store, facts)
+    expect(stored(root, ORPHAN)).toBe(true)
   } finally {
     await database.close()
   }
-  expect(stored(root, OWNED)).toBe(true)
+  await launch(root)
+  expect(stored(root, ORPHAN)).toBe(false)
+  expect(stored(root, OWNED)).toBe(change === 'claim')
 })
 
-it('checks every page of a large original before removing anything', async () => {
+it('holds a missing original with a companion but sweeps when absence is definitive', async () => {
   const root = profile()
-  const late = 'f0e1d2c3-b4a5-4968-8776-655443322110'
+  const sidecar = `${journalDatabasePath(root)}-wal`
+  writeFileSync(sidecar, 'frames')
+  upload(root, ORPHAN)
+  await launch(root)
+  expect(stored(root, ORPHAN)).toBe(true)
+  rmSync(sidecar)
+  await launch(root)
+  expect(stored(root, ORPHAN)).toBe(false)
+})
+
+it('uses the published destination and the source rows after a real worker loses publication', async () => {
+  const root = profile()
+  const winner = join(root, 'winner.db')
+  const { db } = openJournalDomainDatabase(winner)
+  claim(db, REFUSED, 'winner-only')
+  db.close()
+  original(root, (source) => {
+    chat(source, 'source-only')
+    claim(source, OWNED, 'source-only')
+  })
+  for (const id of [OWNED, REFUSED, ORPHAN]) {
+    upload(root, id)
+  }
+  const database = await open(root, custodyTestWorker(root, { raceWinner: winner }))
+  try {
+    await sweepAgentSessionAttachments(
+      attachments(root),
+      structuredAgentSessionAttachmentSweepFacts(database)
+    )
+    expect([OWNED, REFUSED, ORPHAN].map((id) => stored(root, id))).toEqual([true, true, false])
+  } finally {
+    await database.close()
+  }
+})
+
+it('holds a physical claims table without an upload-leading index', async () => {
+  const root = profile()
+  original(root, (db) => {
+    db.exec(`DROP TABLE agent_session_attachment_claims;
+      CREATE TABLE agent_session_attachment_claims (
+        upload_id TEXT NOT NULL, session_id TEXT NOT NULL, claimed_at INTEGER NOT NULL,
+        PRIMARY KEY(session_id, upload_id)
+      )`)
+  })
+  upload(root, ORPHAN)
+  await launch(root)
+  expect(stored(root, ORPHAN)).toBe(true)
+})
+
+it('keeps the mark and skips prune after a lookup hits SQLITE_BUSY, even after unlock', async () => {
+  const root = profile()
   original(root, (db) => {
     chat(db, 'kept')
-    // More claims than one page holds, so the one this file later loses is on the second page.
-    for (let index = 0; index < 200; index++) {
-      claim(db, `gone-${index}`, 'kept')
-    }
-    claim(db, late, 'kept')
+    claim(db, OWNED, 'kept')
   })
-  upload(root, late)
+  const source = new Database(journalDatabasePath(root))
+  source.pragma('journal_mode = DELETE')
+  await launch(root, 0)
+  upload(root, OWNED)
   upload(root, ORPHAN)
-  await launch(root)
-  expect([late, ORPHAN].map((id) => stored(root, id))).toEqual([true, false])
-
-  // Released here while the older Orca still shows it attached.
-  destination(root, (db) =>
-    db.prepare('DELETE FROM agent_session_attachment_claims WHERE upload_id=?').run(late)
-  )
-  upload(root, ORPHAN)
-  await launch(root)
-  expect([late, ORPHAN].map((id) => stored(root, id))).toEqual([true, true])
+  mark(root, OWNED)
+  destination(root, (db) => claim(db, OTHER, 'no-chat'))
+  const removed: string[] = []
+  const database = await open(root)
+  try {
+    const facts = structuredAgentSessionAttachmentSweepFacts(database, async () => {
+      if (!source.isTransaction) {
+        source.exec('BEGIN EXCLUSIVE')
+      }
+      return new Set()
+    })
+    await sweepAgentSessionAttachments(attachments(root), {
+      ...facts,
+      onUploadRemoved: (path) => removed.push(path)
+    })
+    expect(source.isTransaction).toBe(true)
+    source.exec('ROLLBACK')
+    await sweepAgentSessionAttachments(
+      attachments(root),
+      structuredAgentSessionAttachmentSweepFacts(database)
+    )
+  } finally {
+    source.close()
+    await database.close()
+  }
+  expect(removed).toEqual([])
+  expect(marks(root)).toEqual([OWNED])
+  expect(claims(root)).toContain(OTHER)
+  expect(stored(root, ORPHAN)).toBe(true)
 })
 
-it('takes neither a missing original with a companion nor a lost initializer race as absent', async () => {
-  const companion = profile()
-  writeFileSync(`${journalDatabasePath(companion)}-wal`, 'frames')
-  upload(companion, ORPHAN)
-  await launch(companion)
-  expect(stored(companion, ORPHAN)).toBe(true)
-
-  const raced = profile()
-  link.winner = 'other'
-  expect((await initializeJournalDomainDatabaseCustody(raced)).custody).toEqual({ kind: 'unknown' })
-})
-
-it('holds every removal in a pass whose item mail retention could not be read', async () => {
+it('holds stored candidates and resumed marks when item retention is unknown', async () => {
   const root = profile()
   await launch(root, 0)
   upload(root, ORPHAN)
@@ -312,12 +414,246 @@ it('holds every removal in a pass whose item mail retention could not be read', 
     db.prepare('INSERT INTO agent_session_attachment_sweeps VALUES(?,?)').run(ORPHAN, 1)
   )
 
-  // A store that answers on a later read does not release this pass's hold.
-  let reads = 0
-  await launch(root, 1, async () => (reads++ === 0 ? null : new Set()))
-  expect([ORPHAN, OWNED].map((id) => stored(root, id))).toEqual([true, true])
-  expect(marks(root)).toEqual([ORPHAN])
+  const database = await open(root)
+  try {
+    const published: string[] = []
+    let reads = 0
+    const held = structuredAgentSessionAttachmentSweepFacts(database, async () =>
+      reads++ === 0 ? null : new Set()
+    )
+    await sweepAgentSessionAttachments(attachments(root), {
+      ...held,
+      onUploadRemoved: (dir) => published.push(dir)
+    })
+    expect(reads).toBe(1)
+    expect(published).toEqual([])
+    expect([ORPHAN, OWNED].map((id) => stored(root, id))).toEqual([true, true])
+    expect(marks(root)).toEqual([ORPHAN])
 
-  await launch(root, 1, async () => new Set())
+    await sweepAgentSessionAttachments(attachments(root), held)
+    expect(reads).toBe(2)
+    expect([ORPHAN, OWNED].map((id) => stored(root, id))).toEqual([false, false])
+    expect(marks(root)).toEqual([])
+  } finally {
+    await database.close()
+  }
+})
+
+function deterministicUpload(store: AgentSessionAttachmentStore) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(new Date('2025-04-02T12:00:00Z'))
+    return store.storeContent(Buffer.from('deterministic image'), '.png')
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+it.each(['stored', 'part-only'])(
+  'keeps a legacy upload recreated after open as %s',
+  async (shape) => {
+    const root = profile()
+    const store = attachments(root)
+    const path = deterministicUpload(store)
+    await store.whenWritten(path)
+    const dir = dirname(path)
+    const id = basename(dir)
+    rmSync(dir, { recursive: true })
+    original(root, (db) => {
+      chat(db, 'kept')
+      claim(db, id, 'kept')
+    })
+    const database = await open(root)
+    try {
+      expect(deterministicUpload(store)).toBe(path)
+      await store.whenWritten(path)
+      if (shape === 'part-only') {
+        renameSync(path, join(dir, AGENT_SESSION_ATTACHMENT_PART_FILE))
+      }
+      age(dir)
+      await sweepAgentSessionAttachments(
+        store,
+        structuredAgentSessionAttachmentSweepFacts(database)
+      )
+      expect(stored(root, id)).toBe(true)
+    } finally {
+      await database.close()
+    }
+  }
+)
+
+it('keeps a legacy-claimed folder under an uppercase spelling', async (ctx) => {
+  const root = profile()
+  const path = upload(root, OWNED)
+  const uppercase = join(dirname(dirname(path)), OWNED.toUpperCase())
+  if (!existsSync(uppercase)) {
+    ctx.skip('The upload volume is case-sensitive.')
+  }
+  renameSync(dirname(path), uppercase)
+  original(root, (db) => {
+    chat(db, 'kept')
+    claim(db, OWNED, 'kept')
+  })
+  await launch(root)
+  expect(readFileSync(join(uppercase, 'shot.png'), 'utf8')).toBe('bytes')
+})
+
+it('leaves invalid directory names and noncanonical persisted marks alone', async () => {
+  const root = profile()
+  await launch(root, 0)
+  upload(root, 'outside-the-upload-namespace')
+  mark(root, 'outside-the-upload-namespace')
+  mark(root, OWNED.toUpperCase())
+  upload(root, ORPHAN)
+  await launch(root)
+  expect(stored(root, 'outside-the-upload-namespace')).toBe(true)
   expect(stored(root, ORPHAN)).toBe(false)
+  expect(marks(root).sort()).toEqual([OWNED.toUpperCase(), 'outside-the-upload-namespace'])
+})
+
+it('rechecks resumed marks after item retention while a migrated goal releases its claim', async () => {
+  const root = profile()
+  const store = attachments(root)
+  const path = deterministicUpload(store)
+  await store.whenWritten(path)
+  const uploadId = basename(dirname(path))
+  original(root, (db) => chat(db, 'kept'))
+  await launch(root, 0)
+  destination(root, (db) => claim(db, uploadId, 'kept'))
+  rmSync(dirname(path), { recursive: true })
+  await launch(root)
+  expect(claims(root)).toEqual([])
+  destination(root, (db) =>
+    db.exec(`CREATE TRIGGER refuse_legacy_claim BEFORE INSERT ON agent_session_attachment_claims
+      WHEN NEW.claimed_at=1 BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+  )
+  original(root, (db) => claim(db, uploadId, 'kept'))
+  expect(deterministicUpload(store)).toBe(path)
+  await store.whenWritten(path)
+  age(dirname(path))
+  const racingPath = upload(root, REFUSED)
+  upload(root, ORPHAN)
+  mark(root, REFUSED)
+
+  const database = await open(root)
+  const journal = await SqlAgentSessionJournal.open({
+    database,
+    identity: {
+      sessionId: 'kept',
+      workspaceId: 'workspace',
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: null
+    }
+  })
+  const listed = Promise.withResolvers<void>()
+  const allowList = Promise.withResolvers<void>()
+  const reading = Promise.withResolvers<void>()
+  const allowRead = Promise.withResolvers<void>()
+  const published: string[] = []
+  const facts = structuredAgentSessionAttachmentSweepFacts(database, async () => {
+    reading.resolve()
+    await allowRead.promise
+    return new Set()
+  })
+  const sweep = sweepAgentSessionAttachments(store, {
+    ...facts,
+    listBeingSwept: async () => {
+      listed.resolve()
+      await allowList.promise
+      return facts.listBeingSwept()
+    },
+    onUploadRemoved: (dir) => published.push(basename(dir))
+  })
+  try {
+    await Promise.race([listed.promise, sweep])
+    const identity = { provider: 'orca' as const, clientMessageId: 'thread-goal:failed-set' }
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      sentAs: 'goal' as const,
+      blocks: [{ type: 'image-ref' as const, path }]
+    }
+    await journal.appendClaimingAttachments(identity, body, {
+      fence: 7,
+      turnScope: { kind: 'thread' }
+    })
+    expect(claims(root)).toEqual([uploadId])
+    mark(root, uploadId)
+    allowList.resolve()
+    await Promise.race([reading.promise, sweep])
+    await journal.withdrawGoalObjective(identity, { fence: 7 })
+    expect(claims(root)).toEqual([])
+    // Best-effort claims can land after a mark, as when another write carries existing history.
+    await database.effects([
+      {
+        kind: 'claim',
+        claim: {
+          sessionId: 'kept',
+          required: false,
+          body: { ...body, blocks: [{ type: 'image-ref', path: racingPath }] },
+          now: Date.now()
+        }
+      }
+    ])
+    allowRead.resolve()
+    await sweep
+    await sweepAgentSessionAttachments(store, facts)
+    expect(published).toEqual([ORPHAN])
+    expect(marks(root)).toEqual([])
+    expect(stored(root, uploadId)).toBe(true)
+    expect(stored(root, REFUSED)).toBe(true)
+    expect(stored(root, ORPHAN)).toBe(false)
+    expect(claims(root)).toEqual([REFUSED])
+  } finally {
+    allowList.resolve()
+    allowRead.resolve()
+    await sweep.catch(() => {})
+    await journal.close()
+    await database.close()
+  }
+})
+
+it('retains a legacy upload after deleting its whole chat in the current store', async () => {
+  const root = profile()
+  original(root, (db) => {
+    chat(db, 'deleted')
+    claim(db, OWNED, 'deleted')
+  })
+  upload(root, OWNED)
+  upload(root, ORPHAN)
+  const database = await open(root)
+  try {
+    const store = AgentSessionRecordStore.open({
+      journalDatabase: database,
+      records: await database.installRecords(),
+      hostId: 'local',
+      legacyTabIds: [],
+      deletedChats: []
+    })
+    expect(
+      await store.forgetChat({
+        chatId: 'deleted',
+        sessionIds: ['deleted'],
+        conversations: []
+      })
+    ).toBe(true)
+    expect(store.getRecord('deleted')).toBeNull()
+    const sweep = structuredAgentSessionAttachmentSweepFacts(database)
+    await sweepAgentSessionAttachments(attachments(root), sweep)
+    await sweepAgentSessionAttachments(attachments(root), sweep)
+    expect(stored(root, OWNED)).toBe(true)
+    expect(stored(root, ORPHAN)).toBe(false)
+    expect(claims(root)).toEqual([OWNED])
+    const source = new Database(journalDatabasePath(root), { readonly: true })
+    try {
+      expect(
+        source.prepare('SELECT upload_id, session_id FROM agent_session_attachment_claims').get()
+      ).toEqual({ upload_id: OWNED, session_id: 'deleted' })
+    } finally {
+      source.close()
+    }
+  } finally {
+    await database.close()
+  }
 })

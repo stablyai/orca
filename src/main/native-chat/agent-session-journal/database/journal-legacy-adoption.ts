@@ -59,7 +59,7 @@ export function retainReadClaims(
   return { missing, retained: retained && !refused }
 }
 
-/** Keeps every claim a pass read, before and after any chat; false leaves upload custody unknown. */
+/** Keeps every claim a pass read, before and after any chat; false reports that retention failed. */
 export function retainEnumeratedClaims(
   db: Database.Database,
   claims: ReadonlyMap<string, readonly Claim[]>

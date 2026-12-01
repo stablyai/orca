@@ -31506,7 +31506,7 @@
       "failed": "No se pudo eliminar el chat",
       "undone": "Esta acción no se puede deshacer.",
       "title": "¿Eliminar este chat?",
-      "descriptionHost": "Se elimina permanentemente de {{host}}. Esta acción no se puede deshacer.",
+      "descriptionHost": "Se elimina este chat de {{host}}. Esta acción no se puede deshacer.",
       "action": "Eliminar",
       "groupRoom": "El chat de una sala de grupo no se puede eliminar",
       "workerOwed": "Una orquestación aún espera a este chat",

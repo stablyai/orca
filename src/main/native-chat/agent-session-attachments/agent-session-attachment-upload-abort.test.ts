@@ -130,11 +130,12 @@ it('keeps a file whose rename beat an abort unclaimed and protected until it set
       store,
       {
         legacyCustodyKnown: () => true,
-        isUnclaimed: () => true,
+        endLegacyCustody: () => {},
+        candidate: () => 'unclaimed',
+        resume: () => 'unclaimed',
         listBeingSwept: () => [],
-        markForSweep: () => true,
         finishSweep: () => {},
-        pruneClaims: () => {}
+        pruneClaims: () => true
       },
       now
     )

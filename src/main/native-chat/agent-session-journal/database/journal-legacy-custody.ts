@@ -1,179 +1,204 @@
 import { lstatSync } from 'node:fs'
-import { join } from 'node:path'
 import Database from '../../../sqlite/sync-database'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
 import { journalPragmaNumber } from './journal-database'
-import { journalDatabasePath } from './journal-host-database'
-import {
-  journalLegacyChatRevision,
-  journalLegacyChatRevisionKey,
-  journalLegacyFailureKey,
-  openJournalLegacySourceChecked
-} from './journal-legacy-source'
-import { readMeta } from './journal-legacy-reconcile-marks'
-import {
-  sameJournalLegacySource,
-  type JournalLegacySourceReceipt
-} from './journal-legacy-source-receipt'
+import { JOURNAL_DB_SCHEMA_VERSION } from './journal-database-schema'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 
-/**
- * What this writer's open learned about uploads an older Orca's journal may hold. Only `absent`
- * and `reconciled` let a sweep remove anything, and `reconciled` still proves its claims each pass.
- */
-export type JournalLegacyCustodyStart =
-  | { kind: 'unknown' }
-  | { kind: 'absent' }
-  | { kind: 'reconciled'; receipt: string }
+export type JournalUploadCustody = 'unclaimed' | 'protected' | 'unknown'
 
-export const JOURNAL_LEGACY_CUSTODY_UNKNOWN: JournalLegacyCustodyStart = { kind: 'unknown' }
+type Anchor = { kind: 'absent' } | { kind: 'present'; receipt: string } | { kind: 'unknown' }
+const UNKNOWN = { kind: 'unknown' } as const
+const CLAIMS = 'agent_session_attachment_claims'
 
 /** A missing original with a companion left behind may still hold an older Orca's writes. */
-export function journalLegacySourceAbsent(sourcePath: string): boolean {
+function journalLegacySourceAbsent(sourcePath: string): boolean {
   return ['', '-wal', '-journal'].every((suffix) => definitivelyAbsent(`${sourcePath}${suffix}`))
 }
 
-/** The custody an open may claim for the original as captured before it was read. */
-export function journalLegacyCustodyFrom(
-  sourcePath: string,
-  captured: JournalLegacySourceReceipt
-): JournalLegacyCustodyStart {
-  if (captured.disposition === 'copied-source') {
-    return { kind: 'reconciled', receipt: JSON.stringify(captured) }
+export function observeJournalLegacyCustody(sourcePath: string): Anchor {
+  const receipt = captureJournalLegacySourceReceipt(sourcePath)
+  if (receipt.disposition === 'copied-source' && definitivelyAbsent(`${sourcePath}-journal`)) {
+    return { kind: 'present', receipt: JSON.stringify(receipt) }
   }
-  return captured.disposition === 'no-source-at-initialization' &&
+  return receipt.disposition === 'no-source-at-initialization' &&
     journalLegacySourceAbsent(sourcePath)
     ? { kind: 'absent' }
-    : JOURNAL_LEGACY_CUSTODY_UNKNOWN
+    : UNKNOWN
 }
 
-/** Legacy claims one writer admission checks, so a large original never holds chat writes long. */
-export const JOURNAL_LEGACY_CUSTODY_PAGE = 128
+function sameAnchor(anchor: Anchor, current: Anchor): boolean {
+  return anchor.kind === 'present'
+    ? current.kind === 'present' && anchor.receipt === current.receipt
+    : anchor.kind === 'absent' && current.kind === 'absent'
+}
 
-/**
- * One bounded step of a sweep pass's proof, before it removes anything: true when proven, false
- * when unknown, or the cursor of the next page. The original must still be exactly what this open
- * reconciled, and every upload it claims must be claimed here, gone, or held only by a chat neither
- * journal shows. A saved receipt from an earlier launch never stands in for this read.
- */
-export function journalLegacyCustodyPage(
-  stateDirectory: string,
-  db: Database.Database,
-  start: JournalLegacyCustodyStart,
-  after: number
-): boolean | number {
-  try {
-    const sourcePath = journalDatabasePath(stateDirectory)
-    if (start.kind === 'absent') {
-      return journalLegacySourceAbsent(sourcePath)
-    }
-    if (start.kind !== 'reconciled') {
+/** The worker owns the anchor for its open, and the read-only connection only for a sweep pass. */
+export class JournalLegacyCustody {
+  private source: Database.Database | undefined
+  // Null means the active pass proved that the source has no claims.
+  private fromClaims: string | null | undefined
+
+  constructor(
+    private readonly sourcePath: string,
+    beforeInitialization: Anchor
+  ) {
+    const anchor = observeJournalLegacyCustody(sourcePath)
+    this.anchor = sameAnchor(beforeInitialization, anchor) ? anchor : UNKNOWN
+  }
+
+  private anchor: Anchor
+
+  startPass(): boolean {
+    this.endPass()
+    if (!this.unchanged()) {
       return false
     }
-    const unchanged = () =>
-      sameJournalLegacySource(start.receipt, captureJournalLegacySourceReceipt(sourcePath)) &&
-      definitivelyAbsent(`${sourcePath}-journal`)
-    if (!unchanged()) {
-      return false
-    }
-    // No busy wait: an original another process holds leaves this pass unknown, never chats stalled.
-    const source = new Database(sourcePath, { readonly: true, fileMustExist: true, timeout: 0 })
-    let page: boolean | number
     try {
-      page = legacyClaimsPage(source, sourcePath, db, stateDirectory, after)
-    } finally {
-      source.close()
-    }
-    return page !== false && unchanged() ? page : false
-  } catch {
-    return false
-  }
-}
-
-function legacyClaimsPage(
-  source: Database.Database,
-  sourcePath: string,
-  db: Database.Database,
-  stateDirectory: string,
-  after: number
-): boolean | number {
-  // Physical tables only: the reader's TEMP stand-in for a dropped table reads as empty.
-  const tables = new Set(
-    source
-      .prepare("SELECT name FROM main.sqlite_schema WHERE type='table'")
-      .all()
-      .map((row) => String(row.name))
-  )
-  if (!tables.has('agent_session_attachment_claims')) {
-    // v3 (through v1.4.219) predates upload claims; a later file without the table may have lost it.
-    return (
-      journalPragmaNumber(source, 'user_version') === 3 &&
-      tables.has('journal_sessions') &&
-      tables.has('journal_rows')
-    )
-  }
-  const claims = source
-    .prepare(`SELECT rowid, upload_id, session_id FROM main.agent_session_attachment_claims
-      WHERE rowid>? ORDER BY rowid LIMIT ?`)
-    .all(after, JOURNAL_LEGACY_CUSTODY_PAGE)
-  const root = agentSessionAttachmentStoreRoot(stateDirectory)
-  const claimedHere = db.prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=?')
-  const recordedHere = db.prepare('SELECT 1 FROM agent_session_records WHERE session_id=?')
-  const recordedThere = tables.has('agent_session_records')
-    ? source.prepare('SELECT 1 FROM main.agent_session_records WHERE session_id=?')
-    : undefined
-  // Revisions read tables an older file may lack, through the stand-ins only the checked open adds.
-  let revisions: Database.Database | undefined
-  const resolved = new Map<string, boolean>()
-  const chatResolved = (sessionId: string): boolean => {
-    // A chat that failed to join keeps its original's revision too, so a failure never resolves.
-    // Fork holds keep claims here, so an upload they hold never reaches this check.
-    if (
-      recordedHere.get(sessionId) !== undefined ||
-      readMeta(db, journalLegacyFailureKey(sessionId)) !== undefined
-    ) {
+      if (this.anchor.kind === 'absent') {
+        this.fromClaims = null
+      } else {
+        this.source = new Database(this.sourcePath, {
+          readonly: true,
+          fileMustExist: true,
+          timeout: 0
+        })
+        this.fromClaims = claimsSource(this.source)
+      }
+      return this.known()
+    } catch {
+      this.endPass(true)
       return false
     }
-    if (recordedThere && recordedThere.get(sessionId) === undefined) {
+  }
+
+  endPass(unknown = false): void {
+    if (unknown) {
+      this.anchor = UNKNOWN
+    }
+    const source = this.source
+    this.source = undefined
+    this.fromClaims = undefined
+    try {
+      source?.close()
+    } catch {
+      this.anchor = UNKNOWN
+    }
+  }
+
+  known(): boolean {
+    if (this.fromClaims === undefined) {
+      this.endPass(true)
+      return false
+    }
+    return this.unchanged()
+  }
+
+  lookup(uploadId: string, sessionId?: string): JournalUploadCustody {
+    if (!this.known()) {
+      return 'unknown'
+    }
+    if (this.fromClaims === null) {
+      return 'unclaimed'
+    }
+    try {
+      const source = this.source!
+      const where = 'WHERE upload_id IN (?1, lower(?1))'
+      const claim =
+        sessionId === undefined
+          ? source.prepare(`SELECT 1 ${this.fromClaims} ${where} LIMIT 1`).get(uploadId)
+          : source
+              .prepare(`SELECT 1 ${this.fromClaims} ${where} AND session_id = ?2 LIMIT 1`)
+              .get(uploadId, sessionId)
+      return this.unchanged() ? (claim === undefined ? 'unclaimed' : 'protected') : 'unknown'
+    } catch {
+      this.endPass(true)
+      return 'unknown'
+    }
+  }
+
+  private unchanged(): boolean {
+    if (this.anchor.kind === 'unknown') {
+      return false
+    }
+    if (sameAnchor(this.anchor, observeJournalLegacyCustody(this.sourcePath))) {
       return true
     }
-    // Deleted here, and the older Orca has not written the chat since.
-    const shown = readMeta(db, journalLegacyChatRevisionKey(sessionId))
-    if (shown === undefined) {
-      return false
-    }
-    revisions ??= openJournalLegacySourceChecked(sourcePath, { timeout: 0 }).source
-    return shown === (journalLegacyChatRevision(revisions, sessionId) ?? 'null')
-  }
-  try {
-    for (const claim of claims) {
-      const uploadId = String(claim.upload_id)
-      if (claimedHere.get(uploadId) !== undefined || !sweepable(root, uploadId)) {
-        continue
-      }
-      const sessionId = String(claim.session_id)
-      let done = resolved.get(sessionId)
-      if (done === undefined) {
-        done = chatResolved(sessionId)
-        resolved.set(sessionId, done)
-      }
-      if (!done) {
-        return false
-      }
-    }
-  } finally {
-    revisions?.close()
-  }
-  return claims.length < JOURNAL_LEGACY_CUSTODY_PAGE ? true : Number(claims.at(-1)!.rowid)
-}
-
-/** Only a present folder named by the id can be swept; an unreadable one counts as present. */
-function sweepable(root: string, uploadId: string): boolean {
-  if (uploadId === '' || uploadId === '.' || uploadId === '..' || /[\\/]/.test(uploadId)) {
+    this.endPass(true)
     return false
   }
-  return !definitivelyAbsent(join(root, uploadId))
+}
+
+function claimsSource(source: Database.Database): string | null {
+  const version = journalPragmaNumber(source, 'main.user_version')
+  if (version === 3 && provenV3(source)) {
+    return null
+  }
+  if (
+    version !== JOURNAL_DB_SCHEMA_VERSION ||
+    !source.prepare("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name=?").get(CLAIMS)
+  ) {
+    throw new Error('unknown legacy journal claims schema')
+  }
+
+  const columns = source.prepare(`PRAGMA main.table_xinfo(${CLAIMS})`).all()
+  const expected = { upload_id: 'TEXT', session_id: 'TEXT', claimed_at: 'INTEGER' }
+  if (
+    columns.length !== Object.keys(expected).length ||
+    !Object.entries(expected).every(([name, type]) =>
+      columns.some((column) => column.name === name && column.type === type && column.hidden === 0)
+    )
+  ) {
+    throw new Error('unexpected legacy journal claims columns')
+  }
+
+  let leadingIndex: string | undefined
+  for (const { name, partial } of source.prepare(`PRAGMA main.index_list(${CLAIMS})`).all()) {
+    if (typeof name !== 'string' || partial !== 0) {
+      continue
+    }
+    const index = source
+      .prepare("SELECT name FROM pragma_index_info(?, 'main') ORDER BY seqno")
+      .all(name)
+    if (index[0]?.name !== 'upload_id') {
+      continue
+    }
+    const from = `FROM main.${CLAIMS} INDEXED BY "${name.replaceAll('"', '""')}"`
+    const plan = source
+      .prepare(`EXPLAIN QUERY PLAN SELECT 1 ${from} WHERE upload_id IN (?1, lower(?1)) LIMIT 1`)
+      .get('')
+    if (!String(plan?.detail).startsWith('SEARCH ')) {
+      continue
+    }
+    if (index[1]?.name === 'session_id') {
+      return from
+    }
+    leadingIndex ??= from
+  }
+  if (leadingIndex === undefined) {
+    throw new Error('missing legacy journal claims index')
+  }
+  return leadingIndex
+}
+
+function provenV3(source: Database.Database): boolean {
+  const tables = source
+    .prepare(`SELECT name FROM main.sqlite_schema
+    WHERE type='table' AND name NOT GLOB 'sqlite_*'`)
+    .all()
+  const frozen = new Set([
+    'journal_rows',
+    'journal_sessions',
+    'journal_repairs',
+    'journal_imports',
+    'journal_set_aside',
+    'queued_messages',
+    'queued_message_pauses'
+  ])
+  return (
+    tables.some(({ name }) => name === 'journal_rows') &&
+    tables.some(({ name }) => name === 'journal_sessions') &&
+    tables.every(({ name }) => typeof name === 'string' && frozen.has(name))
+  )
 }
 
 function definitivelyAbsent(path: string): boolean {
@@ -181,6 +206,6 @@ function definitivelyAbsent(path: string): boolean {
     lstatSync(path)
     return false
   } catch (error) {
-    return isDefinitiveAbsence(error)
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
   }
 }

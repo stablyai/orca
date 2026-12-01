@@ -1,6 +1,7 @@
 // Only the attempt that made an upload folder undoes it, and never recursively.
 
 import { access, mkdir, open, rm, rmdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { AGENT_SESSION_ATTACHMENT_PART_FILE } from './agent-session-attachment-references'
@@ -15,13 +16,12 @@ export async function writeContent(uploadDir: string, path: string, bytes: Buffe
   ) {
     return
   }
-  const partPath = join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
-  let created: string | undefined
+  const partPath = join(uploadDir, `${AGENT_SESSION_ATTACHMENT_PART_FILE}-${randomUUID()}`)
   let opened = false
   try {
-    created = await mkdir(uploadDir, { recursive: true })
+    await mkdir(uploadDir, { recursive: true })
     // Once this write has the part file open it is this write's, even if only partly written.
-    const part = await open(partPath, 'w')
+    const part = await open(partPath, 'wx')
     opened = true
     try {
       await part.writeFile(bytes)
@@ -33,9 +33,6 @@ export async function writeContent(uploadDir: string, path: string, bytes: Buffe
     // Undo only what this write made: a reused folder's other files stay for the sweep.
     if (opened) {
       await rm(partPath, { force: true }).catch(() => {})
-    }
-    if (created !== undefined) {
-      await rmdir(uploadDir).catch(() => {})
     }
     throw error
   }
