@@ -1,20 +1,17 @@
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
-  isRemoteDispatchActive,
   listRemoteDispatches,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
-import {
-  readLiveRemoteListProjections,
-  readLiveRemoteShowProjection,
-  type LiveRemoteProjection,
-  type RemoteLiveReadsRuntime
-} from './remote-owned-live-projections'
 
-type ReadsRuntime = RemoteLiveReadsRuntime
+type ReadsRuntime = Pick<
+  OrcaRuntimeService,
+  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'getPeerServerAnswerStatus'
+>
 
 /**
  * A remote worker's server as this Orca names it. `asOf` is when this Orca recorded the server's
@@ -55,8 +52,10 @@ export async function remoteServerName(
 }
 
 /**
- * worker-show for a worker a paired server runs: starts from this Orca's record and layers a live
- * projection (including stage.modelWait) from the owning host when the link is open and reachable.
+ * worker-show for a worker a paired server runs: always this Orca's record, never a call there, so
+ * it answers at once whether the server is awake, asleep or off, and agrees with worker-list. The
+ * note says when the record is from and what the pull loop last heard from the server. Metadata
+ * only: the worker's output stays on its server (worker-read), and a prompt wait arrives as mail.
  */
 export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDispatchRow) {
   const link = getRemoteRunLink(runtime.getOrchestrationDb(), record.conversation_id)
@@ -65,22 +64,10 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     link?.state,
     async (id) => await remoteServerName(runtime, id, link?.server_name)
   )
-  const liveProjection =
-    link?.state === 'open' && isRemoteDispatchActive(record)
-      ? await readLiveRemoteShowProjection(runtime, link, record.dispatch_id, server.name)
-      : null
   const heard = server.repaired
     ? undefined
-    : liveProjection
-      ? { answeredAt: Date.now() }
-      : runtime.getPeerServerAnswerStatus(record.environment_id)
-  const reachable = liveProjection
-    ? true
-    : heard?.unreachableSince
-      ? false
-      : heard?.answeredAt
-        ? true
-        : undefined
+    : runtime.getPeerServerAnswerStatus(record.environment_id)
+  const reachable = heard?.unreachableSince ? false : heard?.answeredAt ? true : undefined
   const closedBecause = link?.state === 'closed' ? link.last_error : null
   const owedStop = record.stop_owed
     ? ` A stop is owed; this Orca sends it when ${server.name} answers.`
@@ -104,7 +91,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       lastError: record.last_failure,
       updatedAt: server.asOf
     },
-    projection: liveProjection,
+    projection: null,
     terminal: null,
     terminalResource: null,
     observation: {
@@ -146,8 +133,7 @@ export type RemoteWorkerListRow = Awaited<ReturnType<typeof remoteWorkerListRow>
 
 async function remoteWorkerListRow(
   record: ReturnType<typeof listRemoteDispatches>[number],
-  name: (environmentId: string, recorded: string | null) => Promise<string>,
-  projection?: LiveRemoteProjection
+  name: (environmentId: string, recorded: string | null) => Promise<string>
 ) {
   return {
     dispatchId: record.dispatch_id,
@@ -158,7 +144,6 @@ async function remoteWorkerListRow(
     agentTerminalHandle: null,
     terminalState: null,
     resource: null,
-    ...(projection ? { projection } : {}),
     server: await remoteWorkerServer(
       record,
       record.link_state,
@@ -175,10 +160,10 @@ type WorkerListPage = {
 
 /**
  * Workers paired servers run for the listed Runs join the first page after this Orca's own, newest
- * first, at most `maxRows` of them; active open dispatches layer live projections from their owning
- * host within a bounded deadline, falling back to this Orca's saved rows if a host does not answer.
- * Every page's `total` counts them. Later pages follow this Orca's own cursor, and a terminal-state
- * filter leaves them out, since only their server knows their terminals.
+ * first, at most `maxRows` of them and as each server last reported them; no server is asked. So
+ * the first page can hold up to twice its limit, and nothing is pushed past it. Every page's `total` counts
+ * them. Later pages follow this Orca's own cursor, and a terminal-state filter leaves them out,
+ * since only their server knows their terminals.
  */
 export async function withRemoteWorkerRows<Page extends WorkerListPage>(
   runtime: ReadsRuntime,
@@ -207,12 +192,9 @@ export async function withRemoteWorkerRows<Page extends WorkerListPage>(
     }
     return known
   }
-  const records = listRemoteDispatches(db, { runId: params.run, limit: Math.max(0, maxRows) })
-  const liveProjections = await readLiveRemoteListProjections(runtime, records, name)
   const rows = await Promise.all(
-    records.map(
-      async (record) =>
-        await remoteWorkerListRow(record, name, liveProjections.get(record.dispatch_id))
+    listRemoteDispatches(db, { runId: params.run, limit: Math.max(0, maxRows) }).map(
+      async (record) => await remoteWorkerListRow(record, name)
     )
   )
   const warnings =

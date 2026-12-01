@@ -21,7 +21,6 @@ export const WORKER_TERMINAL_LIST_STATES = [
 export const WorkerListParams = lazyZodSchema(() =>
   z.object({
     run: z.string().min(1).optional(),
-    dispatchIds: z.array(z.string().min(1)).max(ORCHESTRATION_FLEET_PAGE_MAX).optional(),
     terminalState: z.enum(WORKER_TERMINAL_LIST_STATES).optional(),
     cursor: z.string().min(1).max(2_048).optional(),
     limit: z.number().int().min(1).max(ORCHESTRATION_FLEET_PAGE_MAX).optional(),

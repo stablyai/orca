@@ -84,6 +84,7 @@ export async function routeRemoteOwnedCall(
   await refuseRemoteItemMail(runtime, request, subject, values)
   const record = subject.dispatchId ? getRemoteDispatch(db, subject.dispatchId) : undefined
   if (request.method === 'orchestration.workerShow' && record) {
+    // A status read is this Orca's record, never a call there: instant whatever the server is doing.
     return { handled: true, result: await remoteWorkerShow(runtime, record) }
   }
   const forward = remoteForwardKey(
