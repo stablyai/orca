@@ -2,7 +2,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type * as wire from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionProviderReceived } from '../../../../../../../shared/agent-session/view/live-read/agent-session-provider-received'
 import { startStructuredAgentSessionLiveRead } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-live-read'
 import {
   createStructuredProviderReceipts,
@@ -17,7 +18,7 @@ afterEach(() => vi.useRealTimers())
 
 it.each([4096, 40960])('wakes only the receipt key among %i other keys', (count) => {
   vi.useFakeTimers()
-  let push: (event: wire.AgentSessionSubscribeEvent) => void = () => {}
+  let push: (event: AgentSessionSubscribeEvent) => void = () => {}
   const restate = vi.fn()
   const transcript = vi.fn()
   const unrelated = vi.fn()
@@ -37,7 +38,7 @@ it.each([4096, 40960])('wakes only the receipt key among %i other keys', (count)
       return { unsubscribe: () => {} }
     }
   })
-  const receipt = (providerReceived: wire.AgentSessionProviderReceived) =>
+  const receipt = (providerReceived: AgentSessionProviderReceived) =>
     push({ ...checkpoint, providerReceived })
   push(checkpoint)
   for (let index = 0; index < count; index++) {
@@ -57,7 +58,7 @@ it.each([4096, 40960])('wakes only the receipt key among %i other keys', (count)
   mount().unmount()
   mount()
   expect(label.mock.calls).toEqual([['Claude'], ['Claude']])
-  act(() => detach())
+  act(() => detach?.())
   expect(label).toHaveBeenLastCalledWith(undefined)
   received.attach('claude')
   expect(restate).toHaveBeenCalledTimes(2)

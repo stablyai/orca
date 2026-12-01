@@ -1,3 +1,4 @@
+import type { AgentSessionProviderReceived } from './view/live-read/agent-session-provider-received'
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
 import type { AgentSessionFrameFields } from './view/live-read/agent-session-frame-fields'
 import type { AgentSessionUsageLimitContinue } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
@@ -140,35 +141,6 @@ export type AgentSessionJournalBatch = {
   items: AgentJournalRenderItem[]
   removedItemIds: string[]
   submissions: AgentJournalSubmission[]
-}
-
-export type AgentSessionProviderReceived =
-  | { full: number[] }
-  | { add?: number[]; remove?: number[] }
-
-export function providerReceivedCap(agent: string): number {
-  return agent === 'claude' ? 64 : agent === 'codex' ? 256 : 0
-}
-
-export function validProviderReceived(hint: AgentSessionProviderReceived, cap: number): boolean {
-  if (!hint || typeof hint !== 'object') {
-    return false
-  }
-  const valid = (items: number[]): boolean =>
-    Array.isArray(items) &&
-    items.length <= cap &&
-    !Array.from(items).some((item) => !Number.isSafeInteger(item) || item <= 0)
-  if ('full' in hint) {
-    return Object.keys(hint).length === 1 && valid(hint.full)
-  }
-  const { add, remove } = hint
-  return (
-    (add !== undefined || remove !== undefined) &&
-    Object.keys(hint).every((key) => key === 'add' || key === 'remove') &&
-    (add === undefined || valid(add)) &&
-    (remove === undefined || valid(remove)) &&
-    (add?.length ?? 0) + (remove?.length ?? 0) <= cap
-  )
 }
 
 export type AgentSessionSubscribeEvent =

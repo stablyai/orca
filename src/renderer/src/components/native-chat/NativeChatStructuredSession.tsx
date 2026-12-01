@@ -9,7 +9,7 @@ import { NativeChatStructuredDockFooter } from './pane/dock/NativeChatStructured
 import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-stop-context'
 import { useNativeChatHandOff } from './pane/actions/use-native-chat-hand-off'
 import { useNativeChatStructuredPaneNotices } from '@/components/native-chat/messages/notices/use-native-chat-structured-pane-notices'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { StructuredProviderReceivedContext } from './session/structured/read/structured-agent-session-provider-received'
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
@@ -81,6 +81,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, props.sessionId)
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
     useNativeChatStructuredSessionController(props, provisionalLaunch)
+  const { providerReceived } = controller
+  const { agent, target } = props
+  const readsReceipts = provisionalLaunch.transportEnabled && target.kind === 'local'
+  useEffect(() => {
+    return readsReceipts ? providerReceived?.attach(agent) : undefined
+  }, [readsReceipts, providerReceived, agent])
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { composerError, reportComposerError } = useNativeChatComposerError(
     controller.commandRefusalCauses
@@ -380,7 +386,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     </NativeChatAntigravityAuthProvider>
   )
   return (
-    <StructuredProviderReceivedContext.Provider value={controller.providerReceived ?? null}>
+    <StructuredProviderReceivedContext.Provider value={providerReceived ?? null}>
       {content}
     </StructuredProviderReceivedContext.Provider>
   )

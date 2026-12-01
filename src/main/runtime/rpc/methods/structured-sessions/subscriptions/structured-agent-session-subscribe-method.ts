@@ -1,8 +1,5 @@
 import { defineStreamingMethod } from '../../../core'
-import {
-  providerReceivedCap,
-  type AgentSessionSubscribeEvent
-} from '../../../../../../shared/agent-session/agent-session-wire'
+import { providerReceivedCap } from '../../../../../../shared/agent-session/view/live-read/agent-session-provider-received'
 import { decorateProviderReceived } from '../../../../../native-chat/agent-session-wire/publication/subscribers/agent-session-provider-received'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
@@ -45,7 +42,6 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
         : 0
     const appends =
       capabilities?.textAppend === 1 ? sendingTextAppends(emitFrame, capabilities) : null
-    const emit = appends ?? ((event: AgentSessionSubscribeEvent, post = emitFrame) => post(event))
     const subscriptionId = subscriptionIdFor(ctx, params.sessionId)
     // A stream reads; it never keeps an agent alive or starts one.
     let dispose = (): void => {}
@@ -73,19 +69,20 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       projectQueuePublication: (publication) =>
         queuedImages.projectQueuedImageCardPublication(publication, ctx),
       ...(cap ? { providerReceivedCap: cap, postProviderReceived: emitFrame } : {}),
-      emit: (event, providerReceived) =>
-        emit(
-          projectReceiptDeviceEvent(
-            projectTurnItemEvent(
-              projectBackgroundTaskEvent(event, ctx),
-              ctx,
-              host.sessionAgent(params.sessionId)
-            ),
-            ctx
+      emit: (event, providerReceived) => {
+        const projected = projectReceiptDeviceEvent(
+          projectTurnItemEvent(
+            projectBackgroundTaskEvent(event, ctx),
+            ctx,
+            host.sessionAgent(params.sessionId)
           ),
-          providerReceived &&
-            ((encoded) => emitFrame(decorateProviderReceived(encoded, providerReceived)))
-        ),
+          ctx
+        )
+        const post = providerReceived
+          ? (encoded: typeof projected) => emitFrame(decorateProviderReceived(encoded, providerReceived))
+          : emitFrame
+        return appends ? appends.withPost(projected, post) : post(projected)
+      },
       end: (cause) => {
         if (stream.isClosed()) {
           return

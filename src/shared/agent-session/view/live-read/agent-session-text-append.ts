@@ -222,9 +222,7 @@ function textAppendStream(
 export function sendingTextAppends<R>(
   emit: (event: AgentSessionSubscribeEvent) => R,
   rules: TextAppendRules
-): ((event: AgentSessionSubscribeEvent, post?: typeof emit) => R) & {
-  holdsBase: (itemId: string) => boolean | null
-} {
+) {
   const send = textAppendStream(rules, (base, item) => {
     const text = growingText(item, rules)
     if (base === undefined || text === null || !textExtends(item, text, base)) {
@@ -235,8 +233,8 @@ export function sendingTextAppends<R>(
       textAppend: { from: base.length, text: text.slice(base.length) }
     } satisfies AgentSessionTextAppendItem
   })
-  return Object.assign(
-    (event: AgentSessionSubscribeEvent, post = emit) => {
+  const encoder = {
+    withPost(event: AgentSessionSubscribeEvent, post: typeof emit) {
       const sent = post(send(event) ?? event)
       // A finished turn's replies no longer grow, and a final reply carries no completion mark, so
       // the sender lets go of that turn's bases then; a later revision of an old turn (a context
@@ -257,8 +255,9 @@ export function sendingTextAppends<R>(
       }
       return sent
     },
-    { holdsBase: send.holds }
-  )
+    holdsBase: send.holds
+  }
+  return Object.assign((event: AgentSessionSubscribeEvent) => encoder.withPost(event, emit), encoder)
 }
 
 /** Client side: whole items back from appends; null when an append does not start where this

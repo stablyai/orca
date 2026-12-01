@@ -2,7 +2,7 @@ import { useQueuedMessageEditTransport } from '../../queue/editing/use-queued-me
 import { useNativeChatViewGuardRef } from '../../pane/ownership/native-chat-view-memory'
 import type { StructuredAgentSessionViewArgs } from './structured-agent-session-view-contract'
 import { useStructuredAgentSessionCommandMenu } from '../../composer/pickers/structured-agent-session-command-refresh'
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useStructuredAgentSessionSendOptions } from './delivery/use-structured-agent-session-send-options'
 import { useStructuredAgentSessionSends } from './delivery/use-structured-agent-session-sends'
 import { useStructuredAgentSessionCommandWrite } from './writes/use-structured-agent-session-command-write'
@@ -80,12 +80,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: transportEnabled,
     agentName: structuredAgentLabel(agent)
   })
-  useEffect(() => {
-    if (transportEnabled && target.kind === 'local' && (agent === 'claude' || agent === 'codex')) {
-      return providerReceived?.attach(agent)
-    }
-    return undefined
-  }, [transportEnabled, providerReceived, target.kind, agent])
   const commandMenu = useStructuredAgentSessionCommandMenu(
     target,
     sessionId,

@@ -1,7 +1,5 @@
-import type {
-  AgentSessionProviderReceived,
-  AgentSessionSubscribeEvent
-} from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionProviderReceived } from '../../../../../shared/agent-session/view/live-read/agent-session-provider-received'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterPublication } from '../../../agent-session-journal/journal-writer-changes'
 import type { Subscriber } from './agent-session-subscribe-input'
@@ -133,5 +131,6 @@ export class AgentSessionProviderReceipts {
       pending.clear()
       return { remove }
     }
+    return undefined
   }
 }

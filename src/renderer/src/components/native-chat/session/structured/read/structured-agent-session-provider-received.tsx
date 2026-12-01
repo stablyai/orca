@@ -3,7 +3,7 @@ import {
   providerReceivedCap,
   validProviderReceived,
   type AgentSessionProviderReceived
-} from '../../../../../../../shared/agent-session/agent-session-wire'
+} from '../../../../../../../shared/agent-session/view/live-read/agent-session-provider-received'
 import { parseAgentJournalItemKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 
 export function createStructuredProviderReceipts(
@@ -22,8 +22,12 @@ export function createStructuredProviderReceipts(
     prior.forEach(notify)
   }
   return {
-    attach(provider: 'claude' | 'codex') {
-      cap = providerReceivedCap(provider)
+    attach(provider: string) {
+      const nextCap = providerReceivedCap(provider)
+      if (!nextCap) {
+        return undefined
+      }
+      cap = nextCap
       agent = provider === 'claude' ? 'Claude' : 'Codex'
       if (++attached === 1) {
         restate()

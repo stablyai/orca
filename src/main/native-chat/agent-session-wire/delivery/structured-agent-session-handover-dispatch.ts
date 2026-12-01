@@ -2,10 +2,8 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
-import type {
-  AgentSessionDispatchOutcome,
-  AgentSessionProviderReceipt
-} from '../providers/structured-agent-session-adapter'
+import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
+import type { AgentSessionProviderReceipt } from '../providers/structured-agent-session-provider-receipt'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'

@@ -11,10 +11,8 @@ import type { CurrentRequestsSubscriber } from '../../observations/agent-session
 import type { ForkMarker } from '../history/agent-session-fork-marker'
 import type { HistoryReader } from '../history/agent-session-history-page-bounds'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type {
-  AgentSessionProviderReceived,
-  AgentSessionSubscribeEvent
-} from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionProviderReceived } from '../../../../../shared/agent-session/view/live-read/agent-session-provider-received'
 import type { SubscriberHostWork, SubscriberLiveRow } from './agent-session-subscriber-live-text'
 
 export type AgentSessionSubscribeInput = {

@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import * as wire from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSubscribeEvent } from '../../../../../../shared/agent-session/agent-session-wire'
+import { validProviderReceived } from '../../../../../../shared/agent-session/view/live-read/agent-session-provider-received'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ClaudeSession } from '../../../../../claude/structured/claude-structured-session-state'
 import * as claudeDispatch from '../../../../../claude/structured/dispatch/claude-structured-dispatch'
@@ -20,9 +21,9 @@ const cursor = { epoch: 'epoch', sequence: 17 }
 const attempt = (at: typeof cursor, current = () => true) => ({ cursor: at, fence: 1, current })
 const send = { body, clientMessageId: 'send', fence: 1 }
 const fault = () => {
-  throw Error('injected receipt failure')
+  throw new Error('injected receipt failure')
 }
-const hint = (event: wire.AgentSessionSubscribeEvent) =>
+const hint = (event: AgentSessionSubscribeEvent) =>
   'providerReceived' in event ? event.providerReceived : undefined
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve))
 // The added field has a leading comma instead of its own outer braces.
@@ -64,10 +65,10 @@ it.each([64, 256])('bounds receipt visits and wire bytes at cap %i', (cap) => {
     }
     expect(receipts.hasReaders(SESSION)).toBe(false)
   }
-  expect(wire.validProviderReceived(delta, cap)).toBe(true)
-  expect(wire.validProviderReceived({ ...delta, remove: [1, 2] }, cap)).toBe(false)
+  expect(validProviderReceived(delta, cap)).toBe(true)
+  expect(validProviderReceived({ ...delta, remove: [1, 2] }, cap)).toBe(false)
   for (const bad of [0, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-    expect(wire.validProviderReceived({ add: [1, bad] }, cap)).toBe(false)
+    expect(validProviderReceived({ add: [1, bad] }, cap)).toBe(false)
   }
   expect(hintBytes(delta)).toBeLessThanOrEqual(cap === 64 ? 1129 : 4393)
   expect(hintBytes({ full })).toBeLessThanOrEqual(cap === 64 ? 1118 : 4382)
@@ -87,7 +88,7 @@ it('restates current facts in stream order through faults, replacement and last 
   const postFailed = Promise.withResolvers<void>()
   let failPost = false
   const open = async (id: string, resume = false) => {
-    const events: wire.AgentSessionSubscribeEvent[] = []
+    const events: AgentSessionSubscribeEvent[] = []
     let restate = () => {}
     const close = await host.subscribe({
       id,

@@ -1,3 +1,4 @@
+import type { AgentSessionProviderReceipt } from './structured-agent-session-provider-receipt'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionMcpOperation,
@@ -187,11 +188,6 @@ export type StructuredAgentSessionSetOptionInput = {
 }
 
 type AdapterControls = StructuredAgentSessionAdapterControls
-
-export type AgentSessionProviderReceipt = {
-  arm: (active: () => boolean) => (() => void) | undefined
-  claudeUuidUsed: boolean
-}
 
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>

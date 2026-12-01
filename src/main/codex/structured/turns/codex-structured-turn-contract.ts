@@ -2,7 +2,7 @@ import type { AgentSessionAccountKind } from '../../../../shared/agent-session/f
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { AgentSessionProviderReceipt } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { AgentSessionProviderReceipt } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-receipt'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
