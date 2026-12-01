@@ -45,16 +45,16 @@ export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
  * app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
  */
 export function resolveDevCheckoutRoot(layout: WorkerEntryLayout): string | null {
-  const outDir = dirname(layout.moduleDir)
-  if (
-    layout.isPackaged ||
-    basename(layout.moduleDir) !== 'main' ||
-    basename(outDir) !== 'out' ||
-    /[\\/]app\.asar(\.unpacked)?([\\/]|$)/.test(layout.moduleDir)
-  ) {
+  if (layout.isPackaged || /[\\/]app\.asar(\.unpacked)?([\\/]|$)/.test(layout.moduleDir)) {
     return null
   }
-  return dirname(outDir)
+  const outDir = dirname(layout.moduleDir)
+  if (basename(layout.moduleDir) === 'main' && basename(outDir) === 'out') {
+    return dirname(outDir)
+  }
+  // Unbundled source runs (Vitest/tsx) execute from `<checkout>/src/main/...`, never packaged installs.
+  const srcMainMatch = /^(.*)[\\/]src[\\/]main(?:[\\/]|$)/.exec(layout.moduleDir)
+  return srcMainMatch?.[1] || null
 }
 
 /**
