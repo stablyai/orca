@@ -186,17 +186,24 @@ class OrchestrationDbCore {
         (this as unknown as OrchestrationDb).getDispatchContextById(dispatchId)
           ?.creator_orca_session_id ?? null
     })
-    installWorkerStatusNotice(this.db, (dispatchId, change) => {
-      this.idleShrink.schedule(this.getShrinkableDb)
-      if (this.workerStatusNoticeSuppressedDepth > 0) {
-        return
+    installWorkerStatusNotice(
+      this.db,
+      (dispatchId, change) => {
+        this.idleShrink.schedule(this.getShrinkableDb)
+        if (this.workerStatusNoticeSuppressedDepth > 0) {
+          return
+        }
+        if (dispatchId) {
+          revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
+        }
+        this.workerStatusListener?.(dispatchId, change)
+        this.changeBus.recordWorkerStatus(dispatchId, change)
+      },
+      (runId, change) => {
+        this.idleShrink.schedule(this.getShrinkableDb)
+        this.changeBus.recordRunChanged(runId, change)
       }
-      if (dispatchId) {
-        revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
-      }
-      this.workerStatusListener?.(dispatchId, change)
-      this.changeBus.recordWorkerStatus(dispatchId, change)
-    })
+    )
     hardenOrchestrationDatabaseFiles(dbPath)
     this.idleShrink.schedule(this.getShrinkableDb)
   }

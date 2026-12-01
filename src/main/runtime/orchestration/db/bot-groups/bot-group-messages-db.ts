@@ -4,9 +4,13 @@ import type { BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/b
 import { botGroupRoomMailAddress } from '../../../../../shared/bots/bot-group-room-mail'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
+import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { runBotGroupTransaction } from './bot-group-store-db'
 
 const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
+const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
+  .map((column) => `m.${column}`)
+  .join(', ')
 
 export type PendingGroupTurn = { message: BotGroupMessage; turn: BotGroupTurn }
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
@@ -240,10 +244,11 @@ export function listBotGroupRemoteAnswerMessages(
   environmentId: string,
   requestId: string
 ): MessageRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: m.* over messages returns its row shape.
+  // Explicit column list enables SyncDatabase statement caching across repeated ask lookups.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ALIASED_MESSAGE_COLUMNS projects every MessageRow column.
   return this.db
     .prepare(
-      `SELECT m.* FROM messages m
+      `SELECT ${ALIASED_MESSAGE_COLUMNS} FROM messages m
        JOIN peer_mail_messages p ON p.message_id = m.id
        JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
        WHERE c.role = 'home' AND c.local_party = ? AND c.environment_id = ?

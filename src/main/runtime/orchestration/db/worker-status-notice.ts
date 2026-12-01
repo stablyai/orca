@@ -1,6 +1,7 @@
 import type Database from '../../../sqlite/sync-database'
 
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
+const RUN_NOTICE_FUNCTION = 'orca_run_status_changed'
 
 /** What a write did to a Dispatch's rows: a new Dispatch, a change to one, or a removal. */
 export type DispatchRowChange = 'inserted' | 'written' | 'deleted'
@@ -15,7 +16,8 @@ export type DispatchRowChange = 'inserted' | 'written' | 'deleted'
  */
 export function installWorkerStatusNotice(
   db: Database.Database,
-  notice: (dispatchId: string | null, change: DispatchRowChange) => void
+  notice: (dispatchId: string | null, change: DispatchRowChange) => void,
+  runNotice?: (runId: string | null, change: DispatchRowChange) => void
 ): void {
   db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) => {
     try {
@@ -26,6 +28,17 @@ export function installWorkerStatusNotice(
     } catch (error) {
       // A throw here would fail the write that fired it.
       console.warn('[orchestration] worker status notice failed', error)
+    }
+    return null
+  })
+  db.function(RUN_NOTICE_FUNCTION, (runId: unknown, change: unknown) => {
+    try {
+      runNotice?.(
+        typeof runId === 'string' ? runId : null,
+        change === 'inserted' || change === 'deleted' ? change : 'written'
+      )
+    } catch (error) {
+      console.warn('[orchestration] run status notice failed', error)
     }
     return null
   })
@@ -78,5 +91,14 @@ export function installWorkerStatusNotice(
       SELECT ${NOTICE_FUNCTION}(rd.dispatch_id, 'written') FROM main.remote_dispatches rd
       WHERE rd.task_id = NEW.id;
     END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_run_insert_notice
+    AFTER INSERT ON main.runs
+    BEGIN SELECT ${RUN_NOTICE_FUNCTION}(NEW.id, 'inserted'); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_run_update_notice
+    AFTER UPDATE ON main.runs
+    BEGIN SELECT ${RUN_NOTICE_FUNCTION}(NEW.id, 'written'); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_run_delete_notice
+    AFTER DELETE ON main.runs
+    BEGIN SELECT ${RUN_NOTICE_FUNCTION}(OLD.id, 'deleted'); END;
   `)
 }

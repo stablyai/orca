@@ -245,9 +245,32 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     expect(projection.hasAnyDispatchContexts()).toBe(true)
     expect(projection.getActiveDispatch(dispatch.id)?.assignee_handle).toBe('worker-1')
     expect(projection.getPaneWorkerAuthority('tab:pane-1')?.dispatchId).toBe(dispatch.id)
+    expect(projection.isChatMailbox('run:nonexistent')).toBe(false)
     expect(prepareSpy).not.toHaveBeenCalled()
     prepareSpy.mockRestore()
+
+    // Deleting settled/inactive rows must not trigger a full snapshot reseed.
+    db.completeDispatch(dispatch.id)
+    await Promise.resolve()
+    const snapshotSpy = vi.spyOn(db, 'readHotPathProjectionSnapshot')
+    db.db.prepare('DELETE FROM dispatch_contexts WHERE id = ?').run(dispatch.id)
+    await Promise.resolve()
+    expect(snapshotSpy).not.toHaveBeenCalled()
+    snapshotSpy.mockRestore()
     projection.detach()
+  })
+
+  it('caches the prepared statement for listBotGroupRemoteAnswerMessages across repeated asks', () => {
+    const db = openDb()
+    const store = new BotGroupStore(db)
+    expect(store.remoteAsksIndexed).toBe(true)
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    for (let i = 0; i < 10; i += 1) {
+      expect(db.listBotGroupRemoteAnswerMessages('bot_group:g1', 'env-1', `req-${i}`)).toEqual([])
+    }
+    const preparedStatements = new Set(prepareSpy.mock.results.map((result) => result.value))
+    expect(preparedStatements.size).toBe(1)
+    prepareSpy.mockRestore()
   })
 
   it('reads sender DB snapshot during withPreparedPublication async prep so build() executes zero SQLite queries', async () => {

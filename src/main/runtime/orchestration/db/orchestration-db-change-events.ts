@@ -6,6 +6,7 @@ export type OrchestrationDbChangeEvent =
   | { kind: 'mailHandBack'; handBack: MailHandBack }
   | { kind: 'mailRead'; mailboxes: readonly string[] }
   | { kind: 'workerStatus'; dispatchId: string | null; change: DispatchRowChange }
+  | { kind: 'runChanged'; runId: string | null; change: DispatchRowChange }
   | { kind: 'sessionWorkers'; sessionIds: readonly string[] }
   | { kind: 'workerTerminalAutoRelease' }
   | { kind: 'federatedWorkers'; dispatchIds: readonly string[] }
@@ -66,6 +67,14 @@ export class OrchestrationDbChangeBus {
     if (dispatchId) {
       this.pendingSessionDispatchIds.add(dispatchId)
     }
+    this.scheduleFlush()
+  }
+
+  recordRunChanged(runId: string | null, change: DispatchRowChange): void {
+    if (this.listeners.size === 0) {
+      return
+    }
+    this.pendingEvents.push({ kind: 'runChanged', runId, change })
     this.scheduleFlush()
   }
 
