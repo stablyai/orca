@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { getProfileUIWindows } from './profile-ui-windows'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { mainProcessState as state } from '../main-process-state'
 
@@ -13,7 +13,7 @@ export async function drainProfileWindows(): Promise<(committed?: boolean) => vo
   try {
     for (;;) {
       deadline.throwIfAborted()
-      const windows = BrowserWindow.getAllWindows().filter(
+      const windows = getProfileUIWindows().filter(
         (window) => !window.webContents.isDestroyed() && !prepared.has(window.webContents.id)
       )
       if (windows.length === 0) {

@@ -1,5 +1,6 @@
-import { BrowserWindow, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import { ORCA_PROFILE_SWITCHED_CHANNEL } from '../../../shared/orca-profiles/orca-profiles'
+import { getProfileUIWindows } from './profile-ui-windows'
 
 /** A committed index is irreversible: renderer guards may not veto its matching navigation. */
 export function reloadCommittedProfileWindow(contents: WebContents): void {
@@ -15,7 +16,7 @@ export function reloadCommittedProfileWindow(contents: WebContents): void {
 }
 
 export function navigateCommittedProfileWindows(warning: boolean): void {
-  for (const window of BrowserWindow.getAllWindows()) {
+  for (const window of getProfileUIWindows()) {
     const contents = window.webContents
     if (contents.isDestroyed()) {
       continue

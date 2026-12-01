@@ -19,6 +19,7 @@ import {
 } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { mainProcessState } from '../main-process-state'
 import { swapActiveProfile } from './swap-active-profile'
+import * as profileOperations from '../../persistence/loading-store/profile-operation-admission'
 const connector = vi.hoisted(() => ({ resume: vi.fn() }))
 const profileWindow = vi.hoisted(() => ({ visible: false, send: vi.fn(), reload: vi.fn() }))
 
@@ -39,6 +40,21 @@ vi.mock('electron', () => ({
           ]
         : []
   }
+}))
+vi.mock('./profile-ui-windows', () => ({
+  getProfileUIWindows: () =>
+    profileWindow.visible
+      ? [
+          {
+            webContents: {
+              isDestroyed: () => false,
+              send: profileWindow.send,
+              reload: profileWindow.reload,
+              once: vi.fn()
+            }
+          }
+        ]
+      : []
 }))
 vi.mock('../main-process-state', () => ({
   mainProcessState: {
@@ -179,7 +195,7 @@ describe('profile swap persistence cutover', () => {
     )
   })
 
-  it('does not change the disk owner if quit starts during maintenance', async () => {
+  it('resumes durable outgoing writes when a quit started during maintenance is vetoed', async () => {
     const begin = outgoing.beginProfileMaintenance.bind(outgoing)
     vi.spyOn(outgoing, 'beginProfileMaintenance').mockImplementation(async (...args) => {
       const maintenance = await begin(...args)
@@ -188,6 +204,40 @@ describe('profile swap persistence cutover', () => {
     })
     await expect(swapActiveProfile(destination)).rejects.toThrow('orca_profile_switch_quitting')
     expect(index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
+    mainProcessState.isQuitting = false
+    outgoing.updateUI({ activeView: 'settings' })
+    await outgoing.flushPendingOrThrowAsync()
+    const reopened = createSqliteTestStore(Store, {
+      profileId: 'local-default',
+      dataFile: getOrcaProfileDataFile('local-default', directory)
+    })
+    expect(reopened.getUI().activeView).toBe('settings')
+    await reopened.freezeWritesAsync()
+  })
+
+  it('drains an admitted asynchronous mutation into A before publishing B', async () => {
+    const live = mainProcessState.store!
+    const { promise: ready, resolve: finish } = Promise.withResolvers<void>()
+    const mutation = profileOperations.runProfileOperation(async () => {
+      await ready
+      live.updateUI({ activeView: 'settings' })
+    })
+    const pause = profileOperations.pauseProfileOperations
+    vi.spyOn(profileOperations, 'pauseProfileOperations').mockImplementation(() => {
+      const barrier = pause()
+      finish()
+      return barrier
+    })
+    await swapActiveProfile(destination)
+    finish()
+    await mutation
+    const reopened = createSqliteTestStore(Store, {
+      profileId: 'local-default',
+      dataFile: getOrcaProfileDataFile('local-default', directory)
+    })
+    expect(reopened.getUI().activeView).toBe('settings')
+    expect(live.getUI().activeView).not.toBe('settings')
+    await reopened.freezeWritesAsync()
   })
 
   it('replaces pane identity registries instead of persisting the outgoing profile into the destination', async () => {

@@ -1,6 +1,5 @@
 import {
   isStreamingMethod,
-  type RpcAnyMethodDeclaration,
   type RpcEnvelopeMeta,
   type RpcMethod,
   type RpcRequest,
@@ -11,7 +10,6 @@ import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
 import { successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationDispatchRouting } from './orchestration/orchestration-dispatch-routing'
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
@@ -21,23 +19,9 @@ import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
-import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
-
-export type DispatcherOptions = {
-  runtime: OrcaRuntimeService
-  methods: readonly RpcAnyMethodDeclaration[]
-  /** Optional lazy method groups loaded on first dispatch of a matching method name. */
-  lazyGroups?: readonly LazyRpcMethodGroup[]
-  /** Pins every call to this scope, for in-process bridges that relay a non-owner caller. */
-  callerScope?: RpcCallerScope
-}
-
-type AdmittedUnaryCall = {
-  request: RpcRequest
-  method: RpcMethod
-  params: unknown
-  caller: OrchestrationEntryCaller | undefined
-}
+import { LazyRpcMethodLoader } from './lazy-rpc-method-group'
+import { runProfileOperation } from '../../persistence/loading-store/profile-operation-admission'
+import type { DispatcherOptions, AdmittedUnaryCall } from './dispatch/dispatcher-contracts'
 
 export class RpcDispatcher {
   private readonly runtime: OrcaRuntimeService
@@ -85,7 +69,11 @@ export class RpcDispatcher {
         await featureWait
       }
       options?.beforeInvoke?.()
-      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
+      return successResponse(
+        request.id,
+        meta,
+        await runProfileOperation(() => this.invokeUnary(admission, options))
+      )
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -144,7 +132,9 @@ export class RpcDispatcher {
 
     if (!isStreamingMethod(method)) {
       try {
-        const result = await this.invokeUnary({ method, request, params, caller }, options)
+        const result = await runProfileOperation(() =>
+          this.invokeUnary({ method, request, params, caller }, options)
+        )
         reply(successResponse(request.id, meta, result))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))

@@ -266,7 +266,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   setDefaultWslDistroOverride(store.getSettings().terminalWindowsWslDistro ?? null)
   followNativeSettingChanges(nativeSettings, {
     canonicalUserDataPath,
-    profileId: profile.profile.id,
+    profileId: () => state.activeOrcaProfile!.profile.id,
     hangWatchdog
   })
   store.onSettingsChanged((updates, settings) => {

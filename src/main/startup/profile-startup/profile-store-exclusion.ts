@@ -17,6 +17,11 @@ export function sealProfileStoreOperationsForRelaunch(): () => void {
     }
   }
 }
+/** will-quit is past renderer vetoes; let rollback release maintenance before final store close. */
+export async function settleProfileStoreOperationsBeforeQuit(): Promise<void> {
+  profileRelaunchSeal ??= Symbol('profile-quit')
+  await exclusiveChain
+}
 
 export function runExclusiveProfileStoreOperation<T>(operation: () => Promise<T>): Promise<T> {
   if (profileStoreOperation.getStore()) {

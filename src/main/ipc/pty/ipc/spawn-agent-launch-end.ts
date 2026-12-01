@@ -13,6 +13,7 @@ import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { agentLaunchFailureCode } from '../../../runtime/rpc/methods/agent-launch/agent-launch-failure-code'
 import type { PtyIpcSpawnState } from './spawn-state'
+import { trackProfileOperation } from '../../../persistence/loading-store/profile-operation-admission'
 
 export type PaneAgentLaunch = {
   runtime: OrcaRuntimeService
@@ -82,7 +83,7 @@ export function endPaneAgentLaunch(ctx: PtyIpcSpawnState, end: PaneAgentLaunchEn
 function stopClosed(launch: PaneAgentLaunch): void {
   const handle = launch.runtime.getTerminalHandleForPaneKey(launch.paneKey)
   if (handle) {
-    void launch.runtime.closeTerminal(handle).catch(() => {})
+    void trackProfileOperation(launch.runtime.closeTerminal(handle)).catch(() => {})
   }
   launch.running.finish({ kind: 'withdrawn' })
 }

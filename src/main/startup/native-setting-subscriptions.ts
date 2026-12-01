@@ -8,7 +8,7 @@ export function followNativeSettingChanges(
   nativeSettings: NativeSettingsProjection,
   options: {
     canonicalUserDataPath: string
-    profileId: string
+    profileId: () => string
     hangWatchdog: MainThreadHangWatchdogHandle | null
   }
 ): void {
@@ -17,7 +17,7 @@ export function followNativeSettingChanges(
       writeHttp1CompatibilityMarker(
         options.canonicalUserDataPath,
         settings.electronHttp1CompatibilityMode === true,
-        options.profileId
+        options.profileId()
       )
     }
     if ('browserExtensionsEnabled' in updates) {

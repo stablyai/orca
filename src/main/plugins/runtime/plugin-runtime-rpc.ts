@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { RpcDispatcher, type DispatcherOptions } from '../../runtime/rpc/dispatcher'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import type { DispatcherOptions } from '../../runtime/rpc/dispatch/dispatcher-contracts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
 

@@ -9,6 +9,7 @@ import { GhExecutableAbsenceBatch } from '../../git/command-runner/hosted-cli/gh
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { captureProfileStore } from '../../persistence/loading-store/store-swap'
 
 type MetadataJob = {
   store: RuntimeStore
@@ -76,7 +77,8 @@ export class RuntimeRepositoryForkBackfill {
   }
 
   async resolve(repo: Repo): Promise<boolean> {
-    if (this.current(this.getStore(), repo)?.upstream !== undefined) {
+    const active = this.getStore()
+    if (this.current(active && captureProfileStore(active), repo)?.upstream !== undefined) {
       return true
     }
     const job = this.admit(repo)
@@ -98,7 +100,8 @@ export class RuntimeRepositoryForkBackfill {
   }
 
   private current(store: RuntimeStore | null, snapshot: Repo): Repo | undefined {
-    if (!store || store !== this.getStore()) {
+    const active = this.getStore()
+    if (!store || !active || store !== captureProfileStore(active)) {
       return undefined
     }
     const host = getRepoExecutionHostId(snapshot)
@@ -123,7 +126,8 @@ export class RuntimeRepositoryForkBackfill {
   }
 
   private admit(repo: Repo): MetadataJob | undefined {
-    const store = this.getStore()
+    const active = this.getStore()
+    const store = active && captureProfileStore(active)
     const current = this.current(store, repo)
     if (!store || !current || (current.upstream !== undefined && current.repoIcon !== undefined)) {
       return undefined

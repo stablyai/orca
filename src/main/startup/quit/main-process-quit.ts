@@ -16,6 +16,7 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
+import { settleProfileStoreOperationsBeforeQuit } from '../profile-startup/profile-store-exclusion'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -103,6 +104,7 @@ function installWillQuitHandler(): void {
     const updateQuitInProgress = isQuittingForUpdate()
     void (async () => {
       try {
+        await settleProfileStoreOperationsBeforeQuit()
         const { beginDesktopCoreShutdown } =
           await import('../../core-desktop/desktop-core-shutdown')
         const coreTeardowns = beginDesktopCoreShutdown(

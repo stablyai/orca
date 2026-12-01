@@ -153,7 +153,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
         refusal &&
         refusal.verdict !== 'unverifiable'
       ) {
-        void runtime
+        await runtime
           ?.forgetRefusedSavedResume?.(
             args.worktreeId,
             facts.savedResumePaneKey,

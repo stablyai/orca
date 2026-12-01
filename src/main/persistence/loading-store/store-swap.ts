@@ -1,17 +1,25 @@
 import type { Store } from './store'
+import { isDeepStrictEqual } from 'node:util'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import { invalidateProfileWorktreeCatalogs } from '../../workspaces/catalog/local-worktree-scan-generation'
 
 type Subscription = {
   bind: (store: Store) => () => void
   unsubscribe: () => void
-  invalidate?: () => void
+  invalidate?: (cutover: {
+    updates: Partial<GlobalSettings>
+    settings: GlobalSettings
+    ui: PersistedUIState
+    uiChanged: boolean
+  }) => void
 }
 
 let swap: ((next: Store) => void) | undefined
-const innerStores = new WeakMap<Store, () => Store>()
+const innerStores = new WeakMap<object, () => Store>()
 
 /** Capture one profile for asynchronous retirement; the proxy itself deliberately follows cutover. */
-export function captureProfileStore(store: Store): Store {
+export function captureProfileStore<T extends object>(store: T): T | Store {
   return innerStores.get(store)?.() ?? store
 }
 
@@ -19,7 +27,10 @@ export function captureProfileStore(store: Store): Store {
 export function makeSwappableStore(initial: Store): Store {
   let current = initial
   const subscriptions = new Set<Subscription>()
-  const subscribe = (bind: Subscription['bind'], invalidate?: () => void): (() => void) => {
+  const subscribe = (
+    bind: Subscription['bind'],
+    invalidate?: Subscription['invalidate']
+  ): (() => void) => {
     const subscription = { bind, unsubscribe: bind(current), invalidate }
     subscriptions.add(subscription)
     return () => {
@@ -28,8 +39,21 @@ export function makeSwappableStore(initial: Store): Store {
     }
   }
   swap = (next) => {
+    const previousSettings = current.getSettings()
+    const previousUI = current.getUI()
     current = next
     invalidateProfileWorktreeCatalogs()
+    const settings = next.getSettings()
+    const ui = next.getUI()
+    // Both objects are typed settings snapshots; keys from their union cover removed optional values too.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys come only from GlobalSettings snapshots.
+    const keys = Object.keys({ ...previousSettings, ...settings }) as (keyof GlobalSettings)[]
+    const updates: Partial<GlobalSettings> = Object.fromEntries(
+      keys
+        .filter((key) => !isDeepStrictEqual(previousSettings[key], settings[key]))
+        .map((key) => [key, settings[key]])
+    )
+    const cutover = { updates, settings, ui, uiChanged: !isDeepStrictEqual(previousUI, ui) }
     for (const subscription of subscriptions) {
       try {
         subscription.unsubscribe()
@@ -41,7 +65,7 @@ export function makeSwappableStore(initial: Store): Store {
     // State caches cannot wait for an unrelated first write in the new profile.
     for (const subscription of subscriptions) {
       try {
-        subscription.invalidate?.()
+        subscription.invalidate?.(cutover)
       } catch (error) {
         console.error('[store-swap] State observer failed to rebuild:', error)
       }
@@ -51,11 +75,25 @@ export function makeSwappableStore(initial: Store): Store {
     get(_target, prop) {
       if (prop === 'onSettingsChanged') {
         return (listener: Parameters<Store['onSettingsChanged']>[0]) =>
-          subscribe((store) => store.onSettingsChanged(listener))
+          subscribe(
+            (store) => store.onSettingsChanged(listener),
+            ({ updates, settings }) => {
+              if (Object.keys(updates).length > 0) {
+                listener(updates, settings)
+              }
+            }
+          )
       }
       if (prop === 'onUIChanged') {
         return (listener: Parameters<Store['onUIChanged']>[0]) =>
-          subscribe((store) => store.onUIChanged(listener))
+          subscribe(
+            (store) => store.onUIChanged(listener),
+            ({ ui, uiChanged }) => {
+              if (uiChanged) {
+                listener(ui)
+              }
+            }
+          )
       }
       if (prop === 'onStateWritten') {
         return (listener: Parameters<Store['onStateWritten']>[0]) =>
@@ -75,6 +113,10 @@ export function makeSwappableStore(initial: Store): Store {
       if (prop === 'onWorktreeMetaWritten') {
         return (listener: Parameters<Store['onWorktreeMetaWritten']>[0]) =>
           subscribe((store) => store.onWorktreeMetaWritten(listener))
+      }
+      if (prop === 'onGitHubCacheWritten') {
+        return (listener: Parameters<Store['onGitHubCacheWritten']>[0]) =>
+          subscribe((store) => store.onGitHubCacheWritten(listener), listener)
       }
       // The Proxy `get` trap receives `prop: string | symbol`; Store is a concrete
       // class with no index signature, so forwarding an arbitrary member read needs

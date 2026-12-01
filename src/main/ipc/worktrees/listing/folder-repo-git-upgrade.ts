@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
+import { captureProfileStore } from '../../../persistence/loading-store/store-swap'
 import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
@@ -83,6 +84,7 @@ async function resolveUpgrade(
 type UpgradeResult = 'upgraded' | 'blocked' | 'untrusted' | 'rejected'
 
 async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<UpgradeResult> {
+  const owner = captureProfileStore(watch.store)
   // Re-read after the marker stat: the repo can be removed or already upgraded mid-tick.
   const current = watch.store.getRepo(repoId)
   if (!current || !isUpgradeCandidate(current)) {
@@ -96,6 +98,7 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<U
   const latest = watch.store.getRepo(repoId)
   if (
     watch.disposed ||
+    captureProfileStore(watch.store) !== owner ||
     !latest ||
     !isUpgradeCandidate(latest) ||
     latest.path !== inspectedPath ||
@@ -125,6 +128,7 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<U
 }
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
+  const owner = captureProfileStore(watch.store)
   // Closed macOS windows leave the app running; idle rather than probing Git during recreation.
   const candidates = watch.mainWindow.isDestroyed()
     ? []
@@ -138,7 +142,7 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
     const key = normalizeRuntimePathForComparison(repo.path)
     liveKeys.add(key)
     const signature = await readGitMarkerSignature(repo.path)
-    if (watch.disposed) {
+    if (watch.disposed || captureProfileStore(watch.store) !== owner) {
       return
     }
     if (signature === null || rejectedMarkers.get(key) === signature) {

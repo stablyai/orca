@@ -25,6 +25,7 @@ import { navigateCommittedProfileWindows } from './profile-window-navigation'
 import { prepareProfileNativeState } from './profile-native-state'
 import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { pauseMainProcessConnectorForProfileSwitch } from '../cloud-startup/main-process-connector-startup'
+import { pauseProfileOperations } from '../../persistence/loading-store/profile-operation-admission'
 
 export type SwapActiveProfileOptions = {
   /** Must not set quitting/shutdown state; this process stays alive. */
@@ -88,6 +89,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
   let maintenance: ProfileStateMaintenance | undefined
   let releaseWindows: ((committed?: boolean) => void) | undefined
   let resumeConnector: (() => void) | undefined
+  let resumeProfileOperations: (() => void) | undefined
   let rollbackFailure: Error | undefined
   let swapFailure: unknown
   const reportCompletionFailure = (error: unknown): void => {
@@ -100,6 +102,9 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
     )
     releaseWindows = await drainProfileWindows()
     resumeConnector = await pauseMainProcessConnectorForProfileSwitch()
+    const operations = pauseProfileOperations()
+    resumeProfileOperations = operations.resume
+    await withinProfilePersistenceDeadline(() => operations.drained)
     await flushActiveProfileBeforeRelaunch(currentStore)
     maintenance = await flushActiveProfileBeforeFileMutation(currentStore)
     // Autonomous mutators may still finish after maintenance's final capture.
@@ -127,7 +132,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
     }
   } finally {
     if (!committed) {
-      if (maintenance && !state.isQuitting) {
+      if (maintenance) {
         const paused = maintenance
         try {
           await withinProfilePersistenceDeadline(() => paused.resume())
@@ -142,6 +147,7 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
         console.error('[profile-swap] Speculative writer abort failed:', error)
       )
     }
+    resumeProfileOperations?.()
     try {
       resumeConnector?.()
     } catch (error) {
