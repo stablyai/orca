@@ -61,8 +61,12 @@ export async function processesUnder(
   { includeOrca = false }: { includeOrca?: boolean } = {}
 ): Promise<WorkspaceCopyHolder[]> {
   const needle = normalizePath(root).toLowerCase().replaceAll('/', '\\')
-  // Why the boundary: `D:\ws.wt\copy-1` must not match `D:\ws.wt\copy-10`.
-  const mentions = new RegExp(`${escapeRegex(needle)}(?=$|[\\\\"'\\s])`)
+  // Why both boundaries: `D:\ws.wt\copy-1` must not match `D:\ws.wt\copy-10`, nor `/Users/a/ws.wt/one`
+  // match `/backup/Users/a/ws.wt/one`. A drive letter needs only a non-name character before it.
+  const start = /^[a-z]:/.test(needle)
+    ? '(?<![a-z0-9])'
+    : String.raw`(?:(?<=^|[\s"'=:,;])|(?<=file:\\\\))`
+  const mentions = new RegExp(`${start}${escapeRegex(needle)}(?=$|[\\\\"'\\s])`)
   const [table, held] = await Promise.all([processes(host), folderHolders(host, root)])
   return table
     .filter(

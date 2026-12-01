@@ -136,12 +136,23 @@ describe('host details', () => {
           name: 'Unity.exe',
           commandLine: `Unity.exe -projectPath ${copy}0`
         },
-        { pid: 3, name: 'pwsh.exe', commandLine: `pwsh.exe -wd ${copy}` }
+        { pid: 3, name: 'pwsh.exe', commandLine: `pwsh.exe -wd ${copy}` },
+        {
+          pid: 4,
+          name: 'rsync',
+          commandLine: `rsync ${copy.startsWith('/') ? `/backup${copy}` : `X${copy}`} --delete`
+        },
+        {
+          pid: 5,
+          name: 'Code',
+          commandLine: `Code --folder-uri=file://${copy.startsWith('/') ? '' : '/'}${copy}`
+        }
       ]
     })
     expect((await processesUnder(host, copy)).map(processLabel)).toEqual([
       'Unity.exe (pid 1)',
-      'pwsh.exe (pid 3)'
+      'pwsh.exe (pid 3)',
+      'Code (pid 5)'
     ])
   })
 })
