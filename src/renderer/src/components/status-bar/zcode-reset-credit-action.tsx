@@ -22,6 +22,10 @@ import { useAppStore } from '../../store'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { formatResetCreditExpiry } from './usage/provider-usage-panel'
 import type { RemoteUsageOwner } from './usage/use-owner-usage-rate-limits'
+import {
+  consumeHostZcodeResetCredit,
+  hostSupportsZcodeResetCredit
+} from '@/runtime/provider-accounts/usage/runtime-zcode-reset-credit-client'
 
 type ResetCreditType = 'FIVE_HOUR' | 'WEEK'
 type ResetContext = { scope: string | undefined; owner: string; ready: boolean }
@@ -85,13 +89,45 @@ export function ZcodeResetCreditAction({
     }
   }, [])
 
+  const environmentId = remoteOwner?.environmentId ?? null
+  const capabilityContext = React.useMemo(
+    () => ({ environmentId, remoteUnreachable }),
+    [environmentId, remoteUnreachable]
+  )
+  const [capability, setCapability] = React.useState<{
+    context: typeof capabilityContext
+    supported: boolean
+  } | null>(null)
+  React.useEffect(() => {
+    if (!environmentId || remoteUnreachable) {
+      return
+    }
+    let active = true
+    void hostSupportsZcodeResetCredit(environmentId)
+      .then((supported) => {
+        if (active) {
+          setCapability({ context: capabilityContext, supported })
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCapability({ context: capabilityContext, supported: false })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [environmentId, remoteUnreachable, capabilityContext])
+  const hostReady =
+    !remoteOwner ||
+    Boolean(environmentId && capability?.context === capabilityContext && capability.supported)
   const credits = zcode.rateLimitResetCredits
   const recovery = zcode.zcodeResetRecovery
   const scope = recovery?.confirmationScope ?? credits?.confirmationScope
   const owner =
     remoteOwner?.environmentId ?? remoteOwner?.wslDistro ?? (remoteOwner ? 'unresolved' : 'local')
   const ready =
-    !remoteOwner &&
+    hostReady &&
     !remoteUnreachable &&
     Boolean(scope) &&
     (zcode.status === 'ok' || Boolean(recovery))
@@ -125,8 +161,12 @@ export function ZcodeResetCreditAction({
         await updateSettings({ skipZcodeResetCreditConfirm: true })
       }
       if (contextRef.current === intent.context && intent.context.ready) {
-        await consumeZcodeResetCredit(intent.resetType, intent.expectedScope)
-        success = true
+        if (environmentId) {
+          await consumeHostZcodeResetCredit(environmentId, intent.resetType, intent.expectedScope)
+        } else if (!remoteOwner) {
+          await consumeZcodeResetCredit(intent.resetType, intent.expectedScope)
+        }
+        success = Boolean(environmentId) || !remoteOwner
       }
     } catch (error) {
       if (contextRef.current === intent.context) {
@@ -179,7 +219,9 @@ export function ZcodeResetCreditAction({
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
         >
           <DialogHeader>
-            <DialogTitle>{confirmCopy?.title}</DialogTitle>
+            <DialogTitle>
+              {pending?.recovery ? t('statusBar.attention.retry', 'Retry') : confirmCopy?.title}
+            </DialogTitle>
             <DialogDescription>
               {pending?.recovery
                 ? t(
@@ -200,13 +242,15 @@ export function ZcodeResetCreditAction({
               </p>
             </div>
           ) : null}
-          <label className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-xs text-foreground/80 transition-colors hover:text-foreground">
-            <Checkbox
-              checked={skipFuture}
-              onCheckedChange={(checked) => setSkipFuture(checked === true)}
-            />
-            <span>{t('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}</span>
-          </label>
+          {!pending?.recovery ? (
+            <label className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-xs text-foreground/80 transition-colors hover:text-foreground">
+              <Checkbox
+                checked={skipFuture}
+                onCheckedChange={(checked) => setSkipFuture(checked === true)}
+              />
+              <span>{t('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}</span>
+            </label>
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setPending(null)}>
               {t('auto.components.status.bar.StatusBar.c0e972d726', 'Cancel')}

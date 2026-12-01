@@ -50,6 +50,12 @@ export const ProviderRateLimitsSchema = z
       .array(RateLimitWindowSchema.extend({ name: z.string().min(1) }).passthrough())
       .optional(),
     rateLimitResetCredits: RateLimitResetCreditsSchema.nullable().optional(),
+    zcodeResetRecovery: z
+      .object({
+        confirmationScope: z.string().regex(/^v1:[A-Za-z0-9_-]{43}$/),
+        pendingTypes: z.array(z.enum(['FIVE_HOUR', 'WEEK'])).max(2)
+      })
+      .optional(),
     updatedAt: TimestampSchema,
     error: z.string().nullable(),
     status: z.enum(['idle', 'fetching', 'ok', 'error', 'unavailable'])

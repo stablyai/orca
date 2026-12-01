@@ -14,6 +14,7 @@ export function ResetCreditAction({
   busyA11yLabel,
   hintFallback,
   scopeLabel,
+  actionLabel,
   busy,
   disabled,
   onPress
@@ -24,6 +25,7 @@ export function ResetCreditAction({
   hintFallback: string
   summary: CodexResetCreditSummary
   scopeLabel?: string | null
+  actionLabel?: string
   busy: boolean
   disabled: boolean
   onPress: () => void
@@ -45,7 +47,9 @@ export function ResetCreditAction({
           onPress={onPress}
           disabled={disabled}
           accessibilityRole="button"
-          accessibilityLabel={busy ? busyA11yLabel : useA11yLabel}
+          accessibilityLabel={
+            busy ? busyA11yLabel : actionLabel ? summary.availabilityLabel : useA11yLabel
+          }
           accessibilityHint={
             scopeLabel
               ? t(
@@ -66,7 +70,7 @@ export function ResetCreditAction({
           <Text style={styles.buttonText}>
             {busy
               ? t('components.codexResetCreditAction.resetting', 'Resetting…')
-              : t('components.codexResetCreditAction.useReset', 'Use reset')}
+              : (actionLabel ?? t('components.codexResetCreditAction.useReset', 'Use reset'))}
           </Text>
         </Pressable>
       }

@@ -21,10 +21,18 @@ const RESET_RPC_TIMEOUT_MS = 90_000
 
 export function getZcodeResetCreditSummary(
   limits: ProviderRateLimits | null,
-  now: number
+  now: number,
+  recoveryLabel = 'Retry'
 ): ZcodeResetCreditSummary | null {
   const credits = limits?.rateLimitResetCredits
   const count = credits?.availableCount ?? 0
+  if (limits?.zcodeResetRecovery?.pendingTypes.includes('FIVE_HOUR')) {
+    return {
+      availableCount: count,
+      availabilityLabel: recoveryLabel,
+      expiryLabel: null
+    }
+  }
   if (!Number.isInteger(count) || count <= 0) {
     return null
   }
@@ -46,10 +54,18 @@ export function getZcodeResetCreditSummary(
 /** The weekly-window pool rides optional fields beside codex's single-flavor inventory. */
 export function getZcodeWeeklyResetCreditSummary(
   limits: ProviderRateLimits | null,
-  now: number
+  now: number,
+  recoveryLabel = 'Retry'
 ): ZcodeResetCreditSummary | null {
   const credits = limits?.rateLimitResetCredits
   const count = credits?.weekAvailableCount ?? 0
+  if (limits?.zcodeResetRecovery?.pendingTypes.includes('WEEK')) {
+    return {
+      availableCount: count,
+      availabilityLabel: recoveryLabel,
+      expiryLabel: null
+    }
+  }
   if (!Number.isInteger(count) || count <= 0) {
     return null
   }

@@ -9,19 +9,24 @@ import {
 } from './zcode-reset-credit'
 import { useZcodeResetCreditCapability } from './zcode-reset-credit-capability'
 
-type ZcodeResetCreditDialog = { title: string; message: string }
+type ZcodeResetCreditDialog = { title: string; message: string; confirmLabel?: string }
 type ResetContext = {
   client: RpcClient | null
   scope: string | undefined
   ready: boolean
 }
-type ResetConfirmation = { resetType: ZcodeResetCreditType; context: ResetContext }
+type ResetConfirmation = {
+  resetType: ZcodeResetCreditType
+  context: ResetContext
+  recovery: boolean
+}
 
 export function useZcodeResetCreditAction({
   client,
   connected,
   accountMutationBusy,
   confirmationScope,
+  recoveryTypes,
   onSnapshot,
   onNotice
 }: {
@@ -29,6 +34,7 @@ export function useZcodeResetCreditAction({
   connected: boolean
   accountMutationBusy: boolean
   confirmationScope: string | undefined
+  recoveryTypes?: ZcodeResetCreditType[]
   onSnapshot: (snapshot: AccountsSnapshot) => void
   onNotice: (notice: ZcodeResetCreditDialog) => void
 }): {
@@ -107,9 +113,9 @@ export function useZcodeResetCreditAction({
       if (!context.ready || resetting || inFlightRef.current) {
         return
       }
-      setPending({ resetType, context })
+      setPending({ resetType, context, recovery: recoveryTypes?.includes(resetType) ?? false })
     },
-    [context, resetting]
+    [context, resetting, recoveryTypes]
   )
 
   const acceptReset = useCallback(() => {
@@ -121,23 +127,32 @@ export function useZcodeResetCreditAction({
   const cancelReset = useCallback(() => setPending(null), [])
   const confirming = pending?.context === context && context.ready ? pending.resetType : null
   const confirmation: ZcodeResetCreditDialog | null =
-    confirming === 'WEEK'
+    confirming && pending?.recovery
       ? {
-          title: t('components.zcodeResetCredit.confirmWeekly', 'Use a weekly rate-limit reset?'),
+          title: t('common.retry', 'Retry'),
           message: t(
-            'components.zcodeResetCredit.confirmWeeklyMessage',
-            'This spends one GLM Coding Plan weekly rate-limit reset on this account and resets its weekly usage window immediately.'
-          )
+            'components.zcodeResetCredit.recoveryMessage',
+            'The previous reset was not confirmed. Retry uses the saved attempt, so a lost reply cannot spend a second reset.'
+          ),
+          confirmLabel: t('common.retry', 'Retry')
         }
-      : confirming === 'FIVE_HOUR'
+      : confirming === 'WEEK'
         ? {
-            title: t('components.zcodeResetCredit.confirm', 'Use a rate-limit reset?'),
+            title: t('components.zcodeResetCredit.confirmWeekly', 'Use a weekly rate-limit reset?'),
             message: t(
-              'components.zcodeResetCredit.confirmMessage',
-              'This spends one GLM Coding Plan rate-limit reset on this account and resets its five-hour usage window immediately.'
+              'components.zcodeResetCredit.confirmWeeklyMessage',
+              'This spends one GLM Coding Plan weekly rate-limit reset on this account and resets its weekly usage window immediately.'
             )
           }
-        : null
+        : confirming === 'FIVE_HOUR'
+          ? {
+              title: t('components.zcodeResetCredit.confirm', 'Use a rate-limit reset?'),
+              message: t(
+                'components.zcodeResetCredit.confirmMessage',
+                'This spends one GLM Coding Plan rate-limit reset on this account and resets its five-hour usage window immediately.'
+              )
+            }
+          : null
 
   return {
     supported,

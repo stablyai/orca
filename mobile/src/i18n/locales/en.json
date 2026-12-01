@@ -1914,6 +1914,7 @@
       "backToDiff": "Back to diff"
     },
     "zcodeResetCredit": {
+      "recoveryMessage": "The previous reset was not confirmed. Retry uses the saved attempt, so a lost reply cannot spend a second reset.",
       "failed": "Could not use the rate-limit reset",
       "confirmWeekly": "Use a weekly rate-limit reset?",
       "confirmWeeklyMessage": "This spends one GLM Coding Plan weekly rate-limit reset on this account and resets its weekly usage window immediately.",
