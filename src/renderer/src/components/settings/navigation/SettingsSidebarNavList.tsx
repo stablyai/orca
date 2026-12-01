@@ -69,15 +69,17 @@ export function SettingsSidebarNavList({
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
-  // Keep the active section in view when it, the list or the row above it changes. The list isn't rendered
-  // while searching, so a search never runs this.
+  // Keep the active section in view when it, the list or the row above it changes, and when the layout
+  // crosses the compact breakpoint: the same list then scrolls in a different container (the list itself
+  // wide, the drawer compact), whose offset was left by an earlier selection. The list isn't rendered while
+  // searching, so a search never runs this.
   useEffect(() => {
     scrollActiveSettingsNavItemIntoView(listRef.current)
     const frameId = requestAnimationFrame(() =>
       scrollActiveSettingsNavItemIntoView(listRef.current)
     )
     return () => cancelAnimationFrame(frameId)
-  }, [activeSectionId, setupRowVisible, repoSections.length])
+  }, [activeSectionId, setupRowVisible, repoSections.length, compact])
   useCompactNavPillFit(listRef, compact)
   const navItemClassName = (isActive: boolean): string =>
     cn(
